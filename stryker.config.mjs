@@ -35,7 +35,8 @@ export default {
     testRunner: 'vitest',
     vitest: { configFile: 'vitest.coverage.config.ts' },
     mutate,
-    ignorePatterns: ['website', 'clients/java', 'coverage', 'reports', '**/out'],
+    // The pages of the website stay: tests of migql/ read their examples.
+    ignorePatterns: ['website/node_modules', 'website/dist', 'website/.astro', 'clients/java', 'coverage', 'reports', '**/out'],
     // The tests run through Vite, which does not check types. Without this, Stryker writes a comment into files that a test compares.
     disableTypeChecks: false,
     coverageAnalysis: 'perTest',
