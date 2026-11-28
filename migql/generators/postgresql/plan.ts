@@ -49,7 +49,12 @@ export async function compilePlan(project: Project, options: CompileOptions = {}
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
-    const plain = <T extends SchemaStatement>({ order: _order, ...rest }: T) => rest;
+    // The place among all statements served the order of reading; the plan keeps the order itself.
+    const plain = <T extends SchemaStatement>(statement: T): Omit<T, 'order'> => {
+        const copy: Partial<T> = { ...statement };
+        delete copy.order;
+        return copy as Omit<T, 'order'>;
+    };
     return {
         ledgerPrefix: options.ledgerPrefix ?? 'mig_',
         ...(options.fingerprint ? { fingerprint: options.fingerprint } : {}),
