@@ -31,8 +31,9 @@ The tool is a workspace of npm packages. It needs Node 22.22.2 or newer (see `en
 npm install            # installs every package; fails on an unsupported Node version
 npm run build          # generates the Langium parser and compiles every package
 npm run lint           # ESLint, including the rule that keeps core/ free of database code
-npm test               # all tests of all packages, and the Java tests if a JDK is there; needs no database server
-npm run test:server    # the tests on a real PostgreSQL, started from a package of binaries; no Docker
+npm test               # all tests of all packages; needs no database server, no JDK and no network
+npm run test:java      # the tests of the Java runner, with Gradle; needs a JDK
+npm run test:server    # the tests on a real PostgreSQL that is installed on this computer; no Docker
 npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generated; review the diff
 ```
 
@@ -57,6 +58,8 @@ cd clients/java
 ```
 
 Every push is built and tested on Linux, Windows and macOS (`.github/workflows/build.yml`), including the tests on a real PostgreSQL.
+
+`npm run test:server` uses the PostgreSQL of this computer, 15 or newer. It looks in this order: the folder named by the environment variable `MIGACE_POSTGRESQL_BINARIES`, the folder that `pg_config --bindir` names, then the usual places of the system, the newest version first. The first lines of its output say which installation it uses. Without one it fails with the address of the download page of the PostgreSQL project for this system. MIG-Ace brings no PostgreSQL of its own.
 
 The limits are the levels that are reached now. Raise them when the coverage rises. Reports are written to `coverage/`, `reports/mutation/`, `clients/java/build/reports/`. The website has the same numbers on the page [How MIG-Ace is tested](website/src/pages/docs/quality.md).
 

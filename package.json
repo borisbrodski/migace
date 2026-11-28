@@ -19,7 +19,7 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint .",
-    "test": "npm run test --workspaces --if-present && vitest run --dir tools && npm run test:java",
+    "test": "npm run test --workspaces --if-present && vitest run --dir tools",
     "test:java": "node tools/java.mjs check",
     "test:coverage": "vitest run --config vitest.coverage.config.ts --coverage",
     "test:mutation": "stryker run",

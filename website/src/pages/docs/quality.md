@@ -57,14 +57,15 @@ The last one was a real gap. A test for it was added, and the series was repeate
 | **Hard cases on a real server** | Two runs at once. A connection that is closed after any single statement of the script. A session that the server ends. Locks held by another session. An interrupted `create index concurrently`. |
 | **Contract cases** | 23 cases as data files say what a runner must do. The reference runner and the Java runner both pass every case. A runner in another language can use the same files. |
 
-No test needs Docker. The tests on a real server start a PostgreSQL from a package of binaries and remove it afterwards.
+No test needs Docker. The tests on a real server start the PostgreSQL that is installed on the computer, in a folder of their own, and remove it afterwards. MIG-Ace brings no PostgreSQL of its own; the build servers install it from the sources that the PostgreSQL project names.
 
 Every push is built and tested on **Linux, Windows and macOS**: all tests, the coverage limits, and the tests on a real PostgreSQL 18. PostgreSQL 15, the oldest supported version, runs every night on Linux.
 
 ## Run it yourself
 
 ```sh
-npm test               # all tests; the Java tests too, if a JDK is installed
+npm test               # all tests of the TypeScript code; no JDK and no network needed
+npm run test:java      # the tests of the Java runner
 npm run test:coverage  # coverage of the TypeScript code, with the limits
 npm run test:server    # the tests on a real PostgreSQL
 npm run test:mutation  # mutation testing of the TypeScript code; takes long

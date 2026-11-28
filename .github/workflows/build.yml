@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # The newest PostgreSQL. Every source below is one that the download page of the PostgreSQL project names.
+  POSTGRESQL_MAJOR: 18
+  # The archive of the Windows binaries by EDB. Its hash is committed in .github/postgresql/.
+  POSTGRESQL_WINDOWS_ARCHIVE: postgresql-18.7-1-windows-x64-binaries.zip
+
 jobs:
   build:
     strategy:
@@ -25,27 +31,66 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22.22.2
           cache: npm
       # For the Java runner in clients/java. It is compiled for Java 11; the build runs on a newer JDK.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
+
+      - name: What PostgreSQL the image of the runner has
+        run: |
+          ls /usr/lib/postgresql 2>/dev/null || true
+          ls "/c/Program Files/PostgreSQL" 2>/dev/null || true
+          (brew list --versions 2>/dev/null | grep -i postgres) || true
+          (pg_config --version 2>/dev/null) || true
+      - name: PostgreSQL from the apt repository of the PostgreSQL project
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y "postgresql-$POSTGRESQL_MAJOR"
+          echo "MIGACE_POSTGRESQL_BINARIES=/usr/lib/postgresql/$POSTGRESQL_MAJOR" >> "$GITHUB_ENV"
+      - name: PostgreSQL from Homebrew
+        if: runner.os == 'macOS'
+        run: |
+          brew install "postgresql@$POSTGRESQL_MAJOR"
+          echo "MIGACE_POSTGRESQL_BINARIES=$(brew --prefix "postgresql@$POSTGRESQL_MAJOR")" >> "$GITHUB_ENV"
+      - name: Cache of the Windows archive of PostgreSQL
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/postgresql-archive
+          key: ${{ env.POSTGRESQL_WINDOWS_ARCHIVE }}
+      - name: PostgreSQL from the archive of the Windows binaries, checked against its committed hash
+        if: runner.os == 'Windows'
+        run: |
+          archive="$RUNNER_TEMP/postgresql-archive"
+          mkdir -p "$archive"
+          if [ ! -f "$archive/$POSTGRESQL_WINDOWS_ARCHIVE" ]; then
+            curl -fsSL -o "$archive/$POSTGRESQL_WINDOWS_ARCHIVE" "https://get.enterprisedb.com/postgresql/$POSTGRESQL_WINDOWS_ARCHIVE"
+          fi
+          (cd "$archive" && sha256sum -c "$GITHUB_WORKSPACE/.github/postgresql/$POSTGRESQL_WINDOWS_ARCHIVE.sha256")
+          7z x -y -bd -o"$RUNNER_TEMP" "$archive/$POSTGRESQL_WINDOWS_ARCHIVE" "pgsql/bin/*" "pgsql/lib/*" "pgsql/share/*" > /dev/null
+          echo "MIGACE_POSTGRESQL_BINARIES=$(cygpath -w "$RUNNER_TEMP/pgsql")" >> "$GITHUB_ENV"
+
       - run: npm ci
       - run: npm run build
       - run: npm run lint
       # The test steps run although an earlier one failed, so that one run shows every problem of a platform.
       - run: npm test
         if: ${{ !cancelled() }}
+      - run: npm run test:java
+        if: ${{ !cancelled() }}
       # Fails when the coverage of the TypeScript sources falls below the limits in vitest.coverage.config.ts.
-      # The limits of the Java runner are part of "npm test": Gradle checks them in clients/java.
+      # The limits of the Java runner are part of "npm run test:java": Gradle checks them in clients/java.
       - run: npm run test:coverage
         if: ${{ !cancelled() }}
-      # The tests that start a real PostgreSQL server from the package of binaries.
+      # The tests that start a real PostgreSQL server, the one installed above.
       - run: npm run test:server
         if: ${{ !cancelled() }}
       # The expected files in the repository must be what the generators produce now.
@@ -62,19 +107,25 @@ jobs:
     # The server tests on the oldest PostgreSQL version that is still supported. The newest one runs on every push.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    env:
+      POSTGRESQL_MAJOR: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: candidate
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22.22.2
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
+      - name: PostgreSQL from the apt repository of the PostgreSQL project
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y "postgresql-$POSTGRESQL_MAJOR"
+          echo "MIGACE_POSTGRESQL_BINARIES=/usr/lib/postgresql/$POSTGRESQL_MAJOR" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run test:server
-        env:
-          MIGACE_POSTGRESQL_BINARIES: ${{ github.workspace }}/node_modules/embedded-postgres-15-linux-x64/native

@@ -6,15 +6,14 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import pg from 'pg';
+import { findPostgresql, type Installation } from './installation.js';
 
-/** The setting that names a folder with PostgreSQL binaries. Its name is provisional. */
-export const BINARIES_VARIABLE = 'MIGACE_POSTGRESQL_BINARIES';
 
 const WATCHDOG = fileURLToPath(new URL('../watchdog/server-watchdog.mjs', import.meta.url));
 const USER = 'postgres';
 
 export interface TemporaryServerOptions {
-    /** A folder with `initdb`, `pg_ctl` and `postgres`, directly or in `bin`. Default: the environment variable, then the package of binaries. */
+    /** A folder with `initdb`, `pg_ctl` and `postgres`, directly or in `bin`. Default: the PostgreSQL that is installed on this computer. */
     binaries?: string;
     /** The port. Default: a free one. */
     port?: number;
@@ -36,6 +35,8 @@ export interface TemporaryServer {
     /** The process number of the server. */
     readonly pid: number;
     readonly dataFolder: string;
+    /** The installed PostgreSQL that the server runs. */
+    readonly installation: Installation;
     /** What is needed to connect to a database of the server. The user is a superuser and needs no password. */
     connection(database?: string): Connection;
     /** Creates a database, empty or as a copy of another one. Nobody may be connected to the other one meanwhile. */
@@ -52,7 +53,9 @@ export async function startTemporaryServer(options: TemporaryServerOptions = {})
     if ((options.userId ?? process.getuid?.()) === 0) {
         throw new Error('PostgreSQL refuses to run as the user root. Start the build as another user.');
     }
-    const binaries = await findBinaries(options.binaries ?? process.env[BINARIES_VARIABLE]);
+    const installation = options.binaries === undefined ? findPostgresql() : findPostgresql(undefined, options.binaries);
+    const program = (name: string) => path.join(installation.bin, process.platform === 'win32' ? `${name}.exe` : name);
+    const binaries = { initdb: program('initdb'), pg_ctl: program('pg_ctl') };
     const dataFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-postgresql-'));
     const port = options.port ?? await freePort();
     let watchdog: ChildProcess | undefined;
@@ -63,7 +66,7 @@ export async function startTemporaryServer(options: TemporaryServerOptions = {})
         watchdog = spawn(process.execPath, [WATCHDOG, binaries.pg_ctl, dataFolder, String(port)],
             { stdio: ['pipe', 'pipe', 'inherit'], detached: true, windowsHide: true });
         const pid = await untilReady(watchdog, port);
-        return temporaryServer(watchdog, pid, port, dataFolder);
+        return temporaryServer(watchdog, pid, port, dataFolder, installation);
     } catch (error) {
         watchdog?.stdin?.end();
         fs.rmSync(dataFolder, { recursive: true, force: true });
@@ -71,12 +74,12 @@ export async function startTemporaryServer(options: TemporaryServerOptions = {})
     }
 }
 
-function temporaryServer(watchdog: ChildProcess, pid: number, port: number, dataFolder: string): TemporaryServer {
+function temporaryServer(watchdog: ChildProcess, pid: number, port: number, dataFolder: string, installation: Installation): TemporaryServer {
     const host = '127.0.0.1';
     const connection = (database = 'postgres'): Connection => ({ host, port, user: USER, database });
     const ended = new Promise<void>(resolve => watchdog.once('exit', () => resolve()));
     return {
-        host, port, pid, dataFolder, connection,
+        host, port, pid, dataFolder, installation, connection,
         async createDatabase(name, copyOf) {
             const client = new pg.Client(connection());
             await client.connect();
@@ -96,33 +99,6 @@ function temporaryServer(watchdog: ChildProcess, pid: number, port: number, data
 
 function quoted(name: string): string {
     return `"${name.replace(/"/g, '""')}"`;
-}
-
-interface Binaries {
-    initdb: string;
-    pg_ctl: string;
-}
-
-/** A folder that the caller names, or the package of binaries for this platform. */
-async function findBinaries(folder: string | undefined): Promise<Binaries> {
-    if (folder) {
-        const executable = (name: string) => [folder, path.join(folder, 'bin')]
-            .map(candidate => path.join(candidate, process.platform === 'win32' ? `${name}.exe` : name))
-            .find(candidate => fs.existsSync(candidate));
-        const [initdb, pgCtl, postgres] = ['initdb', 'pg_ctl', 'postgres'].map(executable);
-        if (!initdb || !pgCtl || !postgres) {
-            throw new Error(`No PostgreSQL binaries in "${folder}". The folder must hold initdb, pg_ctl and postgres, directly or in "bin".`);
-        }
-        return { initdb, pg_ctl: pgCtl };
-    }
-    const platform = { win32: 'windows', darwin: 'darwin', linux: 'linux' }[process.platform as string] ?? process.platform;
-    const packageName = `@embedded-postgres/${platform}-${process.arch}`;
-    try {
-        return await import(packageName) as Binaries;
-    } catch {
-        throw new Error(`No PostgreSQL binaries for this platform: the package ${packageName} is not installed. ` +
-            `Install it, or set ${BINARIES_VARIABLE} to the folder of a PostgreSQL that is installed.`);
-    }
 }
 
 function freePort(): Promise<number> {

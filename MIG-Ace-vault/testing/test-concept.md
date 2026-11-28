@@ -87,7 +87,7 @@ The amounts follow the test pyramid: many unit tests, fewer integration tests, f
 | Push | integration and system tests on real PostgreSQL, acceptance tests, one operating system | under 10 minutes |
 | Nightly | all PostgreSQL versions, all operating systems, mutation tests, fuzzing, full upgrade-path simulation | no limit |
 
-Real PostgreSQL runs from binaries as a child process. Snapshots use PostgreSQL template databases.
+Real PostgreSQL runs from binaries as a child process. Snapshots use PostgreSQL template databases. The binaries are those of a PostgreSQL installed on the computer, never a copy that MIG-Ace brings (since M4.4): the machine setting `MIGACE_POSTGRESQL_BINARIES`, then `pg_config`, then the usual places of the system. The build servers install PostgreSQL from the sources that the PostgreSQL project names.
 
 ## Entry and exit criteria
 

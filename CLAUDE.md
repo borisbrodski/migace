@@ -49,9 +49,10 @@ Tool, from the repository root (Node 22.22.2 or newer, no Docker):
 npm install
 npm run build          # Langium generation and tsc for every package
 npm run lint
-npm test               # all packages, the tests in tools/, and the Java tests if a JDK is there; no database server
+npm test               # all packages and the tests in tools/; no database server, no JDK, no network
+npm run test:java      # the Java runner in clients/java, with Gradle
 npm run test:coverage  # all TypeScript tests in one run; fails below the limits in vitest.coverage.config.ts
-npm run test:server    # builds, then the tests on a real PostgreSQL that the tests start themselves
+npm run test:server    # builds, then the tests on a real PostgreSQL that the tests start themselves, from the PostgreSQL installed here (15 or newer; MIGACE_POSTGRESQL_BINARIES names another)
 npm run test:generate  # rewrite the expected SQL in migql/constructs/*/generated, then review the diff
 ```
 

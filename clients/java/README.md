@@ -95,5 +95,5 @@ java -cp migace-runner.jar:postgresql-42.7.5.jar org.openbrod.migace.Main \
   | `Main.main` | the password prompt returns an empty text | As above. |
   | `MigAce.send` | `values.size() < 2` becomes `<= 2` | The behaviour is the same: two or three values both mean "more than one row". |
 
-- From the repository root, `npm test` runs these tests too. Without a JDK they are left out with a message.
+- From the repository root, `npm run test:java` runs `./gradlew check`. Without a JDK the tasks are left out with a message. `npm test` does not run them: it needs no JDK and no network.
 - The run on a real PostgreSQL is `migql/test/server/java-runner.test.ts`, part of `npm run test:server`.

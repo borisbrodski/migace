@@ -13,6 +13,8 @@ export default defineConfig({
     },
     test: {
         include: ['test/server/**/*.test.ts'],
+        // Says which installed PostgreSQL the tests use, and fails on a computer without one.
+        globalSetup: [source('../databases/postgresql/test/server/global-setup.ts')],
         testTimeout: 120_000,
         hookTimeout: 120_000,
     },
