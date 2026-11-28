@@ -30,3 +30,16 @@ The index holds every combination: `<slug>.<part>` for the present and every for
 - **Tests gave two snippets the same uid.** The helper of the tests numbers the snippets of each script from `UID1`, so a snippet of an earlier run and a different snippet of the next run shared a uid. Two tests met the new check for that reason; the helper now takes a uid that a test gives, and one fixture lists both snippets.
 - **The random-input test found a crash** in the export of names: a `uid:` without a value, in a file that parses only in part, made Langium throw. It was older than M4.5; the test met it now because the website examples for `former-names` joined its list. Missing names and uids are left out of the export.
 - **The break series lost a step when it was stopped.** It was stopped during its first break, because it restores `migql/test` with git and the work of this spec was not committed. The break stayed in `script.ts` and the stored script had been rewritten with it; both were put back by hand. The series now refuses to start with changes in `migql/test` or the script that are not committed, and restores both when it is stopped.
+
+## Checks at the end
+
+| Step | Result |
+|---|---|
+| `npm run lint`, `npm test`, `npm run test:generate` | pass, no change |
+| `npm run test:coverage` | pass: lines 99.2 %, branches 94.2 % |
+| `npm run test:server` on PostgreSQL 18.7 and 15.20 | pass |
+| `node tools/break-the-script.mjs` | 24 of 24 noticed, the three new ones by the tests on PGlite |
+| Mutation testing of `databases/postgresql/` | 719 of 765, 94.0 %. One new survivor: the empty list of former names of a retired part, replaced by a list with one invented name. It changes nothing unless a part has that name |
+| The workflow | green on Linux, Windows and macOS. The first run failed on Linux because Maven Central answered HTTP 429; the workflow now keeps the Gradle dependencies in its cache |
+
+The mutation results of `migql/` are not used, see question 70.
