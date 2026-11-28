@@ -9,7 +9,10 @@ import { generateSteps } from '../../generators/postgresql/index.js';
 import type { Snippet } from '../../src/generated/ast.js';
 import { partsOf } from '../../src/model/snippet.js';
 
-const BOOKSHOP_SCHEMA = fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url));
+const BOOKSHOP_BASELINE = fileURLToPath(new URL('../../../examples/bookshop/baselines/1.0.0', import.meta.url));
+
+/** The two indexes that the snippets of release 1.1.0 add. Examples of the catalogue drop or change them. */
+const INDEXES = ['create index ix_orders_customer on orders (customer_id)', 'create index ix_book_title_search on book using gin (title gin_trgm_ops)'];
 
 /**
  * A PostgreSQL in the test process with the schema of the bookshop.
@@ -18,8 +21,8 @@ const BOOKSHOP_SCHEMA = fileURLToPath(new URL('../../../examples/bookshop/schema
 export function createBookshopDatabase() {
     const database = new PGlite({ extensions: { pg_trgm } });
     const ready = database.exec('create extension if not exists pg_trgm with schema public');
-    const schemaFiles = fs.readdirSync(BOOKSHOP_SCHEMA).filter(file => file.endsWith('.sql')).sort()
-        .map(file => fs.readFileSync(path.join(BOOKSHOP_SCHEMA, file), 'utf8'));
+    const schemaFiles = [...fs.readdirSync(BOOKSHOP_BASELINE).filter(file => file.endsWith('.sql')).sort()
+        .map(file => fs.readFileSync(path.join(BOOKSHOP_BASELINE, file), 'utf8')), ...INDEXES];
     let count = 0;
     let current = '';
     return {

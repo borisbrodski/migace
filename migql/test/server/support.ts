@@ -6,11 +6,11 @@ import { afterAll, beforeAll } from 'vitest';
 import type { SchemaModel } from '@migace/core';
 import { type Execute, PostgresqlSchemaReader, runScript, startTemporaryServer, type TemporaryServer } from '@migace/postgresql';
 
-const BOOKSHOP_SCHEMA = fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url));
+const BOOKSHOP_BASELINE = fileURLToPath(new URL('../../../examples/bookshop/baselines/1.0.0', import.meta.url));
 
-/** The bookshop of release 1.0.0 as a database has it before any snippet ran, with a few rows. */
-export const RELEASE_1_0_0 = ['101-generated.sql', '110-views.sql', '120-functions.sql']
-    .map(file => fs.readFileSync(path.join(BOOKSHOP_SCHEMA, file), 'utf8'));
+/** The bookshop of release 1.0.0, the baseline: a database before any snippet ran. `DATA` gives it a few rows. */
+export const RELEASE_1_0_0 = fs.readdirSync(BOOKSHOP_BASELINE).filter(file => file.endsWith('.sql')).sort()
+    .map(file => fs.readFileSync(path.join(BOOKSHOP_BASELINE, file), 'utf8'));
 
 export const DATA = `
     insert into customer (id, name, mail, created_at) values (1, 'Maria', 'maria@example.org', now()), (2, 'Jo', null, now());

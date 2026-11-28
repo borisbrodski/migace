@@ -29,12 +29,12 @@ describe('The schema of the bookshop', () => {
     // M2-AC-20
     test('its files run in the order of their names on an empty database', async () => {
         expect(schemaFiles().map(file => file.name)).toEqual([
-            '101-generated.sql', '102-indexes.sql', '103-search.sql', '110-views.sql', '120-functions.sql',
+            '101-generated.sql', '102-indexes.sql', '103-search.sql', '110-views.sql', '120-functions.sql', '130-reference-data.sql',
         ]);
 
         const model = await read(await bookshop());
 
-        expect(model.tables.map(table => table.name)).toEqual(['book', 'customer', 'order_item', 'orders']);
+        expect(model.tables.map(table => table.name)).toEqual(['book', 'customer', 'order_item', 'order_status', 'orders', 'review']);
     });
 
     // M2-AC-21
@@ -76,7 +76,7 @@ describe('One changed statement in the schema files', () => {
         ['a-column-is-longer', { from: 'title       varchar(200)  not null,', to: 'title       varchar(300)  not null,' }],
         ['a-column-is-missing', { from: '  stock       integer       not null,\n', to: '' }],
         ['an-index-has-another-name', { from: 'create index ix_orders_customer on orders', to: 'create index orders_customer_idx on orders' }],
-        ['a-view-has-another-column', { from: 'sum(o.total_cents) as total_cents', to: 'max(o.created_at) as last_order_at' }],
+        ['a-view-has-another-column', { from: 'max(o.created_at)  as last_order_at', to: 'max(o.created_at)  as latest_order_at' }],
         ['a-foreign-key-is-missing', { from: 'book_id     bigint        not null references book,', to: 'book_id     bigint        not null,' }],
         ['a-trigger-fires-less-often', { from: 'after insert or update or delete on order_item', to: 'after insert or delete on order_item' }],
     ])('%s: the comparison reports exactly that change', async (name, change) => {

@@ -9,11 +9,12 @@ import { type CompileOptions, compilePlan } from '../../generators/postgresql/pl
 import { loadProject } from '../../src/project.js';
 import { projectWith } from '../plan/project-folder.js';
 
-const BOOKSHOP_SCHEMA = fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url));
+const BOOKSHOP_BASELINE = fileURLToPath(new URL('../../../examples/bookshop/baselines/1.0.0', import.meta.url));
+export const BOOKSHOP_SCHEMA = fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url));
 export const BOOKSHOP_MIGRATIONS = fileURLToPath(new URL('../../../examples/bookshop/migrations', import.meta.url));
 
-/** The bookshop of release 1.0.0 as a database has it before any snippet ran: without what the snippets add. */
-const RELEASE_1_0_0 = ['101-generated.sql', '110-views.sql', '120-functions.sql'];
+/** The bookshop of release 1.0.0, the baseline: a database before any snippet ran. */
+const RELEASE_1_0_0 = fs.readdirSync(BOOKSHOP_BASELINE).filter(file => file.endsWith('.sql')).sort();
 
 /** The schema of the extension pg_trgm, which the bookshop needs. A run names it with the parameter extra_schemas. */
 export const EXTENSIONS = 'extensions';
@@ -79,7 +80,7 @@ export function createScriptDatabase() {
     };
     return {
         /** A new schema with the bookshop of release 1.0.0, and what the test adds. */
-        bookshop: (...more: string[]) => newSchema(...RELEASE_1_0_0.map(file => fs.readFileSync(path.join(BOOKSHOP_SCHEMA, file), 'utf8')), ...more),
+        bookshop: (...more: string[]) => newSchema(...RELEASE_1_0_0.map(file => fs.readFileSync(path.join(BOOKSHOP_BASELINE, file), 'utf8')), ...more),
         /** A new schema with what the test gives. */
         empty: (...sql: string[]) => newSchema(...sql),
         schema: () => schema,

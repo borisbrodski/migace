@@ -4,8 +4,9 @@ The running example as a real project: an online bookshop built with Jakarta EE 
 
 | Folder | Content |
 |---|---|
-| `schema/` | The schema of release 1.0.0 as the website shows it: tables, the sequence, an index, the trigram index, a view and a trigger function. |
+| `schema/` | The schema that the application expects now, after all snippets: tables, the sequence, indexes, the trigram index, two views, a trigger with its function, a procedure, and the rows that a new database needs. A new database is installed from it. |
 | `migrations/` | The snippets of the releases after 1.0.0. |
+| `baselines/1.0.0/` | Release 1.0.0, the baseline: the database of a shop before any snippet ran. The tests that migrate start from it. |
 
 ## Differences to the website
 
@@ -20,8 +21,8 @@ The snippets are the ones the website shows. They differ where the tool does not
 | `orders-customer-index` | written as `create index concurrently`, as `mig make` writes it | – |
 | `book-price-check` | written with the action `constraint-add-check` | – |
 
-## What the snippets need
+## How the folders fit together
 
-The snippet `orders-customer-index` creates the index that `schema/102-indexes.sql` holds, and `book-title-search` creates what `schema/103-search.sql` holds. A database of release 1.0.0 that these snippets run on has neither. The tests build it from `101-generated.sql`, `110-views.sql` and `120-functions.sql`.
+Migrating `baselines/1.0.0/` with the snippets and installing `schema/` on an empty database end in the same schema. A test checks it.
 
-The files in `schema/` are release 1.0.0 with these two additions. They are not yet the schema after all snippets; that comes with the proof loop.
+The extension `pg_trgm` is named in `schema/103-search.sql`, but a run does not create it: a database needs it before the first run.

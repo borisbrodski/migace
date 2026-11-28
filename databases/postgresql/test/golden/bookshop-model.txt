@@ -38,6 +38,9 @@ column book.title
 primary key book.book_pkey
   columns: id
 
+check constraint book.ck_book_price
+  expression: (price_cents >= 0)
+
 index book.ix_book_title_search
   columns: title public.gin_trgm_ops
   method: gin
@@ -49,14 +52,19 @@ column customer.created_at
   nullable: no
   type: timestamp without time zone
 
+column customer.email
+  nullable: yes
+  type: character varying
+  type details: 255
+
 column customer.id
   nullable: no
   type: bigint
 
-column customer.mail
-  nullable: yes
+column customer.loyalty_level
+  nullable: no
   type: character varying
-  type details: 255
+  type details: 10
 
 column customer.name
   nullable: no
@@ -109,6 +117,28 @@ trigger order_item.trg_order_item_total
   level: row
   timing: after
 
+table order_status
+
+column order_status.code
+  nullable: no
+  type: character varying
+  type details: 20
+
+column order_status.id
+  nullable: no
+  type: bigint
+
+column order_status.label
+  nullable: no
+  type: character varying
+  type details: 50
+
+primary key order_status.order_status_pkey
+  columns: id
+
+unique constraint order_status.uq_order_status_code
+  columns: code
+
 table orders
 
 column orders.created_at
@@ -123,17 +153,31 @@ column orders.id
   nullable: no
   type: bigint
 
+column orders.ship_by
+  nullable: yes
+  type: date
+
 column orders.status
   nullable: no
   type: character varying
   type details: 20
 
+column orders.status_id
+  nullable: no
+  type: bigint
+
 column orders.total_cents
   nullable: no
-  type: integer
+  type: bigint
 
 primary key orders.orders_pkey
   columns: id
+
+foreign key orders.fk_orders_status
+  columns: status_id
+  on delete: no action
+  on update: no action
+  references: order_status (id)
 
 foreign key orders.orders_customer_id_fkey
   columns: customer_id
@@ -146,13 +190,74 @@ index orders.ix_orders_customer
   method: btree
   unique: no
 
+table review
+
+column review.book_id
+  nullable: no
+  type: bigint
+
+column review.created_at
+  nullable: no
+  type: timestamp without time zone
+
+column review.customer_id
+  nullable: no
+  type: bigint
+
+column review.id
+  nullable: no
+  type: bigint
+
+column review.review_text
+  nullable: yes
+  type: character varying
+  type details: 2000
+
+column review.stars
+  nullable: no
+  type: integer
+
+primary key review.review_pkey
+  columns: id
+
+foreign key review.fk_review_book
+  columns: book_id
+  on delete: no action
+  on update: no action
+  references: book (id)
+
+foreign key review.fk_review_customer
+  columns: customer_id
+  on delete: no action
+  on update: no action
+  references: customer (id)
+
+check constraint review.review_stars_check
+  expression: ((stars >= 1) AND (stars <= 5))
+
+index review.ix_review_book
+  columns: book_id
+  method: btree
+  unique: no
+
 view v_order_totals
   definition:
     | SELECT customer_id,
     |    count(*) AS orders,
-    |    sum(total_cents) AS total_cents
+    |    sum(total_cents) AS total_cents,
+    |    max(created_at) AS last_order_at
     |   FROM orders o
     |  GROUP BY customer_id;
+
+view v_top_customers
+  comment: Customers whose orders add up to 1000 or more
+  definition:
+    | SELECT t.customer_id,
+    |    c.name,
+    |    t.total_cents
+    |   FROM v_order_totals t
+    |     JOIN customer c ON c.id = t.customer_id
+    |  WHERE t.total_cents >= 100000::numeric;
 
 function refresh_order_total()
   body:
@@ -167,3 +272,7 @@ function refresh_order_total()
     |end 
   language: plpgsql
   returns: trigger
+
+procedure cancel_open_orders(IN older_than interval)
+  body: 
+  language: sql
