@@ -41,6 +41,21 @@ const BREAKS = [
     ['a part is looked up by its present name only', "and r.part = any(p_names) and r.state = 'done' and r.step = r.steps);", "and r.part = p_names[1] and r.state = 'done' and r.step = r.steps);"],
     ['a done step is looked up by its present name only', "r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done'", "r.part = p_part and r.step = p_step and r.state = 'done'"],
     ['a part that cannot be placed never stops the run', '    if v_pending is null then', '    if true then'],
+    // M4.6
+    ['a schema with objects and no ledger is installed over', "        if v_objects is not null then\n            perform set_config('migace.failed', format('This schema has objects", "        if false then\n            perform set_config('migace.failed', format('This schema has objects"],
+    ['a missing extension does not stop the run', '    if v_missing is not null then', '    if false then'],
+    ['an install runs the snippets', "    if (p_uid = '${INSTALL}') <> (current_setting('migace.mode') = 'install') then", "    if p_uid = '${INSTALL}' and current_setting('migace.mode') <> 'install' then"],
+    ['a snippet of an install is not recorded as included', "        when current_setting('migace.mode') = 'install' then 'included'", "        when false then 'included'"],
+    ['an object with the same checksum is replaced', '    if v_installed is not distinct from p_checksum and v_exists and', '    if false and'],
+    ['a missing object is not created again', '    if v_installed is not distinct from p_checksum and v_exists and', '    if v_installed is not distinct from p_checksum and'],
+    ['a function is dropped to get a new body', '                    execute p_replace;', "                    raise exception using errcode = '42P13';"],
+    ['the views built on a view are not created again', '        elsif v_known ? (v_entry ->> \'name\') then', '        elsif false then'],
+    ['the permissions of a replaced view are lost', "    for v_entry in select value from jsonb_array_elements(v_saved) loop\n        perform pg_temp.migace_give_back(v_entry ->> 'grants');", "    for v_entry in select value from jsonb_array_elements(v_saved) loop\n        perform 1;"],
+    ['an object that the script no longer has stays', "        v_views := array(select o.identity from ${t('object')} o where o.kind = 'view' and ('view ' || o.identity) <> all(p_script) order by o.identity);", "        v_views := array[]::text[];"],
+    ['an object of an administrator is not listed', "        raise notice 'Left alone, not installed by MIG-Ace: %', v_unknown;", '        null;'],
+    ['the views on a changed column stay', '                perform pg_temp.migace_clear_views(p_snippet, p_part, p_columns);', '                null;'],
+    ['the permissions of a view on a changed column are lost', "            insert into ${t('object')} (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, pg_temp.migace_grants(v_view.oid))", "            insert into ${t('object')} (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, null)"],
+    ['a ledger of format 1 is not upgraded', '        if v_format < 2 then', '        if false then'],
 ];
 
 const run = (command, cwd) => spawnSync(command, { cwd, shell: true, stdio: 'ignore' }).status;
