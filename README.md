@@ -39,19 +39,23 @@ npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generat
 
 ### Tests, coverage and proof
 
-| | Measured on 2026-11-22 | Enforced |
+| | Measured on 2026-11-28 | Enforced |
 |---|---|---|
-| Tests, TypeScript | 1,341 | all pass |
-| Tests, Java runner | 48 | all pass |
-| Tests on a real PostgreSQL (15 and 18) | 22 | all pass |
-| TypeScript: lines / branches / functions | 99.4 % / 95.4 % / 99.6 % | 99 % / 95 % / 99 % |
-| Java runner: lines / branches | 94 % / 93 % | 94 % / 93 % |
-| Mutation score, Java runner | 96 % | reported |
-| Mutation score, `core/` | 94 % | reported |
+| Tests, TypeScript | 1,547 | all pass |
+| Tests, Java runner | 59 | all pass |
+| Tests on a real PostgreSQL (15 and 18) | 26 | all pass |
+| TypeScript: lines / branches / functions | 99.2 % / 93.9 % / 99.6 % | 99 % / 93 % / 99 % |
+| Java runner: lines / branches | 95 % / 94 % | 95 % / 94 % |
+| Mutation score, Java runner | 97 % | reported |
+| Mutation score, `core/` | 95 % | reported |
+| Mutation score, `databases/postgresql/` | 94 % | reported |
+
+Since Vitest 5 the branches are counted from the syntax tree; the same code gave 95.4 % before and 93.9 % after the change of Vitest.
 
 ```sh
 npm run test:coverage  # coverage of the TypeScript sources; fails below the limits in vitest.coverage.config.ts
 npm run test:mutation  # Stryker: changes the sources and checks that a test notices; takes long
+npm run test:mutation:core   # one package: core, migql or postgresql; earlier results are used again
 cd clients/java
 ./gradlew check        # tests and the JaCoCo limits in build.gradle
 ./gradlew pitest       # PIT: the same idea for the Java runner

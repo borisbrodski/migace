@@ -488,6 +488,8 @@ describe('Conditions on parts', () => {
             'Nothing to do.',
         ]);
         expect(await rows('select count(*)::integer as without_mail from customer where mail is null')).toEqual([{ without_mail: 1 }]);
+        // The snippet is done: a retired part does not count.
+        expect(await rows("select state from mig_snippet where name = '20260302-0900-a'")).toEqual([{ state: 'done' }]);
     });
 
     // M4.4-AC-25
@@ -724,6 +726,12 @@ describe('Hostile text in a snippet', () => {
 
     test('the prefix of the ledger is a plain name', async () => {
         const plan = await planOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t'] }), { ledgerPrefix: 'x; drop table t; --' });
+
+        expect(() => writeScript(plan)).toThrow('The prefix of the ledger tables is made of lower-case letters, digits and underscores');
+    });
+
+    test.each(['Mig_', '1mig_', 'mig-'])('the prefix %s is refused: it must start and go on with lower-case letters, digits and underscores', async prefix => {
+        const plan = await planOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t'] }), { ledgerPrefix: prefix });
 
         expect(() => writeScript(plan)).toThrow('The prefix of the ledger tables is made of lower-case letters, digits and underscores');
     });

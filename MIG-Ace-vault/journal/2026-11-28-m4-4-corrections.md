@@ -142,3 +142,62 @@ The archive for Windows is 390 MB. Its hash was computed here once, by reading t
 - **The list of types** has the names of standard SQL with several words, and the short names as aliases: `character varying` (`varchar`), `character` (`char`), `double precision` (`float8`), `time with time zone` (`timetz`), `time without time zone` (`time`), `timestamp with time zone` (`timestamptz`), `timestamp without time zone` (`timestamp`). The generated SQL writes the short form, so no expected file of the catalogue changed.
 - **The grammar reads the words** in a statement, in a cast and as the value of the parameter `type`. `double` and `character` need quotes as names now; `precision`, `varying`, `with`, `without`, `time` and `zone` do not. A time zone after another type is an error. Where a type is missing, the message says "Expected a type" instead of listing `double` and `character`.
 - **A type and its alias are one type** on the database: PostgreSQL compares the type itself, and the test on PGlite shows it for five pairs. `column-ensure` now also knows the precision of `time` and `timestamp`: `timestamp(6)` has the modifier 6.
+
+## Names of the parameters
+
+The website page [Running migrations](../../website/src/pages/docs/running-migrations.md), written by the review on 27 November, calls two parameters `extra_schemas` and `lock_pause`. The code first used `other_schemas` and `lock_wait` (the second since M4.2). All of them are provisional, so the code now uses the names of the website. This note uses the new names throughout.
+
+## The break series of the script
+
+`tools/break-the-script.mjs` breaks one rule of the SQL of the script at a time and runs the tests. It now has 21 breaks: the eleven of 22 November, adapted to the new text, and ten for the rules of M4.4 (the ledger of another schema, the search path of the session, the lock as a hash, the four statements of the last part, an unknown parameter, a retired part, the start of a try).
+
+**Vitest 5 changed the meaning of `-u`.** It now takes a value, so `vitest run -u test/script test/plan` read `test/script` as the value and ran `test/plan` alone. The first run of the series therefore "noticed" breaks only by the server tests, and nine breaks not at all. The command now ends with `--update`. In the second run all 21 breaks were noticed, 18 of them by the tests on PGlite.
+
+## The list "Stable state", run once (M4.4-AC-34)
+
+Run on 2026-11-28 on this computer, step by step:
+
+| Step | Result |
+|---|---|
+| `npm ci`, `npm run build`, `npm run lint` | pass |
+| `npm test` | pass |
+| `npm run test:generate`, then `git status` | no change |
+| `npm run test:coverage` | pass |
+| `npm run test:server`, PostgreSQL 18.7 | pass, 26 tests |
+| the same with PostgreSQL 15.20 | pass, 26 tests. `create index concurrently` obeys `lock_timeout` on 15 as well |
+| `npm run test:java` | pass |
+| Mutation testing of `core/` and `postgresql` | see below |
+| `./gradlew pitest` | 115 of 119; the four left are the known ones |
+| `node tools/break-the-script.mjs` | 21 of 21 noticed |
+| Push, `gh run list` | green on Linux, Windows and macOS, and the job for PostgreSQL 15 started by hand |
+| The website: `npm ci`, `npm run build` | pass with Node 24 |
+| Private words | `.private-words` does not exist in this working copy; the hook had nothing to check |
+
+Corrected in [Stable state and release](../engineering/stable-state-and-release.md):
+
+- **The website does not build with the Node version of the workspace.** Astro needs Node 22.23.4 or newer, and `website/` has no version of its own; the note now says so.
+- The steps for the oldest PostgreSQL, for mutation testing and for the break series now name the commands as they are.
+
+## Mutation testing at the end of M4.4
+
+With the defaults (two processes), on this computer:
+
+| Package | Noticed | Score | Time, all mutants | Peak of memory |
+|---|---|---|---|---|
+| `core/` | 312 of 328 | 95.1 % | 6 min | 2.3 GB |
+| `databases/postgresql/` | 700 of 745 | 94.0 % | 13 min | 2.4 GB |
+| Java runner (PIT) | 115 of 119 | 96.6 % | 1 min | not measured |
+
+In `databases/postgresql/`, the first run found 58 survivors and 10 mutants without a test. Tests were added for those in code that M4.4 changed: the details of the search for PostgreSQL (a folder with only some programs, the line end of `pg_config`, versions such as `17.10`, folder names that only look like versions, the comparison of versions of different length, Windows without `ProgramFiles`, another system), a ledger prefix that starts with a capital or a digit, and the state of a snippet whose retired part never ran. What is left in code that M4.4 changed, and why:
+
+| Where | Change | Why it stays |
+|---|---|---|
+| `installation.ts`, the call of a program | other options for `stdio`, `windowsHide`, an empty `catch` | They change what the console shows, not what the function returns. An empty `catch` returns nothing, as the original does. |
+| `installation.ts`, `?? ''` after the call | another text | No text without a number gives a version: both give `unknown`. |
+| `installation.ts`, the loop of the comparison | `<` becomes `<=` | One more round compares two missing parts, which are both 0. |
+| `script.ts`, the attribute `outside-transaction` | the attribute left out | Two tests notice it when the change is made by hand; Stryker does not run them for this mutant. |
+| `script.ts`, the message of a hostile line | the label `A statement` | Only the statements of parts can hold text of an author, and they always have a label. |
+
+The survivors in `runner.ts` (9) are in lines from M4.3 that M4.4 did not change, as are the 28 of `schema-reader.ts`, which had no run of its own before. They are a task for a later spec.
+
+The first full run of `migql/` is reported below when it has ended.

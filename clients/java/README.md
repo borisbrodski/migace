@@ -85,8 +85,8 @@ java -cp migace-runner.jar:postgresql-42.7.5.jar org.openbrod.migace.Main \
 ```
 
 - The tests are JUnit 5. `ContractTest` plays every case of `../contract/cases` against a scripted connection. No test needs a database.
-- `./gradlew check` also checks the coverage with JaCoCo: at least 94 % of the lines and 93 % of the branches. These are the levels of today; raise them when the coverage rises.
-- `./gradlew pitest` runs mutation testing with PIT. It is no part of `check`. Of 105 changes, 101 are noticed by a test. The four that are not:
+- `./gradlew check` also checks the coverage with JaCoCo: at least 95 % of the lines and 94 % of the branches. These are the levels of today; raise them when the coverage rises.
+- `./gradlew pitest` runs mutation testing with PIT. It is no part of `check`. Of 119 changes, 115 are noticed by a test. The four that are not:
 
   | Where | Change | Why no test notices it |
   |---|---|---|

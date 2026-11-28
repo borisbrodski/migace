@@ -32,17 +32,17 @@ Run on a clean working copy of `candidate` that is up to date.
 | Step | Command | Passes when |
 |---|---|---|
 | Coverage | `npm run test:coverage` | no limit is missed |
-| Real PostgreSQL, newest version | `npm run test:server` | all pass |
-| Real PostgreSQL, oldest supported version | the same with the setting for the other installation | all pass |
+| Real PostgreSQL, newest version | `npm run test:server` | all pass; its first lines name the installation and the version |
+| Real PostgreSQL, oldest supported version | the same with `MIGACE_POSTGRESQL_BINARIES` set to the folder of the other installation | all pass |
 | Java | `npm run test:java` | tests and coverage limits pass |
 
 ### 3. Do the tests notice mistakes?
 
 | Step | Command | Passes when |
 |---|---|---|
-| Mutation testing, TypeScript | `npm run test:mutation`, for the packages that changed | every new survivor is removed by a test, or listed with its reason |
+| Mutation testing, TypeScript | `npm run test:mutation:core`, `:migql` or `:postgresql`, for the packages that changed. Earlier results are used again; `-- --force` tests every mutant | every new survivor is removed by a test, or listed with its reason |
 | Mutation testing, Java | `./gradlew pitest` in `clients/java/` | as above |
-| Breaking the script | by hand, when the SQL of the script changed: every rule in the list of the [session note](../journal/2026-11-22-proof-of-the-tests-and-coverage.md) is broken once | a test of behaviour fails for each. A failure of a stored expected file does not count |
+| Breaking the script | `node tools/break-the-script.mjs`, when the SQL of the script changed. It breaks every rule of its list once; a new rule of the script gets a line there | a test of behaviour fails for each. A failure of a stored expected file does not count |
 
 A test that was added after the code it tests is proven once: the code is broken, and the test is seen to fail.
 
@@ -56,7 +56,7 @@ A test that was added after the code it tests is proven once: the code is broken
 
 | Step | Command | Passes when |
 |---|---|---|
-| Build | `npm ci` and `npm run build` in `website/` | no error |
+| Build | `npm ci` and `npm run build` in `website/`, with Node 22.23.4 or newer (Astro needs it; for example `volta run --node 24 npm run build`) | no error |
 | Examples | part of `npm test` | every example of the website is accepted by the parser |
 
 ### 6. What is updated

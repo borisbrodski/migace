@@ -86,6 +86,56 @@ describe('The PostgreSQL that the temporary server uses', () => {
     });
 });
 
+describe('Details of the search', () => {
+    test('a folder with only some of the three programs is passed over', () => {
+        const probe = computer('linux', ['/usr/lib/postgresql/19/bin/initdb', ...binaries('/usr/lib/postgresql/18/bin')], { versions: { '/usr/lib/postgresql/18/bin': '18.1' } });
+
+        expect(findPostgresql(probe).bin).toBe('/usr/lib/postgresql/18/bin');
+    });
+
+    test('the folder of pg_config is read without the line end that the program prints', () => {
+        const probe = computer('linux', binaries('/usr/lib/postgresql/17/bin'), { bindir: '/usr/lib/postgresql/17/bin\n', versions: { '/usr/lib/postgresql/17/bin': '17.6' } });
+
+        expect(findPostgresql(probe)).toMatchObject({ bin: '/usr/lib/postgresql/17/bin', foundBy: 'pg_config' });
+    });
+
+    test.each([['17.10', '17.10'], ['9.6.24', '9.6.24'], [undefined, 'unknown']])('the version %s is read as %s', (written, read) => {
+        const probe = computer('linux', binaries('/usr/lib/postgresql/17/bin'), { versions: written ? { '/usr/lib/postgresql/17/bin': written } : {} });
+
+        expect(findPostgresql(probe).version).toBe(read);
+    });
+
+    test.each([
+        ['linux', '/usr/lib/postgresql', ['18', 'pg19', '20-old', '19.x'], '/usr/lib/postgresql/18/bin'],
+        ['linux', '/usr', ['pgsql-17', 'mypgsql-19', 'pgsql-19x'], '/usr/pgsql-17/bin'],
+        ['darwin', '/opt/homebrew/opt', ['postgresql@17', 'postgresql@19-old', 'xpostgresql@19'], '/opt/homebrew/opt/postgresql@17/bin'],
+    ] as const)('only folders named by a version count: %s %s %j', (platform, parent, names, expected) => {
+        const probe = computer(platform, names.flatMap(name => binaries(`${parent}/${name}/bin`)), { versions: { [expected]: '17.0' } });
+
+        expect(findPostgresql(probe).bin).toBe(expected);
+    });
+
+    test.each([
+        [['15', '15.1'], '15.1'],
+        [['15.2', '15.10'], '15.10'],
+        [['15.1', '15'], '15.1'],
+    ])('versions of different length are compared part by part: %j gives %s', (names, expected) => {
+        const probe = computer('linux', names.flatMap(name => binaries(`/usr/lib/postgresql/${name}/bin`)), { versions: {} });
+
+        expect(findPostgresql(probe).bin).toBe(`/usr/lib/postgresql/${expected}/bin`);
+    });
+
+    test('on Windows without the setting ProgramFiles, the usual folder is C:\\Program Files', () => {
+        const probe = computer('win32', binaries('C:\\Program Files\\PostgreSQL\\17\\bin', true), { env: {} });
+
+        expect(findPostgresql(probe).bin).toBe('C:\\Program Files\\PostgreSQL\\17\\bin');
+    });
+
+    test('on another system the message names the general download page', () => {
+        expect(() => findPostgresql(computer('freebsd', []))).toThrow('names: https://www.postgresql.org/download/ - or set');
+    });
+});
+
 // M4.4-AC-28
 describe('A computer without PostgreSQL', () => {
     test.each([

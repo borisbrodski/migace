@@ -5,24 +5,25 @@ description: Test counts, code coverage and mutation testing of MIG-Ace, with th
 lead: A tool that changes production databases has to be tested harder than the applications that use it. This page says how MIG-Ace is tested, how much of its code the tests reach, and how we check that the tests would notice a mistake.
 ---
 
-> MIG-Ace is in early development. The numbers on this page are from 22 November 2026 and cover the parts that exist: the language, the PostgreSQL generation, the migration script with its ledger, and the Java runner.
+> MIG-Ace is in early development. The numbers on this page are from 28 November 2026 and cover the parts that exist: the language, the PostgreSQL generation, the migration script with its ledger, and the Java runner.
 
 ## The numbers
 
 | | Measured | Enforced in every build |
 |---|---|---|
-| **Tests, TypeScript** | 1,341 | all pass |
-| **Tests, Java runner** | 48 | all pass |
-| **Tests on a real PostgreSQL server** | 22, on versions 15 and 18 | all pass |
-| **Line coverage, TypeScript** | 99.4 % | at least 99 % |
-| **Branch coverage, TypeScript** | 95.4 % | at least 95 % |
+| **Tests, TypeScript** | 1,547 | all pass |
+| **Tests, Java runner** | 59 | all pass |
+| **Tests on a real PostgreSQL server** | 26, on versions 15 and 18 | all pass |
+| **Line coverage, TypeScript** | 99.2 % | at least 99 % |
+| **Branch coverage, TypeScript** | 93.9 % | at least 93 % |
 | **Function coverage, TypeScript** | 99.6 % | at least 99 % |
-| **Line coverage, Java runner** | 94 % | at least 94 % |
-| **Branch coverage, Java runner** | 93 % | at least 93 % |
-| **Mutation score, Java runner** | 96 % (101 of 105) | reported |
-| **Mutation score, schema model and comparison** | 94 % (320 of 338) | reported |
+| **Line coverage, Java runner** | 95 % | at least 95 % |
+| **Branch coverage, Java runner** | 94 % | at least 94 % |
+| **Mutation score, Java runner** | 97 % (115 of 119) | reported |
+| **Mutation score, schema model and comparison** | 95 % (312 of 328) | reported |
+| **Mutation score, PostgreSQL: script, runner, reader** | 94 % (700 of 745) | reported |
 
-A build fails when the coverage falls below a limit. The limits are the levels that are reached today. They are raised when the coverage rises.
+A build fails when the coverage falls below a limit. The limits are the levels that are reached today. They are raised when the coverage rises. The branch limit of the TypeScript code went from 95 % to 93 % on 28 November without a change of the code: the new version of the test tool counts branches in another way.
 
 ## Coverage is not enough
 
@@ -33,7 +34,7 @@ Coverage says which lines the tests run. It does not say whether a test would fa
 - The first run on the Java runner found 16 changes that no test noticed, a score of 85 %. Tests were added for them. Today four remain: three in the three lines that start the program, and one change that does not alter the behaviour.
 - The four that remain in the Java runner are listed in the repository, with the reason for each.
 
-**Breaking the migration script.** Most logic of a migration is SQL inside the generated script, where a mutation tool sees only text. So we break it by hand, one rule at a time, and run the tests. Eleven rules were broken, for example:
+**Breaking the migration script.** Most logic of a migration is SQL inside the generated script, where a mutation tool sees only text. So a small program breaks it, one rule at a time, and runs the tests. It breaks 21 rules today, for example:
 
 | What was broken | Noticed by |
 |---|---|
@@ -42,9 +43,13 @@ Coverage says which lines the tests run. It does not say whether a test would fa
 | A step that was interrupted is not marked as abandoned | a test of a killed run |
 | A failed snippet is stored as done | a test of the ledger |
 | The time limit for locks is not set | a test on a real server with a locked table |
+| A run looks for its ledger in every schema of the search path | a test with the bookshop in two schemas |
+| The end of a run does not release its lock | a test that checks the session after every run |
 | A part counts as run when only its first step is done | **nothing**, at first |
 
-The last one was a real gap. A test for it was added, and the series was repeated: all eleven are noticed now.
+The last one was a real gap when the series started with eleven rules. A test for it was added. All 21 are noticed now.
+
+The series once fooled itself: after an update of the test tool, one of its commands ran fewer tests than it named, and it reported every break as noticed by the slower tests alone. Its output showed this, and it was corrected.
 
 ## What the tests are
 
