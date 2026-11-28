@@ -35,7 +35,7 @@ export default defineConfig({
             reportsDirectory: 'coverage',
             // Since Vitest 4 the branches are counted from the syntax tree, not from V8's byte ranges.
             // The same code gave 95.4 % with Vitest 2 and gives 93.9 % now.
-            thresholds: { lines: 99, statements: 99, functions: 99, branches: 93 },
+            thresholds: { lines: 99, statements: 99, functions: 99, branches: 94 },
         },
     },
 });

@@ -11,19 +11,19 @@ lead: A tool that changes production databases has to be tested harder than the 
 
 | | Measured | Enforced in every build |
 |---|---|---|
-| **Tests, TypeScript** | 1,557 | all pass |
+| **Tests, TypeScript** | 1,661 | all pass |
 | **Tests, Java runner** | 59 | all pass |
-| **Tests on a real PostgreSQL server** | 26, on versions 15 and 18 | all pass |
+| **Tests on a real PostgreSQL server** | 33, on versions 15 and 18 | all pass |
 | **Line coverage, TypeScript** | 99.2 % | at least 99 % |
-| **Branch coverage, TypeScript** | 93.9 % | at least 93 % |
-| **Function coverage, TypeScript** | 99.6 % | at least 99 % |
+| **Branch coverage, TypeScript** | 94.2 % | at least 94 % |
+| **Function coverage, TypeScript** | 99.7 % | at least 99 % |
 | **Line coverage, Java runner** | 95 % | at least 95 % |
 | **Branch coverage, Java runner** | 94 % | at least 94 % |
 | **Mutation score, Java runner** | 97 % (115 of 119) | reported |
 | **Mutation score, schema model and comparison** | 95 % (312 of 328) | reported |
 | **Mutation score, PostgreSQL: script, runner, reader** | 94 % (700 of 745) | reported |
 
-A build fails when the coverage falls below a limit. The limits are the levels that are reached today. They are raised when the coverage rises. The branch limit of the TypeScript code went from 95 % to 93 % on 28 November without a change of the code: the new version of the test tool counts branches in another way.
+A build fails when the coverage falls below a limit. The limits are the levels that are reached today. They are raised when the coverage rises. The branch limit of the TypeScript code went from 95 % to 93 % on 28 November without a change of the code: the new version of the test tool counts branches in another way. It went up to 94 % on 29 November, with the tests of M4.6.
 
 ## Coverage is not enough
 

@@ -39,12 +39,12 @@ npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generat
 
 ### Tests, coverage and proof
 
-| | Measured on 2026-11-28 | Enforced |
+| | Measured on 2026-11-29 | Enforced |
 |---|---|---|
-| Tests, TypeScript | 1,557 | all pass |
+| Tests, TypeScript | 1,661 | all pass |
 | Tests, Java runner | 59 | all pass |
-| Tests on a real PostgreSQL (15 and 18) | 26 | all pass |
-| TypeScript: lines / branches / functions | 99.2 % / 93.9 % / 99.6 % | 99 % / 93 % / 99 % |
+| Tests on a real PostgreSQL (15 and 18) | 33 | all pass |
+| TypeScript: lines / branches / functions | 99.2 % / 94.2 % / 99.7 % | 99 % / 94 % / 99 % |
 | Java runner: lines / branches | 95 % / 94 % | 95 % / 94 % |
 | Mutation score, Java runner | 97 % | reported |
 | Mutation score, `core/` | 95 % | reported |

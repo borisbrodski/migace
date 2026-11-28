@@ -68,6 +68,7 @@ Parameters of a run. Their names are provisional. **[direction]**
 | `migace.lock_attempts` | How often a step is tried when it got no lock. | `90` |
 | `migace.lock_pause` | The pause between two attempts. | `5s` |
 | `migace.statement_timeout` | How long one statement of the script may take. A step inside a transaction is one statement with all its attempts, so its waits for locks count. | `0` |
+| `migace.replace_objects` | `all` replaces every view, function, procedure and trigger, whatever the checksums in the ledger say. For a change somebody made by hand on the server. | none |
 
 `0` means no limit, for each of the four limits. The defaults are short in one wait and generous in sum: every statement of the application queues behind a migration that waits for a lock, so one wait stays at seconds; 90 attempts of 5 seconds with a pause of 5 seconds give fifteen minutes. **[decided]** on 2026-11-23 as a rule; the numbers are **[direction]**.
 
@@ -149,8 +150,9 @@ The ledger is a set of detailed protocol tables. **[decided]** Table names are p
 | snippet | state per snippet: pending, running, done, failed, skipped, retired, included |
 | part run | every attempt of every part: executed SQL, checksum, timing, full error |
 | batch | progress of batched data statements, so an interrupted run resumes |
-| meta | current fingerprint, compatible fingerprints |
+| meta | format of the ledger, state of an install, current fingerprint, compatible fingerprints |
 | log | event log, correlated by run |
+| object | the views, functions, procedures and triggers that MIG-Ace installed: kind, identity, checksum, when and by which run (since format 2) |
 
 The ledger lives in the migrated schema, so a dump of the schema carries its history. **[direction]**
 
@@ -173,7 +175,12 @@ Every run starts the same way: **[direction]**
 | No ledger and no objects | **Install.** Create the ledger, run the content of `schema/` directly, record every snippet as `included`, store the fingerprint. |
 | No ledger, but objects | **Stop.** The database is not managed by MIG-Ace. Nothing is changed. |
 
-**Install** **[direction]**
+**Install** **[direction]**, built with [M4.6](../specs/m4-6-install-and-replaceable-objects.md):
+
+- Before the ledger, a run checks that every extension that `schema/` names exists, and stops before it changes anything when one is missing. A run never creates an extension.
+- *No ledger* means: no meta table of the prefix in the schema of the migration. *Objects* are tables, views, materialized views, sequences, foreign tables, functions, procedures, enumerations, domains and ranges of that schema; those of an extension do not count. The stop names up to ten of them.
+- The install creates the ledger and stores `install = started` in the meta table. Every statement of `schema/` that is no replaceable object is a step of the snippet `@install`, part = file, one step per statement, so an install that fails continues at the statement that failed. The next run sees `install = started` and goes on installing. At the end the meta table holds `install = done`.
+- The replaceable objects are created by the same phase that later replaces them, after the (here: skipped) snippets.
 
 - A new database gets the desired schema directly. No snippet runs. Every snippet is recorded with the state `included`, so it never runs later.
 - This is safe because the proof loop shows that migrating and installing produce the same schema (step 6 of the [proof loop](proof-loop.md)).
@@ -189,5 +196,6 @@ Every run starts the same way: **[direction]**
 **Ledger tables** **[direction]**
 
 - The ledger has a format number, stored in the meta table. The script upgrades an older format. It stops on a format that is newer than the one it knows.
+- Format 2 (M4.6) adds the table of the objects. A ledger of format 1 gets it at the start of the next run; this was the first real upgrade, tested with a database that the script of M4.5 left.
 - Ledger tables live in the application's schema. They are excluded from comparison and fingerprint. Their name prefix is a project setting.
 - The role that runs the migration needs the right to create objects in the schema. The application role needs read access to the meta table for the start-up check.

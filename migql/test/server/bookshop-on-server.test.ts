@@ -4,9 +4,9 @@ import { describe, expect, test } from 'vitest';
 import { canonicalForm, compare, type Difference, differencesText, fingerprint } from '@migace/core';
 import { PostgresqlSchemaReader, runScript } from '@migace/postgresql';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, emptyLedgerScript, scriptOf } from '../script/support.js';
-import { DATA, EXTENSIONS, LEDGER, RELEASE_1_0_0, RUN_PARAMETERS, useServer } from './support.js';
+import { DATA, EXTENSIONS, executeOn, LEDGER, RELEASE_1_0_0, RUN_PARAMETERS, useServer } from './support.js';
 
-const { bookshop, run, rows, model, server } = useServer();
+const { bookshop, connect, run, rows, model, server } = useServer();
 
 /** The same bookshop on PGlite, in the schema public. */
 async function pglite() {
@@ -109,5 +109,31 @@ describe('The bookshop script on a real server', () => {
         expect(server().port).toBeGreaterThan(0);
         console.log(`PostgreSQL ${version}: start a server ${(started - startServer).toFixed(0)} ms, copy the prepared database ${(copied - startCopy).toFixed(0)} ms, ` +
             `first run of the bookshop script ${(firstRun - copied).toFixed(0)} ms, second run ${(secondRun - firstRun).toFixed(0)} ms`);
+    });
+
+    // M4.6-AC-46
+    test('the time and the statements of an install, of a migration from release 1.0.0 and of a second run are measured', async () => {
+        const script = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
+        const measured = async (database: string) => {
+            const client = await connect(database);
+            let statements = 0;
+            const started = performance.now();
+            await runScript(script, async (sql, onNotice) => { statements++; return executeOn(client)(sql, onNotice); }, { parameters: RUN_PARAMETERS });
+            await client.end();
+            return `${(performance.now() - started).toFixed(0)} ms, ${statements} statements`;
+        };
+        const empty = 'bookshop_empty';
+        await server().createDatabase(empty);
+        const admin = await connect(empty);
+        await admin.query(`create schema ${EXTENSIONS}; create extension pg_trgm with schema ${EXTENSIONS}`);
+        await admin.end();
+        const migrated = await bookshop();
+
+        const install = await measured(empty);
+        const migration = await measured(migrated);
+        const second = await measured(migrated);
+
+        console.log(`Bookshop: install ${install}; migration from release 1.0.0 ${migration}; second run ${second}`);
+        expect(await rows(empty, "select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
     });
 });

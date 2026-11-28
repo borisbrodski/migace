@@ -100,6 +100,37 @@ describe('Replaceable objects and install statements', () => {
     });
 });
 
+describe('Comments and grants of every kind of object', () => {
+    test('belong to their procedure, routine or trigger; a grant on two objects at once is an install statement', () => {
+        const schema = readSchemaFolder(folderWith({
+            '10.sql': [
+                'create table orders (id bigint primary key);',
+                'create view v as select id from orders;',
+                'create procedure p(n bigint[]) language sql as $$ select 1 $$;',
+                'create function f(a integer) returns integer language sql as $$ select a $$;',
+                'create function tf() returns trigger language plpgsql as $$ begin return new; end $$;',
+                'create trigger trg after insert on orders for each row execute function tf();',
+                "comment on procedure p(bigint[]) is 'P';",
+                'grant execute on procedure p(bigint[]) to public;',
+                'grant execute on routine f(integer) to public;',
+                "comment on trigger trg on orders is 'T';",
+                'grant select on orders, v to public;',
+                'create view last as select 1 as one',
+            ].join('\n'),
+        }));
+
+        expect(schema.objects.map(object => [object.identity, object.extras])).toEqual([
+            ['v', []],
+            ['p(bigint[])', ["comment on procedure p(bigint[]) is 'P'", 'grant execute on procedure p(bigint[]) to public']],
+            ['f(integer)', ['grant execute on routine f(integer) to public']],
+            ['tf()', []],
+            ['trg on orders', ["comment on trigger trg on orders is 'T'"]],
+            ['last', []],
+        ]);
+        expect(schema.install.map(each => each.sql)).toEqual(['create table orders (id bigint primary key)', 'grant select on orders, v to public']);
+    });
+});
+
 // M4.6-AC-06
 describe('Errors in the files of schema/', () => {
     test('a file that the parser refuses, with file and line', () => {

@@ -83,6 +83,15 @@ Views, functions and triggers are written in the language of one database. The l
 - Everything in this note works per database: the split into statements, the checksums, the ledger, the replacement. Only how one object is replaced differs.
 - The build can report an object that exists for one database and is missing for another.
 
+## How the first version does it
+
+Built with [M4.6](../specs/m4-6-install-and-replaceable-objects.md); details in the [journal](../journal/2026-11-29-m4-6-install-and-replaceable-objects.md).
+
+- **One statement of the script per object**, in the order of the files, after the snippets. It looks up the checksum in the object table of the ledger and whether the object exists; an object with the same checksum that exists is left alone, no statement for it runs. A function or procedure is changed with `create or replace` (the script writes `or replace` into the author's text); when PostgreSQL refuses because the result type changed, it is dropped and created in the same transaction, and a refusal because something depends on it names what depends. A view is dropped with the views built on it and all are created again in one transaction: those of the script from their definition, others from what the database had; the permissions on all of them are given back. A trigger is dropped and created.
+- **One more statement after the objects** drops what the ledger has and the script no longer has (triggers, then views until none is left that another depends on, then functions and procedures), lists in one notice what neither has, and gives the numbers: created, replaced, dropped, left alone.
+- **Views that block a column:** the plan knows which steps drop a column or change its type (`alter table … drop column`, `alter column … type` under `do`). Inside such a step, in its transaction, the views that use the column and the views built on them are dropped. For the views of the script the object table keeps their permissions until they are created again at the end of the run; for any other view the run writes its definition into the log and names it in a notice. The build reports the part with the views it makes go for a time.
+- **A snippet that uses one of these objects** is found with PostgreSQL's parser in what the part sends. MigQL itself knows only a short list of functions, so in a statement of MigQL only a view can be named; a function of the project can only appear in a native part.
+
 ## Details
 
 **[direction]**

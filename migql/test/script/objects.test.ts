@@ -150,6 +150,19 @@ describe('An install', () => {
         expect(await rows("select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
     });
 
+    // M4.6-AC-17, M4.4-AC-04
+    test('of a schema without a ledger happens also when a schema of extra_schemas has one', async () => {
+        await bare();
+        const first = schema();
+        await run(await scriptWithObjects(OBJECTS));
+        await bare();
+
+        await run(await scriptWithObjects(OBJECTS), { schema: schema(), extra_schemas: `${EXTENSIONS}, ${first}` });
+
+        expect(await rows("select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
+        expect(await rows(`select count(*)::integer as runs from ${first}.mig_run`)).toEqual([{ runs: 1 }]);
+    });
+
     // M4.6-AC-23
     test('into a second schema of a database whose first schema is installed works, and the first is unchanged', async () => {
         await bare();

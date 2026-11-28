@@ -2,12 +2,12 @@
 layout: ../../layouts/Doc.astro
 title: What exists today
 description: The implementation status of MIG-Ace - which features are built and tested, which are specified and next, and which are designed but not started.
-lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 28 November 2026.
+lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 29 November 2026.
 ---
 
 ## In one paragraph
 
-The language, the generation of SQL for PostgreSQL, the migration script with its ledger, and the Java runner are built and tested on Linux, Windows and macOS. The proof loop and the `mig` commands, which are what you would use every day, are designed and not built yet. Nothing is released: there is no package to install.
+The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, and the Java runner are built and tested on Linux, Windows and macOS. The proof loop and the `mig` commands, which are what you would use every day, are designed and not built yet. Nothing is released: there is no package to install.
 
 | Status | Meaning |
 |---|---|
@@ -50,8 +50,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | Tested on PostgreSQL 15 and 18: two runs at once, a connection lost after any statement, waiting for locks | Built |
 | [One schema](/docs/running-migrations/#one-schema-and-nothing-else) per run, and a session that is left as it was | Built |
 | Every attempt in the ledger, also one that never ended; [limits](/docs/running-migrations/#limits) as parameters | Built |
-| [Views, functions and triggers](/docs/views-functions-triggers/) replaced by a run | Specified |
-| [Installing](/docs/first-run/) on an empty database | Specified |
+| [Views, functions and triggers](/docs/views-functions-triggers/) replaced by a run, only where they changed | Built |
+| [Installing](/docs/first-run/) on an empty database | Built |
 | Adopting a database that existed before | Designed, after the first version |
 | [Releases](/docs/releases-and-branches/), hotfix branches, protection of released snippets | Designed |
 | The phases `start` and `finish` for [upgrades without downtime](/docs/zero-downtime/) | Designed |
