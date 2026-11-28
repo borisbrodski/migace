@@ -1,8 +1,9 @@
 import type {
-    AlterTable, ColumnChange, ColumnConstraint, ColumnDefinition, ConstraintRule, Expression, Statement, TableConstraint,
+    AlterTable, ColumnChange, ColumnConstraint, ColumnDefinition, ConstraintRule, Expression, Statement, TableConstraint, DeleteRule
 } from '../../src/generated/ast.js';
 import { dataType, expression, select } from './expressions.js';
 import { name } from './names.js';
+import { deleteRuleText } from '../../src/actions/parameters.js';
 
 /** A construct that the generator does not translate yet. */
 export class NotGeneratedYet extends Error { }
@@ -98,7 +99,7 @@ function columnConstraint(node: ColumnConstraint): string {
         case 'NotNull': return 'not null';
         case 'DefaultValue': return `default ${expression(node.value)}`;
         case 'ColumnCheck': return `check (${expression(node.condition)})`;
-        case 'ColumnReferences': return `references ${name(node.table)}${node.column ? ` (${name(node.column)})` : ''}`;
+        case 'ColumnReferences': return `references ${name(node.table)}${node.column ? ` (${name(node.column)})` : ''}${onDelete(node.onDelete)}`;
         case 'ColumnPrimaryKey': return 'primary key';
         case 'ColumnUnique': return 'unique';
     }
@@ -114,6 +115,11 @@ function constraintRule(rule: ConstraintRule): string {
         case 'Unique': return `unique (${names(rule.columns)})`;
         case 'Check': return `check (${expression(rule.condition)})`;
         case 'ForeignKey': return `foreign key (${names(rule.columns)}) references ${name(rule.table)}` +
-            (rule.referenced.length > 0 ? ` (${names(rule.referenced)})` : '');
+            (rule.referenced.length > 0 ? ` (${names(rule.referenced)})` : '') + onDelete(rule.onDelete);
     }
+}
+
+/** What happens to a row whose referenced row is deleted, after a foreign key. */
+export function onDelete(rule: DeleteRule | undefined): string {
+    return rule ? ` on delete ${deleteRuleText(rule.rule)}` : '';
 }

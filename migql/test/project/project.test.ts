@@ -44,6 +44,17 @@ describe('Loading a project', () => {
         expect(project.problems).toEqual([]);
     });
 
+    // M4.4-AC-35
+    test('the files are in the order of their characters, the same on every computer', async () => {
+        const project = await loadProject(folderWith({
+            'b/20260302-0900-a.migql.yaml': snippet('20260302-0900-a', ...DELETE),
+            'Z/20260303-0900-b.migql.yaml': snippet('20260303-0900-b', ...DELETE),
+            'a/20260304-0900-c.migql.yaml': snippet('20260304-0900-c', ...DELETE),
+        }));
+
+        expect(project.files).toEqual(['Z/20260303-0900-b.migql.yaml', 'a/20260304-0900-c.migql.yaml', 'b/20260302-0900-a.migql.yaml']);
+    });
+
     // M1.1-AC-05
     test('a file that cannot be parsed does not stop the others, and every problem names its file', async () => {
         const project = await loadProject(folderWith({

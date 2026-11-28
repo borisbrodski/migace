@@ -104,7 +104,8 @@ function compareVersions(a: string, b: string): number {
     return 0;
 }
 
-function thisComputer(): Probe {
+/** The real computer. */
+export function thisComputer(): Probe {
     return {
         platform: process.platform,
         env: process.env,

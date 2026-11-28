@@ -1,0 +1,41 @@
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+
+const CONFIG = fileURLToPath(new URL('../../stryker.config.mjs', import.meta.url));
+
+async function configWith(env: Record<string, string | undefined>) {
+    vi.resetModules();
+    for (const [name, value] of Object.entries(env)) {
+        vi.stubEnv(name, value);
+    }
+    return (await import(`${CONFIG}?${Math.random()}`)).default as Record<string, unknown> & { mutate: string[] };
+}
+
+afterEach(() => vi.unstubAllEnvs());
+
+// M4.4-AC-32
+describe('Mutation testing on a computer with limited memory', () => {
+    test('runs two test processes, unless the setting says otherwise', async () => {
+        expect((await configWith({ MIGACE_MUTATION_PROCESSES: undefined })).concurrency).toBe(2);
+        expect((await configWith({ MIGACE_MUTATION_PROCESSES: '6' })).concurrency).toBe(6);
+    });
+
+    test('uses its earlier results again, so that only changed code is tested', async () => {
+        expect(await configWith({ MIGACE_MUTATION_PACKAGE: undefined })).toMatchObject({ incremental: true, incrementalFile: 'reports/mutation/all/incremental.json' });
+    });
+
+    test.each([
+        ['core', ['core/src/**/*.ts']],
+        ['migql', ['migql/src/**/*.ts', 'migql/generators/**/*.ts', '!migql/src/generated/**', '!migql/src/actions/descriptions.ts']],
+        ['postgresql', ['databases/postgresql/src/**/*.ts', '!databases/postgresql/src/temporary-server.ts']],
+    ])('every package can be run alone: %s', async (name, mutate) => {
+        const config = await configWith({ MIGACE_MUTATION_PACKAGE: name });
+
+        expect(config.mutate).toEqual(mutate);
+        expect(config).toMatchObject({ incrementalFile: `reports/mutation/${name}/incremental.json`, jsonReporter: { fileName: `reports/mutation/${name}/mutation.json` } });
+    });
+
+    test('an unknown package is an error that lists the packages', async () => {
+        await expect(configWith({ MIGACE_MUTATION_PACKAGE: 'cli' })).rejects.toThrow('Unknown package "cli" for mutation testing. The packages: core, migql, postgresql.');
+    });
+});

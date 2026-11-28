@@ -15,6 +15,7 @@ const PARAMETER: Record<ParameterKind, Schema> = {
     type: { type: 'string' },
     expression: { type: ['string', 'number', 'boolean'] },
     boolean: { type: 'boolean' },
+    'delete-rule': { enum: ['cascade', 'set null', 'restrict', 'no action'] },
 };
 
 /**

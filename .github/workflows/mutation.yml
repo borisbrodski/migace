@@ -1,0 +1,48 @@
+name: Mutation testing
+
+# Stryker changes the sources in small ways and runs the tests against every change. It takes long,
+# so it runs once a week and by hand, on Linux, one package per job. It fails no build: the reports
+# say which changes no test noticed. GitHub starts a schedule only from the file on the default branch.
+
+on:
+  schedule:
+    # Every Sunday morning.
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [core, migql, postgresql]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: candidate
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.2
+          cache: npm
+      # The results of the last run: only changed code and changed tests are run again.
+      - uses: actions/cache@v6
+        with:
+          path: reports/mutation/${{ matrix.package }}/incremental.json
+          key: mutation-${{ matrix.package }}-${{ github.run_id }}
+          restore-keys: mutation-${{ matrix.package }}-
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:mutation:${{ matrix.package }}
+        env:
+          MIGACE_MUTATION_PROCESSES: 2
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: mutation-${{ matrix.package }}
+          path: reports/mutation/${{ matrix.package }}/

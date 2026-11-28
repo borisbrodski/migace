@@ -1,0 +1,6 @@
+# expect: The parameter "on-delete" of "constraint-add-foreign-key" takes one of: cascade, set null, restrict, no action.
+migration: 20260101-0900-example
+
+parts:
+  - p:
+      constraint-add-foreign-key: { name: fk, table: review, columns: book_id, references: book, on-delete: <<{|delete|}>> }

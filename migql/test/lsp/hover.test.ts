@@ -37,8 +37,8 @@ describe('Hover', () => {
     });
 
     test('a part that is not generated yet says so', async () => {
-        await at(lines(NAME, 'parts:', '  - ens<|>ure:', '      column-ensure: { table: orders, column: shipped_at, type: timestamp(3) }'),
-            '"column-ensure" knows the details of varchar, char and numeric only, not of timestamp(3).');
+        await at(lines(NAME, 'parts:', '  - ens<|>ure:', '      column-ensure: { table: orders, column: shipped_at, type: bit(3) }'),
+            '"column-ensure" knows the details of varchar, char, numeric, time and timestamp only, not of bit(3).');
     });
 
     test('a key shows what it is for', async () => {

@@ -98,3 +98,47 @@ The 37 statements added: one more for each of the 29 steps inside a transaction,
 - **`ran` on a part that runs later** is an error at the condition. A condition under `let` counts for every part that uses it, also through other names; a name that refers to itself does not stop the search.
 - **One older script test became impossible**: it asked whether a half-done part of a *later* snippet had run. Within a valid script, a part that waits for another always runs after it, so the question cannot come up in a run. The test now asks the function `migace_ran` of the script directly, with rows of the ledger.
 - **M4.4-AC-25 and 26 held already.** The tests now say so: a run with only done and skipped parts stores the fingerprint; a part whose first step is done ends, although its condition has become false.
+
+## Binaries from official sources (M4.4-AC-27 to 30)
+
+- **The temporary server uses an installed PostgreSQL**, found in this order: the machine setting `MIGACE_POSTGRESQL_BINARIES`, the folder of `pg_config --bindir` (passed over if it holds no server, as with a client package alone), then the usual places, the newest version first: `/usr/lib/postgresql/<n>`, `/usr/pgsql-<n>`, `/usr/local/pgsql` on Linux; Homebrew, Postgres.app and the installer of EDB on macOS; `Program Files\PostgreSQL\<n>` on Windows. The search is a module with its own tests and a replaceable view of the computer.
+- **The tests say which installation they use** in their first lines, from a global setup of both server configurations. The same setup fails the run without PostgreSQL, with the download page of the PostgreSQL project for the system, and refuses a version below 15.
+- **This computer has PostgreSQL 14 from Ubuntu**, which left support on 12 November 2026, and no right to install packages. For the measurements here, the server package 18.7 was taken from the pool of apt.postgresql.org, checked against the SHA-256 of the repository's index, and unpacked into a temporary folder; `MIGACE_POSTGRESQL_BINARIES` named it. Nothing was installed on the system.
+- **The packages `@embedded-postgres/*`** are gone from `package.json`, the lock file and `node_modules`.
+
+What the images of the runners had, on 2026-11-28, and what the workflow does:
+
+| Runner | Had | The workflow |
+|---|---|---|
+| `ubuntu-latest` (Ubuntu 26.04) | PostgreSQL 18.7 from the apt repository of the PostgreSQL project | installs `postgresql-18` from that repository; it is there already |
+| `windows-latest` | PostgreSQL 17 in `Program Files`; a `pg_config` of 16.2 on the path | downloads the archive of the Windows binaries 18.7 by EDB, checks its SHA-256 against `.github/postgresql/`, keeps it in the cache of the workflow |
+| `macos-latest` | no PostgreSQL | `brew install postgresql@18` (18.7) |
+| nightly job, Linux | as above | installs `postgresql-15` from the apt repository |
+
+The archive for Windows is 390 MB. Its hash was computed here once, by reading the download as a stream.
+
+## Test commands and mutation testing (M4.4-AC-31 to 33)
+
+- **`npm test` runs no Java tests.** `npm run test:java` runs `./gradlew check`; the workflow runs it as a step of its own. A test reads `package.json` and holds this.
+- **Mutation testing** takes the number of test processes from `MIGACE_MUTATION_PROCESSES` (default 2), reuses its earlier results (`incremental`, one file per package in `reports/mutation/<package>/`), and runs one package alone with `npm run test:mutation:core`, `:migql` or `:postgresql`. Measured for `core/` on this computer (16 GB, 20 cores), with the defaults:
+
+  | Run | Time | Peak of memory, all processes of the run |
+  |---|---|---|
+  | All mutants (`--force`) | 6 min 17 s | 2.3 GB |
+  | Again, nothing changed | 22 s | 1.5 GB |
+
+  Score of `core/`: 312 of 328 mutants noticed, 95.1 % (94.7 % on 22 November). A first measurement showed 6.1 GB; it counted every vitest process of the computer, also a test run started meanwhile. The second counted only the processes that descend from the run.
+- **The weekly job** (`.github/workflows/mutation.yml`) runs on Sundays and by hand, one package per job, 180 minutes at most, keeps the reports as artifacts, and fails no build. Like the nightly job, it starts by schedule only once `main` has the file.
+- **The lint found the sandbox of Stryker** (`.stryker-tmp/`) while a run was going on. It and `reports/` are now left out of the lint.
+
+## Smaller points (M4.4-AC-35 to 37)
+
+- **`localeCompare`** was used once, to sort the files of a project. They are sorted by their characters now, and a lint rule forbids `localeCompare` in `core/`, `migql/` and `databases/`. The test of the order uses the folders `Z`, `a` and `b`: `b` and `B` would be one folder on Windows and macOS.
+- **`on delete`** is part of a foreign key under `do` (`cascade`, `set null`, `restrict`, `no action`) and the parameter `on-delete` of `constraint-add-foreign-key`. The value of a parameter is an expression, which cannot hold two words, so the rule for a deleted row is a value of its own in the grammar; a check allows it only after `on delete` and as the value of `on-delete`. `cascade`, `restrict` and `no` need quotes as names now, because they start a value where a name could stand; `action` does not. A test on PGlite reads the rule back from the database.
+- **The actions of the workflow** are at their current versions: `checkout@v7`, `setup-node@v7`, `setup-java@v6`, `cache@v6`, `upload-artifact@v7`.
+
+## Types (M4.4-AC-42 and 43)
+
+- **The list of types** has the names of standard SQL with several words, and the short names as aliases: `character varying` (`varchar`), `character` (`char`), `double precision` (`float8`), `time with time zone` (`timetz`), `time without time zone` (`time`), `timestamp with time zone` (`timestamptz`), `timestamp without time zone` (`timestamp`). The generated SQL writes the short form, so no expected file of the catalogue changed.
+- **The grammar reads the words** in a statement, in a cast and as the value of the parameter `type`. `double` and `character` need quotes as names now; `precision`, `varying`, `with`, `without`, `time` and `zone` do not. A time zone after another type is an error. Where a type is missing, the message says "Expected a type" instead of listing `double` and `character`.
+- **A type and its alias are one type** on the database: PostgreSQL compares the type itself, and the test on PGlite shows it for five pairs. `column-ensure` now also knows the precision of `time` and `timestamp`: `timestamp(6)` has the modifier 6.

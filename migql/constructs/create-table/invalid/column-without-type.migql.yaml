@@ -1,4 +1,4 @@
-# expect: Expected a name, but found ",".
+# expect: Expected a type, but found ",".
 migration: 20260101-0900-example
 
 parts:

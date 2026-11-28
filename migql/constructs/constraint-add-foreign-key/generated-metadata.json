@@ -5,6 +5,10 @@
       "overwrite": true
     },
     {
+      "filename": "postgresql/20260310-0900-review-on-delete.sql",
+      "overwrite": true
+    },
+    {
       "filename": "postgresql/20260701-0910-price-edition-key.sql",
       "overwrite": true
     }

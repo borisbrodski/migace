@@ -1,0 +1,8 @@
+migration: 20260310-0910-review-on-delete
+
+parts:
+  - fk-book:
+      do: alter table review add constraint fk_review_book foreign key (book_id) references book on delete restrict
+
+  - fk-customer:
+      do: alter table review add constraint fk_review_customer foreign key (customer_id) references customer (id) on delete no action

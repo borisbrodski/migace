@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { findPostgresql, type Probe } from '../src/installation.js';
+import { fileURLToPath } from 'node:url';
+import { findPostgresql, type Probe, thisComputer } from '../src/installation.js';
 
 /** A computer with the given files. `pg_config --bindir` answers `bindir`; `postgres --version` answers from `versions`. */
 function computer(platform: NodeJS.Platform, files: string[], options: { bindir?: string, versions?: Record<string, string>, env?: Record<string, string> } = {}): Probe {
@@ -95,5 +96,25 @@ describe('A computer without PostgreSQL', () => {
         expect(() => findPostgresql(computer(platform, []))).toThrow(
             `No PostgreSQL is installed on this computer. The tests on a real server need one. Install it from the source that the PostgreSQL project names: ${source} ` +
             '- or set MIGACE_POSTGRESQL_BINARIES to the folder of an installed PostgreSQL.');
+    });
+});
+
+describe('The probe of this computer', () => {
+    const probe = thisComputer();
+
+    test('finds files and folders, and lists nothing for a folder that is not there', () => {
+        const here = path.dirname(fileURLToPath(import.meta.url));
+
+        expect(probe.exists(path.join(here, 'installation.test.ts'))).toBe(true);
+        expect(probe.exists(path.join(here, 'no-such-file'))).toBe(false);
+        expect(probe.list(here)).toContain('installation.test.ts');
+        expect(probe.list(path.join(here, 'no-such-folder'))).toEqual([]);
+        expect(probe.join('a', 'b')).toBe(path.join('a', 'b'));
+        expect(probe.platform).toBe(process.platform);
+    });
+
+    test('runs a program and gives its output, and nothing for a program that is not there', () => {
+        expect(probe.run(process.execPath, ['--version'])).toBe(`${process.version}\n`);
+        expect(probe.run('no-such-program-of-migace', ['--version'])).toBeUndefined();
     });
 });

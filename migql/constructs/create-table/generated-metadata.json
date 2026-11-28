@@ -5,6 +5,10 @@
       "overwrite": true
     },
     {
+      "filename": "postgresql/20260311-0900-wish-list.sql",
+      "overwrite": true
+    },
+    {
       "filename": "postgresql/20260518-1000-order-status-table.sql",
       "overwrite": true
     },

@@ -56,7 +56,7 @@ describe('Parser: messages say what was expected', () => {
     });
 
     test('a type is missing', async () => {
-        await expectErrors(part('do: alter table t add column c <<{|not|}>> null'), 'Expected a name, but found "not". "not" is a keyword. To use it as a name, write it in double quotes: "not".');
+        await expectErrors(part('do: alter table t add column c <<{|not|}>> null'), 'Expected a type, but found "not". "not" is a keyword. To use it as a name, write it in double quotes: "not".');
     });
 
     test('a list is expected below a key', async () => {

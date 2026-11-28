@@ -37,3 +37,12 @@ describe('core/ stays database-neutral', () => {
         expect(messages).toEqual([]);
     });
 });
+
+// M4.4-AC-35
+describe('No text is ordered with the rules of a language', () => {
+    test.each(['core/src/probe.ts', 'migql/src/probe.ts', 'migql/generators/probe.ts', 'databases/postgresql/src/probe.ts'])('localeCompare is an error in %s', async file => {
+        const messages = await lint(file, `export const sorted = ['b', 'a'].sort((x, y) => x.localeCompare(y));\n`);
+
+        expect(messages).toEqual([expect.stringContaining('Order text by its characters')]);
+    });
+});

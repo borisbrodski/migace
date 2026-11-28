@@ -748,3 +748,37 @@ describe('Time', () => {
             `first run ${(firstRun - startRun).toFixed(0)} ms, second run ${(secondRun - firstRun).toFixed(0)} ms (PGlite)`);
     });
 });
+
+// M4.4-AC-36
+describe('What happens to a deleted row', () => {
+    test('is part of a foreign key, under do and as the parameter on-delete of the action', async () => {
+        await bookshop('create table review (id bigint primary key, book_id bigint, customer_id bigint)');
+        const script = await scriptWith({ '20260302-0900-a': ['parts:',
+            '  - fk-book:', '      constraint-add-foreign-key: { name: fk_review_book, table: review, columns: book_id, references: book, on-delete: cascade }',
+            '  - fk-customer:', '      do: alter table review add constraint fk_review_customer foreign key (customer_id) references customer on delete set null'] });
+
+        await run(script);
+
+        const review = (await model()).tables.find(table => table.name === 'review')!;
+        expect(review.foreignKeys.map(key => [key.name, key.onDelete])).toEqual([['fk_review_book', 'cascade'], ['fk_review_customer', 'set null']]);
+    });
+});
+
+// M4.4-AC-43
+describe('A type and its alias', () => {
+    test.each([
+        ['timestamp with time zone', 'timestamptz'], ['timestamptz', 'timestamp with time zone'], ['character varying(40)', 'varchar(40)'],
+        ['double precision', 'float8'], ['time(3) without time zone', 'time(3)'],
+    ])('are one type: a column created as %s is kept by column-ensure with %s', async (created, ensured) => {
+        await bookshop(CUSTOMERS);
+        const add = ['parts:', '  - add:', `      do: alter table customer add column seen_at ${created}`];
+        const typeOfColumn = async () => (await model()).tables.find(table => table.name === 'customer')!.columns.find(each => each.name === 'seen_at')!.type;
+        await run(await scriptWith({ '20260302-0900-a': add }));
+        const before = await typeOfColumn();
+
+        await run(await scriptWith({ '20260302-0900-a': [...add, '  - ensure:', '      column-ensure:', '        table: customer', '        column: seen_at', `        type: ${ensured}`] }));
+
+        expect(await states()).toEqual(['add 1/1 done', 'ensure 1/1 done']);
+        expect(await typeOfColumn()).toBe(before);
+    });
+});

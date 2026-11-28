@@ -1,4 +1,4 @@
-# expect: The action "constraint-add-foreign-key" needs the parameter "name". Its parameters: name, table, columns, references, [referenced-columns].
+# expect: The action "constraint-add-foreign-key" needs the parameter "name". Its parameters: name, table, columns, references, [referenced-columns], [on-delete].
 migration: 20260101-0900-example
 
 parts:

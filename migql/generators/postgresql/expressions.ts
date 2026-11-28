@@ -2,7 +2,7 @@ import { AstUtils } from 'langium';
 import type { DataType, Expression, RanCondition, Select } from '../../src/generated/ast.js';
 import { isSnippet, isUidEntry } from '../../src/generated/ast.js';
 import { isConditionName } from '../../src/references/names.js';
-import type { TypeSpec } from '../../src/actions/parameters.js';
+import { type TypeSpec, typeSpecOf } from '../../src/actions/parameters.js';
 import { knownType } from '../../src/types.js';
 import { name, text } from './names.js';
 
@@ -86,7 +86,7 @@ export function dataType(type: DataType): string {
 }
 
 export function typeSpec(type: DataType): TypeSpec {
-    return { name: type.name, parameters: type.parameters, quoted: type.$cstNode?.text.startsWith('"') ?? false };
+    return typeSpecOf(type);
 }
 
 export function typeText(type: TypeSpec): string {

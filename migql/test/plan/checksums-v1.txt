@@ -86,3 +86,8 @@ bookshop/20260608-1500-book-title-search trigram-extension v1:36b3a14b05a6994a3d
 bookshop/20260608-1500-book-title-search title-search-index v1:d311c0f4773936dfabc15494980069cda6a9a7df51cc87646c615f521cf15fc7
 bookshop/20260622-0900-repair-order-status relink v1:7d3bbcfc038262e6a766eabdf67b5b8b320500358002a1caca9dcbeb91f847cd
 bookshop/20260907-1000-customer-email rename-mail v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83
+alter-table-add-constraint/dsls/20260310-0910-review-on-delete fk-book v1:67a719bd56f79575264052cb88ca60940133e1ab53674e58979b71df61495def
+alter-table-add-constraint/dsls/20260310-0910-review-on-delete fk-customer v1:d2b72502bcd81f5972c9d53823b285424a5e1ed05c0b58b29300a5760c3e2698
+constraint-add-foreign-key/dsls/20260310-0900-review-on-delete fk-book v1:513b7570b0824b11cbf87b595b531bbd5de5c9f2dd95d2740648c6d05f571509
+constraint-add-foreign-key/dsls/20260310-0900-review-on-delete fk-customer v1:381690f5ebe9df549dd3746fa587b6d2ff24906203b9d2897b91cb67833424d8
+create-table/dsls/20260311-0900-wish-list create-table v1:33f30d35696b20c73b2136beca505e2fa154be3049b55ef24b43b3e72b3fb567

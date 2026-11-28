@@ -83,6 +83,10 @@ function describe(allNames: string[], nameKeywords: Set<string>): string {
     if (names.includes('STRING') && names.includes('INT')) {
         return 'a value';
     }
+    // A type is a name, or one of the names of standard SQL that start with these words.
+    if (['double', 'character', 'ID'].every(name => names.includes(name))) {
+        return 'a type';
+    }
     const relevant = names.includes('ID') ? names.filter(name => !nameKeywords.has(name)) : names;
     const labels = [...new Set(relevant.map(label))];
     return labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}`;

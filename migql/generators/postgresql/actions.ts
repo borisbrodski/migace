@@ -1,4 +1,4 @@
-import { asBoolean, asName, asNames, asType, actionName, parameter, type TypeSpec } from '../../src/actions/parameters.js';
+import { asBoolean, asDeleteRule, asName, asNames, asType, actionName, parameter, type TypeSpec } from '../../src/actions/parameters.js';
 import type { ActionEntry, Expression } from '../../src/generated/ast.js';
 import { expression, knownTypeOf, typeName, typeText } from './expressions.js';
 import { name, text } from './names.js';
@@ -21,9 +21,10 @@ export function action(entry: ActionEntry): Step[] {
             return validatedLater(table, named('name'), `check (${expression(parameter(entry, 'check')!)})`);
         case 'constraint-add-foreign-key': {
             const referenced = asNames(parameter(entry, 'referenced-columns'));
+            const onDelete = asDeleteRule(parameter(entry, 'on-delete'));
             return validatedLater(table, named('name'),
                 `foreign key (${names(asNames(parameter(entry, 'columns'))!)}) references ${name(named('references'))}` +
-                (referenced ? ` (${names(referenced)})` : ''));
+                (referenced ? ` (${names(referenced)})` : '') + (onDelete ? ` on delete ${onDelete}` : ''));
         }
         default: throw new Error(`The action "${actionName(entry)}" has no generator for PostgreSQL.`);
     }
@@ -57,6 +58,8 @@ function setNotNull(table: string, columnName: string): Step[] {
 
 /** The details of these types are a length. A column of such a type can be made longer. */
 const WITH_LENGTH = new Set(['varchar', 'char']);
+/** The details of these types are the number of digits of the fractions of a second. */
+const WITH_PRECISION = new Set(['time', 'timetz', 'timestamp', 'timestamptz']);
 
 /**
  * Whether the column exists cannot be known when the script is built: the database that runs it decides.
@@ -117,7 +120,11 @@ function typeModifier(type: TypeSpec): number {
     if (known === 'numeric') {
         return ((type.parameters[0] << 16) | (type.parameters[1] ?? 0)) + 4;
     }
-    throw new NotGeneratedYet(`"column-ensure" knows the details of varchar, char and numeric only, not of ${typeText(type)}.`);
+    // The precision of a time is stored as it is: timestamp(6) has the modifier 6.
+    if (known && WITH_PRECISION.has(known) && type.parameters.length === 1) {
+        return type.parameters[0];
+    }
+    throw new NotGeneratedYet(`"column-ensure" knows the details of varchar, char, numeric, time and timestamp only, not of ${typeText(type)}.`);
 }
 
 /** The condition under which an existing column of the same type is narrower than the wanted one, if the type can be widened. */

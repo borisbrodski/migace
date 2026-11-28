@@ -210,7 +210,7 @@ ColumnConstraint:
     {infer NotNull} 'not' 'null'
     | {infer DefaultValue} 'default' value=Additive
     | {infer ColumnCheck} 'check' '(' condition=Expression ')'
-    | {infer ColumnReferences} 'references' table=Name ('(' column=Name ')')?
+    | {infer ColumnReferences} 'references' table=Name ('(' column=Name ')')? ('on' 'delete' onDelete=DeleteRule)?
     | {infer ColumnPrimaryKey} 'primary' 'key'
     | {infer ColumnUnique} 'unique';
 
@@ -222,7 +222,7 @@ ConstraintRule:
     | {infer Unique} 'unique' '(' columns+=Name (',' columns+=Name)* ')'
     | {infer Check} 'check' '(' condition=Expression ')'
     | {infer ForeignKey} 'foreign' 'key' '(' columns+=Name (',' columns+=Name)* ')'
-        'references' table=Name ('(' referenced+=Name (',' referenced+=Name)* ')')?;
+        'references' table=Name ('(' referenced+=Name (',' referenced+=Name)* ')')? ('on' 'delete' onDelete=DeleteRule)?;
 
 AlterTable:
     'alter' 'table' table=Name action=AlterAction;
@@ -316,11 +316,29 @@ Primary infers Expression:
     | Literal
     | {infer Placeholder} '?'
     | {infer NameList} '[' names+=Name (',' names+=Name)* ']'
+    | DeleteRule
+    | TypeValue
     | StateCondition
     | RanCondition
     | FunctionCall
     | {infer ColumnRef} table=Name '.' column=Name
     | NameRef;
+
+/**
+ * What happens to a row whose referenced row is deleted: after `on delete` of a foreign key, and as the value
+ * of the parameter `on-delete`. `set` stands for `set null`, `no` for `no action`.
+ */
+DeleteRule:
+    rule=('cascade' | 'restrict') | rule='set' 'null' | rule='no' 'action';
+
+/**
+ * A type of several words as the value of the parameter `type` of an action. A type of one word is a name there,
+ * or a call with numbers: `varchar(200)`.
+ */
+TypeValue:
+    (double?='double' 'precision' | character?='character' varying?='varying'?) ('(' parameters+=INT (',' parameters+=INT)* ')')?
+        (zone=('with' | 'without') 'time' 'zone')?
+    | name=Name ('(' parameters+=INT (',' parameters+=INT)* ')')? zone=('with' | 'without') 'time' 'zone';
 
 /** A question about the schema of the database as it is now. */
 StateCondition infers Expression:
@@ -355,8 +373,17 @@ Literal infers Expression:
     | {infer NullLiteral} 'null'
     | {infer BooleanLiteral} (value?='true' | 'false');
 
+/**
+ * A type: one name, or a name of standard SQL with several words. A number in brackets stands where standard SQL
+ * has it: `character varying(40)`, `timestamp(6) with time zone`.
+ */
 DataType:
-    name=Name ('(' parameters+=INT (',' parameters+=INT)* ')')?;
+    TypeWords;
+
+fragment TypeWords:
+    (double?='double' 'precision' | character?='character' varying?='varying'? | name=Name)
+    ('(' parameters+=INT (',' parameters+=INT)* ')')?
+    (zone=('with' | 'without') 'time' 'zone')?;
 
 /**
  * A name of a table, a column or another object. It is exact: `email` and `Email` are two names,
@@ -371,7 +398,8 @@ Name returns string:
     | 'value' | 'key' | 'date' | 'type' | 'data' | 'next' | 'required' | 'finish' | 'all' | 'by'
     | 'create' | 'alter' | 'drop' | 'add' | 'rename' | 'update' | 'delete' | 'insert'
     | 'table' | 'column' | 'index'
-    | 'on' | 'to' | 'for' | 'into' | 'values';
+    | 'on' | 'to' | 'for' | 'into' | 'values' | 'action'
+    | 'precision' | 'varying' | 'with' | 'without' | 'time' | 'zone';
 
 // Tokens of the envelope. The MigQL lexer produces them; the patterns are never used.
 terminal INDENT: 'synthetic:indent';

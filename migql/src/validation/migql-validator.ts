@@ -1,17 +1,18 @@
 import { type AstNode, AstUtils, CstUtils, GrammarUtils, type IndexManager, UriUtils, type ValidationAcceptor, type ValidationChecks } from 'langium';
 import type { Range } from 'vscode-languageserver-types';
 import type {
-    ActionEntry, ColumnValue, DoEntry, Expression, FlowMap, FunctionCall, LetDefinition, MigqlAstType, NameEntry, NameList, NameRef, Part, PartEntry, PartsEntry,
-    Placeholder, RanCondition, RemovedEnsureColumn, RemovedRenameColumn, Snippet, UidEntry, UpsertEntry,
+    ActionEntry, ColumnValue, DataType, DeleteRule, DoEntry, Expression, FlowMap, FunctionCall, LetDefinition, MigqlAstType, NameEntry, NameList, NameRef, Part, PartEntry, PartsEntry,
+    Placeholder, RanCondition, RemovedEnsureColumn, RemovedRenameColumn, Snippet, TypeValue, UidEntry, UpsertEntry,
 } from '../generated/ast.js';
 import {
-    isActionEntry, isColumnValue, isDoEntry, isFlowMap, isInsertEntry, isIntoEntry, isKeyEntry, isNameEntry, isNameList, isNameRef, isNativeEntry,
+    isActionEntry, isColumnReferences, isColumnValue, isDeleteRule, isDoEntry, isForeignKey, isFlowMap, isInsertEntry, isIntoEntry, isKeyEntry, isNameEntry, isNameList, isNameRef, isNativeEntry,
     isLetDefinition, isNegativeExpression, isNumberLiteral, isPart, isRequiresDowntimeEntry, isRowsEntry, isSnippet, isStopEntry, isTodoEntry,
     isUpsertEntry, isWhenEntry,
 } from '../generated/ast.js';
 import { type ParameterKind, parameterList } from '../actions/catalogue.js';
 import { actionForStatement } from '../actions/from-statement.js';
-import { actionName, actionOf, asBoolean, asName, asNames, asType, parametersOf } from '../actions/parameters.js';
+import { actionName, actionOf, asBoolean, asName, asNames, asType, parametersOf, typeSpecOf } from '../actions/parameters.js';
+import { knownType } from '../types.js';
 import { FUNCTIONS } from '../functions.js';
 import type { MigqlServices } from '../migql-module.js';
 import { sameName } from '../model/names.js';
@@ -33,6 +34,9 @@ export function registerValidationChecks(services: MigqlServices): void {
         ActionEntry: validator.checkActionParameters,
         DoEntry: validator.checkDoHasNoAction,
         NameList: validator.checkNameListIsColumns,
+        DeleteRule: validator.checkDeleteRuleHasItsPlace,
+        DataType: validator.checkTimeZoneBelongsToTime,
+        TypeValue: [validator.checkTimeZoneBelongsToTime, validator.checkTypeValueHasItsPlace],
         RemovedEnsureColumn: validator.checkEnsureColumnIsAnAction,
         RemovedRenameColumn: validator.checkRenameColumnIsAnAction,
         LetDefinition: validator.checkDefinitionDoesNotUseItself,
@@ -222,6 +226,27 @@ export class MigqlValidator {
         }
     }
 
+    checkTimeZoneBelongsToTime(type: DataType | TypeValue, accept: ValidationAcceptor): void {
+        const spec = typeSpecOf(type);
+        if (type.zone && (spec.quoted || !knownType(spec.name))) {
+            accept('error', `Only time and timestamp have a time zone: "${type.$cstNode?.text}".`, { node: type });
+        }
+    }
+
+    checkTypeValueHasItsPlace(type: TypeValue, accept: ValidationAcceptor): void {
+        const entry = actionOfValue(type);
+        const given = type.$container as ColumnValue;
+        if (!entry || actionOf(entry).parameters.find(each => each.name === given.column)?.kind !== 'type') {
+            accept('error', `"${type.$cstNode?.text}" is a type. A type stands in a statement, in a cast, or as the value of the parameter "type".`, { node: type });
+        }
+    }
+
+    checkDeleteRuleHasItsPlace(rule: DeleteRule, accept: ValidationAcceptor): void {
+        if (!isForeignKey(rule.$container) && !isColumnReferences(rule.$container) && !actionOfValue(rule)) {
+            accept('error', `"${rule.$cstNode?.text}" says what happens to a deleted row. It stands after "on delete" of a foreign key, or as the value of "on-delete".`, { node: rule });
+        }
+    }
+
     checkNameListIsColumns(list: NameList, accept: ValidationAcceptor): void {
         if (!actionOfValue(list)) {
             accept('error', 'A list of names in square brackets is the value of a parameter that takes columns, for example "columns: [book_id, currency]".',
@@ -358,6 +383,7 @@ const KIND_TEXT: Record<ParameterKind, string> = {
     type: 'a type, such as varchar(200)',
     expression: 'an expression',
     boolean: 'true or false',
+    'delete-rule': 'one of: cascade, set null, restrict, no action',
 };
 
 function hasKind(value: Expression, kind: ParameterKind): boolean {
@@ -366,7 +392,8 @@ function hasKind(value: Expression, kind: ParameterKind): boolean {
         case 'columns': return asNames(value) !== undefined;
         case 'type': return asType(value) !== undefined;
         case 'boolean': return asBoolean(value) !== undefined;
-        case 'expression': return !isNameList(value);
+        case 'expression': return !isNameList(value) && !isDeleteRule(value);
+        case 'delete-rule': return isDeleteRule(value);
     }
 }
 
@@ -400,7 +427,7 @@ function written(node: AstNode, property: string): string {
     return GrammarUtils.findNodeForProperty(node.$cstNode, property)?.text ?? '';
 }
 
-const SIMPLE_VALUES = new Set(['StringLiteral', 'NumberLiteral', 'DateLiteral', 'NullLiteral', 'BooleanLiteral', 'NameRef', 'ColumnRef', 'Placeholder']);
+const SIMPLE_VALUES = new Set(['StringLiteral', 'NumberLiteral', 'DateLiteral', 'NullLiteral', 'BooleanLiteral', 'NameRef', 'ColumnRef', 'Placeholder', 'DeleteRule', 'TypeValue']);
 
 function isSimpleValue(value: Expression): boolean {
     return SIMPLE_VALUES.has(value.$type) || (isNegativeExpression(value) && isNumberLiteral(value.operand));

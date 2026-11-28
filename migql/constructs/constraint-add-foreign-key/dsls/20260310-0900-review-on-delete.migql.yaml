@@ -1,0 +1,13 @@
+migration: 20260310-0900-review-on-delete
+
+parts:
+  - fk-book:
+      constraint-add-foreign-key: { name: fk_review_book, table: review, columns: book_id, references: book, on-delete: cascade }
+
+  - fk-customer:
+      constraint-add-foreign-key:
+        name: fk_review_customer
+        table: review
+        columns: customer_id
+        references: customer
+        on-delete: set null

@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
     {
-        ignores: ['**/node_modules/**', '**/out/**', '**/dist/**', '**/generated/**', 'website/**', '**/.astro/**', 'clients/java/build/**', 'clients/java/.gradle/**'],
+        ignores: ['**/node_modules/**', '.stryker-tmp/**', 'reports/**', '**/out/**', '**/dist/**', '**/generated/**', 'website/**', '**/.astro/**', 'clients/java/build/**', 'clients/java/.gradle/**'],
     },
     js.configs.recommended,
     ...tseslint.configs.recommended,
@@ -15,6 +15,16 @@ export default tseslint.config(
     {
         files: ['**/*.mjs'],
         languageOptions: { globals: { process: 'readonly', console: 'readonly', setInterval: 'readonly', URL: 'readonly' } },
+    },
+    {
+        // The order of names and files must be the same on every computer, whatever its language.
+        files: ['core/**', 'migql/**', 'databases/**'],
+        rules: {
+            'no-restricted-properties': ['error', {
+                property: 'localeCompare',
+                message: 'Order text by its characters (a < b), not with the rules of a language: the order must be the same on every computer.',
+            }],
+        },
     },
     {
         // Database-specific code is reached through interfaces that core/ defines.

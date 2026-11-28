@@ -311,7 +311,7 @@
           "additionalProperties": false
         },
         "constraint-add-foreign-key": {
-          "description": "Adds a foreign key without blocking the table while its rows are checked.\n\n## Result\n\nThe foreign key exists and is valid. Every row must point to an existing row of the other table.\n\n## Parameters\n\n| Parameter | Meaning |\n|---|---|\n| `name` | The name of the constraint. The second step needs it. |\n| `table` | The table that gets the foreign key. |\n| `columns` | The column that points to the other table, or a list of columns: `[book_id, currency]`. |\n| `references` | The table that is pointed to. |\n| `referenced-columns` | Optional. The columns of the other table. Without it, its primary key. |\n\n## PostgreSQL\n\nTwo steps:\n\n1. The constraint is added as not valid. New and changed rows are checked from now on.\n2. The validation of the constraint checks the rows that exist.\n\n## Locks\n\nStep 1 takes a strong lock on both tables for a moment. Step 2 reads the rows under a lock that lets everybody read and write.\n\n## After a failure\n\n- Step 2 fails if a row points to nothing. The constraint stays, not valid. Correct the rows and run again; the run continues with step 2.\n\n## Notes\n\n- The plain statement `alter table … add constraint … foreign key …` under `do` is one step. It checks all rows under its lock.\n- A rule for a deleted row, such as `on delete cascade`, has no parameter yet. Use the plain statement in a `native` part until it has.",
+          "description": "Adds a foreign key without blocking the table while its rows are checked.\n\n## Result\n\nThe foreign key exists and is valid. Every row must point to an existing row of the other table.\n\n## Parameters\n\n| Parameter | Meaning |\n|---|---|\n| `name` | The name of the constraint. The second step needs it. |\n| `table` | The table that gets the foreign key. |\n| `columns` | The column that points to the other table, or a list of columns: `[book_id, currency]`. |\n| `references` | The table that is pointed to. |\n| `referenced-columns` | Optional. The columns of the other table. Without it, its primary key. |\n| `on-delete` | Optional. What happens to a row when the row it points to is deleted: `cascade` deletes it too, `set null` empties its columns, `restrict` and `no action` refuse the delete. Without it, `no action`. |\n\n## PostgreSQL\n\nTwo steps:\n\n1. The constraint is added as not valid. New and changed rows are checked from now on.\n2. The validation of the constraint checks the rows that exist.\n\n## Locks\n\nStep 1 takes a strong lock on both tables for a moment. Step 2 reads the rows under a lock that lets everybody read and write.\n\n## After a failure\n\n- Step 2 fails if a row points to nothing. The constraint stays, not valid. Correct the rows and run again; the run continues with step 2.\n\n## Notes\n\n- The plain statement `alter table … add constraint … foreign key …` under `do` is one step. It checks all rows under its lock.\n- The plain statement under `do` takes the same rule at its end: `… references book on delete cascade`.",
           "type": "object",
           "properties": {
             "name": {
@@ -354,6 +354,15 @@
                   },
                   "minItems": 1
                 }
+              ]
+            },
+            "on-delete": {
+              "description": "Optional. What happens to a row when the row it points to is deleted: `cascade` deletes it too, `set null` empties its columns, `restrict` and `no action` refuse the delete. Without it, `no action`.",
+              "enum": [
+                "cascade",
+                "set null",
+                "restrict",
+                "no action"
               ]
             }
           },

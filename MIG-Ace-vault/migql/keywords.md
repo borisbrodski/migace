@@ -11,10 +11,11 @@ The rule is in [Names and case](names-and-case.md): a keyword is accepted as a n
 
 A test compares this table with the grammar (`migql/test/parser/names.test.ts`). A keyword that is added to the grammar has to be added here, with its reason.
 
-26 of 58 keywords can be a name without quotes.
+33 of 70 keywords can be a name without quotes.
 
 | Keyword | Name without quotes | Reason |
 |---|---|---|
+| `action` | yes | only after `no` in `on delete no action` |
 | `add` | yes | starts a change of a table |
 | `all` | yes | a value of `fill` |
 | `alter` | yes | starts a statement or a change of a table |
@@ -22,8 +23,10 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `as` | no | continues an expression inside `cast` |
 | `between` | no | continues an expression |
 | `by` | yes | only in `batch` |
+| `cascade` | no | starts the rule for a deleted row, where the value of `on-delete` could also be a name |
 | `case` | no | starts an expression |
 | `cast` | no | starts an expression |
+| `character` | no | starts a type, where a type of the schema with any name could stand |
 | `check` | no | starts a constraint where a column may start |
 | `column` | yes | follows a verb; as a condition it continues with `table.column exists` |
 | `concurrently` | no | may stand before the name of an index |
@@ -33,6 +36,7 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `date` | yes | starts a date literal, which continues with a text in quotes |
 | `default` | no | follows the type of a column |
 | `delete` | yes | starts a statement |
+| `double` | no | starts the type `double precision`, where a type of the schema with any name could stand |
 | `drop` | yes | starts a statement or a change of a table |
 | `else` | no | continues `case` |
 | `end` | no | ends `case` |
@@ -51,19 +55,23 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `key` | yes | only after `primary` and `foreign` |
 | `like` | no | continues an expression |
 | `next` | yes | starts `next value for`, which continues with `value` |
+| `no` | no | starts `no action`, where the value of `on-delete` could also be a name |
 | `not` | no | starts and continues an expression |
 | `null` | no | is a value |
 | `on` | yes | only between the name of an index and its table |
 | `or` | no | continues an expression |
+| `precision` | yes | only after `double` |
 | `primary` | no | starts a constraint where a column may start |
 | `ran` | no | starts a condition; as a name it would hide the completion of parts in the editor |
 | `references` | no | follows the type of a column |
 | `rename` | yes | starts a statement |
 | `required` | yes | a value of `fill` |
+| `restrict` | no | is the rule for a deleted row, where the value of `on-delete` could also be a name |
 | `select` | no | starts a subquery |
 | `set` | no | starts a clause; a name before it would be read as an alias |
 | `table` | yes | follows a verb; as a condition it continues with a name and `exists` |
 | `then` | no | continues `case` |
+| `time` | yes | only inside `with time zone`; as a type it is a name of the list |
 | `to` | yes | only in `rename` |
 | `true` | no | is a value |
 | `type` | yes | only inside `alter column` |
@@ -71,8 +79,12 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `update` | yes | starts a statement |
 | `value` | yes | only after `next` |
 | `values` | yes | only after the column list of `insert` |
+| `varying` | yes | only after `character` |
 | `when` | no | continues `case` |
 | `where` | no | starts a clause; a name before it would be read as an alias |
+| `with` | yes | only after a type, in `with time zone` |
+| `without` | yes | only after a type, in `without time zone` |
+| `zone` | yes | only at the end of `with time zone` |
 
 ## What "no" means for an author
 

@@ -63,7 +63,8 @@ export async function loadProject(folder: string): Promise<Project> {
             }).map(([uri]) => URI.parse(uri));
             await builder.update(changed, deleted);
             await builder.build(documents.all.toArray(), { validation: true });
-            const loaded = documents.all.toArray().sort((a, b) => relative(a).localeCompare(relative(b)));
+            // By characters, not by the rules of a language: the order is the same on every computer.
+            const loaded = documents.all.toArray().sort((a, b) => (relative(a) < relative(b) ? -1 : relative(a) > relative(b) ? 1 : 0));
             project.files = loaded.map(relative);
             project.snippets = loaded.map(document => ({
                 file: relative(document),

@@ -15,6 +15,7 @@ The foreign key exists and is valid. Every row must point to an existing row of 
 | `columns` | The column that points to the other table, or a list of columns: `[book_id, currency]`. |
 | `references` | The table that is pointed to. |
 | `referenced-columns` | Optional. The columns of the other table. Without it, its primary key. |
+| `on-delete` | Optional. What happens to a row when the row it points to is deleted: `cascade` deletes it too, `set null` empties its columns, `restrict` and `no action` refuse the delete. Without it, `no action`. |
 
 ## PostgreSQL
 
@@ -34,4 +35,4 @@ Step 1 takes a strong lock on both tables for a moment. Step 2 reads the rows un
 ## Notes
 
 - The plain statement `alter table … add constraint … foreign key …` under `do` is one step. It checks all rows under its lock.
-- A rule for a deleted row, such as `on delete cascade`, has no parameter yet. Use the plain statement in a `native` part until it has.
+- The plain statement under `do` takes the same rule at its end: `… references book on delete cascade`.

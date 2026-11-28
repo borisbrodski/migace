@@ -9,8 +9,9 @@
 /**
  * `name`: one name. `columns`: one name or a list of names. `type`: a type, such as `varchar(200)`.
  * `expression`: an expression of the statement language. `boolean`: `true` or `false`.
+ * `delete-rule`: what happens to a row whose referenced row is deleted: `cascade`, `set null`, `restrict` or `no action`.
  */
-export type ParameterKind = 'name' | 'columns' | 'type' | 'expression' | 'boolean';
+export type ParameterKind = 'name' | 'columns' | 'type' | 'expression' | 'boolean' | 'delete-rule';
 
 export interface ActionParameter {
     name: string;
@@ -37,7 +38,7 @@ export const ACTIONS: Action[] = [
     { name: 'constraint-add-check', parameters: [mandatory('name'), mandatory('table'), mandatory('check', 'expression')] },
     {
         name: 'constraint-add-foreign-key',
-        parameters: [mandatory('name'), mandatory('table'), mandatory('columns', 'columns'), mandatory('references'), optional('referenced-columns', 'columns')],
+        parameters: [mandatory('name'), mandatory('table'), mandatory('columns', 'columns'), mandatory('references'), optional('referenced-columns', 'columns'), optional('on-delete', 'delete-rule')],
     },
 ];
 
