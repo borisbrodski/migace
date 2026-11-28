@@ -41,6 +41,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Maven Central refuses too many downloads at a time (HTTP 429); the cache keeps them between runs.
+          cache: gradle
+          cache-dependency-path: clients/java/*.gradle
 
       - name: What PostgreSQL the image of the runner has
         run: |
@@ -121,6 +124,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Maven Central refuses too many downloads at a time (HTTP 429); the cache keeps them between runs.
+          cache: gradle
+          cache-dependency-path: clients/java/*.gradle
       - name: PostgreSQL from the apt repository of the PostgreSQL project
         run: |
           sudo apt-get install -y postgresql-common
