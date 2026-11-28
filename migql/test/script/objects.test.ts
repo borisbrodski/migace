@@ -1,0 +1,397 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+import { compare, differencesText, fingerprint } from '@migace/core';
+import { folderWith } from '../plan/project-folder.js';
+import { baseline, BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, EXTENSIONS, scriptOf, scriptWith } from './support.js';
+
+const HERE = fileURLToPath(new URL('.', import.meta.url));
+const { bare, bookshop, run, runFailing, rows, exec, model, schema } = createScriptDatabase();
+
+const TABLES = 'create table orders (id bigint primary key, total integer);\ncreate table order_item (id bigint primary key, order_id bigint, price integer);\n';
+const OBJECTS = [
+    'create view v_a as select sum(total) as total from orders;',
+    'create view v_b as select total from v_a;',
+    "comment on view v_b is 'Built on v_a';",
+    'create function f() returns integer language sql as $$ select 1 $$;',
+    'create function tf() returns trigger language plpgsql as $$ begin return new; end $$;',
+    'create trigger trg before insert on order_item for each row execute function tf();',
+    'create procedure p() language sql as $$ select 1 $$;',
+].join('\n');
+const SNIPPET = { '20260302-0900-a': ['parts:', '  - p:', '      do: alter table orders add column note varchar(10)'] };
+
+/** A script of one snippet and a schema folder with the given objects. */
+const scriptWithObjects = (objects: string, snippets: Record<string, string[]> = SNIPPET) =>
+    scriptWith(snippets, { schemaFolder: folderWith({ '10-tables.sql': TABLES, '20-objects.sql': objects }) });
+
+/** The numbers that PostgreSQL gives the objects: a replaced object gets a new one, except a function with a new body. */
+const identifiers = async () => Object.fromEntries((await rows(`
+    select 'view ' || c.relname as object, c.oid::text as id from pg_class c where c.relnamespace = current_schema()::regnamespace and c.relkind = 'v'
+    union all select 'routine ' || p.proname, p.oid::text from pg_proc p where p.pronamespace = current_schema()::regnamespace
+    union all select 'trigger ' || g.tgname, g.oid::text from pg_trigger g join pg_class c on c.oid = g.tgrelid where c.relnamespace = current_schema()::regnamespace and not g.tgisinternal
+`)).map(row => [row.object, row.id]));
+
+const objectNotices = (notices: string[]) => notices.filter(notice => /^(view|function|procedure|trigger) |^Views, functions|^Left alone/.test(notice));
+
+// M4.6-AC-17
+describe('A run that finds no ledger', () => {
+    test('installs an empty schema', async () => {
+        await bare();
+
+        await run(await scriptWithObjects(OBJECTS));
+
+        expect(await rows("select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
+    });
+
+    test('stops on a schema with objects, changes nothing, and lists up to ten of them', async () => {
+        await bare();
+        await exec(Array.from({ length: 12 }, (_, index) => `create table t${String(index + 1).padStart(2, '0')} (id bigint)`).join('; '));
+
+        const { error } = await runFailing(await scriptWithObjects(OBJECTS));
+
+        expect(error).toBe('This schema has objects and no ledger of MIG-Ace: table t01, table t02, table t03, table t04, table t05, table t06, table t07, table t08, ' +
+            'table t09, table t10 and 2 more. Adopting such a database is not available yet. This run changes nothing.');
+        expect(await rows(`select count(*)::integer as tables from pg_tables where schemaname = '${schema()}'`)).toEqual([{ tables: 12 }]);
+    });
+});
+
+// M4.6-AC-08
+describe('An extension that the schema needs', () => {
+    test('stops a run on a database without it, before anything changes', async () => {
+        await bare();
+        const script = await scriptWith(SNIPPET, { schemaFolder: folderWith({ '10.sql': `create extension if not exists no_such_extension;\n${TABLES}` }) });
+
+        const { error } = await runFailing(script);
+
+        expect(error).toBe('The schema needs the extension no_such_extension, which this database does not have. ' +
+            'A user who may create extensions creates it once; then run again. This run changes nothing.');
+        expect(await rows(`select count(*)::integer as tables from pg_tables where schemaname = '${schema()}'`)).toEqual([{ tables: 0 }]);
+    });
+});
+
+// M4.6-AC-18, M4.6-AC-19, M4.6-AC-20
+describe('An install', () => {
+    test('runs every statement of the schema folder as a step, records every snippet as included and every object, and stores the fingerprint', async () => {
+        await bare();
+        const script = await scriptWith(SNIPPET, { schemaFolder: folderWith({ '10-tables.sql': TABLES, '20-objects.sql': OBJECTS }), fingerprint: 'abc123' });
+
+        const notices = await run(script);
+
+        expect(notices).toEqual([
+            'install, part 10-tables.sql: done',
+            'view v_a: created', 'view v_b: created', 'function f(): created', 'function tf(): created', 'trigger trg on order_item: created', 'procedure p(): created',
+            'Views, functions, procedures and triggers: 6 created, 0 replaced, 0 dropped, 0 left alone.',
+            'Installed. Every snippet is recorded as included.',
+            'Done: 8 steps ran.',
+        ]);
+        expect(await rows("select snippet_uid, part, step, steps, state from mig_part_run where snippet_uid = '@install' order by id")).toEqual([
+            { snippet_uid: '@install', part: '10-tables.sql', step: 1, steps: 2, state: 'done' },
+            { snippet_uid: '@install', part: '10-tables.sql', step: 2, steps: 2, state: 'done' },
+        ]);
+        expect(await rows('select uid, state from mig_snippet')).toEqual([{ uid: 'UID1', state: 'included' }]);
+        expect(await rows('select kind, identity, checksum is not null as known from mig_object order by kind, identity')).toEqual([
+            { kind: 'function', identity: 'f()', known: true }, { kind: 'function', identity: 'tf()', known: true }, { kind: 'procedure', identity: 'p()', known: true },
+            { kind: 'trigger', identity: 'trg on order_item', known: true }, { kind: 'view', identity: 'v_a', known: true }, { kind: 'view', identity: 'v_b', known: true },
+        ]);
+        expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: 'abc123' }]);
+        expect(await rows("select obj_description('v_b'::regclass, 'pg_class') as comment")).toEqual([{ comment: 'Built on v_a' }]);
+        expect(await rows(`select count(*)::integer as columns from information_schema.columns where table_schema = '${schema()}' and column_name = 'note'`))
+            .toEqual([{ columns: 0 }]);
+    });
+
+    test('a second run does nothing: no statement of a snippet or an object runs', async () => {
+        await bare();
+        const script = await scriptWithObjects(OBJECTS);
+        await run(script);
+        const before = { rows: await rows('select count(*)::integer as rows from mig_part_run'), objects: await rows('select kind, identity, installed_at from mig_object order by 1, 2'), ids: await identifiers() };
+
+        expect(objectNotices(await run(script))).toEqual(['Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 6 left alone.']);
+        expect(await rows('select count(*)::integer as rows from mig_part_run')).toEqual(before.rows);
+        expect(await rows('select kind, identity, installed_at from mig_object order by 1, 2')).toEqual(before.objects);
+        expect(await identifiers()).toEqual(before.ids);
+    });
+
+    test('a snippet added after the install is pending and runs', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS));
+
+        const notices = await run(await scriptWithObjects(OBJECTS, { ...SNIPPET, '20260303-0900-b': ['parts:', '  - q:', '      do: alter table orders add column later integer'] }));
+
+        expect(notices.filter(notice => notice.includes('part'))).toEqual(['20260303-0900-b, part q: done']);
+        expect(await rows('select uid, state from mig_snippet order by uid')).toEqual([{ uid: 'UID1', state: 'included' }, { uid: 'UID2', state: 'done' }]);
+    });
+
+    // M4.6-AC-16
+    test('a part of an included snippet never runs, and ran is false for it', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS));
+        const repair = { '20260303-0900-repair': ['parts:', '  - fix:', '      when: ran a.p', '      do: alter table orders add column fixed integer'] };
+
+        const notices = await run(await scriptWithObjects(OBJECTS, { ...SNIPPET, ...repair }));
+
+        expect(notices.filter(notice => notice.includes('part'))).toEqual(['20260303-0900-repair, part fix: skipped, because this is not true: ran a.p']);
+        expect(await rows("select count(*)::integer as rows from mig_part_run where snippet_uid = 'UID1'")).toEqual([{ rows: 0 }]);
+    });
+
+    // M4.6-AC-21
+    test('that fails stops; the next run continues at the statement that failed', async () => {
+        await bare();
+        const broken = folderWith({ '10.sql': 'create table a (id bigint primary key);\ncreate table b (id bigint references c);\n' });
+        const fixed = folderWith({ '10.sql': 'create table a (id bigint primary key);\ncreate table b (id bigint references a);\n' });
+
+        const { error } = await runFailing(await scriptWith(SNIPPET, { schemaFolder: broken }));
+        expect(error).toBe('install, part 10.sql: relation "c" does not exist');
+
+        expect((await run(await scriptWith(SNIPPET, { schemaFolder: fixed }))).filter(notice => notice.startsWith('install'))).toEqual(['install, part 10.sql: done']);
+        expect(await rows("select step, state from mig_part_run where snippet_uid = '@install' order by id")).toEqual([
+            { step: 1, state: 'done' }, { step: 2, state: 'failed' }, { step: 2, state: 'done' },
+        ]);
+        expect(await rows("select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
+    });
+
+    // M4.6-AC-23
+    test('into a second schema of a database whose first schema is installed works, and the first is unchanged', async () => {
+        await bare();
+        const first = schema();
+        const script = await scriptWithObjects(OBJECTS);
+        await run(script);
+        const before = await rows(`select count(*)::integer as rows from ${first}.mig_part_run`);
+        await bare();
+
+        await run(script);
+
+        expect(await rows("select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
+        expect(await rows(`select count(*)::integer as rows from ${first}.mig_part_run`)).toEqual(before);
+    });
+});
+
+// M4.6-AC-22, M4.6-AC-36
+describe('The bookshop', () => {
+    test('installed on an empty database and migrated from release 1.0.0 end in the same schema and the same stored fingerprint', async () => {
+        const options = { schemaFolder: BOOKSHOP_SCHEMA };
+        await bare();
+        const installNotices = await run(await scriptOf(BOOKSHOP_MIGRATIONS, options));
+        const installed = await model();
+        const expected = fingerprint(installed);
+        const script = await scriptOf(BOOKSHOP_MIGRATIONS, { ...options, fingerprint: expected });
+        await run(script);
+        await bookshop();
+
+        const migrateNotices = await run(script);
+        const migrated = await model();
+
+        expect(differencesText(compare(installed, migrated))).toBe('');
+        expect(fingerprint(migrated)).toBe(expected);
+        expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: expected }]);
+        await expect(installNotices.join('\n') + '\n').toMatchFileSnapshot(path.join(HERE, 'bookshop-install.txt'));
+        // The notices of a migration are the committed files of the test in bookshop-run.test.ts.
+        expect(migrateNotices.filter(notice => notice.startsWith('Views, functions'))).toEqual(['Views, functions, procedures and triggers: 3 created, 2 replaced, 0 dropped, 0 left alone.']);
+    });
+});
+
+// M4.6-AC-15
+describe('A ledger of format 1', () => {
+    test('is upgraded by a run and then behaves like a new one', async () => {
+        await bare();
+        for (const statement of baseline()) {
+            await exec(statement);
+        }
+        // What the script of format 1 left: a database migrated by M4.4 and M4.5.
+        await run(fs.readFileSync(path.join(HERE, 'fixtures', 'bookshop-script-format-1.sql'), 'utf8'));
+        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '1' }]);
+
+        const notices = await run(await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA }));
+
+        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '2' }]);
+        expect(notices.filter(notice => notice.includes('part') && !notice.includes('already done'))).toEqual([
+            '20260615-0900-order-total-bigint, part widen-total: the views v_order_totals go for a time. Those of schema/ are created again at the end of the run.',
+            '20260615-0900-order-total-bigint, part widen-total: done',
+        ]);
+        expect(await rows('select count(*)::integer as objects from mig_object where checksum is not null')).toEqual([{ objects: 5 }]);
+        expect(objectNotices(await run(await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA }))))
+            .toEqual(['Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 5 left alone.']);
+    });
+});
+
+// M4.6-AC-24 to M4.6-AC-33
+describe('Replacing objects', () => {
+    const installed = async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS));
+        return identifiers();
+    };
+
+    test('a function with a new body keeps its number, so that what depends on it stays', async () => {
+        const before = await installed();
+
+        const notices = await run(await scriptWithObjects(OBJECTS.replace('select 1 $$;\ncreate function tf', () => 'select 2 $$;\ncreate function tf')));
+
+        expect(objectNotices(notices)).toEqual(['function f(): replaced', 'Views, functions, procedures and triggers: 0 created, 1 replaced, 0 dropped, 5 left alone.']);
+        expect(await identifiers()).toEqual(before);
+        expect(await rows('select f() as value')).toEqual([{ value: 2 }]);
+    });
+
+    test('a function whose result type changed is dropped and created; one that a view uses fails with what depends on it', async () => {
+        await installed();
+        const used = OBJECTS + '\ncreate view v_f as select f() as value;';
+        await run(await scriptWithObjects(used));
+
+        const { error } = await runFailing(await scriptWithObjects(used.replace('create function f() returns integer language sql as $$ select 1 $$', () => 'create function f() returns text language sql as $$ select \'1\' $$')));
+
+        expect(error).toBe('objects, part function f(): cannot drop function f() because other objects depend on it: view v_f depends on function f()');
+        expect(await rows("select state from mig_part_run where snippet_uid = '@objects' and part = 'function f()' order by id")).toEqual([{ state: 'done' }, { state: 'failed' }]);
+    });
+
+    test('a view is replaced together with the views built on it, and permissions given on them are kept', async () => {
+        const before = await installed();
+        await exec('grant select on v_b to public');
+
+        const notices = await run(await scriptWithObjects(OBJECTS.replace('sum(total) as total', 'sum(total) + 0 as total')));
+
+        expect(objectNotices(notices)).toEqual([
+            'view v_b: replaced, with the view v_a it is built on', 'view v_a: replaced',
+            'Views, functions, procedures and triggers: 0 created, 2 replaced, 0 dropped, 4 left alone.',
+        ]);
+        const after = await identifiers();
+        expect([after['view v_a'] === before['view v_a'], after['view v_b'] === before['view v_b'], after['routine f'] === before['routine f']]).toEqual([false, false, true]);
+        expect(await rows("select has_table_privilege('public', 'v_b', 'select') as granted, obj_description('v_b'::regclass, 'pg_class') as comment"))
+            .toEqual([{ granted: true, comment: 'Built on v_a' }]);
+    });
+
+    test('a trigger is replaced', async () => {
+        const before = await installed();
+
+        const notices = await run(await scriptWithObjects(OBJECTS.replace('before insert on order_item', 'before insert or update on order_item')));
+
+        expect(objectNotices(notices)[0]).toBe('trigger trg on order_item: replaced');
+        expect((await identifiers())['trigger trg']).not.toBe(before['trigger trg']);
+    });
+
+    test('an object that the ledger has and the script no longer has is dropped: triggers, then views, then functions and procedures', async () => {
+        await installed();
+
+        const notices = await run(await scriptWithObjects('create function tf() returns trigger language plpgsql as $$ begin return new; end $$;'));
+
+        expect(objectNotices(notices)).toEqual([
+            'trigger trg on order_item: dropped', 'view v_b: dropped', 'view v_a: dropped', 'function f(): dropped', 'procedure p(): dropped',
+            'Views, functions, procedures and triggers: 0 created, 0 replaced, 5 dropped, 1 left alone.',
+        ]);
+        expect(Object.keys(await identifiers()).sort()).toEqual(['routine tf']);
+    });
+
+    test('an object of these kinds that is neither in the ledger nor in the script is left alone and listed', async () => {
+        await installed();
+        await exec('create view v_admin as select count(*) as orders from orders');
+
+        const notices = await run(await scriptWithObjects(OBJECTS));
+
+        expect(notices).toContain('Left alone, not installed by MIG-Ace: view v_admin');
+        expect(Object.keys(await identifiers())).toContain('view v_admin');
+    });
+
+    test('the parameter replace_objects=all replaces every object, whatever the checksums say', async () => {
+        const before = await installed();
+
+        const notices = await run(await scriptWithObjects(OBJECTS), { schema: schema(), extra_schemas: EXTENSIONS, replace_objects: 'all' });
+
+        expect(objectNotices(notices).at(-1)).toBe('Views, functions, procedures and triggers: 0 created, 6 replaced, 0 dropped, 0 left alone.');
+        expect((await identifiers())['view v_a']).not.toBe(before['view v_a']);
+    });
+
+    test('a change of white space or comments replaces nothing', async () => {
+        const before = await installed();
+
+        const notices = await run(await scriptWithObjects(OBJECTS.replace(/ as /g, '   as\n   ').replace('create view v_a', '-- The total of all orders.\ncreate  view v_a')));
+
+        expect(objectNotices(notices)).toEqual(['Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 6 left alone.']);
+        expect(await identifiers()).toEqual(before);
+    });
+
+    // M4.6-AC-34
+    test('a jump over several versions replaces what changed once, keeps the rest, and drops what is gone', async () => {
+        const before = await installed();
+        const now = OBJECTS.replace('sum(total) as total', 'sum(total) + 0 as total').replace('create procedure p() language sql as $$ select 1 $$;', '');
+
+        const notices = await run(await scriptWithObjects(now));
+
+        expect(objectNotices(notices).at(-1)).toBe('Views, functions, procedures and triggers: 0 created, 2 replaced, 1 dropped, 3 left alone.');
+        const after = await identifiers();
+        expect([after['routine f'] === before['routine f'], after['trigger trg'] === before['trigger trg'], 'routine p' in after]).toEqual([true, true, false]);
+    });
+
+    // M4.6-AC-35
+    test('a failure while an object is replaced is recorded like a step, nothing after it runs, and the next run continues there', async () => {
+        await installed();
+        const broken = OBJECTS.replace('sum(total) as total', 'sum(no_such_column) as total').replace('select 1 $$;\ncreate function tf', () => 'select 3 $$;\ncreate function tf');
+
+        const { error } = await runFailing(await scriptWithObjects(broken));
+
+        expect(error).toBe('objects, part view v_a: column "no_such_column" does not exist');
+        expect(await rows('select f() as value')).toEqual([{ value: 1 }]);
+        const fixed = OBJECTS.replace('select 1 $$;\ncreate function tf', () => 'select 3 $$;\ncreate function tf');
+        expect(objectNotices(await run(await scriptWithObjects(fixed))).at(-1)).toBe('Views, functions, procedures and triggers: 0 created, 1 replaced, 0 dropped, 5 left alone.');
+        expect(await rows('select f() as value')).toEqual([{ value: 3 }]);
+    });
+
+    test('an object that somebody dropped by hand is created again', async () => {
+        await installed();
+        await exec('drop view v_b');
+
+        expect(objectNotices(await run(await scriptWithObjects(OBJECTS)))[0]).toBe('view v_b: created');
+    });
+});
+
+// M4.6-AC-37 to M4.6-AC-40
+describe('Views that block a change of a column', () => {
+    const WIDEN = { '20260302-0900-a': ['parts:', '  - widen:', '      do: alter table orders alter column total type bigint'] };
+
+    test('go before the part and come back at the end of the run, with the permissions they had', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS, {}));
+        await exec('grant select on v_b to public');
+
+        const notices = await run(await scriptWithObjects(OBJECTS, WIDEN));
+
+        expect(notices.slice(0, 2)).toEqual([
+            '20260302-0900-a, part widen: the views v_a, v_b go for a time. Those of schema/ are created again at the end of the run.',
+            '20260302-0900-a, part widen: done',
+        ]);
+        expect(objectNotices(notices)).toEqual(['view v_a: created', 'view v_b: created', 'Views, functions, procedures and triggers: 2 created, 0 replaced, 0 dropped, 4 left alone.']);
+        expect(await rows("select has_table_privilege('public', 'v_b', 'select') as granted, data_type from information_schema.columns where table_schema = current_schema() and table_name = 'orders' and column_name = 'total'"))
+            .toEqual([{ granted: true, data_type: 'bigint' }]);
+    });
+
+    test('a view that is not in the script is named, and its definition is written into the log', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS, {}));
+        await exec('create view v_admin as select total from orders');
+
+        const notices = await run(await scriptWithObjects(OBJECTS, WIDEN));
+
+        expect(notices).toContain('20260302-0900-a, part widen: the view v_admin uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.');
+        expect(await rows("select message from mig_log where event = 'view dropped'")).toEqual([{ message: expect.stringMatching(/^create view "?shop_\d+"?\.v_admin as  ?SELECT total\s+FROM orders/) }]);
+    });
+
+    test('a run that fails after the drop leaves the views missing; the next run creates them', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS, {}));
+        const failing = { ...WIDEN, '20260303-0900-b': ['parts:', '  - broken:', '      do: delete from no_such_table'] };
+
+        await runFailing(await scriptWithObjects(OBJECTS, failing));
+        expect(Object.keys(await identifiers()).filter(name => name.startsWith('view'))).toEqual([]);
+
+        await exec('create table no_such_table (id bigint)');
+        await run(await scriptWithObjects(OBJECTS, failing));
+        expect(Object.keys(await identifiers()).filter(name => name.startsWith('view')).sort()).toEqual(['view v_a', 'view v_b']);
+    });
+
+    test('the change runs in the same transaction as the drop: when it fails, the views are still there', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS, {}));
+
+        await runFailing(await scriptWithObjects(OBJECTS, { '20260302-0900-a': ['parts:', '  - widen:', '      do: alter table orders alter column total type date'] }));
+
+        expect(Object.keys(await identifiers()).filter(name => name.startsWith('view')).sort()).toEqual(['view v_a', 'view v_b']);
+    });
+});

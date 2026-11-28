@@ -6,7 +6,7 @@ import { LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@migace/postgres
 import { projectWith } from '../plan/project-folder.js';
 import { BOOKSHOP_MIGRATIONS, createScriptDatabase, EXTENSIONS, planOf, scriptOf, scriptWith } from './support.js';
 
-const { bookshop, empty, run, runFailing, rows, exec, model, schema, session, sessionState } = createScriptDatabase();
+const { bare, bookshop, bookshopWithLedger, empty, run, runFailing, rows, exec, model, schema, session, sessionState } = createScriptDatabase();
 
 const CUSTOMERS = "insert into customer (id, name, mail, created_at) values (1, 'Maria', 'maria@example.org', now()), (2, 'Jo', null, now())";
 
@@ -16,17 +16,17 @@ const states = async () => (await partRuns()).map(row => `${row.part} ${row.step
 // M4.1-AC-13, M4.1-AC-15, M4.1-AC-16, M4.1-AC-17
 describe('The ledger', () => {
     test('is created by the first run, with the prefix mig_ and without a batch table', async () => {
-        await bookshop();
+        await bare();
 
-        await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: alter table customer add column note varchar(10)'] }));
+        await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: create table customer (id bigint)'] }));
 
         expect((await model({ ledgerPrefix: 'none_' })).tables.map(table => table.name).filter(name => name.startsWith('mig_')))
-            .toEqual(['mig_log', 'mig_meta', 'mig_part_run', 'mig_run', 'mig_snippet']);
-        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '1' }]);
+            .toEqual(['mig_log', 'mig_meta', 'mig_object', 'mig_part_run', 'mig_run', 'mig_snippet']);
+        expect(await rows("select key, value from mig_meta order by key")).toEqual([{ key: 'format', value: '2' }, { key: 'install', value: 'done' }]);
     });
 
     test('its prefix is a parameter of the compiler', async () => {
-        await bookshop();
+        await bookshopWithLedger('lg_');
 
         await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from customer'] }, { ledgerPrefix: 'lg_' }));
 
@@ -85,12 +85,12 @@ describe('The ledger', () => {
         await bookshop();
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: alter table customer add column note varchar(10)'] });
         await run(script.replace('add column note', 'add column first_note'));
-        await exec("update mig_meta set value = '2' where key = 'format'");
+        await exec("update mig_meta set value = '3' where key = 'format'");
         const before = await model();
 
         const { error } = await runFailing(script);
 
-        expect(error).toBe('The ledger of this database has the format 2. This script knows the format 1 and changes nothing. Use the script of a newer version.');
+        expect(error).toBe('The ledger of this database has the format 3. This script knows the format 2 and changes nothing. Use the script of a newer version.');
         expect(fingerprint(await model())).toBe(fingerprint(before));
         expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 1 }]);
     });
@@ -108,8 +108,9 @@ describe('The schema of a run', () => {
         const columns = (name: string) => rows(`select column_name from information_schema.columns where table_schema = '${name}' and table_name = 'customer' order by 1`);
         expect(await columns(schema())).toEqual([{ column_name: 'id' }, { column_name: 'note' }]);
         expect(await columns(other)).toEqual([{ column_name: 'id' }]);
-        expect(await rows(`select count(*)::integer as tables from information_schema.tables where table_schema in ('${other}', 'public') and table_name like 'mig_%'`))
+        expect(await rows(`select count(*)::integer as tables from information_schema.tables where table_schema = 'public' and table_name like 'mig_%'`))
             .toEqual([{ tables: 0 }]);
+        expect(await rows(`select count(*)::integer as runs from ${other}.mig_run`)).toEqual([{ runs: 0 }]);
     });
 });
 
@@ -245,8 +246,8 @@ describe('Limits', () => {
 
         const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), extra_schemas: EXTENSIONS, lock_timout: '1s' });
 
-        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout.');
-        expect(await rows("select to_regclass('mig_meta') is null as no_ledger")).toEqual([{ no_ledger: true }]);
+        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout, replace_objects.');
+        expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);
     });
 
     // M4.4-AC-16, M4.4-AC-17

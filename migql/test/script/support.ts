@@ -21,6 +21,14 @@ export const EXTENSIONS = 'extensions';
 
 type Row = Record<string, unknown>;
 
+/** The script of a project without snippets and without a schema folder: on an empty schema it creates the ledger and nothing else. */
+export function emptyLedgerScript(ledgerPrefix = 'mig_'): string {
+    return writeScript({ ledgerPrefix, snippets: [], install: [], objects: [], extensions: [], findings: [] });
+}
+
+/** The statements of release 1.0.0 of the bookshop, the baseline. */
+export const baseline = () => RELEASE_1_0_0.map(file => fs.readFileSync(path.join(BOOKSHOP_BASELINE, file), 'utf8'));
+
 /** The state of a session that a run must not change. */
 export const SESSION_STATE = `select current_setting('search_path') as search_path, current_setting('lock_timeout') as lock_timeout,
     current_setting('statement_timeout') as statement_timeout,
@@ -39,10 +47,13 @@ export function createScriptDatabase() {
     let count = 0;
     let schema = '';
     const query = async (sql: string, parameters?: unknown[]) => (await database.query<Row>(sql, parameters)).rows;
-    const newSchema = async (...sql: string[]) => {
+    const newSchema = async (ledgerPrefix: string, ...sql: string[]) => {
         await ready;
         schema = `shop_${++count}`;
-        await database.exec(`create schema ${schema}; set search_path to ${schema}, public;`);
+        await database.exec(`create schema ${schema}`);
+        // A baseline carries its ledger: a schema with tables and without a ledger is not taken over by a run.
+        await runChecked(emptyLedgerScript(ledgerPrefix), { schema, extra_schemas: EXTENSIONS }, []);
+        await database.exec(`delete from ${schema}.${ledgerPrefix}run; delete from ${schema}.${ledgerPrefix}log; set search_path to ${schema}, public;`);
         for (const statement of sql) {
             await database.exec(statement);
         }
@@ -80,9 +91,17 @@ export function createScriptDatabase() {
     };
     return {
         /** A new schema with the bookshop of release 1.0.0, and what the test adds. */
-        bookshop: (...more: string[]) => newSchema(...RELEASE_1_0_0.map(file => fs.readFileSync(path.join(BOOKSHOP_BASELINE, file), 'utf8')), ...more),
-        /** A new schema with what the test gives. */
-        empty: (...sql: string[]) => newSchema(...sql),
+        bookshop: (...more: string[]) => newSchema('mig_', ...baseline(), ...more),
+        /** The same with a ledger of another prefix. */
+        bookshopWithLedger: (ledgerPrefix: string) => newSchema(ledgerPrefix, ...baseline()),
+        /** A new schema with an empty ledger and what the test gives. */
+        empty: (...sql: string[]) => newSchema('mig_', ...sql),
+        /** A new schema without anything, not even a ledger: a run installs. */
+        bare: async () => {
+            await ready;
+            schema = `shop_${++count}`;
+            await database.exec(`create schema ${schema}`);
+        },
         schema: () => schema,
         /** Runs statements in the session as it is, without changing its search path. */
         session: async (sql: string) => (await database.query<Row>(sql)).rows,

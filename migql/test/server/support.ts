@@ -5,6 +5,7 @@ import pg from 'pg';
 import { afterAll, beforeAll } from 'vitest';
 import type { SchemaModel } from '@migace/core';
 import { type Execute, PostgresqlSchemaReader, runScript, startTemporaryServer, type TemporaryServer } from '@migace/postgresql';
+import { emptyLedgerScript } from '../script/support.js';
 
 const BOOKSHOP_BASELINE = fileURLToPath(new URL('../../../examples/bookshop/baselines/1.0.0', import.meta.url));
 
@@ -52,7 +53,10 @@ export function useServer() {
         await server.createDatabase('bookshop_1_0_0');
         const client = new pg.Client(server.connection('bookshop_1_0_0'));
         await client.connect();
-        for (const sql of [`create schema ${EXTENSIONS}; create extension pg_trgm with schema ${EXTENSIONS}`, ...RELEASE_1_0_0, DATA]) {
+        await client.query(`create schema ${EXTENSIONS}; create extension pg_trgm with schema ${EXTENSIONS}`);
+        // A baseline carries its ledger: a schema with tables and without a ledger is not taken over by a run.
+        await runScript(emptyLedgerScript(), executeOn(client), { parameters: RUN_PARAMETERS });
+        for (const sql of ['delete from mig_run; delete from mig_log', ...RELEASE_1_0_0, DATA]) {
             await client.query(sql);
         }
         await client.end();

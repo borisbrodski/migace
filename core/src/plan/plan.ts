@@ -74,6 +74,8 @@ export interface PlanStep {
     outsideTransaction: boolean;
     /** For a statement outside a transaction: what removes the rest of a failed attempt before the step is repeated. */
     cleanup?: string;
+    /** The columns, as `table.column`, that the step drops or gives another type. Views that use them are dropped before it. */
+    columns?: string[];
 }
 
 export interface PlanCondition {

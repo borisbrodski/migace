@@ -339,6 +339,28 @@
       ]
     },
     {
+      "uid": "01JG5R2T8V3X6Z9B1D4F7H0K2M",
+      "name": "20260615-0900-order-total-bigint",
+      "slug": "order-total-bigint",
+      "parts": [
+        {
+          "name": "widen-total",
+          "checksum": "v1:4650afd17cd9490add7b0ea5ea8c8c5b5ce14dec3e2e53e67191f581fdaa262d",
+          "verifyBefore": [],
+          "verifyAfter": [],
+          "steps": [
+            {
+              "sql": "alter table orders alter column total_cents type bigint",
+              "outsideTransaction": false,
+              "columns": [
+                "orders.total_cents"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "uid": "01JG8T3B6X9D2F5H7K1M4Q0W8Z",
       "name": "20260622-0900-repair-order-status",
       "slug": "repair-order-status",
@@ -507,5 +529,7 @@
   "extensions": [
     "pg_trgm"
   ],
-  "findings": []
+  "findings": [
+    "20260615-0900-order-total-bigint.migql.yaml, part \"widen-total\": the views v_order_totals, v_top_customers go for a time: a run drops them before this part and creates them again at its end. An application that reads them meanwhile gets an error."
+  ]
 }

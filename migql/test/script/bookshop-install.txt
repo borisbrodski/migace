@@ -1,0 +1,12 @@
+install, part 101-generated.sql: done
+install, part 102-indexes.sql: done
+install, part 103-search.sql: done
+install, part 130-reference-data.sql: done
+view v_order_totals: created
+view v_top_customers: created
+function refresh_order_total(): created
+trigger trg_order_item_total on order_item: created
+procedure cancel_open_orders(interval): created
+Views, functions, procedures and triggers: 5 created, 0 replaced, 0 dropped, 0 left alone.
+Installed. Every snippet is recorded as included.
+Done: 16 steps ran.

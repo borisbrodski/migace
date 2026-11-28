@@ -13,13 +13,15 @@ type Node = unknown;
 interface Names {
     relations: string[];
     functions: string[];
+    /** The last names of the column references, and `*` for a reference to all columns. */
+    columns: string[];
     /** A do block was met: its code is a text that the parser does not read. */
     textCode: boolean;
 }
 
 /** The names of relations and functions in a statement. Names with a schema in front are not those of the project. */
 export function namesIn(sql: string): Names {
-    const names: Names = { relations: [], functions: [], textCode: false };
+    const names: Names = { relations: [], functions: [], columns: [], textCode: false };
     let tree: Node;
     try {
         tree = parseSync(sql);
@@ -48,6 +50,10 @@ export function namesIn(sql: string): Names {
         }
         if ('DoStmt' in fields) {
             names.textCode = true;
+        }
+        if (Array.isArray(fields.fields) && 'location' in fields) {
+            const last = (fields.fields as Array<{ String?: { sval: string }, A_Star?: unknown }>).at(-1);
+            names.columns.push(last?.A_Star !== undefined ? '*' : last?.String?.sval ?? '');
         }
         Object.values(fields).forEach(walk);
     };
@@ -79,6 +85,27 @@ export function objectsUsedBy(part: PlanPart, objects: SchemaObject[]): { uses: 
         }
     }
     return { uses, textCode };
+}
+
+/**
+ * The views of the schema folder that a run drops before a step that drops a column or changes its type, because
+ * PostgreSQL refuses the step while a view uses the column: those that name the table and the column, or all columns,
+ * and the views built on them. In the order of the files.
+ */
+export function viewsGoneFor(columns: string[], objects: SchemaObject[]): string[] {
+    const views = objects.filter(object => object.kind === 'view').map(view => ({ view, names: namesIn(view.sql) }));
+    const gone = new Set<string>();
+    for (const column of columns) {
+        const [table, name] = [column.substring(0, column.indexOf('.')), column.substring(column.indexOf('.') + 1)];
+        views.filter(each => each.names.relations.includes(table) && (each.names.columns.includes(name) || each.names.columns.includes('*')))
+            .forEach(each => gone.add(each.view.name));
+    }
+    let size = -1;
+    while (gone.size !== size) {
+        size = gone.size;
+        views.filter(each => each.names.relations.some(relation => gone.has(relation))).forEach(each => gone.add(each.view.name));
+    }
+    return views.map(each => each.view.name).filter(name => gone.has(name));
 }
 
 /**

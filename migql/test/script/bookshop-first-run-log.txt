@@ -55,8 +55,16 @@ started | 20260608-1500-book-title-search | trigram-extension | 1
 done | 20260608-1500-book-title-search | trigram-extension | 1
 started | 20260608-1500-book-title-search | title-search-index | 1
 done | 20260608-1500-book-title-search | title-search-index | 1
+started | 20260615-0900-order-total-bigint | widen-total | 1
+views dropped | 20260615-0900-order-total-bigint | widen-total | v_order_totals
+done | 20260615-0900-order-total-bigint | widen-total | 1
 started | 20260622-0900-repair-order-status | relink | 1
 done | 20260622-0900-repair-order-status | relink | 1
 started | 20260907-1000-customer-email | rename-mail | 1
 done | 20260907-1000-customer-email | rename-mail | 1
+object created | objects | view v_order_totals
+object created | objects | view v_top_customers
+object replaced | objects | function refresh_order_total()
+object replaced | objects | trigger trg_order_item_total on order_item
+object created | objects | procedure cancel_open_orders(interval)
 run ended | done

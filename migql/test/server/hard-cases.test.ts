@@ -2,7 +2,7 @@ import type pg from 'pg';
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@migace/core';
 import { runScript } from '@migace/postgresql';
-import { BOOKSHOP_MIGRATIONS, scriptOf, scriptWith } from '../script/support.js';
+import { BOOKSHOP_MIGRATIONS, emptyLedgerScript, scriptOf, scriptWith } from '../script/support.js';
 import { executeOn, RUN_PARAMETERS, useServer } from './support.js';
 
 const { bookshop, connect, run, rows, model, server } = useServer();
@@ -45,8 +45,11 @@ describe('Two runs at the same time', () => {
         const [first, second] = ['tenant_28465', 'tenant_132194'];
         const database = await bookshop();
         const admin = await connect(database);
-        await admin.query(`create schema ${first}; create table ${first}.customer (id bigint primary key);
-            create schema ${second}; create table ${second}.customer (id bigint primary key)`);
+        await admin.query(`create schema ${first}; create schema ${second}`);
+        for (const schema of [first, second]) {
+            await runScript(emptyLedgerScript(), executeOn(admin), { parameters: { schema } });
+            await admin.query(`create table ${schema}.customer (id bigint primary key)`);
+        }
         const slow = await scriptWith({ '20260302-0900-a': ['parts:', '  - slow:', '      native:', '        postgresql: select pg_sleep(2)'] });
         const quick = await scriptWith({ '20260302-0900-b': ['uid: QUICK', 'parts:', '  - quick:', '      do: alter table customer add column a integer'] });
         const timed = async (running: Promise<unknown>) => {
@@ -314,6 +317,7 @@ describe('Roles', () => {
             create role app_${suffix} login nosuperuser;
             create schema shop authorization owner_${suffix};`);
         const owner = await connect(database, `owner_${suffix}`);
+        await runScript(emptyLedgerScript(), executeOn(owner), { parameters: { schema: 'shop' } });
         await owner.query('create table shop.customer (id bigint primary key, name varchar(100), mail varchar(255))');
         const script = await scriptWith({ '20260302-0900-a': [
             'parts:', '  - mandatory:', '      column-set-not-null: { table: customer, column: name }',

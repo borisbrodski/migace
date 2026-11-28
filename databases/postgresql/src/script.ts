@@ -1,9 +1,9 @@
-import type { Plan, PlanCondition, PlanPart, PlanSnippet, PlanStep } from '@migace/core';
+import type { Plan, PlanCondition, PlanObject, PlanPart, PlanSnippet, PlanStep } from '@migace/core';
 
 /** The version of the format of the script: its marker lines and what a runner has to do with them. */
 export const SCRIPT_FORMAT = 1;
 /** The version of the format of the ledger tables. */
-export const LEDGER_FORMAT = 1;
+export const LEDGER_FORMAT = 2;
 
 const MARKER = '-- @migace';
 
@@ -24,7 +24,7 @@ export const LIMITS = {
 };
 
 /** The parameters that a run accepts. A name that is not here stops the run. */
-export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS)];
+export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'replace_objects'];
 
 /**
  * Every session setting that a run sets: the parameters, and what the script keeps for itself.
@@ -33,8 +33,13 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS)];
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout',
-    'failed', 'executed', 'skip', 'run', 'try', 'waited_since',
+    'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views',
 ] as const;
+
+/** The snippet under which the statements of an install are recorded in the ledger. */
+const INSTALL = '@install';
+/** The snippet under which the replacement of an object is recorded in the ledger. */
+const OBJECTS = '@objects';
 
 /** The plan cannot be written as a script. */
 export class ScriptError extends Error { }
@@ -58,8 +63,10 @@ export function writeScript(plan: Plan): string {
         throw new ScriptError(`The prefix of the ledger tables is made of lower-case letters, digits and underscores: "${plan.ledgerPrefix}".`);
     }
     const sections: Section[] = [
-        ...start(plan.ledgerPrefix),
+        ...start(plan),
+        ...installSections(plan),
         ...plan.snippets.flatMap(snippet => snippetSections(snippet)),
+        ...objectSections(plan),
         ...finish(plan),
     ];
     return [`${MARKER} script format=${SCRIPT_FORMAT}`, ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp().map(sectionText), ''].join('\n');
@@ -109,6 +116,60 @@ function snippetSections(snippet: PlanSnippet): Section[] {
     ];
 }
 
+/**
+ * What a new database gets instead of the snippets: every statement of the schema folder that is no replaceable object.
+ * Each is a step of its own, so that an install that fails continues at the statement that failed.
+ */
+function installSections(plan: Plan): Section[] {
+    const files = [...new Set(plan.install.map(each => each.file))];
+    return files.flatMap(file => {
+        const statements = plan.install.filter(each => each.file === file);
+        return statements.flatMap((each, index): Section[] => {
+            const identity = `${literal(INSTALL)}, 'install', ${literal(file)}, ${literal(each.checksum)}`;
+            const position = `${index + 1}, ${statements.length}`;
+            const label = `install, schema/${file}:${each.line}`;
+            const none = 'null::text[], null::text[]';
+            return [
+                { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none}, ${none},\n    null, null::text[])` },
+                { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none},\n    null, null::text[])` },
+            ];
+        });
+    });
+}
+
+/**
+ * After the snippets: every view, function, procedure and trigger of the schema folder, in the order of the files.
+ * The ledger knows the checksum of what it installed; only what changed or is missing is replaced. Then the objects
+ * that the ledger has and the script no longer has are dropped. A script without objects leaves them all alone.
+ */
+function objectSections(plan: Plan): Section[] {
+    if (plan.objects.length === 0) {
+        return [];
+    }
+    return [
+        ...plan.objects.map(object => ({
+            kind: 'statement' as const,
+            label: `${object.kind} ${object.identity}`,
+            sql: `select pg_temp.migace_object(${literal(object.kind)}, ${literal(object.name)}, ${literal(object.identity)}, ${literal(object.table)}, ${literal(object.checksum)},\n    ${literal(object.sql)},\n    ${literal(orReplace(object))},\n    ${list(object.extras)})`,
+        })),
+        statement(`select pg_temp.migace_objects_end(${list(plan.objects.map(object => `${object.kind} ${object.identity}`))})`),
+    ];
+}
+
+/** A function or a procedure gets its new body without being dropped: `create` becomes `create or replace`. */
+function orReplace(object: PlanObject): string | undefined {
+    if (object.kind !== 'function' && object.kind !== 'procedure') {
+        return undefined;
+    }
+    return object.sql.replace(/^((?:\s*--[^\n]*\n)*\s*)create(\s+)(?!or\s+replace\b)/i, '$1create or replace$2');
+}
+
+/** The views of the script, as a JSON text: a view that had to go for another reason is created again from it. */
+function viewsOf(plan: Plan): string {
+    const views = plan.objects.filter(object => object.kind === 'view');
+    return JSON.stringify(Object.fromEntries(views.map(view => [view.name, { sql: view.sql, checksum: view.checksum, extras: view.extras }])));
+}
+
 function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
     const when = part.when ? [part.when] : [];
     const identity = `${literal(snippet.uid)}, ${literal(snippet.name)}, ${literal(part.name)}, ${literal(part.checksum)}`;
@@ -134,7 +195,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         // The start of the try is committed on its own, before the statement runs: a try that never ends still leaves its row.
         return [
             { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former})` },
-            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)})` },
+            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list(step?.columns ?? [])})` },
         ];
     });
 }
@@ -162,7 +223,8 @@ $migace_in_schema$`);
 }
 
 /** What every run does first: the schema, the lock, the ledger, the functions of this session and the row of the run. */
-function start(prefix: string): Section[] {
+function start(plan: Plan): Section[] {
+    const prefix = plan.ledgerPrefix;
     const t = (name: string) => `${SCHEMA}.${prefix}${name}`;
     const ledger = `to_regclass(quote_ident(${RUN_SCHEMA}) || '.${prefix}meta')`;
     return [
@@ -191,7 +253,8 @@ $migace$`),
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)`),
         statement(`select set_config('migace.failed', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
-    set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false)`),
+    set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false)`),
+        statement(`select set_config('migace.views', ${literal(viewsOf(plan))}, false)`),
         // One run at a time. A run that waits here must not hold a transaction open: "create index concurrently" of the run
         // that has the lock waits for every older transaction, and the two would wait for each other. So the wait is a loop
         // that ends its transaction before every pause.
@@ -215,15 +278,59 @@ from (select coalesce(nullif(current_setting('migace.lock_timeout', true), ''), 
 declare
     v_format integer;
     v_run bigint;
+    v_missing text;
+    v_objects text[];
+    v_mode text := 'migrate';
 begin
+    -- A run never creates an extension: that needs rights that the owner of a schema need not have.
+    select string_agg(name, ', ' order by position) into v_missing from unnest(${list(plan.extensions)}) with ordinality as extensions (name, position)
+    where not exists (select 1 from pg_extension e where e.extname = name);
+    if v_missing is not null then
+        perform set_config('migace.failed', format('The schema needs the extension %s, which this database does not have. ' ||
+            'A user who may create extensions creates it once; then run again. This run changes nothing.', v_missing), false);
+        return;
+    end if;
     if ${ledger} is not null then
         select value::integer into v_format from ${t('meta')} where key = 'format';
         if v_format > ${LEDGER_FORMAT} then
             perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, ${LEDGER_FORMAT}), false);
             return;
         end if;
-    end if;
-    if ${ledger} is null then
+        -- Format 2 adds the table of the replaceable objects.
+        if v_format < 2 then
+            create table ${t('object')} (
+                kind text not null, identity text not null, checksum text, run_id bigint, installed_at timestamptz, saved_grants text,
+                primary key (kind, identity));
+            update ${t('meta')} set value = '2' where key = 'format';
+        end if;
+        if exists (select 1 from ${t('meta')} where key = 'install' and value = 'started') then
+            v_mode := 'install';
+        end if;
+    else
+        -- No ledger: an empty schema is installed; a schema with objects is not taken over.
+        select array_agg(listed order by listed) into v_objects from (
+            select case c.relkind when 'v' then 'view ' when 'm' then 'materialized view ' when 'S' then 'sequence ' else 'table ' end || c.relname as listed
+            from pg_class c
+            where c.relnamespace = quote_ident(${RUN_SCHEMA})::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
+                and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+            union all
+            select case p.prokind when 'p' then 'procedure ' else 'function ' end || p.proname
+            from pg_proc p
+            where p.pronamespace = quote_ident(${RUN_SCHEMA})::regnamespace
+                and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+            union all
+            select 'type ' || y.typname
+            from pg_type y
+            where y.typnamespace = quote_ident(${RUN_SCHEMA})::regnamespace and y.typtype in ('e', 'd', 'r')
+                and not exists (select 1 from pg_depend d where d.classid = 'pg_type'::regclass and d.objid = y.oid and d.deptype = 'e')
+        ) as objects;
+        if v_objects is not null then
+            perform set_config('migace.failed', format('This schema has objects and no ledger of MIG-Ace: %s%s. ' ||
+                'Adopting such a database is not available yet. This run changes nothing.',
+                array_to_string(v_objects[1:10], ', '), case when cardinality(v_objects) > 10 then format(' and %s more', cardinality(v_objects) - 10) else '' end), false);
+            return;
+        end if;
+        v_mode := 'install';
         create table ${t('meta')} (key text primary key, value text not null);
         create table ${t('run')} (
             id bigint generated always as identity primary key,
@@ -239,8 +346,13 @@ begin
         create table ${t('log')} (
             id bigint generated always as identity primary key, run_id bigint, at timestamptz not null,
             event text not null, snippet_name text, part text, step integer, message text);
+        create table ${t('object')} (
+            kind text not null, identity text not null, checksum text, run_id bigint, installed_at timestamptz, saved_grants text,
+            primary key (kind, identity));
+        insert into ${t('meta')} (key, value) values ('install', 'started');
     end if;
     insert into ${t('meta')} (key, value) values ('format', '${LEDGER_FORMAT}') on conflict (key) do nothing;
+    perform set_config('migace.mode', v_mode, false);
     update ${t('run')} set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
     insert into ${t('run')} (started_at, outcome) values (clock_timestamp(), 'running') returning id into v_run;
     perform set_config('migace.run', v_run::text, false);
@@ -340,6 +452,14 @@ begin
     if current_setting('migace.failed') <> '' then
         return false;
     end if;
+    -- An install runs the statements of the schema folder and no snippet; a migration runs no statement of an install.
+    if (p_uid = '${INSTALL}') <> (current_setting('migace.mode') = 'install') then
+        return false;
+    end if;
+    -- A snippet that came with the install never runs: its schema is there already.
+    if exists (select 1 from ${t('snippet')} s where s.uid = p_uid and s.state = 'included') then
+        return false;
+    end if;
     -- The rows of a part that was renamed keep the name they were written with. The first run that meets them says so once.
     if p_step = 1 then
         insert into ${t('log')} (run_id, at, event, snippet_name, part, message)
@@ -416,7 +536,7 @@ begin
     return v_blockers;
 end
 $migace$`,
-        `create or replace function pg_temp.migace_step(${identity}, p_sql text, p_after text[], p_after_text text[], p_stop text) returns void language plpgsql as $migace$
+        `create or replace function pg_temp.migace_step(${identity}, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[]) returns void language plpgsql as $migace$
 declare
     v_untrue integer;
     v_started timestamptz := clock_timestamp();
@@ -437,6 +557,10 @@ begin
         begin
             if p_stop is not null then
                 raise exception using message = p_stop, errcode = 'MA001';
+            end if;
+            -- PostgreSQL refuses to drop a column or to change its type while a view uses it. The views go first, in the same transaction.
+            if p_columns is not null then
+                perform pg_temp.migace_clear_views(p_snippet, p_part, p_columns);
             end if;
             execute p_sql;
             if p_step = p_steps then
@@ -522,7 +646,7 @@ declare
     v_pending text[];
     v_message text;
 begin
-    if current_setting('migace.failed') <> '' then
+    if current_setting('migace.failed') <> '' or current_setting('migace.mode') = 'install' then
         return;
     end if;
     select array_agg(distinct r.part order by r.part) into v_unknown from ${t('part_run')} r
@@ -558,6 +682,9 @@ begin
         return;
     end if;
     v_state := case
+        -- An install records every snippet as included: the schema that it would produce came with the install.
+        when current_setting('migace.mode') = 'install' then 'included'
+        when exists (select 1 from ${t('snippet')} s where s.uid = p_uid and s.state = 'included') then 'included'
         when p_retired is not null then 'retired'
         when exists (select 1 from ${t('part_run')} r where r.run_id = v_run and r.snippet_uid = p_uid and r.state = 'failed') then 'failed'
         when not exists (select 1 from unnest(p_parts) as part where not pg_temp.migace_ran(p_uid, string_to_array(part, ' '))) then 'done'
@@ -569,6 +696,319 @@ begin
     if p_retired is not null and current_setting('migace.failed') = '' then
         raise notice '%: retired, never runs: %', p_name, p_retired;
     end if;
+end
+$migace$`,
+        `create or replace function pg_temp.migace_qualified(p_name text) returns text language sql as $migace$
+    select quote_ident(current_setting('migace.run_schema')) || '.' || quote_ident(p_name)
+$migace$`,
+        `create or replace function pg_temp.migace_routine(p_name text, p_identity text) returns text language sql as $migace$
+    select pg_temp.migace_qualified(p_name) || substr(p_identity, length(p_name) + 1)
+$migace$`,
+        `create or replace function pg_temp.migace_object_exists(p_kind text, p_name text, p_identity text, p_table text) returns boolean language plpgsql as $migace$
+begin
+    if p_kind = 'view' then
+        return exists (select 1 from pg_class c where c.relnamespace = quote_ident(${RUN_SCHEMA})::regnamespace and c.relname = p_name and c.relkind = 'v');
+    elsif p_kind = 'trigger' then
+        return exists (select 1 from pg_trigger g join pg_class c on c.oid = g.tgrelid
+            where c.relnamespace = quote_ident(${RUN_SCHEMA})::regnamespace and c.relname = p_table and g.tgname = p_name and not g.tgisinternal);
+    end if;
+    return exists (select 1 from pg_proc p where p.oid = to_regprocedure(pg_temp.migace_routine(p_name, p_identity))
+        and p.prokind = case p_kind when 'procedure' then 'p' else 'f' end);
+end
+$migace$`,
+        `create or replace function pg_temp.migace_grants(p_view oid) returns text language sql as $migace$
+    -- The permissions on a view that others than its owner have, as statements that give them again.
+    select string_agg(format('grant %s on %s to %s', a.privilege_type, pg_temp.migace_qualified(c.relname),
+        case when a.grantee = 0 then 'public' else quote_ident(pg_get_userbyid(a.grantee)) end), E'\\n' order by a.grantee, a.privilege_type)
+    from pg_class c, aclexplode(c.relacl) a
+    where c.oid = p_view and a.grantee <> c.relowner
+$migace$`,
+        `create or replace function pg_temp.migace_give_back(p_grants text) returns void language plpgsql as $migace$
+declare
+    v_grant text;
+begin
+    foreach v_grant in array coalesce(string_to_array(p_grants, E'\\n'), array[]::text[]) loop
+        execute v_grant;
+    end loop;
+end
+$migace$`,
+        `create or replace function pg_temp.migace_views_using(p_relation oid, p_attnum integer) returns setof oid language sql as $migace$
+    -- The views that use a relation, or one of its columns, and the views built on those.
+    with recursive found (oid) as (
+        select r.ev_class from pg_depend d join pg_rewrite r on r.oid = d.objid
+        where d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjid = p_relation
+            and (p_attnum is null or d.refobjsubid = p_attnum) and r.ev_class <> p_relation
+        union
+        select r.ev_class from found f
+        join pg_depend d on d.refobjid = f.oid and d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_class'::regclass
+        join pg_rewrite r on r.oid = d.objid
+        where r.ev_class <> f.oid
+    )
+    select oid from found
+$migace$`,
+        `create or replace function pg_temp.migace_no_materialized(p_views oid[], p_what text) returns void language plpgsql as $migace$
+declare
+    v_name text;
+begin
+    select string_agg(c.relname, ', ') into v_name from pg_class c where c.oid = any(p_views) and c.relkind <> 'v';
+    if v_name is not null then
+        raise exception 'The materialized view % uses %. It holds data and is not dropped by a run; change it with a snippet first.', v_name, p_what;
+    end if;
+end
+$migace$`,
+        `create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+declare
+    v_column text;
+    v_table oid;
+    v_attnum integer;
+    v_views oid[] := array[]::oid[];
+    v_view record;
+    v_known jsonb := current_setting('migace.views')::jsonb;
+    v_gone text[] := array[]::text[];
+begin
+    foreach v_column in array p_columns loop
+        v_table := to_regclass(pg_temp.migace_qualified(split_part(v_column, '.', 1)));
+        select a.attnum into v_attnum from pg_attribute a
+        where a.attrelid = v_table and a.attname = substr(v_column, length(split_part(v_column, '.', 1)) + 2) and a.attnum > 0 and not a.attisdropped;
+        if v_attnum is not null then
+            v_views := v_views || array(select pg_temp.migace_views_using(v_table, v_attnum));
+        end if;
+    end loop;
+    if cardinality(v_views) = 0 then
+        return;
+    end if;
+    perform pg_temp.migace_no_materialized(v_views, 'a column that this part changes');
+    for v_view in select c.oid, c.relname from pg_class c where c.oid = any(v_views) order by c.oid loop
+        v_gone := v_gone || v_view.relname::text;
+        if v_known ? v_view.relname then
+            -- A view of the script comes back at the end of the run, from its definition, with the permissions it had.
+            insert into ${t('object')} (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, pg_temp.migace_grants(v_view.oid))
+            on conflict (kind, identity) do update set saved_grants = excluded.saved_grants;
+        else
+            perform pg_temp.migace_log('view dropped', p_snippet, p_part, null,
+                format('create view %s as %s', pg_temp.migace_qualified(v_view.relname), rtrim(pg_get_viewdef(v_view.oid), E'; \\n')) ||
+                coalesce(E';\\n' || pg_temp.migace_grants(v_view.oid), ''));
+            raise notice '%, part %: the view % uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.',
+                p_snippet, p_part, v_view.relname;
+        end if;
+    end loop;
+    for v_view in select c.oid from pg_class c where c.oid = any(v_views) order by c.oid desc loop
+        execute format('drop view if exists %s cascade', v_view.oid::regclass);
+    end loop;
+    perform pg_temp.migace_log('views dropped', p_snippet, p_part, null, array_to_string(v_gone, ', '));
+    raise notice '%, part %: the views % go for a time. Those of schema/ are created again at the end of the run.', p_snippet, p_part, array_to_string(v_gone, ', ');
+end
+$migace$`,
+        `create or replace function pg_temp.migace_replace_view(p_name text, p_sql text) returns void language plpgsql as $migace$
+declare
+    v_target oid;
+    v_views oid[];
+    v_saved jsonb;
+    v_entry jsonb;
+    v_known jsonb := current_setting('migace.views')::jsonb;
+    v_extra text;
+begin
+    -- The views built on this one are dropped with it and created again in the same transaction.
+    select c.oid into v_target from pg_class c where c.relnamespace = quote_ident(${RUN_SCHEMA})::regnamespace and c.relname = p_name and c.relkind = 'v';
+    v_views := array(select pg_temp.migace_views_using(v_target, null));
+    perform pg_temp.migace_no_materialized(v_views, 'the view ' || p_name);
+    select jsonb_agg(jsonb_build_object('name', c.relname, 'definition', rtrim(pg_get_viewdef(c.oid), E'; \\n'), 'grants', pg_temp.migace_grants(c.oid)) order by c.oid)
+    into v_saved from pg_class c where c.oid = any(array[v_target] || v_views);
+    execute format('drop view %s cascade', pg_temp.migace_qualified(p_name));
+    execute p_sql;
+    for v_entry in select value from jsonb_array_elements(v_saved) loop
+        if v_entry ->> 'name' = p_name then
+            continue;
+        elsif v_known ? (v_entry ->> 'name') then
+            execute v_known -> (v_entry ->> 'name') ->> 'sql';
+            for v_extra in select jsonb_array_elements_text(v_known -> (v_entry ->> 'name') -> 'extras') loop
+                execute v_extra;
+            end loop;
+            insert into ${t('object')} (kind, identity, checksum, run_id, installed_at)
+            values ('view', v_entry ->> 'name', v_known -> (v_entry ->> 'name') ->> 'checksum', current_setting('migace.run')::bigint, clock_timestamp())
+            on conflict (kind, identity) do update set checksum = excluded.checksum, run_id = excluded.run_id, installed_at = excluded.installed_at;
+            perform pg_temp.migace_log('object replaced', 'objects', 'view ' || (v_entry ->> 'name'), null, 'built on the view ' || p_name);
+            raise notice 'view %: replaced, with the view % it is built on', v_entry ->> 'name', p_name;
+        else
+            execute format('create view %s as %s', pg_temp.migace_qualified(v_entry ->> 'name'), v_entry ->> 'definition');
+        end if;
+    end loop;
+    for v_entry in select value from jsonb_array_elements(v_saved) loop
+        perform pg_temp.migace_give_back(v_entry ->> 'grants');
+    end loop;
+end
+$migace$`,
+        `create or replace function pg_temp.migace_object(p_kind text, p_name text, p_identity text, p_table text, p_checksum text,
+    p_sql text, p_replace text, p_extras text[]) returns void language plpgsql as $migace$
+declare
+    v_label text := p_kind || ' ' || p_identity;
+    v_installed text;
+    v_saved text;
+    v_exists boolean;
+    v_action text;
+    v_extra text;
+    v_started timestamptz := clock_timestamp();
+    v_attempts integer := pg_temp.migace_setting('lock_attempts', '${LIMITS.lock_attempts}')::integer;
+    v_attempt integer := 0;
+    v_locked text;
+    v_code text;
+    v_message text;
+    v_detail text;
+    v_context text;
+begin
+    perform set_config('migace.try', '', false);
+    if current_setting('migace.failed') <> '' then
+        return;
+    end if;
+    select o.checksum, o.saved_grants into v_installed, v_saved from ${t('object')} o where o.kind = p_kind and o.identity = p_identity;
+    v_exists := pg_temp.migace_object_exists(p_kind, p_name, p_identity, p_table);
+    -- What the ledger installed with this checksum, and what is still there, is left alone.
+    if v_installed is not distinct from p_checksum and v_exists and coalesce(current_setting('migace.replace_objects', true), '') <> 'all' then
+        return;
+    end if;
+    v_action := case when v_exists then 'replaced' else 'created' end;
+    loop
+        v_attempt := v_attempt + 1;
+        begin
+            if not v_exists then
+                execute p_sql;
+            elsif p_kind = 'view' then
+                perform pg_temp.migace_replace_view(p_name, p_sql);
+            elsif p_kind = 'trigger' then
+                execute format('drop trigger %I on %s', p_name, pg_temp.migace_qualified(p_table));
+                execute p_sql;
+            else
+                begin
+                    execute p_replace;
+                exception when invalid_function_definition then
+                    -- Another result type: PostgreSQL cannot give the routine a new body. It is dropped and created.
+                    begin
+                        execute format('drop %s %s', p_kind, pg_temp.migace_routine(p_name, p_identity));
+                    exception when dependent_objects_still_exist then
+                        get stacked diagnostics v_message = message_text, v_detail = pg_exception_detail;
+                        raise exception using message = v_message || ': ' || replace(v_detail, E'\\n', '; '), errcode = '2BP01';
+                    end;
+                    execute p_sql;
+                end;
+            end if;
+            foreach v_extra in array coalesce(p_extras, array[]::text[]) loop
+                execute v_extra;
+            end loop;
+            perform pg_temp.migace_give_back(v_saved);
+            insert into ${t('object')} (kind, identity, checksum, run_id, installed_at, saved_grants)
+            values (p_kind, p_identity, p_checksum, current_setting('migace.run')::bigint, clock_timestamp(), null)
+            on conflict (kind, identity) do update set checksum = excluded.checksum, run_id = excluded.run_id, installed_at = excluded.installed_at, saved_grants = null;
+            perform pg_temp.migace_record('${OBJECTS}', 'objects', v_label, p_checksum, 1, 1, 'done', p_sql, v_started, null, null, null, null);
+            perform pg_temp.migace_log('object ' || v_action, 'objects', v_label, null, null);
+            exit;
+        exception
+            when lock_not_available then
+                v_detail := pg_temp.migace_blockers();
+                select string_agg(distinct split_part(blocker, ':', 1), ', ') into v_locked from unnest(string_to_array(v_detail, '; ')) as blocker;
+                v_message := format('no lock within %s, attempt %s %s. Locked by another session: %s',
+                    current_setting('lock_timeout'), v_attempt, case when v_attempts = 0 then 'without a limit' else 'of ' || v_attempts end,
+                    coalesce(v_locked, 'unknown'));
+                if v_attempt = v_attempts then
+                    perform pg_temp.migace_fail('${OBJECTS}', 'objects', v_label, p_checksum, 1, 1, p_sql, v_started, '55P03', v_message, v_detail, null);
+                    return;
+                end if;
+                perform pg_temp.migace_record('${OBJECTS}', 'objects', v_label, p_checksum, 1, 1, 'no lock', p_sql, v_started, '55P03', v_message, v_detail, null);
+                perform pg_temp.migace_log('no lock', 'objects', v_label, null, v_message || coalesce('. ' || v_detail, ''));
+                raise notice '%: %', v_label, v_message;
+                perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '${LIMITS.lock_pause}')::interval));
+                v_started := clock_timestamp();
+            when others then
+                get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
+                perform pg_temp.migace_fail('${OBJECTS}', 'objects', v_label, p_checksum, 1, 1, p_sql, v_started, v_code, v_message, v_detail, v_context);
+                return;
+        end;
+    end loop;
+    perform set_config('migace.executed', (current_setting('migace.executed')::integer + 1)::text, false);
+    raise notice '%: %', v_label, v_action;
+end
+$migace$`,
+        `create or replace function pg_temp.migace_dropped(p_kind text, p_identity text) returns void language plpgsql as $migace$
+begin
+    delete from ${t('object')} o where o.kind = p_kind and o.identity = p_identity;
+    perform pg_temp.migace_log('object dropped', 'objects', p_kind || ' ' || p_identity, null, null);
+    perform set_config('migace.executed', (current_setting('migace.executed')::integer + 1)::text, false);
+    raise notice '% %: dropped', p_kind, p_identity;
+end
+$migace$`,
+        `create or replace function pg_temp.migace_objects_end(p_script text[]) returns void language plpgsql as $migace$
+declare
+    v_row record;
+    v_views text[];
+    v_left text[];
+    v_name text;
+    v_unknown text;
+    v_counts record;
+    v_started timestamptz := clock_timestamp();
+    v_code text;
+    v_message text;
+    v_detail text;
+    v_context text;
+begin
+    perform set_config('migace.try', '', false);
+    if current_setting('migace.failed') <> '' then
+        return;
+    end if;
+    -- What the ledger installed and the script no longer has goes: triggers, then views, then functions and procedures.
+    begin
+        for v_row in select o.identity from ${t('object')} o where o.kind = 'trigger' and ('trigger ' || o.identity) <> all(p_script) order by o.identity loop
+            execute format('drop trigger if exists %I on %s', split_part(v_row.identity, ' on ', 1), pg_temp.migace_qualified(split_part(v_row.identity, ' on ', 2)));
+            perform pg_temp.migace_dropped('trigger', v_row.identity);
+        end loop;
+        -- A view that another view of the list is built on goes after it.
+        v_views := array(select o.identity from ${t('object')} o where o.kind = 'view' and ('view ' || o.identity) <> all(p_script) order by o.identity);
+        while cardinality(v_views) > 0 loop
+            v_left := array[]::text[];
+            foreach v_name in array v_views loop
+                begin
+                    execute format('drop view if exists %s', pg_temp.migace_qualified(v_name));
+                    perform pg_temp.migace_dropped('view', v_name);
+                exception when dependent_objects_still_exist then
+                    get stacked diagnostics v_message = message_text, v_detail = pg_exception_detail;
+                    v_left := v_left || v_name;
+                end;
+            end loop;
+            if cardinality(v_left) = cardinality(v_views) then
+                raise exception using message = v_message || ': ' || replace(v_detail, E'\\n', '; '), errcode = '2BP01';
+            end if;
+            v_views := v_left;
+        end loop;
+        for v_row in select o.kind, o.identity from ${t('object')} o where o.kind in ('function', 'procedure') and (o.kind || ' ' || o.identity) <> all(p_script)
+                order by o.identity loop
+            execute format('drop %s if exists %s', v_row.kind, pg_temp.migace_routine(split_part(v_row.identity, '(', 1), v_row.identity));
+            perform pg_temp.migace_dropped(v_row.kind, v_row.identity);
+        end loop;
+    exception when others then
+        get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
+        perform pg_temp.migace_fail('${OBJECTS}', 'objects', 'drop', '', 1, 1, null, v_started, v_code, v_message, v_detail, v_context);
+        return;
+    end;
+    -- Objects of these kinds that MIG-Ace did not install, such as those of an administrator, are left alone.
+    select string_agg(listed, ', ' order by listed) into v_unknown from (
+        select 'view ' || c.relname as listed from pg_class c
+        where c.relnamespace = quote_ident(${RUN_SCHEMA})::regnamespace and c.relkind = 'v'
+            and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+        union all
+        select case p.prokind when 'p' then 'procedure ' else 'function ' end || p.proname || '(' || oidvectortypes(p.proargtypes) || ')' from pg_proc p
+        where p.pronamespace = quote_ident(${RUN_SCHEMA})::regnamespace and p.prokind in ('f', 'p')
+            and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+        union all
+        select 'trigger ' || g.tgname || ' on ' || c.relname from pg_trigger g join pg_class c on c.oid = g.tgrelid
+        where c.relnamespace = quote_ident(${RUN_SCHEMA})::regnamespace and not g.tgisinternal
+    ) as objects
+    where listed <> all(p_script) and not exists (select 1 from ${t('object')} o where o.kind || ' ' || o.identity = listed);
+    if v_unknown is not null then
+        raise notice 'Left alone, not installed by MIG-Ace: %', v_unknown;
+    end if;
+    select count(distinct l.part) filter (where l.event = 'object created') as created, count(distinct l.part) filter (where l.event = 'object replaced') as replaced,
+        count(distinct l.part) filter (where l.event = 'object dropped') as dropped
+    into v_counts from ${t('log')} l where l.run_id = current_setting('migace.run')::bigint;
+    raise notice 'Views, functions, procedures and triggers: % created, % replaced, % dropped, % left alone.',
+        v_counts.created, v_counts.replaced, v_counts.dropped, cardinality(p_script) - v_counts.created - v_counts.replaced;
 end
 $migace$`,
         `create or replace function pg_temp.migace_finish(p_fingerprint text) returns void language plpgsql as $migace$
@@ -591,6 +1031,10 @@ begin
     if p_fingerprint is not null then
         insert into ${t('meta')} (key, value) values ('fingerprint', p_fingerprint)
         on conflict (key) do update set value = excluded.value;
+    end if;
+    if current_setting('migace.mode') = 'install' then
+        update ${t('meta')} set value = 'done' where key = 'install';
+        raise notice 'Installed. Every snippet is recorded as included.';
     end if;
     if v_executed = 0 then
         raise notice 'Nothing to do.';

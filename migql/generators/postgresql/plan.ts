@@ -3,7 +3,7 @@ import { AstUtils } from 'langium';
 import { loadModule, parseSync } from 'libpg-query';
 import type { Expression, Part, QuantifierCheck, VerifyEntry } from '../../src/generated/ast.js';
 import {
-    isBatchEntry, isColumnRef, isExpectRowsEntry, isFormerNamesEntry, isNativeEntry, isRetiredEntry, isSelect, isStopEntry, isTodoEntry, isUidEntry, isVerifyEntry,
+    isAlterColumn, isAlterTable, isBatchEntry, isColumnRef, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isSetType, isNativeEntry, isRetiredEntry, isSelect, isStopEntry, isTodoEntry, isUidEntry, isVerifyEntry,
     isWhenEntry,
 } from '../../src/generated/ast.js';
 import { nameEntry, partsOf, slugOf } from '../../src/model/snippet.js';
@@ -12,7 +12,7 @@ import { expression } from './expressions.js';
 import { generateSteps } from './index.js';
 import { name } from './names.js';
 import { readSchemaFolder, type SchemaObject, type SchemaStatement } from './schema-folder.js';
-import { limits, objectsUsedBy } from './schema-uses.js';
+import { limits, objectsUsedBy, viewsGoneFor } from './schema-uses.js';
 
 /** The snippets of a project cannot be compiled. `problems` says why, one line per problem. */
 export class PlanError extends Error {
@@ -93,6 +93,11 @@ function compileSnippet(source: ProjectSnippet, problems: string[], objects: Sch
         if (textCode && part.entries.some(isNativeEntry)) {
             findings.push(`${place}: the code inside a do block was not checked. It must not use views, functions or procedures of schema/.`);
         }
+        const gone = viewsGoneFor(compiled.steps.flatMap(step => step.columns ?? []), objects);
+        if (gone.length > 0) {
+            findings.push(`${place}: the views ${gone.join(', ')} go for a time: a run drops them before this part and creates them again at its end. ` +
+                'An application that reads them meanwhile gets an error.');
+        }
     });
     return {
         uid: uid ?? '',
@@ -155,7 +160,23 @@ function stepsOf(part: Part): PlanPart['steps'] {
     if (part.entries.some(isNativeEntry)) {
         checkIsOneStatement(steps[0].sql);
     }
-    return steps.map(step => ({ sql: step.sql, outsideTransaction: step.outsideTransaction ?? false, ...(step.cleanup ? { cleanup: step.cleanup } : {}) }));
+    const columns = columnsChangedBy(part);
+    return steps.map(step => ({
+        sql: step.sql, outsideTransaction: step.outsideTransaction ?? false,
+        ...(step.cleanup ? { cleanup: step.cleanup } : {}),
+        ...(columns.length > 0 ? { columns } : {}),
+    }));
+}
+
+/** The column that a statement under do drops or gives another type, as `table.column`. PostgreSQL refuses both while a view uses it. */
+function columnsChangedBy(part: Part): string[] {
+    const statement = part.entries.find(isDoEntry)?.statement;
+    if (!isAlterTable(statement)) {
+        return [];
+    }
+    const action = statement.action;
+    const changed = isDropColumn(action) || (isAlterColumn(action) && isSetType(action.change));
+    return changed ? [`${statement.table}.${action.column}`] : [];
 }
 
 /** Native SQL is sent as one statement. Whether it is one is asked of PostgreSQL's own parser. */

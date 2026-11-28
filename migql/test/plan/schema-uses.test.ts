@@ -95,10 +95,36 @@ describe('An index, a default or a constraint in schema/ that uses a function of
 
 // M4.6-AC-13
 describe('The bookshop', () => {
-    test('its snippets use no object of its schema/', async () => {
+    test('its snippets use no object of its schema/; the widening of the order total makes two views go for a time', async () => {
         const plan = await compilePlan(await loadProject(fileURLToPath(new URL('../../../examples/bookshop/migrations', import.meta.url))),
             { schemaFolder: fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url)) });
 
-        expect(plan.findings).toEqual([]);
+        expect(plan.findings).toEqual([
+            '20260615-0900-order-total-bigint.migql.yaml, part "widen-total": the views v_order_totals, v_top_customers go for a time: ' +
+                'a run drops them before this part and creates them again at its end. An application that reads them meanwhile gets an error.',
+        ]);
+    });
+});
+
+// M4.6-AC-41
+describe('A part that makes views go for a time', () => {
+    test('is reported with the names of the views, those built on them included', async () => {
+        const schema = {
+            ...SCHEMA,
+            '110-views.sql': [
+                'create view v_order_totals as select customer_id, sum(total_cents) as total from orders group by customer_id;',
+                'create view v_top as select customer_id from v_order_totals where total > 100;',
+                'create view v_ids as select id from orders;',
+            ].join('\n'),
+        };
+
+        expect(await findingsOf(['parts:', '  - p:', '      do: alter table orders alter column total_cents type bigint'], schema)).toEqual([
+            '20260302-0900-a.migql.yaml, part "p": the views v_order_totals, v_top go for a time: a run drops them before this part and creates them again at its end. ' +
+                'An application that reads them meanwhile gets an error.',
+        ]);
+    });
+
+    test('a part that changes no column that a view uses is not reported', async () => {
+        expect(await findingsOf(['parts:', '  - p:', '      do: alter table orders alter column id type numeric(20)'])).toEqual([]);
     });
 });

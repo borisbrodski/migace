@@ -33,7 +33,7 @@ describe('The bookshop snippets', () => {
         const project = await loadProject(BOOKSHOP);
 
         expect(project.problems).toEqual([]);
-        expect(project.files).toHaveLength(9);
+        expect(project.files).toHaveLength(10);
         expect((await compilePlan(project)).snippets.map(snippet => snippet.uid).every(uid => /^[0-9A-Z]{26}$/.test(uid))).toBe(true);
     });
 });

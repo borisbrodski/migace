@@ -11,9 +11,9 @@ declare
 begin
     select string_agg(format('"%s"', trim(name)), ', ') into v_unknown
     from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name
-    where trim(name) <> '' and trim(name) <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout']::text[]);
+    where trim(name) <> '' and trim(name) <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'replace_objects']::text[]);
     if v_unknown is not null then
-        raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout.', v_unknown;
+        raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout, replace_objects.', v_unknown;
     end if;
 end
 $migace$
@@ -26,7 +26,9 @@ select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', 
     where trim(name) <> ''), false)
 -- @migace statement
 select set_config('migace.failed', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
-    set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false)
+    set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false)
+-- @migace statement
+select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false)
 -- @migace statement
 do $migace$
 begin
@@ -51,15 +53,59 @@ begin
 declare
     v_format integer;
     v_run bigint;
+    v_missing text;
+    v_objects text[];
+    v_mode text := 'migrate';
 begin
+    -- A run never creates an extension: that needs rights that the owner of a schema need not have.
+    select string_agg(name, ', ' order by position) into v_missing from unnest(array['pg_trgm']::text[]) with ordinality as extensions (name, position)
+    where not exists (select 1 from pg_extension e where e.extname = name);
+    if v_missing is not null then
+        perform set_config('migace.failed', format('The schema needs the extension %s, which this database does not have. ' ||
+            'A user who may create extensions creates it once; then run again. This run changes nothing.', v_missing), false);
+        return;
+    end if;
     if to_regclass(quote_ident(current_setting('migace.run_schema')) || '.mig_meta') is not null then
         select value::integer into v_format from @migace_schema@.mig_meta where key = 'format';
-        if v_format > 1 then
-            perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, 1), false);
+        if v_format > 2 then
+            perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, 2), false);
             return;
         end if;
-    end if;
-    if to_regclass(quote_ident(current_setting('migace.run_schema')) || '.mig_meta') is null then
+        -- Format 2 adds the table of the replaceable objects.
+        if v_format < 2 then
+            create table @migace_schema@.mig_object (
+                kind text not null, identity text not null, checksum text, run_id bigint, installed_at timestamptz, saved_grants text,
+                primary key (kind, identity));
+            update @migace_schema@.mig_meta set value = '2' where key = 'format';
+        end if;
+        if exists (select 1 from @migace_schema@.mig_meta where key = 'install' and value = 'started') then
+            v_mode := 'install';
+        end if;
+    else
+        -- No ledger: an empty schema is installed; a schema with objects is not taken over.
+        select array_agg(listed order by listed) into v_objects from (
+            select case c.relkind when 'v' then 'view ' when 'm' then 'materialized view ' when 'S' then 'sequence ' else 'table ' end || c.relname as listed
+            from pg_class c
+            where c.relnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
+                and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+            union all
+            select case p.prokind when 'p' then 'procedure ' else 'function ' end || p.proname
+            from pg_proc p
+            where p.pronamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace
+                and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+            union all
+            select 'type ' || y.typname
+            from pg_type y
+            where y.typnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and y.typtype in ('e', 'd', 'r')
+                and not exists (select 1 from pg_depend d where d.classid = 'pg_type'::regclass and d.objid = y.oid and d.deptype = 'e')
+        ) as objects;
+        if v_objects is not null then
+            perform set_config('migace.failed', format('This schema has objects and no ledger of MIG-Ace: %s%s. ' ||
+                'Adopting such a database is not available yet. This run changes nothing.',
+                array_to_string(v_objects[1:10], ', '), case when cardinality(v_objects) > 10 then format(' and %s more', cardinality(v_objects) - 10) else '' end), false);
+            return;
+        end if;
+        v_mode := 'install';
         create table @migace_schema@.mig_meta (key text primary key, value text not null);
         create table @migace_schema@.mig_run (
             id bigint generated always as identity primary key,
@@ -75,8 +121,13 @@ begin
         create table @migace_schema@.mig_log (
             id bigint generated always as identity primary key, run_id bigint, at timestamptz not null,
             event text not null, snippet_name text, part text, step integer, message text);
+        create table @migace_schema@.mig_object (
+            kind text not null, identity text not null, checksum text, run_id bigint, installed_at timestamptz, saved_grants text,
+            primary key (kind, identity));
+        insert into @migace_schema@.mig_meta (key, value) values ('install', 'started');
     end if;
-    insert into @migace_schema@.mig_meta (key, value) values ('format', '1') on conflict (key) do nothing;
+    insert into @migace_schema@.mig_meta (key, value) values ('format', '2') on conflict (key) do nothing;
+    perform set_config('migace.mode', v_mode, false);
     update @migace_schema@.mig_run set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
     insert into @migace_schema@.mig_run (started_at, outcome) values (clock_timestamp(), 'running') returning id into v_run;
     perform set_config('migace.run', v_run::text, false);
@@ -195,6 +246,14 @@ begin
     if current_setting('migace.failed') <> '' then
         return false;
     end if;
+    -- An install runs the statements of the schema folder and no snippet; a migration runs no statement of an install.
+    if (p_uid = '@install') <> (current_setting('migace.mode') = 'install') then
+        return false;
+    end if;
+    -- A snippet that came with the install never runs: its schema is there already.
+    if exists (select 1 from @migace_schema@.mig_snippet s where s.uid = p_uid and s.state = 'included') then
+        return false;
+    end if;
     -- The rows of a part that was renamed keep the name they were written with. The first run that meets them says so once.
     if p_step = 1 then
         insert into @migace_schema@.mig_log (run_id, at, event, snippet_name, part, message)
@@ -276,7 +335,7 @@ begin
 end
 $migace$
 -- @migace statement
-create or replace function pg_temp.migace_step(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_after text[], p_after_text text[], p_stop text) returns void language plpgsql as $migace$
+create or replace function pg_temp.migace_step(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[]) returns void language plpgsql as $migace$
 declare
     v_untrue integer;
     v_started timestamptz := clock_timestamp();
@@ -297,6 +356,10 @@ begin
         begin
             if p_stop is not null then
                 raise exception using message = p_stop, errcode = 'MA001';
+            end if;
+            -- PostgreSQL refuses to drop a column or to change its type while a view uses it. The views go first, in the same transaction.
+            if p_columns is not null then
+                perform pg_temp.migace_clear_views(p_snippet, p_part, p_columns);
             end if;
             execute p_sql;
             if p_step = p_steps then
@@ -391,7 +454,7 @@ declare
     v_pending text[];
     v_message text;
 begin
-    if current_setting('migace.failed') <> '' then
+    if current_setting('migace.failed') <> '' or current_setting('migace.mode') = 'install' then
         return;
     end if;
     select array_agg(distinct r.part order by r.part) into v_unknown from @migace_schema@.mig_part_run r
@@ -432,6 +495,9 @@ begin
         return;
     end if;
     v_state := case
+        -- An install records every snippet as included: the schema that it would produce came with the install.
+        when current_setting('migace.mode') = 'install' then 'included'
+        when exists (select 1 from @migace_schema@.mig_snippet s where s.uid = p_uid and s.state = 'included') then 'included'
         when p_retired is not null then 'retired'
         when exists (select 1 from @migace_schema@.mig_part_run r where r.run_id = v_run and r.snippet_uid = p_uid and r.state = 'failed') then 'failed'
         when not exists (select 1 from unnest(p_parts) as part where not pg_temp.migace_ran(p_uid, string_to_array(part, ' '))) then 'done'
@@ -443,6 +509,351 @@ begin
     if p_retired is not null and current_setting('migace.failed') = '' then
         raise notice '%: retired, never runs: %', p_name, p_retired;
     end if;
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
+-- @migace statement
+create or replace function pg_temp.migace_qualified(p_name text) returns text language sql as $migace$
+    select quote_ident(current_setting('migace.run_schema')) || '.' || quote_ident(p_name)
+$migace$
+-- @migace statement
+create or replace function pg_temp.migace_routine(p_name text, p_identity text) returns text language sql as $migace$
+    select pg_temp.migace_qualified(p_name) || substr(p_identity, length(p_name) + 1)
+$migace$
+-- @migace statement
+create or replace function pg_temp.migace_object_exists(p_kind text, p_name text, p_identity text, p_table text) returns boolean language plpgsql as $migace$
+begin
+    if p_kind = 'view' then
+        return exists (select 1 from pg_class c where c.relnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and c.relname = p_name and c.relkind = 'v');
+    elsif p_kind = 'trigger' then
+        return exists (select 1 from pg_trigger g join pg_class c on c.oid = g.tgrelid
+            where c.relnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and c.relname = p_table and g.tgname = p_name and not g.tgisinternal);
+    end if;
+    return exists (select 1 from pg_proc p where p.oid = to_regprocedure(pg_temp.migace_routine(p_name, p_identity))
+        and p.prokind = case p_kind when 'procedure' then 'p' else 'f' end);
+end
+$migace$
+-- @migace statement
+create or replace function pg_temp.migace_grants(p_view oid) returns text language sql as $migace$
+    -- The permissions on a view that others than its owner have, as statements that give them again.
+    select string_agg(format('grant %s on %s to %s', a.privilege_type, pg_temp.migace_qualified(c.relname),
+        case when a.grantee = 0 then 'public' else quote_ident(pg_get_userbyid(a.grantee)) end), E'\n' order by a.grantee, a.privilege_type)
+    from pg_class c, aclexplode(c.relacl) a
+    where c.oid = p_view and a.grantee <> c.relowner
+$migace$
+-- @migace statement
+create or replace function pg_temp.migace_give_back(p_grants text) returns void language plpgsql as $migace$
+declare
+    v_grant text;
+begin
+    foreach v_grant in array coalesce(string_to_array(p_grants, E'\n'), array[]::text[]) loop
+        execute v_grant;
+    end loop;
+end
+$migace$
+-- @migace statement
+create or replace function pg_temp.migace_views_using(p_relation oid, p_attnum integer) returns setof oid language sql as $migace$
+    -- The views that use a relation, or one of its columns, and the views built on those.
+    with recursive found (oid) as (
+        select r.ev_class from pg_depend d join pg_rewrite r on r.oid = d.objid
+        where d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjid = p_relation
+            and (p_attnum is null or d.refobjsubid = p_attnum) and r.ev_class <> p_relation
+        union
+        select r.ev_class from found f
+        join pg_depend d on d.refobjid = f.oid and d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_class'::regclass
+        join pg_rewrite r on r.oid = d.objid
+        where r.ev_class <> f.oid
+    )
+    select oid from found
+$migace$
+-- @migace statement
+create or replace function pg_temp.migace_no_materialized(p_views oid[], p_what text) returns void language plpgsql as $migace$
+declare
+    v_name text;
+begin
+    select string_agg(c.relname, ', ') into v_name from pg_class c where c.oid = any(p_views) and c.relkind <> 'v';
+    if v_name is not null then
+        raise exception 'The materialized view % uses %. It holds data and is not dropped by a run; change it with a snippet first.', v_name, p_what;
+    end if;
+end
+$migace$
+-- @migace statement
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+declare
+    v_column text;
+    v_table oid;
+    v_attnum integer;
+    v_views oid[] := array[]::oid[];
+    v_view record;
+    v_known jsonb := current_setting('migace.views')::jsonb;
+    v_gone text[] := array[]::text[];
+begin
+    foreach v_column in array p_columns loop
+        v_table := to_regclass(pg_temp.migace_qualified(split_part(v_column, '.', 1)));
+        select a.attnum into v_attnum from pg_attribute a
+        where a.attrelid = v_table and a.attname = substr(v_column, length(split_part(v_column, '.', 1)) + 2) and a.attnum > 0 and not a.attisdropped;
+        if v_attnum is not null then
+            v_views := v_views || array(select pg_temp.migace_views_using(v_table, v_attnum));
+        end if;
+    end loop;
+    if cardinality(v_views) = 0 then
+        return;
+    end if;
+    perform pg_temp.migace_no_materialized(v_views, 'a column that this part changes');
+    for v_view in select c.oid, c.relname from pg_class c where c.oid = any(v_views) order by c.oid loop
+        v_gone := v_gone || v_view.relname::text;
+        if v_known ? v_view.relname then
+            -- A view of the script comes back at the end of the run, from its definition, with the permissions it had.
+            insert into @migace_schema@.mig_object (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, pg_temp.migace_grants(v_view.oid))
+            on conflict (kind, identity) do update set saved_grants = excluded.saved_grants;
+        else
+            perform pg_temp.migace_log('view dropped', p_snippet, p_part, null,
+                format('create view %s as %s', pg_temp.migace_qualified(v_view.relname), rtrim(pg_get_viewdef(v_view.oid), E'; \n')) ||
+                coalesce(E';\n' || pg_temp.migace_grants(v_view.oid), ''));
+            raise notice '%, part %: the view % uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.',
+                p_snippet, p_part, v_view.relname;
+        end if;
+    end loop;
+    for v_view in select c.oid from pg_class c where c.oid = any(v_views) order by c.oid desc loop
+        execute format('drop view if exists %s cascade', v_view.oid::regclass);
+    end loop;
+    perform pg_temp.migace_log('views dropped', p_snippet, p_part, null, array_to_string(v_gone, ', '));
+    raise notice '%, part %: the views % go for a time. Those of schema/ are created again at the end of the run.', p_snippet, p_part, array_to_string(v_gone, ', ');
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
+-- @migace statement
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_replace_view(p_name text, p_sql text) returns void language plpgsql as $migace$
+declare
+    v_target oid;
+    v_views oid[];
+    v_saved jsonb;
+    v_entry jsonb;
+    v_known jsonb := current_setting('migace.views')::jsonb;
+    v_extra text;
+begin
+    -- The views built on this one are dropped with it and created again in the same transaction.
+    select c.oid into v_target from pg_class c where c.relnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and c.relname = p_name and c.relkind = 'v';
+    v_views := array(select pg_temp.migace_views_using(v_target, null));
+    perform pg_temp.migace_no_materialized(v_views, 'the view ' || p_name);
+    select jsonb_agg(jsonb_build_object('name', c.relname, 'definition', rtrim(pg_get_viewdef(c.oid), E'; \n'), 'grants', pg_temp.migace_grants(c.oid)) order by c.oid)
+    into v_saved from pg_class c where c.oid = any(array[v_target] || v_views);
+    execute format('drop view %s cascade', pg_temp.migace_qualified(p_name));
+    execute p_sql;
+    for v_entry in select value from jsonb_array_elements(v_saved) loop
+        if v_entry ->> 'name' = p_name then
+            continue;
+        elsif v_known ? (v_entry ->> 'name') then
+            execute v_known -> (v_entry ->> 'name') ->> 'sql';
+            for v_extra in select jsonb_array_elements_text(v_known -> (v_entry ->> 'name') -> 'extras') loop
+                execute v_extra;
+            end loop;
+            insert into @migace_schema@.mig_object (kind, identity, checksum, run_id, installed_at)
+            values ('view', v_entry ->> 'name', v_known -> (v_entry ->> 'name') ->> 'checksum', current_setting('migace.run')::bigint, clock_timestamp())
+            on conflict (kind, identity) do update set checksum = excluded.checksum, run_id = excluded.run_id, installed_at = excluded.installed_at;
+            perform pg_temp.migace_log('object replaced', 'objects', 'view ' || (v_entry ->> 'name'), null, 'built on the view ' || p_name);
+            raise notice 'view %: replaced, with the view % it is built on', v_entry ->> 'name', p_name;
+        else
+            execute format('create view %s as %s', pg_temp.migace_qualified(v_entry ->> 'name'), v_entry ->> 'definition');
+        end if;
+    end loop;
+    for v_entry in select value from jsonb_array_elements(v_saved) loop
+        perform pg_temp.migace_give_back(v_entry ->> 'grants');
+    end loop;
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
+-- @migace statement
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_object(p_kind text, p_name text, p_identity text, p_table text, p_checksum text,
+    p_sql text, p_replace text, p_extras text[]) returns void language plpgsql as $migace$
+declare
+    v_label text := p_kind || ' ' || p_identity;
+    v_installed text;
+    v_saved text;
+    v_exists boolean;
+    v_action text;
+    v_extra text;
+    v_started timestamptz := clock_timestamp();
+    v_attempts integer := pg_temp.migace_setting('lock_attempts', '90')::integer;
+    v_attempt integer := 0;
+    v_locked text;
+    v_code text;
+    v_message text;
+    v_detail text;
+    v_context text;
+begin
+    perform set_config('migace.try', '', false);
+    if current_setting('migace.failed') <> '' then
+        return;
+    end if;
+    select o.checksum, o.saved_grants into v_installed, v_saved from @migace_schema@.mig_object o where o.kind = p_kind and o.identity = p_identity;
+    v_exists := pg_temp.migace_object_exists(p_kind, p_name, p_identity, p_table);
+    -- What the ledger installed with this checksum, and what is still there, is left alone.
+    if v_installed is not distinct from p_checksum and v_exists and coalesce(current_setting('migace.replace_objects', true), '') <> 'all' then
+        return;
+    end if;
+    v_action := case when v_exists then 'replaced' else 'created' end;
+    loop
+        v_attempt := v_attempt + 1;
+        begin
+            if not v_exists then
+                execute p_sql;
+            elsif p_kind = 'view' then
+                perform pg_temp.migace_replace_view(p_name, p_sql);
+            elsif p_kind = 'trigger' then
+                execute format('drop trigger %I on %s', p_name, pg_temp.migace_qualified(p_table));
+                execute p_sql;
+            else
+                begin
+                    execute p_replace;
+                exception when invalid_function_definition then
+                    -- Another result type: PostgreSQL cannot give the routine a new body. It is dropped and created.
+                    begin
+                        execute format('drop %s %s', p_kind, pg_temp.migace_routine(p_name, p_identity));
+                    exception when dependent_objects_still_exist then
+                        get stacked diagnostics v_message = message_text, v_detail = pg_exception_detail;
+                        raise exception using message = v_message || ': ' || replace(v_detail, E'\n', '; '), errcode = '2BP01';
+                    end;
+                    execute p_sql;
+                end;
+            end if;
+            foreach v_extra in array coalesce(p_extras, array[]::text[]) loop
+                execute v_extra;
+            end loop;
+            perform pg_temp.migace_give_back(v_saved);
+            insert into @migace_schema@.mig_object (kind, identity, checksum, run_id, installed_at, saved_grants)
+            values (p_kind, p_identity, p_checksum, current_setting('migace.run')::bigint, clock_timestamp(), null)
+            on conflict (kind, identity) do update set checksum = excluded.checksum, run_id = excluded.run_id, installed_at = excluded.installed_at, saved_grants = null;
+            perform pg_temp.migace_record('@objects', 'objects', v_label, p_checksum, 1, 1, 'done', p_sql, v_started, null, null, null, null);
+            perform pg_temp.migace_log('object ' || v_action, 'objects', v_label, null, null);
+            exit;
+        exception
+            when lock_not_available then
+                v_detail := pg_temp.migace_blockers();
+                select string_agg(distinct split_part(blocker, ':', 1), ', ') into v_locked from unnest(string_to_array(v_detail, '; ')) as blocker;
+                v_message := format('no lock within %s, attempt %s %s. Locked by another session: %s',
+                    current_setting('lock_timeout'), v_attempt, case when v_attempts = 0 then 'without a limit' else 'of ' || v_attempts end,
+                    coalesce(v_locked, 'unknown'));
+                if v_attempt = v_attempts then
+                    perform pg_temp.migace_fail('@objects', 'objects', v_label, p_checksum, 1, 1, p_sql, v_started, '55P03', v_message, v_detail, null);
+                    return;
+                end if;
+                perform pg_temp.migace_record('@objects', 'objects', v_label, p_checksum, 1, 1, 'no lock', p_sql, v_started, '55P03', v_message, v_detail, null);
+                perform pg_temp.migace_log('no lock', 'objects', v_label, null, v_message || coalesce('. ' || v_detail, ''));
+                raise notice '%: %', v_label, v_message;
+                perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '5s')::interval));
+                v_started := clock_timestamp();
+            when others then
+                get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
+                perform pg_temp.migace_fail('@objects', 'objects', v_label, p_checksum, 1, 1, p_sql, v_started, v_code, v_message, v_detail, v_context);
+                return;
+        end;
+    end loop;
+    perform set_config('migace.executed', (current_setting('migace.executed')::integer + 1)::text, false);
+    raise notice '%: %', v_label, v_action;
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
+-- @migace statement
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_dropped(p_kind text, p_identity text) returns void language plpgsql as $migace$
+begin
+    delete from @migace_schema@.mig_object o where o.kind = p_kind and o.identity = p_identity;
+    perform pg_temp.migace_log('object dropped', 'objects', p_kind || ' ' || p_identity, null, null);
+    perform set_config('migace.executed', (current_setting('migace.executed')::integer + 1)::text, false);
+    raise notice '% %: dropped', p_kind, p_identity;
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
+-- @migace statement
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_objects_end(p_script text[]) returns void language plpgsql as $migace$
+declare
+    v_row record;
+    v_views text[];
+    v_left text[];
+    v_name text;
+    v_unknown text;
+    v_counts record;
+    v_started timestamptz := clock_timestamp();
+    v_code text;
+    v_message text;
+    v_detail text;
+    v_context text;
+begin
+    perform set_config('migace.try', '', false);
+    if current_setting('migace.failed') <> '' then
+        return;
+    end if;
+    -- What the ledger installed and the script no longer has goes: triggers, then views, then functions and procedures.
+    begin
+        for v_row in select o.identity from @migace_schema@.mig_object o where o.kind = 'trigger' and ('trigger ' || o.identity) <> all(p_script) order by o.identity loop
+            execute format('drop trigger if exists %I on %s', split_part(v_row.identity, ' on ', 1), pg_temp.migace_qualified(split_part(v_row.identity, ' on ', 2)));
+            perform pg_temp.migace_dropped('trigger', v_row.identity);
+        end loop;
+        -- A view that another view of the list is built on goes after it.
+        v_views := array(select o.identity from @migace_schema@.mig_object o where o.kind = 'view' and ('view ' || o.identity) <> all(p_script) order by o.identity);
+        while cardinality(v_views) > 0 loop
+            v_left := array[]::text[];
+            foreach v_name in array v_views loop
+                begin
+                    execute format('drop view if exists %s', pg_temp.migace_qualified(v_name));
+                    perform pg_temp.migace_dropped('view', v_name);
+                exception when dependent_objects_still_exist then
+                    get stacked diagnostics v_message = message_text, v_detail = pg_exception_detail;
+                    v_left := v_left || v_name;
+                end;
+            end loop;
+            if cardinality(v_left) = cardinality(v_views) then
+                raise exception using message = v_message || ': ' || replace(v_detail, E'\n', '; '), errcode = '2BP01';
+            end if;
+            v_views := v_left;
+        end loop;
+        for v_row in select o.kind, o.identity from @migace_schema@.mig_object o where o.kind in ('function', 'procedure') and (o.kind || ' ' || o.identity) <> all(p_script)
+                order by o.identity loop
+            execute format('drop %s if exists %s', v_row.kind, pg_temp.migace_routine(split_part(v_row.identity, '(', 1), v_row.identity));
+            perform pg_temp.migace_dropped(v_row.kind, v_row.identity);
+        end loop;
+    exception when others then
+        get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
+        perform pg_temp.migace_fail('@objects', 'objects', 'drop', '', 1, 1, null, v_started, v_code, v_message, v_detail, v_context);
+        return;
+    end;
+    -- Objects of these kinds that MIG-Ace did not install, such as those of an administrator, are left alone.
+    select string_agg(listed, ', ' order by listed) into v_unknown from (
+        select 'view ' || c.relname as listed from pg_class c
+        where c.relnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and c.relkind = 'v'
+            and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+        union all
+        select case p.prokind when 'p' then 'procedure ' else 'function ' end || p.proname || '(' || oidvectortypes(p.proargtypes) || ')' from pg_proc p
+        where p.pronamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and p.prokind in ('f', 'p')
+            and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+        union all
+        select 'trigger ' || g.tgname || ' on ' || c.relname from pg_trigger g join pg_class c on c.oid = g.tgrelid
+        where c.relnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and not g.tgisinternal
+    ) as objects
+    where listed <> all(p_script) and not exists (select 1 from @migace_schema@.mig_object o where o.kind || ' ' || o.identity = listed);
+    if v_unknown is not null then
+        raise notice 'Left alone, not installed by MIG-Ace: %', v_unknown;
+    end if;
+    select count(distinct l.part) filter (where l.event = 'object created') as created, count(distinct l.part) filter (where l.event = 'object replaced') as replaced,
+        count(distinct l.part) filter (where l.event = 'object dropped') as dropped
+    into v_counts from @migace_schema@.mig_log l where l.run_id = current_setting('migace.run')::bigint;
+    raise notice 'Views, functions, procedures and triggers: % created, % replaced, % dropped, % left alone.',
+        v_counts.created, v_counts.replaced, v_counts.dropped, cardinality(p_script) - v_counts.created - v_counts.replaced;
 end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
@@ -471,6 +882,10 @@ begin
         insert into @migace_schema@.mig_meta (key, value) values ('fingerprint', p_fingerprint)
         on conflict (key) do update set value = excluded.value;
     end if;
+    if current_setting('migace.mode') = 'install' then
+        update @migace_schema@.mig_meta set value = 'done' where key = 'install';
+        raise notice 'Installed. Every snippet is recorded as included.';
+    end if;
     if v_executed = 0 then
         raise notice 'Nothing to do.';
     else
@@ -480,6 +895,222 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
+-- @migace statement label="install, schema/101-generated.sql:3"
+select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:3ec98e8afa076b566f9cf093f5fb4174bb66ee40203ac87b08eb862bf9f7a561', 1, 7,
+    'create sequence bookshop_seq start with 1 increment by 50',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:3"
+select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:3ec98e8afa076b566f9cf093f5fb4174bb66ee40203ac87b08eb862bf9f7a561', 1, 7,
+    'create sequence bookshop_seq start with 1 increment by 50',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:5"
+select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:65416e529e94d9140e3c10a4ba6ed85daea7f7cd85f8eaa1aa1befe9e258c348', 2, 7,
+    'create table customer (
+  id            bigint        not null,
+  name          varchar(100)  not null,
+  email         varchar(255),
+  created_at    timestamp     not null,
+  loyalty_level varchar(10)   not null,
+  primary key (id)
+)',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:5"
+select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:65416e529e94d9140e3c10a4ba6ed85daea7f7cd85f8eaa1aa1befe9e258c348', 2, 7,
+    'create table customer (
+  id            bigint        not null,
+  name          varchar(100)  not null,
+  email         varchar(255),
+  created_at    timestamp     not null,
+  loyalty_level varchar(10)   not null,
+  primary key (id)
+)',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:14"
+select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:0f1ce1b37032e6d84c10fc2b5812fc0928f5efeefc015240b5f54f5c49152da7', 3, 7,
+    'create table book (
+  id          bigint        not null,
+  title       varchar(200)  not null,
+  author      varchar(200)  not null,
+  price_cents integer       not null,
+  stock       integer       not null,
+  primary key (id),
+  constraint ck_book_price check (price_cents >= 0)
+)',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:14"
+select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:0f1ce1b37032e6d84c10fc2b5812fc0928f5efeefc015240b5f54f5c49152da7', 3, 7,
+    'create table book (
+  id          bigint        not null,
+  title       varchar(200)  not null,
+  author      varchar(200)  not null,
+  price_cents integer       not null,
+  stock       integer       not null,
+  primary key (id),
+  constraint ck_book_price check (price_cents >= 0)
+)',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:24"
+select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:7da83c6df3b1d01fea1b8fb07481db121dbce0b0d3a54154dfd93c3dfc128af8', 4, 7,
+    'create table order_status (
+  id    bigint      not null,
+  code  varchar(20) not null,
+  label varchar(50) not null,
+  primary key (id),
+  constraint uq_order_status_code unique (code)
+)',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:24"
+select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:7da83c6df3b1d01fea1b8fb07481db121dbce0b0d3a54154dfd93c3dfc128af8', 4, 7,
+    'create table order_status (
+  id    bigint      not null,
+  code  varchar(20) not null,
+  label varchar(50) not null,
+  primary key (id),
+  constraint uq_order_status_code unique (code)
+)',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:32"
+select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:6fa1ea4a1dd32cd6e3dcf4529fb14156c41c2f3c5f79ee61c893fcfb648c5cb5', 5, 7,
+    'create table orders (
+  id          bigint        not null,
+  customer_id bigint        not null references customer,
+  status      varchar(20)   not null,
+  created_at  timestamp     not null,
+  total_cents bigint        not null,
+  status_id   bigint        not null,
+  ship_by     date,
+  primary key (id),
+  constraint fk_orders_status foreign key (status_id) references order_status
+)',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:32"
+select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:6fa1ea4a1dd32cd6e3dcf4529fb14156c41c2f3c5f79ee61c893fcfb648c5cb5', 5, 7,
+    'create table orders (
+  id          bigint        not null,
+  customer_id bigint        not null references customer,
+  status      varchar(20)   not null,
+  created_at  timestamp     not null,
+  total_cents bigint        not null,
+  status_id   bigint        not null,
+  ship_by     date,
+  primary key (id),
+  constraint fk_orders_status foreign key (status_id) references order_status
+)',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:44"
+select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:c6a712e9c926f2a965178a9b32c3bf2ba5dd62496129ca01b08b4dfc0404cfee', 6, 7,
+    'create table order_item (
+  id          bigint        not null,
+  order_id    bigint        not null references orders,
+  book_id     bigint        not null references book,
+  quantity    integer       not null,
+  price_cents integer       not null,
+  primary key (id)
+)',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:44"
+select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:c6a712e9c926f2a965178a9b32c3bf2ba5dd62496129ca01b08b4dfc0404cfee', 6, 7,
+    'create table order_item (
+  id          bigint        not null,
+  order_id    bigint        not null references orders,
+  book_id     bigint        not null references book,
+  quantity    integer       not null,
+  price_cents integer       not null,
+  primary key (id)
+)',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:53"
+select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:ce8aa344daf764ac3c0034e08019722e978febdbe03ec311240e08300981fd34', 7, 7,
+    'create table review (
+  id          bigint         not null,
+  book_id     bigint         not null,
+  customer_id bigint         not null,
+  stars       integer        not null check (stars between 1 and 5),
+  review_text varchar(2000),
+  created_at  timestamp      not null,
+  primary key (id),
+  constraint fk_review_book foreign key (book_id) references book,
+  constraint fk_review_customer foreign key (customer_id) references customer
+)',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/101-generated.sql:53"
+select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:ce8aa344daf764ac3c0034e08019722e978febdbe03ec311240e08300981fd34', 7, 7,
+    'create table review (
+  id          bigint         not null,
+  book_id     bigint         not null,
+  customer_id bigint         not null,
+  stars       integer        not null check (stars between 1 and 5),
+  review_text varchar(2000),
+  created_at  timestamp      not null,
+  primary key (id),
+  constraint fk_review_book foreign key (book_id) references book,
+  constraint fk_review_customer foreign key (customer_id) references customer
+)',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/102-indexes.sql:3"
+select pg_temp.migace_begin('@install', 'install', '102-indexes.sql', 'v1:586d93cd1ce70ca9ee97ed75b603de0157a030b77b974dd7373571f2f95da48c', 1, 2,
+    'create index ix_orders_customer on orders (customer_id)',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/102-indexes.sql:3"
+select pg_temp.migace_step('@install', 'install', '102-indexes.sql', 'v1:586d93cd1ce70ca9ee97ed75b603de0157a030b77b974dd7373571f2f95da48c', 1, 2,
+    'create index ix_orders_customer on orders (customer_id)',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/102-indexes.sql:4"
+select pg_temp.migace_begin('@install', 'install', '102-indexes.sql', 'v1:21fd67cf61890c5238869c510850097397693d270d642c0cd997f519632a2493', 2, 2,
+    'create index ix_review_book on review (book_id)',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/102-indexes.sql:4"
+select pg_temp.migace_step('@install', 'install', '102-indexes.sql', 'v1:21fd67cf61890c5238869c510850097397693d270d642c0cd997f519632a2493', 2, 2,
+    'create index ix_review_book on review (book_id)',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/103-search.sql:4"
+select pg_temp.migace_begin('@install', 'install', '103-search.sql', 'v1:77721832580e91980ef55baca61de2c921878d73a3e790bfcebe1f99a5a94b52', 1, 1,
+    'create index ix_book_title_search on book using gin (title gin_trgm_ops)',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/103-search.sql:4"
+select pg_temp.migace_step('@install', 'install', '103-search.sql', 'v1:77721832580e91980ef55baca61de2c921878d73a3e790bfcebe1f99a5a94b52', 1, 1,
+    'create index ix_book_title_search on book using gin (title gin_trgm_ops)',
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/130-reference-data.sql:2"
+select pg_temp.migace_begin('@install', 'install', '130-reference-data.sql', 'v1:49e9b57c6897090f1b9e7fc480ed3fd9e000abcef3abb1ca2468c9669011b218', 1, 1,
+    'insert into order_status (id, code, label) values
+  (1, ''OPEN'',      ''Open''),
+  (2, ''PAID'',      ''Paid''),
+  (3, ''SHIPPED'',   ''Shipped''),
+  (4, ''CANCELLED'', ''Cancelled''),
+  (5, ''UNKNOWN'',   ''Unknown'')',
+    null::text[], null::text[], null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="install, schema/130-reference-data.sql:2"
+select pg_temp.migace_step('@install', 'install', '130-reference-data.sql', 'v1:49e9b57c6897090f1b9e7fc480ed3fd9e000abcef3abb1ca2468c9669011b218', 1, 1,
+    'insert into order_status (id, code, label) values
+  (1, ''OPEN'',      ''Open''),
+  (2, ''PAID'',      ''Paid''),
+  (3, ''SHIPPED'',   ''Shipped''),
+  (4, ''CANCELLED'', ''Cancelled''),
+  (5, ''UNKNOWN'',   ''Unknown'')',
+    null::text[], null::text[],
+    null, null::text[])
 -- @migace statement
 select pg_temp.migace_known('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', array['add-column', 'fill-existing', 'make-mandatory']::text[], array['add-column', 'fill-existing', 'make-mandatory']::text[])
 -- @migace statement label="20260302-0900-customer-loyalty, part add-column"
@@ -492,7 +1123,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'add-column', 'v1:46ef9d6135ed41c4c238eb2a06c0cc0c6536bc5066fac6747273dfeacc803ede', 1, 1,
     'alter table customer add column loyalty_level varchar(10)',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260302-0900-customer-loyalty, part fill-existing"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'fill-existing', 'v1:1c27a3e76c95b432f00ab60011ab94f0cb1aaa69c14bac8f72ff5ae94ac975c3', 1, 1,
     'update customer set loyalty_level = ''BRONZE''',
@@ -503,7 +1134,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'fill-existing', 'v1:1c27a3e76c95b432f00ab60011ab94f0cb1aaa69c14bac8f72ff5ae94ac975c3', 1, 1,
     'update customer set loyalty_level = ''BRONZE''',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 1, 4,
     'alter table customer add constraint customer_loyalty_level_not_null check (loyalty_level is not null) not valid',
@@ -514,7 +1145,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 1, 4,
     'alter table customer add constraint customer_loyalty_level_not_null check (loyalty_level is not null) not valid',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 2, 4,
     'alter table customer validate constraint customer_loyalty_level_not_null',
@@ -525,7 +1156,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 2, 4,
     'alter table customer validate constraint customer_loyalty_level_not_null',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 3, 4,
     'alter table customer alter column loyalty_level set not null',
@@ -536,7 +1167,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 3, 4,
     'alter table customer alter column loyalty_level set not null',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 4, 4,
     'alter table customer drop constraint customer_loyalty_level_not_null',
@@ -547,7 +1178,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 4, 4,
     'alter table customer drop constraint customer_loyalty_level_not_null',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', array['add-column', 'fill-existing', 'make-mandatory']::text[], null)
 -- @migace statement
@@ -578,7 +1209,7 @@ select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-t
     primary key (id)
 )',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260309-1400-review-table, part fk-book"
 select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-book', 'v1:426a7335bcdb53e691a14f3286e4d9967b19e18ce0db61ee2aa23065fe90b4cb', 1, 1,
     'alter table review add constraint fk_review_book foreign key (book_id) references book',
@@ -589,7 +1220,7 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-book', 'v1:426a7335bcdb53e691a14f3286e4d9967b19e18ce0db61ee2aa23065fe90b4cb', 1, 1,
     'alter table review add constraint fk_review_book foreign key (book_id) references book',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260309-1400-review-table, part fk-customer"
 select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-customer', 'v1:1b3fe3a75f4fe3571e96f281094d7941e34a2ce72d354b1bd69164fb7c6d19db', 1, 1,
     'alter table review add constraint fk_review_customer foreign key (customer_id) references customer',
@@ -600,7 +1231,7 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-customer', 'v1:1b3fe3a75f4fe3571e96f281094d7941e34a2ce72d354b1bd69164fb7c6d19db', 1, 1,
     'alter table review add constraint fk_review_customer foreign key (customer_id) references customer',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260309-1400-review-table, part index-book"
 select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'index-book', 'v1:3e42da17ec5e0197b6dff7e9afed933fbc8347797c6faa71f30bd98066a1f1c2', 1, 1,
     'create index ix_review_book on review (book_id)',
@@ -611,7 +1242,7 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'index-book', 'v1:3e42da17ec5e0197b6dff7e9afed933fbc8347797c6faa71f30bd98066a1f1c2', 1, 1,
     'create index ix_review_book on review (book_id)',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[], null)
 -- @migace statement
@@ -653,7 +1284,7 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     constraint uq_order_status_code unique (code)
 )',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part add-statuses"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-statuses', 'v1:e2211f2711807c75301dd39fdf617336ca5364591f7663afc0dd520c9c5fafc7', 1, 1,
     'insert into order_status (id, code, label) values
@@ -674,7 +1305,7 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     (4, ''CANCELLED'', ''Cancelled''),
     (5, ''UNKNOWN'', ''Unknown'')',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part add-status-id"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-status-id', 'v1:cf0b54d570650f5262478046c444ab8169c494aba5c99159afa302534f919d9b', 1, 1,
     'alter table orders add column status_id bigint',
@@ -685,7 +1316,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-status-id', 'v1:cf0b54d570650f5262478046c444ab8169c494aba5c99159afa302534f919d9b', 1, 1,
     'alter table orders add column status_id bigint',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part link-status"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'link-status', 'v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8', 1, 1,
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id is null',
@@ -696,7 +1327,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'link-status', 'v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8', 1, 1,
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id is null',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part default-unknown"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'default-unknown', 'v1:7e866ddaa81fcc3dd9ac142887e0a581697bf7d85abc7023988592e468906371', 1, 1,
     'update orders set status_id = (select id from order_status where code = ''UNKNOWN'') where status_id is null',
@@ -707,7 +1338,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'default-unknown', 'v1:7e866ddaa81fcc3dd9ac142887e0a581697bf7d85abc7023988592e468906371', 1, 1,
     'update orders set status_id = (select id from order_status where code = ''UNKNOWN'') where status_id is null',
     array['not exists (select 1 from orders where (orders.status_id is not null) is not true)']::text[], array['all: orders.status_id is not null']::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part status-fk"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 1, 2,
     'alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid',
@@ -718,7 +1349,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 1, 2,
     'alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part status-fk"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 2, 2,
     'alter table orders validate constraint fk_orders_status',
@@ -729,7 +1360,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 2, 2,
     'alter table orders validate constraint fk_orders_status',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 1, 4,
     'alter table orders add constraint orders_status_id_not_null check (status_id is not null) not valid',
@@ -740,7 +1371,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 1, 4,
     'alter table orders add constraint orders_status_id_not_null check (status_id is not null) not valid',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 2, 4,
     'alter table orders validate constraint orders_status_id_not_null',
@@ -751,7 +1382,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 2, 4,
     'alter table orders validate constraint orders_status_id_not_null',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 3, 4,
     'alter table orders alter column status_id set not null',
@@ -762,7 +1393,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 3, 4,
     'alter table orders alter column status_id set not null',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 4, 4,
     'alter table orders drop constraint orders_status_id_not_null',
@@ -773,7 +1404,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 4, 4,
     'alter table orders drop constraint orders_status_id_not_null',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[], null)
 -- @migace statement
@@ -788,7 +1419,7 @@ select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-
 select pg_temp.migace_step('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'add-column', 'v1:a2ec6b440775e1a479b8abea2917334b27d88602f6a4f2c3af4963e2a01c03ec', 1, 1,
     'alter table orders add column ship_by date',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260525-1100-orders-ship-by, part fill-ship-by"
 select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:23943478978aac5c16e4ab745f2b63f13e3ce85a219fe2a3a3a6c24a9e62ebd4', 1, 1,
     'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null',
@@ -799,7 +1430,7 @@ select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-
 select pg_temp.migace_step('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:23943478978aac5c16e4ab745f2b63f13e3ce85a219fe2a3a3a6c24a9e62ebd4', 1, 1,
     'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null',
     array['not exists (select 1 from orders where (orders.ship_by is not null) is not true)']::text[], array['all: orders.ship_by is not null']::text[],
-    null)
+    null, null::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', array['add-column', 'fill-ship-by']::text[], null)
 -- @migace statement
@@ -814,7 +1445,7 @@ select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-pr
 select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:3dd5f50446f1af7ba1f67726c307a8c964d5daa494f5fdc5d401171d156ca97d', 1, 2,
     'alter table book add constraint ck_book_price check (price_cents >= 0) not valid',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260601-0900-book-price-check, part price-not-negative"
 select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:3dd5f50446f1af7ba1f67726c307a8c964d5daa494f5fdc5d401171d156ca97d', 2, 2,
     'alter table book validate constraint ck_book_price',
@@ -825,7 +1456,7 @@ select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-pr
 select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:3dd5f50446f1af7ba1f67726c307a8c964d5daa494f5fdc5d401171d156ca97d', 2, 2,
     'alter table book validate constraint ck_book_price',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', array['price-not-negative']::text[], null)
 -- @migace statement
@@ -840,7 +1471,7 @@ select pg_temp.migace_begin('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-ti
 select pg_temp.migace_step('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'trigram-extension', 'v1:36b3a14b05a6994a3d0b9922e69f84e6f88dd97dff9c3cabc1298402faf3fe23', 1, 1,
     'create extension if not exists pg_trgm',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement label="20260608-1500-book-title-search, part title-search-index"
 select pg_temp.migace_begin('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'title-search-index', 'v1:d311c0f4773936dfabc15494980069cda6a9a7df51cc87646c615f521cf15fc7', 1, 1,
     'create index ix_book_title_search on book
@@ -853,9 +1484,24 @@ select pg_temp.migace_step('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-tit
     'create index ix_book_title_search on book
 using gin (title gin_trgm_ops)',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['trigram-extension', 'title-search-index']::text[], null)
+-- @migace statement
+select pg_temp.migace_known('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', array['widen-total']::text[], array['widen-total']::text[])
+-- @migace statement label="20260615-0900-order-total-bigint, part widen-total"
+select pg_temp.migace_begin('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', 'widen-total', 'v1:4650afd17cd9490add7b0ea5ea8c8c5b5ce14dec3e2e53e67191f581fdaa262d', 1, 1,
+    'alter table orders alter column total_cents type bigint',
+    null::text[], null::text[],
+    null::text[], null::text[],
+    null, null::text[])
+-- @migace statement label="20260615-0900-order-total-bigint, part widen-total"
+select pg_temp.migace_step('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', 'widen-total', 'v1:4650afd17cd9490add7b0ea5ea8c8c5b5ce14dec3e2e53e67191f581fdaa262d', 1, 1,
+    'alter table orders alter column total_cents type bigint',
+    null::text[], null::text[],
+    null, array['orders.total_cents']::text[])
+-- @migace statement
+select pg_temp.migace_snippet('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', array['widen-total']::text[], null)
 -- @migace statement
 select pg_temp.migace_known('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', array['relink']::text[], array['relink']::text[])
 -- @migace statement label="20260622-0900-repair-order-status, part relink"
@@ -868,7 +1514,7 @@ select pg_temp.migace_begin('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-
 select pg_temp.migace_step('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', 'relink', 'v1:7d3bbcfc038262e6a766eabdf67b5b8b320500358002a1caca9dcbeb91f847cd', 1, 1,
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id = (select id from order_status where code = ''UNKNOWN'') and exists (select 1 from order_status s where s.code = upper(trim(o.status)))',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', array['relink']::text[], null)
 -- @migace statement
@@ -883,9 +1529,83 @@ select pg_temp.migace_begin('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-custome
 select pg_temp.migace_step('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83', 1, 1,
     'alter table customer rename column mail to email',
     null::text[], null::text[],
-    null)
+    null, null::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', array['rename-mail']::text[], null)
+-- @migace statement label="view v_order_totals"
+select pg_temp.migace_object('view', 'v_order_totals', 'v_order_totals', null, 'v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72',
+    'create view v_order_totals as
+  select o.customer_id,
+         count(*)           as orders,
+         sum(o.total_cents) as total_cents,
+         max(o.created_at)  as last_order_at
+  from orders o
+  group by o.customer_id',
+    null,
+    null::text[])
+-- @migace statement label="view v_top_customers"
+select pg_temp.migace_object('view', 'v_top_customers', 'v_top_customers', null, 'v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af',
+    '-- Built on v_order_totals: a change of that view replaces this one in the same transaction.
+create view v_top_customers as
+  select t.customer_id, c.name, t.total_cents
+  from v_order_totals t
+  join customer c on c.id = t.customer_id
+  where t.total_cents >= 100000',
+    null,
+    array['comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''']::text[])
+-- @migace statement label="function refresh_order_total()"
+select pg_temp.migace_object('function', 'refresh_order_total', 'refresh_order_total()', null, 'v1:fbcf82e4d32c5a31a6cded90742d6d9704c39be9ce778030c8def439ca969434',
+    'create function refresh_order_total() returns trigger
+language plpgsql as $$
+begin
+  update orders o
+  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)
+                     from order_item i
+                     where i.order_id = o.id)
+  where o.id = coalesce(new.order_id, old.order_id);
+  return null;
+end $$',
+    'create or replace function refresh_order_total() returns trigger
+language plpgsql as $$
+begin
+  update orders o
+  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)
+                     from order_item i
+                     where i.order_id = o.id)
+  where o.id = coalesce(new.order_id, old.order_id);
+  return null;
+end $$',
+    null::text[])
+-- @migace statement label="trigger trg_order_item_total on order_item"
+select pg_temp.migace_object('trigger', 'trg_order_item_total', 'trg_order_item_total on order_item', 'order_item', 'v1:03513358f4652ea99b2c57e1012689861056d045bd56b263f0cdc40d6a52078e',
+    'create trigger trg_order_item_total
+  after insert or update or delete on order_item
+  for each row execute function refresh_order_total()',
+    null,
+    null::text[])
+-- @migace statement label="procedure cancel_open_orders(interval)"
+select pg_temp.migace_object('procedure', 'cancel_open_orders', 'cancel_open_orders(interval)', null, 'v1:e05215be9dd31afa7d4cc09eede172fb121dcc22a94856fff7f1a6aa0c46d6ba',
+    '-- Called by a nightly job of the shop: orders that stay open too long are cancelled.
+create procedure cancel_open_orders(older_than interval)
+language sql
+begin atomic
+  update orders
+  set status_id = (select id from order_status where code = ''CANCELLED'')
+  where status_id = (select id from order_status where code = ''OPEN'')
+    and created_at < now() - older_than;
+end',
+    '-- Called by a nightly job of the shop: orders that stay open too long are cancelled.
+create or replace procedure cancel_open_orders(older_than interval)
+language sql
+begin atomic
+  update orders
+  set status_id = (select id from order_status where code = ''CANCELLED'')
+  where status_id = (select id from order_status where code = ''OPEN'')
+    and created_at < now() - older_than;
+end',
+    null::text[])
+-- @migace statement
+select pg_temp.migace_objects_end(array['view v_order_totals', 'view v_top_customers', 'function refresh_order_total()', 'trigger trg_order_item_total on order_item', 'procedure cancel_open_orders(interval)']::text[])
 -- @migace statement
 select pg_temp.migace_finish(null)
 -- @migace statement
@@ -924,4 +1644,4 @@ begin
 end
 $migace$
 -- @migace statement
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'executed', 'skip', 'run', 'try', 'waited_since']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views']::text[]) as name

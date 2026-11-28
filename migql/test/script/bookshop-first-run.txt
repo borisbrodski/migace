@@ -19,6 +19,14 @@
 extension "pg_trgm" already exists, skipping
 20260608-1500-book-title-search, part trigram-extension: done
 20260608-1500-book-title-search, part title-search-index: done
+20260615-0900-order-total-bigint, part widen-total: the views v_order_totals go for a time. Those of schema/ are created again at the end of the run.
+20260615-0900-order-total-bigint, part widen-total: done
 20260622-0900-repair-order-status, part relink: done
 20260907-1000-customer-email, part rename-mail: done
-Done: 30 steps ran.
+view v_order_totals: created
+view v_top_customers: created
+function refresh_order_total(): replaced
+trigger trg_order_item_total on order_item: replaced
+procedure cancel_open_orders(interval): created
+Views, functions, procedures and triggers: 3 created, 2 replaced, 0 dropped, 0 left alone.
+Done: 36 steps ran.

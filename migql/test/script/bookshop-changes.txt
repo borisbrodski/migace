@@ -6,6 +6,22 @@ missing     column customer.mail
 unexpected  table order_status
 unexpected  column orders.ship_by
 unexpected  column orders.status_id
+different   column orders.total_cents: type: expected integer, actual bigint
 unexpected  foreign key orders.fk_orders_status
 unexpected  index orders.ix_orders_customer
 unexpected  table review
+different   view v_order_totals: definition: expected
+    | SELECT customer_id,
+    |    count(*) AS orders,
+    |    sum(total_cents) AS total_cents
+    |   FROM orders o
+    |  GROUP BY customer_id;
+  actual
+    | SELECT customer_id,
+    |    count(*) AS orders,
+    |    sum(total_cents) AS total_cents,
+    |    max(created_at) AS last_order_at
+    |   FROM orders o
+    |  GROUP BY customer_id;
+unexpected  view v_top_customers
+unexpected  procedure cancel_open_orders(IN older_than interval)

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { loadModule, parseSync } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { compare, differencesText, fingerprint } from '@migace/core';
-import { BOOKSHOP_MIGRATIONS, createScriptDatabase, scriptOf } from './support.js';
+import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf } from './support.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
@@ -21,8 +21,8 @@ const DATA = `
 // M4.1-AC-07, M4.1-AC-08, M4.1-AC-10
 describe('The script of the bookshop', () => {
     test('is the committed expected file, the same every time, with LF line endings', async () => {
-        const first = await scriptOf(BOOKSHOP_MIGRATIONS);
-        const second = await scriptOf(BOOKSHOP_MIGRATIONS);
+        const first = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
+        const second = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
 
         expect(second).toBe(first);
         expect(first).not.toContain('\r');
@@ -31,7 +31,7 @@ describe('The script of the bookshop', () => {
     });
 
     test('every statement is accepted by PostgreSQL\'s own parser, and nothing is a command of one client', async () => {
-        const script = await scriptOf(BOOKSHOP_MIGRATIONS);
+        const script = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
         const statements = script.split(/^-- @migace .*$/m).slice(1).map(text => text.trim()).filter(text => text.length > 0);
 
         expect(statements.length).toBeGreaterThan(40);
@@ -48,7 +48,7 @@ describe('A run of the bookshop script', () => {
     test('runs every part once and in order, and a second run has nothing to do', async () => {
         await bookshop(DATA);
         const before = await model();
-        const script = await scriptOf(BOOKSHOP_MIGRATIONS);
+        const script = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
 
         const firstRun = await run(script);
 
