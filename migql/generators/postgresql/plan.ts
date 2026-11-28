@@ -11,6 +11,7 @@ import type { Project, ProjectSnippet } from '../../src/project.js';
 import { expression } from './expressions.js';
 import { generateSteps } from './index.js';
 import { name } from './names.js';
+import { readSchemaFolder, type SchemaStatement } from './schema-folder.js';
 
 /** The snippets of a project cannot be compiled. `problems` says why, one line per problem. */
 export class PlanError extends Error {
@@ -24,6 +25,8 @@ export interface CompileOptions {
     ledgerPrefix?: string;
     /** The fingerprint of the schema that the application expects. */
     fingerprint?: string;
+    /** The folder with the schema that the application expects: `schema/` of the project. Without it, a plan installs nothing and has no objects. */
+    schemaFolder?: string;
 }
 
 /**
@@ -38,16 +41,23 @@ export async function compilePlan(project: Project, options: CompileOptions = {}
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
+    const schema = options.schemaFolder ? readSchemaFolder(options.schemaFolder) : { install: [], objects: [], extensions: [], problems: [] };
+    problems.push(...schema.problems.map(problem => `schema/${problem}`));
     const snippets = [...project.snippets]
         .sort((a, b) => compareNames(nameEntry(a.snippet)?.name ?? '', nameEntry(b.snippet)?.name ?? ''))
         .map(each => compileSnippet(each, problems));
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
+    const plain = <T extends SchemaStatement>({ order: _order, ...rest }: T) => rest;
     return {
         ledgerPrefix: options.ledgerPrefix ?? 'mig_',
         ...(options.fingerprint ? { fingerprint: options.fingerprint } : {}),
         snippets: snippets.filter((snippet): snippet is PlanSnippet => snippet !== undefined),
+        install: schema.install.map(plain),
+        objects: schema.objects.map(plain),
+        extensions: schema.extensions,
+        findings: [],
     };
 }
 

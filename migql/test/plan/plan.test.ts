@@ -6,6 +6,7 @@ import { loadProject } from '../../src/project.js';
 import { folderWith, projectWith } from './project-folder.js';
 
 const BOOKSHOP = fileURLToPath(new URL('../../../examples/bookshop/migrations', import.meta.url));
+const BOOKSHOP_SCHEMA_FOLDER = fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url));
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
 const DELETE = ['parts:', '  - p:', '      do: delete from t'];
@@ -40,8 +41,8 @@ describe('The bookshop snippets', () => {
 // M4.1-AC-02, M4.1-AC-03
 describe('The plan', () => {
     test('of the bookshop is the committed expected file, and the same every time', async () => {
-        const first = JSON.stringify(await compilePlan(await loadProject(BOOKSHOP)), null, 2) + '\n';
-        const second = JSON.stringify(await compilePlan(await loadProject(BOOKSHOP)), null, 2) + '\n';
+        const first = JSON.stringify(await compilePlan(await loadProject(BOOKSHOP), { schemaFolder: BOOKSHOP_SCHEMA_FOLDER }), null, 2) + '\n';
+        const second = JSON.stringify(await compilePlan(await loadProject(BOOKSHOP), { schemaFolder: BOOKSHOP_SCHEMA_FOLDER }), null, 2) + '\n';
 
         expect(second).toBe(first);
         await expect(first).toMatchFileSnapshot(path.join(HERE, 'bookshop-plan.json'));
@@ -160,6 +161,14 @@ describe('What cannot be compiled', () => {
             '20260302-0900-a.migql.yaml, part "p": the check "none: a.x = b.y" names the tables a and b. A check on rows looks at one table.'],
     ])('%j', async (rest, problem) => {
         expect(await problemsOf(projectWith({ '20260302-0900-a': rest }))).toEqual([problem]);
+    });
+
+    // M4.6-AC-06
+    test('a problem in the schema folder, with its file and line', async () => {
+        const schemaFolder = folderWith({ '110-views.sql': 'create view v as select 1;\ncreate view v as select 2;\n' });
+
+        await expect(compilePlan(await loadProject(projectWith({ '20260302-0900-a': DELETE })), { schemaFolder })).rejects.toThrow(
+            'schema/110-views.sql:2: the view v is defined a second time; the first is at 110-views.sql:1.');
     });
 
     test('a snippet without a uid', async () => {

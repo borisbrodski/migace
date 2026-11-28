@@ -380,5 +380,132 @@
         }
       ]
     }
-  ]
+  ],
+  "install": [
+    {
+      "file": "101-generated.sql",
+      "line": 3,
+      "sql": "create sequence bookshop_seq start with 1 increment by 50",
+      "checksum": "v1:3ec98e8afa076b566f9cf093f5fb4174bb66ee40203ac87b08eb862bf9f7a561"
+    },
+    {
+      "file": "101-generated.sql",
+      "line": 5,
+      "sql": "create table customer (\n  id            bigint        not null,\n  name          varchar(100)  not null,\n  email         varchar(255),\n  created_at    timestamp     not null,\n  loyalty_level varchar(10)   not null,\n  primary key (id)\n)",
+      "checksum": "v1:65416e529e94d9140e3c10a4ba6ed85daea7f7cd85f8eaa1aa1befe9e258c348"
+    },
+    {
+      "file": "101-generated.sql",
+      "line": 14,
+      "sql": "create table book (\n  id          bigint        not null,\n  title       varchar(200)  not null,\n  author      varchar(200)  not null,\n  price_cents integer       not null,\n  stock       integer       not null,\n  primary key (id),\n  constraint ck_book_price check (price_cents >= 0)\n)",
+      "checksum": "v1:0f1ce1b37032e6d84c10fc2b5812fc0928f5efeefc015240b5f54f5c49152da7"
+    },
+    {
+      "file": "101-generated.sql",
+      "line": 24,
+      "sql": "create table order_status (\n  id    bigint      not null,\n  code  varchar(20) not null,\n  label varchar(50) not null,\n  primary key (id),\n  constraint uq_order_status_code unique (code)\n)",
+      "checksum": "v1:7da83c6df3b1d01fea1b8fb07481db121dbce0b0d3a54154dfd93c3dfc128af8"
+    },
+    {
+      "file": "101-generated.sql",
+      "line": 32,
+      "sql": "create table orders (\n  id          bigint        not null,\n  customer_id bigint        not null references customer,\n  status      varchar(20)   not null,\n  created_at  timestamp     not null,\n  total_cents bigint        not null,\n  status_id   bigint        not null,\n  ship_by     date,\n  primary key (id),\n  constraint fk_orders_status foreign key (status_id) references order_status\n)",
+      "checksum": "v1:6fa1ea4a1dd32cd6e3dcf4529fb14156c41c2f3c5f79ee61c893fcfb648c5cb5"
+    },
+    {
+      "file": "101-generated.sql",
+      "line": 44,
+      "sql": "create table order_item (\n  id          bigint        not null,\n  order_id    bigint        not null references orders,\n  book_id     bigint        not null references book,\n  quantity    integer       not null,\n  price_cents integer       not null,\n  primary key (id)\n)",
+      "checksum": "v1:c6a712e9c926f2a965178a9b32c3bf2ba5dd62496129ca01b08b4dfc0404cfee"
+    },
+    {
+      "file": "101-generated.sql",
+      "line": 53,
+      "sql": "create table review (\n  id          bigint         not null,\n  book_id     bigint         not null,\n  customer_id bigint         not null,\n  stars       integer        not null check (stars between 1 and 5),\n  review_text varchar(2000),\n  created_at  timestamp      not null,\n  primary key (id),\n  constraint fk_review_book foreign key (book_id) references book,\n  constraint fk_review_customer foreign key (customer_id) references customer\n)",
+      "checksum": "v1:ce8aa344daf764ac3c0034e08019722e978febdbe03ec311240e08300981fd34"
+    },
+    {
+      "file": "102-indexes.sql",
+      "line": 3,
+      "sql": "create index ix_orders_customer on orders (customer_id)",
+      "checksum": "v1:586d93cd1ce70ca9ee97ed75b603de0157a030b77b974dd7373571f2f95da48c"
+    },
+    {
+      "file": "102-indexes.sql",
+      "line": 4,
+      "sql": "create index ix_review_book on review (book_id)",
+      "checksum": "v1:21fd67cf61890c5238869c510850097397693d270d642c0cd997f519632a2493"
+    },
+    {
+      "file": "103-search.sql",
+      "line": 4,
+      "sql": "create index ix_book_title_search on book using gin (title gin_trgm_ops)",
+      "checksum": "v1:77721832580e91980ef55baca61de2c921878d73a3e790bfcebe1f99a5a94b52"
+    },
+    {
+      "file": "130-reference-data.sql",
+      "line": 2,
+      "sql": "insert into order_status (id, code, label) values\n  (1, 'OPEN',      'Open'),\n  (2, 'PAID',      'Paid'),\n  (3, 'SHIPPED',   'Shipped'),\n  (4, 'CANCELLED', 'Cancelled'),\n  (5, 'UNKNOWN',   'Unknown')",
+      "checksum": "v1:49e9b57c6897090f1b9e7fc480ed3fd9e000abcef3abb1ca2468c9669011b218"
+    }
+  ],
+  "objects": [
+    {
+      "file": "110-views.sql",
+      "line": 1,
+      "sql": "create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id",
+      "checksum": "v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72",
+      "kind": "view",
+      "name": "v_order_totals",
+      "identity": "v_order_totals",
+      "extras": []
+    },
+    {
+      "file": "110-views.sql",
+      "line": 9,
+      "sql": "-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000",
+      "checksum": "v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af",
+      "kind": "view",
+      "name": "v_top_customers",
+      "identity": "v_top_customers",
+      "extras": [
+        "comment on view v_top_customers is 'Customers whose orders add up to 1000 or more'"
+      ]
+    },
+    {
+      "file": "120-functions.sql",
+      "line": 1,
+      "sql": "create function refresh_order_total() returns trigger\nlanguage plpgsql as $$\nbegin\n  update orders o\n  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)\n                     from order_item i\n                     where i.order_id = o.id)\n  where o.id = coalesce(new.order_id, old.order_id);\n  return null;\nend $$",
+      "checksum": "v1:fbcf82e4d32c5a31a6cded90742d6d9704c39be9ce778030c8def439ca969434",
+      "kind": "function",
+      "name": "refresh_order_total",
+      "identity": "refresh_order_total()",
+      "extras": []
+    },
+    {
+      "file": "120-functions.sql",
+      "line": 12,
+      "sql": "create trigger trg_order_item_total\n  after insert or update or delete on order_item\n  for each row execute function refresh_order_total()",
+      "checksum": "v1:03513358f4652ea99b2c57e1012689861056d045bd56b263f0cdc40d6a52078e",
+      "kind": "trigger",
+      "name": "trg_order_item_total",
+      "identity": "trg_order_item_total on order_item",
+      "table": "order_item",
+      "extras": []
+    },
+    {
+      "file": "120-functions.sql",
+      "line": 16,
+      "sql": "-- Called by a nightly job of the shop: orders that stay open too long are cancelled.\ncreate procedure cancel_open_orders(older_than interval)\nlanguage sql\nbegin atomic\n  update orders\n  set status_id = (select id from order_status where code = 'CANCELLED')\n  where status_id = (select id from order_status where code = 'OPEN')\n    and created_at < now() - older_than;\nend",
+      "checksum": "v1:e05215be9dd31afa7d4cc09eede172fb121dcc22a94856fff7f1a6aa0c46d6ba",
+      "kind": "procedure",
+      "name": "cancel_open_orders",
+      "identity": "cancel_open_orders(interval)",
+      "extras": []
+    }
+  ],
+  "extensions": [
+    "pg_trgm"
+  ],
+  "findings": []
 }

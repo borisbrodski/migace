@@ -10,6 +10,33 @@ export interface Plan {
     fingerprint?: string;
     /** In the order in which they run. */
     snippets: PlanSnippet[];
+    /** What a new database gets: the statements of the schema folder that are no replaceable object, in order. */
+    install: PlanStatement[];
+    /** Views, functions, procedures and triggers, in the order of the files. Every run brings them up to date after the snippets. */
+    objects: PlanObject[];
+    /** The extensions that the schema needs. A run stops before it changes anything when one is missing. */
+    extensions: string[];
+    /** What the build reports without stopping: limits of this version and findings for upgrades without downtime. */
+    findings: string[];
+}
+
+/** A statement of the schema folder, with its file and line for messages, and its checksum. */
+export interface PlanStatement {
+    file: string;
+    line: number;
+    sql: string;
+    checksum: string;
+}
+
+export interface PlanObject extends PlanStatement {
+    kind: 'view' | 'function' | 'procedure' | 'trigger';
+    name: string;
+    /** The name; for a function and a procedure with the types of its parameters; for a trigger with its table. */
+    identity: string;
+    /** The table of a trigger. */
+    table?: string;
+    /** `comment on` and `grant` for the object, run whenever it is created. */
+    extras: string[];
 }
 
 export interface PlanSnippet {
