@@ -1,6 +1,6 @@
 import { type AstNodeDescription, DefaultScopeComputation, type LangiumDocument } from 'langium';
-import type { Snippet } from '../generated/ast.js';
-import { isUidEntry } from '../generated/ast.js';
+import type { Part, Snippet } from '../generated/ast.js';
+import { isFormerNamesEntry, isUidEntry } from '../generated/ast.js';
 import { nameEntry, partsOf, slugOf } from '../model/snippet.js';
 
 /**
@@ -9,6 +9,7 @@ import { nameEntry, partsOf, slugOf } from '../model/snippet.js';
  * - its parts as `<slug>.<part>`, for `ran`. The slug is the name without date and time,
  *   so a reference survives a move of the snippet.
  * - its slug and its uid, so that a second snippet with the same one is found.
+ * - its former slugs, and the former names of its parts: `ran` finds a part by every combination.
  */
 export class MigqlScopeComputation extends DefaultScopeComputation {
 
@@ -17,10 +18,14 @@ export class MigqlScopeComputation extends DefaultScopeComputation {
         const name = nameEntry(snippet);
         const slug = slugOf(snippet);
         const uids = snippet.entries.filter(isUidEntry);
+        const formerSlugs = snippet.entries.filter(isFormerNamesEntry);
+        const slugs = slug ? [slug, ...formerSlugs.flatMap(entry => entry.names)] : [];
+        const namesOf = (part: Part) => [part.name, ...part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names)];
         return [
             ...(name && slug ? [this.descriptions.createDescription(name, slug, document)] : []),
             ...uids.map(uid => this.descriptions.createDescription(uid, uid.value, document)),
-            ...(slug ? partsOf(snippet).map(part => this.descriptions.createDescription(part, `${slug}.${part.name}`, document)) : []),
+            ...formerSlugs.flatMap(entry => entry.names.map(former => this.descriptions.createDescription(entry, former, document))),
+            ...slugs.flatMap(each => partsOf(snippet).flatMap(part => namesOf(part).map(partName => this.descriptions.createDescription(part, `${each}.${partName}`, document)))),
         ];
     }
 }

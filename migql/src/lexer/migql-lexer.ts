@@ -336,6 +336,10 @@ class Scan {
             this.pending = spec.children;
             return;
         }
+        if (value === '|' && spec.value === 'words') {
+            this.rejectEntry(column, `"${key}" takes one name or a list in square brackets, on the line of the key: ${key}: [old-name, older-name].`, 1, valueColumn);
+            return;
+        }
         const source = value === '|' ? this.readBlock(column) : this.span(valueColumn, value.length);
         if (source.end > source.start.offset) {
             this.scanValue(spec.value, source);
@@ -391,10 +395,40 @@ class Scan {
     private scanValue(kind: ValueKind | undefined, source: Span): void {
         if (kind === 'word') {
             this.emitAt('WORD', source.start, this.endOf(source));
+        } else if (kind === 'words') {
+            this.scanWords(source);
         } else if (kind === 'text') {
             this.emitAt('TEXT', source.start, this.endOf(source));
         } else {
             this.scanStatement(source);
+        }
+    }
+
+    /** One name, or a list of names in square brackets: `[link-staus, link]`. It stands on the line of its key. */
+    private scanWords(source: Span): void {
+        const text = this.text.substring(source.start.offset, source.end);
+        const at = (index: number): Position => ({ offset: source.start.offset + index, line: source.start.line, column: source.start.column + index });
+        if (!text.startsWith('[')) {
+            this.emitAt('WORD', at(0), at(text.length));
+            return;
+        }
+        this.emitAt('[', at(0), at(1));
+        const closed = text.endsWith(']');
+        const inside = text.substring(1, closed ? text.length - 1 : text.length);
+        let start = 1;
+        inside.split(',').forEach((item, index) => {
+            if (index > 0) {
+                this.emitAt(',', at(start - 1), at(start));
+            }
+            const name = item.trim();
+            if (name.length > 0) {
+                const offset = start + item.indexOf(name);
+                this.emitAt('WORD', at(offset), at(offset + name.length));
+            }
+            start += item.length + 1;
+        });
+        if (closed) {
+            this.emitAt(']', at(text.length - 1), at(text.length));
         }
     }
 

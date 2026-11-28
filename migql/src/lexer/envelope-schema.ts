@@ -8,9 +8,10 @@ import { ACTIONS } from '../actions/catalogue.js';
 
 /**
  * `word`: one name without spaces. `text`: free text, kept as it is.
+ * `words`: one such name, or a list of them in square brackets on the line of the key.
  * `statement`: tokens of the statement language.
  */
-export type ValueKind = 'word' | 'text' | 'statement';
+export type ValueKind = 'word' | 'words' | 'text' | 'statement';
 
 export interface KeySpec {
     value?: ValueKind;
@@ -48,6 +49,7 @@ export interface Context {
 const word: KeySpec = { value: 'word' };
 const text: KeySpec = { value: 'text' };
 const statement: KeySpec = { value: 'statement' };
+const formerNames: KeySpec = { value: 'words', yaml: 'names' };
 
 /** One line per column: the name of the column and its value. */
 const columns: Context = { names: statement, quotedNames: true };
@@ -98,6 +100,7 @@ export const partBody: Context = {
         'phase': { value: 'statement', words: ['finish'] },
         'todo': text,
         'retired': text,
+        'former-names': formerNames,
     },
 };
 
@@ -123,6 +126,7 @@ export const snippetContext: Context = {
         'testdata-before': { children: testRow, list: true },
         'changed': text,
         'retired': text,
+        'former-names': formerNames,
         'requires-downtime': { value: 'statement', yaml: 'boolean' },
     },
 };

@@ -65,6 +65,9 @@ function textV1(token: IToken): string {
     return /^[A-Z_]+$/.test(type) ? token.image : type;
 }
 
+/** The keys of a part that are no part of its checksum. */
+const NOT_CONTENT = new Set(['former-names:', 'retired:']);
+
 /**
  * The tokens of every part, without the name of the part: what stands between `- name:` and the next part.
  * The parts are found in the token stream, where the list below `parts:` is one level of indentation deep.
@@ -85,6 +88,11 @@ function partTokens(tokens: IToken[]): Map<string, IToken[]> {
             parts.set(tokens[index + 1]?.image ?? '', current);
             // The name and its colon are the identity of the part, not its content.
             index += 2;
+        } else if (depth === 2 && NOT_CONTENT.has(type)) {
+            // Former names and the reason of a retired part say how to find or treat the part; they are no content of it.
+            while (index + 1 < tokens.length && tokens[index].tokenType.name !== 'EOL') {
+                index++;
+            }
         } else if (!(type === 'INDENT' && depth === 1)) {
             current?.push(tokens[index]);
         }

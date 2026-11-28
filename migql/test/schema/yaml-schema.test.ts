@@ -49,12 +49,15 @@ describe('YAML schema: what it describes', () => {
 
     test('the keys of a snippet and of a part', () => {
         expect(Object.keys(properties)).toEqual([
-            'migration', 'repair', 'uid', 'doc', 'let', 'parts', 'testdata', 'testdata-before', 'changed', 'retired', 'requires-downtime',
+            'migration', 'repair', 'uid', 'doc', 'let', 'parts', 'testdata', 'testdata-before', 'changed', 'retired', 'former-names', 'requires-downtime',
         ]);
         expect(Object.keys(partBody)).toEqual([
             'do', ...ACTIONS.map(action => action.name), 'insert', 'upsert', 'native', 'stop', 'when', 'verify-before', 'verify-after',
-            'batch', 'expect-rows', 'phase', 'todo', 'retired',
+            'batch', 'expect-rows', 'phase', 'todo', 'retired', 'former-names',
         ]);
+        // M4.5-AC-04: one name or a list of names.
+        expect(properties['former-names']).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] });
+        expect(partBody['former-names']).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] });
     });
 
     test('every action with its parameters, the mandatory ones, and the descriptions', () => {

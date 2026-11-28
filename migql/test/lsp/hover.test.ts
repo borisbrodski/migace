@@ -46,6 +46,9 @@ describe('Hover', () => {
             /^Runs a data statement in portions/);
         await at(lines(NAME, 'parts:', '  - p:', '      do: delete from t', '      verify-<|>after: true'),
             /^Fails the part after it ran if the condition is not true/);
+        // M4.5-AC-04
+        await at(lines(NAME, 'parts:', '  - p:', '      former-<|>names: link-staus', '      do: delete from t'), /^The names that the part had before/);
+        await at(lines(NAME, 'former-<|>names: [order-state]', 'parts:', '  - p:', '      do: delete from t'), /^The names that the part had before/);
     });
 
     // M3.2-AC-24

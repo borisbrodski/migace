@@ -12,7 +12,7 @@ entry Snippet:
 
 SnippetEntry:
     NameEntry | UidEntry | DocEntry | WhenEntry | LetEntry | PartsEntry | TestdataEntry
-    | ChangedEntry | RetiredEntry | RequiresDowntimeEntry;
+    | ChangedEntry | RetiredEntry | RequiresDowntimeEntry | FormerNamesEntry;
 
 NameEntry:
     kind=(
@@ -38,6 +38,13 @@ RetiredEntry:
     /** The snippet or the part never runs again. Databases that ran it keep their record, and `ran` stays true there. */
     'retired:' reason=TEXT EOL;
 
+FormerNamesEntry:
+    /**
+     * The names that the part had before, or the slugs of the snippet without date and time. The ledger and
+     * the conditions `ran` still find it by them. One name, or a list: `[link-staus, link]`.
+     */
+    'former-names:' (names+=WORD | '[' names+=WORD (',' names+=WORD)* ']') EOL;
+
 RequiresDowntimeEntry:
     /** The snippet may only run while the application is stopped. */
     'requires-downtime:' (value?='true' | 'false') EOL;
@@ -62,7 +69,7 @@ Part:
 
 PartEntry:
     DoEntry | ActionEntry | InsertEntry | UpsertEntry | NativeEntry | StopEntry
-    | WhenEntry | VerifyEntry | BatchEntry | ExpectRowsEntry | PhaseEntry | TodoEntry | RetiredEntry;
+    | WhenEntry | VerifyEntry | BatchEntry | ExpectRowsEntry | PhaseEntry | TodoEntry | RetiredEntry | FormerNamesEntry;
 
 DoEntry:
     /** One statement in the statement language. It is checked and then translated for the database. */

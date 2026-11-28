@@ -91,6 +91,26 @@ describe('Checksum of a part, rule v1', () => {
         }), { seed: 20261128, numRuns: 300 });
     });
 
+    // M4.5-AC-03
+    test('the name of a part, former-names and retired do not count', () => {
+        const body = ['do: update t set value = 1', 'verify-after: exists (select 1 from t)'];
+        const expected = checksum(...body);
+        const extras = fc.record({
+            name: fc.constantFrom('p', 'link-status', 'renamed'),
+            former: fc.option(fc.constantFrom('former-names: link-staus', 'former-names: [a, b-c]', 'former-names: [old]'), { nil: undefined }),
+            retired: fc.option(fc.constantFrom('retired: Not needed any more.', 'retired: |\n        Filled by the application.'), { nil: undefined }),
+            position: fc.nat(2),
+        });
+
+        fc.assert(fc.property(extras, ({ name, former, retired, position }) => {
+            const added = [former, retired].filter((line): line is string => line !== undefined).flatMap(line => line.split('\n').map(each => each.replace(/^ {8}/, '  ')));
+            const entries = [...body.slice(0, position % (body.length + 1)), ...added, ...body.slice(position % (body.length + 1))];
+            const text = lines('migration: 20260302-0900-x', 'parts:', `  - ${name}:`, ...entries.map(line => '      ' + line));
+
+            expect(checksums(text)[name]).toBe(expected);
+        }), { seed: 20261129, numRuns: 200 });
+    });
+
     test('the other keys of a part count, the name of the part does not', () => {
         const plain = checksum('do: delete from t');
 

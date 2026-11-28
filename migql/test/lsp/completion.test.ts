@@ -29,14 +29,18 @@ describe('Completion: keys', () => {
     test('a new line at the start offers the keys of a snippet', async () => {
         const labels = await offered(lines(NAME, '<|>'));
 
-        expect(labels).toEqual(expect.arrayContaining(['uid:', 'doc:', 'when:', 'let:', 'parts:', 'testdata:', 'testdata-before:']));
+        expect(labels).toEqual(expect.arrayContaining(['uid:', 'doc:', 'let:', 'parts:', 'testdata:', 'testdata-before:', 'former-names:']));
         expect(labels).not.toContain('do:');
+        // M4.4-AC-39: a condition belongs to a part.
+        expect(labels).not.toContain('when:');
     });
 
     test('inside a part the keys of a part are offered', async () => {
         const labels = await offered(lines(NAME, 'parts:', '  - p:', '      <|>'));
 
-        expect(labels).toEqual(expect.arrayContaining(['do:', 'insert:', 'native:', 'stop:', 'when:', 'verify-before:', 'verify-after:', 'batch:', 'expect-rows:', 'phase:', 'todo:']));
+        // M4.5-AC-04
+        expect(labels).toEqual(expect.arrayContaining(['do:', 'insert:', 'native:', 'stop:', 'when:', 'verify-before:', 'verify-after:', 'batch:', 'expect-rows:', 'phase:', 'todo:',
+            'retired:', 'former-names:']));
         expect(labels).not.toContain('uid:');
     });
 

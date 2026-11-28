@@ -1,11 +1,11 @@
 import { type AstNode, AstUtils, CstUtils, GrammarUtils, type IndexManager, UriUtils, type ValidationAcceptor, type ValidationChecks } from 'langium';
 import type { Range } from 'vscode-languageserver-types';
 import type {
-    ActionEntry, ColumnValue, DataType, DeleteRule, DoEntry, Expression, FlowMap, FunctionCall, LetDefinition, MigqlAstType, NameEntry, NameList, NameRef, Part, PartEntry, PartsEntry,
+    ActionEntry, ColumnValue, DataType, DeleteRule, DoEntry, Expression, FormerNamesEntry, FlowMap, FunctionCall, LetDefinition, MigqlAstType, NameEntry, NameList, NameRef, Part, PartEntry, PartsEntry,
     Placeholder, RanCondition, RemovedEnsureColumn, RemovedRenameColumn, Snippet, TypeValue, UidEntry, UpsertEntry,
 } from '../generated/ast.js';
 import {
-    isActionEntry, isColumnReferences, isColumnValue, isDeleteRule, isDoEntry, isForeignKey, isFlowMap, isInsertEntry, isIntoEntry, isKeyEntry, isNameEntry, isNameList, isNameRef, isNativeEntry,
+    isActionEntry, isColumnReferences, isColumnValue, isDeleteRule, isDoEntry, isForeignKey, isFormerNamesEntry, isFlowMap, isInsertEntry, isIntoEntry, isKeyEntry, isNameEntry, isNameList, isNameRef, isNativeEntry,
     isLetDefinition, isNegativeExpression, isNumberLiteral, isPart, isRequiresDowntimeEntry, isRowsEntry, isSnippet, isStopEntry, isTodoEntry,
     isUpsertEntry, isWhenEntry,
 } from '../generated/ast.js';
@@ -26,6 +26,7 @@ export function registerValidationChecks(services: MigqlServices): void {
         RanCondition: validator.checkRanNamesAnEarlierPart,
         NameEntry: [validator.checkFormOfName, validator.checkFileName, validator.checkSlugIsUnique],
         UidEntry: validator.checkUidIsUnique,
+        FormerNamesEntry: validator.checkFormerNames,
         PartsEntry: validator.checkPartNamesAreUnique,
         Part: [validator.checkPartHasOneOperation, validator.checkKeysAppearOnce],
         UpsertEntry: validator.checkUpsert,
@@ -70,6 +71,39 @@ export class MigqlValidator {
         }
     }
 
+    /** A former name says which part or snippet a record of the ledger and a condition mean. It must point to one only. */
+    checkFormerNames(entry: FormerNamesEntry, accept: ValidationAcceptor): void {
+        const at = (index: number) => ({ node: entry, property: 'names', index } as const);
+        const part = isPart(entry.$container) ? entry.$container : undefined;
+        if (part) {
+            const others = partsOf(AstUtils.getContainerOfType(part, isSnippet)!).filter(other => other !== part);
+            entry.names.forEach((former, index) => {
+                const claimedBy = others.find(other => other.entries.filter(isFormerNamesEntry).some(each => each.names.includes(former)));
+                if (former === part.name) {
+                    accept('error', `"${former}" is the present name of this part. Remove it from former-names.`, at(index));
+                } else if (others.some(other => other.name === former)) {
+                    accept('error', `"${former}" is the name of another part of this snippet. A part cannot take the name of another part as a former name.`, at(index));
+                } else if (claimedBy) {
+                    const [first, second] = partsOf(AstUtils.getContainerOfType(part, isSnippet)!).filter(each => each === part || each === claimedBy).map(each => each.name);
+                    accept('error', `The former name "${former}" is claimed by the parts "${first}" and "${second}". A former name belongs to one part only.`, at(index));
+                }
+            });
+            return;
+        }
+        const slug = slugOf(entry.$container as Snippet);
+        entry.names.forEach((former, index) => {
+            const slugOfOther = this.othersWithType('NameEntry', entry, former);
+            const formerOfOther = this.othersWithType('FormerNamesEntry', entry, former);
+            if (former === slug) {
+                accept('error', `"${former}" is the present slug of this snippet. Remove it from former-names.`, at(index));
+            } else if (slugOfOther.length > 0) {
+                accept('error', `The former name "${former}" is the slug of ${slugOfOther.join(', ')}. A former name of a snippet cannot be the slug of another one.`, at(index));
+            } else if (formerOfOther.length > 0) {
+                accept('error', `The former name "${former}" is also a former name of ${formerOfOther.join(', ')}. A former name belongs to one snippet only.`, at(index));
+            }
+        });
+    }
+
     checkUidIsUnique(entry: UidEntry, accept: ValidationAcceptor): void {
         for (const other of this.othersWith(entry, entry.value)) {
             accept('error', `The uid "${entry.value}" is also used by ${other}. ` +
@@ -79,8 +113,13 @@ export class MigqlValidator {
 
     /** The names of the other files that have an entry of the same kind with the same value. */
     private othersWith(entry: AstNode, value: string | undefined): string[] {
+        return this.othersWithType(entry.$type, entry, value);
+    }
+
+    /** The names of the other files that export an entry of the given kind with the given value. */
+    private othersWithType(type: string, entry: AstNode, value: string | undefined): string[] {
         const own = AstUtils.getDocument(entry).uri.toString();
-        return this.index.allElements(entry.$type)
+        return this.index.allElements(type)
             .filter(description => description.name === value && description.documentUri.toString() !== own)
             .map(description => UriUtils.basename(description.documentUri))
             .toArray();

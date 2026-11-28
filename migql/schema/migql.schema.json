@@ -177,6 +177,21 @@
       "description": "The snippet or the part never runs again. Databases that ran it keep their record, and `ran` stays true there.",
       "type": "string"
     },
+    "former-names": {
+      "description": "* The names that the part had before, or the slugs of the snippet without date and time. The ledger and the conditions `ran` still find it by them. One name, or a list: `[link-staus, link]`.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      ]
+    },
     "requires-downtime": {
       "description": "The snippet may only run while the application is stopped.",
       "type": "boolean"
@@ -625,6 +640,21 @@
         "retired": {
           "description": "The snippet or the part never runs again. Databases that ran it keep their record, and `ran` stays true there.",
           "type": "string"
+        },
+        "former-names": {
+          "description": "* The names that the part had before, or the slugs of the snippet without date and time. The ledger and the conditions `ran` still find it by them. One name, or a list: `[link-staus, link]`.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          ]
         }
       },
       "additionalProperties": false

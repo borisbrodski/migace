@@ -4,7 +4,7 @@ import { CompletionItemKind, InsertTextFormat } from 'vscode-languageserver';
 import { type Action, actionNamed } from '../actions/catalogue.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { actionOf, parametersOf } from '../actions/parameters.js';
-import { type ActionEntry, isActionEntry } from '../generated/ast.js';
+import { type ActionEntry, isActionEntry, isPart } from '../generated/ast.js';
 
 /**
  * Completion that knows the catalogue of actions: the keys of a part come with a summary,
@@ -62,7 +62,9 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
     /** A statement that became an action is still read, to explain itself. It is not offered. */
     protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword): boolean {
         const rule = AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule);
-        return rule?.name !== 'RemovedStatement' && super.filterKeyword(context, keyword);
+        // "when" is no key of a snippet any more; the lexer still reads it there, to explain where it belongs.
+        const removedOnSnippet = keyword.value === 'when:' && !AstUtils.getContainerOfType(context.node, isPart);
+        return rule?.name !== 'RemovedStatement' && !removedOnSnippet && super.filterKeyword(context, keyword);
     }
 }
 
