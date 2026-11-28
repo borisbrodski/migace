@@ -140,6 +140,7 @@ The archive for Windows is 390 MB. Its hash was computed here once, by reading t
 ## Types (M4.4-AC-42 and 43)
 
 - **The list of types** has the names of standard SQL with several words, and the short names as aliases: `character varying` (`varchar`), `character` (`char`), `double precision` (`float8`), `time with time zone` (`timetz`), `time without time zone` (`time`), `timestamp with time zone` (`timestamptz`), `timestamp without time zone` (`timestamp`). The generated SQL writes the short form, so no expected file of the catalogue changed.
+- **The aliases of the website** (`int`, `int4`, `int8`, `decimal`, `bool`) are in the list as well. The page on statements names them; without them a snippet with `int` would have named a type of the schema.
 - **The grammar reads the words** in a statement, in a cast and as the value of the parameter `type`. `double` and `character` need quotes as names now; `precision`, `varying`, `with`, `without`, `time` and `zone` do not. A time zone after another type is an error. Where a type is missing, the message says "Expected a type" instead of listing `double` and `character`.
 - **A type and its alias are one type** on the database: PostgreSQL compares the type itself, and the test on PGlite shows it for five pairs. `column-ensure` now also knows the precision of `time` and `timestamp`: `timestamp(6)` has the modifier 6.
 

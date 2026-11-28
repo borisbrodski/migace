@@ -13,14 +13,14 @@ The types that MigQL knows. **[direction]** The list is a working assumption: it
 
 | Type | Aliases | Meaning | PostgreSQL |
 |---|---|---|---|
-| `bigint` |  | a whole number of 64 bits | `bigint` |
-| `integer` |  | a whole number of 32 bits | `integer` |
-| `numeric` |  | a number with a fixed precision and scale: `numeric(12, 2)` | `numeric` |
+| `bigint` | `int8` | a whole number of 64 bits | `bigint` |
+| `integer` | `int`, `int4` | a whole number of 32 bits | `integer` |
+| `numeric` | `decimal` | a number with a fixed precision and scale: `numeric(12, 2)` | `numeric` |
 | `double precision` | `float8` | a floating-point number of 64 bits | `double precision` |
 | `character varying` | `varchar` | a text up to a length: `character varying(200)` | `varchar` |
 | `character` | `char` | a text of a fixed length: `character(3)` | `char` |
 | `text` |  | a text of any length | `text` |
-| `boolean` |  | true or false | `boolean` |
+| `boolean` | `bool` | true or false | `boolean` |
 | `date` |  | a day | `date` |
 | `time without time zone` | `time` | a time of day | `time` |
 | `time with time zone` | `timetz` | a time of day with its time zone | `timetz` |

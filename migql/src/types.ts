@@ -14,14 +14,14 @@ export interface KnownType {
 }
 
 export const TYPES: Record<string, KnownType> = {
-    'bigint': { meaning: 'a whole number of 64 bits', aliases: [], postgresql: 'bigint' },
-    'integer': { meaning: 'a whole number of 32 bits', aliases: [], postgresql: 'integer' },
-    'numeric': { meaning: 'a number with a fixed precision and scale: numeric(12, 2)', aliases: [], postgresql: 'numeric' },
+    'bigint': { meaning: 'a whole number of 64 bits', aliases: ['int8'], postgresql: 'bigint' },
+    'integer': { meaning: 'a whole number of 32 bits', aliases: ['int', 'int4'], postgresql: 'integer' },
+    'numeric': { meaning: 'a number with a fixed precision and scale: numeric(12, 2)', aliases: ['decimal'], postgresql: 'numeric' },
     'double precision': { meaning: 'a floating-point number of 64 bits', aliases: ['float8'], postgresql: 'double precision' },
     'character varying': { meaning: 'a text up to a length: character varying(200)', aliases: ['varchar'], postgresql: 'varchar' },
     'character': { meaning: 'a text of a fixed length: character(3)', aliases: ['char'], postgresql: 'char' },
     'text': { meaning: 'a text of any length', aliases: [], postgresql: 'text' },
-    'boolean': { meaning: 'true or false', aliases: [], postgresql: 'boolean' },
+    'boolean': { meaning: 'true or false', aliases: ['bool'], postgresql: 'boolean' },
     'date': { meaning: 'a day', aliases: [], postgresql: 'date' },
     'time without time zone': { meaning: 'a time of day', aliases: ['time'], postgresql: 'time' },
     'time with time zone': { meaning: 'a time of day with its time zone', aliases: ['timetz'], postgresql: 'timetz' },
