@@ -116,6 +116,24 @@ class MigAceTest {
     }
 
     @Test
+    void anErrorAfterTheFirstOneIsKeptWithItAsSuppressed() {
+        String script = "-- @migace script format=1\n-- @migace statement\nselect 1 / 0\n-- @migace finally\n-- @migace statement\nselect broken()\n";
+        ScriptedDatabase database = new ScriptedDatabase();
+        for (String message : new String[] {"division by zero", "function broken() does not exist"}) {
+            ScriptedDatabase.Answer failing = new ScriptedDatabase.Answer();
+            failing.errorMessage = message;
+            failing.errorCode = "P0001";
+            database.answers.add(failing);
+        }
+
+        MigrationFailedException failure = assertThrows(MigrationFailedException.class, () -> MigAce.script(script).exec(database.connection()));
+
+        assertEquals("division by zero", failure.getMessage());
+        assertEquals(1, failure.getSuppressed().length);
+        assertEquals("function broken() does not exist", failure.getSuppressed()[0].getMessage());
+    }
+
+    @Test
     void aConnectionTakenFromADataSourceIsClosed() {
         ScriptedDatabase database = new ScriptedDatabase();
 

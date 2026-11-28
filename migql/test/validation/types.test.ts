@@ -89,3 +89,40 @@ describe('Every type of the list as the parameter type of an action', () => {
         expect(await sqlOf('column-ensure:', '  table: customer', '  column: seen_at', '  type: timestamp(6) with time zone')).toContain('add column seen_at timestamptz(6)');
     });
 });
+
+describe('A type or a rule for a deleted row in the wrong place', () => {
+    const part = (line: string) => lines('migration: 20260302-0900-x', 'parts:', '  - p:', `      ${line}`);
+
+    test('a type of several words outside the parameter type is an error', async () => {
+        const parsed = await parseMarked(part('do: update t set c = <<{|double precision|}>>'));
+
+        expect(parsed).toHaveDocumentIssues([error('"double precision" is a type. A type stands in a statement, in a cast, or as the value of the parameter "type".', 0)]);
+    });
+
+    test('a type of several words as another parameter is an error', async () => {
+        const parsed = await parseMarked(part('column-ensure: { table: <<{|timestamp with time zone|}>>, column: c, type: text }'));
+
+        expect(parsed.document.diagnostics?.map(diagnostic => diagnostic.message)).toContain(
+            '"timestamp with time zone" is a type. A type stands in a statement, in a cast, or as the value of the parameter "type".');
+    });
+
+    test('a type in quotes is a type of the schema and has no time zone', async () => {
+        const parsed = await parseMarked(part('do: alter table t add column c <<{|"timestamp" with time zone|}>>'));
+
+        expect(parsed).toHaveDocumentIssues([error('Only time and timestamp have a time zone: ""timestamp" with time zone".', 0)]);
+    });
+
+    test('a rule for a deleted row outside a foreign key and the parameter on-delete is an error', async () => {
+        const parsed = await parseMarked(part('do: update t set c = <<{|cascade|}>>'));
+
+        expect(parsed).toHaveDocumentIssues([error('"cascade" says what happens to a deleted row. It stands after "on delete" of a foreign key, or as the value of "on-delete".', 0)]);
+    });
+
+    test('on-delete takes no type, and type takes no rule for a deleted row', async () => {
+        const parsed = await parseMarked(part('constraint-add-foreign-key: { name: fk, table: review, columns: book_id, references: book, on-delete: <<{|no action|}>> }'));
+        expect(parsed).toHaveNoErrors();
+
+        const wrong = await parseMarked(part('column-ensure: { table: t, column: c, type: <<{|set null|}>> }'));
+        expect(wrong.document.diagnostics?.map(diagnostic => diagnostic.message)).toContain('The parameter "type" of "column-ensure" takes a type, such as varchar(200).');
+    });
+});

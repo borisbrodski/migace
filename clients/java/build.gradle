@@ -51,8 +51,8 @@ jacocoTestCoverageVerification {
     dependsOn jacocoTestReport
     violationRules {
         rule {
-            limit { counter = 'LINE'; minimum = 0.94 }
-            limit { counter = 'BRANCH'; minimum = 0.93 }
+            limit { counter = 'LINE'; minimum = 0.95 }
+            limit { counter = 'BRANCH'; minimum = 0.94 }
         }
     }
 }

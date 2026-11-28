@@ -1,0 +1,13 @@
+{
+  "description": "A second \"-- @migace finally\" is an error also when the first one stands before every statement.",
+  "script": "-- @migace script format=1\n-- @migace finally\n-- @migace finally\n-- @migace statement\nselect 1\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "Line 3"
+      ]
+    }
+  }
+}
