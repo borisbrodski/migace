@@ -76,9 +76,15 @@ Parameters of a run. Their names are provisional. **[direction]**
 
 A step that got no lock writes a ledger row with the state `no lock` for every attempt. When the last attempt fails, the run ends with a failure that names the snippet, the part and the tables that other sessions hold locks on. The row of the try and the log also name, for every session that holds such a lock, its process number, its user, the name of its application, the kind of lock and the start of its transaction. The text of its statement is not stored: it can hold data of persons.
 
+**Former names** (since [M4.5](../specs/m4-5-former-names.md)):
+
+- The rows of a part keep the name they were written with. A part is found in the ledger by its present name and by every name under `former-names`: a step done under an old name is done, a step that failed continues under the new name, and `ran` is true. A snippet is found by its `uid`; its former slugs matter only for conditions.
+- The first run that meets rows under a former name writes one line into the log, event `renamed`: the part is the new name, the message the old one.
+- Before the first part of a snippet, the script looks for done rows of a part that it does not know by any name. If the snippet has a part that did not run, the run stops there with a message that names the unknown part, the parts that did not run, and proposes `former-names`; it is a failure like any other. If every part ran, a notice reports the unknown part, and the run goes on: a part that was removed stops nothing.
+
 States of a row of the part-run table: `started`, `done`, `failed`, `skipped`, `no lock`, `abandoned`.
 
-The log table has one line per event, with the columns `event`, `snippet_name`, `part`, `step` and `message`. Events: `run started`, `waited` (for the lock of another run), `started`, `done`, `failed`, `skipped`, `no lock`, `attempt` (a further attempt after `no lock`), `abandoned`, `run ended` (with the outcome). The log of the first bookshop run is the committed file `migql/test/script/bookshop-first-run-log.txt`.
+The log table has one line per event, with the columns `event`, `snippet_name`, `part`, `step` and `message`. Events: `run started`, `waited` (for the lock of another run), `renamed`, `started`, `done`, `failed`, `skipped`, `no lock`, `attempt` (a further attempt after `no lock`), `abandoned`, `run ended` (with the outcome). The log of the first bookshop run is the committed file `migql/test/script/bookshop-first-run-log.txt`.
 
 The contract in full, with its cases as data, is in `clients/contract/README.md`. Fixed there in M4.3: the first line of a script names the version of the format, and a runner refuses a version it does not know; a guard query answers with exactly one row that holds true or false, and any other answer is an error; a runner reads the whole script before it sends anything.
 

@@ -1,0 +1,10 @@
+migration: 20260520-0900-order-status-codes
+former-names: [order-codes, status-codes]
+
+parts:
+  - upper-codes:
+      former-names: [upper, codes-upper]
+      do: update orders set status = upper(status)
+
+  - trim-codes:
+      do: update orders set status = trim(status)

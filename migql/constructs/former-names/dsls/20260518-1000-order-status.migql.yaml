@@ -1,0 +1,6 @@
+migration: 20260518-1000-order-status
+
+parts:
+  - normalize-status:
+      former-names: normalise-status
+      do: update orders set status = upper(trim(status))

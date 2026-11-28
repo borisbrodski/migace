@@ -66,3 +66,40 @@ describe('Linking: ran <snippet>.<part>', () => {
         ]);
     });
 });
+
+describe('Linking: ran with former names', () => {
+    const RENAMED = lines(
+        'migration: 20260518-1000-order-status',
+        'former-names: order-state',
+        'parts:',
+        '  - link-status:',
+        '      former-names: [link-staus]',
+        '      do: update orders set status_id = 1 where status_id is null',
+    );
+
+    // M4.5-AC-05, M4.5-AC-06
+    test.each(['order-status.link-status', 'order-state.link-status', 'order-status.link-staus', 'order-state.link-staus'])(
+        'ran %s finds the part, with no error and no warning', async reference => {
+            const { parse, parseMarked } = createMigql();
+            const orderStatus = await parse(RENAMED);
+
+            const repair = await parseMarked(lines('repair: 20260622-0900-repair-order-status', ...partWhen(`ran ${reference}`)));
+
+            expect(repair).toHaveNoIssues();
+            const condition = partsOf(repair.document.parseResult.value)[0].entries.filter(isWhenEntry)[0].condition;
+            expect(isRanCondition(condition) && condition.part.ref).toBe(partsOf(orderStatus.parseResult.value)[0]);
+        });
+
+    // M4.5-AC-07
+    test('a part found by a former name that runs later is an error as well', async () => {
+        const { parse, parseMarked } = createMigql();
+        await parse(RENAMED);
+
+        const parsed = await parseMarked(lines('migration: 20260401-0830-orders-index', ...partWhen('ran <<{|order-state.link-staus|}>>')));
+
+        expect(parsed).toHaveDocumentIssues([
+            error('"ran order-state.link-staus" names a part that runs later: the part "link-status" of 20260518-1000-order-status runs after ' +
+                'the part "p" of 20260401-0830-orders-index. A part can only wait for a part that runs before it.', 0),
+        ]);
+    });
+});

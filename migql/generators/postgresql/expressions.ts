@@ -1,6 +1,6 @@
 import { AstUtils } from 'langium';
 import type { DataType, Expression, RanCondition, Select } from '../../src/generated/ast.js';
-import { isSnippet, isUidEntry } from '../../src/generated/ast.js';
+import { isFormerNamesEntry, isSnippet, isUidEntry } from '../../src/generated/ast.js';
 import { isConditionName } from '../../src/references/names.js';
 import { type TypeSpec, typeSpecOf } from '../../src/actions/parameters.js';
 import { knownType } from '../../src/types.js';
@@ -69,7 +69,9 @@ function ranCondition(node: RanCondition): string {
     if (node.release) {
         throw new NeedsReleaseFiles(`"ran ${node.part.$refText} from ${node.release}" needs the checksums of a release file. Release files are not built yet; write the condition without "from".`);
     }
-    return `pg_temp.migace_ran(${text(uid)}, ${text(part.name)})`;
+    // The ledger may hold the rows of the part under a name it had before.
+    const names = [part.name, ...part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names)];
+    return `pg_temp.migace_ran(${text(uid)}, array[${names.map(text).join(', ')}])`;
 }
 
 /** A condition that asks for the version of a part that a release shipped. */

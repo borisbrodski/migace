@@ -22,8 +22,11 @@ export function folderWith(files: Record<string, string>): string {
     return folder;
 }
 
-/** A project of snippets that are given as `name: [lines after the name and the uid]`. Every snippet gets a uid. */
+/**
+ * A project of snippets that are given as `name: [lines after the name and the uid]`. Every snippet gets a uid
+ * by its place, `UID1` and on, unless its lines start with one of their own.
+ */
 export function projectWith(snippets: Record<string, string[]>): string {
     return folderWith(Object.fromEntries(Object.entries(snippets).map(([name, rest], index) =>
-        [`${name}.migql.yaml`, [`migration: ${name}`, `uid: UID${index + 1}`, ...rest].join('\n') + '\n'])));
+        [`${name}.migql.yaml`, [`migration: ${name}`, ...(rest[0]?.startsWith('uid:') ? [] : [`uid: UID${index + 1}`]), ...rest].join('\n') + '\n'])));
 }

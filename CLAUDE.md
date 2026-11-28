@@ -2,7 +2,7 @@
 
 A schema migration framework for PostgreSQL and Hibernate. It writes migrations from the difference between the schema the application expects and an older database, and proves them on a database with data.
 
-**Status: first code.** The workspace, the MigQL parser with its checks and actions, the schema model with its PostgreSQL reader, the PostgreSQL generation, and the plan with the migration script and its ledger exist (M0 to M4.1). The script is proven on PGlite and on real PostgreSQL servers (M4.2). The client contract and the Java runner exist (M4.3). M4.4 corrected the findings of the review: a run uses its own schema only, gives its session back as it was, records every try, and the tests use the PostgreSQL that is installed. Everything else is design. The website in `website/` describes MIG-Ace as if it were finished.
+**Status: first code.** The workspace, the MigQL parser with its checks and actions, the schema model with its PostgreSQL reader, the PostgreSQL generation, and the plan with the migration script and its ledger exist (M0 to M4.1). The script is proven on PGlite and on real PostgreSQL servers (M4.2). The client contract and the Java runner exist (M4.3). M4.4 corrected the findings of the review: a run uses its own schema only, gives its session back as it was, records every try, and the tests use the PostgreSQL that is installed. M4.5 lets a part and a snippet be renamed with `former-names`. Everything else is design. The website in `website/` describes MIG-Ace as if it were finished.
 
 ## Where things are
 

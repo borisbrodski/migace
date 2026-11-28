@@ -200,11 +200,12 @@ describe('Every try is recorded', () => {
     // M4.4-AC-12
     test('a try that did not end is marked as abandoned by the next run, which writes a row of its own', async () => {
         await bookshop();
-        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: alter table customer add column note varchar(10)'] });
-        await run(await scriptWith({ '20260301-0900-z': ['parts:', '  - z:', '      do: delete from customer'] }));
+        const earlier = { '20260301-0900-z': ['parts:', '  - z:', '      do: delete from customer'] };
+        const script = await scriptWith({ ...earlier, '20260302-0900-a': ['parts:', '  - p:', '      do: alter table customer add column note varchar(10)'] });
+        await run(await scriptWith(earlier));
         // What a session leaves that ended in the middle of the step.
         await exec(`insert into mig_part_run (run_id, snippet_uid, snippet_name, part, step, steps, state, sql, checksum, started_at)
-            values (1, 'UID1', '20260302-0900-a', 'p', 1, 1, 'started', 'alter table customer add column note varchar(10)', 'v1:x', now())`);
+            values (1, 'UID2', '20260302-0900-a', 'p', 1, 1, 'started', 'alter table customer add column note varchar(10)', 'v1:x', now())`);
 
         await run(script);
 
@@ -591,7 +592,7 @@ describe('Conditions', () => {
         for (const statement of main.slice(0, main.findIndex(text => text.startsWith('select pg_temp.migace_begin(')))) {
             await session(statement);
         }
-        const ran = async () => (await session("select pg_temp.migace_ran('UID1', 'mandatory') as ran"))[0].ran;
+        const ran = async () => (await session("select pg_temp.migace_ran('UID1', array['mandatory']) as ran"))[0].ran;
         const done = (step: number) => exec(`insert into mig_part_run (run_id, snippet_uid, snippet_name, part, step, steps, state, checksum, started_at)
             values (1, 'UID1', '20260302-0900-a', 'mandatory', ${step}, 4, 'done', 'v1:x', now())`);
 
@@ -788,5 +789,102 @@ describe('A type and its alias', () => {
 
         expect(await states()).toEqual(['add 1/1 done', 'ensure 1/1 done']);
         expect(await typeOfColumn()).toBe(before);
+    });
+});
+
+describe('Former names in the ledger', () => {
+    const log = () => rows("select event, part, message from mig_log where event in ('renamed', 'failed') order by id");
+    const OLD = { '20260302-0900-a': ['parts:', '  - link-staus:', '      do: alter table customer add column a integer'] };
+    const NEW = { '20260302-0900-a': ['parts:', '  - link-status:', '      former-names: [link-staus]', '      do: alter table customer add column a integer'] };
+
+    // M4.5-AC-08, M4.5-AC-09
+    test('a part that ran under its former name is done and does not run again; one line in the log says so', async () => {
+        await bookshop();
+        await run(await scriptWith(OLD));
+
+        expect(await run(await scriptWith(NEW))).toEqual(['20260302-0900-a, part link-status: already done', 'Nothing to do.']);
+        await run(await scriptWith(NEW));
+
+        expect(await rows('select part, state from mig_part_run order by id')).toEqual([{ part: 'link-staus', state: 'done' }]);
+        expect(await log()).toEqual([{ event: 'renamed', part: 'link-status', message: 'link-staus' }]);
+        expect(await rows("select state from mig_snippet")).toEqual([{ state: 'done' }]);
+    });
+
+    // M4.5-AC-10
+    test('ran is true for a part that ran under a former name', async () => {
+        await bookshop();
+        await run(await scriptWith(OLD));
+        const repair = { '20260303-0900-repair': ['parts:', '  - fix:', '      when: ran a.link-status', '      do: alter table customer add column fixed integer'] };
+
+        expect(await run(await scriptWith({ ...NEW, ...repair }))).toEqual([
+            '20260302-0900-a, part link-status: already done', '20260303-0900-repair, part fix: done', 'Done: 1 steps ran.',
+        ]);
+    });
+
+    // M4.5-AC-11
+    test('a part that failed under its old name continues under its new name at the step that failed', async () => {
+        await bookshop(CUSTOMERS);
+        const part = (name: string, former: string[]) => ({ '20260302-0900-a': ['parts:', `  - ${name}:`, ...former, '      column-set-not-null: { table: customer, column: mail }'] });
+        await runFailing(await scriptWith(part('mandatory', [])));
+        await exec("update customer set mail = 'none' where mail is null");
+
+        await run(await scriptWith(part('mail-mandatory', ['      former-names: mandatory'])));
+
+        expect(await states()).toEqual(['mandatory 1/4 done', 'mandatory 2/4 failed', 'mail-mandatory 2/4 done', 'mail-mandatory 3/4 done', 'mail-mandatory 4/4 done']);
+    });
+
+    // M4.5-AC-12
+    test('a renamed snippet is found by its uid', async () => {
+        await bookshop();
+        await run(await scriptWith(OLD));
+        const renamed = { '20260302-0900-b': ['former-names: a', ...OLD['20260302-0900-a']] };
+
+        expect(await run(await scriptWith(renamed))).toEqual(['20260302-0900-b, part link-staus: already done', 'Nothing to do.']);
+    });
+
+    // M4.5-AC-13, M4.5-AC-14
+    test('a part that the script does not know, in a snippet with a part that did not run, stops the run before that snippet', async () => {
+        await bookshop();
+        await run(await scriptWith(OLD));
+        const forgotten = { '20260302-0900-a': ['parts:', '  - link-status:', '      do: alter table customer add column a integer',
+            '  - more:', '      do: alter table customer add column b integer'] };
+        const later = { '20260303-0900-b': ['parts:', '  - other:', '      do: alter table customer add column c integer'] };
+
+        const { error, notices } = await runFailing(await scriptWith({ ...forgotten, ...later }));
+
+        expect(error).toBe('20260302-0900-a: the ledger has the part "link-staus", which this script does not know, and the parts link-status, more did not run. ' +
+            'If a part was renamed, give it its old name: former-names: [link-staus]');
+        expect(notices).toEqual([expect.stringMatching(/^20260302-0900-a: FAILED: /), 'Stopped. Nothing after the failed part was run.']);
+        expect(await states()).toEqual(['link-staus 1/1 done']);
+        expect(await rows("select outcome from mig_run order by id")).toEqual([{ outcome: 'done' }, { outcome: 'failed' }]);
+
+        const remembered = { '20260302-0900-a': ['parts:', '  - link-status:', '      former-names: link-staus', '      do: alter table customer add column a integer',
+            '  - more:', '      do: alter table customer add column b integer'] };
+        expect(await run(await scriptWith({ ...remembered, ...later }))).toEqual([
+            '20260302-0900-a, part link-status: already done', '20260302-0900-a, part more: done', '20260303-0900-b, part other: done', 'Done: 2 steps ran.',
+        ]);
+    });
+
+    // M4.5-AC-15
+    test('a part that was removed from a snippet whose other parts all ran is only reported', async () => {
+        await bookshop();
+        await run(await scriptWith({ '20260302-0900-a': [...OLD['20260302-0900-a'], '  - kept:', '      do: alter table customer add column b integer'] }));
+
+        expect(await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - kept:', '      do: alter table customer add column b integer'] }))).toEqual([
+            '20260302-0900-a: the ledger has the part "link-staus", which this script does not know. It was removed, or renamed without former-names.',
+            '20260302-0900-a, part kept: already done',
+            'Nothing to do.',
+        ]);
+    });
+
+    // M4.5-AC-16
+    test('a part that was renamed and changed does not run again, and the changed checksum is reported', async () => {
+        await bookshop();
+        await run(await scriptWith(OLD));
+        const changed = { '20260302-0900-a': ['parts:', '  - link-status:', '      former-names: [link-staus]', '      do: alter table customer add column a bigint'] };
+
+        const [notice] = await run(await scriptWith(changed));
+
+        expect(notice).toMatch(/^20260302-0900-a, part link-status: already done, in another version than this script has \(ran v1:\w+, now v1:\w+\)$/);
     });
 });

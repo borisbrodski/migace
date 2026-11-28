@@ -108,7 +108,7 @@ describe('The plan', () => {
             '20260303-0900-repair': ['parts:', '  - p:', '      when: ran first.link', '      do: delete from t'],
         });
 
-        expect(plan.snippets[1].parts[0].when).toEqual({ text: 'ran first.link', sql: "pg_temp.migace_ran('UID1', 'link')" });
+        expect(plan.snippets[1].parts[0].when).toEqual({ text: 'ran first.link', sql: "pg_temp.migace_ran('UID1', array['link'])" });
     });
 
     // M4.4-AC-40

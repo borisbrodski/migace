@@ -1,0 +1,12 @@
+# expect: The former name "codes" is claimed by the parts "upper-codes" and "trim-codes". A former name belongs to one part only.
+# expect: The former name "codes" is claimed by the parts "upper-codes" and "trim-codes". A former name belongs to one part only.
+migration: 20260101-0900-example
+
+parts:
+  - upper-codes:
+      former-names: <<{|codes|}>>
+      do: update orders set status = upper(status)
+
+  - trim-codes:
+      former-names: [<<{|codes|}>>]
+      do: update orders set status = trim(status)

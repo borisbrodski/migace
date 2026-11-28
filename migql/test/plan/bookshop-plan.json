@@ -348,7 +348,7 @@
           "checksum": "v1:7d3bbcfc038262e6a766eabdf67b5b8b320500358002a1caca9dcbeb91f847cd",
           "when": {
             "text": "ran order-status.link-status",
-            "sql": "pg_temp.migace_ran('01JG1D5R8Y3B6F9J2L4N7Q0T3W', 'link-status')"
+            "sql": "pg_temp.migace_ran('01JG1D5R8Y3B6F9J2L4N7Q0T3W', array['link-status'])"
           },
           "verifyBefore": [],
           "verifyAfter": [],

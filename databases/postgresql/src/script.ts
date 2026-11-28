@@ -86,12 +86,26 @@ function list(values: string[]): string {
     return values.length === 0 ? 'null::text[]' : `array[${values.map(literal).join(', ')}]::text[]`;
 }
 
+/** Every name of a part, the present one first. */
+function namesOf(part: PlanPart): string[] {
+    return [part.name, ...(part.formerNames ?? [])];
+}
+
+/** The parts that can still run, each as its names separated by spaces. A name has no space. */
+function activeParts(snippet: PlanSnippet): string {
+    return list(snippet.parts.filter(part => part.retired === undefined).map(part => namesOf(part).join(' ')));
+}
+
 function snippetSections(snippet: PlanSnippet): Section[] {
-    const parts = snippet.retired ? [] : snippet.parts.flatMap(part => partSections(snippet, part));
+    if (snippet.retired) {
+        return [statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${activeParts(snippet)}, ${literal(snippet.retired)})`)];
+    }
     return [
-        ...parts,
+        // A ledger row of a part that the script does not know, while another part has not run: perhaps a part was renamed.
+        statement(`select pg_temp.migace_known(${literal(snippet.uid)}, ${literal(snippet.name)}, ${list(snippet.parts.flatMap(namesOf))}, ${activeParts(snippet)})`),
+        ...snippet.parts.flatMap(part => partSections(snippet, part)),
         // A retired part does not count: the snippet is done when the others are.
-        statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${list(snippet.parts.filter(part => part.retired === undefined).map(part => part.name))}, ${literal(snippet.retired)})`),
+        statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${activeParts(snippet)}, null)`),
     ];
 }
 
@@ -99,10 +113,11 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
     const when = part.when ? [part.when] : [];
     const identity = `${literal(snippet.uid)}, ${literal(snippet.name)}, ${literal(part.name)}, ${literal(part.checksum)}`;
     if (part.retired !== undefined) {
-        return [statement(`select pg_temp.migace_retired(${identity}, ${literal(part.retired)})`)];
+        return [statement(`select pg_temp.migace_retired(${identity}, ${literal(part.retired)}, ${list(part.formerNames ?? [])})`)];
     }
     const conditions = (checks: PlanCondition[]) => `${list(checks.map(check => check.sql))}, ${list(checks.map(check => check.text))}`;
     const label = `${snippet.name}, part ${part.name}`;
+    const former = list(part.formerNames ?? []);
     // A part that stops the run has no statement. It is one step that fails with the message of the author.
     const steps: Array<PlanStep | undefined> = part.stop === undefined ? part.steps : [undefined];
     return steps.flatMap((step, index): Section[] => {
@@ -111,14 +126,14 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         const after = conditions(part.verifyAfter);
         if (step?.outsideTransaction) {
             return [
-                { kind: 'guard', sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step.sql)},\n    ${before},\n    ${literal(step.cleanup)})` },
+                { kind: 'guard', sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step.sql)},\n    ${before},\n    ${literal(step.cleanup)}, ${former})` },
                 { kind: 'statement', sql: step.sql, outsideTransaction: true, label },
                 statement(`select pg_temp.migace_outside_end(${identity}, ${position},\n    ${after})`),
             ];
         }
         // The start of the try is committed on its own, before the statement runs: a try that never ends still leaves its row.
         return [
-            { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null)` },
+            { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former})` },
             { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)})` },
         ];
     });
@@ -245,9 +260,10 @@ function functions(t: (name: string) => string): string[] {
     const identity = 'p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer';
     const conditions = 'p_when text[], p_when_text text[], p_before text[], p_before_text text[]';
     return [
-        `create or replace function pg_temp.migace_ran(p_uid text, p_part text) returns boolean language plpgsql as $migace$
+        `create or replace function pg_temp.migace_ran(p_uid text, p_names text[]) returns boolean language plpgsql as $migace$
 begin
-    return exists (select 1 from ${t('part_run')} r where r.snippet_uid = p_uid and r.part = p_part and r.state = 'done' and r.step = r.steps);
+    -- The part may have run under a name it had before.
+    return exists (select 1 from ${t('part_run')} r where r.snippet_uid = p_uid and r.part = any(p_names) and r.state = 'done' and r.step = r.steps);
 end
 $migace$`,
         `create or replace function pg_temp.migace_first_untrue(p_conditions text[]) returns integer language plpgsql as $migace$
@@ -309,7 +325,7 @@ begin
     raise notice '%, part %: FAILED: %', p_snippet, p_part, p_message;
 end
 $migace$`,
-        `create or replace function pg_temp.migace_begin(${identity}, p_sql text, ${conditions}, p_cleanup text) returns boolean language plpgsql as $migace$
+        `create or replace function pg_temp.migace_begin(${identity}, p_sql text, ${conditions}, p_cleanup text, p_former text[]) returns boolean language plpgsql as $migace$
 declare
     v_done text;
     v_untrue integer;
@@ -324,8 +340,16 @@ begin
     if current_setting('migace.failed') <> '' then
         return false;
     end if;
+    -- The rows of a part that was renamed keep the name they were written with. The first run that meets them says so once.
+    if p_step = 1 then
+        insert into ${t('log')} (run_id, at, event, snippet_name, part, message)
+        select current_setting('migace.run')::bigint, clock_timestamp(), 'renamed', p_snippet, p_part, old
+        from unnest(p_former) as old
+        where exists (select 1 from ${t('part_run')} r where r.snippet_uid = p_uid and r.part = old)
+            and not exists (select 1 from ${t('log')} l where l.event = 'renamed' and l.snippet_name = p_snippet and l.part = p_part and l.message = old);
+    end if;
     select r.checksum into v_done from ${t('part_run')} r
-    where r.snippet_uid = p_uid and r.part = p_part and r.step = p_step and r.state = 'done' order by r.id desc limit 1;
+    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' order by r.id desc limit 1;
     if found then
         if p_step = p_steps and v_done <> p_checksum then
             raise notice '%, part %: already done, in another version than this script has (ran %, now %)', p_snippet, p_part, v_done, p_checksum;
@@ -361,7 +385,7 @@ begin
     end if;
     -- A try that started and never ended: its session, the server or the computer ended in the middle.
     update ${t('part_run')} r set state = 'abandoned', ended_at = clock_timestamp()
-    where r.snippet_uid = p_uid and r.part = p_part and r.step = p_step and r.state = 'started';
+    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'started';
     get diagnostics v_abandoned = row_count;
     if v_abandoned > 0 then
         perform pg_temp.migace_log('abandoned', p_snippet, p_part, p_step, format('%s earlier try did not end', v_abandoned));
@@ -479,17 +503,50 @@ begin
     end if;
 end
 $migace$`,
-        `create or replace function pg_temp.migace_retired(p_uid text, p_snippet text, p_part text, p_checksum text, p_reason text) returns void language plpgsql as $migace$
+        `create or replace function pg_temp.migace_retired(p_uid text, p_snippet text, p_part text, p_checksum text, p_reason text, p_former text[]) returns void language plpgsql as $migace$
 begin
     if current_setting('migace.failed') <> '' then
         return;
     end if;
     -- Recorded once. A database where the part ran before keeps that record, so "ran" stays true there.
-    if not exists (select 1 from ${t('part_run')} r where r.snippet_uid = p_uid and r.part = p_part and r.state = 'retired') then
+    if not exists (select 1 from ${t('part_run')} r where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.state = 'retired') then
         perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, 0, 0, 'retired', null, clock_timestamp(), null, p_reason, null, null);
         perform pg_temp.migace_log('retired', p_snippet, p_part, null, p_reason);
     end if;
     raise notice '%, part %: retired, never runs: %', p_snippet, p_part, p_reason;
+end
+$migace$`,
+        `create or replace function pg_temp.migace_known(p_uid text, p_snippet text, p_known text[], p_parts text[]) returns void language plpgsql as $migace$
+declare
+    v_unknown text[];
+    v_pending text[];
+    v_message text;
+begin
+    if current_setting('migace.failed') <> '' then
+        return;
+    end if;
+    select array_agg(distinct r.part order by r.part) into v_unknown from ${t('part_run')} r
+    where r.snippet_uid = p_uid and r.state = 'done' and r.part <> all(coalesce(p_known, array[]::text[]));
+    if v_unknown is null then
+        return;
+    end if;
+    select array_agg(split_part(part, ' ', 1) order by position) into v_pending from unnest(p_parts) with ordinality as parts (part, position)
+    where not pg_temp.migace_ran(p_uid, string_to_array(part, ' '));
+    if v_pending is null then
+        raise notice '%: the ledger has %, which this script does not know. % removed, or renamed without former-names.', p_snippet,
+            case when cardinality(v_unknown) = 1 then 'the part "' || v_unknown[1] || '"' else 'the parts "' || array_to_string(v_unknown, '", "') || '"' end,
+            case when cardinality(v_unknown) = 1 then 'It was' else 'They were' end;
+        return;
+    end if;
+    -- A part that cannot be placed: if it was renamed, the part that did not run may be the same one and would run twice.
+    v_message := format('%s: the ledger has %s, which this script does not know, and %s did not run. If a part was renamed, give it its old name: former-names: [%s]',
+        p_snippet,
+        case when cardinality(v_unknown) = 1 then 'the part "' || v_unknown[1] || '"' else 'the parts "' || array_to_string(v_unknown, '", "') || '"' end,
+        case when cardinality(v_pending) = 1 then 'the part ' || v_pending[1] else 'the parts ' || array_to_string(v_pending, ', ') end,
+        array_to_string(v_unknown, ', '));
+    perform set_config('migace.failed', v_message, false);
+    perform pg_temp.migace_log('failed', p_snippet, null, null, v_message);
+    raise notice '%: FAILED: %', p_snippet, v_message;
 end
 $migace$`,
         `create or replace function pg_temp.migace_snippet(p_uid text, p_name text, p_parts text[], p_retired text) returns void language plpgsql as $migace$
@@ -503,7 +560,7 @@ begin
     v_state := case
         when p_retired is not null then 'retired'
         when exists (select 1 from ${t('part_run')} r where r.run_id = v_run and r.snippet_uid = p_uid and r.state = 'failed') then 'failed'
-        when not exists (select 1 from unnest(p_parts) as part where not pg_temp.migace_ran(p_uid, part)) then 'done'
+        when not exists (select 1 from unnest(p_parts) as part where not pg_temp.migace_ran(p_uid, string_to_array(part, ' '))) then 'done'
         when exists (select 1 from ${t('part_run')} r where r.run_id = v_run and r.snippet_uid = p_uid and r.state = 'skipped') then 'skipped'
         else 'pending'
     end;

@@ -3,7 +3,7 @@ import { AstUtils } from 'langium';
 import { loadModule, parseSync } from 'libpg-query';
 import type { Expression, Part, QuantifierCheck, VerifyEntry } from '../../src/generated/ast.js';
 import {
-    isBatchEntry, isColumnRef, isExpectRowsEntry, isNativeEntry, isRetiredEntry, isSelect, isStopEntry, isTodoEntry, isUidEntry, isVerifyEntry,
+    isBatchEntry, isColumnRef, isExpectRowsEntry, isFormerNamesEntry, isNativeEntry, isRetiredEntry, isSelect, isStopEntry, isTodoEntry, isUidEntry, isVerifyEntry,
     isWhenEntry,
 } from '../../src/generated/ast.js';
 import { nameEntry, partsOf, slugOf } from '../../src/model/snippet.js';
@@ -95,11 +95,13 @@ function compilePart(part: Part, checksum: string): PlanPart {
     }
     const when = part.entries.find(isWhenEntry);
     const retired = part.entries.find(isRetiredEntry)?.reason;
+    const formerNames = part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names);
     const stop = part.entries.find(isStopEntry);
     const checks = (kind: string) => part.entries.filter(isVerifyEntry).filter(entry => entry.kind === kind).flatMap(checksOf);
     return {
         name: part.name,
         checksum,
+        ...(formerNames.length > 0 ? { formerNames } : {}),
         ...(retired ? { retired } : {}),
         ...(when ? { when: conditionOf(when.condition) } : {}),
         verifyBefore: checks('verify-before:'),

@@ -28,7 +28,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | Conditions on parts only, `retired` on a single part | Built |
 | [Types](/docs/statements/#types) with names of several words, and their short names | Built |
 | What happens to a deleted row: `on delete` of a foreign key | Built |
-| `former-names` for a renamed part or snippet | Specified |
+| `former-names` for a renamed part or snippet | Built |
 | Conditions that name a release: `ran … from 1.2.0` | Designed |
 | `batch` and `expect-rows` for large [data migrations](/docs/data-migrations/) | Designed |
 

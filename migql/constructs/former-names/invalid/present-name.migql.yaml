@@ -1,0 +1,7 @@
+# expect: "upper-codes" is the present name of this part. Remove it from former-names.
+migration: 20260101-0900-example
+
+parts:
+  - upper-codes:
+      former-names: [upper, <<{|upper-codes|}>>]
+      do: update orders set status = upper(status)

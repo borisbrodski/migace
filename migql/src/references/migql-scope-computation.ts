@@ -19,12 +19,14 @@ export class MigqlScopeComputation extends DefaultScopeComputation {
         const slug = slugOf(snippet);
         const uids = snippet.entries.filter(isUidEntry);
         const formerSlugs = snippet.entries.filter(isFormerNamesEntry);
-        const slugs = slug ? [slug, ...formerSlugs.flatMap(entry => entry.names)] : [];
-        const namesOf = (part: Part) => [part.name, ...part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names)];
+        // In a file that parses only in part, a name can be missing.
+        const present = (names: Array<string | undefined>) => names.filter((name): name is string => typeof name === 'string' && name.length > 0);
+        const slugs = slug ? [slug, ...present(formerSlugs.flatMap(entry => entry.names))] : [];
+        const namesOf = (part: Part) => [part.name, ...present(part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names))];
         return [
             ...(name && slug ? [this.descriptions.createDescription(name, slug, document)] : []),
-            ...uids.map(uid => this.descriptions.createDescription(uid, uid.value, document)),
-            ...formerSlugs.flatMap(entry => entry.names.map(former => this.descriptions.createDescription(entry, former, document))),
+            ...uids.filter(uid => present([uid.value]).length > 0).map(uid => this.descriptions.createDescription(uid, uid.value, document)),
+            ...formerSlugs.flatMap(entry => present(entry.names).map(former => this.descriptions.createDescription(entry, former, document))),
             ...slugs.flatMap(each => partsOf(snippet).flatMap(part => namesOf(part).map(partName => this.descriptions.createDescription(part, `${each}.${partName}`, document)))),
         ];
     }

@@ -37,10 +37,28 @@ const BREAKS = [
     ['a retired part runs', '    if (part.retired !== undefined) {', '    if (false) {'],
     ['the try of a step inside a transaction is not started', "            if p_stop is not null then\n                raise exception using message = p_stop, errcode = 'MA001';",
         "            perform set_config('migace.try', '', false);\n            if p_stop is not null then\n                raise exception using message = p_stop, errcode = 'MA001';"],
+    // M4.5
+    ['a part is looked up by its present name only', "and r.part = any(p_names) and r.state = 'done' and r.step = r.steps);", "and r.part = p_names[1] and r.state = 'done' and r.step = r.steps);"],
+    ['a done step is looked up by its present name only', "r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done'", "r.part = p_part and r.step = p_step and r.state = 'done'"],
+    ['a part that cannot be placed never stops the run', '    if v_pending is null then', '    if true then'],
 ];
 
 const run = (command, cwd) => spawnSync(command, { cwd, shell: true, stdio: 'ignore' }).status;
+// The series rewrites the stored expected files and restores them with git, so changes that are not committed would be lost.
+const uncommitted = spawnSync('git status --porcelain -- migql/test databases/postgresql/src/script.ts', { cwd: root, shell: true, encoding: 'utf8' }).stdout.trim();
+if (uncommitted.length > 0) {
+    console.error(`Commit these changes first; the series restores migql/test with git:\n${uncommitted}`);
+    process.exit(2);
+}
 const source = fs.readFileSync(file, 'utf8');
+// A series that is stopped puts the script back as it was, and the stored files with it.
+for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => {
+        fs.writeFileSync(file, source);
+        run('git checkout -- migql/test', root);
+        process.exit(130);
+    });
+}
 let unnoticed = 0;
 try {
     for (const [name, from, to] of BREAKS) {

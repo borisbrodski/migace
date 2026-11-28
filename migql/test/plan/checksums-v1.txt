@@ -91,3 +91,6 @@ alter-table-add-constraint/dsls/20260310-0910-review-on-delete fk-customer v1:d2
 constraint-add-foreign-key/dsls/20260310-0900-review-on-delete fk-book v1:513b7570b0824b11cbf87b595b531bbd5de5c9f2dd95d2740648c6d05f571509
 constraint-add-foreign-key/dsls/20260310-0900-review-on-delete fk-customer v1:381690f5ebe9df549dd3746fa587b6d2ff24906203b9d2897b91cb67833424d8
 create-table/dsls/20260311-0900-wish-list create-table v1:33f30d35696b20c73b2136beca505e2fa154be3049b55ef24b43b3e72b3fb567
+former-names/dsls/20260518-1000-order-status normalize-status v1:dcaf3e83e767429e3aace8d40aef3b863919b2439012eaff328f92ed2a2381a4
+former-names/dsls/20260520-0900-order-status-codes upper-codes v1:9b89916cd6e0ce5dab64efcdf5f83c5b86a2cbc2e17d31d8281d73b27d24c368
+former-names/dsls/20260520-0900-order-status-codes trim-codes v1:b23222292ac4dcdbf0a6cff64f0464f89e08553c87d6cf73a8e2bc059d3429b5

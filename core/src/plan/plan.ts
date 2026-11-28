@@ -27,6 +27,8 @@ export interface PlanPart {
     name: string;
     /** The checksum of the part as the author wrote it, with the version of its rule: `v1:…`. */
     checksum: string;
+    /** The names that the part had before. The ledger may hold its rows under one of them. */
+    formerNames?: string[];
     /** The reason why the part never runs again, if it is retired. A database where it ran keeps its record. */
     retired?: string;
     /** Decided once, before the first step. A snippet has no condition of its own. */

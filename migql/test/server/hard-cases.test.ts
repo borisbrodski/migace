@@ -48,7 +48,7 @@ describe('Two runs at the same time', () => {
         await admin.query(`create schema ${first}; create table ${first}.customer (id bigint primary key);
             create schema ${second}; create table ${second}.customer (id bigint primary key)`);
         const slow = await scriptWith({ '20260302-0900-a': ['parts:', '  - slow:', '      native:', '        postgresql: select pg_sleep(2)'] });
-        const quick = await scriptWith({ '20260302-0900-b': ['parts:', '  - quick:', '      do: alter table customer add column a integer'] });
+        const quick = await scriptWith({ '20260302-0900-b': ['uid: QUICK', 'parts:', '  - quick:', '      do: alter table customer add column a integer'] });
         const timed = async (running: Promise<unknown>) => {
             await running;
             return performance.now();
