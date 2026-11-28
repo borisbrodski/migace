@@ -330,7 +330,9 @@ begin
     into v_blockers
     from pg_locks l join pg_class c on c.oid = l.relation join pg_namespace n on n.oid = c.relnamespace
     left join pg_stat_activity a on a.pid = l.pid
-    where l.granted and l.pid <> pg_backend_pid() and l.locktype = 'relation' and c.relkind in ('r', 'p') and n.nspname = current_setting('migace.run_schema');
+    where l.granted and l.pid <> pg_backend_pid() and l.locktype = 'relation' and c.relkind in ('r', 'p') and n.nspname = current_setting('migace.run_schema')
+        -- pg_locks shows every database of the server, and a copy of a database has the same numbers for its tables.
+        and l.database = (select d.oid from pg_database d where d.datname = current_database());
     return v_blockers;
 end
 $migace$

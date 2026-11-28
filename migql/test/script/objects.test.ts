@@ -95,6 +95,8 @@ describe('An install', () => {
             { kind: 'trigger', identity: 'trg on order_item', known: true }, { kind: 'view', identity: 'v_a', known: true }, { kind: 'view', identity: 'v_b', known: true },
         ]);
         expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: 'abc123' }]);
+        expect(await rows('select distinct o.run_id = r.id as by_this_run, o.installed_at between r.started_at and r.ended_at as during_it from mig_object o, mig_run r'))
+            .toEqual([{ by_this_run: true, during_it: true }]);
         expect(await rows("select obj_description('v_b'::regclass, 'pg_class') as comment")).toEqual([{ comment: 'Built on v_a' }]);
         expect(await rows(`select count(*)::integer as columns from information_schema.columns where table_schema = '${schema()}' and column_name = 'note'`))
             .toEqual([{ columns: 0 }]);
@@ -179,7 +181,7 @@ describe('An install', () => {
     });
 });
 
-// M4.6-AC-22, M4.6-AC-36
+// M4.6-AC-01, M4.6-AC-02, M4.6-AC-22, M4.6-AC-36
 describe('The bookshop', () => {
     test('installed on an empty database and migrated from release 1.0.0 end in the same schema and the same stored fingerprint', async () => {
         const options = { schemaFolder: BOOKSHOP_SCHEMA };
@@ -243,6 +245,22 @@ describe('Replacing objects', () => {
         expect(objectNotices(notices)).toEqual(['function f(): replaced', 'Views, functions, procedures and triggers: 0 created, 1 replaced, 0 dropped, 5 left alone.']);
         expect(await identifiers()).toEqual(before);
         expect(await rows('select f() as value')).toEqual([{ value: 2 }]);
+    });
+
+    test('a function is replaced however the author wrote its create: with or replace and more spaces, or indented under comments', async () => {
+        const functions = (version: string) => [
+            `create  or  replace function g() returns text language sql as $$ select 'create it${version}' $$;`,
+            '  -- The answer.',
+            '  -- Written by hand.',
+            `  create function h() returns text language sql as $$ select 'h${version}' $$;`,
+        ].join('\n');
+        await bare();
+        await run(await scriptWithObjects(functions('')));
+
+        const notices = await run(await scriptWithObjects(functions(' again')));
+
+        expect(objectNotices(notices)).toEqual(['function g(): replaced', 'function h(): replaced', 'Views, functions, procedures and triggers: 0 created, 2 replaced, 0 dropped, 0 left alone.']);
+        expect(await rows('select g() as g, h() as h')).toEqual([{ g: 'create it again', h: 'h again' }]);
     });
 
     test('a function whose result type changed is dropped and created; one that a view uses fails with what depends on it', async () => {

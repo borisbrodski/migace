@@ -43,6 +43,10 @@ The code of the ledger table, the install, the object phase and the views that s
 - **In JavaScript, `$$` in the replacement text of `replace` stands for one `$`.** Tests that changed the body of a function in dollar quotes lost their quotes; they use replacement functions.
 - **The extension check and the bookshop snippet `book-title-search`.** That snippet creates `pg_trgm`, but a run now stops before it on a database without the extension. On such a database the part can never create it. Question 71.
 
+- **A blocker in another database.** The list of sessions that hold a lock joined `pg_locks` to `pg_class` by the number of the table only. `pg_locks` shows the locks of every database of the server, and a database copied from a template has the same numbers for its tables. A session that worked in a copy was named as a blocker. On the workflow under Windows a test that had run out of time went on in the background and so showed it; a test now holds a lock in a copy, and the script looks at its own database only. This was in the script since M4.2.
+- **`create or replace` written by the author.** The script writes `or replace` into a `create function`. Its pattern let the regular expression step back inside the white space, so `create  or replace` with two spaces became `create or replace  or replace`. Mutation testing found that no test had an author's `create or replace`; the test that came of it found the fault.
+- **Two pushes without the coverage step.** Groups 1 to 3 and groups 4 to 7 were pushed after the tests, but before `npm run test:coverage`; the workflow failed on both at 98.8 % of lines. The tests of `schema/` for comments and grants on procedures, routines and triggers brought it back.
+
 ## Open points of the spec
 
 - *A trigger function and its trigger that both changed*: the order of the files decides; the function comes first in the bookshop.
@@ -54,7 +58,10 @@ The code of the ledger table, the install, the object phase and the views that s
 - **The two ways meet** (AC-22): on PGlite, the bookshop installed on an empty schema and the baseline 1.0.0 migrated by the same script have no difference in their models, and both store the fingerprint of the installed one.
 - **The break series** has 38 breaks now, 14 of them for M4.6. The first run noticed 37. The one not noticed was of M4.4: "the ledger is looked for in the whole search path". Since every test schema has a ledger of its own, no test met a schema without a ledger beside one with a ledger. A new test installs a schema without a ledger whose `extra_schemas` names an installed one; it fails with that break and passes without it.
 - **On a real server** (PostgreSQL 18.7 and 15.20), with two sessions: a reader of a view that is replaced six times got no error; inserts while a trigger was replaced six times wrote no row without the trigger; a call of a function that ran while the function was replaced returned the old answer, the next call the new one, and the replacement did not wait; the replacement of a view that an open transaction had read waited, failed after three attempts of 200 ms, and the ledger shows `no lock`, `no lock`, `failed`; after the commit it was replaced. An install that loses its connection after any of its statements ends, after a normal run, in the same model, for every statement of the bookshop install.
+- **The test that closes the connection after every statement** of a migration runs with the whole bookshop script now, objects included. It took 23 s on Linux, 53 s on macOS and more than 120 s on Windows in the workflow; its limit is 600 s, like that of the same test for the install.
 - **An extension in the schema of the migration** (`uuid-ossp` in `public`) does not count as an object: the install happens.
+
+- **Mutation testing of `databases/postgresql/`**: 824 of 870, 94.7 %. The first run had six new survivors, all in the pattern that writes `or replace`; the test of an author's `create or replace` and of a `create` indented under comments removed them and found the fault above. The 46 survivors left are those of M4.5.
 
 ### Time and statements (AC-46)
 

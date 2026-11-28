@@ -161,7 +161,7 @@ function orReplace(object: PlanObject): string | undefined {
     if (object.kind !== 'function' && object.kind !== 'procedure') {
         return undefined;
     }
-    return object.sql.replace(/^((?:\s*--[^\n]*\n)*\s*)create(\s+)(?!or\s+replace\b)/i, '$1create or replace$2');
+    return object.sql.replace(/^((?:\s*--[^\n]*\n)*\s*create)(?!\s+or\s+replace\b)/i, '$1 or replace');
 }
 
 /** The views of the script, as a JSON text: a view that had to go for another reason is created again from it. */
@@ -532,7 +532,9 @@ begin
     into v_blockers
     from pg_locks l join pg_class c on c.oid = l.relation join pg_namespace n on n.oid = c.relnamespace
     left join pg_stat_activity a on a.pid = l.pid
-    where l.granted and l.pid <> pg_backend_pid() and l.locktype = 'relation' and c.relkind in ('r', 'p') and n.nspname = ${RUN_SCHEMA};
+    where l.granted and l.pid <> pg_backend_pid() and l.locktype = 'relation' and c.relkind in ('r', 'p') and n.nspname = ${RUN_SCHEMA}
+        -- pg_locks shows every database of the server, and a copy of a database has the same numbers for its tables.
+        and l.database = (select d.oid from pg_database d where d.datname = current_database());
     return v_blockers;
 end
 $migace$`,

@@ -2,7 +2,7 @@ import type pg from 'pg';
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@migace/core';
 import { runScript } from '@migace/postgresql';
-import { BOOKSHOP_MIGRATIONS, emptyLedgerScript, scriptOf, scriptWith } from '../script/support.js';
+import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, emptyLedgerScript, scriptOf, scriptWith } from '../script/support.js';
 import { executeOn, RUN_PARAMETERS, useServer } from './support.js';
 
 const { bookshop, connect, run, rows, model, server } = useServer();
@@ -73,7 +73,7 @@ describe('Two runs at the same time', () => {
 // M4.2-AC-11
 describe('A run whose connection is closed', () => {
     test('after any statement of the bookshop script: the next run ends with the same model, and every part is done once', async () => {
-        const script = await scriptOf(BOOKSHOP_MIGRATIONS);
+        const script = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
         const reference = await bookshop();
         let statements = 0;
         const counting = await connect(reference);
@@ -100,7 +100,7 @@ describe('A run whose connection is closed', () => {
             expect(differencesText(compare(expectedModel, await model(database))), `closed after statement ${last}`).toBe('');
             expect(await doneRows(database), `closed after statement ${last}`).toEqual(expectedDone);
         }
-    });
+    }, 600_000);
 
     // M4.2-AC-12
     test('by the server in the middle of a long statement: the next run does the statement again', async () => {
@@ -191,6 +191,20 @@ describe('A lock that another session holds', () => {
 
         await lock.release();
         expect(await run(database, script, QUICK)).toEqual(['20260302-0900-a, part column: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.']);
+    });
+
+    test('a session in another database of the server is not named, even where its table has the same number', async () => {
+        const database = await bookshop();
+        const other = await bookshop();
+        const lock = await lockedBy(database, 'customer');
+        const elsewhere = await lockedBy(other, 'book');
+        const script = await scriptWith(COLUMN);
+
+        const message = await failure(run(database, script, { ...QUICK, lock_attempts: '1' }));
+
+        expect(message).toBe('20260302-0900-a, part column: no lock within 300ms, attempt 1 of 1. Locked by another session: customer');
+        await lock.release();
+        await elsewhere.release();
     });
 
     // M4.4-AC-16: PGlite has no timers, so these limits are shown here.
