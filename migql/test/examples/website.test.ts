@@ -1,8 +1,16 @@
+import { fileURLToPath } from 'node:url';
+import { loadModule } from 'libpg-query';
 import { describe, expect, test } from 'vitest';
+import { schemaObjectsUsedBy } from '../../generators/postgresql/plan.js';
+import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
+import { partsOf } from '../../src/model/snippet.js';
 import { createMigql } from '../support.js';
 import { notBuiltYet, websiteExamples } from './website-examples.js';
 
 const { parse } = createMigql();
+
+await loadModule();
+const BOOKSHOP_OBJECTS = readSchemaFolder(fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url))).objects;
 
 const examples = websiteExamples();
 const snippets = examples.filter(example => example.kind !== 'settings');
@@ -26,6 +34,8 @@ describe('Examples of the website', () => {
             const document = await parse(example.text);
 
             expect(document).toHaveNoErrors();
+            // M4.6-AC-13: no example uses a view, a function or a procedure of the bookshop's schema/.
+            expect(partsOf(document.parseResult.value).flatMap(part => schemaObjectsUsedBy(part, BOOKSHOP_OBJECTS))).toEqual([]);
         });
     }
 });

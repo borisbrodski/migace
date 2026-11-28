@@ -11,7 +11,8 @@ import type { Project, ProjectSnippet } from '../../src/project.js';
 import { expression } from './expressions.js';
 import { generateSteps } from './index.js';
 import { name } from './names.js';
-import { readSchemaFolder, type SchemaStatement } from './schema-folder.js';
+import { readSchemaFolder, type SchemaObject, type SchemaStatement } from './schema-folder.js';
+import { limits, objectsUsedBy } from './schema-uses.js';
 
 /** The snippets of a project cannot be compiled. `problems` says why, one line per problem. */
 export class PlanError extends Error {
@@ -43,9 +44,10 @@ export async function compilePlan(project: Project, options: CompileOptions = {}
     }
     const schema = options.schemaFolder ? readSchemaFolder(options.schemaFolder) : { install: [], objects: [], extensions: [], problems: [] };
     problems.push(...schema.problems.map(problem => `schema/${problem}`));
+    const findings = schema.problems.length === 0 ? limits(schema) : [];
     const snippets = [...project.snippets]
         .sort((a, b) => compareNames(nameEntry(a.snippet)?.name ?? '', nameEntry(b.snippet)?.name ?? ''))
-        .map(each => compileSnippet(each, problems));
+        .map(each => compileSnippet(each, problems, schema.objects, findings));
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
@@ -62,7 +64,7 @@ export async function compilePlan(project: Project, options: CompileOptions = {}
         install: schema.install.map(plain),
         objects: schema.objects.map(plain),
         extensions: schema.extensions,
-        findings: [],
+        findings,
     };
 }
 
@@ -71,7 +73,7 @@ function compareNames(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function compileSnippet(source: ProjectSnippet, problems: string[]): PlanSnippet | undefined {
+function compileSnippet(source: ProjectSnippet, problems: string[], objects: SchemaObject[], findings: string[]): PlanSnippet | undefined {
     const snippet = source.snippet;
     const uid = snippet.entries.find(isUidEntry)?.value;
     if (!uid) {
@@ -79,6 +81,19 @@ function compileSnippet(source: ProjectSnippet, problems: string[]): PlanSnippet
     }
     const retired = snippet.entries.find(isRetiredEntry)?.reason;
     const parts = partsOf(snippet).map(part => attempt(() => compilePart(part, source.checksums.get(part.name) ?? ''), problems, `${source.file}, part "${part.name}"`));
+    partsOf(snippet).forEach((part, index) => {
+        const compiled = parts[index];
+        if (!compiled) {
+            return;
+        }
+        const place = `${source.file}, part "${part.name}"`;
+        const { uses, textCode } = objectsUsedBy(compiled, objects);
+        problems.push(...uses.map(object => `${place}: uses the ${object} of schema/. ` +
+            'Views, functions and procedures of schema/ are installed after the snippets, so a snippet cannot use them.'));
+        if (textCode && part.entries.some(isNativeEntry)) {
+            findings.push(`${place}: the code inside a do block was not checked. It must not use views, functions or procedures of schema/.`);
+        }
+    });
     return {
         uid: uid ?? '',
         name: nameEntry(snippet)!.name,
@@ -86,6 +101,15 @@ function compileSnippet(source: ProjectSnippet, problems: string[]): PlanSnippet
         ...(retired ? { retired } : {}),
         parts: parts.filter((part): part is PlanPart => part !== undefined),
     };
+}
+
+/** The objects of the schema folder that a part uses, as "view v_order_totals". A part that cannot be compiled uses none. */
+export function schemaObjectsUsedBy(part: Part, objects: SchemaObject[]): string[] {
+    try {
+        return objectsUsedBy(compilePart(part, ''), objects).uses;
+    } catch {
+        return [];
+    }
 }
 
 /** Collects the problem of one snippet or part, so that all problems of a project are reported together. */
