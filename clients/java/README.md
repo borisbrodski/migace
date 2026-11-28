@@ -60,8 +60,8 @@ The defaults suit a migration at the start of the application: one wait for a lo
 export MIGACE_PASSWORD=…
 java -cp migace-runner.jar:postgresql-42.7.5.jar org.openbrod.migace.Main \
     --url jdbc:postgresql://localhost:5432/bookshop --user bookshop_owner --schema shop \
-    --param other_schemas=extensions \
-    --param lock_timeout=2s --param lock_attempts=0 --param lock_wait=30s \
+    --param extra_schemas=extensions \
+    --param lock_timeout=2s --param lock_attempts=0 --param lock_pause=30s \
     --param statement_timeout=2h \
     migration-script-pg.sql
 ```
@@ -69,10 +69,10 @@ java -cp migace-runner.jar:postgresql-42.7.5.jar org.openbrod.migace.Main \
 | Parameter | Meaning | Default |
 |---|---|---|
 | `schema` | The schema of the migration. | the schema of the session |
-| `other_schemas` | Further schemas that the run sees, separated by commas, for example the schema of an extension. | none |
+| `extra_schemas` | Further schemas that the run sees, separated by commas, for example the schema of an extension. | none |
 | `lock_timeout` | How long one wait for a lock may take. | `5s` |
 | `lock_attempts` | How often a step is tried when it got no lock. | `90` |
-| `lock_wait` | The pause between two attempts. | `5s` |
+| `lock_pause` | The pause between two attempts. | `5s` |
 | `statement_timeout` | How long one statement of the script may take, its waits for locks included. | `0` |
 
 `0` means no limit. In the example, a step waits at most 2 seconds for a lock, so the application is held up for 2 seconds at most, and tries again every 30 seconds until it gets the lock; a single statement may take two hours. A statement outside a transaction, such as `create index concurrently`, has the same limits and is not tried again in the same run.

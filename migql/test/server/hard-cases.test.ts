@@ -146,7 +146,7 @@ async function lockedBy(database: string, table: string): Promise<{ release: () 
 // M4.2-AC-13, M4.2-AC-14, M4.2-AC-15
 describe('A lock that another session holds', () => {
     const COLUMN = { '20260302-0900-a': ['parts:', '  - column:', '      do: alter table customer add column a integer', '  - after:', '      do: alter table book add column b integer'] };
-    const QUICK = { lock_timeout: '300ms', lock_wait: '200ms' };
+    const QUICK = { lock_timeout: '300ms', lock_pause: '200ms' };
 
     test('a step gives up after the time limit, waits and tries again; when the lock is released it succeeds', async () => {
         const database = await bookshop();
@@ -205,7 +205,7 @@ describe('A lock that another session holds', () => {
         const lock = await lockedBy(database, 'customer');
         const script = await scriptWith(COLUMN);
 
-        const running = run(database, script, { lock_timeout: '100ms', lock_wait: '0', lock_attempts: '0' });
+        const running = run(database, script, { lock_timeout: '100ms', lock_pause: '0', lock_attempts: '0' });
         await sleep(1500);
         await lock.release();
         const notices = await running;

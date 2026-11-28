@@ -18,20 +18,20 @@ export const LIMITS = {
     /** How often a step is tried when it got no lock. */
     lock_attempts: '90',
     /** The pause between two attempts. */
-    lock_wait: '5s',
+    lock_pause: '5s',
     /** How long one statement of the script may take, its waits for locks included. */
     statement_timeout: '0',
 };
 
 /** The parameters that a run accepts. A name that is not here stops the run. */
-export const PARAMETERS = ['schema', 'other_schemas', ...Object.keys(LIMITS)];
+export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS)];
 
 /**
  * Every session setting that a run sets: the parameters, and what the script keeps for itself.
  * The last statements of the script set each of them back to empty.
  */
 export const RUN_SETTINGS = [
-    'schema', 'other_schemas', 'lock_timeout', 'lock_attempts', 'lock_wait', 'statement_timeout', 'parameters',
+    'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout',
     'failed', 'executed', 'skip', 'run', 'try', 'waited_since',
 ] as const;
@@ -169,10 +169,10 @@ begin
     end if;
 end
 $migace$`),
-        // The run works in its schema. It sees no other schema except those that the parameter other_schemas names.
+        // The run works in its schema. It sees no other schema except those that the parameter extra_schemas names.
         statement("select set_config('migace.run_schema', coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()), false)"),
         statement(`select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', ' order by position)
-    from unnest(array[${RUN_SCHEMA}] || string_to_array(coalesce(current_setting('migace.other_schemas', true), ''), ','))
+    from unnest(array[${RUN_SCHEMA}] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)`),
         statement(`select set_config('migace.failed', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
@@ -438,7 +438,7 @@ begin
                 perform pg_temp.migace_end_try('no lock', '55P03', v_message, v_detail, null);
                 perform pg_temp.migace_log('no lock', p_snippet, p_part, p_step, v_message || coalesce('. ' || v_detail, ''));
                 raise notice '%, part %: %', p_snippet, p_part, v_message;
-                perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_wait', '${LIMITS.lock_wait}')::interval));
+                perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '${LIMITS.lock_pause}')::interval));
                 perform pg_temp.migace_log('attempt', p_snippet, p_part, p_step,
                     format('attempt %s %s', v_attempt + 1, case when v_attempts = 0 then 'without a limit' else 'of ' || v_attempts end));
                 perform pg_temp.migace_start_try(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql);

@@ -21,7 +21,7 @@ export const DATA = `
 /** The schema of the extension pg_trgm, which the bookshop needs. */
 export const EXTENSIONS = 'extensions';
 /** The parameters of a run of the bookshop: its schema, and the schema of the extension. */
-export const RUN_PARAMETERS = { schema: 'public', other_schemas: EXTENSIONS };
+export const RUN_PARAMETERS = { schema: 'public', extra_schemas: EXTENSIONS };
 
 type Row = Record<string, unknown>;
 

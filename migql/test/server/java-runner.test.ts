@@ -20,7 +20,7 @@ function java(database: string, scriptFile: string) {
     const drivers = fs.readdirSync(DRIVER).map(file => path.join(DRIVER, file));
     const { host, port, user } = server().connection(database);
     const result = spawnSync('java', ['-cp', [JAR, ...drivers].join(path.delimiter), 'org.openbrod.migace.Main',
-        '--url', `jdbc:postgresql://${host}:${port}/${database}`, '--user', user, '--schema', 'public', '--param', `other_schemas=${EXTENSIONS}`, scriptFile], { encoding: 'utf8' });
+        '--url', `jdbc:postgresql://${host}:${port}/${database}`, '--user', user, '--schema', 'public', '--param', `extra_schemas=${EXTENSIONS}`, scriptFile], { encoding: 'utf8' });
     return { code: result.status, lines: result.stdout.split(/\r?\n/).filter(line => line.length > 0), errors: result.stderr };
 }
 

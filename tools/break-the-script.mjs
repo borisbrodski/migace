@@ -12,16 +12,31 @@ const file = `${root}databases/postgresql/src/script.ts`;
 
 const BREAKS = [
     ['a part counts as run when any step is done', "r.state = 'done' and r.step = r.steps);", "r.state = 'done');"],
-    ['the run lock is never taken', "while not pg_try_advisory_lock(hashtext('migace ' || current_schema())) loop", 'while false loop'],
+    ['the run lock is never taken', 'while not pg_try_advisory_lock(${LOCK_KEY}) loop', 'while false loop'],
     ['the waiting run keeps its transaction open', '        commit;\n        perform pg_sleep(0.2);\n        commit;', '        perform pg_sleep(0.2);'],
     ['a started step is not marked abandoned', "set state = 'abandoned', ended_at = clock_timestamp()", "set state = 'started', ended_at = clock_timestamp()"],
-    ['a step outside a transaction is not marked done', "update ${t('part_run')} r set state = 'done', ended_at = clock_timestamp()", "update ${t('part_run')} r set state = 'started', ended_at = clock_timestamp()"],
+    ['a step outside a transaction is not marked done', "    perform pg_temp.migace_end_try('done', null, null, null, null);\n    perform pg_temp.migace_log('done', p_snippet, p_part, p_step, null);\n    if v_untrue > 0 then",
+        "    perform pg_temp.migace_end_try('started', null, null, null, null);\n    perform pg_temp.migace_log('done', p_snippet, p_part, p_step, null);\n    if v_untrue > 0 then"],
     ['a failed snippet is stored as done', "and r.state = 'failed') then 'failed'", "and r.state = 'failed') then 'done'"],
     ['a run without steps is stored as done', "when v_executed = 0 then 'nothing to do' else 'done' end", "when v_executed = 0 then 'done' else 'done' end"],
-    ['the lock time limit is not set', "perform set_config('lock_timeout', pg_temp.migace_setting('lock_timeout', '${LOCK_TIMEOUT}'), true);", 'perform 1;'],
-    ['the default of lock attempts is 1', 'const LOCK_ATTEMPTS = 3;', 'const LOCK_ATTEMPTS = 1;'],
-    ['the done row of a step is not written', "perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'done', p_sql, v_started, null, null, null, null);", 'perform 1;'],
+    ['the lock time limit is not set', "select set_config('lock_timeout', lock_limit, false), ", 'select '],
+    ['the default of lock attempts is 1', "lock_attempts: '90',", "lock_attempts: '1',"],
+    ['the done row of a step is not written', "            perform pg_temp.migace_end_try('done', null, null, null, null);\n            perform pg_temp.migace_log('done'",
+        "            perform 1;\n            perform pg_temp.migace_log('done'"],
     ['a done step is looked up without its number', "and r.step = p_step and r.state = 'done' order by r.id desc limit 1;", "and r.state = 'done' order by r.id desc limit 1;"],
+    // M4.4
+    ['the ledger is looked for in the whole search path', "const ledger = `to_regclass(quote_ident(${RUN_SCHEMA}) || '.${prefix}meta')`;", "const ledger = `to_regclass('${prefix}meta')`;"],
+    ['the search path of the session stays behind the schema', "    where trim(name) <> ''), false)`),", "    where trim(name) <> '') || ', ' || current_setting('search_path'), false)`),"],
+    ['the lock is a hash of the name of the schema', 'const LOCK_KEY = `(1296648001::bigint << 32) | quote_ident(${RUN_SCHEMA})::regnamespace::oid::bigint`;',
+        "const LOCK_KEY = `hashtext('migace ' || ${RUN_SCHEMA})`;"],
+    ['the last part does not release the lock', '        perform pg_advisory_unlock((1296648001::bigint << 32) | v_schema::bigint);', '        perform 1;'],
+    ['the last part does not drop the functions', "        execute 'drop function ' || v_function;", '        null;'],
+    ['the last part does not empty the settings', "statement(`select set_config('migace.' || name, '', false) from unnest(", 'statement(`select 1 from unnest('],
+    ['the last part does not set the search path back', "statement(`select set_config('search_path', current_setting('migace.session_search_path'), false),", 'statement(`select 1,'],
+    ['a parameter that the script does not know is ignored', '    if v_unknown is not null then', '    if false then'],
+    ['a retired part runs', '    if (part.retired !== undefined) {', '    if (false) {'],
+    ['the try of a step inside a transaction is not started', "            if p_stop is not null then\n                raise exception using message = p_stop, errcode = 'MA001';",
+        "            perform set_config('migace.try', '', false);\n            if p_stop is not null then\n                raise exception using message = p_stop, errcode = 'MA001';"],
 ];
 
 const run = (command, cwd) => spawnSync(command, { cwd, shell: true, stdio: 'ignore' }).status;
@@ -36,7 +51,7 @@ try {
         }
         fs.writeFileSync(file, source.replace(from, to));
         let stage = 'PGlite tests';
-        let status = run('npx vitest run -u test/script test/plan', `${root}migql`);
+        let status = run('npx vitest run test/script test/plan --update', `${root}migql`);
         run('git checkout -- migql/test', root);
         if (status === 0) {
             stage = 'server tests';

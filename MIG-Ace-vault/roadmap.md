@@ -19,7 +19,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M4.1 Plan and script | Snippets are compiled to a plan and a script with the ledger. Failures, conditions and checks, on PGlite. | done |
 | M4.2 Real PostgreSQL | Temporary servers from binaries. Two runners, killed runs, locks. | done; Linux, Windows and macOS |
 | M4.3 Client contract and Java runner | The adapter contract as data. Java library and command line. | done; Linux, Windows and macOS |
-| M4.4 Corrections | A run touches its own schema only and leaves its session as it was. Every try is recorded. Limits are parameters. PostgreSQL from official sources. | spec ready |
+| M4.4 Corrections | A run touches its own schema only and leaves its session as it was. Every try is recorded. Limits are parameters. PostgreSQL from official sources. | done; Linux, Windows and macOS |
 | M4.5 Former names | A part and a snippet can be renamed. A run stops at a part it cannot place. | spec ready |
 | M4.6 Install and replaceable objects | A new database is created by the script. Views, functions, procedures and triggers are replaced after the snippets, only where they changed. Snippets do not use them. | spec ready |
 | M4.7 Data parts | `batch` and `expect-rows`. Triggers during a run, after question 67. | |

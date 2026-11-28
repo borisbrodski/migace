@@ -36,8 +36,8 @@ Measured on 2026-11-28, before the first correction, on this computer (Linux, Po
 
 ## One schema, nothing shared (M4.4-AC-01 to 05)
 
-- **The parameter is `migace.other_schemas`**: further schemas, separated by commas. The search path of a run is the schema of the migration and these, nothing else.
-- **The bookshop's `pg_trgm` now lives in a schema `extensions`** in every test database, on PGlite and on the real server. The bookshop run names it with `other_schemas`. Without it, the title-search index fails with `operator class "gin_trgm_ops" does not exist`, and a test shows it.
+- **The parameter is `migace.extra_schemas`**: further schemas, separated by commas. The search path of a run is the schema of the migration and these, nothing else.
+- **The bookshop's `pg_trgm` now lives in a schema `extensions`** in every test database, on PGlite and on the real server. The bookshop run names it with `extra_schemas`. Without it, the title-search index fails with `operator class "gin_trgm_ops" does not exist`, and a test shows it.
 - **The ledger tables are named with their schema.** The schema is known only when the script runs, so a statement that names them is the text of an `execute` with the name put in. A hand-made break that drops the schema from the names is caught by the test of M4.4-AC-04.
 - **The lock key** is `MIGA` in the upper 32 bits and the `oid` of the schema in the lower 32 bits. To show that the old key, `hashtext('migace ' || schema)`, could be shared, 300 000 names were hashed on PGlite. `tenant_28465` and `tenant_132194` have the same hash. The test of M4.4-AC-05 uses these two names: with the old key the run on the second schema waited 2.3 s for the first; with the new one it does not wait.
 - Three of the five new tests fail on the code before M4.4. The other two, M4.4-AC-04 and AC-05 with ordinary names, passed already; AC-04 is held by the hand-made break, AC-05 by the two colliding names.
@@ -48,7 +48,7 @@ Measured on 2026-11-28, before the first correction, on this computer (Linux, Po
 - **The script's last part** sets the search path, `lock_timeout` and `statement_timeout` back to what the session had, releases its own lock (and no lock of the application), drops its functions in `pg_temp`, and empties every setting of the run.
 - **Placeholder settings are not listed in `pg_settings`.** `migace.failed` and the others cannot be found by a query, so the script keeps one list, `RUN_SETTINGS`, and empties each by name. A test checks that every setting the script names is in the list.
 - **Every run in the PGlite tests now checks its session.** The tests share one session, like the connections of a pool. Until now the helper released all locks and reset the search path after every run, and so hid finding 4. Without that help, 35 of 38 script tests failed on the old script; they all pass now.
-- **A leftover parameter leaked into the next run.** A test that ran the bookshop without `other_schemas` passed when it ran alone and failed after the others: the value of an earlier run was still in the session. It passes now in both orders.
+- **A leftover parameter leaked into the next run.** A test that ran the bookshop without `extra_schemas` passed when it ran alone and failed after the others: the value of an earlier run was still in the session. It passes now in both orders.
 - **The Java tests did not run again when a case changed.** Gradle did not know the folder of cases, so it called `test` up to date after seven new cases. The folder is now an input of the task.
 - M4.4-AC-10 is shown for the Java library with a scripted pool of one connection: after a failure the last part is sent before the connection is given back, and the next run uses it. What the database keeps is shown by M4.4-AC-09 on a real server.
 
@@ -77,7 +77,7 @@ The 37 statements added: one more for each of the 29 steps inside a transaction,
 ## Limits (M4.4-AC-16 to 20)
 
 - **A typo in a parameter could not be seen by the script.** A setting such as `migace.lock_timout` is a placeholder; neither `pg_settings` nor `pg_show_all_settings()` lists it, on PGlite and on PostgreSQL 18.7. So the contract changed: after the parameters a runner sends their names as `migace.parameters`. The script refuses a name it does not know, before the lock, with a message that lists the parameters. Cases 02 and 11 have the new statement; both runners send it.
-- **The defaults** are `lock_timeout` 5 s, `lock_attempts` 90, `lock_wait` 5 s and `statement_timeout` 0: fifteen minutes in sum. `0` means no limit for each, also for the number of attempts.
+- **The defaults** are `lock_timeout` 5 s, `lock_attempts` 90, `lock_pause` 5 s and `statement_timeout` 0: fifteen minutes in sum. `0` means no limit for each, also for the number of attempts.
 - **The limits are set for the session** after the lock of the run and set back by the last part of the script. Before, `lock_timeout` was set inside each step only, and a statement outside a transaction had no limit.
 - **`create index concurrently` obeys `lock_timeout`** while it waits for an older transaction, on PostgreSQL 18.7: with an open writing transaction and `lock_timeout` 500 ms it stopped after 520 ms with `canceling statement due to lock timeout`. It leaves an invalid index; the next run marks the try as abandoned, drops the index and builds it. It was not tried on PostgreSQL 15; the nightly job runs the same test there.
 - **PGlite has no timers**: `statement_timeout` never fires there. The test of `statement_timeout` runs on the real server.

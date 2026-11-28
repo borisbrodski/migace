@@ -15,7 +15,7 @@ export const BOOKSHOP_MIGRATIONS = fileURLToPath(new URL('../../../examples/book
 /** The bookshop of release 1.0.0 as a database has it before any snippet ran: without what the snippets add. */
 const RELEASE_1_0_0 = ['101-generated.sql', '110-views.sql', '120-functions.sql'];
 
-/** The schema of the extension pg_trgm, which the bookshop needs. A run names it with the parameter other_schemas. */
+/** The schema of the extension pg_trgm, which the bookshop needs. A run names it with the parameter extra_schemas. */
 export const EXTENSIONS = 'extensions';
 
 type Row = Record<string, unknown>;
@@ -72,7 +72,7 @@ export function createScriptDatabase() {
         }
     };
     const sessionState = async () => (await query(SESSION_STATE))[0];
-    const run = async (script: string, parameters: Record<string, string> = { schema, other_schemas: EXTENSIONS }): Promise<string[]> => {
+    const run = async (script: string, parameters: Record<string, string> = { schema, extra_schemas: EXTENSIONS }): Promise<string[]> => {
         const notices: string[] = [];
         await runChecked(script, parameters, notices);
         return notices;
@@ -101,7 +101,7 @@ export function createScriptDatabase() {
         /** Sends a script through the reference runner and returns the notices of the server. */
         run,
         /** Runs a script that must fail. Returns the message of the error and the notices before it. */
-        runFailing: async (script: string, parameters: Record<string, string> = { schema, other_schemas: EXTENSIONS }): Promise<{ error: string, notices: string[] }> => {
+        runFailing: async (script: string, parameters: Record<string, string> = { schema, extra_schemas: EXTENSIONS }): Promise<{ error: string, notices: string[] }> => {
             const notices: string[] = [];
             try {
                 await runChecked(script, parameters, notices);

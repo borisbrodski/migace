@@ -114,7 +114,7 @@ describe('The probe of this computer', () => {
     });
 
     test('runs a program and gives its output, and nothing for a program that is not there', () => {
-        expect(probe.run(process.execPath, ['--version'])).toBe(`${process.version}\n`);
+        expect(probe.run(process.execPath, ['--version'])?.trim()).toBe(process.version);
         expect(probe.run('no-such-program-of-migace', ['--version'])).toBeUndefined();
     });
 });

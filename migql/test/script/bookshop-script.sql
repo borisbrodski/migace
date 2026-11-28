@@ -11,9 +11,9 @@ declare
 begin
     select string_agg(format('"%s"', trim(name)), ', ') into v_unknown
     from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name
-    where trim(name) <> '' and trim(name) <> all (array['schema', 'other_schemas', 'lock_timeout', 'lock_attempts', 'lock_wait', 'statement_timeout']::text[]);
+    where trim(name) <> '' and trim(name) <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout']::text[]);
     if v_unknown is not null then
-        raise exception 'The parameter % is unknown. The parameters of this script are: schema, other_schemas, lock_timeout, lock_attempts, lock_wait, statement_timeout.', v_unknown;
+        raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout.', v_unknown;
     end if;
 end
 $migace$
@@ -21,7 +21,7 @@ $migace$
 select set_config('migace.run_schema', coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()), false)
 -- @migace statement
 select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', ' order by position)
-    from unnest(array[current_setting('migace.run_schema')] || string_to_array(coalesce(current_setting('migace.other_schemas', true), ''), ','))
+    from unnest(array[current_setting('migace.run_schema')] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)
 -- @migace statement
@@ -313,7 +313,7 @@ begin
                 perform pg_temp.migace_end_try('no lock', '55P03', v_message, v_detail, null);
                 perform pg_temp.migace_log('no lock', p_snippet, p_part, p_step, v_message || coalesce('. ' || v_detail, ''));
                 raise notice '%, part %: %', p_snippet, p_part, v_message;
-                perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_wait', '5s')::interval));
+                perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '5s')::interval));
                 perform pg_temp.migace_log('attempt', p_snippet, p_part, p_step,
                     format('attempt %s %s', v_attempt + 1, case when v_attempts = 0 then 'without a limit' else 'of ' || v_attempts end));
                 perform pg_temp.migace_start_try(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql);
@@ -859,4 +859,4 @@ begin
 end
 $migace$
 -- @migace statement
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'other_schemas', 'lock_timeout', 'lock_attempts', 'lock_wait', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'executed', 'skip', 'run', 'try', 'waited_since']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'executed', 'skip', 'run', 'try', 'waited_since']::text[]) as name

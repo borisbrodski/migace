@@ -55,7 +55,7 @@ The last one was a real gap. A test for it was added, and the series was repeate
 | **Random input** | Thousands of damaged snippets. The parser and the checks must never crash. |
 | **Script tests** | The migration script on a database: first run, second run, failures, retries, conditions, checks, the ledger. |
 | **Hard cases on a real server** | Two runs at once. A connection that is closed after any single statement of the script. A session that the server ends. Locks held by another session. An interrupted `create index concurrently`. |
-| **Contract cases** | 23 cases as data files say what a runner must do. The reference runner and the Java runner both pass every case. A runner in another language can use the same files. |
+| **Contract cases** | 32 cases as data files say what a runner must do. The reference runner and the Java runner both pass every case. A runner in another language can use the same files. |
 
 No test needs Docker. The tests on a real server start the PostgreSQL that is installed on the computer, in a folder of their own, and remove it afterwards. MIG-Ace brings no PostgreSQL of its own; the build servers install it from the sources that the PostgreSQL project names.
 

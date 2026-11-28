@@ -67,7 +67,7 @@ describe('The ledger', () => {
 
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from customer', '  - q:', '      do: delete from no_such_table'] });
         const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace .*$/m).slice(1).map(text => text.trim()));
-        await session(`select set_config('migace.schema', '${schema()}', false), set_config('migace.other_schemas', '${EXTENSIONS}', false)`);
+        await session(`select set_config('migace.schema', '${schema()}', false), set_config('migace.extra_schemas', '${EXTENSIONS}', false)`);
         for (const statement of main.slice(0, -1)) {
             await session(statement);
         }
@@ -126,7 +126,7 @@ describe('One schema, nothing shared', () => {
         const second = schema();
         await session(`set search_path to public, ${first}`);
 
-        await run(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: second, other_schemas: EXTENSIONS });
+        await run(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: second, extra_schemas: EXTENSIONS });
 
         expect(await ledgerOf(second)).toEqual(ledgerOfFirst);
         expect(await ledgerOf(first)).toEqual(ledgerOfFirst);
@@ -146,7 +146,7 @@ describe('One schema, nothing shared', () => {
     });
 
     // M4.4-AC-03
-    test('the bookshop needs the schema of pg_trgm in other_schemas; without it the index of the title search fails', async () => {
+    test('the bookshop needs the schema of pg_trgm in extra_schemas; without it the index of the title search fails', async () => {
         await bookshop();
 
         const { error } = await runFailing(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: schema() });
@@ -155,7 +155,7 @@ describe('One schema, nothing shared', () => {
     });
 
     // M4.4-AC-04
-    test('a schema that other_schemas names is seen, and its own ledger is neither read nor written', async () => {
+    test('a schema that extra_schemas names is seen, and its own ledger is neither read nor written', async () => {
         await bookshop();
         const first = schema();
         await run(await scriptOf(BOOKSHOP_MIGRATIONS));
@@ -163,19 +163,19 @@ describe('One schema, nothing shared', () => {
         await bookshop();
         const second = schema();
 
-        await run(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: second, other_schemas: `${EXTENSIONS}, ${first}` });
+        await run(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: second, extra_schemas: `${EXTENSIONS}, ${first}` });
 
         expect(await ledgerOf(second)).toEqual(ledgerOfFirst);
         expect(await ledgerOf(first)).toEqual(ledgerOfFirst);
         expect(await rows(`select count(*)::integer as runs from ${first}.mig_run`)).toEqual([{ runs: 1 }]);
     });
 
-    test('a schema that other_schemas names is found by a statement of a snippet', async () => {
+    test('a schema that extra_schemas names is found by a statement of a snippet', async () => {
         await empty('create table archive (id bigint)');
         const other = schema();
         await empty('create table customer (id bigint)');
 
-        await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from archive'] }), { schema: schema(), other_schemas: other });
+        await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from archive'] }), { schema: schema(), extra_schemas: other });
 
         expect(await rows('select state from mig_part_run')).toEqual([{ state: 'done' }]);
     });
@@ -242,9 +242,9 @@ describe('Limits', () => {
     test('a parameter that the script does not know stops the run before it changes anything, and the message lists the parameters', async () => {
         await bookshop();
 
-        const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), other_schemas: EXTENSIONS, lock_timout: '1s' });
+        const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), extra_schemas: EXTENSIONS, lock_timout: '1s' });
 
-        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, other_schemas, lock_timeout, lock_attempts, lock_wait, statement_timeout.');
+        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout.');
         expect(await rows("select to_regclass('mig_meta') is null as no_ledger")).toEqual([{ no_ledger: true }]);
     });
 
@@ -252,9 +252,9 @@ describe('Limits', () => {
     test('every limit has a default: one wait for a lock takes seconds, all attempts together at least fifteen minutes, a statement has no limit', () => {
         const seconds = (value: string) => Number(value.replace(/s$/, ''));
 
-        expect(Object.keys(LIMITS)).toEqual(['lock_timeout', 'lock_attempts', 'lock_wait', 'statement_timeout']);
+        expect(Object.keys(LIMITS)).toEqual(['lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout']);
         expect(seconds(LIMITS.lock_timeout)).toBeLessThanOrEqual(10);
-        expect(Number(LIMITS.lock_attempts) * (seconds(LIMITS.lock_timeout) + seconds(LIMITS.lock_wait))).toBeGreaterThanOrEqual(15 * 60);
+        expect(Number(LIMITS.lock_attempts) * (seconds(LIMITS.lock_timeout) + seconds(LIMITS.lock_pause))).toBeGreaterThanOrEqual(15 * 60);
         expect(LIMITS.statement_timeout).toBe('0');
     });
 });

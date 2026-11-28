@@ -2,7 +2,7 @@
 layout: ../../layouts/Doc.astro
 title: What exists today
 description: The implementation status of MIG-Ace - which features are built and tested, which are specified and next, and which are designed but not started.
-lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 27 November 2026.
+lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 28 November 2026.
 ---
 
 ## In one paragraph
@@ -25,8 +25,9 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | [Conditions](/docs/conditions/) on the schema, on data and on the history, and names under `let` | Built |
 | `verify-before`, `verify-after`, `stop`, [native SQL](/docs/native-sql/) | Built |
 | A YAML schema for snippet files, for editors without the MIG-Ace extension | Built |
-| Conditions on parts only, `retired` on a single part | Specified |
-| [Types](/docs/statements/#types) with names of several words, and their short names | Specified |
+| Conditions on parts only, `retired` on a single part | Built |
+| [Types](/docs/statements/#types) with names of several words, and their short names | Built |
+| What happens to a deleted row: `on delete` of a foreign key | Built |
 | `former-names` for a renamed part or snippet | Specified |
 | Conditions that name a release: `ran … from 1.2.0` | Designed |
 | `batch` and `expect-rows` for large [data migrations](/docs/data-migrations/) | Designed |
@@ -47,8 +48,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | One [migration script](/docs/running-migrations/) from all snippets, with the ledger tables | Built |
 | A failure is recorded in full, nothing after it runs, the next run continues at the statement that failed | Built |
 | Tested on PostgreSQL 15 and 18: two runs at once, a connection lost after any statement, waiting for locks | Built |
-| [One schema](/docs/running-migrations/#one-schema-and-nothing-else) per run, and a session that is left as it was | Specified |
-| Every attempt in the ledger, also one that never ended; [limits](/docs/running-migrations/#limits) as parameters | Specified |
+| [One schema](/docs/running-migrations/#one-schema-and-nothing-else) per run, and a session that is left as it was | Built |
+| Every attempt in the ledger, also one that never ended; [limits](/docs/running-migrations/#limits) as parameters | Built |
 | [Views, functions and triggers](/docs/views-functions-triggers/) replaced by a run | Specified |
 | [Installing](/docs/first-run/) on an empty database | Specified |
 | Adopting a database that existed before | Designed, after the first version |
@@ -77,13 +78,13 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 
 ## Known defects in what is built
 
-A review of the code found three defects. Their corrections are specified and come next.
+A review of the code found three defects. They are corrected since 28 November 2026, each with a test that shows the defect on the code before:
 
-| Defect | Effect |
+| Defect | Corrected |
 |---|---|
-| A run does not look for its ledger in its own schema only | With two schemas in one database, the run on the second can use the ledger of the first and report "nothing to do". |
-| A run that fails at a statement outside a transaction keeps its lock | A connection that goes back to a pool in this state blocks later runs. |
-| Two column names that differ only in case, and that are also keywords, get the same checksum | An edit from `value` to `Value` in a released part would not be noticed. |
+| A run did not look for its ledger in its own schema only | A run finds its ledger, its lock and its objects in its own schema only. |
+| A run that failed at a statement outside a transaction kept its lock | The end of every run gives the session back as it was: no lock, no function, the search path and limits it had. |
+| Two column names that differ only in case, and that are also keywords, got the same checksum | A name counts with its characters, wherever it stands. |
 
 ## How it is checked
 
