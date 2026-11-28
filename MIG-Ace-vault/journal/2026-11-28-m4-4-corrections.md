@@ -201,4 +201,9 @@ In `databases/postgresql/`, the first run found 58 survivors and 10 mutants with
 
 The survivors in `runner.ts` (9) are in lines from M4.3 that M4.4 did not change, as are the 28 of `schema-reader.ts`, which had no run of its own before. They are a task for a later spec.
 
-The first full run of `migql/` is reported below when it has ended.
+### The first full run of `migql/`
+
+- **The sandbox of Stryker left out the folder `website/`**, but three tests of `migql/` read the examples of its pages; the first test run of Stryker failed. Only the built and installed files of the website are left out now. The runs of `core/` and `postgresql` had not met this, because Stryker runs only the tests that reach the mutated files.
+- **Result:** 2708 of 3135 mutants noticed, 86.4 %, in 85 minutes, with a peak of 5.8 GB with two processes. The peak is far above the other packages: the tests of `migql/` start many Langium services and databases in memory.
+- **The result is not reliable for single mutants.** 50 survivors stand on lines that M4.4 changed. Three such survivors were made by hand, two in `migql/` and the attribute `outside-transaction` in `postgresql`: each is noticed by 2 to 27 tests (for example, a type of several words taken as quoted fails 27 tests of types; the files of a project in any order fail 7 tests of projects). Stryker reported all three as surviving. The cause was not found; the setting `coverageAnalysis: 'perTest'` with the Vitest runner is the first suspect. Until it is known, the score is a lower bound, and the survivors of `migql/` are not worked through one by one. Question 70.
+- What the 50 survivors show where they are likely real: optional chaining on `$cstNode`, which always exists after parsing; `toLowerCase()` of `with` and `without`, which `knownType` repeats; a search through names under `let` that refer to other names, which has no test of its own.
