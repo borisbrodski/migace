@@ -30,7 +30,7 @@ const BREAKS = [
     ['the lock is a hash of the name of the schema', 'const LOCK_KEY = `(1296648001::bigint << 32) | quote_ident(${RUN_SCHEMA})::regnamespace::oid::bigint`;',
         "const LOCK_KEY = `hashtext('migace ' || ${RUN_SCHEMA})`;"],
     ['the last part does not release the lock', '        perform pg_advisory_unlock((1296648001::bigint << 32) | v_schema::bigint);', '        perform 1;'],
-    ['the last part does not drop the functions', "        execute 'drop function ' || v_function;", '        null;'],
+    ['the last part does not drop the functions', "        execute 'drop routine ' || v_function;", '        null;'],
     ['the last part does not empty the settings', "statement(`select set_config('migace.' || name, '', false) from unnest(", 'statement(`select 1 from unnest('],
     ['the last part does not set the search path back', "statement(`select set_config('search_path', current_setting('migace.session_search_path'), false),", 'statement(`select 1,'],
     ['a parameter that the script does not know is ignored', '    if v_unknown is not null then', '    if false then'],
@@ -56,6 +56,16 @@ const BREAKS = [
     ['the views on a changed column stay', '                perform pg_temp.migace_clear_views(p_snippet, p_part, p_columns);', '                null;'],
     ['the permissions of a view on a changed column are lost', "            insert into ${t('object')} (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, pg_temp.migace_grants(v_view.oid))", "            insert into ${t('object')} (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, null)"],
     ['a ledger of format 1 is not upgraded', '        if v_format < 2 then', '        if false then'],
+    // M4.7
+    ['expect-rows is not checked', '                if v_rows not between p_min and p_max then', '                if false then'],
+    ['expect-rows with batch does not count before the first portion', '                if v_count not between p_min and p_max then', '                if false then'],
+    ['a portion is not committed', "        raise notice '%, part %: portion %, % so far', p_snippet, p_part, v_portions, pg_temp.migace_count(v_total, 'row');\n        commit;",
+        "        raise notice '%, part %: portion %, % so far', p_snippet, p_part, v_portions, pg_temp.migace_count(v_total, 'row');"],
+    ['a portion has no lower bound', "case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end", "''"],
+    ['a continued batch checks its conditions again', "    if p_step = 1 and not exists (select 1 from ${t('batch')} b where b.snippet_uid = p_uid and b.part = p_part) then", '    if p_step = 1 then'],
+    ['the key of a batch is not checked', "        if v_type is null then\n            raise exception using errcode = 'MA004',", "        if false then\n            raise exception using errcode = 'MA004',"],
+    ['verify-after of a batch is not checked', "            raise exception using message = 'verify-after is not true: ' || p_after_text[v_untrue], errcode = 'MA002';\n        end if;\n        update ${t('batch')} set ended_at",
+        "            null;\n        end if;\n        update ${t('batch')} set ended_at"],
 ];
 
 const run = (command, cwd) => spawnSync(command, { cwd, shell: true, stdio: 'ignore' }).status;
