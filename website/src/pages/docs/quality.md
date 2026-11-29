@@ -20,8 +20,8 @@ lead: A tool that changes production databases has to be tested harder than the 
 | **Line coverage, Java runner** | 95 % | at least 95 % |
 | **Branch coverage, Java runner** | 94 % | at least 94 % |
 | **Mutation score, Java runner** | 97 % (115 of 119) | reported |
-| **Mutation score, schema model and comparison** | 95 % (312 of 328) | reported |
-| **Mutation score, PostgreSQL: script, runner, reader** | 95 % (865 of 910) | reported |
+| **Mutation score, schema model and comparison** | 95 % (313 of 328) | reported |
+| **Mutation score, PostgreSQL: script, runner, reader** | 95 % (860 of 905) | reported |
 | **Mutation score, MigQL: language, checks, editor and generation** | 86 % (3,343 of 3,892) | reported |
 
 A build fails when the coverage falls below a limit. The limits are the levels that are reached today. They are raised when the coverage rises. The branch limit of the TypeScript code went from 95 % to 93 % on 28 November without a change of the code: the new version of the test tool counts branches in another way. It went up to 94 % on 29 November, with the tests of M4.6.
