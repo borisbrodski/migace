@@ -106,6 +106,8 @@ Some order items have a quantity of zero. They are leftovers from an old bug, an
 
 If the statement would delete more than 50 rows, the part fails and nothing is deleted. Your assumption was wrong, and you should look before you delete.
 
+In a part with `batch`, MIG-Ace counts the rows before the first portion. A number outside the range stops the part before anything changes. A run that continues an interrupted batch does not count again.
+
 ## A longer check
 
 When the four kinds are not enough, write a full condition:
