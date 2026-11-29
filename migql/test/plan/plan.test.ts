@@ -103,6 +103,26 @@ describe('The plan', () => {
     });
 
     // M4.1-AC-33
+    // M4.7-AC-01, M4.7-AC-02
+    test('takes expect-rows from a part that changes rows; one number is both ends of the range', async () => {
+        const plan = await planOf({
+            '20260302-0900-a': [
+                'parts:',
+                '  - a:', '      do: delete from t where c = 0', '      expect-rows: 0..50',
+                '  - b:', '      do: update t set c = 1', '      expect-rows: 5',
+                '  - c:', '      native:', '        postgresql: delete from t', '      expect-rows: 1..2',
+                '  - d:', '      do: insert into t (c) values (1)', '      expect-rows: 1',
+                '  - e:', '      insert:', '        into: t', '        values:', '          c: 1', '      expect-rows: 1',
+                '  - f:', '      upsert:', '        into: t', '        key: c', '        rows:', '          - { c: 1 }', '      expect-rows: 0..1',
+                '  - g:', '      do: delete from t',
+            ],
+        });
+
+        expect(plan.snippets[0].parts.map(part => part.expectRows)).toEqual([
+            { min: 0, max: 50 }, { min: 5, max: 5 }, { min: 1, max: 2 }, { min: 1, max: 1 }, { min: 1, max: 1 }, { min: 0, max: 1 }, undefined,
+        ]);
+    });
+
     test('a condition on the history asks the ledger for the part of the other snippet', async () => {
         const plan = await planOf({
             '20260302-0900-first': ['parts:', '  - link:', '      do: delete from t'],
@@ -146,8 +166,13 @@ describe('What cannot be compiled', () => {
             '20260302-0900-a.migql.yaml, part "p": a todo is left: Choose a value'],
         [['parts:', '  - p:', '      do: delete from t', '      batch: 100 by id'],
             '20260302-0900-a.migql.yaml, part "p": "batch" is not built yet. Remove it for now.'],
-        [['parts:', '  - p:', '      do: delete from t', '      expect-rows: 0..5'],
-            '20260302-0900-a.migql.yaml, part "p": "expect-rows" is not built yet. Remove it for now.'],
+        // M4.7-AC-01, M4.7-AC-02
+        [['parts:', '  - p:', '      do: delete from t', '      expect-rows: 50..0'],
+            '20260302-0900-a.migql.yaml, part "p": "expect-rows: 50..0" has the larger number first. Write the range as 0..50.'],
+        [['parts:', '  - p:', '      do: alter table t add column c integer', '      expect-rows: 0'],
+            '20260302-0900-a.migql.yaml, part "p": "expect-rows" belongs to a part that changes rows: insert, update, delete, upsert or native SQL.'],
+        [['parts:', '  - p:', '      column-set-not-null: { table: t, column: c }', '      expect-rows: 0'],
+            '20260302-0900-a.migql.yaml, part "p": "expect-rows" belongs to a part that changes rows: insert, update, delete, upsert or native SQL.'],
         [['parts:', '  - p:', '      native:', '        oracle: select 1 from dual'],
             '20260302-0900-a.migql.yaml, part "p": The part "p" has native SQL for oracle, but none for postgresql.'],
         // M4.1-AC-42

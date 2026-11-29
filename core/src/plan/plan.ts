@@ -64,6 +64,8 @@ export interface PlanPart {
     verifyAfter: PlanCondition[];
     /** The message of a part that stops the run. Such a part has no steps. */
     stop?: string;
+    /** How many rows the statement of the part may change, both ends included. Outside the range the part fails. */
+    expectRows?: { min: number, max: number };
     /** The statements of the part. A statement under `do` is one step; an action can have several. */
     steps: PlanStep[];
 }

@@ -3,7 +3,7 @@ import type { Plan, PlanCondition, PlanObject, PlanPart, PlanSnippet, PlanStep }
 /** The version of the format of the script: its marker lines and what a runner has to do with them. */
 export const SCRIPT_FORMAT = 1;
 /** The version of the format of the ledger tables. */
-export const LEDGER_FORMAT = 2;
+export const LEDGER_FORMAT = 3;
 
 const MARKER = '-- @migace';
 
@@ -131,7 +131,7 @@ function installSections(plan: Plan): Section[] {
             const none = 'null::text[], null::text[]';
             return [
                 { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none}, ${none},\n    null, null::text[])` },
-                { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none},\n    null, null::text[])` },
+                { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none},\n    null, null::text[], null, null)` },
             ];
         });
     });
@@ -195,7 +195,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         // The start of the try is committed on its own, before the statement runs: a try that never ends still leaves its row.
         return [
             { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former})` },
-            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list(step?.columns ?? [])})` },
+            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list(step?.columns ?? [])}, ${part.expectRows?.min ?? 'null'}, ${part.expectRows?.max ?? 'null'})` },
         ];
     });
 }
@@ -303,6 +303,11 @@ begin
                 primary key (kind, identity));
             update ${t('meta')} set value = '2' where key = 'format';
         end if;
+        -- Format 3 records the rows that a data part changed.
+        if v_format < 3 then
+            alter table ${t('part_run')} add column rows_changed bigint;
+            update ${t('meta')} set value = '3' where key = 'format';
+        end if;
         if exists (select 1 from ${t('meta')} where key = 'install' and value = 'started') then
             v_mode := 'install';
         end if;
@@ -341,7 +346,7 @@ begin
             run_id bigint not null, snippet_uid text not null, snippet_name text not null, part text not null,
             step integer not null, steps integer not null, state text not null, sql text, checksum text not null,
             started_at timestamptz not null, ended_at timestamptz,
-            error_code text, error_message text, error_detail text, error_context text);
+            error_code text, error_message text, error_detail text, error_context text, rows_changed bigint);
         create index ${prefix}part_run_step on ${t('part_run')} (snippet_uid, part, step);
         create table ${t('log')} (
             id bigint generated always as identity primary key, run_id bigint, at timestamptz not null,
@@ -538,9 +543,11 @@ begin
     return v_blockers;
 end
 $migace$`,
-        `create or replace function pg_temp.migace_step(${identity}, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[]) returns void language plpgsql as $migace$
+        `create or replace function pg_temp.migace_step(${identity}, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[],
+    p_min integer, p_max integer) returns void language plpgsql as $migace$
 declare
     v_untrue integer;
+    v_rows bigint;
     v_started timestamptz := clock_timestamp();
     v_attempts integer := pg_temp.migace_setting('lock_attempts', '${LIMITS.lock_attempts}')::integer;
     v_attempt integer := 0;
@@ -565,6 +572,15 @@ begin
                 perform pg_temp.migace_clear_views(p_snippet, p_part, p_columns);
             end if;
             execute p_sql;
+            get diagnostics v_rows = row_count;
+            -- expect-rows: a number outside the range undoes the statement, as every failure of a step does.
+            if p_min is not null then
+                if v_rows not between p_min and p_max then
+                    raise exception using errcode = 'MA003', message = format('changed %s %s; expect-rows allows %s', v_rows,
+                        case when v_rows = 1 then 'row' else 'rows' end, case when p_min = p_max then p_min::text else p_min || '..' || p_max end);
+                end if;
+                update ${t('part_run')} set rows_changed = v_rows where id = current_setting('migace.try')::bigint;
+            end if;
             if p_step = p_steps then
                 v_untrue := pg_temp.migace_first_untrue(p_after);
                 if v_untrue > 0 then

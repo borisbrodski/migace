@@ -38,6 +38,7 @@ parts:
         update orders
         set status_id = (select id from order_status where code = 'UNKNOWN')
         where status_id is null
+      expect-rows: 0..1000
       verify-after:
         - all: orders.status_id is not null
 

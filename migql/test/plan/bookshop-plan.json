@@ -194,6 +194,10 @@
               "sql": "not exists (select 1 from orders where (orders.status_id is not null) is not true)"
             }
           ],
+          "expectRows": {
+            "min": 0,
+            "max": 1000
+          },
           "steps": [
             {
               "sql": "update orders set status_id = (select id from order_status where code = 'UNKNOWN') where status_id is null",

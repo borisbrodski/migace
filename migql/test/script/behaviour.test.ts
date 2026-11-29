@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { fingerprint } from '@migace/core';
-import { LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@migace/postgresql';
+import { LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@migace/postgresql';
 import { projectWith } from '../plan/project-folder.js';
 import { BOOKSHOP_MIGRATIONS, createScriptDatabase, planOf, scriptOf, scriptWith } from './support.js';
 
@@ -22,7 +22,7 @@ describe('The ledger', () => {
 
         expect((await model({ ledgerPrefix: 'none_' })).tables.map(table => table.name).filter(name => name.startsWith('mig_')))
             .toEqual(['mig_log', 'mig_meta', 'mig_object', 'mig_part_run', 'mig_run', 'mig_snippet']);
-        expect(await rows("select key, value from mig_meta order by key")).toEqual([{ key: 'format', value: '2' }, { key: 'install', value: 'done' }]);
+        expect(await rows("select key, value from mig_meta order by key")).toEqual([{ key: 'format', value: '3' }, { key: 'install', value: 'done' }]);
     });
 
     test('its prefix is a parameter of the compiler', async () => {
@@ -85,12 +85,12 @@ describe('The ledger', () => {
         await bookshop();
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: alter table customer add column note varchar(10)'] });
         await run(script.replace('add column note', 'add column first_note'));
-        await exec("update mig_meta set value = '3' where key = 'format'");
+        await exec(`update mig_meta set value = '${LEDGER_FORMAT + 1}' where key = 'format'`);
         const before = await model();
 
         const { error } = await runFailing(script);
 
-        expect(error).toBe('The ledger of this database has the format 3. This script knows the format 2 and changes nothing. Use the script of a newer version.');
+        expect(error).toBe(`The ledger of this database has the format ${LEDGER_FORMAT + 1}. This script knows the format ${LEDGER_FORMAT} and changes nothing. Use the script of a newer version.`);
         expect(fingerprint(await model())).toBe(fingerprint(before));
         expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 1 }]);
     });

@@ -1,10 +1,10 @@
 import type { Plan, PlanCondition, PlanPart, PlanSnippet } from '@migace/core';
 import { AstUtils } from 'langium';
 import { loadModule, parseSync } from 'libpg-query';
-import type { Expression, Part, QuantifierCheck, VerifyEntry } from '../../src/generated/ast.js';
+import type { ExpectRowsEntry, Expression, Part, QuantifierCheck, VerifyEntry } from '../../src/generated/ast.js';
 import {
-    isAlterColumn, isAlterTable, isBatchEntry, isColumnRef, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isSetType, isNativeEntry, isRetiredEntry, isSelect, isStopEntry, isTodoEntry, isUidEntry, isVerifyEntry,
-    isWhenEntry,
+    isAlterColumn, isAlterTable, isBatchEntry, isColumnRef, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
+    isNativeEntry, isRetiredEntry, isSelect, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry, isVerifyEntry, isWhenEntry,
 } from '../../src/generated/ast.js';
 import { nameEntry, partsOf, slugOf } from '../../src/model/snippet.js';
 import type { Project, ProjectSnippet } from '../../src/project.js';
@@ -132,11 +132,10 @@ function compilePart(part: Part, checksum: string): PlanPart {
     if (todo) {
         throw new Error(`a todo is left: ${todo.text}`);
     }
-    for (const [isUnsupported, key] of [[isBatchEntry, 'batch'], [isExpectRowsEntry, 'expect-rows']] as const) {
-        if (part.entries.some(isUnsupported)) {
-            throw new Error(`"${key}" is not built yet. Remove it for now.`);
-        }
+    if (part.entries.some(isBatchEntry)) {
+        throw new Error('"batch" is not built yet. Remove it for now.');
     }
+    const expectRows = part.entries.find(isExpectRowsEntry);
     const when = part.entries.find(isWhenEntry);
     const retired = part.entries.find(isRetiredEntry)?.reason;
     const formerNames = part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names);
@@ -151,8 +150,28 @@ function compilePart(part: Part, checksum: string): PlanPart {
         verifyBefore: checks('verify-before:'),
         verifyAfter: checks('verify-after:'),
         ...(stop ? { stop: stop.message.trimEnd() } : {}),
+        ...(expectRows ? { expectRows: rangeOf(expectRows, part) } : {}),
         steps: stop ? [] : stepsOf(part),
     };
+}
+
+/** The range of `expect-rows`. One number is both of its ends. */
+function rangeOf(entry: ExpectRowsEntry, part: Part): NonNullable<PlanPart['expectRows']> {
+    const range = { min: entry.min, max: entry.max ?? entry.min };
+    if (range.min > range.max) {
+        throw new Error(`"expect-rows: ${range.min}..${range.max}" has the larger number first. Write the range as ${range.max}..${range.min}.`);
+    }
+    if (!changesRows(part)) {
+        throw new Error('"expect-rows" belongs to a part that changes rows: insert, update, delete, upsert or native SQL.');
+    }
+    return range;
+}
+
+/** A part whose statement changes rows: a data statement of MigQL, or native SQL, of which only the database knows. */
+function changesRows(part: Part): boolean {
+    const statement = part.entries.find(isDoEntry)?.statement;
+    return part.entries.some(entry => isNativeEntry(entry) || isInsertEntry(entry) || isUpsertEntry(entry))
+        || isInsert(statement) || isUpdate(statement) || isDelete(statement);
 }
 
 function stepsOf(part: Part): PlanPart['steps'] {

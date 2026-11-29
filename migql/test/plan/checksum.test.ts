@@ -91,19 +91,21 @@ describe('Checksum of a part, rule v1', () => {
         }), { seed: 20261128, numRuns: 300 });
     });
 
-    // M4.5-AC-03
-    test('the name of a part, former-names and retired do not count', () => {
+    // M4.5-AC-03, M4.7-AC-04
+    test('the name of a part, former-names, retired, batch and expect-rows do not count', () => {
         const body = ['do: update t set value = 1', 'verify-after: exists (select 1 from t)'];
         const expected = checksum(...body);
         const extras = fc.record({
             name: fc.constantFrom('p', 'link-status', 'renamed'),
             former: fc.option(fc.constantFrom('former-names: link-staus', 'former-names: [a, b-c]', 'former-names: [old]'), { nil: undefined }),
             retired: fc.option(fc.constantFrom('retired: Not needed any more.', 'retired: |\n        Filled by the application.'), { nil: undefined }),
+            batch: fc.option(fc.constantFrom('batch: 20000 by id', 'batch: 5 by "Id"'), { nil: undefined }),
+            expectRows: fc.option(fc.constantFrom('expect-rows: 0..50', 'expect-rows: 5'), { nil: undefined }),
             position: fc.nat(2),
         });
 
-        fc.assert(fc.property(extras, ({ name, former, retired, position }) => {
-            const added = [former, retired].filter((line): line is string => line !== undefined).flatMap(line => line.split('\n').map(each => each.replace(/^ {8}/, '  ')));
+        fc.assert(fc.property(extras, ({ name, former, retired, batch, expectRows, position }) => {
+            const added = [former, retired, batch, expectRows].filter((line): line is string => line !== undefined).flatMap(line => line.split('\n').map(each => each.replace(/^ {8}/, '  ')));
             const entries = [...body.slice(0, position % (body.length + 1)), ...added, ...body.slice(position % (body.length + 1))];
             const text = lines('migration: 20260302-0900-x', 'parts:', `  - ${name}:`, ...entries.map(line => '      ' + line));
 

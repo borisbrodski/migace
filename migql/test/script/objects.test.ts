@@ -218,7 +218,7 @@ describe('A ledger of format 1', () => {
 
         const notices = await run(await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA }));
 
-        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '2' }]);
+        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '3' }]);
         expect(notices.filter(notice => notice.includes('part') && !notice.includes('already done'))).toEqual([
             '20260615-0900-order-total-bigint, part widen-total: the views v_order_totals go for a time. Those of schema/ are created again at the end of the run.',
             '20260615-0900-order-total-bigint, part widen-total: done',
