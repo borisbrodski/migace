@@ -1,0 +1,16 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260610-0900-orders-note.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260610-0910-review-title.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260801-1000-loyalty-level-mixed-case.sql",
+      "overwrite": true
+    }
+  ]
+}

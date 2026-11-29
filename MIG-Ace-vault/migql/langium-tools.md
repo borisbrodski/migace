@@ -15,7 +15,7 @@ Version 0.5.0 fixes the issues #1 to #4 in the [journal](../journal/2026-11-21-l
 
 - Issue #4: a lexer or parser error is reported once, with its whole range. The test option that hid the second copy is removed. A test in `migql/test/parser/errors.test.ts` holds the fix.
 - Issue #3: Vitest is at 5.1.2. `npm audit` went from 19 findings, four of them critical, to 5 moderate ones, all in Stryker.
-- Issue #2: named targets would work now. MIG-Ace keeps one sub-folder per database below the default target; see question 69.
+- Issue #2: named targets work. The catalogue uses one target per database since 29 November 2026 (question 69).
 - Issue #1: the titles of the snapshot tests are right. Nothing to change in MIG-Ace.
 
 ## What MIG-Ace uses
@@ -32,9 +32,9 @@ Not needed now: the Java helpers in `langium-tools/lang/java`. MIG-Ace generates
 
 ## How the catalogue of constructs uses it
 
-The snapshot runner expects one folder per test with a `dsls/` folder and writes `generated/`. The catalogue follows that layout. Each database writes into its own folder below `generated/`. **[direction]**
+The snapshot runner expects one folder per test with a `dsls/` folder and writes `generated/`. The catalogue follows that layout. Each database is a named target of the runner: it writes `generated/<database>/` and the list `<database>-metadata.json`. The default target stays empty and leaves nothing on disk. **[decided]**, see [Answers after M4.6](../decisions/answers-after-m4-6.md).
 
-Named targets are not used. With them the runner of version 0.4.0 also expected an empty folder `generated/DEFAULT/`, which git does not keep. Version 0.5.0 corrects this. See the [journal](../journal/2026-11-21-workspace-and-migql-parser.md).
+Until 28 November 2026 the catalogue wrote into a sub-folder of the default target, because the runner of version 0.4.0 also expected an empty folder `generated/DEFAULT/` for named targets, which git does not keep. Version 0.5.0 corrected this. See the [journal](../journal/2026-11-21-workspace-and-migql-parser.md).
 
 ```text
 migql/constructs/alter-table-add-column/
@@ -42,7 +42,7 @@ migql/constructs/alter-table-add-column/
 ├─ dsls/                        valid snippets
 ├─ generated/
 │  └─ postgresql/               expected SQL, written by the generate run
-├─ generated-metadata.json      written by the generate run
+├─ postgresql-metadata.json     the files of the target postgresql, written by the generate run
 └─ invalid/                     snippets that must fail, with markers at the expected place
 ```
 

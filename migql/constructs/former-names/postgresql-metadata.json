@@ -1,0 +1,12 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260518-1000-order-status.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260520-0900-order-status-codes.sql",
+      "overwrite": true
+    }
+  ]
+}

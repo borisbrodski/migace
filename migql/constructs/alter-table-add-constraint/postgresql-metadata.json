@@ -1,0 +1,16 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260309-1410-review-foreign-keys.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260310-0910-review-on-delete.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260601-0900-book-price-check.sql",
+      "overwrite": true
+    }
+  ]
+}

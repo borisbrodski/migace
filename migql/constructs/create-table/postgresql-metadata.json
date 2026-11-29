@@ -1,0 +1,24 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260309-1400-review-table.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260311-0900-wish-list.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260518-1000-order-status-table.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260520-0900-price-history.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260801-0900-order-item-mixed-case.sql",
+      "overwrite": true
+    }
+  ]
+}

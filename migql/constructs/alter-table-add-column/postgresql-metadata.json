@@ -1,0 +1,16 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260302-0900-customer-loyalty.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260525-1100-orders-ship-by.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260801-0910-loyalty-level-mixed-case.sql",
+      "overwrite": true
+    }
+  ]
+}

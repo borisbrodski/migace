@@ -11,6 +11,9 @@ export { NotGeneratedYet, type Step };
 
 const DIALECT = 'postgresql';
 
+/** The expected files of the catalogue for PostgreSQL: `generated/postgresql/` and `postgresql-metadata.json`. */
+export const POSTGRESQL_TARGET = { name: DIALECT, overwrite: true };
+
 /**
  * Writes the PostgreSQL statements of a snippet into one file, part by part.
  *
@@ -20,7 +23,7 @@ const DIALECT = 'postgresql';
 export function generateSnippet(snippet: Snippet, output: GeneratorManager): void {
     const snippetName = nameEntry(snippet)?.name ?? 'snippet';
     const parts = partsOf(snippet).map(part => `-- part: ${part.name}\n${generatePart(part)}\n`);
-    output.createFile(`${DIALECT}/${snippetName}.sql`, [`-- ${snippetName}\n`, ...parts].join('\n'));
+    output.createFile(`${snippetName}.sql`, [`-- ${snippetName}\n`, ...parts].join('\n'), { target: DIALECT });
 }
 
 /**
