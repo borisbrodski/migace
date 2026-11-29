@@ -78,13 +78,14 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 
 ## Known defects in what is built
 
-A review of the code found three defects. They are corrected since 28 November 2026, each with a test that shows the defect on the code before:
+A review of the code found three defects, corrected since 28 November 2026. A test on the workflow found a fourth, corrected on 29 November 2026. Each has a test that shows the defect on the code before:
 
 | Defect | Corrected |
 |---|---|
 | A run did not look for its ledger in its own schema only | A run finds its ledger, its lock and its objects in its own schema only. |
 | A run that failed at a statement outside a transaction kept its lock | The end of every run gives the session back as it was: no lock, no function, the search path and limits it had. |
 | Two column names that differ only in case, and that are also keywords, got the same checksum | A name counts with its characters, wherever it stands. |
+| A step that waited for a lock could name a session of another database on the same server as the one that held it | The run looks at the locks of its own database only. |
 
 ## How it is checked
 
