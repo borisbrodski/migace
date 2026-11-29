@@ -712,6 +712,17 @@ describe('Hostile text in a snippet', () => {
         expect(await rows('select count(*)::integer as customers from customer')).toEqual([{ customers: 2 }]);
     });
 
+    // The client contract: a label ends at its double quote. A runner that reads up to the first quote gets all of it.
+    test('a label has no double quote, also where the name of a file of schema/ has one', async () => {
+        await bare();
+        const plan = { ...await planOf(projectWith({})), install: [{ file: '10-a"b.sql', line: 1, order: 1, sql: 'create table customer (id bigint)', checksum: 'v1:x' }] };
+
+        const notices = await run(writeScript(plan));
+
+        expect(notices).toContain('install, part 10-a"b.sql: done');
+        expect(writeScript(plan)).toContain('label="install, schema/10-a\'b.sql:1"');
+    });
+
     test('a line that looks like a marker of the script is rejected when the script is written', async () => {
         const plan = await planOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      native:', '        postgresql: |', '          select 1', '          -- @migace statement', '          + 2'] }));
 
