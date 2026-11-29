@@ -69,7 +69,7 @@ Each part is a list entry whose key is the part name. It holds exactly one opera
 | `former-names` | earlier names of the part; its ledger rows and conditions under these names belong to it | decided |
 | `verify-before` | fail before execution if false | decided |
 | `verify-after` | fail after execution if false | decided |
-| `batch` | run a data statement in portions, committed one by one; an interrupted run continues after the last one. Built with [M4.7](../specs/m4-7-data-parts.md) for `update` and `delete` of MigQL | direction |
+| `batch` | run a data statement in portions, committed one by one; an interrupted run continues after the last one. A batch visits every row once: a row that another session adds or changes behind it is not visited again. Built with [M4.7](../specs/m4-7-data-parts.md) for `update` and `delete` of MigQL | direction |
 | `expect-rows` | allowed range of affected rows; outside it the part fails and nothing changes. Built with M4.7 | direction |
 | `phase` | `finish` for a part that breaks older application versions, see [Upgrade phases](upgrade-phases.md) | decided |
 | `todo` | an open decision left by snippet generation; the build fails while one is present | decided |
@@ -81,6 +81,11 @@ Each part is a list entry whose key is the part name. It holds exactly one opera
 - Inside an explicit entry, columns the author did not specify are generated. **[decided]**
 - A shortcut picks some valid referenced row, replacing `(select max(id) from …)`. **[decided]** Its spelling is open.
 - **Coverage rule:** after a snippet, every affected table must have a row of each mode. **[decided]** Affected tables are those whose shape changed and those targeted by data statements. All tables are checked only when a native part changes data. **[direction]**
+- **Coverage is judged by the rows in the table.** A full row has no empty column. A minimal row has every column empty that may be empty. A row of the baseline counts like a row of an entry. **[direction]**
+- **Generated values** are plain and always the same: a text of the full length of its column in a full row and of one character in a minimal row, the number 1, a fixed date. A generated key counts down from the largest value of its type, so it never meets a value of a sequence. **[direction]**, question 77.
+- **When rows are inserted:** only for a snippet that is new for the baseline, `testdata-before` before its first statement and `testdata` after its last. Never in the migration script. **[direction]**
+
+The details are in the spec [M5.3](../specs/m5-3-test-data.md).
 
 ## Examples
 
@@ -128,13 +133,13 @@ Insert in both forms. They parse to the same operation.
 
 ```yaml
 parts:
-  - new-konto-sql:
+  - new-order-sql:
       do: |
         insert into orders (id, a, b, status_id)
         values (next value for hibernate_sequence, 1, 2,
                 (select max(id) from order_status))
 
-  - new-konto-yaml:
+  - new-order-yaml:
       insert:
         into: orders
         values:

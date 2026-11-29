@@ -45,6 +45,8 @@ With `batch`, MIG-Ace updates 20,000 rows at a time and saves after each portion
 
 For small tables you do not need `batch`.
 
+A batch visits every row once, in the order of the column. A row that another session adds or changes behind the batch is not visited again. Say what must be true at the end with `verify-after`. When older versions of the application keep writing during the upgrade, see [Zero-downtime changes](/docs/zero-downtime/).
+
 ## State what must be true afterwards: `verify-after`
 
 A data part can state its result. If the statement is not true after the part ran, the part fails.

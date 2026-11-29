@@ -91,7 +91,7 @@ testdata-before:
     row: { status: 'Paid' }
 ```
 
-`testdata-before` rows are inserted before the first part runs. This is exactly the kind of row that would have revealed the bug described in [Fixing mistakes](/docs/fixing-mistakes/).
+`testdata-before` rows are inserted before the first part runs. Without such rows the test has only tidy values, and the bug described in [Fixing mistakes](/docs/fixing-mistakes/) cannot show. With them, a [`verify-after`](/docs/data-migrations/) check can say what must come out of an untidy value.
 
 ## The coverage rule
 

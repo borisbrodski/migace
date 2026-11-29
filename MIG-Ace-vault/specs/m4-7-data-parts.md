@@ -8,6 +8,8 @@ milestone: M4.7
 
 **Draft.** Written by the implementation session on 29 November 2026, after M4.6, because no spec of the review existed for M4.7. Where it chooses something that no note decides, it says so and asks a question. The owner reviews it; the work starts on the parts that the website and the vault already describe.
 
+**Reviewed on 29 November 2026.** The [review](../journal/2026-11-29-review-of-m4-4-to-m4-7.md) agrees with the four choices below and found one defect, which [M4.8](m4-8-corrections.md) corrects. The choices stay a draft until the owner answers questions 72 to 74.
+
 ## Goal
 
 A data part can say how many rows it may change, `expect-rows`, and a data part on a large table can run in portions, `batch`, so that other sessions wait only for one portion and an interrupted run continues where it stopped. Both behave as the website page [Data migrations](../../website/src/pages/docs/data-migrations.md) describes them.

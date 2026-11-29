@@ -23,7 +23,10 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M4.5 Former names | A part and a snippet can be renamed. A run stops at a part it cannot place. | done |
 | M4.6 Install and replaceable objects | A new database is created by the script. Views, functions, procedures and triggers are replaced after the snippets, only where they changed. Snippets do not use them. | done |
 | M4.7 Data parts | `batch` and `expect-rows`. Triggers during a run, after question 67. | built from a draft spec that waits for review; triggers wait for question 67 |
-| M5 Proof loop | Baseline, migration, comparison, second run, install on an empty database. The bookshop passes. | |
+| M4.8 Corrections | The findings of the review of 29 November: the range of a portion, the break series in a copy, one criterion per test. Grows with the answers to questions 67, 68 and 72 to 74. | spec written |
+| M5.1 The `mig` command and the project file | `mig compile` and `mig config`. `migace.yaml`, the settings and their sources. The first acceptance tests. | spec written |
+| M5.2 Proof loop | `mig test`: baselines, migration, comparison, second run, install on an empty database. The bookshop passes; three broken copies fail. | spec written |
+| M5.3 Test data | The rows of `testdata` and `testdata-before`, generated values, the coverage rule. | spec written |
 | M6 Generation | `mig make` writes snippets from the comparison. | |
 | M7 Releases and phases | Release files, the guard against accidental edits, ordering, `start` and `finish`, upgrade-path simulation. | |
 | M8 Editor | Schema-aware completion, VS Code extension. | |

@@ -33,6 +33,12 @@ Names are provisional. **[direction]**
 | `mig config` | print the effective settings and where each one comes from |
 | `mig ls` | start the language server |
 
+Exit codes: 0 done. 1 the project has a problem, for example a snippet with an error or a proof that failed. 2 the command could not start: wrong use, a wrong setting, no PostgreSQL. 3 an error of the tool itself. **[direction]**
+
+`mig compile` builds the expected schema on a temporary PostgreSQL to read the fingerprint that the script records. **[direction]**, question 76.
+
+The first commands are built with [M5.1](../specs/m5-1-mig-command-and-project-file.md) (`mig compile`, `mig config`) and [M5.2](../specs/m5-2-proof-loop.md) (`mig test`).
+
 ## Build integration
 
 A thin Gradle plugin calls the tool. The Hibernate DDL generation stays a JVM task of the application build. **[direction]**
