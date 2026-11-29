@@ -23,6 +23,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M4.4 Corrections](m4-4-corrections.md) | done; see the [journal](../journal/2026-11-28-m4-4-corrections.md) |
 | [M4.5 Former names](m4-5-former-names.md) | done; see the [journal](../journal/2026-11-28-m4-5-former-names.md) |
 | [M4.6 Install and replaceable objects](m4-6-install-and-replaceable-objects.md) | done; see the [journal](../journal/2026-11-29-m4-6-install-and-replaceable-objects.md) |
+| [M4.7 Data parts](m4-7-data-parts.md) | draft of the implementation session, for review; questions 72 to 74 |
 
 M3.1 comes first: it changes how every name is generated, and the expected files of the later specs depend on it. M3.2 comes second: it changes what `do` generates. M4.2 and M4.3 do not depend on each other.
 

@@ -14,7 +14,7 @@ status: mixed
 
 ## One schema
 
-A run works in the schema of the migration and in no other. **[decided]** Its ledger, its lock and every object it changes belong to that schema. Nothing of another schema is read or written, also when that schema has a ledger of its own. Schemas that a run has to see, for the types of an extension, are named by the parameter `migace.extra_schemas`. After a run the session is as it was before: its search path, its settings, no lock and no function of MIG-Ace. Built with [M4.4](../specs/m4-4-corrections.md):
+A run works in the schema of the migration and in no other. **[decided]** Its ledger, its lock and every object it changes belong to that schema. Nothing of another schema is read or written, also when that schema has a ledger of its own. Schemas that a run has to see, for example one with tables that several applications share, are named by the parameter `migace.extra_schemas`. After a run the session is as it was before: its search path, its settings, no lock and no function of MIG-Ace. Built with [M4.4](../specs/m4-4-corrections.md):
 
 - The search path of a run is the schema of the migration, then the schemas of `migace.extra_schemas`, in their order. The session's own path is saved at the start and set back at the end.
 - The script names its ledger tables with their schema. A ledger in a schema of `migace.extra_schemas` is neither read nor written.
