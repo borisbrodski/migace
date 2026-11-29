@@ -46,6 +46,17 @@ The question was why Stryker reports mutants as surviving that the tests notice 
 - A run of Stryker on the one line of `outside-transaction`, without the results of earlier runs, kills that mutant. The survivor on that line is another mutant: the `'` that replaces a `"` in a label. No test has a label with a double quote, so that survivor is real.
 - So the false survivor of M4.4 does not come back in a fresh run. The suspect is the incremental mode, which takes the result of a mutant from an earlier run when Stryker believes that neither the mutant nor its tests changed.
 
+### A fresh run of `migql/` and 40 survivors checked by hand
+
+- **The fresh run**, without earlier results, in a worktree of the same commit: 3,343 of 3,892 mutants noticed, 85.9 %, in 151 minutes with two processes (the computer ran other tests at the same time). 480 survived, 69 had no test, 497 were left out because they run when a file is loaded. The incremental run of M4.4 had 86.4 %: the incremental mode is not the cause of the many survivors.
+- **40 survivors checked by hand**, a fixed random sample (seed 20261129), with a small tool that applies the change of the report to the source and runs all tests of `npm test` without Stryker: **all 40 survive.** 13 are in the generator, 10 in the lexer, 4 in the services of the editor, the rest spread over checks, references, checksum and project. By kind: 10 regular expressions, 7 optional chainings, 6 conditions, 5 comparisons, 4 method calls, 3 logical operators, 3 lists, 2 texts.
+- **The first pass of the tool said "killed" for one of them, wrongly.** Stryker changes the syntax tree, so its mutant `known || WITH_LENGTH.has(known)` stands for `(known || WITH_LENGTH.has(known)) && …`. Put into the text without brackets, it became `known || (WITH_LENGTH.has(known) && …)`, another change, which a test notices. With brackets every test passes. The second pass puts every expression in brackets.
+- **What explains the suspicion of M4.4.** The mutant of `outside-transaction` had an old result from the incremental mode; a fresh run kills it. The two survivors of `migql/` that M4.4 changed by hand were most likely not the same change as the mutants of Stryker, the same trap as the first pass of the tool above. They cannot be checked again: the code has changed since.
+
+### Result
+
+Stryker works properly for the Langium code of MigQL. Its survivors are real: a test is missing, or the change makes no difference (for example `?.` on a syntax node that always exists). Mutation testing stays on for `migql/`, and its score is reported like the others. The survivors are worked through like those of the other packages, a task of its own. The incremental mode can carry an old result; a score that is reported comes from a full run (`-- --force`), as the note on a stable state already says.
+
 ## The nightly job on main
 
 The scheduled job "oldest PostgreSQL" runs the workflow file of `main`, and that file checks out `candidate`. On `main` the job still takes the binaries of the package `embedded-postgres`, which M4.4 removed from `candidate`. It passed on 28 November, before M4.4 was pushed, and fails since 29 November: `No PostgreSQL binaries in ".../embedded-postgres-15-linux-x64/native"`. `candidate` has the corrected job (the apt repository of the PostgreSQL project). The job heals when `main` gets the workflow file of `candidate`, with the next release or on its own. `main` is changed only by a release, so this waits for the owner.

@@ -36,9 +36,7 @@ begin
         if current_setting('migace.waited_since') = '' then
             perform set_config('migace.waited_since', clock_timestamp()::text, false);
         end if;
-        commit;
         perform pg_sleep(0.2);
-        commit;
     end loop;
 end
 $migace$

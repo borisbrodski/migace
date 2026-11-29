@@ -52,6 +52,7 @@ npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generat
 | Mutation score, Java runner | 97 % | reported |
 | Mutation score, `core/` | 95 % | reported |
 | Mutation score, `databases/postgresql/` | 95 % | reported |
+| Mutation score, `migql/` | 86 % | reported |
 
 Since Vitest 5 the branches are counted from the syntax tree; the same code gave 95.4 % before and 93.9 % after the change of Vitest.
 

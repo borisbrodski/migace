@@ -38,4 +38,4 @@ Volta was installed first. Its maintainers declared it unmaintained on 14 Novemb
 
 ## Result of the experiment for 70
 
-See [the journal](../journal/2026-11-29-mise-portable-examples-and-mutation-testing.md).
+Stryker works properly for the Langium code. A fresh run of `migql/` gives 85.9 %, and 40 of its survivors, chosen at random and checked by hand without Stryker, all survive: the tests do not notice them. So mutation testing is not skipped for the Langium code; its survivors are worked through like those of the other packages. The suspicion came from an old result of the incremental mode and from changes made by hand that were not the same as the mutants of Stryker. Details in [the journal](../journal/2026-11-29-mise-portable-examples-and-mutation-testing.md).
