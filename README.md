@@ -25,9 +25,12 @@ The hook blocks a commit that contains a word from the file `.private-words` in 
 
 ## Development
 
-The tool is a workspace of npm packages. It needs Node 22.22.2 or newer (see `engines` in `package.json`) and no Docker.
+The tool is a workspace of npm packages. It needs Node 22.22.2 or newer (see `engines` in `package.json`) and no Docker. The Java runner needs a JDK 21.
+
+The versions are pinned for [mise](https://mise.jdx.dev) in `.tool-versions`: Node 22.22.2, the lowest that the tool supports, and Temurin 21. The website needs a newer Node for Astro; `website/.tool-versions` pins 22.23.4. The workflows read the same files.
 
 ```sh
+mise install           # the pinned Node and JDK
 npm install            # installs every package; fails on an unsupported Node version
 npm run build          # generates the Langium parser and compiles every package
 npm run lint           # ESLint, including the rule that keeps core/ free of database code

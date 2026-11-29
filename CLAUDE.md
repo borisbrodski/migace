@@ -43,9 +43,10 @@ Details: `MIG-Ace-vault/engineering/coding-rules.md`.
 
 ## Commands
 
-Tool, from the repository root (Node 22.22.2 or newer, no Docker):
+Tool, from the repository root (Node 22.22.2 or newer, no Docker). The versions of Node and the JDK are pinned for mise in `.tool-versions`, and `website/.tool-versions` pins the Node of the website; the workflows read the same files:
 
 ```sh
+mise install           # the pinned Node 22.22.2 and Temurin 21
 npm install
 npm run build          # Langium generation and tsc for every package
 npm run lint

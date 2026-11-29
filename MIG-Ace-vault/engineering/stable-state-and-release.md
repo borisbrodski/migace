@@ -56,7 +56,7 @@ A test that was added after the code it tests is proven once: the code is broken
 
 | Step | Command | Passes when |
 |---|---|---|
-| Build | `npm ci` and `npm run build` in `website/`, with the Node that Volta pins in `website/package.json` (22.23.4; Astro needs a newer one than the tool) | no error |
+| Build | `npm ci` and `npm run build` in `website/`, with the Node that `website/.tool-versions` pins for mise (22.23.4; Astro needs a newer one than the tool) | no error |
 | Examples | part of `npm test` | every example of the website is accepted by the parser |
 
 ### 6. What is updated

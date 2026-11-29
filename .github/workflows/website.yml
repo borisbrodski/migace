@@ -30,8 +30,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          # The version that Volta pins in website/package.json: Astro needs a newer Node than the tool.
-          node-version-file: website/package.json
+          # The version that website/.tool-versions pins for mise: Astro needs a newer Node than the tool.
+          node-version-file: website/.tool-versions
           cache: npm
           cache-dependency-path: website/package-lock.json
       - run: npm ci
