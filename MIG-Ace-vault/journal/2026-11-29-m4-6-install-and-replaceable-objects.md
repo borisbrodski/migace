@@ -74,3 +74,30 @@ On this computer, PostgreSQL 18.7, three runs each:
 | Second run, nothing to do | 156 | 33 to 75 ms |
 
 The script has about the same number of statements on every path: a run sends every statement and the script decides inside. The migration sends one more, the `create index concurrently` that only a migration runs.
+
+## The survivors of mutation testing, worked through afterwards
+
+Once the results of Stryker for `migql/` were found reliable (question 70), the survivors in the code of M4.6 were worked through: `schema-folder.ts` went from 72 to 29, `schema-uses.ts` from 30 to 12.
+
+**Two faults that the new tests found:**
+
+- **Comments above the first statement of a file were lost.** For the first statement the gap above it starts at 0, and the condition that took the gap left it out. AC-07 wants the text as written, with its comments. The fix treats the first statement on its own. A plain `<=` would have been wrong too: when the statement before ends on the last line, `indexOf` gives -1.
+- **An empty file in `schema/` was reported as a file that PostgreSQL cannot read**: the parser refuses an empty text with "Query cannot be empty".
+
+**One rule made stricter:** a function and a procedure with the same identity are reported as one object defined twice. PostgreSQL keeps both in one list and would refuse the second at the install.
+
+**Code removed:** the special case of a statement without comments, the removal of a semicolon that the text never has, the end after a semicolon, the guard for a routine without its node, and two fallbacks for lists that the parser always gives.
+
+**The survivors that stay, and why:**
+
+| Where | Why the change makes no difference |
+|---|---|
+| The sort of the files | On Linux libuv gives the names already in the order of their bytes. A test with `10-Z.sql` and `10-a.sql` shows the difference on Windows, where the order ignores the case of letters. `<` and `<=` are the same for names that always differ. |
+| `?.` and `?? ''` on nodes of the parser | The nodes always exist where the code reads them. |
+| `default: return undefined` | Without the `return` the switch ends and the function returns `undefined` all the same; a missing `return` in `case 'OBJECT_PROCEDURE'` falls through to the routines, which find the procedure as well. |
+| The test of `ACL_TARGET_OBJECT` | For a grant on all objects of a schema the code after it finds no object either. |
+| The comment lines: `first > 0` against `>= 0` or `true`, the regular expression without `^`, `indexOf … - 1`, `<` against `<=` | `lines[-1]` is `undefined`, which is no comment; the lines of the gap are only comments, empty lines and white space; one character more or less at the start of the gap is never a comment. |
+| The anchors of the pattern of a dollar quote | The token of a dollar quote always starts and ends with its tag. |
+| `'.'` in names of views and types | A name with a schema in front is reported as a problem before. |
+| The walk of the tree: arrays, `null`, the catch of a parse error | Arrays are walked as objects too; the trees have no `null`; a text that cannot be parsed has no names either way. |
+| `funcname && funcformat` | Only a call has both; the other statements with a `funcname` create functions, which no part does. |
