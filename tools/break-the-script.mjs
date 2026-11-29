@@ -75,6 +75,7 @@ if (uncommitted.length > 0) {
     console.error(`Commit these changes first; the series restores migql/test with git:\n${uncommitted}`);
     process.exit(2);
 }
+console.log('While the series runs, the script holds a break and the expected files are rewritten. Commit nothing until it ends.');
 const source = fs.readFileSync(file, 'utf8');
 // A series that is stopped puts the script back as it was, and the stored files with it.
 for (const signal of ['SIGINT', 'SIGTERM']) {
