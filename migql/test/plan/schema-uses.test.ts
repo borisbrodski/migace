@@ -1,7 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
+import type { PlanPart } from '@migace/core';
 import { compilePlan, PlanError } from '../../generators/postgresql/plan.js';
+import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
+import { limits, namesIn, objectsUsedBy, viewsGoneFor } from '../../generators/postgresql/schema-uses.js';
 import { loadProject } from '../../src/project.js';
 import { folderWith, projectWith } from './project-folder.js';
 
@@ -128,3 +131,60 @@ describe('A part that makes views go for a time', () => {
         expect(await findingsOf(['parts:', '  - p:', '      do: alter table orders alter column id type numeric(20)'])).toEqual([]);
     });
 });
+
+const objectsOf = (sql: string) => readSchemaFolder(folderWith({ '10.sql': sql }));
+const partWith = (sql: string): PlanPart => ({ name: 'p', checksum: 'v1:x', verifyBefore: [], verifyAfter: [], steps: [{ sql, outsideTransaction: false }] });
+
+describe('The names in a statement', () => {
+    test('are its relations and functions without a schema in front, and the last name of every column, a star as well', () => {
+        const names = namesIn('select o.total, *, count(x.id) from orders o join sales.region r on true where lower(o.note) = pg_catalog.upper(r.name)');
+
+        expect([names.relations, [...names.functions].sort(), [...names.columns].sort(), names.textCode])
+            .toEqual([['orders'], ['count', 'lower'], ['*', 'id', 'name', 'note', 'total'], false]);
+    });
+
+    test('of a statement that PostgreSQL cannot read are none', () => {
+        expect(namesIn('this is not sql')).toEqual({ relations: [], functions: [], columns: [], textCode: false });
+    });
+
+    test('of a do block say that it has code in a text', () => {
+        expect(namesIn('do $$ begin delete from orders; end $$').textCode).toBe(true);
+    });
+});
+
+describe('The objects that a part uses', () => {
+    test('a table is no view, also where a function has its name; a call is no view, also where a view has its name', () => {
+        const { objects } = objectsOf([
+            'create table orders (id bigint, note text);',
+            'create function orders() returns bigint language sql as $$ select 1::bigint $$;',
+            'create view lower as select 1 as one;',
+        ].join('\n'));
+
+        expect(objectsUsedBy(partWith('update orders set note = lower(note)'), objects)).toEqual({ uses: [], textCode: false });
+    });
+});
+
+describe('The views that go for a time', () => {
+    test('include a view that takes every column of the table, and never a function', () => {
+        const { objects } = objectsOf([
+            'create table orders (id bigint, total_cents integer);',
+            'create view v_all as select * from orders;',
+            'create function f() returns bigint language sql begin atomic select sum(total_cents) from orders; end;',
+        ].join('\n'));
+
+        expect(viewsGoneFor(['orders.total_cents'], objects)).toEqual(['v_all']);
+    });
+});
+
+describe('The limits of this version', () => {
+    test('count functions of schema/ only: not one of PostgreSQL, not a view with the name of a function', () => {
+        expect(limits(objectsOf('create table book (title text);\ncreate view lower as select 1 as one;\ncreate index ix_book_title_lower on book (lower(title));'))).toEqual([]);
+    });
+
+    test('name the table of a default', () => {
+        expect(limits(objectsOf('create function zero() returns integer language sql as $$ select 0 $$;\ncreate table t (n integer default zero());'))).toEqual([
+            'schema/10.sql:2: the table t uses the function zero of schema/. This version cannot create it: the install runs it before the functions, and a snippet cannot use them (question 68).',
+        ]);
+    });
+});
+

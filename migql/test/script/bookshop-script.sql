@@ -1245,9 +1245,10 @@ select pg_temp.migace_step('@install', 'install', '103-search.sql', 'v1:174ac242
     'create index ix_book_title_lower on book (lower(title))',
     null::text[], null::text[],
     null, null::text[], null, null)
--- @migace statement label="install, schema/130-reference-data.sql:2"
+-- @migace statement label="install, schema/130-reference-data.sql:1"
 select pg_temp.migace_begin('@install', 'install', '130-reference-data.sql', 'v1:49e9b57c6897090f1b9e7fc480ed3fd9e000abcef3abb1ca2468c9669011b218', 1, 1,
-    'insert into order_status (id, code, label) values
+    '-- Rows that a new database needs from the first day. The existing shops got them from the part add-statuses.
+insert into order_status (id, code, label) values
   (1, ''OPEN'',      ''Open''),
   (2, ''PAID'',      ''Paid''),
   (3, ''SHIPPED'',   ''Shipped''),
@@ -1255,9 +1256,10 @@ select pg_temp.migace_begin('@install', 'install', '130-reference-data.sql', 'v1
   (5, ''UNKNOWN'',   ''Unknown'')',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[])
--- @migace statement label="install, schema/130-reference-data.sql:2"
+-- @migace statement label="install, schema/130-reference-data.sql:1"
 select pg_temp.migace_step('@install', 'install', '130-reference-data.sql', 'v1:49e9b57c6897090f1b9e7fc480ed3fd9e000abcef3abb1ca2468c9669011b218', 1, 1,
-    'insert into order_status (id, code, label) values
+    '-- Rows that a new database needs from the first day. The existing shops got them from the part add-statuses.
+insert into order_status (id, code, label) values
   (1, ''OPEN'',      ''Open''),
   (2, ''PAID'',      ''Paid''),
   (3, ''SHIPPED'',   ''Shipped''),

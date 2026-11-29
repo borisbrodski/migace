@@ -53,7 +53,8 @@ export function readSchemaFolder(folder: string): SchemaFolder {
         const text = fs.readFileSync(path.join(folder, file), 'utf8');
         let statements: Statement[];
         try {
-            statements = (parseSync(text) as { stmts?: Statement[] }).stmts ?? [];
+            // The parser refuses an empty text; a file without statements has none.
+            statements = text.trim() === '' ? [] : (parseSync(text) as { stmts?: Statement[] }).stmts ?? [];
         } catch (error) {
             const position = (error as { sqlDetails?: { cursorPosition?: number } }).sqlDetails?.cursorPosition ?? 0;
             result.problems.push(`${file}:${lineAt(text, position)}: PostgreSQL cannot read this file: ${(error as Error).message}`);
@@ -76,18 +77,19 @@ export function readSchemaFolder(folder: string): SchemaFolder {
  */
 function statementText(text: string, statement: Statement, previousEnd: number): { sql: string, start: number, end: number } {
     const location = statement.stmt_location ?? 0;
-    const to = statement.stmt_len ? location + statement.stmt_len : text.length;
-    const end = text[to] === ';' ? to + 1 : to;
-    const nextLine = previousEnd === 0 ? 0 : text.indexOf('\n', previousEnd) + 1;
-    const gapStart = nextLine > 0 && nextLine <= location ? nextLine : location;
+    // The parser gives the length up to the semicolon; only a last statement without one has none and ends with the file.
+    const end = statement.stmt_len ? location + statement.stmt_len : text.length;
+    // The comments above a statement are in the lines between the end of the statement before it and the statement.
+    // The first statement of a file has all lines above it; a statement on the line of the one before has none.
+    const nextLine = text.indexOf('\n', previousEnd) + 1;
+    const gapStart = previousEnd === 0 ? 0 : nextLine > 0 && nextLine <= location ? nextLine : location;
     const lines = text.substring(gapStart, location).split('\n');
     let first = lines.length - 1;
     while (first > 0 && /^\s*--/.test(lines[first - 1])) {
         first--;
     }
-    const start = first === lines.length - 1 ? location : gapStart + lines.slice(0, first).reduce((length, line) => length + line.length + 1, 0);
-    const sql = text.substring(start, to).trim().replace(/;$/, '').trimEnd();
-    return { sql, start: start + (text.substring(start, to).length - text.substring(start, to).trimStart().length), end };
+    const written = text.substring(gapStart + lines.slice(0, first).reduce((length, line) => length + line.length + 1, 0), end);
+    return { sql: written.trim(), start: end - written.length, end };
 }
 
 function lineAt(text: string, offset: number): number {
@@ -103,7 +105,8 @@ function classify(statement: SchemaStatement, node: Node, result: SchemaFolder):
             result.problems.push(`${at}: the ${kind} ${schema}.${name} names a schema. A run puts its objects into the schema of the migration; write the name without it.`);
             return;
         }
-        const first = result.objects.find(object => object.kind === kind && object.identity === identity);
+        // A function and a procedure share one list in PostgreSQL: the same identity is the same object, whatever its kind.
+        const first = result.objects.find(object => object.identity === identity);
         if (first) {
             result.problems.push(`${at}: the ${kind} ${identity} is defined a second time; the first is at ${first.file}:${first.line}.`);
             return;
@@ -181,10 +184,7 @@ function ownerOf(type: string, body: Node, objects: SchemaObject[]): SchemaObjec
     }
 }
 
-function routineIdentity(routine: Node | undefined): string {
-    if (!routine) {
-        return '';
-    }
+function routineIdentity(routine: Node): string {
     const names = (routine.objname as Node[]).map(stringOf);
     const types = ((routine.objargs as Node[] | undefined) ?? []).map(type => typeName(type.TypeName as Node));
     return `${names[names.length - 1]}(${types.join(', ')})`;

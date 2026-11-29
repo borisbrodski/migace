@@ -34,6 +34,25 @@ describe('The files of schema/', () => {
         ]);
     });
 
+    test('are read in the order of their names, whatever order the file system gives', () => {
+        const names = Array.from({ length: 30 }, (_, index) => `${String(30 - index).padStart(2, '0')}-tables.sql`);
+        const folder = folderWith(Object.fromEntries(names.map(name => [name, `create table t${name.slice(0, 2)} (id bigint);\n`])));
+
+        expect(readSchemaFolder(folder).install.map(each => each.file)).toEqual([...names].sort());
+    });
+
+    test('an empty file and a file with comments only give no statement and no problem', () => {
+        expect(readSchemaFolder(folderWith({ '10.sql': '', '20.sql': '\n  \n', '30.sql': '-- Nothing here yet.\n' })))
+            .toEqual({ install: [], objects: [], extensions: [], problems: [] });
+    });
+
+    // libuv gives the names in the order of their bytes on Linux; Windows gives them without regard to the case of letters.
+    test('are read in the order of the characters of their names, also where only the case of a letter differs', () => {
+        const folder = folderWith({ '10-a.sql': 'create table a (id bigint);\n', '10-Z.sql': 'create table z (id bigint);\n', '20-b.sql': 'create table b (id bigint);\n' });
+
+        expect(readSchemaFolder(folder).install.map(each => each.file)).toEqual(['10-Z.sql', '10-a.sql', '20-b.sql']);
+    });
+
     test('of the bookshop are read without a problem', () => {
         const schema = readSchemaFolder(BOOKSHOP_SCHEMA);
 
@@ -100,6 +119,38 @@ describe('Replaceable objects and install statements', () => {
     });
 });
 
+// M4.6-AC-07
+describe('The text of a statement', () => {
+    const textsOf = (text: string) => {
+        const schema = readSchemaFolder(folderWith({ '10.sql': text }));
+        return [...schema.install, ...schema.objects].sort((a, b) => a.order - b.order).map(each => [each.line, each.sql]);
+    };
+
+    test('keeps the comment lines right above it, above the first statement of a file and where they are indented; its line is the first of them', () => {
+        expect(textsOf([
+            '-- The orders.', '-- One row per order.', 'create table orders (id bigint);',
+            '', '  -- The orders,', '  -- per customer.', '  create view v_orders as select count(*) as orders from orders;',
+        ].join('\n'))).toEqual([
+            [1, '-- The orders.\n-- One row per order.\ncreate table orders (id bigint)'],
+            [5, '-- The orders,\n  -- per customer.\n  create view v_orders as select count(*) as orders from orders'],
+        ]);
+    });
+
+    test('does not keep a comment that an empty line separates from it, nor one at the end of the line before', () => {
+        expect(textsOf(['create table orders (id bigint); -- the end of orders', '-- Not about the view.', '', 'create view v as select 1 as one;'].join('\n')))
+            .toEqual([[1, 'create table orders (id bigint)'], [4, 'create view v as select 1 as one']]);
+        expect(textsOf(['create table orders (id bigint); -- the end of orders', '-- The view.', 'create view v as select 1 as one;'].join('\n')))
+            .toEqual([[1, 'create table orders (id bigint)'], [2, '-- The view.\ncreate view v as select 1 as one']]);
+    });
+
+    test('of two statements on one line, each has its own text, also on the last line without a line break', () => {
+        expect(textsOf('create table a (id bigint); create view v as select 1 as one;\n')).toEqual([[1, 'create table a (id bigint)'], [1, 'create view v as select 1 as one']]);
+        expect(textsOf('-- About a.\ncreate table a (id bigint); create view v as select 1 as one')).toEqual([
+            [1, '-- About a.\ncreate table a (id bigint)'], [2, 'create view v as select 1 as one'],
+        ]);
+    });
+});
+
 describe('Comments and grants of every kind of object', () => {
     test('belong to their procedure, routine or trigger; a grant on two objects at once is an install statement', () => {
         const schema = readSchemaFolder(folderWith({
@@ -129,6 +180,39 @@ describe('Comments and grants of every kind of object', () => {
         ]);
         expect(schema.install.map(each => each.sql)).toEqual(['create table orders (id bigint primary key)', 'grant select on orders, v to public']);
     });
+
+    test('a grant on a routine and a comment on a function without its parameters belong to their object', () => {
+        const schema = readSchemaFolder(folderWith({
+            '10.sql': [
+                'create procedure p() language sql as $$ select 1 $$;',
+                'create function f() returns integer language sql as $$ select 1 $$;',
+                'grant execute on routine p() to public;',
+                "comment on function f is 'F';",
+            ].join('\n'),
+        }));
+
+        expect(schema.objects.map(object => [object.identity, object.extras])).toEqual([['p()', ['grant execute on routine p() to public']], ['f()', ["comment on function f is 'F'"]]]);
+    });
+
+    test.each([
+        ['a grant on two views at once', 'grant select on v, w to public'],
+        ['a grant on all tables of the schema', 'grant select on all tables in schema public to public'],
+        ['a grant on a sequence', 'grant usage on sequence s to public'],
+        ['a comment on a table', "comment on table t is 'T'"],
+    ])('%s is an install statement', (_what, statement) => {
+        const schema = readSchemaFolder(folderWith({
+            '10.sql': ['create table t (id bigint);', 'create sequence s;', 'create view v as select 1 as one;', 'create view w as select 2 as two;', `${statement};`].join('\n'),
+        }));
+
+        expect(schema.objects.flatMap(object => object.extras)).toEqual([]);
+        expect(schema.install.map(each => each.sql).at(-1)).toBe(statement);
+    });
+
+    test('a function that returns a table is known by the types of its parameters only', () => {
+        const schema = readSchemaFolder(folderWith({ '10.sql': 'create function f(x integer) returns table (a integer, b text) language sql as $$ select x, \'b\' $$;' }));
+
+        expect(schema.objects.map(object => object.identity)).toEqual(['f(integer)']);
+    });
 });
 
 // M4.6-AC-06
@@ -149,6 +233,14 @@ describe('Errors in the files of schema/', () => {
             '20.sql:2: the view v is defined a second time; the first is at 10.sql:1.',
             '20.sql:4: the function f(integer) is defined a second time; the first is at 20.sql:3.',
         ]);
+    });
+
+    test('a procedure with the identity of a function: PostgreSQL keeps both in one list', () => {
+        const schema = readSchemaFolder(folderWith({
+            '10.sql': 'create function f() returns integer language sql as $$ select 1 $$;\ncreate procedure f() language sql as $$ select 1 $$;\n',
+        }));
+
+        expect(schema.problems).toEqual(['10.sql:2: the procedure f() is defined a second time; the first is at 10.sql:1.']);
     });
 
     test('a name with a schema in front', () => {
@@ -182,6 +274,29 @@ describe('The checksum of an object', () => {
             expect(objectChecksum(view)).toBe(objectChecksum(VIEW));
             expect(objectChecksum(code)).toBe(objectChecksum(FUNCTION));
         }), { seed: 20261129, numRuns: 200 });
+    });
+
+    test('does not change with the case of keywords and of names without quotes', () => {
+        const lower = 'create view v_totals as select sum(total) as total from orders';
+
+        expect(objectChecksum(lower.toUpperCase())).toBe(objectChecksum(lower));
+        expect(objectChecksum('create view V_Totals as select sum(Total) as Total from Orders')).toBe(objectChecksum(lower));
+        expect(objectChecksum('CREATE VIEW v_totals AS SELECT SUM(total) AS total FROM orders')).toBe(objectChecksum(lower));
+    });
+
+    test('does not change with white space in code between dollar quotes with a name', () => {
+        const code = 'create function f() returns integer language plpgsql as $body$ begin return 1; end $body$';
+
+        expect(objectChecksum(code.replace('begin return', 'begin\n    return'))).toBe(objectChecksum(code));
+    });
+
+    test('of code that the scanner cannot read counts its text, with white space folded', () => {
+        const code = "create function f() returns text language plpgsql as $$ begin return 'x; end $$";
+
+        expect(objectChecksum(code.replace('begin return', 'begin\n    return'))).toBe(objectChecksum(code));
+        expect(objectChecksum(code.replace('$$ begin', () => '$$begin').replace('end $$', () => 'end$$'))).toBe(objectChecksum(code));
+        expect(objectChecksum(code.replace("'x;", "'y;"))).not.toBe(objectChecksum(code));
+        expect(objectChecksum(code.replace('begin return', 'beginreturn'))).not.toBe(objectChecksum(code));
     });
 
     test.each([
