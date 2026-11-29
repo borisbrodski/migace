@@ -131,12 +131,34 @@ describe('Another session during a data part', () => {
         return { wait: longest, run: time };
     }
 
-    test('waits for at most one portion of a batch, and for the whole statement without batch', async () => {
+    test('can change a row of a portion that is committed while a later portion waits; without batch it cannot', async () => {
+        const outcomes: string[] = [];
+        for (const batch of ['batch: 10000 by id', undefined]) {
+            const database = await ordersDatabase(30_000);
+            const holder: pg.Client = await connect(database);
+            await holder.query('begin; select * from orders where id = 25000 for update');
+            const running = run(database, await touch(batch), { lock_timeout: '20s', lock_attempts: '1' });
+            const watcher: pg.Client = await connect(database);
+            while (Number((await watcher.query("select count(*) as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rows[0].waiting) === 0) {
+                await sleep(20);
+            }
+            await watcher.query("set lock_timeout = '1s'");
+            outcomes.push(await watcher.query("update orders set note = 'seen' where id = 5").then(() => 'changed', (error: Error) => error.message));
+            await holder.query('commit');
+            await running;
+            await Promise.all([holder.end(), watcher.end()]);
+        }
+
+        expect(outcomes).toEqual(['changed', 'canceling statement due to lock timeout']);
+    }, 120_000);
+
+    // The numbers are for the journal. A comparison of the longest waits would fail on a computer that stalls for a moment.
+    test('the longest wait of another session is measured, with and without batch', async () => {
         const whole = await longestWait(await ordersDatabase(200_000), await touch());
         const portions = await longestWait(await ordersDatabase(200_000), await touch('batch: 10000 by id'));
 
         console.log(`Longest wait of another session: without batch ${whole.wait.toFixed(0)} ms of a run of ${whole.run.toFixed(0)} ms; ` +
             `with batch 10000 ${portions.wait.toFixed(0)} ms of a run of ${portions.run.toFixed(0)} ms`);
-        expect(portions.wait).toBeLessThan(whole.wait / 3);
+        expect(whole.run).toBeGreaterThan(0);
     }, 120_000);
 });
