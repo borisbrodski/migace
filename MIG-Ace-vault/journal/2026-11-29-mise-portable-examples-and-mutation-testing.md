@@ -45,3 +45,7 @@ The question was why Stryker reports mutants as surviving that the tests notice 
 
 - A run of Stryker on the one line of `outside-transaction`, without the results of earlier runs, kills that mutant. The survivor on that line is another mutant: the `'` that replaces a `"` in a label. No test has a label with a double quote, so that survivor is real.
 - So the false survivor of M4.4 does not come back in a fresh run. The suspect is the incremental mode, which takes the result of a mutant from an earlier run when Stryker believes that neither the mutant nor its tests changed.
+
+## The nightly job on main
+
+The scheduled job "oldest PostgreSQL" runs the workflow file of `main`, and that file checks out `candidate`. On `main` the job still takes the binaries of the package `embedded-postgres`, which M4.4 removed from `candidate`. It passed on 28 November, before M4.4 was pushed, and fails since 29 November: `No PostgreSQL binaries in ".../embedded-postgres-15-linux-x64/native"`. `candidate` has the corrected job (the apt repository of the PostgreSQL project). The job heals when `main` gets the workflow file of `candidate`, with the next release or on its own. `main` is changed only by a release, so this waits for the owner.
