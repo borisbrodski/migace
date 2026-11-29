@@ -1,5 +1,3 @@
-extension pg_trgm
-
 extension plpgsql
 
 sequence bookshop_seq
@@ -41,9 +39,9 @@ primary key book.book_pkey
 check constraint book.ck_book_price
   expression: (price_cents >= 0)
 
-index book.ix_book_title_search
-  columns: title public.gin_trgm_ops
-  method: gin
+index book.ix_book_title_lower
+  columns: lower((title)::text)
+  method: btree
   unique: no
 
 table customer

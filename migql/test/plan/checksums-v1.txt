@@ -95,3 +95,4 @@ former-names/dsls/20260518-1000-order-status normalize-status v1:dcaf3e83e767429
 former-names/dsls/20260520-0900-order-status-codes upper-codes v1:9b89916cd6e0ce5dab64efcdf5f83c5b86a2cbc2e17d31d8281d73b27d24c368
 former-names/dsls/20260520-0900-order-status-codes trim-codes v1:b23222292ac4dcdbf0a6cff64f0464f89e08553c87d6cf73a8e2bc059d3429b5
 bookshop/20260615-0900-order-total-bigint widen-total v1:4650afd17cd9490add7b0ea5ea8c8c5b5ce14dec3e2e53e67191f581fdaa262d
+bookshop/20260608-1500-book-title-search title-lower-index v1:bbf78688dda3995462839f0c421e9e063f327c514fec32c5fa4a9af4e89b4207

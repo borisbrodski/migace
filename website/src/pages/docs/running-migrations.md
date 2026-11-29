@@ -134,10 +134,10 @@ A run works in one schema. Its ledger, its lock and everything it changes are in
 
 Two schemas in one database, for example one per customer or one per application, are migrated independently. Each has its own ledger, and a run on one never reads or writes the other.
 
-If your schema uses something from another schema, such as the types of an extension, name that schema:
+If your schema uses something from another schema, such as a table of reference data that several applications share, name that schema:
 
 ```text
---param extra_schemas=public
+--param extra_schemas=reference
 ```
 
 ## Limits

@@ -151,7 +151,7 @@ describe('What cannot be compiled', () => {
         [['parts:', '  - p:', '      native:', '        oracle: select 1 from dual'],
             '20260302-0900-a.migql.yaml, part "p": The part "p" has native SQL for oracle, but none for postgresql.'],
         // M4.1-AC-42
-        [['parts:', '  - p:', '      native:', '        postgresql: |', '          create extension pg_trgm;', '          create index ix on book using gin (title gin_trgm_ops)'],
+        [['parts:', '  - p:', '      native:', '        postgresql: |', '          create index ix_title on book (lower(title));', '          create index ix_author on book (lower(author))'],
             '20260302-0900-a.migql.yaml, part "p": the native SQL has 2 statements. A part is one statement or one block; write two parts.'],
         [['parts:', '  - p:', '      native:', '        postgresql: create index ix on book using (title'],
             '20260302-0900-a.migql.yaml, part "p": PostgreSQL cannot read the native SQL: syntax error at or near "("'],

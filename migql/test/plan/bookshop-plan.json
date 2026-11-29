@@ -313,25 +313,13 @@
       "slug": "book-title-search",
       "parts": [
         {
-          "name": "trigram-extension",
-          "checksum": "v1:36b3a14b05a6994a3d0b9922e69f84e6f88dd97dff9c3cabc1298402faf3fe23",
+          "name": "title-lower-index",
+          "checksum": "v1:bbf78688dda3995462839f0c421e9e063f327c514fec32c5fa4a9af4e89b4207",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
             {
-              "sql": "create extension if not exists pg_trgm",
-              "outsideTransaction": false
-            }
-          ]
-        },
-        {
-          "name": "title-search-index",
-          "checksum": "v1:d311c0f4773936dfabc15494980069cda6a9a7df51cc87646c615f521cf15fc7",
-          "verifyBefore": [],
-          "verifyAfter": [],
-          "steps": [
-            {
-              "sql": "create index ix_book_title_search on book\nusing gin (title gin_trgm_ops)",
+              "sql": "create index ix_book_title_lower on book (lower(title))",
               "outsideTransaction": false
             }
           ]
@@ -461,8 +449,8 @@
     {
       "file": "103-search.sql",
       "line": 4,
-      "sql": "create index ix_book_title_search on book using gin (title gin_trgm_ops)",
-      "checksum": "v1:77721832580e91980ef55baca61de2c921878d73a3e790bfcebe1f99a5a94b52"
+      "sql": "create index ix_book_title_lower on book (lower(title))",
+      "checksum": "v1:174ac24282c6740463381a328a1dd1048c6b9cfaaa39e9d080466bfa6bdcd6cc"
     },
     {
       "file": "130-reference-data.sql",
@@ -526,9 +514,7 @@
       "extras": []
     }
   ],
-  "extensions": [
-    "pg_trgm"
-  ],
+  "extensions": [],
   "findings": [
     "20260615-0900-order-total-bigint.migql.yaml, part \"widen-total\": the views v_order_totals, v_top_customers go for a time: a run drops them before this part and creates them again at its end. An application that reads them meanwhile gets an error."
   ]

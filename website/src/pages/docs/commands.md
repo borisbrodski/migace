@@ -99,7 +99,7 @@ The JDBC driver of your database is not part of the runner. The password is read
 | Option | Meaning |
 |---|---|
 | `--schema <schema>` | The schema to migrate. A run never touches another one. |
-| `--param <name>=<value>` | A parameter of the run, such as `lock_timeout=2min` or `extra_schemas=public`. See [Running migrations](/docs/running-migrations/#limits). |
+| `--param <name>=<value>` | A parameter of the run, such as `lock_timeout=2min` or `extra_schemas=reference`. See [Running migrations](/docs/running-migrations/#limits). |
 | `--phase start` or `--phase finish` | Run one phase of an upgrade without downtime. Without the option the script does everything. See [Zero-downtime changes](/docs/zero-downtime/). |
 | `--adopt <release>` | Put a database that existed before MIG-Ace under its control. See [New and existing databases](/docs/first-run/). |
 | `--maintenance` | Allow snippets marked `requires-downtime`. |

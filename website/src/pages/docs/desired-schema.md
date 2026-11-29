@@ -35,7 +35,7 @@ Run it as part of your build, with the same Hibernate version and the same setti
 
 ## Why Hibernate alone is not enough
 
-Hibernate creates tables, columns, keys and simple constraints. A real application needs more: an index for a slow query, a view for a report, a trigger, a PostgreSQL extension.
+Hibernate creates tables, columns, keys and simple constraints. A real application needs more: an index for a slow query, an index on an expression, a view for a report, a trigger.
 
 ```sql
 -- schema/102-indexes.sql
@@ -44,8 +44,7 @@ create index ix_orders_customer on orders (customer_id);
 
 ```sql
 -- schema/103-search.sql
-create extension if not exists pg_trgm;
-create index ix_book_title_search on book using gin (title gin_trgm_ops);
+create index ix_book_title_lower on book (lower(title));
 ```
 
 Because MIG-Ace reads the schema from a real PostgreSQL database, everything PostgreSQL can do is allowed in these files.

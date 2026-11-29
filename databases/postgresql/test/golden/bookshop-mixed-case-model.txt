@@ -1,5 +1,3 @@
-extension pg_trgm
-
 extension plpgsql
 
 sequence BookshopSeq

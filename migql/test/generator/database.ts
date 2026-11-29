@@ -2,7 +2,6 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
-import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import type { SchemaModel } from '@migace/core';
 import { PostgresqlSchemaReader } from '@migace/postgresql';
 import { generateSteps } from '../../generators/postgresql/index.js';
@@ -12,15 +11,15 @@ import { partsOf } from '../../src/model/snippet.js';
 const BOOKSHOP_BASELINE = fileURLToPath(new URL('../../../examples/bookshop/baselines/1.0.0', import.meta.url));
 
 /** The two indexes that the snippets of release 1.1.0 add. Examples of the catalogue drop or change them. */
-const INDEXES = ['create index ix_orders_customer on orders (customer_id)', 'create index ix_book_title_search on book using gin (title gin_trgm_ops)'];
+const INDEXES = ['create index ix_orders_customer on orders (customer_id)', 'create index ix_book_title_lower on book (lower(title))'];
 
 /**
  * A PostgreSQL in the test process with the schema of the bookshop.
  * Every call of `bookshop` gives a new schema, so one database serves a whole test file.
  */
 export function createBookshopDatabase() {
-    const database = new PGlite({ extensions: { pg_trgm } });
-    const ready = database.exec('create extension if not exists pg_trgm with schema public');
+    const database = new PGlite();
+    const ready = database.waitReady;
     const schemaFiles = [...fs.readdirSync(BOOKSHOP_BASELINE).filter(file => file.endsWith('.sql')).sort()
         .map(file => fs.readFileSync(path.join(BOOKSHOP_BASELINE, file), 'utf8')), ...INDEXES];
     let count = 0;

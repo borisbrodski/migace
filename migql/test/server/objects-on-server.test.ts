@@ -4,7 +4,7 @@ import { compare, differencesText } from '@migace/core';
 import { runScript } from '@migace/postgresql';
 import { folderWith } from '../plan/project-folder.js';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, scriptOf, scriptWith } from '../script/support.js';
-import { EXTENSIONS, executeOn, RUN_PARAMETERS, useServer } from './support.js';
+import { executeOn, RUN_PARAMETERS, useServer } from './support.js';
 
 const { connect, model, rows, run, server } = useServer();
 
@@ -12,13 +12,10 @@ const sleep = (milliseconds: number) => new Promise(resolve => setTimeout(resolv
 
 let count = 0;
 
-/** A new database with the schema of the extensions and nothing else. */
+/** A new, empty database. */
 async function emptyDatabase(): Promise<string> {
     const name = `objects_${++count}`;
     await server().createDatabase(name);
-    const admin = await connect(name);
-    await admin.query(`create schema ${EXTENSIONS}; create extension pg_trgm with schema ${EXTENSIONS}`);
-    await admin.end();
     return name;
 }
 

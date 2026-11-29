@@ -44,6 +44,6 @@ export function bookshop(): SchemaModel {
         }],
         enums: [{ name: 'loyalty_level', labels: ['BRONZE', 'SILVER', 'GOLD'] }],
         domains: [{ name: 'cents', type: 'integer', nullable: false, checks: [{ name: 'cents_check', expression: '(VALUE >= 0)' }] }],
-        extensions: [{ name: 'pg_trgm' }],
+        extensions: [],
     };
 }

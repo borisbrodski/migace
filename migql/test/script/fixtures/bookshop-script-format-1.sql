@@ -829,33 +829,20 @@ select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-pri
 -- @migace statement
 select pg_temp.migace_snippet('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', array['price-not-negative']::text[], null)
 -- @migace statement
-select pg_temp.migace_known('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['trigram-extension', 'title-search-index']::text[], array['trigram-extension', 'title-search-index']::text[])
--- @migace statement label="20260608-1500-book-title-search, part trigram-extension"
-select pg_temp.migace_begin('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'trigram-extension', 'v1:36b3a14b05a6994a3d0b9922e69f84e6f88dd97dff9c3cabc1298402faf3fe23', 1, 1,
-    'create extension if not exists pg_trgm',
+select pg_temp.migace_known('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['title-lower-index']::text[], array['title-lower-index']::text[])
+-- @migace statement label="20260608-1500-book-title-search, part title-lower-index"
+select pg_temp.migace_begin('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'title-lower-index', 'v1:bbf78688dda3995462839f0c421e9e063f327c514fec32c5fa4a9af4e89b4207', 1, 1,
+    'create index ix_book_title_lower on book (lower(title))',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[])
--- @migace statement label="20260608-1500-book-title-search, part trigram-extension"
-select pg_temp.migace_step('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'trigram-extension', 'v1:36b3a14b05a6994a3d0b9922e69f84e6f88dd97dff9c3cabc1298402faf3fe23', 1, 1,
-    'create extension if not exists pg_trgm',
-    null::text[], null::text[],
-    null)
--- @migace statement label="20260608-1500-book-title-search, part title-search-index"
-select pg_temp.migace_begin('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'title-search-index', 'v1:d311c0f4773936dfabc15494980069cda6a9a7df51cc87646c615f521cf15fc7', 1, 1,
-    'create index ix_book_title_search on book
-using gin (title gin_trgm_ops)',
-    null::text[], null::text[],
-    null::text[], null::text[],
-    null, null::text[])
--- @migace statement label="20260608-1500-book-title-search, part title-search-index"
-select pg_temp.migace_step('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'title-search-index', 'v1:d311c0f4773936dfabc15494980069cda6a9a7df51cc87646c615f521cf15fc7', 1, 1,
-    'create index ix_book_title_search on book
-using gin (title gin_trgm_ops)',
+-- @migace statement label="20260608-1500-book-title-search, part title-lower-index"
+select pg_temp.migace_step('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'title-lower-index', 'v1:bbf78688dda3995462839f0c421e9e063f327c514fec32c5fa4a9af4e89b4207', 1, 1,
+    'create index ix_book_title_lower on book (lower(title))',
     null::text[], null::text[],
     null)
 -- @migace statement
-select pg_temp.migace_snippet('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['trigram-extension', 'title-search-index']::text[], null)
+select pg_temp.migace_snippet('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['title-lower-index']::text[], null)
 -- @migace statement
 select pg_temp.migace_known('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', array['relink']::text[], array['relink']::text[])
 -- @migace statement label="20260622-0900-repair-order-status, part relink"

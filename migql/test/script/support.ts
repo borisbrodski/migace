@@ -2,7 +2,6 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
-import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import type { Plan, SchemaModel } from '@migace/core';
 import { PostgresqlSchemaReader, RUN_SETTINGS, runScript, writeScript } from '@migace/postgresql';
 import { type CompileOptions, compilePlan } from '../../generators/postgresql/plan.js';
@@ -15,9 +14,6 @@ export const BOOKSHOP_MIGRATIONS = fileURLToPath(new URL('../../../examples/book
 
 /** The bookshop of release 1.0.0, the baseline: a database before any snippet ran. */
 const RELEASE_1_0_0 = fs.readdirSync(BOOKSHOP_BASELINE).filter(file => file.endsWith('.sql')).sort();
-
-/** The schema of the extension pg_trgm, which the bookshop needs. A run names it with the parameter extra_schemas. */
-export const EXTENSIONS = 'extensions';
 
 type Row = Record<string, unknown>;
 
@@ -42,8 +38,8 @@ export const SESSION_STATE = `select current_setting('search_path') as search_pa
  * gives a new schema, so one database serves a whole test file.
  */
 export function createScriptDatabase() {
-    const database = new PGlite({ extensions: { pg_trgm } });
-    const ready = database.exec(`create schema ${EXTENSIONS}; create extension pg_trgm with schema ${EXTENSIONS}`);
+    const database = new PGlite();
+    const ready = database.waitReady;
     let count = 0;
     let schema = '';
     const query = async (sql: string, parameters?: unknown[]) => (await database.query<Row>(sql, parameters)).rows;
@@ -52,7 +48,7 @@ export function createScriptDatabase() {
         schema = `shop_${++count}`;
         await database.exec(`create schema ${schema}`);
         // A baseline carries its ledger: a schema with tables and without a ledger is not taken over by a run.
-        await runChecked(emptyLedgerScript(ledgerPrefix), { schema, extra_schemas: EXTENSIONS }, []);
+        await runChecked(emptyLedgerScript(ledgerPrefix), { schema }, []);
         await database.exec(`delete from ${schema}.${ledgerPrefix}run; delete from ${schema}.${ledgerPrefix}log; set search_path to ${schema}, public;`);
         for (const statement of sql) {
             await database.exec(statement);
@@ -84,7 +80,7 @@ export function createScriptDatabase() {
         }
     };
     const sessionState = async () => (await query(SESSION_STATE))[0];
-    const run = async (script: string, parameters: Record<string, string> = { schema, extra_schemas: EXTENSIONS }): Promise<string[]> => {
+    const run = async (script: string, parameters: Record<string, string> = { schema }): Promise<string[]> => {
         const notices: string[] = [];
         await runChecked(script, parameters, notices);
         return notices;
@@ -121,7 +117,7 @@ export function createScriptDatabase() {
         /** Sends a script through the reference runner and returns the notices of the server. */
         run,
         /** Runs a script that must fail. Returns the message of the error and the notices before it. */
-        runFailing: async (script: string, parameters: Record<string, string> = { schema, extra_schemas: EXTENSIONS }): Promise<{ error: string, notices: string[] }> => {
+        runFailing: async (script: string, parameters: Record<string, string> = { schema }): Promise<{ error: string, notices: string[] }> => {
             const notices: string[] = [];
             try {
                 await runChecked(script, parameters, notices);

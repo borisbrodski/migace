@@ -79,9 +79,9 @@ describe('Statements that change rows, on a database', () => {
     test('native SQL runs as it is written', async () => {
         await bookshop();
 
-        await runPart('native:', '  postgresql: |', '    create index ix_book_author_search on book', '      using gin (author gin_trgm_ops);');
+        await runPart('native:', '  postgresql: |', '    create index ix_book_author_lower on book', '      (lower(author));');
 
-        expect((await model()).tables.find(table => table.name === 'book')!.indexes.map(index => index.name)).toContain('ix_book_author_search');
+        expect((await model()).tables.find(table => table.name === 'book')!.indexes.map(index => index.name)).toContain('ix_book_author_lower');
     });
 });
 

@@ -139,8 +139,8 @@ describe('PostgreSQL: insert in YAML form', () => {
 
 describe('PostgreSQL: other operations', () => {
     test('native SQL for PostgreSQL is used as it is', async () => {
-        expect(await generated('native:', '  postgresql: |', '    create index ix_book_title_search on book', '      using gin (title gin_trgm_ops)'))
-            .toBe('create index ix_book_title_search on book\n  using gin (title gin_trgm_ops);');
+        expect(await generated('native:', '  postgresql: |', '    create index ix_book_title_lower on book', '      (lower(title))'))
+            .toBe('create index ix_book_title_lower on book\n  (lower(title));');
     });
 
     // M3-AC-12

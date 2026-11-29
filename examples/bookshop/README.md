@@ -4,7 +4,7 @@ The running example as a real project: an online bookshop built with Jakarta EE 
 
 | Folder | Content |
 |---|---|
-| `schema/` | The schema that the application expects now, after all snippets: tables, the sequence, indexes, the trigram index, two views, a trigger with its function, a procedure, and the rows that a new database needs. A new database is installed from it. |
+| `schema/` | The schema that the application expects now, after all snippets: tables, the sequence, indexes, an index on `lower(title)`, two views, a trigger with its function, a procedure, and the rows that a new database needs. A new database is installed from it. |
 | `migrations/` | The snippets of the releases after 1.0.0. |
 | `baselines/1.0.0/` | Release 1.0.0, the baseline: the database of a shop before any snippet ran. The tests that migrate start from it. |
 
@@ -25,4 +25,4 @@ The snippets are the ones the website shows. They differ where the tool does not
 
 Migrating `baselines/1.0.0/` with the snippets and installing `schema/` on an empty database end in the same schema. A test checks it.
 
-The extension `pg_trgm` is named in `schema/103-search.sql`, but a run does not create it: a database needs it before the first run.
+The bookshop needs no extension. Its examples stay close to what most SQL databases have.

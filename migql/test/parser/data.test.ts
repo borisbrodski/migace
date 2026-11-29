@@ -245,15 +245,15 @@ describe('Parser: free text', () => {
 
     test('native SQL is kept as text and is not parsed', async () => {
         const document = await parse(lines(
-            NAME, 'parts:', '  - title-search-index:', '      native:', '        postgresql: |',
-            '          create index ix_book_title_search on book', '          using gin (title gin_trgm_ops) -- ~~ anything',
+            NAME, 'parts:', '  - title-lower-index:', '      native:', '        postgresql: |',
+            '          create index ix_book_title_lower on book', '          (lower(title)) -- ~~ anything',
             '        oracle: select 1 from dual',
         ));
 
         expect(document).toHaveNoErrors();
         const native = partsOf(document.parseResult.value)[0].entries.filter(isNativeEntry)[0];
         expect(native.variants.map(variant => [variant.dialect, variant.sql])).toEqual([
-            ['postgresql', 'create index ix_book_title_search on book\nusing gin (title gin_trgm_ops) -- ~~ anything\n'],
+            ['postgresql', 'create index ix_book_title_lower on book\n(lower(title)) -- ~~ anything\n'],
             ['oracle', 'select 1 from dual'],
         ]);
     });

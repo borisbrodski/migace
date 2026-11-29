@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import type { SchemaModel } from '@migace/core';
 import { PostgresqlSchemaReader, type Query } from '../src/index.js';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { createDatabase } from './support.js';
 
 const { schemaWith, read, query } = createDatabase();
+/** Extensions belong to the database: a database of its own, so that the others have none. */
+const withExtension = createDatabase({ pg_trgm });
 
 async function modelOf(...sql: string[]): Promise<SchemaModel> {
     return read(await schemaWith(...sql));
@@ -135,16 +138,17 @@ describe('Reading indexes', () => {
         ]);
     });
 
-    // An operator class of an extension lives in another schema, so PostgreSQL writes it with that schema.
-    test('an index on an expression, with a condition and with another method', async () => {
+    test('an index on an expression, with a condition, with another method and with an operator class', async () => {
         const model = await modelOf(
             'create table book (id bigint, title varchar(200), stock integer)',
+            'create index ix_book_title_hash on book using hash (title)',
             'create index ix_book_title_lower on book (lower(title)) where stock > 0',
-            'create index ix_book_title_search on book using gin (title gin_trgm_ops)');
+            'create index ix_book_title_pattern on book (title varchar_pattern_ops)');
 
         expect(model.tables[0].indexes).toEqual([
+            { name: 'ix_book_title_hash', unique: false, method: 'hash', columns: ['title'] },
             { name: 'ix_book_title_lower', unique: false, method: 'btree', columns: ['lower((title)::text)'], condition: '(stock > 0)' },
-            { name: 'ix_book_title_search', unique: false, method: 'gin', columns: ['title public.gin_trgm_ops'] },
+            { name: 'ix_book_title_pattern', unique: false, method: 'btree', columns: ['title varchar_pattern_ops'] },
         ]);
     });
 });
@@ -212,7 +216,7 @@ describe('Reading other objects', () => {
     });
 
     test('extensions, without the objects that an extension brings along', async () => {
-        const model = await modelOf('create extension if not exists pg_trgm');
+        const model = await withExtension.read(await withExtension.schemaWith('create extension if not exists pg_trgm'));
 
         expect(model.extensions.map(extension => extension.name)).toContain('pg_trgm');
         expect(model.routines).toEqual([]);

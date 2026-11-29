@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { fingerprint } from '@migace/core';
 import { LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@migace/postgresql';
 import { projectWith } from '../plan/project-folder.js';
-import { BOOKSHOP_MIGRATIONS, createScriptDatabase, EXTENSIONS, planOf, scriptOf, scriptWith } from './support.js';
+import { BOOKSHOP_MIGRATIONS, createScriptDatabase, planOf, scriptOf, scriptWith } from './support.js';
 
 const { bare, bookshop, bookshopWithLedger, empty, run, runFailing, rows, exec, model, schema, session, sessionState } = createScriptDatabase();
 
@@ -67,7 +67,7 @@ describe('The ledger', () => {
 
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from customer', '  - q:', '      do: delete from no_such_table'] });
         const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace .*$/m).slice(1).map(text => text.trim()));
-        await session(`select set_config('migace.schema', '${schema()}', false), set_config('migace.extra_schemas', '${EXTENSIONS}', false)`);
+        await session(`select set_config('migace.schema', '${schema()}', false), set_config('migace.extra_schemas', '', false)`);
         for (const statement of main.slice(0, -1)) {
             await session(statement);
         }
@@ -127,7 +127,7 @@ describe('One schema, nothing shared', () => {
         const second = schema();
         await session(`set search_path to public, ${first}`);
 
-        await run(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: second, extra_schemas: EXTENSIONS });
+        await run(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: second });
 
         expect(await ledgerOf(second)).toEqual(ledgerOfFirst);
         expect(await ledgerOf(first)).toEqual(ledgerOfFirst);
@@ -146,15 +146,6 @@ describe('One schema, nothing shared', () => {
         expect(error).toBe('20260302-0900-a, part p: relation "archive" does not exist');
     });
 
-    // M4.4-AC-03
-    test('the bookshop needs the schema of pg_trgm in extra_schemas; without it the index of the title search fails', async () => {
-        await bookshop();
-
-        const { error } = await runFailing(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: schema() });
-
-        expect(error).toMatch(/^20260608-1500-book-title-search, part title-search-index: operator class "gin_trgm_ops" does not exist/);
-    });
-
     // M4.4-AC-04
     test('a schema that extra_schemas names is seen, and its own ledger is neither read nor written', async () => {
         await bookshop();
@@ -164,13 +155,14 @@ describe('One schema, nothing shared', () => {
         await bookshop();
         const second = schema();
 
-        await run(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: second, extra_schemas: `${EXTENSIONS}, ${first}` });
+        await run(await scriptOf(BOOKSHOP_MIGRATIONS), { schema: second, extra_schemas: first });
 
         expect(await ledgerOf(second)).toEqual(ledgerOfFirst);
         expect(await ledgerOf(first)).toEqual(ledgerOfFirst);
         expect(await rows(`select count(*)::integer as runs from ${first}.mig_run`)).toEqual([{ runs: 1 }]);
     });
 
+    // M4.4-AC-03
     test('a schema that extra_schemas names is found by a statement of a snippet', async () => {
         await empty('create table archive (id bigint)');
         const other = schema();
@@ -244,7 +236,7 @@ describe('Limits', () => {
     test('a parameter that the script does not know stops the run before it changes anything, and the message lists the parameters', async () => {
         await bookshop();
 
-        const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), extra_schemas: EXTENSIONS, lock_timout: '1s' });
+        const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), lock_timout: '1s' });
 
         expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout, replace_objects.');
         expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);

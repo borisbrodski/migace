@@ -10,30 +10,26 @@ lead: The statement language covers everyday changes. For everything else you ca
 Use `native` when you need a feature that only PostgreSQL has, or a statement the [statement language](/docs/statements/) leaves out:
 
 - special index types,
-- extensions,
+- an index on an expression,
 - an `update` that joins several tables,
 - PL/pgSQL blocks.
 
-## Example: search by a part of the title
+Extensions are not created by a snippet. An extension belongs to the whole database, while a migration works in one schema. An administrator creates it before the first run; the [schema folder](/docs/desired-schema/) names it, and a run stops before it changes anything when it is missing.
 
-Release 1.2.0 lets customers find a book by typing any part of its title. PostgreSQL can do this quickly with a trigram index, which is a PostgreSQL feature.
+## Example: find a title whatever its case
+
+Release 1.2.0 lets customers find a book by its title without caring about upper and lower case. The search compares `lower(title)`, and an index on that expression makes it fast. Most SQL databases know such an index, but the statement language indexes columns only.
 
 ```yaml
 # migrations/20260608-1500-book-title-search.migql.yaml
 migration: 20260608-1500-book-title-search
 uid: 01JG3N7V4C8Q1S6W9Y2A5E0H3K
-doc: Fast search for a part of a book title
+doc: Find a book by its title, whatever the case of its letters
 
 parts:
-  - trigram-extension:
+  - title-lower-index:
       native:
-        postgresql: create extension if not exists pg_trgm
-
-  - title-search-index:
-      native:
-        postgresql: |
-          create index ix_book_title_search on book
-          using gin (title gin_trgm_ops)
+        postgresql: create index ix_book_title_lower on book (lower(title))
 ```
 
 The text under `postgresql:` is sent to the database as it is.
@@ -58,11 +54,11 @@ So use `do` where you can and `native` where you must.
 
 ## Moving a statement to native
 
-If you write PostgreSQL-specific SQL in a `do` key, MIG-Ace says so:
+If you write SQL in a `do` key that the statement language does not know, MIG-Ace says so:
 
 ```text
-migrations/20260608-1500-book-title-search.migql.yaml:12
-  "using gin" is PostgreSQL-specific and not part of the statement language.
+migrations/20260608-1500-book-title-search.migql.yaml:7
+  "lower(title)" is an expression. An index of the statement language names columns only.
   Move this statement to a native part.
 ```
 

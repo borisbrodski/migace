@@ -57,7 +57,7 @@ describe('Parser: structure of a part', () => {
     test.each([
         [['do: update t set c = 1'], 'DoEntry'],
         [['insert:', '  into: review'], 'InsertEntry'],
-        [['native:', '  postgresql: create extension if not exists pg_trgm'], 'NativeEntry'],
+        [['native:', '  postgresql: create index ix_book_title_lower on book (lower(title))'], 'NativeEntry'],
         [['stop: Restore the column from a backup.'], 'StopEntry'],
     ])('the operation %j is a %s', async (body, type) => {
         expect(await partEntries(...body)).toEqual([type]);

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText, fingerprint } from '@migace/core';
 import { folderWith } from '../plan/project-folder.js';
-import { baseline, BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, EXTENSIONS, scriptOf, scriptWith } from './support.js';
+import { baseline, BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf, scriptWith } from './support.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const { bare, bookshop, run, runFailing, rows, exec, model, schema } = createScriptDatabase();
@@ -159,7 +159,7 @@ describe('An install', () => {
         await run(await scriptWithObjects(OBJECTS));
         await bare();
 
-        await run(await scriptWithObjects(OBJECTS), { schema: schema(), extra_schemas: `${EXTENSIONS}, ${first}` });
+        await run(await scriptWithObjects(OBJECTS), { schema: schema(), extra_schemas: first });
 
         expect(await rows("select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
         expect(await rows(`select count(*)::integer as runs from ${first}.mig_run`)).toEqual([{ runs: 1 }]);
@@ -324,7 +324,7 @@ describe('Replacing objects', () => {
     test('the parameter replace_objects=all replaces every object, whatever the checksums say', async () => {
         const before = await installed();
 
-        const notices = await run(await scriptWithObjects(OBJECTS), { schema: schema(), extra_schemas: EXTENSIONS, replace_objects: 'all' });
+        const notices = await run(await scriptWithObjects(OBJECTS), { schema: schema(), replace_objects: 'all' });
 
         expect(objectNotices(notices).at(-1)).toBe('Views, functions, procedures and triggers: 0 created, 6 replaced, 0 dropped, 0 left alone.');
         expect((await identifiers())['view v_a']).not.toBe(before['view v_a']);

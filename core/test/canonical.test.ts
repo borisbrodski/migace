@@ -6,9 +6,7 @@ import { bookshop, table } from './bookshop-model.js';
 // M2-AC-01, M2-AC-13
 describe('Canonical form', () => {
     test('is readable text with every object and its properties, in a fixed order', () => {
-        expect(canonicalForm(bookshop())).toBe(`extension pg_trgm
-
-enum type loyalty_level
+        expect(canonicalForm(bookshop())).toBe(`enum type loyalty_level
   labels: BRONZE, SILVER, GOLD
 
 domain cents
@@ -112,6 +110,13 @@ function refresh_order_total()
     });
 
     // M2-AC-02
+    test('starts with the extensions of the database, sorted by name', () => {
+        const model = bookshop();
+        model.extensions = [{ name: 'pg_trgm' }, { name: 'citext' }];
+
+        expect(canonicalForm(model).split('\n\n').slice(0, 3)).toEqual(['extension citext', 'extension pg_trgm', 'enum type loyalty_level\n  labels: BRONZE, SILVER, GOLD']);
+    });
+
     test('does not depend on the order of the columns of a table', () => {
         const reordered = bookshop();
         reordered.tables[0].columns.reverse();

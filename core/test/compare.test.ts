@@ -131,8 +131,8 @@ describe('Every single change is found, and it changes the fingerprint', () => {
             'different   enum type loyalty_level: labels: expected BRONZE, SILVER, GOLD, actual BRONZE, SILVER, GOLD, PLATINUM\n'],
         ['a domain changed', model => { model.domains[0].checks[0].expression = '(VALUE > 0)'; },
             'different   domain cents: check cents_check: expected (VALUE >= 0), actual (VALUE > 0)\n'],
-        ['an extension removed', model => { model.extensions = []; },
-            'missing     extension pg_trgm\n'],
+        ['an extension added', model => { model.extensions = [{ name: 'pg_trgm' }]; },
+            'unexpected  extension pg_trgm\n'],
     ])('%s', (_what, change, text) => {
         const changed = bookshop();
         change(changed);

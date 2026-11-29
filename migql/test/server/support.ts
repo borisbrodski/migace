@@ -19,10 +19,8 @@ export const DATA = `
     insert into orders (id, customer_id, status, created_at, total_cents) values
         (1, 1, 'SHIPPED', timestamp '2026-01-10 10:00', 990), (2, 1, 'shipped ', timestamp '2026-02-01 09:00', 990), (3, 2, 'no idea', timestamp '2026-02-02 09:00', 0);`;
 
-/** The schema of the extension pg_trgm, which the bookshop needs. */
-export const EXTENSIONS = 'extensions';
-/** The parameters of a run of the bookshop: its schema, and the schema of the extension. */
-export const RUN_PARAMETERS = { schema: 'public', extra_schemas: EXTENSIONS };
+/** The parameters of a run of the bookshop: its schema. */
+export const RUN_PARAMETERS = { schema: 'public' };
 
 type Row = Record<string, unknown>;
 
@@ -53,7 +51,6 @@ export function useServer() {
         await server.createDatabase('bookshop_1_0_0');
         const client = new pg.Client(server.connection('bookshop_1_0_0'));
         await client.connect();
-        await client.query(`create schema ${EXTENSIONS}; create extension pg_trgm with schema ${EXTENSIONS}`);
         // A baseline carries its ledger: a schema with tables and without a ledger is not taken over by a run.
         await runScript(emptyLedgerScript(), executeOn(client), { parameters: RUN_PARAMETERS });
         for (const sql of ['delete from mig_run; delete from mig_log', ...RELEASE_1_0_0, DATA]) {
