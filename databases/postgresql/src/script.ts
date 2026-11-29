@@ -185,6 +185,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         const position = `${index + 1}, ${steps.length}`;
         const before = `${conditions(when)},\n    ${conditions(part.verifyBefore)}`;
         const after = conditions(part.verifyAfter);
+        const range = `${part.expectRows?.min ?? 'null'}, ${part.expectRows?.max ?? 'null'}`;
         if (part.batch && step) {
             const batch = part.batch;
             // The start of the try is committed on its own; the batch commits after every portion, so it is sent outside a transaction.
@@ -194,7 +195,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
                     kind: 'statement', outsideTransaction: true, label,
                     sql: `call pg_temp.migace_batch(${identity}, ${position},\n    ${literal(step.sql)},\n    ${literal(batch.sql)},\n    ` +
                         `${literal(batch.table)}, ${literal(batch.column)}, ${literal(batch.key)}, ${batch.size},\n    ${literal(batch.count)},\n    ` +
-                        `${part.expectRows?.min ?? 'null'}, ${part.expectRows?.max ?? 'null'},\n    ${after})`,
+                        `${range},\n    ${after})`,
                 },
             ];
         }
@@ -208,7 +209,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         // The start of the try is committed on its own, before the statement runs: a try that never ends still leaves its row.
         return [
             { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former})` },
-            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list(step?.columns ?? [])}, ${part.expectRows?.min ?? 'null'}, ${part.expectRows?.max ?? 'null'})` },
+            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list(step?.columns ?? [])}, ${range})` },
         ];
     });
 }
