@@ -28,7 +28,7 @@ jobs:
           ref: candidate
       - uses: actions/setup-node@v7
         with:
-          node-version: 22.22.2
+          node-version-file: package.json
           cache: npm
       # The results of the last run: only changed code and changed tests are run again.
       - uses: actions/cache@v6
