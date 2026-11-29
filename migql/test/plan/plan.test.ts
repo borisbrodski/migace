@@ -130,6 +130,27 @@ describe('The plan', () => {
         expect(plan.snippets[0].parts[0].steps).toEqual([{ sql: 'update orders set ship_by = created_at where ship_by is null', outsideTransaction: true }]);
     });
 
+    // M4.7-AC-03
+    test('takes a batch of one row in a portion', async () => {
+        const plan = await planOf({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t', '      batch: 1 by id'] });
+
+        expect(plan.snippets[0].parts[0].batch?.size).toBe(1);
+    });
+
+    // M4.6-AC-37
+    test('marks the steps that drop a column or change its type, and no other change of a column', async () => {
+        const plan = await planOf({
+            '20260302-0900-a': [
+                'parts:',
+                '  - drop:', '      do: alter table orders drop column note',
+                '  - type:', '      do: alter table orders alter column total type bigint',
+                '  - mandatory:', '      do: alter table orders alter column total set not null',
+            ],
+        });
+
+        expect(plan.snippets[0].parts.map(part => part.steps[0].columns)).toEqual([['orders.note'], ['orders.total'], undefined]);
+    });
+
     // M4.7-AC-01, M4.7-AC-02
     test('takes expect-rows from a part that changes rows; one number is both ends of the range', async () => {
         const plan = await planOf({

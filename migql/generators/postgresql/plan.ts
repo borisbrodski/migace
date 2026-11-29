@@ -45,7 +45,7 @@ export async function compilePlan(project: Project, options: CompileOptions = {}
     }
     const schema = options.schemaFolder ? readSchemaFolder(options.schemaFolder) : { install: [], objects: [], extensions: [], problems: [] };
     problems.push(...schema.problems.map(problem => `schema/${problem}`));
-    const findings = schema.problems.length === 0 ? limits(schema) : [];
+    const findings = limits(schema);
     const snippets = [...project.snippets]
         .sort((a, b) => compareNames(nameEntry(a.snippet)?.name ?? '', nameEntry(b.snippet)?.name ?? ''))
         .map(each => compileSnippet(each, problems, schema.objects, findings));
