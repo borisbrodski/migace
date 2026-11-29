@@ -177,10 +177,18 @@
           "checksum": "v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8",
           "verifyBefore": [],
           "verifyAfter": [],
+          "batch": {
+            "size": 20000,
+            "table": "orders",
+            "column": "id",
+            "key": "o.id",
+            "sql": "update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where (o.status_id is null) and @migace_range@",
+            "count": "select count(*) from orders o where o.status_id is null"
+          },
           "steps": [
             {
               "sql": "update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id is null",
-              "outsideTransaction": false
+              "outsideTransaction": true
             }
           ]
         },
@@ -274,10 +282,18 @@
               "sql": "not exists (select 1 from orders where (orders.ship_by is not null) is not true)"
             }
           ],
+          "batch": {
+            "size": 20000,
+            "table": "orders",
+            "column": "id",
+            "key": "orders.id",
+            "sql": "update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where (ship_by is null) and @migace_range@",
+            "count": "select count(*) from orders where ship_by is null"
+          },
           "steps": [
             {
               "sql": "update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null",
-              "outsideTransaction": false
+              "outsideTransaction": true
             }
           ]
         }

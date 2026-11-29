@@ -149,7 +149,7 @@ The ledger is a set of detailed protocol tables. **[decided]** Table names are p
 | run | one row per invocation: time, outcome, fingerprint before and after |
 | snippet | state per snippet: pending, running, done, failed, skipped, retired, included |
 | part run | every attempt of every part: executed SQL, checksum, timing, full error |
-| batch | progress of batched data statements, so an interrupted run resumes |
+| batch | progress of batched data statements, so an interrupted run resumes: the last key, the portions and the rows so far (since format 3) |
 | meta | format of the ledger, state of an install, current fingerprint, compatible fingerprints |
 | log | event log, correlated by run |
 | object | the views, functions, procedures and triggers that MIG-Ace installed: kind, identity, checksum, when and by which run (since format 2) |
@@ -196,6 +196,7 @@ Every run starts the same way: **[direction]**
 **Ledger tables** **[direction]**
 
 - The ledger has a format number, stored in the meta table. The script upgrades an older format. It stops on a format that is newer than the one it knows.
+- Format 3 (M4.7) adds the table of the batches and, to every try, the number of rows that a data part changed.
 - Format 2 (M4.6) adds the table of the objects. A ledger of format 1 gets it at the start of the next run; this was the first real upgrade, tested with a database that the script of M4.5 left.
 - Ledger tables live in the application's schema. They are excluded from comparison and fingerprint. Their name prefix is a project setting.
 - The role that runs the migration needs the right to create objects in the schema. The application role needs read access to the meta table for the start-up check.

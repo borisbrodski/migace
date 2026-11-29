@@ -7,7 +7,7 @@ lead: This site describes MIG-Ace as it will work. This page says how much of it
 
 ## In one paragraph
 
-The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, and the Java runner are built and tested on Linux, Windows and macOS. The proof loop and the `mig` commands, which are what you would use every day, are designed and not built yet. Nothing is released: there is no package to install.
+The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. The proof loop and the `mig` commands, which are what you would use every day, are designed and not built yet. Nothing is released: there is no package to install.
 
 | Status | Meaning |
 |---|---|
@@ -30,7 +30,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | What happens to a deleted row: `on delete` of a foreign key | Built |
 | `former-names` for a renamed part or snippet | Built |
 | Conditions that name a release: `ran … from 1.2.0` | Designed |
-| `batch` and `expect-rows` for large [data migrations](/docs/data-migrations/) | Designed |
+| `batch` and `expect-rows` for large [data migrations](/docs/data-migrations/) | Built |
 
 ## From snippets to SQL
 

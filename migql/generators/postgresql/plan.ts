@@ -1,7 +1,7 @@
-import type { Plan, PlanCondition, PlanPart, PlanSnippet } from '@migace/core';
+import type { Plan, PlanBatch, PlanCondition, PlanPart, PlanSnippet } from '@migace/core';
 import { AstUtils } from 'langium';
 import { loadModule, parseSync } from 'libpg-query';
-import type { ExpectRowsEntry, Expression, Part, QuantifierCheck, VerifyEntry } from '../../src/generated/ast.js';
+import type { BatchEntry, ExpectRowsEntry, Expression, Part, QuantifierCheck, VerifyEntry } from '../../src/generated/ast.js';
 import {
     isAlterColumn, isAlterTable, isBatchEntry, isColumnRef, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
     isNativeEntry, isRetiredEntry, isSelect, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry, isVerifyEntry, isWhenEntry,
@@ -11,6 +11,7 @@ import type { Project, ProjectSnippet } from '../../src/project.js';
 import { expression } from './expressions.js';
 import { generateSteps } from './index.js';
 import { name } from './names.js';
+import { batched } from './statements.js';
 import { readSchemaFolder, type SchemaObject, type SchemaStatement } from './schema-folder.js';
 import { limits, objectsUsedBy, viewsGoneFor } from './schema-uses.js';
 
@@ -132,9 +133,8 @@ function compilePart(part: Part, checksum: string): PlanPart {
     if (todo) {
         throw new Error(`a todo is left: ${todo.text}`);
     }
-    if (part.entries.some(isBatchEntry)) {
-        throw new Error('"batch" is not built yet. Remove it for now.');
-    }
+    const batchEntry = part.entries.find(isBatchEntry);
+    const batch = batchEntry ? batchOf(batchEntry, part) : undefined;
     const expectRows = part.entries.find(isExpectRowsEntry);
     const when = part.entries.find(isWhenEntry);
     const retired = part.entries.find(isRetiredEntry)?.reason;
@@ -151,8 +151,23 @@ function compilePart(part: Part, checksum: string): PlanPart {
         verifyAfter: checks('verify-after:'),
         ...(stop ? { stop: stop.message.trimEnd() } : {}),
         ...(expectRows ? { expectRows: rangeOf(expectRows, part) } : {}),
-        steps: stop ? [] : stepsOf(part),
+        ...(batch ? { batch } : {}),
+        steps: stop ? [] : stepsOf(part).map(step => (batch ? { ...step, outsideTransaction: true } : step)),
     };
+}
+
+/** A part that runs in portions: only an update or a delete of MigQL, to whose condition the script adds the range of a portion. */
+function batchOf(entry: BatchEntry, part: Part): PlanBatch {
+    if (entry.size < 1) {
+        throw new Error(`"batch: ${entry.size} by ${entry.column}" has no rows in a portion. Write a number above 0.`);
+    }
+    const statement = part.entries.find(isDoEntry)?.statement;
+    if (!isUpdate(statement) && !isDelete(statement)) {
+        throw new Error('"batch" belongs to a part with one update or delete of MigQL. ' +
+            'The script adds the range of each portion to its condition, so native SQL, insert, upsert and actions cannot run in portions.');
+    }
+    const column = name(entry.column);
+    return { size: entry.size, table: name(statement.table), column, key: `${name(statement.alias ?? statement.table)}.${column}`, ...batched(statement) };
 }
 
 /** The range of `expect-rows`. One number is both of its ends. */

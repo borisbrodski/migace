@@ -14,8 +14,6 @@ The snippets are the ones the website shows. They differ where the tool does not
 
 | Snippet | Difference | Until |
 |---|---|---|
-| `order-status`, part `link-status` | no `batch: 20000 by id` | `batch` is built |
-| `orders-ship-by`, part `fill-ship-by` | no `batch: 20000 by id` | `batch` is built |
 | `repair-order-status` | `when: ran order-status.link-status`, without `from 1.2.0` | release files exist |
 | `orders-customer-index` | written as `create index concurrently`, as `mig make` writes it | – |
 | `book-price-check` | written with the action `constraint-add-check` | – |

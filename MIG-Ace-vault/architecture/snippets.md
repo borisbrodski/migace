@@ -69,8 +69,8 @@ Each part is a list entry whose key is the part name. It holds exactly one opera
 | `former-names` | earlier names of the part; its ledger rows and conditions under these names belong to it | decided |
 | `verify-before` | fail before execution if false | decided |
 | `verify-after` | fail after execution if false | decided |
-| `batch` | run a data statement in batches | direction |
-| `expect-rows` | allowed range of affected rows | direction |
+| `batch` | run a data statement in portions, committed one by one; an interrupted run continues after the last one. Built with [M4.7](../specs/m4-7-data-parts.md) for `update` and `delete` of MigQL | direction |
+| `expect-rows` | allowed range of affected rows; outside it the part fails and nothing changes. Built with M4.7 | direction |
 | `phase` | `finish` for a part that breaks older application versions, see [Upgrade phases](upgrade-phases.md) | decided |
 | `todo` | an open decision left by snippet generation; the build fails while one is present | decided |
 

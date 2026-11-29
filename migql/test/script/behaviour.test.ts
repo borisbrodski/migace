@@ -15,13 +15,14 @@ const states = async () => (await partRuns()).map(row => `${row.part} ${row.step
 
 // M4.1-AC-13, M4.1-AC-15, M4.1-AC-16, M4.1-AC-17
 describe('The ledger', () => {
-    test('is created by the first run, with the prefix mig_ and without a batch table', async () => {
+    // M4.7-AC-09
+    test('is created by the first run, with the prefix mig_', async () => {
         await bare();
 
         await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: create table customer (id bigint)'] }));
 
         expect((await model({ ledgerPrefix: 'none_' })).tables.map(table => table.name).filter(name => name.startsWith('mig_')))
-            .toEqual(['mig_log', 'mig_meta', 'mig_object', 'mig_part_run', 'mig_run', 'mig_snippet']);
+            .toEqual(['mig_batch', 'mig_log', 'mig_meta', 'mig_object', 'mig_part_run', 'mig_run', 'mig_snippet']);
         expect(await rows("select key, value from mig_meta order by key")).toEqual([{ key: 'format', value: '3' }, { key: 'install', value: 'done' }]);
     });
 

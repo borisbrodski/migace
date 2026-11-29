@@ -32,6 +32,7 @@ parts:
         set status_id = (select s.id from order_status s
                          where s.code = upper(trim(o.status)))
         where o.status_id is null
+      batch: 20000 by id
 
   - default-unknown:
       do: |

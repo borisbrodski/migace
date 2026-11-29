@@ -11,5 +11,6 @@ parts:
         update orders
         set ship_by = cast(created_at as date) + days(3)
         where ship_by is null
+      batch: 20000 by id
       verify-after:
         - all: orders.ship_by is not null

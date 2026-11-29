@@ -67,12 +67,182 @@ describe('expect-rows', () => {
 
 // M4.7-AC-09
 describe('A ledger of format 2', () => {
-    test('gets the number of changed rows in the table of the tries at the start of the next run', async () => {
-        await empty(ITEMS, 'alter table mig_part_run drop column rows_changed', "update mig_meta set value = '2' where key = 'format'");
+    test('gets the number of changed rows in the table of the tries and the table of batches at the start of the next run', async () => {
+        await empty(ITEMS, 'alter table mig_part_run drop column rows_changed', 'drop table mig_batch', "update mig_meta set value = '2' where key = 'format'");
 
         await run(await scriptWith(removeEmptyItems('0..50')));
 
         expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '3' }]);
         expect(await tries()).toEqual([{ state: 'done', rows: 3, error_message: null }]);
+        expect(await rows('select count(*)::integer as batches from mig_batch')).toEqual([{ batches: 0 }]);
+    });
+});
+
+/** 25 orders without a date to ship by; touched counts how often the script changed a row. */
+const ORDERS = 'create table orders (id bigint primary key, created date not null, ship_by date, touched integer not null default 0); ' +
+    "insert into orders (id, created) select id, date '2026-01-01' + id from generate_series(1, 25) as id";
+
+const FILL = 'update orders set ship_by = created + 3, touched = touched + 1 where ship_by is null';
+const fill = (...keys: string[]) => ({ '20260302-0900-a': ['parts:', '  - fill:', `      do: ${FILL}`, ...keys.map(key => `      ${key}`)] });
+const portions = (notices: string[]) => notices.filter(notice => notice.includes('portion'));
+const batches = () => rows('select last_key, portions, rows_changed::integer as rows, ended_at is not null as ended from mig_batch');
+
+describe('batch', () => {
+    // M4.7-AC-10, M4.7-AC-17
+    test('changes the rows in portions of the table in the order of the key, commits each with its progress, and says so', async () => {
+        await empty(ORDERS);
+
+        const notices = await run(await scriptWith(fill('batch: 10 by id')));
+
+        expect(portions(notices)).toEqual([
+            '20260302-0900-a, part fill: portion 1, 10 rows so far', '20260302-0900-a, part fill: portion 2, 20 rows so far',
+            '20260302-0900-a, part fill: portion 3, 25 rows so far',
+        ]);
+        expect(notices).toContain('20260302-0900-a, part fill: done');
+        expect(await batches()).toEqual([{ last_key: '25', portions: 3, rows: 25, ended: true }]);
+        expect(await tries()).toEqual([{ state: 'done', rows: 25, error_message: null }]);
+        expect(await rows("select message from mig_log where event = 'done'")).toEqual([{ message: 'in 3 portions, 25 rows' }]);
+        expect(await rows("select count(*)::integer as routines from pg_proc where pronamespace = pg_my_temp_schema() and proname like 'migace%'"))
+            .toEqual([{ routines: 0 }]);
+    });
+
+    // M4.7-AC-11
+    test('ends with the same rows as the statement without batch', async () => {
+        await empty(ORDERS, 'delete from orders where id in (4, 17)', "update orders set ship_by = date '2026-12-24' where id = 9");
+        await run(await scriptWith(fill()));
+        const whole = await rows('select id, ship_by, touched from orders order by id');
+        await empty(ORDERS, 'delete from orders where id in (4, 17)', "update orders set ship_by = date '2026-12-24' where id = 9");
+
+        await run(await scriptWith(fill('batch: 4 by id')));
+
+        expect(await rows('select id, ship_by, touched from orders order by id')).toEqual(whole);
+    });
+
+    // M4.7-AC-11
+    test('changes every row once, also with a statement whose condition does not leave out the rows of earlier portions', async () => {
+        await empty(ORDERS);
+
+        await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - touch:', '      do: update orders set touched = touched + 1', '      batch: 10 by id'] }));
+
+        expect(await rows('select touched, count(*)::integer as orders from orders group by touched')).toEqual([{ touched: 1, orders: 25 }]);
+    });
+
+    // M4.7-AC-12
+    test('checks verify-before before the first portion: when it is false, nothing changes', async () => {
+        await empty(ORDERS);
+
+        const { error } = await runFailing(await scriptWith(fill('batch: 10 by id', 'verify-before: not exists (select 1 from orders where id > 20)')));
+
+        expect(error).toBe('20260302-0900-a, part fill: verify-before is not true: not exists (select 1 from orders where id > 20)');
+        expect(await rows('select count(*)::integer as touched from orders where touched > 0')).toEqual([{ touched: 0 }]);
+    });
+
+    // M4.7-AC-12
+    test('checks verify-after after the last portion: when it is false, the portions stay, and the next run checks again', async () => {
+        await empty(ORDERS);
+        const script = await scriptWith(fill('batch: 10 by id', 'verify-after:', '  - none: orders.id > 20'));
+
+        const { error } = await runFailing(script);
+
+        expect(error).toBe('20260302-0900-a, part fill: verify-after is not true: none: orders.id > 20');
+        expect(await rows('select count(*)::integer as touched from orders where touched = 1')).toEqual([{ touched: 25 }]);
+        await exec('delete from orders where id > 20');
+        expect(portions(await run(script))).toEqual([]);
+        expect(await batches()).toEqual([{ last_key: '25', portions: 3, rows: 25, ended: true }]);
+    });
+
+    // M4.7-AC-13
+    test('that fails in a portion keeps the portions before it; the next run continues there and changes no row twice', async () => {
+        await empty(ORDERS, 'alter table orders add constraint ck_orders_not_13 check (id <> 13 or ship_by is null)');
+        const script = await scriptWith(fill('batch: 5 by id'));
+
+        const { error, notices } = await runFailing(script);
+
+        expect(error).toMatch(/^20260302-0900-a, part fill: new row for relation "orders" violates check constraint "ck_orders_not_13"/);
+        expect(portions(notices)).toEqual(['20260302-0900-a, part fill: portion 1, 5 rows so far', '20260302-0900-a, part fill: portion 2, 10 rows so far']);
+        expect(await batches()).toEqual([{ last_key: '10', portions: 2, rows: 10, ended: false }]);
+        await exec('alter table orders drop constraint ck_orders_not_13');
+
+        expect(portions(await run(script))).toEqual([
+            '20260302-0900-a, part fill: portion 3, 15 rows so far', '20260302-0900-a, part fill: portion 4, 20 rows so far',
+            '20260302-0900-a, part fill: portion 5, 25 rows so far',
+        ]);
+        expect(await rows('select touched, count(*)::integer as orders from orders group by touched')).toEqual([{ touched: 1, orders: 25 }]);
+        expect((await tries()).map(each => each.state)).toEqual(['failed', 'done']);
+    });
+
+    // M4.7-AC-13
+    test('that continues does not check its conditions again: the portions before changed what they look at', async () => {
+        await empty(ORDERS, 'alter table orders add constraint ck_orders_not_13 check (id <> 13 or ship_by is null)');
+        const script = await scriptWith(fill('batch: 5 by id', 'when: exists (select 1 from orders where id = 1 and ship_by is null)',
+            'verify-before: not exists (select 1 from orders where ship_by is not null)'));
+        await runFailing(script);
+        await exec('alter table orders drop constraint ck_orders_not_13');
+
+        await run(script);
+
+        expect(await rows('select count(*)::integer as touched from orders where touched = 1')).toEqual([{ touched: 25 }]);
+    });
+
+    // M4.7-AC-15
+    test.each([
+        ['a column that may be null', 'alter table orders add column code integer unique', 'code'],
+        ['a column that is not unique', 'alter table orders add column code integer not null default 1', 'code'],
+    ])('stops before the first portion on %s, and names the table and the column', async (_what, column, key) => {
+        await empty(ORDERS, column);
+
+        const { error } = await runFailing(await scriptWith(fill(`batch: 10 by ${key}`)));
+
+        expect(error).toBe(`20260302-0900-a, part fill: batch: the column ${key} of the table orders must be unique and not null, so that every row is in exactly one portion`);
+        expect(await rows('select count(*)::integer as touched from orders where touched > 0')).toEqual([{ touched: 0 }]);
+    });
+
+    // M4.7-AC-16
+    test('is a statement of its own outside a transaction', async () => {
+        const script = await scriptWith(fill('batch: 10 by id'));
+
+        expect(script).toMatch(/^-- @migace statement outside-transaction label="20260302-0900-a, part fill"\ncall pg_temp\.migace_batch\(/m);
+    });
+
+    // M4.7-AC-18
+    test('with expect-rows counts the rows before the first portion: outside the range nothing changes', async () => {
+        await empty(ORDERS);
+
+        const { error } = await runFailing(await scriptWith(fill('batch: 10 by id', 'expect-rows: 0..20')));
+
+        expect(error).toBe('20260302-0900-a, part fill: would change 25 rows; expect-rows allows 0..20');
+        expect(await rows('select count(*)::integer as touched from orders where touched > 0')).toEqual([{ touched: 0 }]);
+        expect(await rows('select count(*)::integer as batches from mig_batch')).toEqual([{ batches: 0 }]);
+    });
+
+    // M4.7-AC-18
+    test('with expect-rows inside the range runs, and a run that continues does not count again', async () => {
+        await empty(ORDERS, 'alter table orders add constraint ck_orders_not_13 check (id <> 13 or ship_by is null)');
+        const script = await scriptWith(fill('batch: 5 by id', 'expect-rows: 25'));
+        await runFailing(script);
+        await exec('alter table orders drop constraint ck_orders_not_13');
+
+        await run(script);
+
+        expect(await batches()).toEqual([{ last_key: '25', portions: 5, rows: 25, ended: true }]);
+    });
+
+    test('takes a key whose name needs quotes, and a key of another type than a number', async () => {
+        await empty('create table "Order Item" ("Item Code" text primary key, quantity integer not null)',
+            `insert into "Order Item" select 'item-' || lpad(id::text, 2, '0'), case when id % 2 = 0 then 0 else 1 end from generate_series(1, 12) as id`);
+
+        const notices = await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from "Order Item" i where i.quantity = 0', '      batch: 5 by "Item Code"'] }));
+
+        expect(portions(notices)).toEqual(['20260302-0900-a, part p: portion 1, 2 rows so far', '20260302-0900-a, part p: portion 2, 5 rows so far', '20260302-0900-a, part p: portion 3, 6 rows so far']);
+        expect(await rows('select count(*)::integer as items from "Order Item"')).toEqual([{ items: 6 }]);
+    });
+
+    test('says one portion and one row', async () => {
+        await empty(ORDERS, 'update orders set ship_by = created where id > 1');
+
+        const notices = await run(await scriptWith(fill('batch: 100 by id')));
+
+        expect(portions(notices)).toEqual(['20260302-0900-a, part fill: portion 1, 1 row so far']);
+        expect(await rows("select message from mig_log where event = 'done'")).toEqual([{ message: 'in 1 portion, 1 row' }]);
     });
 });

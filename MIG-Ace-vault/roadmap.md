@@ -22,7 +22,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M4.4 Corrections | A run touches its own schema only and leaves its session as it was. Every try is recorded. Limits are parameters. PostgreSQL from official sources. | done; Linux, Windows and macOS |
 | M4.5 Former names | A part and a snippet can be renamed. A run stops at a part it cannot place. | done |
 | M4.6 Install and replaceable objects | A new database is created by the script. Views, functions, procedures and triggers are replaced after the snippets, only where they changed. Snippets do not use them. | done |
-| M4.7 Data parts | `batch` and `expect-rows`. Triggers during a run, after question 67. | draft spec, in work |
+| M4.7 Data parts | `batch` and `expect-rows`. Triggers during a run, after question 67. | built from a draft spec that waits for review; triggers wait for question 67 |
 | M5 Proof loop | Baseline, migration, comparison, second run, install on an empty database. The bookshop passes. | |
 | M6 Generation | `mig make` writes snippets from the comparison. | |
 | M7 Releases and phases | Release files, the guard against accidental edits, ordering, `start` and `finish`, upgrade-path simulation. | |

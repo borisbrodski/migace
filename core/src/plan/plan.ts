@@ -66,8 +66,24 @@ export interface PlanPart {
     stop?: string;
     /** How many rows the statement of the part may change, both ends included. Outside the range the part fails. */
     expectRows?: { min: number, max: number };
+    /** A part that runs in portions of rows. Its one step is sent outside a transaction: the script commits after every portion. */
+    batch?: PlanBatch;
     /** The statements of the part. A statement under `do` is one step; an action can have several. */
     steps: PlanStep[];
+}
+
+export interface PlanBatch {
+    /** The most rows of the table in one portion. */
+    size: number;
+    /** The table and the column of the key, as SQL names: the column must be unique and not null. */
+    table: string;
+    column: string;
+    /** The column of the key as the statement names it, with its alias or its table. */
+    key: string;
+    /** The statement, with `@migace_range@` where the script puts the range of a portion. */
+    sql: string;
+    /** A query that counts the rows that the whole statement changes. */
+    count: string;
 }
 
 export interface PlanStep {

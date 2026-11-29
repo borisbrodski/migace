@@ -42,8 +42,11 @@ describe('Hover', () => {
     });
 
     test('a key shows what it is for', async () => {
+        // M4.7-AC-05
         await at(lines(NAME, 'parts:', '  - p:', '      do: delete from t', '      bat<|>ch: 20000 by id'),
             /^Runs a data statement in portions/);
+        await at(lines(NAME, 'parts:', '  - p:', '      do: delete from t', '      expect-<|>rows: 0..50'),
+            /^How many rows the statement may change/);
         await at(lines(NAME, 'parts:', '  - p:', '      do: delete from t', '      verify-<|>after: true'),
             /^Fails the part after it ran if the condition is not true/);
         // M4.5-AC-04

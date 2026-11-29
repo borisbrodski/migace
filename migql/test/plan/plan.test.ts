@@ -103,6 +103,33 @@ describe('The plan', () => {
     });
 
     // M4.1-AC-33
+    // M4.7-AC-03
+    test('takes batch from a part with an update or a delete: the statement with the place of the range, the key, and a count of its rows', async () => {
+        const plan = await planOf({
+            '20260302-0900-a': [
+                'parts:',
+                '  - fill:', '      do: update orders set ship_by = created_at where ship_by is null', '      batch: 20000 by id',
+                '  - remove:', '      do: delete from order_item i where i.quantity = 0', '      batch: 500 by "Item Id"',
+                '  - all:', '      do: delete from cart', '      batch: 10 by id',
+            ],
+        });
+
+        expect(plan.snippets[0].parts.map(part => part.batch)).toEqual([
+            {
+                size: 20000, table: 'orders', column: 'id', key: 'orders.id',
+                sql: 'update orders set ship_by = created_at where (ship_by is null) and @migace_range@',
+                count: 'select count(*) from orders where ship_by is null',
+            },
+            {
+                size: 500, table: 'order_item', column: '"Item Id"', key: 'i."Item Id"',
+                sql: 'delete from order_item i where (i.quantity = 0) and @migace_range@',
+                count: 'select count(*) from order_item i where i.quantity = 0',
+            },
+            { size: 10, table: 'cart', column: 'id', key: 'cart.id', sql: 'delete from cart where @migace_range@', count: 'select count(*) from cart' },
+        ]);
+        expect(plan.snippets[0].parts[0].steps).toEqual([{ sql: 'update orders set ship_by = created_at where ship_by is null', outsideTransaction: true }]);
+    });
+
     // M4.7-AC-01, M4.7-AC-02
     test('takes expect-rows from a part that changes rows; one number is both ends of the range', async () => {
         const plan = await planOf({
@@ -164,8 +191,14 @@ describe('What cannot be compiled', () => {
     test.each([
         [['parts:', '  - p:', '      todo: Choose a value', '      do: update t set c = ?'],
             '20260302-0900-a.migql.yaml, part "p": a todo is left: Choose a value'],
-        [['parts:', '  - p:', '      do: delete from t', '      batch: 100 by id'],
-            '20260302-0900-a.migql.yaml, part "p": "batch" is not built yet. Remove it for now.'],
+        // M4.7-AC-03
+        [['parts:', '  - p:', '      do: delete from t', '      batch: 0 by id'],
+            '20260302-0900-a.migql.yaml, part "p": "batch: 0 by id" has no rows in a portion. Write a number above 0.'],
+        [['parts:', '  - p:', '      native:', '        postgresql: delete from t', '      batch: 100 by id'], '20260302-0900-a.migql.yaml, part "p": "batch" belongs to a part with one update or delete of MigQL. The script adds the range of each portion to its condition, so native SQL, insert, upsert and actions cannot run in portions.'],
+        [['parts:', '  - p:', '      do: insert into t (c) values (1)', '      batch: 100 by id'], '20260302-0900-a.migql.yaml, part "p": "batch" belongs to a part with one update or delete of MigQL. The script adds the range of each portion to its condition, so native SQL, insert, upsert and actions cannot run in portions.'],
+        [['parts:', '  - p:', '      upsert:', '        into: t', '        key: c', '        rows:', '          - { c: 1 }', '      batch: 100 by id'], '20260302-0900-a.migql.yaml, part "p": "batch" belongs to a part with one update or delete of MigQL. The script adds the range of each portion to its condition, so native SQL, insert, upsert and actions cannot run in portions.'],
+        [['parts:', '  - p:', '      column-set-not-null: { table: t, column: c }', '      batch: 100 by id'], '20260302-0900-a.migql.yaml, part "p": "batch" belongs to a part with one update or delete of MigQL. The script adds the range of each portion to its condition, so native SQL, insert, upsert and actions cannot run in portions.'],
+        [['parts:', '  - p:', '      do: alter table t add column c integer', '      batch: 100 by id'], '20260302-0900-a.migql.yaml, part "p": "batch" belongs to a part with one update or delete of MigQL. The script adds the range of each portion to its condition, so native SQL, insert, upsert and actions cannot run in portions.'],
         // M4.7-AC-01, M4.7-AC-02
         [['parts:', '  - p:', '      do: delete from t', '      expect-rows: 50..0'],
             '20260302-0900-a.migql.yaml, part "p": "expect-rows: 50..0" has the larger number first. Write the range as 0..50.'],
@@ -213,7 +246,7 @@ describe('What cannot be compiled', () => {
 
     test('all problems of all snippets are reported together', async () => {
         expect(await problemsOf(folderWith({
-            '20260302-0900-a.migql.yaml': ['migration: 20260302-0900-a', ...DELETE, '      batch: 5 by id'].join('\n') + '\n',
+            '20260302-0900-a.migql.yaml': ['migration: 20260302-0900-a', ...DELETE, '      batch: 0 by id'].join('\n') + '\n',
             '20260303-0900-b.migql.yaml': ['migration: 20260303-0900-b', 'uid: B', ...DELETE, '      todo: Later'].join('\n') + '\n',
         }))).toHaveLength(3);
     });

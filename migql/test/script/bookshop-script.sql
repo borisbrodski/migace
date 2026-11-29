@@ -78,9 +78,12 @@ begin
                 primary key (kind, identity));
             update @migace_schema@.mig_meta set value = '2' where key = 'format';
         end if;
-        -- Format 3 records the rows that a data part changed.
+        -- Format 3 records the rows that a data part changed, and the progress of a batch.
         if v_format < 3 then
             alter table @migace_schema@.mig_part_run add column rows_changed bigint;
+            create table @migace_schema@.mig_batch (
+                snippet_uid text not null, part text not null, last_key text, portions integer not null, rows_changed bigint not null,
+                started_at timestamptz not null, ended_at timestamptz, primary key (snippet_uid, part));
             update @migace_schema@.mig_meta set value = '3' where key = 'format';
         end if;
         if exists (select 1 from @migace_schema@.mig_meta where key = 'install' and value = 'started') then
@@ -129,6 +132,9 @@ begin
         create table @migace_schema@.mig_object (
             kind text not null, identity text not null, checksum text, run_id bigint, installed_at timestamptz, saved_grants text,
             primary key (kind, identity));
+        create table @migace_schema@.mig_batch (
+            snippet_uid text not null, part text not null, last_key text, portions integer not null, rows_changed bigint not null,
+            started_at timestamptz not null, ended_at timestamptz, primary key (snippet_uid, part));
         insert into @migace_schema@.mig_meta (key, value) values ('install', 'started');
     end if;
     insert into @migace_schema@.mig_meta (key, value) values ('format', '3') on conflict (key) do nothing;
@@ -280,8 +286,9 @@ begin
     if current_setting('migace.skip') = p_uid || '/' || p_part then
         return false;
     end if;
-    -- The conditions are decided before the first step only. A part that has started has to end.
-    if p_step = 1 then
+    -- The conditions are decided before the first step only. A part that has started has to end, and so has a batch:
+    -- its portions have changed what the conditions look at.
+    if p_step = 1 and not exists (select 1 from @migace_schema@.mig_batch b where b.snippet_uid = p_uid and b.part = p_part) then
         begin
             v_untrue := pg_temp.migace_first_untrue(p_when);
             if v_untrue > 0 then
@@ -344,6 +351,145 @@ $migace$
 -- @migace statement
 do $migace_in_schema$
 begin
+    execute replace($migace_body$create or replace procedure pg_temp.migace_batch(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_template text, p_table text, p_column text, p_key text, p_size integer,
+    p_count text, p_min integer, p_max integer, p_after text[], p_after_text text[]) language plpgsql as $migace$
+declare
+    v_started timestamptz := clock_timestamp();
+    v_attempts integer := pg_temp.migace_setting('lock_attempts', '90')::integer;
+    v_attempt integer;
+    v_type text;
+    v_from text;
+    v_to text;
+    v_rows bigint;
+    v_portions integer;
+    v_total bigint;
+    v_count bigint;
+    v_untrue integer;
+    v_code text;
+    v_message text;
+    v_detail text;
+    v_context text;
+begin
+    if current_setting('migace.try') = '' then
+        return;
+    end if;
+    begin
+        -- Every row must be in exactly one portion: the key is unique and not null.
+        select format_type(a.atttypid, a.atttypmod) into v_type
+        from pg_attribute a
+        where a.attrelid = p_table::regclass and a.attname = (parse_ident(p_column))[1] and a.attnotnull
+            and exists (select 1 from pg_index i where i.indrelid = a.attrelid and i.indisunique and i.indnkeyatts = 1 and i.indkey[0] = a.attnum and i.indpred is null);
+        if v_type is null then
+            raise exception using errcode = 'MA004',
+                message = format('batch: the column %s of the table %s must be unique and not null, so that every row is in exactly one portion', p_column, p_table);
+        end if;
+        select b.last_key, b.portions, b.rows_changed into v_from, v_portions, v_total from @migace_schema@.mig_batch b where b.snippet_uid = p_uid and b.part = p_part;
+        if not found then
+            -- expect-rows cannot undo portions that are saved, so the rows are counted before the first one.
+            if p_min is not null then
+                execute p_count into v_count;
+                if v_count not between p_min and p_max then
+                    raise exception using errcode = 'MA003', message = format('would change %s %s; expect-rows allows %s', v_count,
+                        case when v_count = 1 then 'row' else 'rows' end, case when p_min = p_max then p_min::text else p_min || '..' || p_max end);
+                end if;
+            end if;
+            insert into @migace_schema@.mig_batch (snippet_uid, part, last_key, portions, rows_changed, started_at) values (p_uid, p_part, null, 0, 0, clock_timestamp());
+            v_portions := 0;
+            v_total := 0;
+        end if;
+    exception when others then
+        get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
+        perform pg_temp.migace_fail(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_code, v_message, v_detail, v_context);
+        return;
+    end;
+    commit;
+    -- One portion is the next rows of the table in the order of the key. Each is saved with its progress, so a run that stops continues after it.
+    loop
+        v_attempt := 0;
+        loop
+            v_attempt := v_attempt + 1;
+            begin
+                execute format('select max(k)::text from (select %s as k from %s where %s order by %s limit %s) as portion', p_column, p_table,
+                    case when v_from is null then 'true' else format('%s > %L::%s', p_column, v_from, v_type) end, p_column, p_size) into v_to;
+                if v_to is not null then
+                    execute replace(p_template, '@migace_range@',
+                        case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end || format('%s <= %L::%s', p_key, v_to, v_type));
+                    get diagnostics v_rows = row_count;
+                    update @migace_schema@.mig_batch set last_key = v_to, portions = portions + 1, rows_changed = rows_changed + v_rows
+                    where snippet_uid = p_uid and part = p_part;
+                end if;
+                exit;
+            exception
+                when lock_not_available then
+                    if not pg_temp.migace_lock_attempt(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_attempt, v_attempts) then
+                        return;
+                    end if;
+                when others then
+                    get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
+                    perform pg_temp.migace_fail(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_code, v_message, v_detail, v_context);
+                    return;
+            end;
+        end loop;
+        exit when v_to is null;
+        v_portions := v_portions + 1;
+        v_total := v_total + v_rows;
+        raise notice '%, part %: portion %, % so far', p_snippet, p_part, v_portions, pg_temp.migace_count(v_total, 'row');
+        commit;
+        v_from := v_to;
+    end loop;
+    begin
+        v_untrue := pg_temp.migace_first_untrue(p_after);
+        if v_untrue > 0 then
+            raise exception using message = 'verify-after is not true: ' || p_after_text[v_untrue], errcode = 'MA002';
+        end if;
+        update @migace_schema@.mig_batch set ended_at = clock_timestamp() where snippet_uid = p_uid and part = p_part;
+        update @migace_schema@.mig_part_run set rows_changed = v_total where id = current_setting('migace.try')::bigint;
+        perform pg_temp.migace_end_try('done', null, null, null, null);
+        perform pg_temp.migace_log('done', p_snippet, p_part, p_step, format('in %s, %s', pg_temp.migace_count(v_portions, 'portion'), pg_temp.migace_count(v_total, 'row')));
+    exception when others then
+        get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
+        perform pg_temp.migace_fail(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_code, v_message, v_detail, v_context);
+        return;
+    end;
+    perform set_config('migace.executed', (current_setting('migace.executed')::integer + 1)::text, false);
+    raise notice '%, part %: done', p_snippet, p_part;
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
+-- @migace statement
+create or replace function pg_temp.migace_count(p_number bigint, p_thing text) returns text language sql immutable as $migace$
+    select p_number || ' ' || p_thing || case when p_number = 1 then '' else 's' end
+$migace$
+-- @migace statement
+create or replace function pg_temp.migace_lock_attempt(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_started timestamptz, p_attempt integer, p_attempts integer)
+    returns boolean language plpgsql as $migace$
+declare
+    v_detail text := pg_temp.migace_blockers();
+    v_locked text;
+    v_message text;
+begin
+    -- A statement that waits for a lock makes everybody behind it wait too. It gives up after lock_timeout and tries again, or the run fails.
+    select string_agg(distinct split_part(blocker, ':', 1), ', ') into v_locked from unnest(string_to_array(v_detail, '; ')) as blocker;
+    v_message := format('no lock within %s, attempt %s %s. Locked by another session: %s',
+        current_setting('lock_timeout'), p_attempt, case when p_attempts = 0 then 'without a limit' else 'of ' || p_attempts end, coalesce(v_locked, 'unknown'));
+    if p_attempt = p_attempts then
+        perform pg_temp.migace_fail(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, p_started, '55P03', v_message, v_detail, null);
+        return false;
+    end if;
+    perform pg_temp.migace_end_try('no lock', '55P03', v_message, v_detail, null);
+    perform pg_temp.migace_log('no lock', p_snippet, p_part, p_step, v_message || coalesce('. ' || v_detail, ''));
+    raise notice '%, part %: %', p_snippet, p_part, v_message;
+    perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '5s')::interval));
+    perform pg_temp.migace_log('attempt', p_snippet, p_part, p_step,
+        format('attempt %s %s', p_attempt + 1, case when p_attempts = 0 then 'without a limit' else 'of ' || p_attempts end));
+    perform pg_temp.migace_start_try(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql);
+    return true;
+end
+$migace$
+-- @migace statement
+do $migace_in_schema$
+begin
     execute replace($migace_body$create or replace function pg_temp.migace_step(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[],
     p_min integer, p_max integer) returns void language plpgsql as $migace$
 declare
@@ -352,7 +498,6 @@ declare
     v_started timestamptz := clock_timestamp();
     v_attempts integer := pg_temp.migace_setting('lock_attempts', '90')::integer;
     v_attempt integer := 0;
-    v_locked text;
     v_code text;
     v_message text;
     v_detail text;
@@ -393,22 +538,9 @@ begin
             exit;
         exception
             when lock_not_available then
-                v_detail := pg_temp.migace_blockers();
-                select string_agg(distinct split_part(blocker, ':', 1), ', ') into v_locked from unnest(string_to_array(v_detail, '; ')) as blocker;
-                v_message := format('no lock within %s, attempt %s %s. Locked by another session: %s',
-                    current_setting('lock_timeout'), v_attempt, case when v_attempts = 0 then 'without a limit' else 'of ' || v_attempts end,
-                    coalesce(v_locked, 'unknown'));
-                if v_attempt = v_attempts then
-                    perform pg_temp.migace_fail(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, '55P03', v_message, v_detail, null);
+                if not pg_temp.migace_lock_attempt(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_attempt, v_attempts) then
                     return;
                 end if;
-                perform pg_temp.migace_end_try('no lock', '55P03', v_message, v_detail, null);
-                perform pg_temp.migace_log('no lock', p_snippet, p_part, p_step, v_message || coalesce('. ' || v_detail, ''));
-                raise notice '%, part %: %', p_snippet, p_part, v_message;
-                perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '5s')::interval));
-                perform pg_temp.migace_log('attempt', p_snippet, p_part, p_step,
-                    format('attempt %s %s', v_attempt + 1, case when v_attempts = 0 then 'without a limit' else 'of ' || v_attempts end));
-                perform pg_temp.migace_start_try(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql);
             when others then
                 get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
                 perform pg_temp.migace_fail(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_code, v_message, v_detail, v_context);
@@ -1345,11 +1477,14 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[])
--- @migace statement label="20260518-1000-order-status, part link-status"
-select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'link-status', 'v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8', 1, 1,
+-- @migace statement outside-transaction label="20260518-1000-order-status, part link-status"
+call pg_temp.migace_batch('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'link-status', 'v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8', 1, 1,
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id is null',
-    null::text[], null::text[],
-    null, null::text[], null, null)
+    'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where (o.status_id is null) and @migace_range@',
+    'orders', 'id', 'o.id', 20000,
+    'select count(*) from orders o where o.status_id is null',
+    null, null,
+    null::text[], null::text[])
 -- @migace statement label="20260518-1000-order-status, part default-unknown"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'default-unknown', 'v1:7e866ddaa81fcc3dd9ac142887e0a581697bf7d85abc7023988592e468906371', 1, 1,
     'update orders set status_id = (select id from order_status where code = ''UNKNOWN'') where status_id is null',
@@ -1448,11 +1583,14 @@ select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[])
--- @migace statement label="20260525-1100-orders-ship-by, part fill-ship-by"
-select pg_temp.migace_step('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:23943478978aac5c16e4ab745f2b63f13e3ce85a219fe2a3a3a6c24a9e62ebd4', 1, 1,
+-- @migace statement outside-transaction label="20260525-1100-orders-ship-by, part fill-ship-by"
+call pg_temp.migace_batch('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:23943478978aac5c16e4ab745f2b63f13e3ce85a219fe2a3a3a6c24a9e62ebd4', 1, 1,
     'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null',
-    array['not exists (select 1 from orders where (orders.ship_by is not null) is not true)']::text[], array['all: orders.ship_by is not null']::text[],
-    null, null::text[], null, null)
+    'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where (ship_by is null) and @migace_range@',
+    'orders', 'id', 'orders.id', 20000,
+    'select count(*) from orders where ship_by is null',
+    null, null,
+    array['not exists (select 1 from orders where (orders.ship_by is not null) is not true)']::text[], array['all: orders.ship_by is not null']::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', array['add-column', 'fill-ship-by']::text[], null)
 -- @migace statement
@@ -1648,7 +1786,7 @@ declare
     v_function regprocedure;
 begin
     for v_function in select p.oid::regprocedure from pg_proc p where p.pronamespace = pg_my_temp_schema() and p.proname like 'migace\_%' loop
-        execute 'drop function ' || v_function;
+        execute 'drop routine ' || v_function;
     end loop;
 end
 $migace$

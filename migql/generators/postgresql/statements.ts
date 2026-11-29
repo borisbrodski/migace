@@ -1,5 +1,5 @@
 import type {
-    AlterTable, ColumnChange, ColumnConstraint, ColumnDefinition, ConstraintRule, Expression, Statement, TableConstraint, DeleteRule
+    AlterTable, ColumnChange, ColumnConstraint, ColumnDefinition, ConstraintRule, Delete, Expression, Statement, TableConstraint, DeleteRule, Update
 } from '../../src/generated/ast.js';
 import { dataType, expression, select } from './expressions.js';
 import { name } from './names.js';
@@ -42,12 +42,8 @@ export function statement(node: Statement): Step {
             sql: `drop index ${node.concurrently ? 'concurrently ' : ''}${name(node.name)}`,
             outsideTransaction: node.concurrently,
         };
-        case 'Update': return {
-            sql: `update ${name(node.table)}${alias(node.alias)} set ` +
-                node.assignments.map(assignment => `${name(assignment.column)} = ${expression(assignment.value)}`).join(', ') +
-                where(node.condition),
-        };
-        case 'Delete': return { sql: `delete from ${name(node.table)}${alias(node.alias)}${where(node.condition)}` };
+        case 'Update':
+        case 'Delete': return { sql: `${changeOf(node)}${where(node.condition)}` };
         case 'Insert': return {
             sql: `insert into ${name(node.table)} (${names(node.columns)}) ` +
                 (node.query ? select(node.query) : `values (${node.values.map(expression).join(', ')})`),
@@ -70,6 +66,29 @@ function alterAction(action: AlterTable['action']): string {
 
 export function names(written: string[]): string {
     return written.map(name).join(', ');
+}
+
+/** Where the script puts the range of a portion into a batched statement. */
+export const RANGE = '@migace_range@';
+
+/**
+ * An update or a delete that runs in portions: its condition with the place of the range of a portion,
+ * and a query that counts the rows that the whole statement changes.
+ */
+export function batched(node: Update | Delete): { sql: string, count: string } {
+    const condition = node.condition ? `(${expression(node.condition)}) and ` : '';
+    return {
+        sql: `${changeOf(node)} where ${condition}${RANGE}`,
+        count: `select count(*) from ${name(node.table)}${alias(node.alias)}${where(node.condition)}`,
+    };
+}
+
+/** An update or a delete up to its condition. */
+function changeOf(node: Update | Delete): string {
+    const table = `${name(node.table)}${alias(node.alias)}`;
+    return node.$type === 'Update'
+        ? `update ${table} set ${node.assignments.map(assignment => `${name(assignment.column)} = ${expression(assignment.value)}`).join(', ')}`
+        : `delete from ${table}`;
 }
 
 function alias(written: string | undefined): string {
