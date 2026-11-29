@@ -28,8 +28,5 @@
     "langium-cli": "^4.4.1",
     "pg": "^8.23.1",
     "yaml": "^2.9.1"
-  },
-  "volta": {
-    "extends": "../package.json"
   }
 }

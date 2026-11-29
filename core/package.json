@@ -9,9 +9,6 @@
     "build": "tsc -p tsconfig.src.json",
     "test": "vitest run"
   },
-  "volta": {
-    "extends": "../package.json"
-  },
   "exports": {
     ".": {
       "types": "./out/index.d.ts",
