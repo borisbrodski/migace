@@ -22,6 +22,7 @@ Read only the notes a task needs. Do not load the whole vault.
 - **Do not propose a rejected alternative again** without a new argument. They are listed in `MIG-Ace-vault/decisions/`.
 - **Write down what you find.** New questions go to `MIG-Ace-vault/questions/open-questions.md`, findings to `MIG-Ace-vault/journal/`. Nothing that matters stays only in a chat.
 - **Examples use the bookshop only.** Never add names, code, data or examples from any real or private project.
+- **Portable examples and tests.** While the prototype is written, prefer what most SQL databases have. Use a feature of PostgreSQL alone only where it is the point of the test. The bookshop uses no extension. See `MIG-Ace-vault/decisions/answers-after-m4-6.md`.
 - **Dependencies.** `core/` imports nothing from `databases/` or `migql/generators/`.
 - **Tests.** No test may need Docker. The workflow runs everything on Linux, Windows and macOS; check it after a push with `gh run list`. See `MIG-Ace-vault/testing/test-concept.md`.
 - **MigQL.** The language of snippets is called MigQL. Its code is in `migql/`, its notes in `MIG-Ace-vault/migql/`, its files end in `.migql.yaml`.

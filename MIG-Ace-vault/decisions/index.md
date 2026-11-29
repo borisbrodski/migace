@@ -26,6 +26,7 @@ One note per decision. Earlier alternatives are listed so that they are not prop
 | 2026-11-21 | [A name in MigQL is exact, with or without quotes](names-are-exact.md) | decided |
 | 2026-11-22 | [`do` runs what was written; smart actions have their own keys](do-is-literal-actions-have-names.md) | decided |
 | 2026-11-22 | [Answers after the script, the real server and the Java runner](answers-after-m4-3.md) | decided |
+| 2026-11-29 | [Answers after M4.6: mise, named targets, mutation testing of MigQL, portable examples without extensions](answers-after-m4-6.md) | decided |
 | 2026-11-21 | [MIG-Ace is licensed under the Apache License 2.0](apache-license.md) | decided |
 | 2026-11-21 | [The language is called MigQL, and snippet files end in .migql.yaml](migql-name-and-extension.md) | decided |
 | 2026-11-21 | [Snippets are referenced by their slug, and slugs are unique](references-by-slug.md) | decided |
@@ -48,3 +49,6 @@ One note per decision. Earlier alternatives are listed so that they are not prop
 | Generated test rows for every new table | No test rows without an explicit `testdata` entry |
 | Separate init script for the ledger tables | The migration script creates and upgrades the ledger itself |
 | Drop and recreate all views and triggers on every run | Replace only the objects that differ |
+| Volta pins Node | mise pins Node and the JDK in `.tool-versions` |
+| The catalogue writes a sub-folder per database below the default target | One named target per database |
+| The bookshop shows a trigram index with the extension `pg_trgm` | Portable examples; an index on `lower(title)`; no extension |
