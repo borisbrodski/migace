@@ -53,8 +53,8 @@ export function readSchemaFolder(folder: string): SchemaFolder {
         const text = fs.readFileSync(path.join(folder, file), 'utf8');
         let statements: Statement[];
         try {
-            // The parser refuses an empty text; a file without statements has none.
-            statements = text.trim() === '' ? [] : (parseSync(text) as { stmts?: Statement[] }).stmts ?? [];
+            // The parser refuses an empty text; a file of white space and comments gives an empty list.
+            statements = text === '' ? [] : (parseSync(text) as { stmts: Statement[] }).stmts;
         } catch (error) {
             const position = (error as { sqlDetails?: { cursorPosition?: number } }).sqlDetails?.cursorPosition ?? 0;
             result.problems.push(`${file}:${lineAt(text, position)}: PostgreSQL cannot read this file: ${(error as Error).message}`);
@@ -170,7 +170,7 @@ function ownerOf(type: string, body: Node, objects: SchemaObject[]): SchemaObjec
             default: return undefined;
         }
     }
-    const targets = (body.objects as Node[] | undefined) ?? [];
+    const targets = body.objects as Node[];
     if (targets.length !== 1 || body.targtype !== 'ACL_TARGET_OBJECT') {
         return undefined;
     }
