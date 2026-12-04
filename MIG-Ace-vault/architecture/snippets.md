@@ -70,7 +70,7 @@ Each part is a list entry whose key is the part name. It holds exactly one opera
 | `verify-before` | fail before execution if false | decided |
 | `verify-after` | fail after execution if false | decided |
 | `batch` | run a data statement in portions, committed one by one; an interrupted run continues after the last one. A batch visits every row once: a row that another session adds or changes behind it is not visited again. Built with [M4.7](../specs/m4-7-data-parts.md) for `update` and `delete` of MigQL | direction |
-| `expect-rows` | allowed range of affected rows; outside it the part fails and nothing changes. Built with M4.7 | direction |
+| `expect-rows` | how many rows the part may change, as named bounds: `exactly`, or one of `at-least` and `more-than` with one of `at-most` and `less-than`. Outside them the part fails and nothing changes. Not together with `batch`. Built with M4.7, changed by [the answers after M4.7](../decisions/answers-after-m4-7.md) | decided |
 | `phase` | `finish` for a part that breaks older application versions, see [Upgrade phases](upgrade-phases.md) | decided |
 | `todo` | an open decision left by snippet generation; the build fails while one is present | decided |
 

@@ -8,7 +8,7 @@ milestone: M4.7
 
 **Draft.** Written by the implementation session on 29 November 2026, after M4.6, because no spec of the review existed for M4.7. Where it chooses something that no note decides, it says so and asks a question. The owner reviews it; the work starts on the parts that the website and the vault already describe.
 
-**Reviewed on 29 November 2026.** The [review](../journal/2026-11-29-review-of-m4-4-to-m4-7.md) agrees with the four choices below and found one defect, which [M4.8](m4-8-corrections.md) corrects. The owner answered questions 72 to 74 on 4 December 2026, see [Answers after M4.7](../decisions/answers-after-m4-7.md): 72 as in this draft; 73 and 74 differently. Where this spec and the answers differ, the answers hold; the changes are criteria of M4.8.
+**Reviewed on 29 November 2026.** The [review](../journal/2026-11-29-review-of-m4-4-to-m4-7.md) agrees with the four choices below and found one defect, which [M4.8](m4-8-corrections.md) corrects. The owner answered questions 72 to 74 on 4 December 2026, see [Answers after M4.7](../decisions/answers-after-m4-7.md): 72 wider than this draft, also `verify-before` and `verify-after` do not count; 73 and 74 differently. Where this spec and the answers differ, the answers hold; the changes are criteria of M4.8.
 
 ## Goal
 

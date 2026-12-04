@@ -5,7 +5,7 @@ status: direction
 
 # Functions in expressions
 
-The functions a statement or a condition may call. **[direction]** The list is a working assumption: it starts with the functions the website uses and the ones a subquery needs. See open question 32.
+The functions a MigQL statement or a condition may call. **[direction]** The list starts with the functions the website uses and the ones a subquery needs, and grows when a real migration needs a function. No function of the project or of another schema is ever on it, see [Answers after M4.7](../decisions/answers-after-m4-7.md).
 
 A call of any other function is an error that names the function and points to this list. A function that only one database has belongs in a `native` part.
 
@@ -32,6 +32,31 @@ These are written with their own syntax and are not functions of this list:
 | `cast(value as type)` | `cast(value as type)` |
 | `next value for sequence` | `nextval('sequence')` |
 | `case when … then … else … end` | the same |
+
+## The part API
+
+Questions about the schema of the database as it is now, for `when`, `verify-before` and `verify-after`. **[decided]** that they exist, see [Answers after M4.7](../decisions/answers-after-m4-7.md). **[direction]** for the list and the spelling.
+
+They are part of MigQL, not functions in the database. The generator writes each one as a query of the catalogue, in the schema of the run. Nothing is created in the database. Names are exact, as everywhere in MigQL.
+
+| Question | True when | Since |
+|---|---|---|
+| `table review exists` | the table exists | M3 |
+| `column book.isbn exists` | the column exists | M3 |
+| `index book_title_idx exists` | the index exists | M3 |
+| `constraint book.book_price_positive exists` | the table has a constraint of that name | M4.8 |
+| `sequence book_seq exists` | the sequence exists | M4.8 |
+| `column book.isbn is nullable` | the column may be empty; `is not nullable` for the opposite | M4.8 |
+| `column book.price has type numeric(10,2)` | the column has that type; two names of one type, such as `int` and `integer`, are the same | M4.8 |
+| `table review has rows` | the table has at least one row | M4.8 |
+
+Every question can be negated with `not`. A question about a table or a column that does not exist is false.
+
+## Native SQL
+
+A native statement may call the functions that come with PostgreSQL, and nothing else. **[decided]** A function of `schema/`, of another schema or of an administrator is an error at build time. The build reads the statement with PostgreSQL's parser, and the code of a `do` block with its PL/pgSQL parser. `execute` of a text built at run time is an error, because no parser can read it.
+
+A function that runs without being named, such as a trigger, a default or a check constraint, is not a call of the part and is not checked.
 
 ## In the code
 
