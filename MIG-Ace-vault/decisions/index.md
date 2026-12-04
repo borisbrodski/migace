@@ -27,6 +27,7 @@ One note per decision. Earlier alternatives are listed so that they are not prop
 | 2026-11-22 | [`do` runs what was written; smart actions have their own keys](do-is-literal-actions-have-names.md) | decided |
 | 2026-11-22 | [Answers after the script, the real server and the Java runner](answers-after-m4-3.md) | decided |
 | 2026-11-29 | [Answers after M4.6: mise, named targets, mutation testing of MigQL, portable examples without extensions](answers-after-m4-6.md) | decided |
+| 2026-12-04 | [Answers after M4.7: triggers stay on, no functions in parts, `expect-rows` with named bounds and without `batch`](answers-after-m4-7.md) | decided |
 | 2026-11-21 | [MIG-Ace is licensed under the Apache License 2.0](apache-license.md) | decided |
 | 2026-11-21 | [The language is called MigQL, and snippet files end in .migql.yaml](migql-name-and-extension.md) | decided |
 | 2026-11-21 | [Snippets are referenced by their slug, and slugs are unique](references-by-slug.md) | decided |
@@ -52,3 +53,7 @@ One note per decision. Earlier alternatives are listed so that they are not prop
 | Volta pins Node | mise pins Node and the JDK in `.tool-versions` |
 | The catalogue writes a sub-folder per database below the default target | One named target per database |
 | The bookshop shows a trigram index with the extension `pg_trgm` | Portable examples; an index on `lower(title)`; no extension |
+| A run switches the triggers of the project off for itself | All triggers and constraints stay on; a part may switch one off |
+| A function of the project is created before the snippets for a snippet that needs it | No function in parts, except the part API |
+| `expect-rows` as a number or a range | Always a map with named bounds |
+| `expect-rows` with `batch` counts the rows before the first portion | Both together are an error at build time |

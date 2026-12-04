@@ -46,6 +46,8 @@ The spec grows when the owner answers questions 67, 68 and 72 to 74. Their crite
 
 ## Open points
 
+**Answered on 4 December 2026**, see [Answers after M4.7](../decisions/answers-after-m4-7.md): 67, 72, 73, 74, and 68 for parts. Their criteria are still to be written into this spec. The list below is the state before the answers.
+
 These wait for the owner. The recommendation of the review is in the [journal](../journal/2026-11-29-review-of-m4-4-to-m4-7.md).
 
 - **Question 67.** With way (b): a data part switches the triggers of the user off for its table inside its own transaction.
