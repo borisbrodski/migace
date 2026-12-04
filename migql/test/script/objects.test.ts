@@ -90,6 +90,7 @@ describe('An install', () => {
             { snippet_uid: '@install', part: '10-tables.sql', step: 2, steps: 2, state: 'done' },
         ]);
         expect(await rows('select uid, state from mig_snippet')).toEqual([{ uid: 'UID1', state: 'included' }]);
+        // M4.6-AC-14
         expect(await rows('select kind, identity, checksum is not null as known from mig_object order by kind, identity')).toEqual([
             { kind: 'function', identity: 'f()', known: true }, { kind: 'function', identity: 'tf()', known: true }, { kind: 'procedure', identity: 'p()', known: true },
             { kind: 'trigger', identity: 'trg on order_item', known: true }, { kind: 'view', identity: 'v_a', known: true }, { kind: 'view', identity: 'v_b', known: true },
@@ -229,7 +230,6 @@ describe('A ledger of format 1', () => {
     });
 });
 
-// M4.6-AC-24 to M4.6-AC-33
 describe('Replacing objects', () => {
     const installed = async () => {
         await bare();
@@ -237,6 +237,7 @@ describe('Replacing objects', () => {
         return identifiers();
     };
 
+    // M4.6-AC-27, M4.6-AC-25
     test('a function with a new body keeps its number, so that what depends on it stays', async () => {
         const before = await installed();
 
@@ -247,6 +248,7 @@ describe('Replacing objects', () => {
         expect(await rows('select f() as value')).toEqual([{ value: 2 }]);
     });
 
+    // M4.6-AC-27
     test('a function is replaced however the author wrote its create: with or replace and more spaces, or indented under comments', async () => {
         const functions = (version: string) => [
             `create  or  replace function g() returns text language sql as $$ select 'create it${version}' $$;`,
@@ -263,6 +265,7 @@ describe('Replacing objects', () => {
         expect(await rows('select g() as g, h() as h')).toEqual([{ g: 'create it again', h: 'h again' }]);
     });
 
+    // M4.6-AC-27, M4.6-AC-26
     test('a function whose result type changed is dropped and created; one that a view uses fails with what depends on it', async () => {
         await installed();
         const used = OBJECTS + '\ncreate view v_f as select f() as value;';
@@ -274,6 +277,7 @@ describe('Replacing objects', () => {
         expect(await rows("select state from mig_part_run where snippet_uid = '@objects' and part = 'function f()' order by id")).toEqual([{ state: 'done' }, { state: 'failed' }]);
     });
 
+    // M4.6-AC-28
     test('a view is replaced together with the views built on it, and permissions given on them are kept', async () => {
         const before = await installed();
         await exec('grant select on v_b to public');
@@ -290,6 +294,7 @@ describe('Replacing objects', () => {
             .toEqual([{ granted: true, comment: 'Built on v_a' }]);
     });
 
+    // M4.6-AC-29
     test('a trigger is replaced', async () => {
         const before = await installed();
 
@@ -299,6 +304,7 @@ describe('Replacing objects', () => {
         expect((await identifiers())['trigger trg']).not.toBe(before['trigger trg']);
     });
 
+    // M4.6-AC-30
     test('an object that the ledger has and the script no longer has is dropped: triggers, then views, then functions and procedures', async () => {
         await installed();
 
@@ -311,6 +317,7 @@ describe('Replacing objects', () => {
         expect(Object.keys(await identifiers()).sort()).toEqual(['routine tf']);
     });
 
+    // M4.6-AC-31
     test('an object of these kinds that is neither in the ledger nor in the script is left alone and listed', async () => {
         await installed();
         await exec('create view v_admin as select count(*) as orders from orders');
@@ -321,6 +328,7 @@ describe('Replacing objects', () => {
         expect(Object.keys(await identifiers())).toContain('view v_admin');
     });
 
+    // M4.6-AC-32
     test('the parameter replace_objects=all replaces every object, whatever the checksums say', async () => {
         const before = await installed();
 
@@ -330,6 +338,7 @@ describe('Replacing objects', () => {
         expect((await identifiers())['view v_a']).not.toBe(before['view v_a']);
     });
 
+    // M4.6-AC-33, M4.6-AC-24
     test('a change of white space or comments replaces nothing', async () => {
         const before = await installed();
 
@@ -365,6 +374,7 @@ describe('Replacing objects', () => {
         expect(await rows('select f() as value')).toEqual([{ value: 3 }]);
     });
 
+    // M4.6-AC-24
     test('an object that somebody dropped by hand is created again', async () => {
         await installed();
         await exec('drop view v_b');
@@ -373,10 +383,10 @@ describe('Replacing objects', () => {
     });
 });
 
-// M4.6-AC-37 to M4.6-AC-40
 describe('Views that block a change of a column', () => {
     const WIDEN = { '20260302-0900-a': ['parts:', '  - widen:', '      do: alter table orders alter column total type bigint'] };
 
+    // M4.6-AC-37, M4.6-AC-38
     test('go before the part and come back at the end of the run, with the permissions they had', async () => {
         await bare();
         await run(await scriptWithObjects(OBJECTS, {}));
@@ -393,6 +403,7 @@ describe('Views that block a change of a column', () => {
             .toEqual([{ granted: true, data_type: 'bigint' }]);
     });
 
+    // M4.6-AC-39
     test('a view that is not in the script is named, and its definition is written into the log', async () => {
         await bare();
         await run(await scriptWithObjects(OBJECTS, {}));
@@ -404,6 +415,7 @@ describe('Views that block a change of a column', () => {
         expect(await rows("select message from mig_log where event = 'view dropped'")).toEqual([{ message: expect.stringMatching(/^create view "?shop_\d+"?\.v_admin as  ?SELECT total\s+FROM orders/) }]);
     });
 
+    // M4.6-AC-40
     test('a run that fails after the drop leaves the views missing; the next run creates them', async () => {
         await bare();
         await run(await scriptWithObjects(OBJECTS, {}));
@@ -417,6 +429,7 @@ describe('Views that block a change of a column', () => {
         expect(Object.keys(await identifiers()).filter(name => name.startsWith('view')).sort()).toEqual(['view v_a', 'view v_b']);
     });
 
+    // M4.6-AC-37
     test('the change runs in the same transaction as the drop: when it fails, the views are still there', async () => {
         await bare();
         await run(await scriptWithObjects(OBJECTS, {}));

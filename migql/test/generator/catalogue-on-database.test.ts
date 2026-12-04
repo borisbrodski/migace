@@ -30,7 +30,7 @@ function setupOf(example: string): string[] {
     return fs.existsSync(file) ? [fs.readFileSync(file, 'utf8')] : [];
 }
 
-// M3-AC-17, M3-AC-18
+// M3-AC-17, M3-AC-18, M3-AC-19, M3.1-AC-16, M3.2-AC-17
 describe('The generated PostgreSQL of the catalogue on a database', () => {
     test.each(examples)('%s runs, and the schema changes as the construct promises', async example => {
         const [construct, name] = example.split('/');

@@ -1,0 +1,49 @@
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+// @ts-expect-error: a module of the tools, written in JavaScript
+import { criteriaOf, doneSpecs, namedIn, NOT_BY_A_TEST, unnamedCriteria } from './criteria.mjs';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+describe('The check of the criteria', () => {
+    test('takes the specs whose status in the list of specs starts with done', () => {
+        const readme = [
+            '| Spec | Status |', '|---|---|',
+            '| [M1 Parser](m1-parser.md) | done except `upsert` |',
+            '| [M2 Model](m2-model.md) | done |',
+            '| [M3 Draft](m3-draft.md) | built from a draft |',
+            '| [M4 Next](m4-next.md) | open; next |',
+        ].join('\n');
+
+        expect(doneSpecs(readme)).toEqual(['m1-parser.md', 'm2-model.md']);
+    });
+
+    test('reads the criteria of a spec where they are defined, in bold', () => {
+        const spec = '- **M98-AC-01** A table.\n- **M98-AC-02** A column, as M98-AC-01 says.\n\nSee M97-AC-04.';
+
+        expect(criteriaOf(spec)).toEqual(['M98-AC-01', 'M98-AC-02']);
+    });
+
+    test('finds a criterion that a test names, and not one whose number only starts the same', () => {
+        const named = namedIn('// M99.1-AC-24, M99.1-AC-3\ntest("x")');
+
+        expect([...named].sort()).toEqual(['M99.1-AC-24', 'M99.1-AC-3']);
+        expect(named.has('M99.1-AC-2')).toBe(false);
+    });
+
+    // M4.8-AC-09
+    test('finds no criterion of a done spec that no test names and that the list by hand does not explain', () => {
+        expect(unnamedCriteria(root)).toEqual([]);
+    });
+
+    // M4.8-AC-09
+    test('lists by hand only criteria that exist, that no test names, and each with a reason', () => {
+        const { all, named } = unnamedCriteria.inputs(root);
+
+        const wrong = Object.entries(NOT_BY_A_TEST as Record<string, string>)
+            .filter(([id, reason]) => !all.includes(id) || named.has(id) || reason.trim().length < 10)
+            .map(([id]) => id);
+
+        expect(wrong).toEqual([]);
+    });
+});

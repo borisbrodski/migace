@@ -102,6 +102,7 @@ describe('PostgreSQL: expressions', () => {
         expect(await statement(`update t set c = ${source}`)).toBe(`update t set c = ${sql};`);
     });
 
+    // M3-AC-08
     test('next value for a sequence is a call of nextval', async () => {
         expect(await statement('update t set c = next value for bookshop_seq')).toBe("update t set c = nextval('bookshop_seq');");
     });
@@ -112,7 +113,7 @@ describe('PostgreSQL: expressions', () => {
     });
 });
 
-// M1-AC-23
+// M1-AC-23, M3-AC-10
 describe('PostgreSQL: insert in YAML form', () => {
     test('values give the same statement as the insert in SQL form', async () => {
         const yamlForm = await generated(
@@ -150,7 +151,7 @@ describe('PostgreSQL: other operations', () => {
     });
 });
 
-// M3.1-AC-10
+// M3.1-AC-10, M3-AC-03
 describe('PostgreSQL: names', () => {
     test.each([
         ['update customer set loyalty_level = 1', 'update customer set loyalty_level = 1;'],
@@ -324,6 +325,7 @@ describe('PostgreSQL: upsert', () => {
 
 // M3.2-AC-14, M3.2-AC-15
 describe('PostgreSQL: actions', () => {
+    // M3-AC-13, M3-AC-16
     test('column-set-not-null is four steps', async () => {
         expect(await generated('column-set-not-null: { table: customer, column: loyalty_level }')).toBe([
             '-- step 1 of 4',
@@ -337,6 +339,7 @@ describe('PostgreSQL: actions', () => {
         ].join('\n'));
     });
 
+    // M3-AC-14
     test('constraint-add-foreign-key is two steps', async () => {
         expect(await generated('constraint-add-foreign-key: { name: fk_review_book, table: review, columns: book_id, references: book, referenced-columns: id }')).toBe([
             '-- step 1 of 2',

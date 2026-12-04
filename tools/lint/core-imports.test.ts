@@ -11,7 +11,7 @@ async function lint(file: string, code: string): Promise<string[]> {
     return result.messages.map(message => message.message);
 }
 
-// M0-AC-05
+// M0-AC-05, M2-AC-23, M4.1-AC-04
 describe('core/ stays database-neutral', () => {
     test('an import from databases/ is an error', async () => {
         const messages = await lint('core/src/probe.ts', `import '../../databases/postgresql/src/index.js';\n`);

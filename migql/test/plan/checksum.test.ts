@@ -8,6 +8,7 @@ import { createMigql, lines } from '../support.js';
 
 const { services } = createMigql();
 
+// M4.1-AC-40: the rule takes the tokens of the lexer, not the syntax tree and not the generated SQL.
 function checksums(text: string): Record<string, string> {
     return Object.fromEntries(partChecksums(services.migql.parser.Lexer.tokenize(text).tokens));
 }

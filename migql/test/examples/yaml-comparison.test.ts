@@ -23,7 +23,7 @@ const examples = [
     ...websiteExamples().filter(example => example.kind !== 'settings' && !notBuiltYet(example)),
 ];
 
-// M1-AC-30
+// M1-AC-30, M3.2-AC-10
 describe('A reference YAML parser sees the same file', () => {
     test.each(examples)('$title', ({ text }) => {
         const result = services.migql.parser.Lexer.tokenize(text);

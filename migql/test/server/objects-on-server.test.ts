@@ -76,7 +76,6 @@ describe('An install on a real server', () => {
     }, 600_000);
 });
 
-// M4.6-AC-42 to M4.6-AC-45
 describe('Replacing objects while the application works', () => {
     const installed = async (objects: string): Promise<string> => {
         const database = await emptyDatabase();
@@ -87,6 +86,7 @@ describe('Replacing objects while the application works', () => {
         return database;
     };
 
+    // M4.6-AC-42
     test('a session that reads a view while it is replaced gets the old or the new view, never an error', async () => {
         const database = await installed('create view v as select sum(total) as total from orders;');
         const stop = { done: false };
@@ -100,6 +100,7 @@ describe('Replacing objects while the application works', () => {
         expect(await reading).toEqual([]);
     });
 
+    // M4.6-AC-43
     test('a session that inserts while a trigger is replaced writes no row without the trigger', async () => {
         const trigger = (n: number) => [
             `create function mark() returns trigger language plpgsql as $$ begin new.handled := true; new.total := new.total + ${n} * 0; return new; end $$;`,
@@ -120,6 +121,7 @@ describe('Replacing objects while the application works', () => {
         expect((await rows(database, 'select count(*)::integer as inserted from orders where id > 100'))[0].inserted).toBeGreaterThan(0);
     });
 
+    // M4.6-AC-44
     test('a call that runs while its function is replaced ends with the old body; the next call uses the new one', async () => {
         const body = (answer: string) => `create function slow_answer() returns text language plpgsql as $$ begin perform pg_sleep(1); return '${answer}'; end $$;`;
         const database = await installed(body('old'));
@@ -135,6 +137,7 @@ describe('Replacing objects while the application works', () => {
         expect((await caller.query('select slow_answer() as answer')).rows).toEqual([{ answer: 'new' }]);
     });
 
+    // M4.6-AC-45
     test('the replacement of a view waits for an open transaction that read it, within the limits, and the ledger shows the attempts', async () => {
         const database = await installed('create view v as select sum(total) as total from orders;');
         const reader = await connect(database);

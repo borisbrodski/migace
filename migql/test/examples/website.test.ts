@@ -15,7 +15,7 @@ const BOOKSHOP_OBJECTS = readSchemaFolder(fileURLToPath(new URL('../../../exampl
 const examples = websiteExamples();
 const snippets = examples.filter(example => example.kind !== 'settings');
 
-// M1-AC-29
+// M1-AC-29, M3.2-AC-19, M4.5-AC-17
 describe('Examples of the website', () => {
     test('the website shows complete snippets, fragments with parts, fragments with keys, and settings', () => {
         const count = (kind: string) => examples.filter(example => example.kind === kind).length;

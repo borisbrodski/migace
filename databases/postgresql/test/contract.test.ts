@@ -41,7 +41,7 @@ async function play(given: Case) {
     return { sent, notices, outcome, error };
 }
 
-// M4.3-AC-02
+// M4.3-AC-02, M4.3-AC-01, M4.3-AC-03, M4.3-AC-04, M4.4-AC-08
 describe('The cases of the client contract', () => {
     const schema = JSON.parse(fs.readFileSync(path.join(CONTRACT, 'case.schema.json'), 'utf8'));
     const valid = new Ajv2020({ allErrors: true }).compile(schema);
