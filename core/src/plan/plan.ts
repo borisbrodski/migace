@@ -64,8 +64,11 @@ export interface PlanPart {
     verifyAfter: PlanCondition[];
     /** The message of a part that stops the run. Such a part has no steps. */
     stop?: string;
-    /** How many rows the statement of the part may change, both ends included. Outside the range the part fails. */
-    expectRows?: { min: number, max: number };
+    /**
+     * How many rows the statement of the part may change: from `min` to `max`, both included, without `max` no upper end.
+     * `text` is the bounds as written, for the message of a part that changed another number.
+     */
+    expectRows?: { min: number, max?: number, text: string };
     /** A part that runs in portions of rows. Its one step is sent outside a transaction: the script commits after every portion. */
     batch?: PlanBatch;
     /** The statements of the part. A statement under `do` is one step; an action can have several. */
@@ -83,8 +86,6 @@ export interface PlanBatch {
     /** The statement in two pieces: the script joins them around the range of a portion. */
     before: string;
     after: string;
-    /** A query that counts the rows that the whole statement changes. */
-    count: string;
 }
 
 export interface PlanStep {

@@ -619,13 +619,38 @@
           ]
         },
         "expect-rows": {
-          "description": "How many rows the statement may change: `0..50`. Outside this range the part fails and nothing is changed.",
-          "type": [
-            "string",
-            "number",
-            "boolean",
-            "null"
-          ]
+          "description": "How many rows the statement may change, as named bounds: `{ at-least: 0, at-most: 50 }`. The bounds are `exactly`, `at-least`, `at-most`, `more-than` and `less-than`. Outside them the part fails and nothing is changed.",
+          "type": "object",
+          "properties": {
+            "exactly": {
+              "description": "The statement changes exactly this number of rows. It stands alone.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "at-least": {
+              "description": "The statement changes this number of rows or more.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "at-most": {
+              "description": "The statement changes this number of rows or fewer.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "more-than": {
+              "description": "The statement changes more rows than this number.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "less-than": {
+              "description": "The statement changes fewer rows than this number.",
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 2
         },
         "phase": {
           "description": "`finish` marks a part that breaks older application versions. It runs only when no older version is left.",

@@ -4,7 +4,8 @@ import { CompletionItemKind, InsertTextFormat } from 'vscode-languageserver';
 import { type Action, actionNamed } from '../actions/catalogue.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { actionOf, parametersOf } from '../actions/parameters.js';
-import { type ActionEntry, isActionEntry, isLetDefinition, isPart, isVerifyEntry, isWhenEntry } from '../generated/ast.js';
+import { type ActionEntry, type ExpectRowsEntry, isActionEntry, isExpectRowsEntry, isLetDefinition, isPart, isVerifyEntry, isWhenEntry } from '../generated/ast.js';
+import { BOUNDS, boundEntries } from '../expect-rows.js';
 import { QUESTION_WORDS, QUESTIONS } from '../questions.js';
 
 /**
@@ -19,7 +20,22 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
         if (action) {
             return this.completionForParameters(context, action, acceptor);
         }
+        const bounds = isNameOfColumnValue(next.feature) ? AstUtils.getContainerOfType(context.node, isExpectRowsEntry) : undefined;
+        if (bounds) {
+            return this.completionForBounds(context, bounds, acceptor);
+        }
         return super.completionFor(context, next, acceptor);
+    }
+
+    private completionForBounds(context: CompletionContext, entry: ExpectRowsEntry, acceptor: CompletionAcceptor): void {
+        const given = new Set(boundEntries(entry).map(bound => bound.column));
+        Object.entries(BOUNDS).filter(([bound]) => !given.has(bound)).forEach(([bound, description], index) => acceptor(context, {
+            label: bound,
+            kind: CompletionItemKind.Property,
+            detail: description,
+            insertText: `${bound}: `,
+            sortText: String(index).padStart(2, '0'),
+        }));
     }
 
     private completionForParameters(context: CompletionContext, entry: ActionEntry, acceptor: CompletionAcceptor): void {

@@ -42,6 +42,20 @@ MIG-Ace does not need to understand a native statement. It looks at what the sta
 - The ledger records the part like any other.
 - The other keys work as usual: `when`, `verify-before`, `verify-after`.
 
+## The functions a native part may call
+
+A native part may call the functions that come with PostgreSQL: `upper`, `trim`, `coalesce`, `count` and all the others. It may not call a function of your own project, a function of another schema such as `util.normalize(…)`, or one that an administrator created. The build reads every native statement with PostgreSQL's own parser, also the code of a `do` block, and refuses such a call:
+
+```text
+migrations/20260608-1500-book-title-search.migql.yaml, part "title-lower-index": calls the function normalize_title, which PostgreSQL 15 does not have. A part may call only the functions that come with PostgreSQL 15.
+```
+
+Your own functions are brought up to date after all snippets, so a part would meet whatever version the database happens to have. See [Views, functions and triggers](/docs/views-functions-triggers/#snippets-do-not-use-them).
+
+- Which functions come with PostgreSQL depends on the version. The build uses the lowest version your project runs on, so a function that is new in PostgreSQL 18 is refused for a project that still runs on 15.
+- `execute` in a `do` block runs a text. The build accepts it only for a single text in quotes, which it reads like any statement. A text that is put together while the block runs cannot be checked and is refused.
+- A function that runs without being named is not a call of the part: a trigger, the default of a column, a check constraint. A native `insert` into a table with a trigger is fine.
+
 ## What you give up
 
 For a native part MIG-Ace cannot do what it does for a `do` statement:

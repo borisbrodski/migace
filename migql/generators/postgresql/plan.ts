@@ -5,6 +5,7 @@ import {
     isAlterColumn, isAlterTable, isBatchEntry, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
     isNativeEntry, isRetiredEntry, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
 } from '../../src/generated/ast.js';
+import { boundsOf } from '../../src/expect-rows.js';
 import { nameEntry, partsOf, slugOf } from '../../src/model/snippet.js';
 import type { Project, ProjectSnippet } from '../../src/project.js';
 import { conditionsOf } from './conditions.js';
@@ -166,16 +167,12 @@ function batchOf(entry: BatchEntry, part: Part): PlanBatch {
     return { size: entry.size, table: name(statement.table), column, key: `${name(statement.alias ?? statement.table)}.${column}`, ...batched(statement) };
 }
 
-/** The range of `expect-rows`. One number is both of its ends. */
+/** The bounds of `expect-rows`, which the check of the snippet found valid, on a part that changes rows. */
 function rangeOf(entry: ExpectRowsEntry, part: Part): NonNullable<PlanPart['expectRows']> {
-    const range = { min: entry.min, max: entry.max ?? entry.min };
-    if (range.min > range.max) {
-        throw new Error(`"expect-rows: ${range.min}..${range.max}" has the larger number first. Write the range as ${range.max}..${range.min}.`);
-    }
     if (!changesRows(part)) {
         throw new Error('"expect-rows" belongs to a part that changes rows: insert, update, delete, upsert or native SQL.');
     }
-    return range;
+    return boundsOf(entry);
 }
 
 /** A part whose statement changes rows: a data statement of MigQL, or native SQL, of which only the database knows. */

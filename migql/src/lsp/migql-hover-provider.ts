@@ -4,8 +4,9 @@ import type { Hover, HoverParams } from 'vscode-languageserver';
 import { generatePart, NotGeneratedYet } from '../../generators/postgresql/index.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { actionName } from '../actions/parameters.js';
+import { BOUNDS } from '../expect-rows.js';
 import { QUESTIONS } from '../questions.js';
-import { type ActionEntry, isActionEntry, isColumnValue, isFlowMap, isLetDefinition, isPart, type Part } from '../generated/ast.js';
+import { type ActionEntry, type ExpectRowsEntry, isActionEntry, isColumnValue, isExpectRowsEntry, isFlowMap, isLetDefinition, isPart, type Part } from '../generated/ast.js';
 
 /**
  * What the editor shows for the thing under the mouse.
@@ -31,6 +32,10 @@ export class MigqlHoverProvider extends AstNodeHoverProvider {
         if (question && leaf?.grammarSource && GrammarAST.isKeyword(leaf.grammarSource)) {
             return `**${question.form}**\n\n${question.description}`;
         }
+        const bounds = isColumnValue(node) ? expectRowsOf(node.$container) : undefined;
+        if (isColumnValue(node) && bounds && leaf && leaf.offset === node.$cstNode?.offset && node.column in BOUNDS) {
+            return `**${node.column}** of expect-rows\n\n${BOUNDS[node.column]}`;
+        }
         const action = isColumnValue(node) ? actionOfParameter(node.$container) : undefined;
         if (isColumnValue(node) && action && leaf && leaf.offset === node.$cstNode?.offset) {
             const description = ACTION_DESCRIPTIONS[actionName(action)].parameters[node.column];
@@ -48,6 +53,11 @@ export class MigqlHoverProvider extends AstNodeHoverProvider {
         }
         return undefined;
     }
+}
+
+function expectRowsOf(holder: AstNode | undefined): ExpectRowsEntry | undefined {
+    const entry = isFlowMap(holder) ? holder.$container : holder;
+    return isExpectRowsEntry(entry) ? entry : undefined;
 }
 
 function actionOfParameter(holder: AstNode | undefined): ActionEntry | undefined {

@@ -92,8 +92,8 @@ describe('Checksum of a part, rule v1', () => {
         }), { seed: 20261128, numRuns: 300 });
     });
 
-    // M4.5-AC-03, M4.7-AC-04
-    test('the name of a part, former-names, retired, batch and expect-rows do not count', () => {
+    // M4.5-AC-03, M4.7-AC-04, M4.8-AC-29
+    test('the name of a part, former-names, retired, batch, expect-rows and the checks do not count', () => {
         const body = ['do: update t set value = 1', 'verify-after: exists (select 1 from t)'];
         const expected = checksum(...body);
         const extras = fc.record({
@@ -101,7 +101,7 @@ describe('Checksum of a part, rule v1', () => {
             former: fc.option(fc.constantFrom('former-names: link-staus', 'former-names: [a, b-c]', 'former-names: [old]'), { nil: undefined }),
             retired: fc.option(fc.constantFrom('retired: Not needed any more.', 'retired: |\n        Filled by the application.'), { nil: undefined }),
             batch: fc.option(fc.constantFrom('batch: 20000 by id', 'batch: 5 by "Id"'), { nil: undefined }),
-            expectRows: fc.option(fc.constantFrom('expect-rows: 0..50', 'expect-rows: 5'), { nil: undefined }),
+            expectRows: fc.option(fc.constantFrom('expect-rows: { at-least: 0, at-most: 50 }', 'expect-rows:\n          exactly: 5'), { nil: undefined }),
             position: fc.nat(2),
         });
 
@@ -118,8 +118,20 @@ describe('Checksum of a part, rule v1', () => {
         const plain = checksum('do: delete from t');
 
         expect(checksum('do: delete from t', 'when: true')).not.toBe(plain);
-        expect(checksum('do: delete from t', 'verify-after: true')).not.toBe(checksum('do: delete from t', 'verify-before: true'));
         expect(checksums(lines('migration: 20260302-0900-x', 'parts:', '  - other-name:', '      do: delete from t'))['other-name']).toBe(plain);
+    });
+
+    // M4.8-AC-29
+    test('verify-before and verify-after do not count, on one line or with checks below them', () => {
+        const plain = checksum('do: delete from t where c = 0');
+
+        expect([
+            checksum('verify-before: exists (select 1 from t)', 'do: delete from t where c = 0'),
+            checksum('do: delete from t where c = 0', 'verify-after: not exists (select 1 from t where c = 0)'),
+            checksum('verify-before:', '  - exists: t.c = 0', '  - none: t.c is null', 'do: delete from t where c = 0', 'verify-after:', '  - none: t.c = 0'),
+            checksum('do: delete from t where c = 0', 'verify-after:', '  - none: t.c = 0', 'expect-rows:', '  at-most: 5'),
+        ]).toEqual([plain, plain, plain, plain]);
+        expect(checksum('verify-before:', '  - exists: t.c = 0', 'do: delete from t where c = 1')).not.toBe(plain);
     });
 
     test('an action on one line and as a block are two spellings and two checksums', () => {
@@ -182,5 +194,20 @@ describe('Checksums that must never change', () => {
 
         const list = fs.readFileSync(LIST, 'utf8').split('\n').filter(line => line.length > 0);
         expect(current.filter(line => !list.includes(line))).toEqual([]);
+    });
+
+    // M4.8-AC-30
+    test('changed once in M4.8, for the parts with verify-before or verify-after only; every other line is as before', () => {
+        const before = fs.readFileSync(fileURLToPath(new URL('./checksums-v1-before-m4-8.txt', import.meta.url)), 'utf8').split('\n').filter(line => line.length > 0);
+        const now = new Set(fs.readFileSync(LIST, 'utf8').split('\n'));
+        const changed = before.filter(line => !now.has(line)).map(line => line.substring(0, line.lastIndexOf(' ')));
+        const withChecks = [BOOKSHOP].flatMap(folder => fs.readdirSync(folder).sort().flatMap(file => {
+            const text = fs.readFileSync(path.join(folder, file), 'utf8');
+            return [...text.matchAll(/^ {2}- ([\w-]+):\n((?: {6}.*\n|\n)*)/gm)]
+                .filter(part => /^ {6}verify-(before|after):/m.test(part[2]))
+                .map(part => `bookshop/${file.replace('.migql.yaml', '')} ${part[1]}`);
+        }));
+
+        expect(changed).toEqual(withChecks);
     });
 });

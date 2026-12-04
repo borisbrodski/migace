@@ -26,7 +26,8 @@ describe('Mutation testing on a computer with limited memory', () => {
 
     test.each([
         ['core', ['core/src/**/*.ts']],
-        ['migql', ['migql/src/**/*.ts', 'migql/generators/**/*.ts', '!migql/src/generated/**', '!migql/src/actions/descriptions.ts']],
+        ['migql', ['migql/src/**/*.ts', 'migql/generators/**/*.ts', '!migql/src/generated/**', '!migql/src/actions/descriptions.ts',
+            '!migql/generators/postgresql/built-in-functions.ts']],
         ['postgresql', ['databases/postgresql/src/**/*.ts', '!databases/postgresql/src/temporary-server.ts']],
     ])('every package can be run alone: %s', async (name, mutate) => {
         const config = await configWith({ MIGACE_MUTATION_PACKAGE: name });

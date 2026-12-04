@@ -152,8 +152,9 @@ BatchEntry:
     'batch:' size=INT 'by' column=Name EOL;
 
 ExpectRowsEntry:
-    /** How many rows the statement may change: `0..50`. Outside this range the part fails and nothing is changed. */
-    'expect-rows:' min=INT ('..' max=INT)? EOL;
+    /** How many rows the statement may change, as named bounds: `{ at-least: 0, at-most: 50 }`. The bounds are
+     * `exactly`, `at-least`, `at-most`, `more-than` and `less-than`. Outside them the part fails and nothing is changed. */
+    'expect-rows:' (map=FlowMap EOL | INDENT values+=ColumnValue+ DEDENT | min=INT ('..' max=INT)? EOL);
 
 PhaseEntry:
     /** `finish` marks a part that breaks older application versions. It runs only when no older version is left. */

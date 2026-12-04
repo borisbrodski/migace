@@ -18,7 +18,7 @@ describe('expect-rows', () => {
     test('a part that changes a number of rows inside the range is done, and its try records the number', async () => {
         await empty(ITEMS);
 
-        expect(await run(await scriptWith(removeEmptyItems('0..50')))).toContain('20260302-0900-a, part remove-empty-items: done');
+        expect(await run(await scriptWith(removeEmptyItems('{ at-least: 0, at-most: 50 }')))).toContain('20260302-0900-a, part remove-empty-items: done');
 
         expect(await tries()).toEqual([{ state: 'done', rows: 3, error_message: null }]);
         expect(await rows('select count(*)::integer as items from order_item')).toEqual([{ items: 7 }]);
@@ -28,21 +28,23 @@ describe('expect-rows', () => {
     test('a part that changes more rows fails and its change is undone; the next run tries again', async () => {
         await empty(ITEMS);
 
-        const { error } = await runFailing(await scriptWith(removeEmptyItems('0..2')));
+        const { error } = await runFailing(await scriptWith(removeEmptyItems('{ at-most: 2 }')));
 
-        expect(error).toBe('20260302-0900-a, part remove-empty-items: changed 3 rows; expect-rows allows 0..2');
+        // M4.8-AC-26
+        expect(error).toBe('20260302-0900-a, part remove-empty-items: changed 3 rows; expect-rows allows at-most 2');
         expect(await rows('select count(*)::integer as items from order_item')).toEqual([{ items: 10 }]);
-        expect(await tries()).toEqual([{ state: 'failed', rows: null, error_message: 'changed 3 rows; expect-rows allows 0..2' }]);
+        expect(await tries()).toEqual([{ state: 'failed', rows: null, error_message: 'changed 3 rows; expect-rows allows at-most 2' }]);
 
         await exec('update order_item set quantity = 1 where id = 3');
-        await run(await scriptWith(removeEmptyItems('0..2')));
+        await run(await scriptWith(removeEmptyItems('{ at-most: 2 }')));
         expect((await tries()).map(each => `${each.state} ${each.rows}`)).toEqual(['failed null', 'done 2']);
     });
 
-    // M4.7-AC-07
+    // M4.7-AC-07, M4.8-AC-26
     test.each([
-        ['5', 'changed 3 rows; expect-rows allows 5'],
-        ['4..9', 'changed 3 rows; expect-rows allows 4..9'],
+        ['{ exactly: 5 }', 'changed 3 rows; expect-rows allows exactly 5'],
+        ['{ at-least: 4, at-most: 9 }', 'changed 3 rows; expect-rows allows at-least 4, at-most 9'],
+        ['{ more-than: 3 }', 'changed 3 rows; expect-rows allows more-than 3'],
     ])('fewer rows than %s fail as well', async (range, message) => {
         await empty(ITEMS);
 
@@ -52,14 +54,14 @@ describe('expect-rows', () => {
     test('one row is one row in the message', async () => {
         await empty(ITEMS, 'update order_item set quantity = 1 where id in (2, 3)');
 
-        expect((await runFailing(await scriptWith(removeEmptyItems('0')))).error).toBe('20260302-0900-a, part remove-empty-items: changed 1 row; expect-rows allows 0');
+        expect((await runFailing(await scriptWith(removeEmptyItems('{ exactly: 0 }')))).error).toBe('20260302-0900-a, part remove-empty-items: changed 1 row; expect-rows allows exactly 0');
     });
 
     // M4.7-AC-08
     test('on a native part the number is the one that PostgreSQL reports', async () => {
         await empty(ITEMS);
 
-        await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      native:', '        postgresql: delete from order_item where quantity = 0', '      expect-rows: 3'] }));
+        await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      native:', '        postgresql: delete from order_item where quantity = 0', '      expect-rows: { exactly: 3 }'] }));
 
         expect(await tries()).toEqual([{ state: 'done', rows: 3, error_message: null }]);
     });
@@ -70,7 +72,7 @@ describe('A ledger of format 2', () => {
     test('gets the number of changed rows in the table of the tries and the table of batches at the start of the next run', async () => {
         await empty(ITEMS, 'alter table mig_part_run drop column rows_changed', 'drop table mig_batch', "update mig_meta set value = '2' where key = 'format'");
 
-        await run(await scriptWith(removeEmptyItems('0..50')));
+        await run(await scriptWith(removeEmptyItems('{ at-least: 0, at-most: 50 }')));
 
         expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '3' }]);
         expect(await tries()).toEqual([{ state: 'done', rows: 3, error_message: null }]);
@@ -230,29 +232,6 @@ describe('batch', () => {
         await run(await scriptWith(fill('batch: 10 by id')));
 
         expect(await rows('select distinct sql from mig_part_run')).toEqual([{ sql: FILL }]);
-    });
-
-    // M4.7-AC-18
-    test('with expect-rows counts the rows before the first portion: outside the range nothing changes', async () => {
-        await empty(ORDERS);
-
-        const { error } = await runFailing(await scriptWith(fill('batch: 10 by id', 'expect-rows: 0..20')));
-
-        expect(error).toBe('20260302-0900-a, part fill: would change 25 rows; expect-rows allows 0..20');
-        expect(await rows('select count(*)::integer as touched from orders where touched > 0')).toEqual([{ touched: 0 }]);
-        expect(await rows('select count(*)::integer as batches from mig_batch')).toEqual([{ batches: 0 }]);
-    });
-
-    // M4.7-AC-18
-    test('with expect-rows inside the range runs, and a run that continues does not count again', async () => {
-        await empty(ORDERS, 'alter table orders add constraint ck_orders_not_13 check (id <> 13 or ship_by is null)');
-        const script = await scriptWith(fill('batch: 5 by id', 'expect-rows: 25'));
-        await runFailing(script);
-        await exec('alter table orders drop constraint ck_orders_not_13');
-
-        await run(script);
-
-        expect(await batches()).toEqual([{ last_key: '25', portions: 5, rows: 25, ended: true }]);
     });
 
     test('takes a key whose name needs quotes, and a key of another type than a number', async () => {

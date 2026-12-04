@@ -30,7 +30,9 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | What happens to a deleted row: `on delete` of a foreign key | Built |
 | `former-names` for a renamed part or snippet | Built |
 | Conditions that name a release: `ran … from 1.2.0` | Designed |
-| `batch` and `expect-rows` for large [data migrations](/docs/data-migrations/) | Built |
+| `batch` and `expect-rows` with named bounds for large [data migrations](/docs/data-migrations/) | Built |
+| The [questions about the schema](/docs/conditions/#what-you-can-test): constraints, sequences, whether a column may be empty, its type, whether a table has rows | Built |
+| A [native part](/docs/native-sql/#the-functions-a-native-part-may-call) calls only the functions that come with PostgreSQL, also in a `do` block | Built |
 
 ## From snippets to SQL
 

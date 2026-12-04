@@ -16,6 +16,8 @@ const PACKAGES = {
         '!migql/src/generated/**',
         // Written from the construct.md files; a test compares it with them.
         '!migql/src/actions/descriptions.ts',
+        // Written by tools/postgresql-functions.mjs from the catalogue of PostgreSQL; tests compare it with PGlite and the servers.
+        '!migql/generators/postgresql/built-in-functions.ts',
     ],
     postgresql: [
         'databases/postgresql/src/**/*.ts',

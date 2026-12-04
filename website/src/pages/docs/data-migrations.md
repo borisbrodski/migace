@@ -103,12 +103,24 @@ Some order items have a quantity of zero. They are leftovers from an old bug, an
 ```yaml
   - remove-empty-items:
       do: delete from order_item where quantity = 0
-      expect-rows: 0..50
+      expect-rows: { at-most: 50 }
 ```
 
 If the statement would delete more than 50 rows, the part fails and nothing is deleted. Your assumption was wrong, and you should look before you delete.
 
-In a part with `batch`, MIG-Ace counts the rows before the first portion. A number outside the range stops the part before anything changes. A run that continues an interrupted batch does not count again.
+`expect-rows` takes named bounds:
+
+| Bound | The statement changes |
+|---|---|
+| `exactly: 5` | exactly 5 rows |
+| `at-least: 1` | 1 row or more |
+| `at-most: 50` | 50 rows or fewer |
+| `more-than: 0` | more than 0 rows |
+| `less-than: 100` | fewer than 100 rows |
+
+`exactly` stands alone. The others combine to one lower and one upper bound: `{ at-least: 1, at-most: 50 }`. The map may also stand below the key, one bound per line. The message of a part that failed shows the bounds as you wrote them: `changed 51 rows; expect-rows allows at-most 50`.
+
+A part with `batch` cannot have `expect-rows`: every portion is saved as soon as it is done, so a limit could not undo them. The build says so.
 
 ## A longer check
 

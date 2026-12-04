@@ -183,8 +183,7 @@
             "column": "id",
             "key": "o.id",
             "before": "update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where ",
-            "after": " and (o.status_id is null)",
-            "count": "select count(*) from orders o where o.status_id is null"
+            "after": " and (o.status_id is null)"
           },
           "steps": [
             {
@@ -195,7 +194,7 @@
         },
         {
           "name": "default-unknown",
-          "checksum": "v1:7e866ddaa81fcc3dd9ac142887e0a581697bf7d85abc7023988592e468906371",
+          "checksum": "v1:17a5ddc83b5f4318bb8da3e363e83afbee6940222bee8b02fcaaf6149df60a56",
           "verifyBefore": [],
           "verifyAfter": [
             {
@@ -205,7 +204,8 @@
           ],
           "expectRows": {
             "min": 0,
-            "max": 1000
+            "max": 1000,
+            "text": "at-least 0, at-most 1000"
           },
           "steps": [
             {
@@ -275,7 +275,7 @@
         },
         {
           "name": "fill-ship-by",
-          "checksum": "v1:23943478978aac5c16e4ab745f2b63f13e3ce85a219fe2a3a3a6c24a9e62ebd4",
+          "checksum": "v1:2927b2a35c2338d449df4b3190e7d49b315504e9101ce39f35238ac1f677e3b7",
           "verifyBefore": [],
           "verifyAfter": [
             {
@@ -289,8 +289,7 @@
             "column": "id",
             "key": "orders.id",
             "before": "update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ",
-            "after": " and (ship_by is null)",
-            "count": "select count(*) from orders where ship_by is null"
+            "after": " and (ship_by is null)"
           },
           "steps": [
             {
@@ -308,7 +307,7 @@
       "parts": [
         {
           "name": "price-not-negative",
-          "checksum": "v1:3dd5f50446f1af7ba1f67726c307a8c964d5daa494f5fdc5d401171d156ca97d",
+          "checksum": "v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63",
           "verifyBefore": [
             {
               "text": "none: book.price_cents < 0",

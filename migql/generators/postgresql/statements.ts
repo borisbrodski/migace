@@ -68,15 +68,11 @@ export function names(written: string[]): string {
     return written.map(name).join(', ');
 }
 
-/**
- * An update or a delete that runs in portions: the text before the range of a portion and the text after it,
- * and a query that counts the rows that the whole statement changes.
- */
-export function batched(node: Update | Delete): { before: string, after: string, count: string } {
+/** An update or a delete that runs in portions: the text before the range of a portion and the text after it. */
+export function batched(node: Update | Delete): { before: string, after: string } {
     return {
         before: `${changeOf(node)} where `,
         after: node.condition ? ` and (${expression(node.condition)})` : '',
-        count: `select count(*) from ${name(node.table)}${alias(node.alias)}${where(node.condition)}`,
     };
 }
 

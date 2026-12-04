@@ -66,10 +66,11 @@ function textV1(token: IToken): string {
 }
 
 /**
- * The keys of a part that are no part of its checksum. Former names and the reason of a retired part say how to find
- * or treat the part; batch and expect-rows say how it runs and when it stops, not what it changes.
+ * The keys of a part that are no part of its checksum, with what stands below them. Former names and the reason of
+ * a retired part say how to find or treat the part; batch, expect-rows and the checks say how it runs and when it
+ * stops, not what it changes.
  */
-const NOT_CONTENT = new Set(['former-names:', 'retired:', 'batch:', 'expect-rows:']);
+const NOT_CONTENT = new Set(['former-names:', 'retired:', 'batch:', 'expect-rows:', 'verify-before:', 'verify-after:']);
 
 /**
  * The tokens of every part, without the name of the part: what stands between `- name:` and the next part.
@@ -92,12 +93,28 @@ function partTokens(tokens: IToken[]): Map<string, IToken[]> {
             // The name and its colon are the identity of the part, not its content.
             index += 2;
         } else if (depth === 2 && NOT_CONTENT.has(type)) {
-            while (index + 1 < tokens.length && tokens[index].tokenType.name !== 'EOL') {
-                index++;
-            }
+            index = endOfEntry(tokens, index);
         } else if (!(type === 'INDENT' && depth === 1)) {
             current?.push(tokens[index]);
         }
     }
     return parts;
+}
+
+/** The last token of the entry whose key is at `index`: its end of line, or the end of the block below it. */
+function endOfEntry(tokens: IToken[], index: number): number {
+    let end = index;
+    while (end + 1 < tokens.length && tokens[end].tokenType.name !== 'EOL' && tokens[end + 1].tokenType.name !== 'INDENT') {
+        end++;
+    }
+    if (tokens[end].tokenType.name === 'EOL' || end + 1 >= tokens.length) {
+        return end;
+    }
+    let depth = 0;
+    do {
+        end++;
+        const type = tokens[end].tokenType.name;
+        depth += type === 'INDENT' ? 1 : type === 'DEDENT' ? -1 : 0;
+    } while (depth > 0 && end + 1 < tokens.length);
+    return end;
 }

@@ -1,6 +1,7 @@
 import { AstUtils, type Grammar, GrammarAST } from 'langium';
 import { type Action, ACTIONS, type ParameterKind } from '../actions/catalogue.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
+import { BOUNDS } from '../expect-rows.js';
 import { type Context, type KeySpec, partBody, snippetContext } from '../lexer/envelope-schema.js';
 
 type Schema = Record<string, unknown>;
@@ -49,6 +50,9 @@ export function yamlSchema(grammar: Grammar): Schema {
         if (action) {
             return actionSchema(action);
         }
+        if (inPart && name === 'expect-rows') {
+            return { description: explanations.get(name), ...EXPECT_ROWS };
+        }
         const nested = spec.children ? context(spec.children) : undefined;
         const below = nested && spec.list ? { type: 'array', items: nested } : nested;
         const value = spec.value ? valueSchema(spec) : undefined;
@@ -76,6 +80,15 @@ function valueSchema(spec: KeySpec): Schema {
         default: return spec.value === 'text' ? { type: 'string' } : SINGLE_VALUE;
     }
 }
+
+/** The bounds of expect-rows: one or two, each a whole number. Which may stand together is checked by the language server. */
+const EXPECT_ROWS: Schema = {
+    type: 'object',
+    properties: Object.fromEntries(Object.entries(BOUNDS).map(([bound, description]) => [bound, { description, type: 'integer', minimum: 0 }])),
+    additionalProperties: false,
+    minProperties: 1,
+    maxProperties: 2,
+};
 
 function actionSchema(action: Action): Schema {
     const description = ACTION_DESCRIPTIONS[action.name];

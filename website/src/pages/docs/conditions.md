@@ -42,6 +42,21 @@ If the condition is false, the part is skipped and recorded as skipped. That is 
       when: not index ix_orders_customer exists
 ```
 
+The questions about the current schema:
+
+| Question | True when |
+|---|---|
+| `table review exists` | the table exists |
+| `column book.isbn exists` | the column exists |
+| `index book_title_idx exists` | the index exists |
+| `constraint book.book_price_positive exists` | the table has a constraint of that name |
+| `sequence book_seq exists` | the sequence exists |
+| `column book.isbn is nullable` | the column may be empty; `is not nullable` for the opposite |
+| `column book.price has type numeric(10,2)` | the column has that type; `int` and `integer` are the same type |
+| `table review has rows` | the table has at least one row |
+
+They look at the schema that the run migrates, never at another schema of the database. A question about a table or a column that does not exist is false. Write `not` in front for the opposite. They can also stand in `verify-before`, `verify-after` and inside a statement.
+
 **The data**
 
 ```yaml

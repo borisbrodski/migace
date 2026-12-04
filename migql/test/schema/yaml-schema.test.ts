@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { parse as parseYaml } from 'yaml';
 import { describe, expect, test } from 'vitest';
+import { BOUNDS } from '../../src/expect-rows.js';
 import { ACTIONS } from '../../src/actions/catalogue.js';
 import { ACTION_DESCRIPTIONS } from '../../src/actions/descriptions.js';
 import { yamlSchema } from '../../src/schema/yaml-schema.js';
@@ -84,6 +85,22 @@ describe('YAML schema: what it describes', () => {
         expect(accepts('migration: 20260302-0900-x\nparts:\n  - p:\n      do: delete from t\n      phase: start\n')).toBe(false);
         expect(accepts('migration: 20260302-0900-x\ntestdata:\n  - table: t\n    fill: required\n')).toBe(true);
         expect(accepts('migration: 20260302-0900-x\ntestdata:\n  - table: t\n    fill: some\n')).toBe(false);
+    });
+
+    // M4.8-AC-28
+    test('expect-rows as a map of its bounds, each a whole number with its description', () => {
+        expect(partBody['expect-rows'].description).toMatch(/^How many rows the statement may change, as named bounds/);
+        expect(Object.keys(partBody['expect-rows'].properties!)).toEqual(Object.keys(BOUNDS));
+        for (const [bound, description] of Object.entries(BOUNDS)) {
+            expect(partBody['expect-rows'].properties![bound]).toEqual({ description, type: 'integer', minimum: 0 });
+        }
+        const part = (value: string) => `migration: 20260302-0900-x\nparts:\n  - p:\n      do: delete from t\n      expect-rows: ${value}\n`;
+        expect(accepts(part('{ at-least: 0, at-most: 50 }'))).toBe(true);
+        expect(accepts(part('\n        exactly: 5'))).toBe(true);
+        expect(accepts(part('0..50'))).toBe(false);
+        expect(accepts(part('{ at-lest: 1 }'))).toBe(false);
+        expect(accepts(part('{ at-most: -1 }'))).toBe(false);
+        expect(accepts(part('{}'))).toBe(false);
     });
 
     test('a statement under do is a text', () => {

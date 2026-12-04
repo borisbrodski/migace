@@ -1,11 +1,11 @@
 import { type AstNode, AstUtils, CstUtils, GrammarUtils, type IndexManager, UriUtils, type ValidationAcceptor, type ValidationChecks } from 'langium';
 import type { Range } from 'vscode-languageserver-types';
 import type {
-    ActionEntry, ColumnValue, DataType, DeleteRule, DoEntry, Expression, FormerNamesEntry, FlowMap, FunctionCall, LetDefinition, MigqlAstType, NameEntry, NameList, NameRef, Part, PartEntry, PartsEntry,
+    ActionEntry, ColumnValue, DataType, DeleteRule, DoEntry, ExpectRowsEntry, Expression, FormerNamesEntry, FlowMap, FunctionCall, LetDefinition, MigqlAstType, NameEntry, NameList, NameRef, Part, PartEntry, PartsEntry,
     Placeholder, RanCondition, RemovedEnsureColumn, RemovedRenameColumn, Snippet, TypeValue, UidEntry, UpsertEntry,
 } from '../generated/ast.js';
 import {
-    isActionEntry, isColumnReferences, isColumnValue, isDeleteRule, isDoEntry, isForeignKey, isFormerNamesEntry, isFlowMap, isInsertEntry, isIntoEntry, isKeyEntry, isNameEntry, isNameList, isNameRef, isNativeEntry,
+    isActionEntry, isBatchEntry, isColumnReferences, isColumnValue, isDeleteRule, isDoEntry, isForeignKey, isFormerNamesEntry, isFlowMap, isInsertEntry, isIntoEntry, isKeyEntry, isNameEntry, isNameList, isNameRef, isNativeEntry,
     isLetDefinition, isNegativeExpression, isNumberLiteral, isPart, isRequiresDowntimeEntry, isRowsEntry, isSnippet, isStopEntry, isTodoEntry,
     isUpsertEntry, isWhenEntry,
 } from '../generated/ast.js';
@@ -17,6 +17,7 @@ import { FUNCTIONS } from '../functions.js';
 import type { MigqlServices } from '../migql-module.js';
 import { sameName } from '../model/names.js';
 import { isConditionName } from '../references/names.js';
+import { boundProblems } from '../expect-rows.js';
 import { nameEntry, partsOf, slugOf } from '../model/snippet.js';
 
 export function registerValidationChecks(services: MigqlServices): void {
@@ -27,6 +28,7 @@ export function registerValidationChecks(services: MigqlServices): void {
         NameEntry: [validator.checkFormOfName, validator.checkFileName, validator.checkSlugIsUnique],
         UidEntry: validator.checkUidIsUnique,
         FormerNamesEntry: validator.checkFormerNames,
+        ExpectRowsEntry: validator.checkExpectRows,
         PartsEntry: validator.checkPartNamesAreUnique,
         Part: [validator.checkPartHasOneOperation, validator.checkKeysAppearOnce],
         UpsertEntry: validator.checkUpsert,
@@ -72,6 +74,21 @@ export class MigqlValidator {
     }
 
     /** A former name says which part or snippet a record of the ledger and a condition mean. It must point to one only. */
+    /** The bounds of expect-rows, and no batch on the same part. */
+    checkExpectRows(entry: ExpectRowsEntry, accept: ValidationAcceptor): void {
+        for (const { bound, message } of boundProblems(entry)) {
+            if (bound) {
+                accept('error', message, { node: bound, property: 'column' });
+            } else {
+                accept('error', message, { node: entry, keyword: 'expect-rows:' });
+            }
+        }
+        if (entry.$container.entries.some(isBatchEntry)) {
+            accept('error', '"expect-rows" and "batch" cannot stand on one part: a batch saves every portion, so a limit on the rows cannot undo them.',
+                { node: entry, keyword: 'expect-rows:' });
+        }
+    }
+
     checkFormerNames(entry: FormerNamesEntry, accept: ValidationAcceptor): void {
         const at = (index: number) => ({ node: entry, property: 'names', index } as const);
         const part = isPart(entry.$container) ? entry.$container : undefined;

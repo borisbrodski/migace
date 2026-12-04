@@ -71,7 +71,7 @@ describe('Parser: structure of a part', () => {
             'do: update t set c = 1',
             'verify-after: true',
             'batch: 20000 by id',
-            'expect-rows: 0..50',
+            'expect-rows: { at-most: 50 }',
             'phase: finish',
             'todo: Choose a value for existing customers',
         )).toEqual([

@@ -121,14 +121,12 @@ describe('The plan', () => {
             {
                 size: 20000, table: 'orders', column: 'id', key: 'orders.id',
                 before: 'update orders set ship_by = created_at where ', after: ' and (ship_by is null)',
-                count: 'select count(*) from orders where ship_by is null',
             },
             {
                 size: 500, table: 'order_item', column: '"Item Id"', key: 'i."Item Id"',
                 before: 'delete from order_item i where ', after: ' and (i.quantity = 0)',
-                count: 'select count(*) from order_item i where i.quantity = 0',
             },
-            { size: 10, table: 'cart', column: 'id', key: 'cart.id', before: 'delete from cart where ', after: '', count: 'select count(*) from cart' },
+            { size: 10, table: 'cart', column: 'id', key: 'cart.id', before: 'delete from cart where ', after: '' },
         ]);
         expect(plan.snippets[0].parts[0].steps).toEqual([{ sql: 'update orders set ship_by = created_at where ship_by is null', outsideTransaction: true }]);
     });
@@ -154,23 +152,24 @@ describe('The plan', () => {
         expect(plan.snippets[0].parts.map(part => part.steps[0].columns)).toEqual([['orders.note'], ['orders.total'], undefined]);
     });
 
-    // M4.7-AC-01, M4.7-AC-02
-    test('takes expect-rows from a part that changes rows; one number is both ends of the range', async () => {
+    // M4.7-AC-01, M4.7-AC-02, M4.8-AC-23
+    test('takes expect-rows from a part that changes rows, as a range and the bounds as written', async () => {
         const plan = await planOf({
             '20260302-0900-a': [
                 'parts:',
-                '  - a:', '      do: delete from t where c = 0', '      expect-rows: 0..50',
-                '  - b:', '      do: update t set c = 1', '      expect-rows: 5',
-                '  - c:', '      native:', '        postgresql: delete from t', '      expect-rows: 1..2',
-                '  - d:', '      do: insert into t (c) values (1)', '      expect-rows: 1',
-                '  - e:', '      insert:', '        into: t', '        values:', '          c: 1', '      expect-rows: 1',
-                '  - f:', '      upsert:', '        into: t', '        key: c', '        rows:', '          - { c: 1 }', '      expect-rows: 0..1',
+                '  - a:', '      do: delete from t where c = 0', '      expect-rows: { at-least: 0, at-most: 50 }',
+                '  - b:', '      do: update t set c = 1', '      expect-rows: { exactly: 5 }',
+                '  - c:', '      native:', '        postgresql: delete from t', '      expect-rows:', '        more-than: 0', '        less-than: 3',
+                '  - d:', '      do: insert into t (c) values (1)', '      expect-rows: { at-least: 1 }',
+                '  - e:', '      insert:', '        into: t', '        values:', '          c: 1', '      expect-rows: { exactly: 1 }',
+                '  - f:', '      upsert:', '        into: t', '        key: c', '        rows:', '          - { c: 1 }', '      expect-rows: { at-most: 1 }',
                 '  - g:', '      do: delete from t',
             ],
         });
 
         expect(plan.snippets[0].parts.map(part => part.expectRows)).toEqual([
-            { min: 0, max: 50 }, { min: 5, max: 5 }, { min: 1, max: 2 }, { min: 1, max: 1 }, { min: 1, max: 1 }, { min: 0, max: 1 }, undefined,
+            { min: 0, max: 50, text: 'at-least 0, at-most 50' }, { min: 5, max: 5, text: 'exactly 5' }, { min: 1, max: 2, text: 'more-than 0, less-than 3' },
+            { min: 1, text: 'at-least 1' }, { min: 1, max: 1, text: 'exactly 1' }, { min: 0, max: 1, text: 'at-most 1' }, undefined,
         ]);
     });
 
@@ -224,11 +223,9 @@ describe('What cannot be compiled', () => {
         [['parts:', '  - p:', '      column-set-not-null: { table: t, column: c }', '      batch: 100 by id'], '20260302-0900-a.migql.yaml, part "p": "batch" belongs to a part with one update or delete of MigQL. The script adds the range of each portion to its condition, so native SQL, insert, upsert and actions cannot run in portions.'],
         [['parts:', '  - p:', '      do: alter table t add column c integer', '      batch: 100 by id'], '20260302-0900-a.migql.yaml, part "p": "batch" belongs to a part with one update or delete of MigQL. The script adds the range of each portion to its condition, so native SQL, insert, upsert and actions cannot run in portions.'],
         // M4.7-AC-01, M4.7-AC-02
-        [['parts:', '  - p:', '      do: delete from t', '      expect-rows: 50..0'],
-            '20260302-0900-a.migql.yaml, part "p": "expect-rows: 50..0" has the larger number first. Write the range as 0..50.'],
-        [['parts:', '  - p:', '      do: alter table t add column c integer', '      expect-rows: 0'],
+        [['parts:', '  - p:', '      do: alter table t add column c integer', '      expect-rows: { exactly: 0 }'],
             '20260302-0900-a.migql.yaml, part "p": "expect-rows" belongs to a part that changes rows: insert, update, delete, upsert or native SQL.'],
-        [['parts:', '  - p:', '      column-set-not-null: { table: t, column: c }', '      expect-rows: 0'],
+        [['parts:', '  - p:', '      column-set-not-null: { table: t, column: c }', '      expect-rows: { exactly: 0 }'],
             '20260302-0900-a.migql.yaml, part "p": "expect-rows" belongs to a part that changes rows: insert, update, delete, upsert or native SQL.'],
         [['parts:', '  - p:', '      native:', '        oracle: select 1 from dual'],
             '20260302-0900-a.migql.yaml, part "p": The part "p" has native SQL for oracle, but none for postgresql.'],

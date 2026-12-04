@@ -56,7 +56,7 @@ parts:
         update orders
         set status_id = (select id from order_status where code = 'UNKNOWN')
         where status_id is null
-      expect-rows: 0..1000
+      expect-rows: { at-least: 0, at-most: 1000 }
       verify-after:
         - all: orders.status_id is not null
 
@@ -113,7 +113,7 @@ from 1.1.1   2 snippets to apply    A = B   ok
 
 20260518-1000-order-status
   link-status       1 of 2 test rows matched
-  default-unknown   1 row set to UNKNOWN, within 0..1000
+  default-unknown   1 row set to UNKNOWN, expect-rows allows at-least 0, at-most 1000
   verify-after      all orders have a status_id
 
 Proven. Fingerprint 4be1…07c2

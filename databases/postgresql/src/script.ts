@@ -131,7 +131,7 @@ function installSections(plan: Plan): Section[] {
             const none = 'null::text[], null::text[]';
             return [
                 { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none}, ${none},\n    null, null::text[])` },
-                { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none},\n    null, null::text[], null, null)` },
+                { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none},\n    null, null::text[], null, null, null)` },
             ];
         });
     });
@@ -185,7 +185,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         const position = `${index + 1}, ${steps.length}`;
         const before = `${conditions(when)},\n    ${conditions(part.verifyBefore)}`;
         const after = conditions(part.verifyAfter);
-        const range = `${part.expectRows?.min ?? 'null'}, ${part.expectRows?.max ?? 'null'}`;
+        const range = part.expectRows ? `${part.expectRows.min}, ${part.expectRows.max ?? 'null'}, ${literal(part.expectRows.text)}` : 'null, null, null';
         if (part.batch && step) {
             const batch = part.batch;
             // The start of the try is committed on its own; the batch commits after every portion, so it is sent outside a transaction.
@@ -194,8 +194,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
                 {
                     kind: 'statement', outsideTransaction: true, label,
                     sql: `call pg_temp.migace_batch(${identity}, ${position},\n    ${literal(step.sql)},\n    ${literal(batch.before)}, ${literal(batch.after)},\n    ` +
-                        `${literal(batch.table)}, ${literal(batch.column)}, ${literal(batch.key)}, ${batch.size},\n    ${literal(batch.count)},\n    ` +
-                        `${range},\n    ${after})`,
+                        `${literal(batch.table)}, ${literal(batch.column)}, ${literal(batch.key)}, ${batch.size},\n    ${after})`,
                 },
             ];
         }
@@ -565,7 +564,7 @@ begin
 end
 $migace$`,
         `create or replace procedure pg_temp.migace_batch(${identity}, p_sql text, p_head text, p_tail text, p_table text, p_column text, p_key text, p_size integer,
-    p_count text, p_min integer, p_max integer, p_after text[], p_after_text text[]) language plpgsql as $migace$
+    p_after text[], p_after_text text[]) language plpgsql as $migace$
 declare
     v_started timestamptz := clock_timestamp();
     v_attempts integer := pg_temp.migace_setting('lock_attempts', '${LIMITS.lock_attempts}')::integer;
@@ -576,7 +575,6 @@ declare
     v_rows bigint;
     v_portions integer;
     v_total bigint;
-    v_count bigint;
     v_untrue integer;
     v_code text;
     v_message text;
@@ -598,14 +596,6 @@ begin
         end if;
         select b.last_key, b.portions, b.rows_changed into v_from, v_portions, v_total from ${t('batch')} b where b.snippet_uid = p_uid and b.part = p_part;
         if not found then
-            -- expect-rows cannot undo portions that are saved, so the rows are counted before the first one.
-            if p_min is not null then
-                execute p_count into v_count;
-                if v_count not between p_min and p_max then
-                    raise exception using errcode = 'MA003', message = format('would change %s %s; expect-rows allows %s', v_count,
-                        case when v_count = 1 then 'row' else 'rows' end, case when p_min = p_max then p_min::text else p_min || '..' || p_max end);
-                end if;
-            end if;
             insert into ${t('batch')} (snippet_uid, part, last_key, portions, rows_changed, started_at) values (p_uid, p_part, null, 0, 0, clock_timestamp());
             v_portions := 0;
             v_total := 0;
@@ -697,7 +687,7 @@ begin
 end
 $migace$`,
         `create or replace function pg_temp.migace_step(${identity}, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[],
-    p_min integer, p_max integer) returns void language plpgsql as $migace$
+    p_min integer, p_max integer, p_expect text) returns void language plpgsql as $migace$
 declare
     v_untrue integer;
     v_rows bigint;
@@ -725,11 +715,10 @@ begin
             end if;
             execute p_sql;
             get diagnostics v_rows = row_count;
-            -- expect-rows: a number outside the range undoes the statement, as every failure of a step does.
-            if p_min is not null then
-                if v_rows not between p_min and p_max then
-                    raise exception using errcode = 'MA003', message = format('changed %s %s; expect-rows allows %s', v_rows,
-                        case when v_rows = 1 then 'row' else 'rows' end, case when p_min = p_max then p_min::text else p_min || '..' || p_max end);
+            -- expect-rows: a number outside the bounds undoes the statement, as every failure of a step does.
+            if p_expect is not null then
+                if v_rows < p_min or v_rows > coalesce(p_max, v_rows) then
+                    raise exception using errcode = 'MA003', message = format('changed %s; expect-rows allows %s', pg_temp.migace_count(v_rows, 'row'), p_expect);
                 end if;
                 update ${t('part_run')} set rows_changed = v_rows where id = current_setting('migace.try')::bigint;
             end if;

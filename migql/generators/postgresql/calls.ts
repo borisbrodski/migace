@@ -130,15 +130,10 @@ function expression(expr: Fields, found: { calls: Call[], problems: string[] }):
 
 /** `execute` of a single string literal runs a statement that the build can read. Any other text is built at run time. */
 function dynamic(query: Fields, found: { calls: Call[], problems: string[] }): void {
+    // The PL/pgSQL parser has read the expression already, so PostgreSQL's parser reads it as well.
     const text = String((query.PLpgSQL_expr as Fields).query);
-    let literal: string | undefined;
-    try {
-        const target = (((parseSync(`select ${text}`) as { stmts: Array<{ stmt: Fields }> }).stmts[0].stmt.SelectStmt as Fields).targetList as Fields[]);
-        const value = (((target.length === 1 ? target[0].ResTarget as Fields : {}).val as Fields | undefined)?.A_Const as Fields | undefined)?.sval as Fields | undefined;
-        literal = value?.sval as string | undefined;
-    } catch {
-        literal = undefined;
-    }
+    const [target] = ((parseSync(`select ${text}`) as { stmts: Array<{ stmt: Fields }> }).stmts[0].stmt.SelectStmt as Fields).targetList as Fields[];
+    const literal = ((((target.ResTarget as Fields).val as Fields).A_Const as Fields | undefined)?.sval as Fields | undefined)?.sval as string | undefined;
     if (literal === undefined) {
         found.problems.push(DYNAMIC);
         return;

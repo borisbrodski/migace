@@ -31,6 +31,11 @@ export const NOT_BY_A_TEST = {
     'M4.4-AC-37': 'the versions of the actions in the workflow files',
     'M4.4-AC-38': 'the website and the README',
     'M4.6-AC-11': 'replaced by M4.8-AC-13: the code of a do block is checked now, see calls.test.ts',
+    'M4.7-AC-18': 'no longer holds: replaced by M4.8-AC-27, expect-rows and batch on one part are an error',
+    'M4.7-AC-19': 'the snippets of the bookshop; the tests of the bookshop run them',
+    'M4.7-AC-20': 'the status page of the website',
+    'M4.8-AC-07': 'the note Stable state and release',
+    'M4.8-AC-31': 'the bookshop and the website; the tests of the website examples parse them',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;
@@ -49,6 +54,11 @@ export function doneSpecs(readme) {
 /** The criteria that a spec defines: those in bold. */
 export function criteriaOf(spec) {
     return [...spec.matchAll(/\*\*(M\d+(?:\.\d+)?-AC-\d+)\*\*/g)].map(match => match[1]);
+}
+
+/** The places where a text names a range of criteria instead of each one: "M4.6-AC-24 to M4.6-AC-33", "37 to 40". */
+export function rangesIn(text) {
+    return text.match(/M\d+(?:\.\d+)?-AC-\d+ (?:to|-|–) (?:M\d+(?:\.\d+)?-AC-)?\d+/g) ?? [];
 }
 
 /** The criteria that a text names. */
@@ -84,3 +94,10 @@ export function unnamedCriteria(root) {
     return all.filter(id => !named.has(id) && !(id in NOT_BY_A_TEST));
 }
 unnamedCriteria.inputs = inputs;
+
+/** The test files that name a range of criteria. */
+export function testsWithRanges(root) {
+    return TEST_FOLDERS.flatMap(folder => testFiles(path.join(root, folder)))
+        .filter(file => rangesIn(fs.readFileSync(file, 'utf8')).length > 0)
+        .map(file => path.relative(root, file).replace(/\\/g, '/'));
+}

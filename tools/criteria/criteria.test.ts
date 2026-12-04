@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 // @ts-expect-error: a module of the tools, written in JavaScript
-import { criteriaOf, doneSpecs, namedIn, NOT_BY_A_TEST, unnamedCriteria } from './criteria.mjs';
+import { criteriaOf, doneSpecs, namedIn, NOT_BY_A_TEST, rangesIn, testsWithRanges, unnamedCriteria } from './criteria.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -29,6 +29,14 @@ describe('The check of the criteria', () => {
 
         expect([...named].sort()).toEqual(['M99.1-AC-24', 'M99.1-AC-3']);
         expect(named.has('M99.1-AC-2')).toBe(false);
+    });
+
+    // M4.8-AC-08
+    test('finds no test that names a range of criteria instead of each one', () => {
+        const to = ' to ';
+        expect(rangesIn(`// M99.1-AC-24${to}M99.1-AC-33\n// M99.1-AC-37${to}40\n// M99.1-AC-3, M99.1-AC-4`))
+            .toEqual([`M99.1-AC-24${to}M99.1-AC-33`, `M99.1-AC-37${to}40`]);
+        expect(testsWithRanges(root)).toEqual([]);
     });
 
     // M4.8-AC-09

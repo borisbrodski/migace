@@ -352,7 +352,7 @@ $migace$
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace procedure pg_temp.migace_batch(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_head text, p_tail text, p_table text, p_column text, p_key text, p_size integer,
-    p_count text, p_min integer, p_max integer, p_after text[], p_after_text text[]) language plpgsql as $migace$
+    p_after text[], p_after_text text[]) language plpgsql as $migace$
 declare
     v_started timestamptz := clock_timestamp();
     v_attempts integer := pg_temp.migace_setting('lock_attempts', '90')::integer;
@@ -363,7 +363,6 @@ declare
     v_rows bigint;
     v_portions integer;
     v_total bigint;
-    v_count bigint;
     v_untrue integer;
     v_code text;
     v_message text;
@@ -385,14 +384,6 @@ begin
         end if;
         select b.last_key, b.portions, b.rows_changed into v_from, v_portions, v_total from @migace_schema@.mig_batch b where b.snippet_uid = p_uid and b.part = p_part;
         if not found then
-            -- expect-rows cannot undo portions that are saved, so the rows are counted before the first one.
-            if p_min is not null then
-                execute p_count into v_count;
-                if v_count not between p_min and p_max then
-                    raise exception using errcode = 'MA003', message = format('would change %s %s; expect-rows allows %s', v_count,
-                        case when v_count = 1 then 'row' else 'rows' end, case when p_min = p_max then p_min::text else p_min || '..' || p_max end);
-                end if;
-            end if;
             insert into @migace_schema@.mig_batch (snippet_uid, part, last_key, portions, rows_changed, started_at) values (p_uid, p_part, null, 0, 0, clock_timestamp());
             v_portions := 0;
             v_total := 0;
@@ -491,7 +482,7 @@ $migace$
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_step(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[],
-    p_min integer, p_max integer) returns void language plpgsql as $migace$
+    p_min integer, p_max integer, p_expect text) returns void language plpgsql as $migace$
 declare
     v_untrue integer;
     v_rows bigint;
@@ -519,11 +510,10 @@ begin
             end if;
             execute p_sql;
             get diagnostics v_rows = row_count;
-            -- expect-rows: a number outside the range undoes the statement, as every failure of a step does.
-            if p_min is not null then
-                if v_rows not between p_min and p_max then
-                    raise exception using errcode = 'MA003', message = format('changed %s %s; expect-rows allows %s', v_rows,
-                        case when v_rows = 1 then 'row' else 'rows' end, case when p_min = p_max then p_min::text else p_min || '..' || p_max end);
+            -- expect-rows: a number outside the bounds undoes the statement, as every failure of a step does.
+            if p_expect is not null then
+                if v_rows < p_min or v_rows > coalesce(p_max, v_rows) then
+                    raise exception using errcode = 'MA003', message = format('changed %s; expect-rows allows %s', pg_temp.migace_count(v_rows, 'row'), p_expect);
                 end if;
                 update @migace_schema@.mig_part_run set rows_changed = v_rows where id = current_setting('migace.try')::bigint;
             end if;
@@ -1058,7 +1048,7 @@ select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:3ec9
 select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:3ec98e8afa076b566f9cf093f5fb4174bb66ee40203ac87b08eb862bf9f7a561', 1, 7,
     'create sequence bookshop_seq start with 1 increment by 50',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/101-generated.sql:5"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:65416e529e94d9140e3c10a4ba6ed85daea7f7cd85f8eaa1aa1befe9e258c348', 2, 7,
     'create table customer (
@@ -1082,7 +1072,7 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:65416
   primary key (id)
 )',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/101-generated.sql:14"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:0f1ce1b37032e6d84c10fc2b5812fc0928f5efeefc015240b5f54f5c49152da7', 3, 7,
     'create table book (
@@ -1108,7 +1098,7 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:0f1ce
   constraint ck_book_price check (price_cents >= 0)
 )',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/101-generated.sql:24"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:7da83c6df3b1d01fea1b8fb07481db121dbce0b0d3a54154dfd93c3dfc128af8', 4, 7,
     'create table order_status (
@@ -1130,7 +1120,7 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:7da83
   constraint uq_order_status_code unique (code)
 )',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/101-generated.sql:32"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:6fa1ea4a1dd32cd6e3dcf4529fb14156c41c2f3c5f79ee61c893fcfb648c5cb5', 5, 7,
     'create table orders (
@@ -1160,7 +1150,7 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:6fa1e
   constraint fk_orders_status foreign key (status_id) references order_status
 )',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/101-generated.sql:44"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:c6a712e9c926f2a965178a9b32c3bf2ba5dd62496129ca01b08b4dfc0404cfee', 6, 7,
     'create table order_item (
@@ -1184,7 +1174,7 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:c6a71
   primary key (id)
 )',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/101-generated.sql:53"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:ce8aa344daf764ac3c0034e08019722e978febdbe03ec311240e08300981fd34', 7, 7,
     'create table review (
@@ -1214,7 +1204,7 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:ce8aa
   constraint fk_review_customer foreign key (customer_id) references customer
 )',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/102-indexes.sql:3"
 select pg_temp.migace_begin('@install', 'install', '102-indexes.sql', 'v1:586d93cd1ce70ca9ee97ed75b603de0157a030b77b974dd7373571f2f95da48c', 1, 2,
     'create index ix_orders_customer on orders (customer_id)',
@@ -1224,7 +1214,7 @@ select pg_temp.migace_begin('@install', 'install', '102-indexes.sql', 'v1:586d93
 select pg_temp.migace_step('@install', 'install', '102-indexes.sql', 'v1:586d93cd1ce70ca9ee97ed75b603de0157a030b77b974dd7373571f2f95da48c', 1, 2,
     'create index ix_orders_customer on orders (customer_id)',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/102-indexes.sql:4"
 select pg_temp.migace_begin('@install', 'install', '102-indexes.sql', 'v1:21fd67cf61890c5238869c510850097397693d270d642c0cd997f519632a2493', 2, 2,
     'create index ix_review_book on review (book_id)',
@@ -1234,7 +1224,7 @@ select pg_temp.migace_begin('@install', 'install', '102-indexes.sql', 'v1:21fd67
 select pg_temp.migace_step('@install', 'install', '102-indexes.sql', 'v1:21fd67cf61890c5238869c510850097397693d270d642c0cd997f519632a2493', 2, 2,
     'create index ix_review_book on review (book_id)',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/103-search.sql:4"
 select pg_temp.migace_begin('@install', 'install', '103-search.sql', 'v1:174ac24282c6740463381a328a1dd1048c6b9cfaaa39e9d080466bfa6bdcd6cc', 1, 1,
     'create index ix_book_title_lower on book (lower(title))',
@@ -1244,7 +1234,7 @@ select pg_temp.migace_begin('@install', 'install', '103-search.sql', 'v1:174ac24
 select pg_temp.migace_step('@install', 'install', '103-search.sql', 'v1:174ac24282c6740463381a328a1dd1048c6b9cfaaa39e9d080466bfa6bdcd6cc', 1, 1,
     'create index ix_book_title_lower on book (lower(title))',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="install, schema/130-reference-data.sql:1"
 select pg_temp.migace_begin('@install', 'install', '130-reference-data.sql', 'v1:49e9b57c6897090f1b9e7fc480ed3fd9e000abcef3abb1ca2468c9669011b218', 1, 1,
     '-- Rows that a new database needs from the first day. The existing shops got them from the part add-statuses.
@@ -1266,7 +1256,7 @@ insert into order_status (id, code, label) values
   (4, ''CANCELLED'', ''Cancelled''),
   (5, ''UNKNOWN'',   ''Unknown'')',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement
 select pg_temp.migace_known('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', array['add-column', 'fill-existing', 'make-mandatory']::text[], array['add-column', 'fill-existing', 'make-mandatory']::text[])
 -- @migace statement label="20260302-0900-customer-loyalty, part add-column"
@@ -1279,7 +1269,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'add-column', 'v1:46ef9d6135ed41c4c238eb2a06c0cc0c6536bc5066fac6747273dfeacc803ede', 1, 1,
     'alter table customer add column loyalty_level varchar(10)',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260302-0900-customer-loyalty, part fill-existing"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'fill-existing', 'v1:1c27a3e76c95b432f00ab60011ab94f0cb1aaa69c14bac8f72ff5ae94ac975c3', 1, 1,
     'update customer set loyalty_level = ''BRONZE''',
@@ -1290,7 +1280,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'fill-existing', 'v1:1c27a3e76c95b432f00ab60011ab94f0cb1aaa69c14bac8f72ff5ae94ac975c3', 1, 1,
     'update customer set loyalty_level = ''BRONZE''',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 1, 4,
     'alter table customer add constraint customer_loyalty_level_not_null check (loyalty_level is not null) not valid',
@@ -1301,7 +1291,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 1, 4,
     'alter table customer add constraint customer_loyalty_level_not_null check (loyalty_level is not null) not valid',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 2, 4,
     'alter table customer validate constraint customer_loyalty_level_not_null',
@@ -1312,7 +1302,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 2, 4,
     'alter table customer validate constraint customer_loyalty_level_not_null',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 3, 4,
     'alter table customer alter column loyalty_level set not null',
@@ -1323,7 +1313,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 3, 4,
     'alter table customer alter column loyalty_level set not null',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 4, 4,
     'alter table customer drop constraint customer_loyalty_level_not_null',
@@ -1334,7 +1324,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 4, 4,
     'alter table customer drop constraint customer_loyalty_level_not_null',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement
 select pg_temp.migace_snippet('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', array['add-column', 'fill-existing', 'make-mandatory']::text[], null)
 -- @migace statement
@@ -1365,7 +1355,7 @@ select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-t
     primary key (id)
 )',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260309-1400-review-table, part fk-book"
 select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-book', 'v1:426a7335bcdb53e691a14f3286e4d9967b19e18ce0db61ee2aa23065fe90b4cb', 1, 1,
     'alter table review add constraint fk_review_book foreign key (book_id) references book',
@@ -1376,7 +1366,7 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-book', 'v1:426a7335bcdb53e691a14f3286e4d9967b19e18ce0db61ee2aa23065fe90b4cb', 1, 1,
     'alter table review add constraint fk_review_book foreign key (book_id) references book',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260309-1400-review-table, part fk-customer"
 select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-customer', 'v1:1b3fe3a75f4fe3571e96f281094d7941e34a2ce72d354b1bd69164fb7c6d19db', 1, 1,
     'alter table review add constraint fk_review_customer foreign key (customer_id) references customer',
@@ -1387,7 +1377,7 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-customer', 'v1:1b3fe3a75f4fe3571e96f281094d7941e34a2ce72d354b1bd69164fb7c6d19db', 1, 1,
     'alter table review add constraint fk_review_customer foreign key (customer_id) references customer',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260309-1400-review-table, part index-book"
 select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'index-book', 'v1:3e42da17ec5e0197b6dff7e9afed933fbc8347797c6faa71f30bd98066a1f1c2', 1, 1,
     'create index ix_review_book on review (book_id)',
@@ -1398,7 +1388,7 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'index-book', 'v1:3e42da17ec5e0197b6dff7e9afed933fbc8347797c6faa71f30bd98066a1f1c2', 1, 1,
     'create index ix_review_book on review (book_id)',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement
 select pg_temp.migace_snippet('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[], null)
 -- @migace statement
@@ -1440,7 +1430,7 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     constraint uq_order_status_code unique (code)
 )',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260518-1000-order-status, part add-statuses"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-statuses', 'v1:e2211f2711807c75301dd39fdf617336ca5364591f7663afc0dd520c9c5fafc7', 1, 1,
     'insert into order_status (id, code, label) values
@@ -1461,7 +1451,7 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     (4, ''CANCELLED'', ''Cancelled''),
     (5, ''UNKNOWN'', ''Unknown'')',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260518-1000-order-status, part add-status-id"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-status-id', 'v1:cf0b54d570650f5262478046c444ab8169c494aba5c99159afa302534f919d9b', 1, 1,
     'alter table orders add column status_id bigint',
@@ -1472,7 +1462,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-status-id', 'v1:cf0b54d570650f5262478046c444ab8169c494aba5c99159afa302534f919d9b', 1, 1,
     'alter table orders add column status_id bigint',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260518-1000-order-status, part link-status"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'link-status', 'v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8', 1, 1,
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id is null',
@@ -1484,20 +1474,18 @@ call pg_temp.migace_batch('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-sta
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id is null',
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where ', ' and (o.status_id is null)',
     'orders', 'id', 'o.id', 20000,
-    'select count(*) from orders o where o.status_id is null',
-    null, null,
     null::text[], null::text[])
 -- @migace statement label="20260518-1000-order-status, part default-unknown"
-select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'default-unknown', 'v1:7e866ddaa81fcc3dd9ac142887e0a581697bf7d85abc7023988592e468906371', 1, 1,
+select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'default-unknown', 'v1:17a5ddc83b5f4318bb8da3e363e83afbee6940222bee8b02fcaaf6149df60a56', 1, 1,
     'update orders set status_id = (select id from order_status where code = ''UNKNOWN'') where status_id is null',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[])
 -- @migace statement label="20260518-1000-order-status, part default-unknown"
-select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'default-unknown', 'v1:7e866ddaa81fcc3dd9ac142887e0a581697bf7d85abc7023988592e468906371', 1, 1,
+select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'default-unknown', 'v1:17a5ddc83b5f4318bb8da3e363e83afbee6940222bee8b02fcaaf6149df60a56', 1, 1,
     'update orders set status_id = (select id from order_status where code = ''UNKNOWN'') where status_id is null',
     array['not exists (select 1 from orders where (orders.status_id is not null) is not true)']::text[], array['all: orders.status_id is not null']::text[],
-    null, null::text[], 0, 1000)
+    null, null::text[], 0, 1000, 'at-least 0, at-most 1000')
 -- @migace statement label="20260518-1000-order-status, part status-fk"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 1, 2,
     'alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid',
@@ -1508,7 +1496,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 1, 2,
     'alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260518-1000-order-status, part status-fk"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 2, 2,
     'alter table orders validate constraint fk_orders_status',
@@ -1519,7 +1507,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 2, 2,
     'alter table orders validate constraint fk_orders_status',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 1, 4,
     'alter table orders add constraint orders_status_id_not_null check (status_id is not null) not valid',
@@ -1530,7 +1518,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 1, 4,
     'alter table orders add constraint orders_status_id_not_null check (status_id is not null) not valid',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 2, 4,
     'alter table orders validate constraint orders_status_id_not_null',
@@ -1541,7 +1529,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 2, 4,
     'alter table orders validate constraint orders_status_id_not_null',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 3, 4,
     'alter table orders alter column status_id set not null',
@@ -1552,7 +1540,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 3, 4,
     'alter table orders alter column status_id set not null',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 4, 4,
     'alter table orders drop constraint orders_status_id_not_null',
@@ -1563,7 +1551,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 4, 4,
     'alter table orders drop constraint orders_status_id_not_null',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement
 select pg_temp.migace_snippet('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[], null)
 -- @migace statement
@@ -1578,47 +1566,45 @@ select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-
 select pg_temp.migace_step('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'add-column', 'v1:a2ec6b440775e1a479b8abea2917334b27d88602f6a4f2c3af4963e2a01c03ec', 1, 1,
     'alter table orders add column ship_by date',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260525-1100-orders-ship-by, part fill-ship-by"
-select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:23943478978aac5c16e4ab745f2b63f13e3ce85a219fe2a3a3a6c24a9e62ebd4', 1, 1,
+select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:2927b2a35c2338d449df4b3190e7d49b315504e9101ce39f35238ac1f677e3b7', 1, 1,
     'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[])
 -- @migace statement outside-transaction label="20260525-1100-orders-ship-by, part fill-ship-by"
-call pg_temp.migace_batch('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:23943478978aac5c16e4ab745f2b63f13e3ce85a219fe2a3a3a6c24a9e62ebd4', 1, 1,
+call pg_temp.migace_batch('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:2927b2a35c2338d449df4b3190e7d49b315504e9101ce39f35238ac1f677e3b7', 1, 1,
     'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null',
     'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ', ' and (ship_by is null)',
     'orders', 'id', 'orders.id', 20000,
-    'select count(*) from orders where ship_by is null',
-    null, null,
     array['not exists (select 1 from orders where (orders.ship_by is not null) is not true)']::text[], array['all: orders.ship_by is not null']::text[])
 -- @migace statement
 select pg_temp.migace_snippet('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', array['add-column', 'fill-ship-by']::text[], null)
 -- @migace statement
 select pg_temp.migace_known('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', array['price-not-negative']::text[], array['price-not-negative']::text[])
 -- @migace statement label="20260601-0900-book-price-check, part price-not-negative"
-select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:3dd5f50446f1af7ba1f67726c307a8c964d5daa494f5fdc5d401171d156ca97d', 1, 2,
+select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63', 1, 2,
     'alter table book add constraint ck_book_price check (price_cents >= 0) not valid',
     null::text[], null::text[],
     array['not exists (select 1 from book where (book.price_cents < 0))']::text[], array['none: book.price_cents < 0']::text[],
     null, null::text[])
 -- @migace statement label="20260601-0900-book-price-check, part price-not-negative"
-select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:3dd5f50446f1af7ba1f67726c307a8c964d5daa494f5fdc5d401171d156ca97d', 1, 2,
+select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63', 1, 2,
     'alter table book add constraint ck_book_price check (price_cents >= 0) not valid',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement label="20260601-0900-book-price-check, part price-not-negative"
-select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:3dd5f50446f1af7ba1f67726c307a8c964d5daa494f5fdc5d401171d156ca97d', 2, 2,
+select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63', 2, 2,
     'alter table book validate constraint ck_book_price',
     null::text[], null::text[],
     array['not exists (select 1 from book where (book.price_cents < 0))']::text[], array['none: book.price_cents < 0']::text[],
     null, null::text[])
 -- @migace statement label="20260601-0900-book-price-check, part price-not-negative"
-select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:3dd5f50446f1af7ba1f67726c307a8c964d5daa494f5fdc5d401171d156ca97d', 2, 2,
+select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63', 2, 2,
     'alter table book validate constraint ck_book_price',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement
 select pg_temp.migace_snippet('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', array['price-not-negative']::text[], null)
 -- @migace statement
@@ -1633,7 +1619,7 @@ select pg_temp.migace_begin('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-ti
 select pg_temp.migace_step('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'title-lower-index', 'v1:bbf78688dda3995462839f0c421e9e063f327c514fec32c5fa4a9af4e89b4207', 1, 1,
     'create index ix_book_title_lower on book (lower(title))',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement
 select pg_temp.migace_snippet('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['title-lower-index']::text[], null)
 -- @migace statement
@@ -1648,7 +1634,7 @@ select pg_temp.migace_begin('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-t
 select pg_temp.migace_step('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', 'widen-total', 'v1:4650afd17cd9490add7b0ea5ea8c8c5b5ce14dec3e2e53e67191f581fdaa262d', 1, 1,
     'alter table orders alter column total_cents type bigint',
     null::text[], null::text[],
-    null, array['orders.total_cents']::text[], null, null)
+    null, array['orders.total_cents']::text[], null, null, null)
 -- @migace statement
 select pg_temp.migace_snippet('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', array['widen-total']::text[], null)
 -- @migace statement
@@ -1663,7 +1649,7 @@ select pg_temp.migace_begin('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-
 select pg_temp.migace_step('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', 'relink', 'v1:7d3bbcfc038262e6a766eabdf67b5b8b320500358002a1caca9dcbeb91f847cd', 1, 1,
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id = (select id from order_status where code = ''UNKNOWN'') and exists (select 1 from order_status s where s.code = upper(trim(o.status)))',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement
 select pg_temp.migace_snippet('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', array['relink']::text[], null)
 -- @migace statement
@@ -1678,7 +1664,7 @@ select pg_temp.migace_begin('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-custome
 select pg_temp.migace_step('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83', 1, 1,
     'alter table customer rename column mail to email',
     null::text[], null::text[],
-    null, null::text[], null, null)
+    null, null::text[], null, null, null)
 -- @migace statement
 select pg_temp.migace_snippet('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', array['rename-mail']::text[], null)
 -- @migace statement label="view v_order_totals"

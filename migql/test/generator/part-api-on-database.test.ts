@@ -14,6 +14,8 @@ beforeAll(async () => {
         create schema other;
         create table shop.book (id bigint primary key, isbn varchar(20), title character varying(200) not null, price numeric(10, 2),
             pages int, published timestamp(3), constraint book_price_positive check (price > 0));
+        create type shop.book_state as enum ('new', 'sold');
+        alter table shop.book add column state shop.book_state;
         create table shop.review (id bigint primary key);
         create sequence shop.book_seq;
         create table other.review (id bigint primary key, note text not null);
@@ -89,6 +91,9 @@ describe('has type', () => {
         ['column book.published has type timestamp(3)', true],
         ['column book.published has type timestamp(3) without time zone', true],
         ['column book.published has type timestamp', false],
+        ['column book.state has type book_state', true],
+        ['column book.state has type "book_state"', true],
+        ['column book.state has type text', false],
     ])('%s is %s', async (question, expected) => {
         expect(await answer(question)).toBe(expected);
     });

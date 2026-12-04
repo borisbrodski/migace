@@ -104,6 +104,27 @@ describe('The calls in a statement', () => {
         expect(callsIn("do $$ declare r record; begin for r in execute 'select 1' || 'x' loop null; end loop; end $$").problems).toHaveLength(1);
     });
 
+    test('of a text that is no SQL are none', () => {
+        expect(callsIn('this is not sql')).toEqual({ calls: [], problems: [] });
+    });
+
+    test('include those of a do block whose code contains the quote that the check puts around it', () => {
+        expect(callsIn("do $q$ begin perform a('$migace$'); perform b('$migace_$'); end $q$").calls.map(call => call.name)).toEqual(['a', 'b']);
+    });
+
+    test('a do block that PostgreSQL cannot read is a problem', () => {
+        expect(callsIn('do $$ begin perform a(; end $$').problems).toEqual([expect.stringMatching(/^has a do block that PostgreSQL cannot read: /)]);
+    });
+
+    // M4.8-AC-14
+    test('include those of return query execute and open … for execute with a string literal; any other text is a problem', () => {
+        const block = (statement: string) => `do $$ declare c refcursor; begin ${statement}; end $$`;
+
+        expect(callsIn(block("open c for execute 'select k(1)'")).calls).toEqual([{ kind: 'function', name: 'k' }]);
+        expect(callsIn(block("open c for execute 'select ' || 'k(1)'")).problems).toHaveLength(1);
+        expect(callsIn(block("execute 'select k($1)' using l(2)")).calls.map(call => call.name)).toEqual(['k', 'l']);
+    });
+
     test('a do block in another language than PL/pgSQL is a problem', () => {
         expect(callsIn("do language plperl $$ 1; $$").problems).toEqual(['has a do block in the language plperl, which the build cannot check. Write it in plpgsql.']);
     });

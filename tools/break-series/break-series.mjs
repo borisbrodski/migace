@@ -52,17 +52,18 @@ export const BREAKS = [
     ['the permissions of a view on a changed column are lost', "            insert into ${t('object')} (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, pg_temp.migace_grants(v_view.oid))", "            insert into ${t('object')} (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, null)"],
     ['a ledger of format 1 is not upgraded', '        if v_format < 2 then', '        if false then'],
     // M4.7
-    ['expect-rows is not checked', '                if v_rows not between p_min and p_max then', '                if false then'],
-    ['expect-rows with batch does not count before the first portion', '                if v_count not between p_min and p_max then', '                if false then'],
+    ['expect-rows is not checked', '                if v_rows < p_min or v_rows > coalesce(p_max, v_rows) then', '                if false then'],
     ['a portion is not committed', "        raise notice '%, part %: portion %, % so far', p_snippet, p_part, v_portions, pg_temp.migace_count(v_total, 'row');\n        commit;",
         "        raise notice '%, part %: portion %, % so far', p_snippet, p_part, v_portions, pg_temp.migace_count(v_total, 'row');"],
-    // M4.8
-    ['a portion loses the text after its range', "|| format('%s <= %L::%s', p_key, v_to, v_type) || p_tail;", "|| format('%s <= %L::%s', p_key, v_to, v_type);"],
     ['a portion has no lower bound', "case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end", "''"],
     ['a continued batch checks its conditions again', "    if p_step = 1 and not exists (select 1 from ${t('batch')} b where b.snippet_uid = p_uid and b.part = p_part) then", '    if p_step = 1 then'],
     ['the key of a batch is not checked', "        if v_type is null then\n            raise exception using errcode = 'MA004',", "        if false then\n            raise exception using errcode = 'MA004',"],
     ['verify-after of a batch is not checked', "            raise exception using message = 'verify-after is not true: ' || p_after_text[v_untrue], errcode = 'MA002';\n        end if;\n        update ${t('batch')} set ended_at",
         "            null;\n        end if;\n        update ${t('batch')} set ended_at"],
+    // M4.8
+    ['expect-rows has no upper bound', '                if v_rows < p_min or v_rows > coalesce(p_max, v_rows) then', '                if v_rows < p_min then'],
+    ['expect-rows has no lower bound', '                if v_rows < p_min or v_rows > coalesce(p_max, v_rows) then', '                if v_rows > coalesce(p_max, v_rows) then'],
+    ['a portion loses the text after its range', "|| format('%s <= %L::%s', p_key, v_to, v_type) || p_tail;", "|| format('%s <= %L::%s', p_key, v_to, v_type);"],
 ];
 
 /** What is not copied: the history, the installed packages, which are linked, and what tools write. */
