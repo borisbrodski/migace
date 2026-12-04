@@ -1,0 +1,168 @@
+import { afterEach, describe, expect, test } from 'vitest';
+import type { Database, Plan, PlanPart } from '@migace/core';
+import { PGLITE } from '../src/pglite-database.js';
+import { applied, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
+import { writeScript } from '../src/script.js';
+
+const opened: Database[] = [];
+
+async function database(): Promise<Database> {
+    const created = await PGLITE.create();
+    opened.push(created);
+    return created;
+}
+
+afterEach(async () => {
+    await Promise.all(opened.splice(0).map(each => each.close()));
+});
+
+const part = (name: string, sql: string): PlanPart => ({ name, checksum: `v1:${name}`, verifyBefore: [], verifyAfter: [], steps: [{ sql, outsideTransaction: false }] });
+
+/** A script with one snippet whose parts run the statements. */
+function script(parts: PlanPart[], install: string[] = []): string {
+    const plan: Plan = {
+        ledgerPrefix: 'mig_', snippets: [{ uid: '01JG0000000000000000000001', name: '20260302-0900-a', slug: 'a', parts }],
+        install: install.map((sql, index) => ({ file: '10-tables.sql', line: index + 1, sql, checksum: `v1:${index}` })), objects: [], extensions: [], findings: [],
+    };
+    return writeScript(plan);
+}
+
+const EMPTY_LEDGER = writeScript({ ledgerPrefix: 'mig_', snippets: [], install: [], objects: [], extensions: [], findings: [] });
+
+/** A database with a ledger of no snippet and a table orders in the schema. */
+async function baseline(schema = 'public'): Promise<Database> {
+    const target = await database();
+    await target.send(`create schema if not exists "${schema}"`);
+    await runOn(target, EMPTY_LEDGER, schema);
+    await target.send(`set search_path to "${schema}"; create table orders (id bigint primary key, total integer); insert into orders values (1, 10), (2, null); set search_path to public`);
+    return target;
+}
+
+// M5.2-AC-03
+describe('The expected schema', () => {
+    test('is built from the statements in their order, in the schema of the run, and read as a model', async () => {
+        const target = await database();
+
+        await buildSchema(target, 'Shop One', [
+            { file: '10-tables.sql', line: 1, sql: 'create table orders (id bigint primary key)' },
+            { file: '20-views.sql', line: 3, sql: 'create view v_orders as select id from orders' },
+        ]);
+
+        expect((await readModel(target, 'Shop One', 'mig_')).tables.map(table => table.name)).toEqual(['orders']);
+    });
+
+    test('names the statement that PostgreSQL refused, with the message of PostgreSQL', async () => {
+        const statement = { file: '20-views.sql', line: 3, sql: 'create view v as select amount from orders' };
+
+        const failure = await buildSchema(await database(), 'public', [statement]).catch(error => error as StatementFailed);
+
+        expect(failure).toBeInstanceOf(StatementFailed);
+        expect(failure).toMatchObject({ statement, message: 'relation "orders" does not exist' });
+    });
+});
+
+// M5.2-AC-06, M5.2-AC-08, M5.2-AC-09
+describe('A baseline', () => {
+    test('is loaded statement by statement', async () => {
+        const target = await database();
+
+        await loadStatements(target, [{ file: '1.0.0.sql', line: 1, sql: 'create table t (id integer)' }, { file: '1.0.0.sql', line: 2, sql: 'insert into t values (1)' }]);
+
+        expect(await target.query('select id from t')).toEqual([{ id: 1 }]);
+    });
+
+    test('leaves the session as it was before, whatever settings a dump makes', async () => {
+        const target = await database();
+        const notices: string[] = [];
+        const before = await target.query("select current_setting('search_path') as path");
+
+        await loadStatements(target, [
+            { file: '1.0.0.sql', line: 1, sql: 'SET client_min_messages = warning' },
+            { file: '1.0.0.sql', line: 2, sql: "SELECT pg_catalog.set_config('search_path', '', false)" },
+        ]);
+        await target.send("do $$ begin raise notice 'heard'; end $$", notice => notices.push(notice));
+
+        expect(notices).toEqual(['heard']);
+        expect(await target.query("select current_setting('search_path') as path")).toEqual(before);
+    });
+
+    test('a statement that fails names its file and line', async () => {
+        const statement = { file: '1.0.0.sql', line: 7, sql: 'insert into missing values (1)' };
+
+        await expect(loadStatements(await database(), [statement])).rejects.toMatchObject({ statement, message: 'relation "missing" does not exist' });
+    });
+
+    test('loses the restrict lines of pg_dump, and every other line keeps its number', () => {
+        expect(withoutRestrict('\\restrict abc123\nSET x = 1;\n\\unrestrict abc123\n')).toBe('\nSET x = 1;\n\n');
+    });
+
+    test('a command of psql is found with its line', () => {
+        expect(psqlCommand('SET x = 1;\n\\connect shop\n')).toEqual({ line: 2, command: '\\connect' });
+        expect(psqlCommand("INSERT INTO t VALUES ('\\x');\n")).toBeUndefined();
+    });
+
+    test('a COPY from stdin is found with its line', () => {
+        expect(copyLine('SET x = 1;\nCOPY public.t (id) FROM stdin;\n1\n\\.\n')).toBe(2);
+        expect(copyLine("INSERT INTO t VALUES ('COPY x FROM stdin;');\n")).toBeUndefined();
+    });
+});
+
+// M5.2-AC-10
+describe('The ledger of a baseline', () => {
+    test('is found in the schema of the run with the prefix of the project', async () => {
+        const target = await baseline('shop');
+
+        expect(await hasLedger(target, 'shop', 'mig_')).toBe(true);
+        expect(await hasLedger(target, 'shop', 'lg_')).toBe(false);
+        expect(await hasLedger(target, 'public', 'mig_')).toBe(false);
+    });
+});
+
+// M5.2-AC-13, M5.2-AC-14, M5.2-AC-15
+describe('A run of the script', () => {
+    test('runs through the reference runner and gives its notices', async () => {
+        const target = await baseline();
+
+        const result = await runOn(target, script([part('note', 'alter table orders add column note text')]), 'public');
+
+        expect(result.failure).toBeUndefined();
+        expect(result.notices).toContain('20260302-0900-a, part note: done');
+        expect(await applied(target, 'public', 'mig_')).toEqual({ snippets: 1, parts: 1 });
+        expect((await readModel(target, 'public', 'mig_')).tables.map(table => table.name)).toEqual(['orders']);
+    });
+
+    test('that fails names the snippet, the part, the statement and the message of PostgreSQL', async () => {
+        const target = await baseline();
+        const sql = 'alter table orders alter column total set not null';
+
+        const { failure } = await runOn(target, script([part('mandatory', sql)]), 'public');
+
+        expect(failure).toEqual({ label: '20260302-0900-a, part mandatory', statement: expect.stringContaining('alter table orders alter column total set not null'), message: expect.stringMatching(/column "total" of relation "orders" contains null values/) });
+    });
+
+    test('the model leaves out the tables of the ledger', async () => {
+        const model = await readModel(await baseline(), 'public', 'mig_');
+
+        expect(model.tables.map(table => table.name)).toEqual(['orders']);
+    });
+});
+
+// M5.2-AC-18
+describe('A second run', () => {
+    test('that does nothing says so', async () => {
+        const target = await baseline();
+        const run = script([part('note', 'alter table orders add column note text')]);
+        await runOn(target, run, 'public');
+
+        expect(await secondRun(target, run, 'public', 'mig_')).toEqual({ steps: [], objects: [], failure: undefined });
+    });
+
+    test('lists the steps that ran again', async () => {
+        const target = await baseline();
+        await runOn(target, script([part('note', 'alter table orders add column note text')]), 'public');
+
+        const second = await secondRun(target, script([part('note', 'alter table orders add column note text'), part('more', 'alter table orders add column more text')]), 'public', 'mig_');
+
+        expect(second.steps).toEqual(['20260302-0900-a, part more: done']);
+    });
+});

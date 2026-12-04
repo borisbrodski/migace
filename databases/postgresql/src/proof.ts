@@ -1,0 +1,138 @@
+import type { Database, SchemaModel } from '@migace/core';
+import { runScript, ScriptFailed } from './runner.js';
+import { PostgresqlSchemaReader } from './schema-reader.js';
+
+/**
+ * The steps of the proof loop on PostgreSQL, each on a database of the interface of `core/`: build the expected schema,
+ * load a baseline, run the script, read the model. The proof loop and the tests of MIG-Ace use the same steps.
+ */
+
+/** A statement of a file, with its line for messages. */
+export interface SqlStatement {
+    file: string;
+    line: number;
+    sql: string;
+}
+
+/** PostgreSQL refused a statement of a file. */
+export class StatementFailed extends Error {
+    constructor(readonly statement: SqlStatement, message: string) {
+        super(message);
+    }
+}
+
+/** The result of a run of the script. A failure names the part, the statement and the message of PostgreSQL. */
+export interface RunResult {
+    notices: string[];
+    failure?: { label: string, statement?: string, message: string };
+}
+
+const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
+
+/** The schema that the application expects: the statements of `schema/` in their order, in the schema of the run. */
+export async function buildSchema(database: Database, schema: string, statements: SqlStatement[]): Promise<void> {
+    await database.send(`create schema if not exists ${quoted(schema)}; set search_path to ${quoted(schema)}`);
+    await loadStatements(database, statements);
+}
+
+/**
+ * Sends the statements one by one. The first that fails ends the load with its file and line. Afterwards the session
+ * has its settings back: a dump sets an empty search path and keeps notices away, which a run must not inherit.
+ */
+export async function loadStatements(database: Database, statements: SqlStatement[]): Promise<void> {
+    for (const statement of statements) {
+        try {
+            await database.send(statement.sql);
+        } catch (error) {
+            throw new StatementFailed(statement, (error as Error).message);
+        }
+    }
+    await database.send('reset all');
+}
+
+/** The line of a `COPY … FROM stdin` in a dump, which a database of the process cannot load. */
+export function copyLine(text: string): number | undefined {
+    const index = text.split(/\r?\n/).findIndex(line => /^COPY\s.+\sFROM\s+stdin;\s*$/i.test(line));
+    return index < 0 ? undefined : index + 1;
+}
+
+/**
+ * A dump without the lines `\\restrict` and `\\unrestrict` that pg_dump writes since PostgreSQL 17.6 and 18.0: commands of psql
+ * that protect the dump while psql reads it. They become empty lines, so that every other line keeps its number.
+ */
+export function withoutRestrict(text: string): string {
+    return text.replace(/^\\(?:un)?restrict \S+[ \t]*$/gm, '');
+}
+
+/** The first command of psql in a dump, with its line: a line that starts with a backslash. */
+export function psqlCommand(text: string): { line: number, command: string } | undefined {
+    const lines = text.split(/\r?\n/);
+    const index = lines.findIndex(line => /^\\[a-z]/i.test(line));
+    return index < 0 ? undefined : { line: index + 1, command: lines[index].split(/\s/)[0] };
+}
+
+/** Whether the schema has the ledger of MIG-Ace with the prefix. */
+export async function hasLedger(database: Database, schema: string, prefix: string): Promise<boolean> {
+    const [row] = await database.query('select to_regclass(quote_ident($1) || \'.\' || quote_ident($2)) is not null as found', [schema, `${prefix}meta`]);
+    return row.found === true;
+}
+
+/** The model of the schema, without the tables of the ledger. */
+export function readModel(database: Database, schema: string, prefix: string): Promise<SchemaModel> {
+    return new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).read();
+}
+
+/** Runs the script through the reference runner with the schema of the run. */
+export async function runOn(database: Database, script: string, schema: string, prefix = 'mig_'): Promise<RunResult> {
+    const notices: string[] = [];
+    try {
+        await runScript(script, (sql, onNotice) => database.send(sql, onNotice), { parameters: { schema }, onNotice: notice => notices.push(notice) });
+        return { notices };
+    } catch (error) {
+        if (!(error instanceof ScriptFailed)) {
+            throw error;
+        }
+        return { notices, failure: await failureOf(database, schema, prefix, error) };
+    }
+}
+
+/** The failed try of the run, which the ledger records with its statement; a failure outside a part as the runner saw it. */
+async function failureOf(database: Database, schema: string, prefix: string, error: ScriptFailed): Promise<NonNullable<RunResult['failure']>> {
+    if (await hasLedger(database, schema, prefix)) {
+        const [failed] = await database.query(`select snippet_name, part, sql, error_message from ${quoted(schema)}.${quoted(`${prefix}part_run`)} ` +
+            `where run_id = (select max(id) from ${quoted(schema)}.${quoted(`${prefix}run`)}) and state = 'failed' order by id desc limit 1`);
+        if (failed) {
+            return { label: `${String(failed.snippet_name)}, part ${String(failed.part)}`, statement: failed.sql as string, message: String(failed.error_message) };
+        }
+    }
+    return { label: 'the script', message: error.message };
+}
+
+/** What a second run did: the steps that ran, the replaceable objects that changed. A repeatable script does neither. */
+export interface SecondRun {
+    steps: string[];
+    objects: string[];
+    failure?: RunResult['failure'];
+}
+
+export async function secondRun(database: Database, script: string, schema: string, prefix: string): Promise<SecondRun> {
+    const table = `${quoted(schema)}.${quoted(`${prefix}part_run`)}`;
+    const [{ last }] = await database.query(`select coalesce(max(id), 0) as last from ${table}`);
+    const { notices, failure } = await runOn(database, script, schema, prefix);
+    // A part whose condition is false is recorded as skipped on every run; it ran no statement. Objects are in the notices.
+    const steps = await database.query(`select snippet_name, part, state from ${table} where id > $1 and state <> 'skipped' and snippet_uid not like '@%' order by id`, [last]);
+    return {
+        steps: steps.map(step => `${String(step.snippet_name)}, part ${String(step.part)}: ${String(step.state)}`),
+        objects: notices.filter(notice => /^(view|function|procedure|trigger) .+: (created|replaced|dropped)/.test(notice)),
+        failure,
+    };
+}
+
+/** The snippets and parts that the last run applied, as the ledger records them; not the install and not the objects. */
+export async function applied(database: Database, schema: string, prefix: string): Promise<{ snippets: number, parts: number }> {
+    const [row] = await database.query(`select count(distinct snippet_uid)::integer as snippets, count(distinct (snippet_uid, part))::integer as parts ` +
+        `from ${quoted(schema)}.${quoted(`${prefix}part_run`)} where run_id = (select max(id) from ${quoted(schema)}.${quoted(`${prefix}run`)}) and state = 'done' ` +
+        // The install and the replaceable objects are recorded under uids of the script, which start with @.
+        `and snippet_uid not like '@%'`);
+    return { snippets: Number(row.snippets), parts: Number(row.parts) };
+}

@@ -50,26 +50,47 @@ export function readSchemaFolder(folder: string): SchemaFolder {
     const files = fs.readdirSync(folder).filter(file => file.endsWith('.sql')).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     let order = 0;
     for (const file of files) {
-        // A file checked out on Windows may have \r\n; the statements are the same with \n.
-        const text = fs.readFileSync(path.join(folder, file), 'utf8').replace(/\r\n/g, '\n');
-        let statements: Statement[];
+        const text = fs.readFileSync(path.join(folder, file), 'utf8');
+        let statements: Array<{ line: number, sql: string, stmt: Node }>;
         try {
-            // The parser refuses an empty text; a file of white space and comments gives an empty list.
-            statements = text === '' ? [] : (parseSync(text) as { stmts: Statement[] }).stmts;
+            statements = parsed(text);
         } catch (error) {
-            const position = (error as { sqlDetails?: { cursorPosition?: number } }).sqlDetails?.cursorPosition ?? 0;
-            result.problems.push(`${file}:${lineAt(text, position)}: PostgreSQL cannot read this file: ${(error as Error).message}`);
+            result.problems.push(`${file}:${(error as Error).message.replace(/^(\d+): /, '$1: PostgreSQL cannot read this file: ')}`);
             continue;
         }
-        let previousEnd = 0;
-        for (const each of statements) {
-            const { sql, start, end } = statementText(text, each, previousEnd);
-            previousEnd = end;
-            const statement: SchemaStatement = { file, line: lineAt(text, start), order: order++, sql, checksum: objectChecksum(sql) };
-            classify(statement, each.stmt, result);
+        for (const { line, sql, stmt } of statements) {
+            const statement: SchemaStatement = { file, line, order: order++, sql, checksum: objectChecksum(sql) };
+            classify(statement, stmt, result);
         }
     }
     return result;
+}
+
+/**
+ * The statements of a text of SQL, as PostgreSQL's parser splits them, each with its line and its text as written,
+ * with the comment lines right above it. A text that the parser cannot read is an error that starts with the line.
+ */
+export function statementsOf(text: string): Array<{ line: number, sql: string }> {
+    return parsed(text).map(({ line, sql }) => ({ line, sql }));
+}
+
+function parsed(written: string): Array<{ line: number, sql: string, stmt: Node }> {
+    // A file checked out on Windows may have \r\n; the statements are the same with \n.
+    const text = written.replace(/\r\n/g, '\n');
+    let statements: Statement[];
+    try {
+        // The parser refuses an empty text; a text of white space and comments gives an empty list.
+        statements = text === '' ? [] : (parseSync(text) as { stmts: Statement[] }).stmts;
+    } catch (error) {
+        const position = (error as { sqlDetails?: { cursorPosition?: number } }).sqlDetails?.cursorPosition ?? 0;
+        throw new Error(`${lineAt(text, position)}: ${(error as Error).message}`, { cause: error });
+    }
+    let previousEnd = 0;
+    return statements.map(each => {
+        const { sql, start, end } = statementText(text, each, previousEnd);
+        previousEnd = end;
+        return { line: lineAt(text, start), sql, stmt: each.stmt };
+    });
 }
 
 /**

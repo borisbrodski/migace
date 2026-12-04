@@ -37,6 +37,8 @@ function pgliteDatabase(pg: PGlite): Database {
             await pg.exec(sql);
         },
         async dump() {
+            // A loaded dump leaves its settings in the session, an empty search path among them, which pg_dump cannot work with.
+            await pg.exec('reset all');
             // Without owners and privileges, so that the dump loads into a server without the roles of PGlite.
             return (await pgDump({ pg, args: ['--no-owner', '--no-privileges'] })).text();
         },

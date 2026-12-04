@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { objectChecksum, readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
+import { objectChecksum, readSchemaFolder, statementsOf } from '../../generators/postgresql/schema-folder.js';
 import { folderWith } from './project-folder.js';
 
 beforeAll(() => loadModule());
@@ -318,5 +318,25 @@ describe('Extensions', () => {
 
         expect(schema.extensions).toEqual(['pg_trgm', 'uuid-ossp']);
         expect(schema.install.map(each => each.sql)).toEqual(['create table t (id bigint)']);
+    });
+});
+
+// M5.2-AC-06, M5.2-AC-09
+describe('The statements of a file of SQL', () => {
+    test('are split by PostgreSQL\'s parser, each with its line and its text as written', () => {
+        expect(statementsOf('-- the customers\ncreate table c (id bigint);\n\ninsert into c values (1);\r\ninsert into c values (2)')).toEqual([
+            { line: 1, sql: '-- the customers\ncreate table c (id bigint)' },
+            { line: 4, sql: 'insert into c values (1)' },
+            { line: 5, sql: 'insert into c values (2)' },
+        ]);
+    });
+
+    test('of a text that PostgreSQL cannot read is an error with the line', () => {
+        expect(() => statementsOf('create table c (id bigint);\ncreate tabel d (id bigint);\n')).toThrow(/^2: syntax error at or near "tabel"$/);
+    });
+
+    test('of an empty text are none', () => {
+        expect(statementsOf('')).toEqual([]);
+        expect(statementsOf('-- nothing\n')).toEqual([]);
     });
 });

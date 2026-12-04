@@ -4,10 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText, fingerprint } from '@migace/core';
 import { folderWith } from '../plan/project-folder.js';
+import { readModel, runOn } from '@migace/postgresql';
+import { bookshopBaseline, emptyDatabase } from './proof-support.js';
 import { baseline, BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf, scriptWith } from './support.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
-const { bare, bookshop, run, runFailing, rows, exec, model, schema } = createScriptDatabase();
+const { bare, run, runFailing, rows, exec, schema } = createScriptDatabase();
 
 const TABLES = 'create table orders (id bigint primary key, total integer);\ncreate table order_item (id bigint primary key, order_id bigint, price integer);\n';
 const OBJECTS = [
@@ -182,27 +184,26 @@ describe('An install', () => {
     });
 });
 
-// M4.6-AC-01, M4.6-AC-02, M4.6-AC-22, M4.6-AC-36
+// M4.6-AC-01, M4.6-AC-02, M4.6-AC-22, M4.6-AC-36, M5.2-AC-31
 describe('The bookshop', () => {
     test('installed on an empty database and migrated from release 1.0.0 end in the same schema and the same stored fingerprint', async () => {
         const options = { schemaFolder: BOOKSHOP_SCHEMA };
-        await bare();
-        const installNotices = await run(await scriptOf(BOOKSHOP_MIGRATIONS, options));
-        const installed = await model();
+        const empty = await emptyDatabase();
+        const install = await runOn(empty, await scriptOf(BOOKSHOP_MIGRATIONS, options), 'public');
+        const installed = await readModel(empty, 'public', 'mig_');
         const expected = fingerprint(installed);
         const script = await scriptOf(BOOKSHOP_MIGRATIONS, { ...options, fingerprint: expected });
-        await run(script);
-        await bookshop();
+        const baseline = await bookshopBaseline();
 
-        const migrateNotices = await run(script);
-        const migrated = await model();
+        const migrate = await runOn(baseline, script, 'public');
+        const migrated = await readModel(baseline, 'public', 'mig_');
 
         expect(differencesText(compare(installed, migrated))).toBe('');
         expect(fingerprint(migrated)).toBe(expected);
-        expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: expected }]);
-        await expect(installNotices.join('\n') + '\n').toMatchFileSnapshot(path.join(HERE, 'bookshop-install.txt'));
+        expect(await baseline.query("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: expected }]);
+        await expect(install.notices.join('\n') + '\n').toMatchFileSnapshot(path.join(HERE, 'bookshop-install.txt'));
         // The notices of a migration are the committed files of the test in bookshop-run.test.ts.
-        expect(migrateNotices.filter(notice => notice.startsWith('Views, functions'))).toEqual(['Views, functions, procedures and triggers: 3 created, 2 replaced, 0 dropped, 0 left alone.']);
+        expect(migrate.notices.filter(notice => notice.startsWith('Views, functions'))).toEqual(['Views, functions, procedures and triggers: 3 created, 2 replaced, 0 dropped, 0 left alone.']);
     });
 });
 

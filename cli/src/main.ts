@@ -3,6 +3,7 @@ import { PGLITE } from '@migace/postgresql';
 import { type Command, EXIT, type Option } from './command.js';
 import { compileCommand } from './compile-command.js';
 import { configCommand } from './config-command.js';
+import { testCommand } from './test-command.js';
 import type { Environment } from './environment.js';
 import { UsageError } from './errors.js';
 
@@ -23,7 +24,7 @@ const notBuilt = (name: string, summary: string): Command => ({
 export const COMMANDS: Command[] = [
     compileCommand(PGLITE),
     configCommand(PGLITE),
-    notBuilt('test', 'Proves the migrations of the project: baselines, migration, comparison, install.'),
+    testCommand(PGLITE),
     notBuilt('baseline', 'Makes a baseline: a dump of the schema of now, with its ledger and test rows.'),
     notBuilt('make', 'Writes a snippet from the difference between the schema files and the migrations.'),
     notBuilt('release', 'Freezes the snippets of a release.'),

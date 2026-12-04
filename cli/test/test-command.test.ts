@@ -1,0 +1,310 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { PGLITE, loadStatements, runOn } from '@migace/postgresql';
+import { statementsOf } from '@migace/migql';
+import { bookshopCopy, folderWith, mig, temporaryFolder } from './support.js';
+
+const edit = (folder: string, file: string, change: (text: string) => string) =>
+    fs.writeFileSync(path.join(folder, file), change(fs.readFileSync(path.join(folder, file), 'utf8')));
+
+const BASELINE = 'baselines/1.0.0/1.0.0.sql';
+
+/** The lines of the report, without the details below a failed step. */
+const steps = (stdout: string) => stdout.split('\n').filter(line => /^\S/.test(line));
+
+// M5.2-AC-22, M5.2-AC-23, M5.2-AC-27
+describe('mig test in the bookshop', () => {
+    test('passes: one line per step in the order of the steps, and a last line with the number of baselines', async () => {
+        const { code, stdout, stderr } = await mig(['test'], { cwd: bookshopCopy() });
+
+        expect(stderr).not.toContain(': error: ');
+        expect(code).toBe(0);
+        expect(steps(stdout)).toEqual([
+            'schema A   built from schema/                               ok',
+            '1.0.0      loaded from baselines/1.0.0/                     ok',
+            '1.0.0      migrated: 10 snippets, 22 parts                  ok',
+            '1.0.0      compared: A = B                                  ok',
+            '1.0.0      run again: nothing left to do                    ok',
+            'install    installed on an empty database                   ok',
+            'install    compared: A = installed                          ok',
+            'install    run again: nothing left to do                    ok',
+            'Proven with 1 baseline.',
+        ]);
+    });
+
+    // M5.2-AC-04
+    test('writes the script that mig compile writes', async () => {
+        const folder = bookshopCopy();
+        await mig(['compile'], { cwd: folder });
+        const compiled = fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.sql'), 'utf8');
+        fs.rmSync(path.join(folder, 'build'), { recursive: true });
+
+        await mig(['test'], { cwd: folder });
+
+        expect(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.sql'), 'utf8')).toBe(compiled);
+    });
+});
+
+// M5.2-AC-28
+describe('A broken copy of the bookshop', () => {
+    test('whose part makes a column mandatory without a value for the rows fails on the rows of the baseline', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'migrations/20260303-0900-mail-mandatory.migql.yaml'),
+            'migration: 20260303-0900-mail-mandatory\nuid: 01JG0000000000000000000099\nparts:\n  - make-mandatory:\n      do: alter table customer alter column mail set not null\n');
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toMatch(/^1\.0\.0 +migrated: stopped +FAILED$/m);
+        expect(stdout).toContain('  ✗ 20260303-0900-mail-mandatory, part make-mandatory failed on baseline 1.0.0');
+        expect(stdout).toContain('    alter table customer alter column mail set not null');
+        expect(stdout).toMatch(/^ {4}ERROR: column "mail" of relation "customer" contains null values$/m);
+        expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 1 baseline failed.');
+    });
+
+    test('whose snippet writes varchar(10) where schema/ has varchar(20) gives one difference with both values', async () => {
+        const folder = bookshopCopy();
+        edit(folder, 'schema/101-generated.sql', text => text.replace('loyalty_level varchar(10)', 'loyalty_level varchar(20)'));
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toMatch(/^1\.0\.0 +compared: 1 difference +FAILED$/m);
+        expect(stdout).toContain('    expected: schema/; actual: baseline 1.0.0 after the migration');
+        expect(stdout).toContain('    different   column customer.loyalty_level: type details: expected 20, actual 10');
+    });
+
+    test('whose schema/ has a column that no snippet adds gives one difference: the column is missing in the migrated baseline', async () => {
+        const folder = bookshopCopy();
+        edit(folder, 'schema/101-generated.sql', text => text.replace('  stock       integer       not null,', '  stock       integer       not null,\n  isbn        varchar(17),'));
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toContain('    missing     column book.isbn');
+        expect(steps(stdout)).toContain('install    compared: A = installed                          ok');
+    });
+});
+
+// M5.2-AC-01, M5.2-AC-02, M5.2-AC-05
+describe('mig test before any database', () => {
+    test('a problem of a snippet ends it with exit code 1', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'migrations/20260303-0900-x.migql.yaml'), 'migration: 20260303-0900-x\nuid: 01JG0000000000000000000099\nparts:\n  - p:\n      todo: x\n      do: delete from book\n');
+
+        const { code, stdout, stderr } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toBe('');
+        expect(stderr).toMatch(/^migrations\/20260303-0900-x\.migql\.yaml:4:5: error: a todo is left: x$/m);
+    });
+
+    test('a project with snippets and without a baseline ends with exit code 1 and says where a baseline belongs', async () => {
+        const folder = bookshopCopy();
+        fs.rmSync(path.join(folder, 'baselines'), { recursive: true });
+
+        const { code, stderr } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stderr.split('\n').filter(line => line.startsWith('mig test:')).join('\n') + '\n').toBe('mig test: the migrations are not proven: there is no baseline. A baseline is a dump of a database of an earlier release, ' +
+            'with its ledger, in a folder of its own in baselines/: baselines/<name>/<file>.sql. mig baseline will make one.\n');
+    });
+
+    test('a project without snippets needs no baseline, and its install is proven', async () => {
+        const folder = folderWith({ 'migace.yaml': '', 'schema/10-tables.sql': 'create table t (id bigint primary key);\n', 'migrations/x.txt': '' });
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(steps(stdout).at(-1)).toBe('Proven with 0 baselines.');
+    });
+
+    test.each([
+        [{ 'baselines/loose.sql': 'select 1;' }, 'baselines/loose.sql is not in a folder. Every baseline is a folder of its own in baselines/.'],
+        [{ 'baselines/1.1.0/notes.txt': 'x' }, 'baselines/1.1.0/ has no .sql file.'],
+    ])('a file that is not in a folder, and a folder without an .sql file, end with exit code 2', async (files, message) => {
+        const folder = bookshopCopy();
+        for (const [file, content] of Object.entries(files)) {
+            fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+            fs.writeFileSync(path.join(folder, file), content);
+        }
+
+        const { code, stderr } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(2);
+        expect(stderr).toContain(`mig test: ${message}\n`);
+    });
+});
+
+// M5.2-AC-07
+describe('A dump of a PostgreSQL server', () => {
+    test('written with pg_dump --inserts --no-owner --no-privileges loads, with the restrict lines of pg_dump 18, and passes', async () => {
+        const folder = bookshopCopy();
+        fs.copyFileSync(path.join(import.meta.dirname, 'fixtures/server-dump-1.0.0.sql'), path.join(folder, BASELINE));
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(fs.readFileSync(path.join(folder, BASELINE), 'utf8')).toMatch(/^\\restrict \S+$/m);
+        expect(code).toBe(0);
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+    });
+
+    test('another command of psql in a dump is not loaded', async () => {
+        const folder = bookshopCopy();
+        edit(folder, BASELINE, text => `\\connect shop\n${text}`);
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toContain('  ✗ baselines/1.0.0/1.0.0.sql:1: \\connect is a command of psql, which cannot be loaded. Write the dump with: pg_dump --inserts --no-owner --no-privileges');
+    });
+});
+
+// M5.2-AC-08, M5.2-AC-09, M5.2-AC-10
+describe('A baseline that cannot be proven', () => {
+    test.each([
+        ['COPY public.customer (id) FROM stdin;\n1\n\\.\n', [
+            '  ✗ baselines/1.1.0/dump.sql:1: COPY … FROM stdin cannot be loaded. Write the dump with: pg_dump --inserts --no-owner --no-privileges',
+        ]],
+        ['create table t (id bigint);\nalter table t owner to shop_admin;\n', [
+            '  ✗ baselines/1.1.0/dump.sql:2: role "shop_admin" does not exist',
+            '    Write the dump with: pg_dump --inserts --no-owner --no-privileges',
+        ]],
+        ['create table t (id bigint);\n', ['  ✗ baseline 1.1.0 has no ledger in the schema public with the prefix mig_. A baseline must have its ledger; mig baseline makes one.']],
+    ])('fails with the reason, and the other baselines are proven: %j', async (dump, details) => {
+        const folder = bookshopCopy();
+        fs.mkdirSync(path.join(folder, 'baselines/1.1.0'));
+        fs.writeFileSync(path.join(folder, 'baselines/1.1.0/dump.sql'), dump);
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toContain(details.join('\n'));
+        expect(steps(stdout)).toContain('1.0.0      compared: A = B                                  ok');
+        expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 2 baselines failed.');
+    });
+});
+
+// M5.2-AC-24, M5.2-AC-25
+describe('The options of mig test', () => {
+    test('--from proves one baseline, the expected schema and the install', async () => {
+        const folder = bookshopCopy();
+        fs.mkdirSync(path.join(folder, 'baselines/0.9.0'));
+        fs.writeFileSync(path.join(folder, 'baselines/0.9.0/dump.sql'), 'create table t (id bigint);\n');
+
+        const { code, stdout } = await mig(['test', '--from', '1.0.0'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(stdout).not.toContain('0.9.0');
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+    });
+
+    test('--from with a name that no baseline has ends with exit code 2 and lists the names', async () => {
+        const { code, stderr } = await mig(['test', '--from', '2.0.0'], { cwd: bookshopCopy() });
+
+        expect(code).toBe(2);
+        expect(stderr).toContain('mig test: there is no baseline "2.0.0". The baselines: 1.0.0.\n');
+    });
+
+    test('--dump writes every database of the proof as a dump that loads again', async () => {
+        const folder = bookshopCopy();
+        const dumps = temporaryFolder();
+
+        expect((await mig(['test', '--dump', dumps], { cwd: folder })).code).toBe(0);
+
+        expect(fs.readdirSync(dumps).sort()).toEqual(['1.0.0.sql', 'expected.sql', 'install.sql']);
+        const database = await PGLITE.create();
+        try {
+            await loadStatements(database, statementsOf(fs.readFileSync(path.join(dumps, '1.0.0.sql'), 'utf8')).map(each => ({ ...each, file: '1.0.0.sql' })));
+            expect(await database.query('select count(*)::integer as orders from public.orders')).toEqual([{ orders: 4 }]);
+        } finally {
+            await database.close();
+        }
+    });
+});
+
+// M5.2-AC-29
+describe('A baseline with a ledger that holds snippets', () => {
+    test('gets only the snippets that its ledger is missing', async () => {
+        const folder = bookshopCopy();
+        const early = bookshopCopy();
+        for (const file of fs.readdirSync(path.join(early, 'migrations')).sort().slice(3)) {
+            fs.rmSync(path.join(early, 'migrations', file));
+        }
+        await mig(['compile'], { cwd: early });
+        const database = await PGLITE.create();
+        try {
+            await loadStatements(database, statementsOf(fs.readFileSync(path.join(folder, BASELINE), 'utf8')).map(each => ({ ...each, file: '1.0.0.sql' })));
+            await runOn(database, fs.readFileSync(path.join(early, 'build/migace/migration-script-pg.sql'), 'utf8'), 'public');
+            fs.mkdirSync(path.join(folder, 'baselines/1.1.0'));
+            fs.writeFileSync(path.join(folder, 'baselines/1.1.0/1.1.0.sql'), await database.dump());
+        } finally {
+            await database.close();
+        }
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(steps(stdout)).toContain('1.1.0      migrated: 7 snippets, 14 parts                   ok');
+        expect(steps(stdout).at(-1)).toBe('Proven with 2 baselines.');
+    });
+});
+
+/** A copy of the bookshop whose baseline 1.0.0 is changed by the statements. */
+async function changedBaseline(sql: string): Promise<string> {
+    const folder = bookshopCopy();
+    const database = await PGLITE.create();
+    try {
+        await loadStatements(database, statementsOf(fs.readFileSync(path.join(folder, BASELINE), 'utf8')).map(each => ({ ...each, file: '1.0.0.sql' })));
+        await database.send(`set search_path to public; ${sql}`);
+        fs.writeFileSync(path.join(folder, BASELINE), await database.dump());
+    } finally {
+        await database.close();
+    }
+    return folder;
+}
+
+// M5.2-AC-11
+describe('A baseline with a ledger of an older format', () => {
+    test('is brought to the current format by the script, and passes', async () => {
+        const folder = await changedBaseline("alter table mig_part_run drop column rows_changed; drop table mig_batch; update mig_meta set value = '2' where key = 'format'");
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+    });
+});
+
+// M5.2-AC-16
+describe('What a run reports about objects', () => {
+    test('is in the report: an object that it left alone', async () => {
+        const folder = await changedBaseline("create function admin_report() returns integer language sql as 'select 1'");
+
+        const { stdout } = await mig(['test'], { cwd: folder });
+
+        expect(stdout).toContain('  note: Left alone, not installed by MIG-Ace: function admin_report()');
+    });
+});
+
+// M5.2-AC-12, M5.2-AC-30
+describe('A copy of the bookshop in the schema "Shop One"', () => {
+    test('passes; its baseline creates the schema', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'migace.yaml'), 'postgresql:\n  schema: Shop One\n');
+        const database = await PGLITE.create();
+        try {
+            await loadStatements(database, statementsOf(fs.readFileSync(path.join(folder, BASELINE), 'utf8')).map(each => ({ ...each, file: '1.0.0.sql' })));
+            await database.send('alter schema public rename to "Shop One"; create schema public');
+            fs.writeFileSync(path.join(folder, BASELINE), await database.dump());
+        } finally {
+            await database.close();
+        }
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+    });
+});

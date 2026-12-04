@@ -1,4 +1,4 @@
 /** What the commands of MIG-Ace use of MigQL: reading a project, and compiling it for PostgreSQL. */
 export { loadProject, type Problem, type Project, type ProjectSnippet } from './project.js';
 export { compilePlan, compileProject, PlanError, type CompileOptions, type Message } from '../generators/postgresql/plan.js';
-export { readSchemaFolder, type SchemaFolder, type SchemaStatement } from '../generators/postgresql/schema-folder.js';
+export { readSchemaFolder, statementsOf, type SchemaFolder, type SchemaStatement } from '../generators/postgresql/schema-folder.js';

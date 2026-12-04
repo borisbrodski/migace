@@ -9,7 +9,7 @@ import { generateSteps } from '../../generators/postgresql/index.js';
 import type { Snippet } from '../../src/generated/ast.js';
 import { partsOf } from '../../src/model/snippet.js';
 
-const BOOKSHOP_BASELINE = fileURLToPath(new URL('../../../examples/bookshop/baselines/1.0.0', import.meta.url));
+const BOOKSHOP_BASELINE = fileURLToPath(new URL('../../../tools/bookshop-baseline/1.0.0', import.meta.url));
 
 /** The two indexes that the snippets of release 1.1.0 add. Examples of the catalogue drop or change them. */
 const INDEXES = ['create index ix_orders_customer on orders (customer_id)', 'create index ix_book_title_lower on book (lower(title))'];

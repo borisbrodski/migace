@@ -57,6 +57,7 @@ describe('A database of PGlite', () => {
     test('is written as a dump, which loads into a new database and gives the same model and the same rows', async () => {
         const first = await database();
         await first.load(SHOP);
+        await first.send("select set_config('search_path', '', false)");
 
         const dump = await first.dump();
         const second = await database();

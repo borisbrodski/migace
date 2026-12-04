@@ -28,7 +28,7 @@ done | 20260518-1000-order-status | add-statuses | 1
 started | 20260518-1000-order-status | add-status-id | 1
 done | 20260518-1000-order-status | add-status-id | 1
 started | 20260518-1000-order-status | link-status | 1
-done | 20260518-1000-order-status | link-status | 1 | in 1 portion, 3 rows
+done | 20260518-1000-order-status | link-status | 1 | in 1 portion, 4 rows
 started | 20260518-1000-order-status | default-unknown | 1
 done | 20260518-1000-order-status | default-unknown | 1
 started | 20260518-1000-order-status | status-fk | 1
@@ -46,7 +46,7 @@ done | 20260518-1000-order-status | status-mandatory | 4
 started | 20260525-1100-orders-ship-by | add-column | 1
 done | 20260525-1100-orders-ship-by | add-column | 1
 started | 20260525-1100-orders-ship-by | fill-ship-by | 1
-done | 20260525-1100-orders-ship-by | fill-ship-by | 1 | in 1 portion, 3 rows
+done | 20260525-1100-orders-ship-by | fill-ship-by | 1 | in 1 portion, 4 rows
 started | 20260601-0900-book-price-check | price-not-negative | 1
 done | 20260601-0900-book-price-check | price-not-negative | 1
 started | 20260601-0900-book-price-check | price-not-negative | 2

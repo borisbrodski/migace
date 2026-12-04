@@ -1,0 +1,248 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { compare, type Database, type DatabaseProvider, differencesText, type SchemaModel } from '@migace/core';
+import { statementsOf } from '@migace/migql';
+import { applied, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict, writeScript } from '@migace/postgresql';
+import { type Command, EXIT, type Invocation } from './command.js';
+import { count, DEFAULT_SCRIPT, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
+import { UsageError } from './errors.js';
+import { type Painter, painter } from './paint.js';
+import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
+
+const DUMP_HINT = 'Write the dump with: pg_dump --inserts --no-owner --no-privileges';
+
+/**
+ * `mig test`: the proof loop. It builds the expected schema A, migrates every baseline and compares it with A,
+ * runs the script a second time, and installs on an empty database. Every database is one of the provider.
+ */
+export function testCommand(databases: DatabaseProvider): Command {
+    return {
+        name: 'test',
+        summary: 'Proves the migrations of the project: baselines, migration, comparison, install.',
+        usage: 'mig test',
+        options: [
+            ...PROJECT_OPTIONS,
+            { name: 'from', value: 'name', description: 'Proves this one baseline, besides the expected schema and the install.' },
+            { name: 'dump', value: 'folder', description: 'Writes every database of the proof, as it is at the end, as a dump into the folder.' },
+        ],
+        async run(invocation: Invocation) {
+            const project = await projectOf(invocation, databases);
+            const paint = painter(project.color);
+            const plan = await planOf(project, invocation, paint);
+            if (!plan) {
+                return EXIT.problem;
+            }
+            let baselines = findBaselines(project);
+            if (plan.snippets.length > 0 && baselines.length === 0) {
+                invocation.environment.stderr.write(`mig test: the migrations are not proven: there is no baseline. A baseline is a dump of a database of an earlier release, ` +
+                    `with its ledger, in a folder of its own in ${project.settings.get<string>('baselines')}/: ${project.settings.get<string>('baselines')}/<name>/<file>.sql. ` +
+                    'mig baseline will make one.\n');
+                return EXIT.problem;
+            }
+            const from = invocation.options.get('from') as string | undefined;
+            if (from !== undefined) {
+                if (!baselines.some(baseline => baseline.name === from)) {
+                    throw new UsageError(`there is no baseline "${from}". The baselines: ${baselines.map(baseline => baseline.name).join(', ')}.`);
+                }
+                baselines = baselines.filter(baseline => baseline.name === from);
+            }
+            const dumps = invocation.options.get('dump') as string | undefined;
+            const proof = new Proof(project, databases, invocation, paint, dumps ? path.resolve(invocation.environment.cwd, dumps) : undefined);
+            const expected = await proof.expected();
+            if (!expected) {
+                proof.end(baselines.length);
+                return EXIT.problem;
+            }
+            const script = writeScript({ ...plan, fingerprint: expected.fingerprint });
+            writeFile(path.join(project.settings.folder, DEFAULT_SCRIPT), script);
+            for (const baseline of baselines) {
+                await proof.baseline(baseline, script, expected.model);
+            }
+            await proof.install(script, expected.model);
+            return proof.end(baselines.length) ? EXIT.done : EXIT.problem;
+        },
+    };
+}
+
+interface Baseline {
+    name: string;
+    /** The .sql files of the baseline, in the order of their names. */
+    files: string[];
+}
+
+/** Every folder directly in the folder of baselines is a baseline, in the order of the names, by characters. */
+function findBaselines(project: Project): Baseline[] {
+    const folder = path.join(project.settings.folder, project.settings.get<string>('baselines'));
+    if (!fs.existsSync(folder)) {
+        return [];
+    }
+    const shown = (name: string) => slashes(path.relative(project.settings.folder, path.join(folder, name)));
+    return fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map(entry => {
+        if (!entry.isDirectory()) {
+            throw new UsageError(`${shown(entry.name)} is not in a folder. Every baseline is a folder of its own in ${shown('')}/.`);
+        }
+        const files = fs.readdirSync(path.join(folder, entry.name)).filter(file => file.endsWith('.sql')).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+        if (files.length === 0) {
+            throw new UsageError(`${shown(entry.name)}/ has no .sql file.`);
+        }
+        return { name: entry.name, files: files.map(file => path.join(folder, entry.name, file)) };
+    });
+}
+
+/** The steps of one proof and its report: one line per step, the details of a failed step below its line. */
+class Proof {
+    private failedBaselines = 0;
+    private installFailed = false;
+    private readonly schema: string;
+    private readonly prefix: string;
+
+    constructor(private readonly project: Project, private readonly databases: DatabaseProvider, private readonly invocation: Invocation,
+        private readonly paint: Painter, private readonly dumps: string | undefined) {
+        this.schema = project.settings.get('postgresql.schema');
+        this.prefix = project.settings.get('ledger.prefix');
+    }
+
+    async expected(): Promise<{ model: SchemaModel, fingerprint: string } | undefined> {
+        const built = await expectedSchema(this.project, this.databases);
+        try {
+            if (built.failure) {
+                this.line('schema A', `built from ${this.project.settings.get<string>('schema')}/`, false, failureText(built.failure, this.paint, '  ').trimEnd().split('\n'));
+                return undefined;
+            }
+            this.line('schema A', `built from ${this.project.settings.get<string>('schema')}/`, true);
+            await this.dump(built.database, 'expected');
+            return built;
+        } finally {
+            await built.database.close();
+        }
+    }
+
+    async baseline(baseline: Baseline, script: string, expected: SchemaModel): Promise<void> {
+        const database = await this.databases.create();
+        try {
+            const proven = await this.load(database, baseline)
+                && await this.migrate(database, baseline.name, script, expected, 'migrated', 'B', `baseline ${baseline.name} after the migration`);
+            await this.dump(database, baseline.name);
+            this.failedBaselines += proven ? 0 : 1;
+        } finally {
+            await database.close();
+        }
+    }
+
+    async install(script: string, expected: SchemaModel): Promise<void> {
+        const database = await this.databases.create();
+        try {
+            await database.send(`create schema if not exists "${this.schema.replace(/"/g, '""')}"`);
+            this.installFailed = !await this.migrate(database, 'install', script, expected, 'installed', 'installed', 'the install on an empty database');
+            await this.dump(database, 'install');
+        } finally {
+            await database.close();
+        }
+    }
+
+    /** The last line. True when every step passed. */
+    end(baselines: number): boolean {
+        const { stdout } = this.invocation.environment;
+        const reasons = [
+            ...(this.failedBaselines > 0 ? [`${this.failedBaselines} of ${count(baselines, 'baseline')} failed`] : []),
+            ...(this.installFailed ? ['the install failed'] : []),
+        ];
+        if (reasons.length === 0 && this.passedExpected) {
+            stdout.write(`\n${this.paint('ok', 'Proven')} with ${count(baselines, 'baseline')}.\n`);
+            return true;
+        }
+        stdout.write(`\n${this.paint('error', 'Not proven')}: ${reasons.length > 0 ? reasons.join(', and ') : 'the expected schema could not be built'}.\n`);
+        return false;
+    }
+
+    private passedExpected = true;
+
+    private async load(database: Database, baseline: Baseline): Promise<boolean> {
+        const folder = `${slashes(path.relative(this.project.settings.folder, path.dirname(baseline.files[0])))}/`;
+        for (const file of baseline.files) {
+            const text = withoutRestrict(fs.readFileSync(file, 'utf8'));
+            const shown = slashes(path.relative(this.project.settings.folder, file));
+            const copy = copyLine(text);
+            if (copy !== undefined) {
+                return this.line(baseline.name, `loaded from ${folder}`, false, [`${shown}:${copy}: COPY … FROM stdin cannot be loaded. ${DUMP_HINT}`]);
+            }
+            const command = psqlCommand(text);
+            if (command) {
+                return this.line(baseline.name, `loaded from ${folder}`, false, [`${shown}:${command.line}: ${command.command} is a command of psql, which cannot be loaded. ${DUMP_HINT}`]);
+            }
+            try {
+                await loadStatements(database, statementsOf(text).map(statement => ({ ...statement, file: shown })));
+            } catch (error) {
+                if (error instanceof StatementFailed) {
+                    const role = /role ".*" does not exist/.test(error.message) ? [`  ${DUMP_HINT}`] : [];
+                    return this.line(baseline.name, `loaded from ${folder}`, false, [`${shown}:${error.statement.line}: ${error.message}`, ...role]);
+                }
+                return this.line(baseline.name, `loaded from ${folder}`, false, [`${shown}:${(error as Error).message.replace(/^(\d+): /, '$1: PostgreSQL cannot read this file: ')}`]);
+            }
+        }
+        if (!await hasLedger(database, this.schema, this.prefix)) {
+            return this.line(baseline.name, `loaded from ${folder}`, false,
+                [`baseline ${baseline.name} has no ledger in the schema ${this.schema} with the prefix ${this.prefix}. A baseline must have its ledger; mig baseline makes one.`]);
+        }
+        return this.line(baseline.name, `loaded from ${folder}`, true);
+    }
+
+    /** Runs the script, compares the result with A, and runs the script a second time. */
+    private async migrate(database: Database, label: string, script: string, expected: SchemaModel, verb: string, side: string, actual: string): Promise<boolean> {
+        const run = await runOn(database, script, this.schema, this.prefix);
+        const notes = run.notices.filter(notice => /^Left alone, not installed by MIG-Ace|It is not in schema\/ and does not come back/.test(notice)).map(notice => `  note: ${notice}`);
+        if (run.failure) {
+            const where = label === 'install' ? 'on an empty database' : `on baseline ${label}`;
+            return this.line(label, `${verb}: stopped`, false, [
+                `${run.failure.label} failed ${where}`,
+                ...(run.failure.statement ?? '').split('\n').filter(line => line.length > 0).map(line => `  ${line}`),
+                `  ERROR: ${run.failure.message}`,
+            ]);
+        }
+        const done = await applied(database, this.schema, this.prefix);
+        this.line(label, label === 'install' ? 'installed on an empty database' : `${verb}: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true, [], notes);
+        const model = await readModel(database, this.schema, this.prefix);
+        const differences = compare(expected, model);
+        if (differences.length > 0) {
+            return this.line(label, `compared: ${count(differences.length, 'difference')}`, false, [
+                `A and ${side} differ`,
+                `  expected: ${this.project.settings.get<string>('schema')}/; actual: ${actual}`,
+                ...differencesText(differences).trimEnd().split('\n').map(line => `  ${line}`),
+            ]);
+        }
+        this.line(label, `compared: A = ${side}`, true);
+        const second = await secondRun(database, script, this.schema, this.prefix);
+        const changed = compare(model, await readModel(database, this.schema, this.prefix));
+        if (second.failure || second.steps.length > 0 || second.objects.length > 0 || changed.length > 0) {
+            return this.line(label, 'run again: did something', false, [
+                'the second run did something; a script must be repeatable',
+                ...second.steps.map(step => `  ${step}`),
+                ...second.objects.map(object => `  ${object}`),
+                ...(second.failure ? [`  ${second.failure.label}: ${second.failure.message}`] : []),
+                ...differencesText(changed).trimEnd().split('\n').filter(line => line.length > 0).map(line => `  ${line}`),
+            ]);
+        }
+        return this.line(label, 'run again: nothing left to do', true);
+    }
+
+    private async dump(database: Database, name: string): Promise<void> {
+        if (this.dumps) {
+            writeFile(path.join(this.dumps, `${name}.sql`), await database.dump());
+        }
+    }
+
+    /** Writes the line of a step and the details below it. The result is whether the step passed. */
+    private line(label: string, text: string, passed: boolean, details: string[] = [], notes: string[] = []): boolean {
+        if (label === 'schema A' && !passed) {
+            this.passedExpected = false;
+        }
+        const status = passed ? this.paint('ok', 'ok') : this.paint('error', 'FAILED');
+        this.invocation.environment.stdout.write([
+            `${label.padEnd(10)} ${text.padEnd(48)} ${status}`,
+            ...details.map((detail, index) => (index === 0 && !passed ? `  ✗ ${detail}` : `  ${detail}`)),
+            ...notes.map(note => `  ${note}`),
+            '',
+        ].join('\n'));
+        return passed;
+    }
+}

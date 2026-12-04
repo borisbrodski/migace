@@ -1,30 +1,21 @@
-import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, test } from 'vitest';
 import { canonicalForm, compare, type Difference, differencesText, fingerprint } from '@migace/core';
-import { PostgresqlSchemaReader, runScript } from '@migace/postgresql';
-import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, emptyLedgerScript, scriptOf } from '../script/support.js';
-import { DATA, executeOn, LEDGER, RELEASE_1_0_0, RUN_PARAMETERS, useServer } from './support.js';
+import { readModel, runOn, runScript } from '@migace/postgresql';
+import { bookshopBaseline } from '../script/proof-support.js';
+import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, scriptOf } from '../script/support.js';
+import { executeOn, LEDGER, RUN_PARAMETERS, useServer } from './support.js';
 
 const { bookshop, connect, run, rows, model, server } = useServer();
 
-/** The same bookshop on PGlite, in the schema public. */
+/** The same bookshop on PGlite, from the same baseline. */
 async function pglite() {
-    const database = new PGlite();
-    await runScript(emptyLedgerScript(), async sql => (await database.query<Record<string, unknown>>(sql)).rows, { parameters: RUN_PARAMETERS });
-    for (const sql of ['delete from mig_run; delete from mig_log', ...RELEASE_1_0_0, DATA]) {
-        await database.exec(sql);
-    }
-    const query = async (sql: string, parameters?: unknown[]) => (await database.query<Record<string, unknown>>(sql, parameters)).rows;
+    const database = await bookshopBaseline();
+    const query = (sql: string, parameters?: unknown[]) => database.query(sql, parameters);
     return {
         query,
         major: async () => Number((await query("select current_setting('server_version_num')::integer / 10000 as major"))[0].major),
-        model: () => new PostgresqlSchemaReader(query, { schema: 'public' }).read(),
-        run: async (script: string) => {
-            const notices: string[] = [];
-            await runScript(script, async (sql, onNotice) => (await database.query<Record<string, unknown>>(sql, [], { onNotice: notice => onNotice(notice.message ?? '') })).rows,
-                { parameters: RUN_PARAMETERS, onNotice: notice => notices.push(notice) });
-            return notices;
-        },
+        model: () => readModel(database, 'public', 'mig_'),
+        run: async (script: string) => (await runOn(database, script, 'public')).notices,
     };
 }
 

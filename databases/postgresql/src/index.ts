@@ -3,4 +3,5 @@ export { runScript, ScriptFailed, ScriptRefused, type Execute, type RunOptions }
 export { LEDGER_FORMAT, LIMITS, PARAMETERS, RUN_SETTINGS, SCRIPT_FORMAT, ScriptError, writeScript } from './script.js';
 export { BINARIES_VARIABLE, findPostgresql, type Installation } from './installation.js';
 export { PGLITE } from './pglite-database.js';
+export { applied, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict, type RunResult, type SecondRun, type SqlStatement } from './proof.js';
 export { startTemporaryServer, type Connection, type TemporaryServer, type TemporaryServerOptions } from './temporary-server.js';

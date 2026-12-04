@@ -3,20 +3,14 @@ import { fileURLToPath } from 'node:url';
 import { loadModule, parseSync } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { compare, differencesText, fingerprint } from '@migace/core';
-import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf } from './support.js';
+import { readModel, runOn, secondRun } from '@migace/postgresql';
+import { bookshopBaseline } from './proof-support.js';
+import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, scriptOf } from './support.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
-const { bookshop, run, model, rows } = createScriptDatabase();
 
 beforeAll(() => loadModule());
-
-/** A few customers and orders, as a shop of release 1.0.0 has them. */
-const DATA = `
-    insert into customer (id, name, mail, created_at) values (1, 'Maria', 'maria@example.org', now()), (2, 'Jo', null, now());
-    insert into book (id, title, author, price_cents, stock) values (1, 'The Trial', 'Franz Kafka', 990, 3);
-    insert into orders (id, customer_id, status, created_at, total_cents) values
-        (1, 1, 'SHIPPED', timestamp '2026-01-10 10:00', 990), (2, 1, 'shipped ', timestamp '2026-02-01 09:00', 990), (3, 2, 'no idea', timestamp '2026-02-02 09:00', 0);`;
 
 // M4.1-AC-07, M4.1-AC-08, M4.1-AC-10
 describe('The script of the bookshop', () => {
@@ -43,32 +37,35 @@ describe('The script of the bookshop', () => {
     });
 });
 
-// M4.1-AC-18, M4.1-AC-19, M4.1-AC-24, M4.4-AC-13
+// M4.1-AC-18, M4.1-AC-19, M4.1-AC-24, M4.4-AC-13, M5.2-AC-31
 describe('A run of the bookshop script', () => {
-    test('runs every part once and in order, and a second run has nothing to do', async () => {
-        await bookshop(DATA);
-        const before = await model();
+    test('runs every part once and in order on the baseline 1.0.0, and a second run has nothing to do', async () => {
+        const database = await bookshopBaseline();
+        const rows = (sql: string) => database.query(sql);
+        const before = await readModel(database, 'public', 'mig_');
         const script = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
 
-        const firstRun = await run(script);
+        const firstRun = await runOn(database, script, 'public');
 
-        await expect(firstRun.join('\n') + '\n').toMatchFileSnapshot(path.join(HERE, 'bookshop-first-run.txt'));
+        expect(firstRun.failure).toBeUndefined();
+        await expect(firstRun.notices.join('\n') + '\n').toMatchFileSnapshot(path.join(HERE, 'bookshop-first-run.txt'));
         // M4.4-AC-13
         const log = await rows("select concat_ws(' | ', event, snippet_name, part, step, message) as line from mig_log order by id");
         await expect(log.map(row => row.line).join('\n') + '\n').toMatchFileSnapshot(path.join(HERE, 'bookshop-first-run-log.txt'));
-        const after = await model();
+        const after = await readModel(database, 'public', 'mig_');
         await expect(differencesText(compare(before, after))).toMatchFileSnapshot(path.join(HERE, 'bookshop-changes.txt'));
-        expect(await rows('select id, status_id, ship_by::text as ship_by from orders order by id')).toEqual([
-            { id: 1, status_id: 3, ship_by: '2026-01-13' }, { id: 2, status_id: 3, ship_by: '2026-02-04' }, { id: 3, status_id: 5, ship_by: '2026-02-05' },
+        expect(await rows('select o.id, s.code as status, o.ship_by::text as ship_by from orders o join order_status s on s.id = o.status_id order by o.id')).toEqual([
+            { id: 1, status: 'SHIPPED', ship_by: '2026-01-13' }, { id: 2, status: 'SHIPPED', ship_by: '2026-02-04' },
+            { id: 3, status: 'UNKNOWN', ship_by: '2026-02-05' }, { id: 4, status: 'PAID', ship_by: '2026-02-06' },
         ]);
         expect(await rows('select loyalty_level, email from customer order by id')).toEqual([
-            { loyalty_level: 'BRONZE', email: 'maria@example.org' }, { loyalty_level: 'BRONZE', email: null },
+            { loyalty_level: 'BRONZE', email: 'maria@example.org' }, { loyalty_level: 'BRONZE', email: null }, { loyalty_level: 'BRONZE', email: 'orders@harbour.example' },
         ]);
 
-        const secondRun = await run(script);
+        const second = await secondRun(database, script, 'public', 'mig_');
 
-        await expect(secondRun.join('\n') + '\n').toMatchFileSnapshot(path.join(HERE, 'bookshop-second-run.txt'));
-        expect(fingerprint(await model())).toBe(fingerprint(after));
+        expect(second).toEqual({ steps: [], objects: [], failure: undefined });
+        expect(fingerprint(await readModel(database, 'public', 'mig_'))).toBe(fingerprint(after));
         expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'done' }, { outcome: 'nothing to do' }]);
     });
 });

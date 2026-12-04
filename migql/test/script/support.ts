@@ -8,7 +8,7 @@ import { type CompileOptions, compilePlan } from '../../generators/postgresql/pl
 import { loadProject } from '../../src/project.js';
 import { projectWith } from '../plan/project-folder.js';
 
-const BOOKSHOP_BASELINE = fileURLToPath(new URL('../../../examples/bookshop/baselines/1.0.0', import.meta.url));
+const BOOKSHOP_BASELINE = fileURLToPath(new URL('../../../tools/bookshop-baseline/1.0.0', import.meta.url));
 export const BOOKSHOP_SCHEMA = fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url));
 export const BOOKSHOP_MIGRATIONS = fileURLToPath(new URL('../../../examples/bookshop/migrations', import.meta.url));
 
