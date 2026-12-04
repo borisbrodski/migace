@@ -50,7 +50,8 @@ export function readSchemaFolder(folder: string): SchemaFolder {
     const files = fs.readdirSync(folder).filter(file => file.endsWith('.sql')).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     let order = 0;
     for (const file of files) {
-        const text = fs.readFileSync(path.join(folder, file), 'utf8');
+        // A file checked out on Windows may have \r\n; the statements are the same with \n.
+        const text = fs.readFileSync(path.join(folder, file), 'utf8').replace(/\r\n/g, '\n');
         let statements: Statement[];
         try {
             // The parser refuses an empty text; a file of white space and comments gives an empty list.

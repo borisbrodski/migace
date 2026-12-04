@@ -13,7 +13,7 @@ const part = (...entry: string[]) => lines(NAME, 'parts:', '  - p:', '      do: 
 async function errorsOf(...entry: string[]): Promise<string[]> {
     const document = await parse(part(...entry), { validation: true });
     return [...document.parseResult.lexerErrors.map(problem => problem.message), ...document.parseResult.parserErrors.map(problem => problem.message),
-        ...(document.diagnostics ?? []).filter(diagnostic => diagnostic.severity === 1).map(diagnostic => diagnostic.message)];
+        ...(document.diagnostics ?? []).filter(diagnostic => diagnostic.severity === 1).map(diagnostic => String(diagnostic.message))];
 }
 
 async function bounds(...entry: string[]) {

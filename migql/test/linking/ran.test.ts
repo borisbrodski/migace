@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isRanCondition, isWhenEntry } from '../../src/generated/ast.js';
+import { isRanCondition, isWhenEntry, type Snippet } from '../../src/generated/ast.js';
 import { partsOf } from '../../src/model/snippet.js';
 import { createMigql, error, lines, partWhen } from '../support.js';
 
@@ -86,8 +86,8 @@ describe('Linking: ran with former names', () => {
             const repair = await parseMarked(lines('repair: 20260622-0900-repair-order-status', ...partWhen(`ran ${reference}`)));
 
             expect(repair).toHaveNoIssues();
-            const condition = partsOf(repair.document.parseResult.value)[0].entries.filter(isWhenEntry)[0].condition;
-            expect(isRanCondition(condition) && condition.part.ref).toBe(partsOf(orderStatus.parseResult.value)[0]);
+            const condition = partsOf(repair.document.parseResult.value as Snippet)[0].entries.filter(isWhenEntry)[0].condition;
+            expect(isRanCondition(condition) && condition.part.ref).toBe(partsOf(orderStatus.parseResult.value as Snippet)[0]);
         });
 
     // M4.5-AC-07

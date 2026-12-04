@@ -4,6 +4,7 @@ The running example as a real project: an online bookshop built with Jakarta EE 
 
 | Folder | Content |
 |---|---|
+| `migace.yaml` | The project file. It names the database of the project and takes every other setting from the defaults. `mig compile` and `mig config` run here. |
 | `schema/` | The schema that the application expects now, after all snippets: tables, the sequence, indexes, an index on `lower(title)`, two views, a trigger with its function, a procedure, and the rows that a new database needs. A new database is installed from it. |
 | `migrations/` | The snippets of the releases after 1.0.0. |
 | `baselines/1.0.0/` | Release 1.0.0, the baseline: the database of a shop before any snippet ran. The tests that migrate start from it. |

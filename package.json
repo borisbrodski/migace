@@ -11,12 +11,13 @@
   "workspaces": [
     "core",
     "migql",
-    "databases/postgresql"
+    "databases/postgresql",
+    "cli"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint .",
-    "test": "npm run test --workspaces --if-present && vitest run --dir tools",
+    "test": "npm run test --workspaces --if-present && vitest run --dir tools && vitest run --config tests/acceptance/vitest.config.ts",
     "test:java": "node tools/java.mjs check",
     "test:coverage": "vitest run --config vitest.coverage.config.ts --coverage",
     "test:mutation": "stryker run",

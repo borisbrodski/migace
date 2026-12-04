@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@migace/core": ["../core/src/index.ts"],
+      "@migace/migql": ["../migql/src/api.ts"],
+      "@migace/postgresql": ["../databases/postgresql/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*", "test/**/*", "vitest.config.ts"]
+}

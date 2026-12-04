@@ -75,6 +75,20 @@ Other expected files are updated with Vitest, in the folder of the package: `npx
 
 Inside `migql/`, `npx vitest` runs the tests in watch mode. Run `npm run langium:generate` there after a change to the grammar.
 
+## The `mig` command
+
+The command is in `cli/`. It is not published yet; run it from the repository after `npm run build`:
+
+```sh
+cd examples/bookshop
+node ../../cli/bin/mig.mjs compile   # writes build/migace/migration-script-pg.sql
+node ../../cli/bin/mig.mjs config    # the settings in use and where each comes from
+```
+
+A project is the folder with a `migace.yaml`; an empty file is a valid one. `mig --help` lists the commands. `mig compile` builds the schema of `schema/` in PGlite in memory to read its fingerprint; it needs no PostgreSQL, no Docker and no network. The exit codes: 0 done, 1 a problem of the project, 2 a wrong command or setting, 3 an error of MIG-Ace itself.
+
+`npm test` also runs the scenarios in `tests/acceptance/`, which build the command and run it as a program on a copy of the bookshop.
+
 ## Website
 
 The website is an [Astro](https://astro.build) project in [`website/`](website/). The workflow [`.github/workflows/website.yml`](.github/workflows/website.yml) builds it and publishes it to GitHub Pages on every push to `main` that touches `website/`.

@@ -2,7 +2,7 @@
 
 A schema migration framework for PostgreSQL and Hibernate. It writes migrations from the difference between the schema the application expects and an older database, and proves them on a database with data.
 
-**Status: first code.** The workspace, the MigQL parser with its checks and actions, the schema model with its PostgreSQL reader, the PostgreSQL generation, and the plan with the migration script and its ledger exist (M0 to M4.1). The script is proven on PGlite and on real PostgreSQL servers (M4.2). The client contract and the Java runner exist (M4.3). M4.4 corrected the findings of the review: a run uses its own schema only, gives its session back as it was, records every try, and the tests use the PostgreSQL that is installed. M4.5 lets a part and a snippet be renamed with `former-names`. M4.6 installs a new database from `schema/` and brings views, functions, procedures and triggers up to date after the snippets. M4.7 adds `expect-rows` and `batch` for data parts. M4.8 builds the answers of the owner to the review of M4.4 to M4.7: a part calls only the functions that come with PostgreSQL, the part API asks questions about the schema, `expect-rows` takes named bounds, and the break series works in a copy of the repository. Everything else is design. The website in `website/` describes MIG-Ace as if it were finished.
+**Status: first code.** The workspace, the MigQL parser with its checks and actions, the schema model with its PostgreSQL reader, the PostgreSQL generation, and the plan with the migration script and its ledger exist (M0 to M4.1). The script is proven on PGlite and on real PostgreSQL servers (M4.2). The client contract and the Java runner exist (M4.3). M4.4 corrected the findings of the review: a run uses its own schema only, gives its session back as it was, records every try, and the tests use the PostgreSQL that is installed. M4.5 lets a part and a snippet be renamed with `former-names`. M4.6 installs a new database from `schema/` and brings views, functions, procedures and triggers up to date after the snippets. M4.7 adds `expect-rows` and `batch` for data parts. M4.8 builds the answers of the owner to the review of M4.4 to M4.7: a part calls only the functions that come with PostgreSQL, the part API asks questions about the schema, `expect-rows` takes named bounds, and the break series works in a copy of the repository. M5.1 brings the command `mig` in `cli/` with `mig compile` and `mig config`, the project file `migace.yaml`, and the databases of a command as PGlite in memory. Everything else is design. The website in `website/` describes MIG-Ace as if it were finished.
 
 ## Where things are
 
@@ -51,7 +51,7 @@ mise install           # the pinned Node 22.22.2 and Temurin 21
 npm install
 npm run build          # Langium generation and tsc for every package
 npm run lint
-npm test               # all packages and the tests in tools/; no database server, no JDK, no network
+npm test               # all packages, the tests in tools/, and the acceptance tests in tests/acceptance/ (they build first); no database server, no JDK, no network
 npm run test:java      # the Java runner in clients/java, with Gradle
 npm run test:coverage  # all TypeScript tests in one run; fails below the limits in vitest.coverage.config.ts
 npm run test:server    # builds, then the tests on a real PostgreSQL that the tests start themselves, from the PostgreSQL installed here (15 or newer; MIGACE_POSTGRESQL_BINARIES names another)

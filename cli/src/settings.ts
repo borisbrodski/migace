@@ -1,0 +1,291 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Node as YamlNode } from 'yaml';
+import type { Environment } from './environment.js';
+import { UsageError } from './errors.js';
+
+/**
+ * The settings of a command and where each comes from. A project setting says what is proven and is read from
+ * `migace.yaml` only. A machine setting says how the tool works on this computer; the first source that has it wins:
+ * an option, a variable `MIGACE_…`, `migace.local.yaml`, `migace.yaml`, the user file, the default.
+ */
+
+export type Kind = 'project' | 'machine';
+
+export interface Definition {
+    name: string;
+    kind: Kind;
+    default: unknown;
+    /** The value as the command uses it, or a message that says what the setting takes. */
+    check(value: unknown): unknown;
+    /** The value as `mig config` shows it. */
+    show?(value: unknown): string;
+}
+
+export interface Setting {
+    name: string;
+    kind: Kind;
+    value: unknown;
+    /** `default`, `option`, the name of a variable, or a file as `mig config` shows it. */
+    source: string;
+    /** Where the value was written: `migace.yaml:3`. Nothing for a default, an option or a variable. */
+    at?: string;
+}
+
+/** A value that does not fit: the check names what the setting takes. */
+class WrongValue extends Error { }
+
+const OLDEST_SUPPORTED = 15;
+
+const folder = (name: string): Definition => ({
+    name, kind: 'project', default: name,
+    check: value => {
+        if (typeof value !== 'string' || value.trim() === '') {
+            throw new WrongValue(`${name} takes a folder, relative to the project folder.`);
+        }
+        return value.replace(/[\\/]+$/, '');
+    },
+    show: value => `${String(value)}/`,
+});
+
+export const DEFINITIONS: Definition[] = [
+    {
+        name: 'dialects', kind: 'project', default: ['postgresql'],
+        check: value => {
+            if (!Array.isArray(value)) {
+                throw new WrongValue('dialects takes a list: dialects: [postgresql].');
+            }
+            const other = value.find(each => each !== 'postgresql');
+            if (other !== undefined) {
+                throw new WrongValue(`dialects lists the databases of the project; this version knows postgresql only, not ${String(other)}.`);
+            }
+            return value;
+        },
+        show: value => (value as string[]).join(', '),
+    },
+    {
+        name: 'postgresql.version', kind: 'project', default: undefined,
+        check: value => {
+            if (typeof value !== 'number' || !Number.isInteger(value)) {
+                throw new WrongValue('postgresql.version takes a whole number, the major version of PostgreSQL in production, such as 16.');
+            }
+            if (value < OLDEST_SUPPORTED) {
+                throw new WrongValue(`postgresql.version is ${value}; MIG-Ace supports PostgreSQL ${OLDEST_SUPPORTED} and newer.`);
+            }
+            return value;
+        },
+    },
+    {
+        name: 'postgresql.schema', kind: 'project', default: 'public',
+        check: value => {
+            if (typeof value !== 'string' || value === '') {
+                throw new WrongValue('postgresql.schema takes a name.');
+            }
+            return value;
+        },
+    },
+    folder('schema'),
+    folder('migrations'),
+    folder('baselines'),
+    {
+        name: 'ledger.prefix', kind: 'project', default: 'mig_',
+        check: value => {
+            if (typeof value !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) {
+                throw new WrongValue('ledger.prefix takes the start of a name: letters, digits and _, and no digit first.');
+            }
+            return value;
+        },
+    },
+    {
+        name: 'color', kind: 'machine', default: 'auto',
+        check: value => {
+            if (value !== 'auto' && value !== 'always' && value !== 'never') {
+                throw new WrongValue('color takes auto, always or never.');
+            }
+            return value;
+        },
+    },
+];
+
+/** Settings that the website describes and that are not built yet. */
+const NOT_BUILT = [
+    'upgrade-from', 'compatible-with', 'reference-tables', 'releases', 'proxy', 'batch', 'postgresql.server', 'postgresql.binaries',
+    'llm.endpoint', 'llm.model', 'llm.api-key', 'llm.timeout',
+];
+
+/** The keys that group settings below them. */
+const GROUPS = new Set([...DEFINITIONS.map(each => each.name), ...NOT_BUILT].filter(name => name.includes('.')).map(name => name.split('.')[0]));
+
+export const PROJECT_FILE = 'migace.yaml';
+export const LOCAL_FILE = 'migace.local.yaml';
+
+export interface Settings {
+    /** The project folder. */
+    readonly folder: string;
+    /** Every setting, project settings first, in the order of the definitions. */
+    readonly all: Setting[];
+    get<T>(name: string): T;
+    /** Where a setting was written, for a message: `migace.yaml:5`, or its source. */
+    where(name: string): string;
+}
+
+/**
+ * Reads the settings of the project in which the command runs. `option` gives the options of the command line by setting;
+ * `defaults` the defaults that only the running tool knows, such as the version of its PostgreSQL.
+ */
+export function readSettings(environment: Environment, project: string | undefined, option: ReadonlyMap<string, string>,
+    defaults: Record<string, unknown> = {}): Settings {
+    const folder = project ? path.resolve(environment.cwd, project) : findProject(environment.cwd);
+    if (!folder || !fs.existsSync(path.join(folder, PROJECT_FILE))) {
+        throw new UsageError(project
+            ? `there is no ${PROJECT_FILE} in the folder ${project}.`
+            : [
+                `there is no ${PROJECT_FILE} in this folder or above it. A project is the folder with that file.`,
+                'The smallest one that works is empty; this one says what it takes from the defaults:', '', `  # ${PROJECT_FILE}`, '  dialects: [postgresql]',
+            ].join('\n'));
+    }
+    const sources: Array<{ source: string, values: Map<string, Written> }> = [];
+    sources.push({ source: 'option', values: new Map([...option].map(([name, value]) => [name, { value }])) });
+    sources.push({ source: 'variable', values: fromVariables(environment) });
+    const local = path.join(folder, LOCAL_FILE);
+    if (fs.existsSync(local)) {
+        sources.push({ source: LOCAL_FILE, values: readFile(local, LOCAL_FILE, 'machine') });
+    }
+    sources.push({ source: PROJECT_FILE, values: readFile(path.join(folder, PROJECT_FILE), PROJECT_FILE, 'project') });
+    const user = userFile(environment);
+    if (fs.existsSync(user.file)) {
+        sources.push({ source: user.shown, values: readFile(user.file, user.shown, 'machine') });
+    }
+    const all = DEFINITIONS.map((definition): Setting => {
+        for (const { source, values } of sources) {
+            const written = values.get(definition.name);
+            if (written) {
+                const shown = written.variable ?? source;
+                try {
+                    return { name: definition.name, kind: definition.kind, value: definition.check(written.value), source: shown, ...(written.at ? { at: written.at } : {}) };
+                } catch (error) {
+                    throw new UsageError(`${written.at ?? shown}: ${(error as WrongValue).message}`);
+                }
+            }
+        }
+        return { name: definition.name, kind: definition.kind, value: definition.name in defaults ? defaults[definition.name] : definition.default, source: 'default' };
+    });
+    const byName = new Map(all.map(setting => [setting.name, setting]));
+    return {
+        folder,
+        all,
+        get: <T>(name: string) => byName.get(name)!.value as T,
+        where: name => byName.get(name)!.at ?? byName.get(name)!.source,
+    };
+}
+
+/** How `mig config` shows a value. */
+export function shownValue(setting: Setting): string {
+    const definition = DEFINITIONS.find(each => each.name === setting.name)!;
+    return definition.show ? definition.show(setting.value) : String(setting.value);
+}
+
+function findProject(start: string): string | undefined {
+    let folder = path.resolve(start);
+    for (;;) {
+        if (fs.existsSync(path.join(folder, PROJECT_FILE))) {
+            return folder;
+        }
+        const parent = path.dirname(folder);
+        if (parent === folder) {
+            return undefined;
+        }
+        folder = parent;
+    }
+}
+
+interface Written {
+    value: unknown;
+    at?: string;
+    variable?: string;
+}
+
+/** The user file, and how a message shows it: with `~` for the home folder. */
+function userFile(environment: Environment): { file: string, shown: string } {
+    const base = (environment.platform === 'win32' ? environment.env.APPDATA : environment.env.XDG_CONFIG_HOME)
+        ?? path.join(environment.home, environment.platform === 'win32' ? 'AppData/Roaming' : '.config');
+    const file = path.join(base, 'migace', 'config.yaml');
+    const relative = path.relative(environment.home, file);
+    const shown = relative.startsWith('..') || path.isAbsolute(relative) ? file : path.join('~', relative);
+    return { file, shown: shown.split(path.sep).join('/') };
+}
+
+/** The variable of a setting: its name in upper case, `_` for dots and dashes, after `MIGACE_`. */
+export function variableOf(name: string): string {
+    return `MIGACE_${name.toUpperCase().replace(/[.-]/g, '_')}`;
+}
+
+function fromVariables(environment: Environment): Map<string, Written> {
+    const values = new Map<string, Written>();
+    for (const definition of DEFINITIONS) {
+        const variable = variableOf(definition.name);
+        const value = environment.env[variable];
+        if (value === undefined) {
+            continue;
+        }
+        if (definition.kind === 'project') {
+            throw new UsageError(`${variable}: ${definition.name} is a project setting. Set it in ${PROJECT_FILE}.`);
+        }
+        values.set(definition.name, { value, variable });
+    }
+    return values;
+}
+
+/** The settings of a YAML file, by name, with the line where each is written. */
+function readFile(file: string, shown: string, kind: Kind): Map<string, Written> {
+    const lines = new LineCounter();
+    const document = parseDocument(fs.readFileSync(file, 'utf8'), { lineCounter: lines, uniqueKeys: true });
+    const line = (node: YamlNode) => lines.linePos(node.range![0]).line;
+    if (document.errors.length > 0) {
+        const [error] = document.errors;
+        throw new UsageError(`${shown}:${error.linePos![0].line}: this is not YAML: ${error.message.split('\n')[0]}`);
+    }
+    const values = new Map<string, Written>();
+    const allowed = DEFINITIONS.filter(each => kind === 'project' || each.kind === 'machine').map(each => each.name);
+    const visit = (node: YamlNode | null, prefix: string) => {
+        if (node === null) {
+            return;
+        }
+        if (!isMap(node)) {
+            throw new UsageError(`${shown}:${line(node)}: the file holds settings: one name and its value per line.`);
+        }
+        for (const pair of node.items) {
+            const key = pair.key as YamlNode;
+            const name = `${prefix}${String(key)}`;
+            const at = `${shown}:${line(key)}`;
+            if (!prefix && GROUPS.has(name)) {
+                const below = isScalar(pair.value) && pair.value.value === null ? null : pair.value as YamlNode | null;
+                if (below !== null && !isMap(below)) {
+                    const names = [...DEFINITIONS.map(each => each.name), ...NOT_BUILT].filter(each => each.startsWith(`${name}.`));
+                    throw new UsageError(`${at}: ${name} takes the settings below it: ${names.join(', ')}.`);
+                }
+                visit(below, `${name}.`);
+                continue;
+            }
+            const definition = DEFINITIONS.find(each => each.name === name);
+            if (!definition) {
+                throw new UsageError(NOT_BUILT.includes(name)
+                    ? `${at}: the setting "${name}" is not built yet.`
+                    : `${at}: there is no setting "${name}". The settings: ${allowed.join(', ')}.`);
+            }
+            if (definition.kind === 'project' && kind === 'machine') {
+                throw new UsageError(`${at}: ${name} is a project setting. Set it in ${PROJECT_FILE}.`);
+            }
+            values.set(name, { value: valueOf(pair.value as YamlNode), at });
+        }
+    };
+    visit(document.contents as YamlNode | null, '');
+    return values;
+}
+
+function valueOf(node: YamlNode | null): unknown {
+    if (isSeq(node)) {
+        return node.items.map(item => valueOf(item as YamlNode));
+    }
+    return isScalar(node) ? node.value : node?.toJSON();
+}

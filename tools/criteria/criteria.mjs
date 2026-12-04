@@ -36,6 +36,8 @@ export const NOT_BY_A_TEST = {
     'M4.7-AC-20': 'the status page of the website',
     'M4.8-AC-07': 'the note Stable state and release',
     'M4.8-AC-31': 'the bookshop and the website; the tests of the website examples parse them',
+    'M5.1-AC-36': 'the workflow runs npm test, and with it the acceptance tests, on Linux, Windows and macOS',
+    'M5.1-AC-37': 'the README, the status page of the website and the journal',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;

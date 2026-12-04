@@ -1,0 +1,20 @@
+{
+  "name": "@migace/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The mig command of MIG-Ace.",
+  "license": "Apache-2.0",
+  "bin": {
+    "mig": "bin/mig.mjs"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.src.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@migace/core": "*",
+    "@migace/migql": "*",
+    "@migace/postgresql": "*"
+  }
+}

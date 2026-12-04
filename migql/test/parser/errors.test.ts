@@ -22,7 +22,7 @@ describe('Parser: one issue per problem', () => {
             source: DocumentIssueSource.PARSER,
             message: 'Expected a name, but found "=".',
             endLine: issues[0].startLine,
-            endColumn: issues[0].startColumn + 1,
+            endColumn: issues[0].startColumn! + 1,
         });
     });
 });

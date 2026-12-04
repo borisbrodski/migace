@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "out",
+    "paths": {
+      "@migace/core": ["../core/out/index.d.ts"],
+      "@migace/migql": ["../migql/out/src/api.d.ts"],
+      "@migace/postgresql": ["../databases/postgresql/out/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*"]
+}

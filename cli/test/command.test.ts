@@ -1,0 +1,97 @@
+import { describe, expect, test } from 'vitest';
+import { COMMANDS, type Command } from '../src/main.js';
+import { mig } from './support.js';
+
+const NAMES = ['compile', 'config', 'test', 'baseline', 'make', 'release', 'archive', 'ls'];
+
+// M5.1-AC-02
+describe('mig without a command and mig --help', () => {
+    test.each([[[]], [['--help']]])('list the commands with one line each: %j', async args => {
+        const { code, stdout, stderr } = await mig(args);
+
+        expect(code).toBe(0);
+        expect(stderr).toBe('');
+        for (const name of NAMES) {
+            expect(stdout).toMatch(new RegExp(`^  ${name} +\\S.*$`, 'm'));
+        }
+        expect(stdout).toMatch(/^Usage: mig <command> \[options\]$/m);
+    });
+
+    test('mig <command> --help describes the command and its options', async () => {
+        const { code, stdout } = await mig(['compile', '--help']);
+
+        expect(code).toBe(0);
+        expect(stdout).toMatch(/^Usage: mig compile \[options\]$/m);
+        expect(stdout).toMatch(/^ {2}--output <file> +\S/m);
+        expect(stdout).toMatch(/^ {2}--project <folder> +\S/m);
+    });
+
+    test('mig --version prints the version of the package', async () => {
+        expect(await mig(['--version'])).toEqual({ code: 0, stdout: '0.0.0\n', stderr: '' });
+    });
+});
+
+// M5.1-AC-03
+describe('A command or an option that does not exist', () => {
+    test('ends with exit code 2, names the command and lists the commands', async () => {
+        const { code, stdout, stderr } = await mig(['compiel']);
+
+        expect(code).toBe(2);
+        expect(stdout).toBe('');
+        expect(stderr).toBe(`mig: there is no command "compiel". The commands: ${NAMES.join(', ')}.\n`);
+    });
+
+    test('ends with exit code 2, names the option and lists the options of the command', async () => {
+        const { code, stderr } = await mig(['config', '--frob']);
+
+        expect(code).toBe(2);
+        expect(stderr).toBe('mig config: there is no option "--frob". The options of config: --project, --color, --help.\n');
+    });
+
+    test('an option without its value is an error of the same kind', async () => {
+        const { code, stderr } = await mig(['compile', '--output']);
+
+        expect(code).toBe(2);
+        expect(stderr).toBe('mig compile: the option "--output" needs a value: --output <file>.\n');
+    });
+});
+
+// M5.1-AC-04
+describe('A command that is not built yet', () => {
+    test.each(['make', 'test', 'baseline', 'release', 'archive', 'ls'])('mig %s ends with exit code 2 and says so', async name => {
+        const { code, stdout, stderr } = await mig([name]);
+
+        expect(code).toBe(2);
+        expect(stdout).toBe('');
+        expect(stderr).toBe(`mig ${name}: this command is not built yet.\n`);
+    });
+});
+
+// M5.1-AC-05, M5.1-AC-06
+describe('An error of the tool itself', () => {
+    test('shows its stack trace on standard error and ends with exit code 3', async () => {
+        const broken: Command = {
+            name: 'broken', summary: 'Fails.', usage: 'mig broken', options: [],
+            run: () => {
+                throw new TypeError('a value is missing');
+            },
+        };
+
+        const { code, stdout, stderr } = await mig(['broken'], { commands: [...COMMANDS, broken] });
+
+        expect(code).toBe(3);
+        expect(stdout).toBe('');
+        expect(stderr).toMatch(/^mig broken: an error of MIG-Ace itself\. Please report it\.\nTypeError: a value is missing\n {4}at /);
+    });
+});
+
+describe('The environment of the program', () => {
+    test('is the one of this process', async () => {
+        const { processEnvironment } = await import('../src/environment.js');
+
+        const environment = processEnvironment();
+
+        expect(environment).toMatchObject({ cwd: process.cwd(), env: process.env, platform: process.platform });
+        expect(typeof environment.stdout.write).toBe('function');
+    });
+});

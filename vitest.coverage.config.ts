@@ -13,17 +13,18 @@ export default defineConfig({
         alias: {
             '@migace/core': source('core/src/index.ts'),
             '@migace/postgresql': source('databases/postgresql/src/index.ts'),
+            '@migace/migql': source('migql/src/api.ts'),
         },
     },
     test: {
-        include: ['core/test/**/*.test.ts', 'migql/test/**/*.test.ts', 'databases/postgresql/test/**/*.test.ts'],
+        include: ['core/test/**/*.test.ts', 'migql/test/**/*.test.ts', 'databases/postgresql/test/**/*.test.ts', 'cli/test/**/*.test.ts'],
         // The tests in test/server start a real PostgreSQL. They run with "npm run test:server".
         exclude: ['**/test/server/**', '**/node_modules/**'],
         // Measuring makes the tests on PGlite slower.
         testTimeout: 30000,
         coverage: {
             provider: 'v8',
-            include: ['core/src/**/*.ts', 'migql/src/**/*.ts', 'migql/generators/**/*.ts', 'databases/postgresql/src/**/*.ts'],
+            include: ['core/src/**/*.ts', 'migql/src/**/*.ts', 'migql/generators/**/*.ts', 'databases/postgresql/src/**/*.ts', 'cli/src/**/*.ts'],
             exclude: [
                 // Written by Langium from the grammar.
                 'migql/src/generated/**',

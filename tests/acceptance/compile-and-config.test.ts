@@ -1,0 +1,59 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { bookshopCopy, cleanEnvironment, interrupted, mig, ROOT, temporaryFolder } from './support.js';
+
+const SCRIPT = 'build/migace/migration-script-pg.sql';
+const EXPECTED = path.join(ROOT, 'tests/acceptance/expected/bookshop-migration-script-pg.sql');
+
+// M5.1-AC-35
+describe('mig, run as a program', () => {
+    test('without a command lists the commands; a wrong command ends with exit code 2', () => {
+        const folder = temporaryFolder();
+
+        expect(mig([], folder)).toMatchObject({ code: 0, stdout: expect.stringMatching(/^ {2}compile +\S/m) });
+        expect(mig(['--version'], folder)).toMatchObject({ code: 0, stdout: '0.0.0\n' });
+        expect(mig(['comple'], folder)).toMatchObject({ code: 2, stdout: '' });
+        expect(mig(['config'], folder)).toMatchObject({ code: 2, stderr: expect.stringMatching(/^mig config: there is no migace\.yaml/) });
+    });
+});
+
+// M5.1-AC-34, M5.1-AC-35
+describe('mig in a copy of the bookshop', () => {
+    test('mig config shows the settings and the PostgreSQL in which the tool works', () => {
+        const run = mig(['config'], bookshopCopy());
+
+        expect(run.code).toBe(0);
+        expect(run.stdout).toMatch(/^dialects +postgresql +migace\.yaml$/m);
+        expect(run.stdout).toMatch(/^MIG-Ace proves on PostgreSQL 18\.\d+ \(PGlite \d+\.\d+\.\d+\)\.$/m);
+    });
+
+    // M5.1-AC-32
+    test('mig compile writes the committed expected script, byte for byte, on every system', () => {
+        const folder = bookshopCopy();
+
+        const run = mig(['compile'], folder);
+
+        expect(run.stderr).not.toContain(': error: ');
+        expect(run.code).toBe(0);
+        const script = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        if (process.env.ACCEPTANCE_UPDATE === 'yes') {
+            fs.writeFileSync(EXPECTED, script);
+        }
+        expect(script).toBe(fs.readFileSync(EXPECTED, 'utf8'));
+    });
+
+    // M5.1-AC-24
+    test('leaves nothing behind: no file outside the script, nothing in the folder of temporary files, also after Ctrl+C', async () => {
+        const folder = bookshopCopy();
+        const env = cleanEnvironment();
+        const before = fs.readdirSync(folder, { recursive: true }).sort();
+
+        expect(mig(['compile'], folder, env).code).toBe(0);
+        // Stopped while it starts its database, or later: in no case does anything stay.
+        await interrupted(['compile'], folder, env, 300);
+
+        expect(fs.readdirSync(env.TMPDIR)).toEqual([]);
+        expect(fs.readdirSync(folder, { recursive: true }).filter(file => !String(file).startsWith('build')).sort()).toEqual(before);
+    });
+});

@@ -106,7 +106,7 @@ describe('Checksum of a part, rule v1', () => {
         });
 
         fc.assert(fc.property(extras, ({ name, former, retired, batch, expectRows, position }) => {
-            const added = [former, retired, batch, expectRows].filter((line): line is string => line !== undefined).flatMap(line => line.split('\n').map(each => each.replace(/^ {8}/, '  ')));
+            const added = ([former, retired, batch, expectRows] as Array<string | undefined>).filter((line): line is string => line !== undefined).flatMap(line => line.split('\n').map(each => each.replace(/^ {8}/, '  ')));
             const entries = [...body.slice(0, position % (body.length + 1)), ...added, ...body.slice(position % (body.length + 1))];
             const text = lines('migration: 20260302-0900-x', 'parts:', `  - ${name}:`, ...entries.map(line => '      ' + line));
 

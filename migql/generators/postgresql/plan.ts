@@ -1,5 +1,6 @@
 import type { Plan, PlanBatch, PlanPart, PlanSnippet } from '@migace/core';
 import { loadModule, parseSync } from 'libpg-query';
+import { type AstNode, GrammarUtils } from 'langium';
 import type { BatchEntry, ExpectRowsEntry, Part } from '../../src/generated/ast.js';
 import {
     isAlterColumn, isAlterTable, isBatchEntry, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
@@ -16,11 +17,50 @@ import { readSchemaFolder, type SchemaObject, type SchemaStatement } from './sch
 import { callProblems, DEFAULT_POSTGRESQL_VERSION } from './calls.js';
 import { limits, objectsUsedBy, sqlOf, viewsGoneFor } from './schema-uses.js';
 
-/** The snippets of a project cannot be compiled. `problems` says why, one line per problem. */
+/**
+ * A problem or a finding of the build, with its place. `file` is relative to the folder of the snippets or, for `schema`,
+ * to the schema folder. Line and column start at 1. `text` is the whole line as a message shows it.
+ */
+export interface Message {
+    folder: 'migrations' | 'schema';
+    file: string;
+    line: number;
+    column: number;
+    message: string;
+    text: string;
+}
+
+/** The snippets of a project cannot be compiled. `problems` says why, one line per problem; `messages` with the places. */
 export class PlanError extends Error {
-    constructor(readonly problems: string[]) {
-        super(`The project cannot be compiled:\n${problems.join('\n')}`);
+    readonly problems: string[];
+
+    constructor(readonly messages: Message[]) {
+        super(`The project cannot be compiled:\n${messages.map(each => each.text).join('\n')}`);
+        this.problems = messages.map(each => each.text);
     }
+}
+
+/** A place in a file of the snippets, and how a message names it. */
+interface Place {
+    file: string;
+    line: number;
+    column: number;
+    label: string;
+}
+
+const at = (place: Place, message: string): Message =>
+    ({ folder: 'migrations', file: place.file, line: place.line, column: place.column, message, text: `${place.label}: ${message}` });
+
+/** A message of the schema folder, written as `file:line: message`. */
+function inSchema(written: string): Message {
+    const [, file, line, message] = /^([^:]+):(\d+): ([\s\S]*)$/.exec(written)!;
+    return { folder: 'schema', file, line: Number(line), column: 1, message, text: `schema/${written}` };
+}
+
+/** The place of a node: of its name, where it has one. */
+function placeOf(source: ProjectSnippet, node: AstNode, label: string): Place {
+    const { start } = (GrammarUtils.findNodeForProperty(node.$cstNode, 'name') ?? node.$cstNode)!.range;
+    return { file: source.file, line: start.line + 1, column: start.character + 1, label };
 }
 
 export interface CompileOptions {
@@ -40,15 +80,22 @@ export interface CompileOptions {
  * A project with a problem gives no plan.
  */
 export async function compilePlan(project: Project, options: CompileOptions = {}): Promise<Plan> {
+    return (await compileProject(project, options)).plan;
+}
+
+/** The plan, and its findings with their places. */
+export async function compileProject(project: Project, options: CompileOptions = {}): Promise<{ plan: Plan, findings: Message[] }> {
     await loadModule();
-    const problems = project.problems.filter(problem => problem.severity === 'error')
-        .map(problem => `${problem.file}:${problem.line}:${problem.column}: ${problem.message}`);
+    const problems = project.problems.filter(problem => problem.severity === 'error').map((problem): Message => ({
+        folder: 'migrations', file: problem.file, line: problem.line, column: problem.column, message: problem.message,
+        text: `${problem.file}:${problem.line}:${problem.column}: ${problem.message}`,
+    }));
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
     const schema = options.schemaFolder ? readSchemaFolder(options.schemaFolder) : { install: [], objects: [], extensions: [], problems: [] };
-    problems.push(...schema.problems.map(problem => `schema/${problem}`));
-    const findings = limits(schema);
+    problems.push(...schema.problems.map(inSchema));
+    const findings = limits(schema).map(finding => inSchema(finding.slice('schema/'.length)));
     const snippets = [...project.snippets]
         .sort((a, b) => compareNames(nameEntry(a.snippet)?.name ?? '', nameEntry(b.snippet)?.name ?? ''))
         .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION));
@@ -61,15 +108,16 @@ export async function compilePlan(project: Project, options: CompileOptions = {}
         delete copy.order;
         return copy as Omit<T, 'order'>;
     };
-    return {
+    const plan: Plan = {
         ledgerPrefix: options.ledgerPrefix ?? 'mig_',
         ...(options.fingerprint ? { fingerprint: options.fingerprint } : {}),
         snippets: snippets.filter((snippet): snippet is PlanSnippet => snippet !== undefined),
         install: schema.install.map(plain),
         objects: schema.objects.map(plain),
         extensions: schema.extensions,
-        findings,
+        findings: findings.map(finding => finding.text),
     };
+    return { plan, findings };
 }
 
 /** Snippets run in the order of their names. The order depends on the characters only, never on a locale. */
@@ -77,28 +125,29 @@ function compareNames(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function compileSnippet(source: ProjectSnippet, problems: string[], objects: SchemaObject[], findings: string[], version: number): PlanSnippet | undefined {
+function compileSnippet(source: ProjectSnippet, problems: Message[], objects: SchemaObject[], findings: Message[], version: number): PlanSnippet | undefined {
     const snippet = source.snippet;
     const uid = snippet.entries.find(isUidEntry)?.value;
     if (!uid) {
-        problems.push(`${source.file}: the snippet has no uid. Every snippet needs one; the ledger knows a snippet by it.`);
+        problems.push(at(placeOf(source, nameEntry(snippet)!, source.file), 'the snippet has no uid. Every snippet needs one; the ledger knows a snippet by it.'));
     }
     const retired = snippet.entries.find(isRetiredEntry)?.reason;
-    const parts = partsOf(snippet).map(part => attempt(() => compilePart(part, source.checksums.get(part.name) ?? ''), problems, `${source.file}, part "${part.name}"`));
+    const partPlace = (part: Part) => placeOf(source, part, `${source.file}, part "${part.name}"`);
+    const parts = partsOf(snippet).map(part => attempt(() => compilePart(part, source.checksums.get(part.name) ?? ''), problems, partPlace(part)));
     const routines = new Set(objects.filter(object => object.kind === 'function' || object.kind === 'procedure').map(object => object.name));
     partsOf(snippet).forEach((part, index) => {
         const compiled = parts[index];
         if (!compiled) {
             return;
         }
-        const place = `${source.file}, part "${part.name}"`;
-        problems.push(...objectsUsedBy(compiled, objects).map(object => `${place}: uses the ${object} of schema/. ` +
-            'Views of schema/ are installed after the snippets, so a snippet cannot use them.'));
-        problems.push(...callProblems(sqlOf(compiled), routines, version).map(problem => `${place}: ${problem}`));
+        const place = partPlace(part);
+        problems.push(...objectsUsedBy(compiled, objects).map(object => at(place, `uses the ${object} of schema/. ` +
+            'Views of schema/ are installed after the snippets, so a snippet cannot use them.')));
+        problems.push(...callProblems(sqlOf(compiled), routines, version).map(problem => at(place, problem)));
         const gone = viewsGoneFor(compiled.steps.flatMap(step => step.columns ?? []), objects);
         if (gone.length > 0) {
-            findings.push(`${place}: the views ${gone.join(', ')} go for a time: a run drops them before this part and creates them again at its end. ` +
-                'An application that reads them meanwhile gets an error.');
+            findings.push(at(place, `the views ${gone.join(', ')} go for a time: a run drops them before this part and creates them again at its end. ` +
+                'An application that reads them meanwhile gets an error.'));
         }
     });
     return {
@@ -120,11 +169,11 @@ export function schemaObjectsUsedBy(part: Part, objects: SchemaObject[]): string
 }
 
 /** Collects the problem of one snippet or part, so that all problems of a project are reported together. */
-function attempt<T>(compile: () => T, problems: string[], place: string): T | undefined {
+function attempt<T>(compile: () => T, problems: Message[], place: Place): T | undefined {
     try {
         return compile();
     } catch (error) {
-        problems.push(`${place}: ${error instanceof Error ? error.message : String(error)}`);
+        problems.push(at(place, error instanceof Error ? error.message : String(error)));
         return undefined;
     }
 }

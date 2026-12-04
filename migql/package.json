@@ -5,6 +5,12 @@
   "type": "module",
   "description": "MigQL, the language of MIG-Ace snippets: grammar, checks, language server, generators.",
   "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./out/src/api.d.ts",
+      "default": "./out/src/api.js"
+    }
+  },
   "scripts": {
     "langium:generate": "langium generate",
     "build": "npm run langium:generate && tsc -p tsconfig.src.json",
@@ -20,7 +26,7 @@
     "libpg-query": "^18.2.4"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.17",
+    "@electric-sql/pglite": "0.5.17",
     "@migace/postgresql": "*",
     "@types/pg": "*",
     "ajv": "^8.20.0",

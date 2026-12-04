@@ -5,17 +5,24 @@
   "type": "module",
   "description": "Everything of MIG-Ace that talks to PostgreSQL.",
   "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./out/index.d.ts",
+      "default": "./out/index.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.src.json",
     "test": "vitest run",
     "test:server": "vitest run --config vitest.server.config.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "0.5.17",
+    "@electric-sql/pglite-tools": "0.4.17",
     "@migace/core": "*",
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.17",
     "@types/pg": "^8.23.1",
     "ajv": "^8.20.0"
   }

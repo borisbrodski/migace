@@ -1,0 +1,94 @@
+import * as fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, test } from 'vitest';
+import type { Database } from '@migace/core';
+import { installedPackage, PGLITE } from '../src/pglite-database.js';
+import { PostgresqlSchemaReader } from '../src/schema-reader.js';
+
+const opened: Database[] = [];
+
+async function database(): Promise<Database> {
+    const created = await PGLITE.create();
+    opened.push(created);
+    return created;
+}
+
+afterEach(async () => {
+    await Promise.all(opened.splice(0).map(each => each.close()));
+});
+
+const SHOP = `
+    create schema shop;
+    create table shop.customer (id bigint primary key, name varchar(100) not null, note text);
+    create table shop.orders (id bigint primary key, customer_id bigint not null references shop.customer, status varchar(20));
+    insert into shop.customer values (1, 'Jo O''Neil', e'two\\nlines'), (2, 'Ann', null);
+    insert into shop.orders values (10, 1, 'shipped '), (11, 2, 'Paid');
+`;
+
+const model = (target: Database) => new PostgresqlSchemaReader((sql, parameters) => target.query(sql, parameters), { schema: 'shop' }).read();
+const content = async (target: Database) => [
+    ...await target.query('select * from shop.customer order by id'),
+    ...await target.query('select * from shop.orders order by id'),
+];
+
+// M5.1-AC-23, M5.1-AC-24
+describe('A database of PGlite', () => {
+    test('is created empty, takes statements, gives rows and notices, and reads rows with parameters', async () => {
+        const target = await database();
+        const notices: string[] = [];
+
+        expect(await target.query("select count(*)::integer as tables from pg_tables where schemaname not in ('pg_catalog', 'information_schema')")).toEqual([{ tables: 0 }]);
+        await target.send('create table t (id integer); insert into t values (1), (2)');
+        expect(await target.send("do $$ begin raise notice 'hello'; end $$; select count(*)::integer as rows from t", message => notices.push(message)))
+            .toEqual([{ rows: 2 }]);
+        expect(notices).toEqual(['hello']);
+        expect(await target.query('select id from t where id > $1', [1])).toEqual([{ id: 2 }]);
+    });
+
+    test('loads a file of SQL', async () => {
+        const target = await database();
+
+        await target.load(SHOP);
+
+        expect(await content(target)).toHaveLength(4);
+    });
+
+    // M5.1-AC-26
+    test('is written as a dump, which loads into a new database and gives the same model and the same rows', async () => {
+        const first = await database();
+        await first.load(SHOP);
+
+        const dump = await first.dump();
+        const second = await database();
+        await second.load(dump);
+
+        expect(dump).toMatch(/^INSERT INTO shop\.orders VALUES/m);
+        expect(dump).not.toMatch(/OWNER TO|GRANT /);
+        expect(await model(second)).toEqual(await model(first));
+        expect(await content(second)).toEqual(await content(first));
+    });
+
+    // M5.1-AC-21
+    test('says which PostgreSQL it is', async () => {
+        const { version } = installedPackage('@electric-sql/pglite');
+
+        expect(await PGLITE.describe()).toEqual({ text: `PostgreSQL 18.7 (PGlite ${version})`, majorVersion: 18 });
+    });
+});
+
+// M5.1-AC-27
+describe('The PGlite of MIG-Ace', () => {
+    const packageOf = (file: string) => JSON.parse(fs.readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')) as Record<string, Record<string, string>>;
+
+    test('is the same version for the tool and for the tests of every package, and its tools belong to it', () => {
+        const tool = packageOf('../package.json').dependencies;
+        const tests = packageOf('../../../migql/package.json').devDependencies;
+        const installed = installedPackage;
+
+        expect(tool['@electric-sql/pglite']).toMatch(/^\d+\.\d+\.\d+$/);
+        expect(tests['@electric-sql/pglite']).toBe(tool['@electric-sql/pglite']);
+        expect(installed('@electric-sql/pglite').version).toBe(tool['@electric-sql/pglite']);
+        expect(installed('@electric-sql/pglite-tools').version).toBe(tool['@electric-sql/pglite-tools']);
+        expect(installed('@electric-sql/pglite-tools').peerDependencies?.['@electric-sql/pglite']).toBe(tool['@electric-sql/pglite']);
+    });
+});

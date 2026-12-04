@@ -1,0 +1,73 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach } from 'vitest';
+import type { Environment } from '../src/environment.js';
+import { type Command, main } from '../src/main.js';
+
+export const BOOKSHOP = fileURLToPath(new URL('../../examples/bookshop', import.meta.url));
+
+export interface Result {
+    code: number;
+    stdout: string;
+    stderr: string;
+}
+
+const folders: string[] = [];
+
+afterEach(() => {
+    for (const folder of folders.splice(0)) {
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
+});
+
+/** A new empty folder that is removed after the test. */
+export function temporaryFolder(): string {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-cli-'));
+    folders.push(folder);
+    return folder;
+}
+
+/** A folder with the given files, by their path relative to it. */
+export function folderWith(files: Record<string, string>): string {
+    const folder = temporaryFolder();
+    for (const [file, content] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+        fs.writeFileSync(path.join(folder, file), content);
+    }
+    return folder;
+}
+
+/** A copy of the bookshop in a folder of its own. */
+export function bookshopCopy(): string {
+    const folder = path.join(temporaryFolder(), 'bookshop');
+    fs.cpSync(BOOKSHOP, folder, { recursive: true });
+    return folder;
+}
+
+export interface RunOptions {
+    cwd?: string;
+    env?: Record<string, string>;
+    /** The home folder of the user; by default an empty folder, never the real one. */
+    home?: string;
+    platform?: NodeJS.Platform;
+    terminal?: boolean;
+    commands?: Command[];
+}
+
+/** Runs mig in this process, with an environment that the test gives. */
+export async function mig(args: string[], options: RunOptions = {}): Promise<Result> {
+    let stdout = '';
+    let stderr = '';
+    const environment: Environment = {
+        cwd: options.cwd ?? temporaryFolder(),
+        env: options.env ?? {},
+        home: options.home ?? temporaryFolder(),
+        platform: options.platform ?? 'linux',
+        stdout: { write: text => { stdout += text; }, isTTY: options.terminal ?? false },
+        stderr: { write: text => { stderr += text; }, isTTY: options.terminal ?? false },
+    };
+    const code = await main(args, environment, options.commands);
+    return { code, stdout, stderr };
+}
