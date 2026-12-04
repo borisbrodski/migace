@@ -1,0 +1,6 @@
+migration: 20260901-1310-order-numbers
+
+parts:
+  - order-numbers:
+      when: not sequence order_seq exists
+      do: alter table orders add column order_number bigint

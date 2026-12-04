@@ -3,6 +3,7 @@ import type { ColumnValue, InsertEntry, Part, Snippet, UpsertEntry } from '../..
 import { isActionEntry, isDoEntry, isInsertEntry, isIntoEntry, isKeyEntry, isNativeEntry, isRowsEntry, isUpsertEntry, isValuesEntry } from '../../src/generated/ast.js';
 import { nameEntry, partsOf } from '../../src/model/snippet.js';
 import { action } from './actions.js';
+import { conditionsOf } from './conditions.js';
 import { expression } from './expressions.js';
 import { name } from './names.js';
 import { NotGeneratedYet, statement, type Step } from './statements.js';
@@ -32,11 +33,17 @@ export function generateSnippet(snippet: Snippet, output: GeneratorManager): voi
  */
 export function generatePart(part: Part): string {
     const steps = generateSteps(part);
-    return steps.flatMap((step, index) => [
+    const { when, verifyBefore, verifyAfter } = conditionsOf(part);
+    const conditions = [
+        ...(when ? [`-- when: ${when.sql}`] : []),
+        ...verifyBefore.map(check => `-- verify-before: ${check.sql}`),
+        ...verifyAfter.map(check => `-- verify-after: ${check.sql}`),
+    ];
+    return [...conditions, ...steps.flatMap((step, index) => [
         ...(steps.length > 1 ? [`-- step ${index + 1} of ${steps.length}`] : []),
         ...(step.outsideTransaction ? ['-- outside transaction'] : []),
         `${step.sql};`,
-    ]).join('\n');
+    ])].join('\n');
 }
 
 /**

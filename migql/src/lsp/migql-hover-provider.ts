@@ -1,9 +1,10 @@
-import { type AstNode, CstUtils, type LangiumDocument } from 'langium';
+import { type AstNode, CstUtils, GrammarAST, type LangiumDocument } from 'langium';
 import { AstNodeHoverProvider } from 'langium/lsp';
 import type { Hover, HoverParams } from 'vscode-languageserver';
 import { generatePart, NotGeneratedYet } from '../../generators/postgresql/index.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { actionName } from '../actions/parameters.js';
+import { QUESTIONS } from '../questions.js';
 import { type ActionEntry, isActionEntry, isColumnValue, isFlowMap, isLetDefinition, isPart, type Part } from '../generated/ast.js';
 
 /**
@@ -25,6 +26,10 @@ export class MigqlHoverProvider extends AstNodeHoverProvider {
         if (isActionEntry(node) && leaf?.text === node.action) {
             const name = actionName(node);
             return `**${name}**\n\n${ACTION_DESCRIPTIONS[name].description}`;
+        }
+        const question = QUESTIONS.find(each => each.type === node?.$type);
+        if (question && leaf?.grammarSource && GrammarAST.isKeyword(leaf.grammarSource)) {
+            return `**${question.form}**\n\n${question.description}`;
         }
         const action = isColumnValue(node) ? actionOfParameter(node.$container) : undefined;
         if (isColumnValue(node) && action && leaf && leaf.offset === node.$cstNode?.offset) {

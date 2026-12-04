@@ -1,0 +1,6 @@
+migration: 20260901-1510-longer-name
+
+parts:
+  - longer-name:
+      when: column customer.name has type character varying(100)
+      do: alter table customer alter column name type varchar(200)

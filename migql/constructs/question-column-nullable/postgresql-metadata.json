@@ -1,0 +1,12 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260901-1400-customer-mail-default.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260901-1410-order-status-mandatory.sql",
+      "overwrite": true
+    }
+  ]
+}

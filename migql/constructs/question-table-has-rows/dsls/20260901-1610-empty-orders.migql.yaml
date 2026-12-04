@@ -1,0 +1,6 @@
+migration: 20260901-1610-empty-orders
+
+parts:
+  - empty-orders:
+      when: table orders has rows
+      do: update orders set status = trim(status)

@@ -1,0 +1,8 @@
+# expect: "index" starts a question about the schema: index … exists. Check how the question is written.
+# expect: Unexpected "ix_orders_customer". The value is complete before it.
+migration: 20260101-0900-example
+
+parts:
+  - p:
+      when: <<{|index|}>> <<{|ix_orders_customer|}>>
+      do: delete from orders

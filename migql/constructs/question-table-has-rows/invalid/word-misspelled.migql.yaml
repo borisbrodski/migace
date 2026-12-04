@@ -1,0 +1,8 @@
+# expect: "table" starts a question about the schema: table … exists, table … has rows. Check how the question is written.
+# expect: Unexpected "customer". The value is complete before it.
+migration: 20260101-0900-example
+
+parts:
+  - p:
+      when: <<{|table|}>> <<{|customer|}>> has row
+      do: delete from orders

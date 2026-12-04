@@ -1,0 +1,12 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260901-1500-wider-mail.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260901-1510-longer-name.sql",
+      "overwrite": true
+    }
+  ]
+}

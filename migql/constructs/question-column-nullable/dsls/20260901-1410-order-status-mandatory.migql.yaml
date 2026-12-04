@@ -1,0 +1,6 @@
+migration: 20260901-1410-order-status-mandatory
+
+parts:
+  - order-status-mandatory:
+      when: column orders.status is not nullable
+      do: update orders set status = upper(status)

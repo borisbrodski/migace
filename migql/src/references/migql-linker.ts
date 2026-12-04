@@ -1,5 +1,6 @@
 import { DefaultLinker, type AstNodeDescription, type IndexManager, type LangiumCoreServices, type LangiumDocument, type LinkingError, type ReferenceInfo } from 'langium';
 import { isNameRef, isRanCondition } from '../generated/ast.js';
+import { QUESTION_WORDS, QUESTIONS } from '../questions.js';
 import { isConditionName, letDefinitions } from './names.js';
 
 export class MigqlLinker extends DefaultLinker {
@@ -21,6 +22,12 @@ export class MigqlLinker extends DefaultLinker {
 
     protected override createLinkingError(refInfo: ReferenceInfo, targetDescription?: AstNodeDescription): LinkingError {
         const error = super.createLinkingError(refInfo, targetDescription);
+        const written = refInfo.reference.$refText;
+        if (isNameRef(refInfo.container) && QUESTION_WORDS.has(written)) {
+            const forms = QUESTIONS.filter(question => question.form.startsWith(`${written} `)).map(question => question.form);
+            error.message = `"${written}" starts a question about the schema: ${forms.join(', ')}. Check how the question is written.`;
+            return error;
+        }
         if (isNameRef(refInfo.container)) {
             const defined = letDefinitions(refInfo.container).map(definition => definition.name);
             error.message = `Unknown condition "${refInfo.reference.$refText}". Define it under "let", or check the spelling.` +

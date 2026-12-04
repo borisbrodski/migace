@@ -1,0 +1,6 @@
+migration: 20260901-1110-drop-old-index
+
+parts:
+  - drop-old-index:
+      when: index ix_orders_status_old exists
+      do: drop index ix_orders_status_old

@@ -1,0 +1,1 @@
+different   column customer.mail: type details: expected 255, actual 320

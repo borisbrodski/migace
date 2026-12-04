@@ -85,8 +85,10 @@ describe('The plan', () => {
             'alter table customer drop constraint customer_mail_not_null',
         ]);
         expect(mandatory.when?.sql).toBe(
-            "(exists (select 1 from pg_attribute a where a.attrelid = to_regclass('customer') and a.attname = 'mail' and a.attnum > 0 and not a.attisdropped))" +
-            " and not exists (select 1 from pg_class c where c.oid = to_regclass('gone') and c.relkind in ('r', 'p'))");
+            '(exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace ' +
+            "where n.nspname = current_schema() and c.relname = 'customer' and a.attname = 'mail' and a.attnum > 0 and not a.attisdropped))" +
+            ' and not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace ' +
+            "where n.nspname = current_schema() and c.relname = 'gone' and c.relkind in ('r', 'p'))");
         expect(mandatory.checksum).toMatch(/^v1:[0-9a-f]{64}$/);
         expect(index.steps).toEqual([{
             sql: 'create index concurrently ix_customer_mail on customer (mail)', outsideTransaction: true, cleanup: 'drop index if exists ix_customer_mail',
@@ -99,7 +101,8 @@ describe('The plan', () => {
             { text: "single: customer.name = 'Jo'", sql: "(select count(*) from customer where (customer.name = 'Jo')) = 1" },
         ]);
         expect(halt).toMatchObject({ stop: 'Call the administrator.', steps: [] });
-        expect(halt.when?.sql).toBe("not exists (select 1 from pg_class c where c.oid = to_regclass('ix_customer_mail') and c.relkind in ('i', 'I'))");
+        expect(halt.when?.sql).toBe('not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace ' +
+            "where n.nspname = current_schema() and c.relname = 'ix_customer_mail' and c.relkind in ('i', 'I'))");
     });
 
     // M4.1-AC-33

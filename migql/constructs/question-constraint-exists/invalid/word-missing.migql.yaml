@@ -1,0 +1,7 @@
+# expect: Expected "exists", but the value ends here.
+migration: 20260101-0900-example
+
+parts:
+  - p:
+      when: constraint book.book_price_positive<<{||}>>
+      do: delete from orders

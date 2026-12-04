@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import type { SchemaModel } from '@migace/core';
 import { PostgresqlSchemaReader } from '@migace/postgresql';
+import { conditionsOf } from '../../generators/postgresql/conditions.js';
 import { generateSteps } from '../../generators/postgresql/index.js';
 import type { Snippet } from '../../src/generated/ast.js';
 import { partsOf } from '../../src/model/snippet.js';
@@ -37,8 +38,13 @@ export function createBookshopDatabase() {
         exec: (sql: string) => database.exec(sql),
         rows: async (sql: string) => (await database.query<Record<string, unknown>>(sql)).rows,
         /** Runs the generated statements of every part of the snippet, one after the other. */
+        /** Runs the parts as a run does: a part whose `when` is not true is left out. */
         run: async (snippet: Snippet): Promise<void> => {
             for (const part of partsOf(snippet)) {
+                const { when } = conditionsOf(part);
+                if (when && (await database.query<{ answer: boolean }>(`select (${when.sql}) as answer`)).rows[0].answer !== true) {
+                    continue;
+                }
                 for (const step of generateSteps(part)) {
                     await database.exec(step.sql);
                 }

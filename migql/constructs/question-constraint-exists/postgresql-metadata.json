@@ -1,0 +1,12 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260901-1200-book-price-positive.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260901-1210-fix-stock.sql",
+      "overwrite": true
+    }
+  ]
+}

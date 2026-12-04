@@ -1,0 +1,12 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260901-1300-first-customer.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260901-1310-order-numbers.sql",
+      "overwrite": true
+    }
+  ]
+}

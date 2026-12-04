@@ -1,0 +1,6 @@
+migration: 20260901-1500-wider-mail
+
+parts:
+  - wider-mail:
+      when: column customer.mail has type varchar(255)
+      do: alter table customer alter column mail type varchar(320)

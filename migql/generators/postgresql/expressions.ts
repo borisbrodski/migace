@@ -3,7 +3,7 @@ import type { DataType, Expression, RanCondition, Select } from '../../src/gener
 import { isFormerNamesEntry, isSnippet, isUidEntry } from '../../src/generated/ast.js';
 import { isConditionName } from '../../src/references/names.js';
 import { type TypeSpec, typeSpecOf } from '../../src/actions/parameters.js';
-import { knownType } from '../../src/types.js';
+import { knownStandardName, knownType } from '../../src/types.js';
 import { name, text } from './names.js';
 
 /** Functions of the statement language that PostgreSQL spells differently. All others keep their name. */
@@ -41,10 +41,15 @@ export function expression(node: Expression): string {
         case 'NameRef': return isConditionName(node) && node.target.ref
             ? `(${expression(node.target.ref.condition)})`
             : name(node.target.$refText);
-        case 'ColumnExists': return 'exists (select 1 from pg_attribute a ' +
-            `where a.attrelid = to_regclass(${text(name(node.table))}) and a.attname = ${text(node.column)} and a.attnum > 0 and not a.attisdropped)`;
+        case 'ColumnExists': return columnQuestion(node.table, node.column, '');
+        case 'ColumnNullable': return columnQuestion(node.table, node.column, ` and${not(!node.negated)} a.attnotnull`);
+        case 'ColumnHasType': return columnQuestion(node.table, node.column, ` and format_type(a.atttypid, a.atttypmod) = ${text(catalogType(node.type))}`);
         case 'TableExists': return relationExists(node.table, ['r', 'p']);
+        case 'TableHasRows': return tableHasRows(node.table);
         case 'IndexExists': return relationExists(node.index, ['i', 'I']);
+        case 'SequenceExists': return relationExists(node.sequence, ['S']);
+        case 'ConstraintExists': return 'exists (select 1 from pg_constraint k join pg_class c on c.oid = k.conrelid ' +
+            `join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = ${text(node.table)} and k.conname = ${text(node.constraint)})`;
         case 'RanCondition': return ranCondition(node);
         case 'StringLiteral': return text(node.value);
         case 'NumberLiteral': return node.$cstNode?.text ?? String(node.value);
@@ -55,8 +60,41 @@ export function expression(node: Expression): string {
     }
 }
 
+/*
+ * The questions of the part API read the catalogue of the schema of the run. A run sets the search path to that
+ * schema, so it is current_schema(); a relation of the same name in another schema does not change the answer.
+ */
+
 function relationExists(written: string, kinds: string[]): string {
-    return `exists (select 1 from pg_class c where c.oid = to_regclass(${text(name(written))}) and c.relkind in (${kinds.map(text).join(', ')}))`;
+    return 'exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace ' +
+        `where n.nspname = current_schema() and c.relname = ${text(written)} and c.relkind in (${kinds.map(text).join(', ')}))`;
+}
+
+function columnQuestion(table: string, column: string, condition: string): string {
+    return 'exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace ' +
+        `where n.nspname = current_schema() and c.relname = ${text(table)} and a.attname = ${text(column)} and a.attnum > 0 and not a.attisdropped${condition})`;
+}
+
+/** The table is read with a query that is built when the question is asked, so that a table that does not exist gives false. */
+function tableHasRows(table: string): string {
+    return `case when ${relationExists(table, ['r', 'p'])} ` +
+        `then query_to_xml(format('select 1 from %I.%I limit 1', current_schema(), ${text(table)}), false, true, '')::text <> '' else false end`;
+}
+
+/** A type as PostgreSQL's format_type writes it: `character varying(20)`, `numeric(10,2)`, `timestamp(3) without time zone`. */
+function catalogType(type: DataType): string {
+    const spec = typeSpec(type);
+    const known = spec.quoted ? undefined : knownStandardName(spec.name);
+    if (!known) {
+        return typeText(spec);
+    }
+    if (spec.parameters.length === 0) {
+        return known;
+    }
+    const [first, ...rest] = known.split(' ');
+    return /^time/.test(known)
+        ? [`${first}(${spec.parameters.join(',')})`, ...rest].join(' ')
+        : `${known}(${spec.parameters.join(',')})`;
 }
 
 /** Asks the ledger whether a part ran on this database. The script brings the function with it. */

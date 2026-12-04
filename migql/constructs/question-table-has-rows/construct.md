@@ -1,0 +1,14 @@
+# table … has rows
+
+A question of the part API about the schema of the database as it is now. True when the table has at least one row. False when the table does not exist.
+
+```text
+table <table> has rows
+```
+
+## Rules
+
+- It stands wherever a condition stands: `when`, `verify-before`, `verify-after`, and the expressions of MigQL statements.
+- It is answered in the schema of the run. A relation of the same name in another schema does not change the answer.
+- It is generated as a query of the catalogue. Nothing is created in the database.
+- Names are exact, as everywhere in MigQL. `not` in front negates it.

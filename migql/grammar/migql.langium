@@ -347,11 +347,19 @@ TypeValue:
         (zone=('with' | 'without') 'time' 'zone')?
     | name=Name ('(' parameters+=INT (',' parameters+=INT)* ')')? zone=('with' | 'without') 'time' 'zone';
 
-/** A question about the schema of the database as it is now. */
+/**
+ * A question about the schema of the database as it is now, in the schema of the run: the part API.
+ * A question about a table or a column that does not exist is false.
+ */
 StateCondition infers Expression:
     {infer ColumnExists} 'column' table=Name '.' column=Name 'exists'
+    | {infer ColumnNullable} 'column' table=Name '.' column=Name 'is' negated?='not'? 'nullable'
+    | {infer ColumnHasType} 'column' table=Name '.' column=Name 'has' 'type' type=DataType
     | {infer TableExists} 'table' table=Name 'exists'
-    | {infer IndexExists} 'index' index=Name 'exists';
+    | {infer TableHasRows} 'table' table=Name 'has' 'rows'
+    | {infer IndexExists} 'index' index=Name 'exists'
+    | {infer ConstraintExists} 'constraint' table=Name '.' constraint=Name 'exists'
+    | {infer SequenceExists} 'sequence' sequence=Name 'exists';
 
 /** A question about the history of the database: did this part run, and in which version? */
 RanCondition:
@@ -404,7 +412,7 @@ Name returns string:
     ID | QUOTED_ID
     | 'value' | 'key' | 'date' | 'type' | 'data' | 'next' | 'required' | 'finish' | 'all' | 'by'
     | 'create' | 'alter' | 'drop' | 'add' | 'rename' | 'update' | 'delete' | 'insert'
-    | 'table' | 'column' | 'index'
+    | 'table' | 'column' | 'index' | 'sequence' | 'nullable' | 'has' | 'rows'
     | 'on' | 'to' | 'for' | 'into' | 'values' | 'action'
     | 'precision' | 'varying' | 'with' | 'without' | 'time' | 'zone';
 

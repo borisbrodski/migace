@@ -1,0 +1,12 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260901-0900-review-table.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260901-0910-legacy-status.sql",
+      "overwrite": true
+    }
+  ]
+}

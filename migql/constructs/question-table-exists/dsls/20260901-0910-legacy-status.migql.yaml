@@ -1,0 +1,6 @@
+migration: 20260901-0910-legacy-status
+
+parts:
+  - legacy-status:
+      when: table order_status_legacy exists
+      do: drop table order_status_legacy

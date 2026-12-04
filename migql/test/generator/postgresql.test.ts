@@ -256,6 +256,21 @@ describe('PostgreSQL: hostile names', () => {
     });
 });
 
+// M4.8-AC-22
+describe('PostgreSQL: the conditions of a part', () => {
+    test('stand as comment lines in front of its statements, so that the catalogue shows the SQL of a question', async () => {
+        expect(await generated('when: table review has rows', 'verify-before: column book.isbn is nullable', 'verify-after:',
+            '  - none: book.isbn is null', 'do: update book set isbn = \'\' where isbn is null')).toBe([
+            "-- when: case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'review' and c.relkind in ('r', 'p')) " +
+                "then query_to_xml(format('select 1 from %I.%I limit 1', current_schema(), 'review'), false, true, '')::text <> '' else false end",
+            '-- verify-before: exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace ' +
+                "where n.nspname = current_schema() and c.relname = 'book' and a.attname = 'isbn' and a.attnum > 0 and not a.attisdropped and not a.attnotnull)",
+            '-- verify-after: not exists (select 1 from book where (book.isbn is null))',
+            "update book set isbn = '' where isbn is null;",
+        ].join('\n'));
+    });
+});
+
 // M3-AC-04
 describe('PostgreSQL: text literals', () => {
     test('a quote inside a text is doubled', async () => {

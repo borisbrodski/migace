@@ -35,3 +35,10 @@ const BY_NAME = new Map(Object.entries(TYPES).flatMap(([name, type]) => [name, .
 export function knownType(written: string): string | undefined {
     return BY_NAME.get(written.toLowerCase().replace(/\s+/g, ' '));
 }
+
+const STANDARD_BY_NAME = new Map(Object.entries(TYPES).flatMap(([name, type]) => [name, ...type.aliases].map(written => [written, name])));
+
+/** The name of standard SQL of a type of the list, as PostgreSQL's catalogue shows it; nothing for any other name. */
+export function knownStandardName(written: string): string | undefined {
+    return STANDARD_BY_NAME.get(written.toLowerCase().replace(/\s+/g, ' '));
+}

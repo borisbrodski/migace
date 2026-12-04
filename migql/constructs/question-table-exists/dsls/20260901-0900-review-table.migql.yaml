@@ -1,0 +1,6 @@
+migration: 20260901-0900-review-table
+
+parts:
+  - review-table:
+      when: not table review exists
+      do: create table review (id bigint primary key, book_id bigint not null, stars integer not null)

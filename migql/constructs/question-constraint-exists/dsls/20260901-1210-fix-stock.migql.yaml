@@ -1,0 +1,6 @@
+migration: 20260901-1210-fix-stock
+
+parts:
+  - fix-stock:
+      when: not constraint book.book_stock_check exists
+      do: update book set stock = 0 where stock < 0

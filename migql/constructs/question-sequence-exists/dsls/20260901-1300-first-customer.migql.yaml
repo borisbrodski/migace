@@ -1,0 +1,6 @@
+migration: 20260901-1300-first-customer
+
+parts:
+  - first-customer:
+      when: sequence bookshop_seq exists
+      do: insert into customer (id, name, created_at) values (next value for bookshop_seq, 'First', date '2026-09-01')

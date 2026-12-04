@@ -1,0 +1,12 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260901-1100-orders-customer-index.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260901-1110-drop-old-index.sql",
+      "overwrite": true
+    }
+  ]
+}

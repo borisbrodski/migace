@@ -28,7 +28,7 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `cast` | no | starts an expression |
 | `character` | no | starts a type, where a type of the schema with any name could stand |
 | `check` | no | starts a constraint where a column may start |
-| `column` | yes | follows a verb; as a condition it continues with `table.column exists` |
+| `column` | yes | follows a verb; as a question of the part API it continues with `table.column` and `exists`, `is`, or `has type` |
 | `concurrently` | no | may stand before the name of an index |
 | `constraint` | no | starts a constraint where a column may start |
 | `create` | yes | starts a statement |
@@ -45,6 +45,7 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `false` | no | is a value |
 | `finish` | yes | the value of `phase` |
 | `for` | yes | only in `next value for` |
+| `has` | yes | only in a question of the part API: `has type`, `has rows` |
 | `foreign` | no | starts a constraint where a column may start |
 | `from` | no | starts a clause |
 | `in` | no | continues an expression |
@@ -58,18 +59,21 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `no` | no | starts `no action`, where the value of `on-delete` could also be a name |
 | `not` | no | starts and continues an expression |
 | `null` | no | is a value |
+| `nullable` | yes | only at the end of `column … is nullable` |
 | `on` | yes | only between the name of an index and its table |
 | `or` | no | continues an expression |
 | `precision` | yes | only after `double` |
 | `primary` | no | starts a constraint where a column may start |
+| `rows` | yes | only at the end of `table … has rows` |
 | `ran` | no | starts a condition; as a name it would hide the completion of parts in the editor |
 | `references` | no | follows the type of a column |
 | `rename` | yes | starts a statement |
 | `required` | yes | a value of `fill` |
 | `restrict` | no | is the rule for a deleted row, where the value of `on-delete` could also be a name |
 | `select` | no | starts a subquery |
+| `sequence` | yes | as a question of the part API it continues with a name and `exists` |
 | `set` | no | starts a clause; a name before it would be read as an alias |
-| `table` | yes | follows a verb; as a condition it continues with a name and `exists` |
+| `table` | yes | follows a verb; as a question of the part API it continues with a name and `exists` or `has rows` |
 | `then` | no | continues `case` |
 | `time` | yes | only inside `with time zone`; as a type it is a name of the list |
 | `to` | yes | only in `rename` |

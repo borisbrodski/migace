@@ -1,0 +1,12 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20260901-1000-customer-mail.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20260901-1010-order-note.sql",
+      "overwrite": true
+    }
+  ]
+}

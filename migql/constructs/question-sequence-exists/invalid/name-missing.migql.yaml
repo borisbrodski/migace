@@ -1,0 +1,8 @@
+# expect: "sequence" starts a question about the schema: sequence … exists. Check how the question is written.
+# expect: Unexpected "exists". The value is complete before it.
+migration: 20260101-0900-example
+
+parts:
+  - p:
+      when: <<{|sequence|}>> <<{|exists|}>>
+      do: delete from orders

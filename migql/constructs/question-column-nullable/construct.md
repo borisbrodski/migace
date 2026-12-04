@@ -1,0 +1,15 @@
+# column … is nullable
+
+A question of the part API about the schema of the database as it is now. True when the column may be empty. With `not`, true when it may not. False when the column does not exist.
+
+```text
+column <table>.<column> is nullable
+column <table>.<column> is not nullable
+```
+
+## Rules
+
+- It stands wherever a condition stands: `when`, `verify-before`, `verify-after`, and the expressions of MigQL statements.
+- It is answered in the schema of the run. A relation of the same name in another schema does not change the answer.
+- It is generated as a query of the catalogue. Nothing is created in the database.
+- Names are exact, as everywhere in MigQL. `not` in front negates it.

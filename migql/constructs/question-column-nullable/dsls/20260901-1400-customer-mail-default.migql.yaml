@@ -1,0 +1,6 @@
+migration: 20260901-1400-customer-mail-default
+
+parts:
+  - customer-mail-default:
+      when: column customer.mail is nullable
+      do: update customer set mail = '' where mail is null

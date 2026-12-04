@@ -1,0 +1,6 @@
+migration: 20260901-1000-customer-mail
+
+parts:
+  - customer-mail:
+      when: not column customer.mail exists
+      do: alter table customer add column mail varchar(255)

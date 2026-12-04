@@ -1,0 +1,6 @@
+migration: 20260901-1200-book-price-positive
+
+parts:
+  - book-price-positive:
+      when: not constraint book.book_price_positive exists
+      do: alter table book add constraint book_price_positive check (price_cents > 0)

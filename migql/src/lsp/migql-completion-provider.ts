@@ -4,7 +4,8 @@ import { CompletionItemKind, InsertTextFormat } from 'vscode-languageserver';
 import { type Action, actionNamed } from '../actions/catalogue.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { actionOf, parametersOf } from '../actions/parameters.js';
-import { type ActionEntry, isActionEntry, isPart } from '../generated/ast.js';
+import { type ActionEntry, isActionEntry, isLetDefinition, isPart, isVerifyEntry, isWhenEntry } from '../generated/ast.js';
+import { QUESTION_WORDS, QUESTIONS } from '../questions.js';
 
 /**
  * Completion that knows the catalogue of actions: the keys of a part come with a summary,
@@ -50,6 +51,9 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
             }
             return;
         }
+        if (this.isStartOfQuestion(context, keyword) && this.filterKeyword(context, keyword)) {
+            this.completionForQuestions(context, keyword.value, acceptor);
+        }
         const summary = summaryOf(keyword);
         if (!summary) {
             return super.completionForKeyword(context, keyword, acceptor);
@@ -58,6 +62,35 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
             acceptor(context, { label: keyword.value, kind: this.getKeywordCompletionItemKind(keyword), detail: summary, sortText: `0${keyword.value}` });
         }
     }
+
+    /**
+     * Where a condition starts. Completion offers a keyword once, and most first words of a question may also be a name,
+     * so the keyword may come from the rule of names: then the place must be inside a condition.
+     */
+    private isStartOfQuestion(context: CompletionContext, keyword: GrammarAST.Keyword): boolean {
+        const rule = AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)?.name;
+        const inCondition = AstUtils.getContainerOfType(context.node, node => isWhenEntry(node) || isVerifyEntry(node) || isLetDefinition(node)) !== undefined;
+        return QUESTION_WORDS.has(keyword.value) && (rule === 'StateCondition' || (rule === 'Name' && inCondition));
+    }
+
+    /** The questions of the part API that start with the word, each once, with places to fill in. */
+    private completionForQuestions(context: CompletionContext, word: string, acceptor: CompletionAcceptor): void {
+        const offered = this.questionsOffered.get(context) ?? new Set<string>();
+        this.questionsOffered.set(context, offered);
+        for (const question of QUESTIONS.filter(each => each.form.split(' ')[0] === word && !offered.has(each.form))) {
+            offered.add(question.form);
+            acceptor(context, {
+                label: question.form,
+                kind: CompletionItemKind.Function,
+                detail: question.description,
+                insertText: question.template,
+                insertTextFormat: InsertTextFormat.Snippet,
+                sortText: `1${question.form}`,
+            });
+        }
+    }
+
+    private readonly questionsOffered = new WeakMap<CompletionContext, Set<string>>();
 
     /** A statement that became an action is still read, to explain itself. It is not offered. */
     protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword): boolean {

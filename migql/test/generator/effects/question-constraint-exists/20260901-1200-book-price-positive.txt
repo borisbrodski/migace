@@ -1,0 +1,1 @@
+unexpected  check constraint book.book_price_positive

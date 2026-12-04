@@ -1,0 +1,6 @@
+migration: 20260901-1010-order-note
+
+parts:
+  - order-note:
+      when: column orders.note exists
+      do: update orders set note = trim(note)

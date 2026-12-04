@@ -1,0 +1,6 @@
+migration: 20260901-1100-orders-customer-index
+
+parts:
+  - orders-customer-index:
+      when: not index ix_orders_customer exists
+      do: create index ix_orders_customer on orders (customer_id)

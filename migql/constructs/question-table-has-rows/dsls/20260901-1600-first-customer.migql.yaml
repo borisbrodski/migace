@@ -1,0 +1,6 @@
+migration: 20260901-1600-first-customer
+
+parts:
+  - first-customer:
+      when: not table customer has rows
+      do: insert into customer (id, name, created_at) values (1, 'First', date '2026-09-01')

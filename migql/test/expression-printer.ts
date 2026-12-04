@@ -39,6 +39,11 @@ export function printExpression(node: Expression): string {
         case 'ColumnExists': return `column-exists(${node.table}.${node.column})`;
         case 'TableExists': return `table-exists(${node.table})`;
         case 'IndexExists': return `index-exists(${node.index})`;
+        case 'ConstraintExists': return `constraint-exists(${node.table}.${node.constraint})`;
+        case 'SequenceExists': return `sequence-exists(${node.sequence})`;
+        case 'ColumnNullable': return `column-${node.negated ? 'not-' : ''}nullable(${node.table}.${node.column})`;
+        case 'ColumnHasType': return `column-has-type(${node.table}.${node.column}, ${printType(node.type)})`;
+        case 'TableHasRows': return `table-has-rows(${node.table})`;
         case 'RanCondition': return `ran(${node.part.$refText}${node.release ? ' from ' + node.release : ''})`;
         default: return unknown(node);
     }
@@ -51,7 +56,8 @@ export function printSelect(select: Select): string {
 }
 
 export function printType(type: DataType): string {
-    return type.name + (type.parameters.length > 0 ? `(${type.parameters.join(', ')})` : '');
+    const written = type.double ? 'double precision' : type.character ? `character${type.varying ? ' varying' : ''}` : type.name;
+    return written + (type.parameters.length > 0 ? `(${type.parameters.join(', ')})` : '');
 }
 
 function unknown(node: AstNode): never {

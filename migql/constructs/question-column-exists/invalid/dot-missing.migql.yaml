@@ -1,0 +1,8 @@
+# expect: "column" starts a question about the schema: column … exists, column … is nullable, column … has type …. Check how the question is written.
+# expect: Unexpected "customer". The value is complete before it.
+migration: 20260101-0900-example
+
+parts:
+  - p:
+      when: <<{|column|}>> <<{|customer|}>> mail exists
+      do: delete from orders
