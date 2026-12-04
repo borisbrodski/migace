@@ -42,7 +42,7 @@ Run on a clean working copy of `candidate` that is up to date.
 |---|---|---|
 | Mutation testing, TypeScript | `npm run test:mutation:core`, `:migql` or `:postgresql`, for the packages that changed. Earlier results are used again; `-- --force` tests every mutant | every new survivor is removed by a test, or listed with its reason |
 | Mutation testing, Java | `./gradlew pitest` in `clients/java/` | as above |
-| Breaking the script | `node tools/break-the-script.mjs`, when the SQL of the script changed. It breaks every rule of its list once; a new rule of the script gets a line there | a test of behaviour fails for each. A failure of a stored expected file does not count |
+| Breaking the script | `node tools/break-the-script.mjs`, when the SQL of the script changed. It breaks every rule of its list once, in a copy of the repository with the changes that are not committed; the working tree is never touched, so work and commits may go on while it runs. A new rule of the script gets a line in `tools/break-series/break-series.mjs` | a test of behaviour fails for each. A failure of a stored expected file does not count. The series ends with the list of the breaks that no test noticed |
 
 A test that was added after the code it tests is proven once: the code is broken, and the test is seen to fail.
 

@@ -80,8 +80,9 @@ export interface PlanBatch {
     column: string;
     /** The column of the key as the statement names it, with its alias or its table. */
     key: string;
-    /** The statement, with `@migace_range@` where the script puts the range of a portion. */
-    sql: string;
+    /** The statement in two pieces: the script joins them around the range of a portion. */
+    before: string;
+    after: string;
     /** A query that counts the rows that the whole statement changes. */
     count: string;
 }

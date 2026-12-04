@@ -117,15 +117,15 @@ describe('The plan', () => {
         expect(plan.snippets[0].parts.map(part => part.batch)).toEqual([
             {
                 size: 20000, table: 'orders', column: 'id', key: 'orders.id',
-                sql: 'update orders set ship_by = created_at where (ship_by is null) and @migace_range@',
+                before: 'update orders set ship_by = created_at where ', after: ' and (ship_by is null)',
                 count: 'select count(*) from orders where ship_by is null',
             },
             {
                 size: 500, table: 'order_item', column: '"Item Id"', key: 'i."Item Id"',
-                sql: 'delete from order_item i where (i.quantity = 0) and @migace_range@',
+                before: 'delete from order_item i where ', after: ' and (i.quantity = 0)',
                 count: 'select count(*) from order_item i where i.quantity = 0',
             },
-            { size: 10, table: 'cart', column: 'id', key: 'cart.id', sql: 'delete from cart where @migace_range@', count: 'select count(*) from cart' },
+            { size: 10, table: 'cart', column: 'id', key: 'cart.id', before: 'delete from cart where ', after: '', count: 'select count(*) from cart' },
         ]);
         expect(plan.snippets[0].parts[0].steps).toEqual([{ sql: 'update orders set ship_by = created_at where ship_by is null', outsideTransaction: true }]);
     });

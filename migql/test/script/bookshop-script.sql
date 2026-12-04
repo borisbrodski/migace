@@ -351,7 +351,7 @@ $migace$
 -- @migace statement
 do $migace_in_schema$
 begin
-    execute replace($migace_body$create or replace procedure pg_temp.migace_batch(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_template text, p_table text, p_column text, p_key text, p_size integer,
+    execute replace($migace_body$create or replace procedure pg_temp.migace_batch(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_head text, p_tail text, p_table text, p_column text, p_key text, p_size integer,
     p_count text, p_min integer, p_max integer, p_after text[], p_after_text text[]) language plpgsql as $migace$
 declare
     v_started timestamptz := clock_timestamp();
@@ -412,8 +412,8 @@ begin
                 execute format('select max(k)::text from (select %s as k from %s where %s order by %s limit %s) as portion', p_column, p_table,
                     case when v_from is null then 'true' else format('%s > %L::%s', p_column, v_from, v_type) end, p_column, p_size) into v_to;
                 if v_to is not null then
-                    execute replace(p_template, '@migace_range@',
-                        case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end || format('%s <= %L::%s', p_key, v_to, v_type));
+                    execute p_head || case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end
+                        || format('%s <= %L::%s', p_key, v_to, v_type) || p_tail;
                     get diagnostics v_rows = row_count;
                     update @migace_schema@.mig_batch set last_key = v_to, portions = portions + 1, rows_changed = rows_changed + v_rows
                     where snippet_uid = p_uid and part = p_part;
@@ -1482,7 +1482,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
 -- @migace statement outside-transaction label="20260518-1000-order-status, part link-status"
 call pg_temp.migace_batch('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'link-status', 'v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8', 1, 1,
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id is null',
-    'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where (o.status_id is null) and @migace_range@',
+    'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where ', ' and (o.status_id is null)',
     'orders', 'id', 'o.id', 20000,
     'select count(*) from orders o where o.status_id is null',
     null, null,
@@ -1588,7 +1588,7 @@ select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-
 -- @migace statement outside-transaction label="20260525-1100-orders-ship-by, part fill-ship-by"
 call pg_temp.migace_batch('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:23943478978aac5c16e4ab745f2b63f13e3ce85a219fe2a3a3a6c24a9e62ebd4', 1, 1,
     'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null',
-    'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where (ship_by is null) and @migace_range@',
+    'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ', ' and (ship_by is null)',
     'orders', 'id', 'orders.id', 20000,
     'select count(*) from orders where ship_by is null',
     null, null,

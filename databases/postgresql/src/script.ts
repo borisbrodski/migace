@@ -193,7 +193,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
                 { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step.sql)},\n    ${before},\n    null, ${former})` },
                 {
                     kind: 'statement', outsideTransaction: true, label,
-                    sql: `call pg_temp.migace_batch(${identity}, ${position},\n    ${literal(step.sql)},\n    ${literal(batch.sql)},\n    ` +
+                    sql: `call pg_temp.migace_batch(${identity}, ${position},\n    ${literal(step.sql)},\n    ${literal(batch.before)}, ${literal(batch.after)},\n    ` +
                         `${literal(batch.table)}, ${literal(batch.column)}, ${literal(batch.key)}, ${batch.size},\n    ${literal(batch.count)},\n    ` +
                         `${range},\n    ${after})`,
                 },
@@ -564,7 +564,7 @@ begin
     return v_blockers;
 end
 $migace$`,
-        `create or replace procedure pg_temp.migace_batch(${identity}, p_sql text, p_template text, p_table text, p_column text, p_key text, p_size integer,
+        `create or replace procedure pg_temp.migace_batch(${identity}, p_sql text, p_head text, p_tail text, p_table text, p_column text, p_key text, p_size integer,
     p_count text, p_min integer, p_max integer, p_after text[], p_after_text text[]) language plpgsql as $migace$
 declare
     v_started timestamptz := clock_timestamp();
@@ -625,8 +625,8 @@ begin
                 execute format('select max(k)::text from (select %s as k from %s where %s order by %s limit %s) as portion', p_column, p_table,
                     case when v_from is null then 'true' else format('%s > %L::%s', p_column, v_from, v_type) end, p_column, p_size) into v_to;
                 if v_to is not null then
-                    execute replace(p_template, '@migace_range@',
-                        case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end || format('%s <= %L::%s', p_key, v_to, v_type));
+                    execute p_head || case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end
+                        || format('%s <= %L::%s', p_key, v_to, v_type) || p_tail;
                     get diagnostics v_rows = row_count;
                     update ${t('batch')} set last_key = v_to, portions = portions + 1, rows_changed = rows_changed + v_rows
                     where snippet_uid = p_uid and part = p_part;

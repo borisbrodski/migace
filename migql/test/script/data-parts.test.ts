@@ -127,6 +127,16 @@ describe('batch', () => {
         expect(await rows('select touched, count(*)::integer as orders from orders group by touched')).toEqual([{ touched: 1, orders: 25 }]);
     });
 
+    // M4.8-AC-01
+    test('runs a statement that contains the text of the range marker, and the text arrives in the rows as written', async () => {
+        await empty(ORDERS, 'alter table orders add column note text');
+
+        await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - note:', "      do: update orders set note = 'see @migace_range@' where id > 20", '      batch: 2 by id'] }));
+
+        expect(await rows('select note, count(*)::integer as orders from orders where note is not null group by note'))
+            .toEqual([{ note: 'see @migace_range@', orders: 5 }]);
+    });
+
     // M4.7-AC-12
     test('checks verify-before before the first portion: when it is false, nothing changes', async () => {
         await empty(ORDERS);
@@ -202,6 +212,24 @@ describe('batch', () => {
         const script = await scriptWith(fill('batch: 10 by id'));
 
         expect(script).toMatch(/^-- @migace statement outside-transaction label="20260302-0900-a, part fill"\ncall pg_temp\.migace_batch\(/m);
+    });
+
+    // M4.8-AC-02
+    test('gives the script the statement in two pieces, and the script searches it for no marker', async () => {
+        const script = await scriptWith(fill('batch: 10 by id'));
+
+        expect(script).toContain(`'update orders set ship_by = created + 3, touched = touched + 1 where ', ' and (ship_by is null)',`);
+        expect(script).not.toMatch(/replace\(p_/);
+        expect(script).not.toContain('@migace_range@');
+    });
+
+    // M4.8-AC-03
+    test('records the statement in the ledger and the log as it runs without batch', async () => {
+        await empty(ORDERS);
+
+        await run(await scriptWith(fill('batch: 10 by id')));
+
+        expect(await rows('select distinct sql from mig_part_run')).toEqual([{ sql: FILL }]);
     });
 
     // M4.7-AC-18
