@@ -62,6 +62,17 @@ The owner answered questions 75, 76, 77 and 81, and commented on 68.
 
 The review added to 77, as **[direction]** in M5.4: only the schema is sent to the LLM, never a row; the LLM gives the plain columns and MIG-Ace the keys; every row is checked by the database; when the LLM fails, the baseline is made without its rows. The connection speaks the chat completions of OpenAI, which the usual local servers offer.
 
+## Fifth round, 4 December 2026
+
+Asked by the implementation session before M4.8: the build does not know the version of production before M5.1, so which built-in functions may a native part call?
+
+| Topic | Decision |
+|---|---|
+| Which list of built-in functions | The project names the lowest version of PostgreSQL that it runs on, and native SQL is checked against the functions of that version. Until M5.1 brings `postgresql.version`, the generator takes the version as an option. |
+| A spelling that marks a function as built in | Wanted if PostgreSQL has one, then no list would be needed. It has none: a call with `pg_catalog.` in front is still a call of a function that a superuser may have created in `pg_catalog`. So the check uses the committed lists of the catalogue, and `pg_catalog.` in front is checked against the same list (M4.8-AC-11). |
+| How many lists | Two for now, PostgreSQL 15 and 18, which differ by functions that are new in 16 to 18, so that the code can be tested with a function that one version has and the other has not. A version between two lists is checked against the list below it. |
+| Publishing | After M5.4 the vault and the website are brought up to date, and `main` and the website are published. |
+
 ## Can a native statement be kept from calling a function?
 
 The owner asked whether calls can be prevented in native SQL too. The answer: at build time almost completely, at run time not reliably.
