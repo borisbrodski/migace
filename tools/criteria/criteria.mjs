@@ -30,6 +30,7 @@ export const NOT_BY_A_TEST = {
     'M4.4-AC-34': 'a run of the list by hand, written into the journal',
     'M4.4-AC-37': 'the versions of the actions in the workflow files',
     'M4.4-AC-38': 'the website and the README',
+    'M4.6-AC-11': 'replaced by M4.8-AC-13: the code of a do block is checked now, see calls.test.ts',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;

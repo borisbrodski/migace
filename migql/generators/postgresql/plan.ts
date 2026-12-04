@@ -13,7 +13,8 @@ import { generateSteps } from './index.js';
 import { name } from './names.js';
 import { batched } from './statements.js';
 import { readSchemaFolder, type SchemaObject, type SchemaStatement } from './schema-folder.js';
-import { limits, objectsUsedBy, viewsGoneFor } from './schema-uses.js';
+import { callProblems, DEFAULT_POSTGRESQL_VERSION } from './calls.js';
+import { limits, objectsUsedBy, sqlOf, viewsGoneFor } from './schema-uses.js';
 
 /** The snippets of a project cannot be compiled. `problems` says why, one line per problem. */
 export class PlanError extends Error {
@@ -29,6 +30,8 @@ export interface CompileOptions {
     fingerprint?: string;
     /** The folder with the schema that the application expects: `schema/` of the project. Without it, a plan installs nothing and has no objects. */
     schemaFolder?: string;
+    /** The lowest major version of PostgreSQL that the project runs on. A part may call only its functions. Default: the version of PGlite. */
+    postgresqlVersion?: number;
 }
 
 /**
@@ -48,7 +51,7 @@ export async function compilePlan(project: Project, options: CompileOptions = {}
     const findings = limits(schema);
     const snippets = [...project.snippets]
         .sort((a, b) => compareNames(nameEntry(a.snippet)?.name ?? '', nameEntry(b.snippet)?.name ?? ''))
-        .map(each => compileSnippet(each, problems, schema.objects, findings));
+        .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION));
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
@@ -74,7 +77,7 @@ function compareNames(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function compileSnippet(source: ProjectSnippet, problems: string[], objects: SchemaObject[], findings: string[]): PlanSnippet | undefined {
+function compileSnippet(source: ProjectSnippet, problems: string[], objects: SchemaObject[], findings: string[], version: number): PlanSnippet | undefined {
     const snippet = source.snippet;
     const uid = snippet.entries.find(isUidEntry)?.value;
     if (!uid) {
@@ -82,18 +85,16 @@ function compileSnippet(source: ProjectSnippet, problems: string[], objects: Sch
     }
     const retired = snippet.entries.find(isRetiredEntry)?.reason;
     const parts = partsOf(snippet).map(part => attempt(() => compilePart(part, source.checksums.get(part.name) ?? ''), problems, `${source.file}, part "${part.name}"`));
+    const routines = new Set(objects.filter(object => object.kind === 'function' || object.kind === 'procedure').map(object => object.name));
     partsOf(snippet).forEach((part, index) => {
         const compiled = parts[index];
         if (!compiled) {
             return;
         }
         const place = `${source.file}, part "${part.name}"`;
-        const { uses, textCode } = objectsUsedBy(compiled, objects);
-        problems.push(...uses.map(object => `${place}: uses the ${object} of schema/. ` +
-            'Views, functions and procedures of schema/ are installed after the snippets, so a snippet cannot use them.'));
-        if (textCode && part.entries.some(isNativeEntry)) {
-            findings.push(`${place}: the code inside a do block was not checked. It must not use views, functions or procedures of schema/.`);
-        }
+        problems.push(...objectsUsedBy(compiled, objects).map(object => `${place}: uses the ${object} of schema/. ` +
+            'Views of schema/ are installed after the snippets, so a snippet cannot use them.'));
+        problems.push(...callProblems(sqlOf(compiled), routines, version).map(problem => `${place}: ${problem}`));
         const gone = viewsGoneFor(compiled.steps.flatMap(step => step.columns ?? []), objects);
         if (gone.length > 0) {
             findings.push(`${place}: the views ${gone.join(', ')} go for a time: a run drops them before this part and creates them again at its end. ` +
@@ -112,7 +113,7 @@ function compileSnippet(source: ProjectSnippet, problems: string[], objects: Sch
 /** The objects of the schema folder that a part uses, as "view v_order_totals". A part that cannot be compiled uses none. */
 export function schemaObjectsUsedBy(part: Part, objects: SchemaObject[]): string[] {
     try {
-        return objectsUsedBy(compilePart(part, ''), objects).uses;
+        return objectsUsedBy(compilePart(part, ''), objects);
     } catch {
         return [];
     }

@@ -15,13 +15,11 @@ interface Names {
     functions: string[];
     /** The last names of the column references, and `*` for a reference to all columns. */
     columns: string[];
-    /** A do block was met: its code is a text that the parser does not read. */
-    textCode: boolean;
 }
 
 /** The names of relations and functions in a statement. Names with a schema in front are not those of the project. */
 export function namesIn(sql: string): Names {
-    const names: Names = { relations: [], functions: [], columns: [], textCode: false };
+    const names: Names = { relations: [], functions: [], columns: [] };
     let tree: Node;
     try {
         tree = parseSync(sql);
@@ -48,9 +46,6 @@ export function namesIn(sql: string): Names {
                 names.functions.push(parts[0]);
             }
         }
-        if ('DoStmt' in fields) {
-            names.textCode = true;
-        }
         if (Array.isArray(fields.fields) && 'location' in fields) {
             const last = (fields.fields as Array<{ String?: { sval: string }, A_Star?: unknown }>).at(-1);
             names.columns.push(last?.A_Star !== undefined ? '*' : last?.String?.sval ?? '');
@@ -62,29 +57,23 @@ export function namesIn(sql: string): Names {
 }
 
 /** What a part sends to the database: its statements, and its conditions and checks as queries. */
-function sqlOf(part: PlanPart): string[] {
+export function sqlOf(part: PlanPart): string[] {
     const conditions = [part.when, ...part.verifyBefore, ...part.verifyAfter].filter(condition => condition !== undefined);
     return [...part.steps.map(step => step.sql), ...conditions.map(condition => `select (${condition.sql})`)];
 }
 
-/** The objects of the schema folder that a part uses, as "view v_order_totals", in the order they are met. */
-export function objectsUsedBy(part: PlanPart, objects: SchemaObject[]): { uses: string[], textCode: boolean } {
+/** The views of the schema folder that a part uses, as "view v_order_totals", in the order they are met. Calls are checked in calls.ts. */
+export function objectsUsedBy(part: PlanPart, objects: SchemaObject[]): string[] {
     const uses: string[] = [];
-    let textCode = false;
     for (const sql of sqlOf(part)) {
-        const names = namesIn(sql);
-        textCode ||= names.textCode;
-        const found = [
-            ...names.relations.map(name => objects.find(object => object.kind === 'view' && object.name === name)),
-            ...names.functions.map(name => objects.find(object => (object.kind === 'function' || object.kind === 'procedure') && object.name === name)),
-        ];
-        for (const object of found) {
-            if (object && !uses.includes(`${object.kind} ${object.name}`)) {
-                uses.push(`${object.kind} ${object.name}`);
+        for (const name of namesIn(sql).relations) {
+            const view = objects.find(object => object.kind === 'view' && object.name === name);
+            if (view && !uses.includes(`view ${view.name}`)) {
+                uses.push(`view ${view.name}`);
             }
         }
     }
-    return { uses, textCode };
+    return uses;
 }
 
 /**

@@ -33,7 +33,7 @@ async function findingsOf(lines: string[], schema: Record<string, string> = SCHE
 }
 
 const USES = (kind: string, name: string) => `20260302-0900-a.migql.yaml, part "p": uses the ${kind} ${name} of schema/. ` +
-    'Views, functions and procedures of schema/ are installed after the snippets, so a snippet cannot use them.';
+    'Views of schema/ are installed after the snippets, so a snippet cannot use them.';
 
 // M4.6-AC-09
 describe('A snippet that uses an object of schema/', () => {
@@ -60,22 +60,9 @@ describe('A snippet that uses an object of schema/', () => {
 });
 
 // M4.6-AC-10
-describe('A native part that uses an object of schema/', () => {
-    test.each([
-        ['a view', 'select * from v_order_totals', 'view', 'v_order_totals'],
-        ['a function', 'select order_count(1)', 'function', 'order_count'],
-        ['a procedure in a call', 'call close_orders()', 'procedure', 'close_orders'],
-    ])('%s is an error', async (_what, sql, kind, name) => {
-        expect(await problemsOf(['parts:', '  - p:', '      native:', `        postgresql: ${sql}`])).toEqual([USES(kind, name)]);
-    });
-});
-
-// M4.6-AC-11
-describe('Code inside a text', () => {
-    test('a do block of a native part cannot be checked, and the build says so', async () => {
-        expect(await findingsOf(['parts:', '  - p:', '      native:', '        postgresql: do $$ begin perform order_count(1); end $$'])).toEqual([
-            '20260302-0900-a.migql.yaml, part "p": the code inside a do block was not checked. It must not use views, functions or procedures of schema/.',
-        ]);
+describe('A native part that uses a view of schema/', () => {
+    test('is an error; a function or a procedure of schema/ is refused by the check of calls (M4.8-AC-10)', async () => {
+        expect(await problemsOf(['parts:', '  - p:', '      native:', '        postgresql: select * from v_order_totals'])).toEqual([USES('view', 'v_order_totals')]);
     });
 });
 
@@ -139,16 +126,12 @@ describe('The names in a statement', () => {
     test('are its relations and functions without a schema in front, and the last name of every column, a star as well', () => {
         const names = namesIn('select o.total, *, count(x.id) from orders o join sales.region r on true where lower(o.note) = pg_catalog.upper(r.name)');
 
-        expect([names.relations, [...names.functions].sort(), [...names.columns].sort(), names.textCode])
-            .toEqual([['orders'], ['count', 'lower'], ['*', 'id', 'name', 'note', 'total'], false]);
+        expect([names.relations, [...names.functions].sort(), [...names.columns].sort()])
+            .toEqual([['orders'], ['count', 'lower'], ['*', 'id', 'name', 'note', 'total']]);
     });
 
     test('of a statement that PostgreSQL cannot read are none', () => {
-        expect(namesIn('this is not sql')).toEqual({ relations: [], functions: [], columns: [], textCode: false });
-    });
-
-    test('of a do block say that it has code in a text', () => {
-        expect(namesIn('do $$ begin delete from orders; end $$').textCode).toBe(true);
+        expect(namesIn('this is not sql')).toEqual({ relations: [], functions: [], columns: [] });
     });
 });
 
@@ -160,7 +143,7 @@ describe('The objects that a part uses', () => {
             'create view lower as select 1 as one;',
         ].join('\n'));
 
-        expect(objectsUsedBy(partWith('update orders set note = lower(note)'), objects)).toEqual({ uses: [], textCode: false });
+        expect(objectsUsedBy(partWith('update orders set note = lower(note)'), objects)).toEqual([]);
     });
 });
 
