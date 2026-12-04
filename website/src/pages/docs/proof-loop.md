@@ -106,15 +106,15 @@ This matters because the three stores are on three different releases. Harbour B
 
 You do not have to store a database dump for every release. MIG-Ace can rebuild a baseline from the release tag in git and fill it with the test data that existed then. Add a real, anonymised dump where the shape of real data matters.
 
-## The temporary database
+## The temporary databases
 
-The proof loop needs a PostgreSQL to work in. MIG-Ace starts a temporary server from the PostgreSQL that is installed on the computer, for the duration of the build, and removes it afterwards.
+The proof loop needs a PostgreSQL to work in. MIG-Ace brings one: every database of the proof is a PGlite database in memory, made for the build and gone after it.
 
-- No Docker is required.
-- MIG-Ace downloads no database. You install PostgreSQL from an [official source](/docs/configuration/#where-postgresql-comes-from).
-- Use the major version of your production database. PostgreSQL describes some objects differently from version to version, so a proof on another major version proves less.
+- No Docker is required, and no PostgreSQL on the computer.
+- Nothing is downloaded during the build. PGlite comes with MIG-Ace.
+- Set `postgresql.version` to the major version of your production. PostgreSQL describes some objects differently from version to version, so MIG-Ace tells you when its PGlite has another version.
 
-If your build machine may not start programs, you can point MIG-Ace at a PostgreSQL server instead. It then creates two temporary schemas there. Both choices are settings of your own computer, see [Configuration](/docs/configuration/).
+If your production runs a version that PGlite does not bring, you can point MIG-Ace at a PostgreSQL server instead. It then creates temporary schemas there. See [Configuration](/docs/configuration/#where-postgresql-comes-from).
 
 ## Faster feedback
 

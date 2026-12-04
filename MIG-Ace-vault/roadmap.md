@@ -24,9 +24,9 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M4.6 Install and replaceable objects | A new database is created by the script. Views, functions, procedures and triggers are replaced after the snippets, only where they changed. Snippets do not use them. | done |
 | M4.7 Data parts | `batch` and `expect-rows`. Triggers during a run, after question 67. | built from a draft spec that waits for review; triggers wait for question 67 |
 | M4.8 Corrections | The findings of the review of 29 November, and the answers of 4 December: no foreign functions in parts, also in native SQL; the part API; `expect-rows` with named bounds; the checks no longer in the checksum. | spec written |
-| M5.1 The `mig` command and the project file | `mig compile` and `mig config`. `migace.yaml`, the settings and their sources. The first acceptance tests. | spec written |
+| M5.1 The `mig` command and the project file | `mig compile` and `mig config`. `migace.yaml`, the settings and their sources. The databases of a command in PGlite, in memory. The first acceptance tests. | spec written |
 | M5.2 Proof loop | `mig test`: baselines, migration, comparison, second run, install on an empty database. The bookshop passes; three broken copies fail. | spec written |
-| M5.3 Test data | The rows of `testdata` and `testdata-before`, generated values, the coverage rule. | spec written |
+| M5.3 Test data | The rows of `testdata` and `testdata-before`, generated values, the coverage rule, and `mig baseline` for the first baseline of a project. | spec written |
 | M6 Generation | `mig make` writes snippets from the comparison. | |
 | M7 Releases and phases | Release files, the guard against accidental edits, ordering, `start` and `finish`, upgrade-path simulation. | |
 | M8 Editor | Schema-aware completion, VS Code extension. | |

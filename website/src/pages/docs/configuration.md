@@ -70,8 +70,7 @@ The file is optional. Without it, MIG-Ace uses the defaults.
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `postgresql.binaries` | The folder of the PostgreSQL installation to use. | found on the computer, see below |
-| `postgresql.server` | The address of a PostgreSQL server to use when the machine may not start programs. | none |
+| `postgresql.server` | A PostgreSQL server to use instead of the database in memory, see below. | none |
 | `llm.endpoint`, `llm.model` | The LLM that names and groups [generated snippets](/docs/generated-snippets/). | no LLM |
 | `llm.api-key` | The key for that endpoint. | none |
 | `proxy` | The proxy for the LLM. | none |
@@ -103,20 +102,11 @@ postgresql:
 
 ## Where PostgreSQL comes from
 
-MIG-Ace does not bring or download a PostgreSQL. For the [proof loop](/docs/proof-loop/) it starts a temporary server from the PostgreSQL that is installed on your computer, and removes it afterwards.
+You install no PostgreSQL for MIG-Ace. It brings [PGlite](https://pglite.dev/), PostgreSQL compiled to WebAssembly, and runs every database of the [proof loop](/docs/proof-loop/) in memory, inside its own process. Nothing is written to disk, no server is started, and nothing is left behind.
 
-It looks for the installation in this order: the setting `postgresql.binaries`, then `pg_config`, then the usual places of your system. Install the major version that your production runs.
+PGlite brings one major version of PostgreSQL. Set `postgresql.version` in `migace.yaml` to the version of your production. When the two differ, every command says so: PostgreSQL describes some objects differently from version to version, so a proof on another major version proves less.
 
-Take PostgreSQL from the PostgreSQL project or from a source that the project names on its [download page](https://www.postgresql.org/download/):
-
-| System | Source |
-|---|---|
-| Debian, Ubuntu | The APT repository of the PostgreSQL project |
-| Red Hat, Fedora and relatives | The Yum repository of the PostgreSQL project |
-| Windows | The installer by EDB, or its zip archive of the binaries |
-| macOS | The installer by EDB, Postgres.app or Homebrew |
-
-This way your migrations are proven on the same PostgreSQL build that your developers and your servers use.
+For that case, `postgresql.server` points MIG-Ace at a PostgreSQL server of your own. MIG-Ace then creates its databases there as temporary schemas and drops them afterwards.
 
 ## Environment variables
 
@@ -125,7 +115,7 @@ Every machine setting has an environment variable. Take the name of the setting 
 | Setting | Variable |
 |---|---|
 | `llm.api-key` | `MIGACE_LLM_API_KEY` |
-| `postgresql.binaries` | `MIGACE_POSTGRESQL_BINARIES` |
+| `postgresql.server` | `MIGACE_POSTGRESQL_SERVER` |
 | `batch` | `MIGACE_BATCH` |
 
 This is the usual way to configure CI.
@@ -148,7 +138,7 @@ $ mig config
 postgresql.version     17                                  migace.yaml
 upgrade-from           1.1.0                               migace.yaml
 compatible-with        1.2.0                               migace.yaml
-postgresql.binaries    /opt/postgresql/17                  ~/.config/migace/config.yaml
+color                  never                               ~/.config/migace/config.yaml
 llm.endpoint           https://llm.example.internal/v1     migace.yaml
 llm.api-key            (set)                               MIGACE_LLM_API_KEY
 batch                  false                               default

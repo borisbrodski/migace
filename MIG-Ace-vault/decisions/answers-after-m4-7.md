@@ -32,6 +32,27 @@ The [review of 29 November](../journal/2026-11-29-review-of-m4-4-to-m4-7.md) lef
 - **73.** The form `0..1000` goes. The bookshop, the website and the grammar of M4.7 change. A range is written with two bounds.
 - **74.** The count before the first portion, which the draft built, goes.
 
+## Third round, 4 December 2026
+
+The owner answered questions 75, 76, 77 and 81, and commented on 68.
+
+| Topic | Decision |
+|---|---|
+| 81 The version of the checksum rule | Rule `v1` stays `v1`. The keys of question 72 are left out like `retired`. The committed list of checksums is written again once for the parts that have `verify-before` or `verify-after`; no database outside the tests holds such a checksum. |
+| 75 A baseline | A baseline is a dump of a database state, and **it always has a ledger**. A baseline without one is an error. The first baseline of a project is made by MIG-Ace: install the schema of now with its ledger, in which every snippet is recorded as included; insert test rows into every table; dump. |
+| 76 The scratch databases | The tool works on **PGlite in memory**, and for the prototype on nothing else. Every database of a command, the comparison included, is a PGlite instance in the process. Later, configurable: a pool of connections to prepared databases, or a connection with the right to create and drop schemas. |
+| 77 Test rows | The proof uses the plain generated values. An LLM, where one is configured, may make the rows of a new baseline more realistic. That may take its time, because a baseline is made rarely; it never slows the work on a snippet. Not in the prototype. |
+| 68 The part API | It must stay compatible with every older script and be generated anew by every run. It is: the questions are written into every statement where they are used, and nothing of them stays in the database. |
+
+### What follows
+
+- **81.** Question 81 asked whether the changed checksums need a second rule. They do not, because nobody depends on them yet. The rule that a rule never changes holds from the first public release on.
+- **75.** A baseline is still a folder of SQL files in `baselines/<name>/`, loaded in the order of their names. The files are loaded by PGlite, not by `psql`. A dump with `COPY … FROM stdin`, the default of `pg_dump` on a server, cannot be loaded that way; it is an error with the hint `pg_dump --inserts`. A dump made by MIG-Ace with `pgDump` of `@electric-sql/pglite-tools` writes `insert` statements already. This was measured on 2026-12-04 with PGlite 0.5.17 and the tools 0.4.17.
+- **75.** The command that makes a baseline is provisionally called `mig baseline`. Its rows are the generated rows of [M5.3](../specs/m5-3-test-data.md): a full and a minimal row for every table, in the order of the foreign keys.
+- **76.** This replaces, for the tool, the answer to question 53 in [Answers after M4.3](answers-after-m4-3.md): the tool no longer looks for an installed PostgreSQL. The tests of MIG-Ace itself still run the script on installed servers, `npm run test:server`, because a project's production runs on a server.
+- **76.** PGlite brings one major version of PostgreSQL: 0.5.17 is PostgreSQL 18.7, 0.6.1 is PostgreSQL 19.0. A project whose production runs another major version is proven on the version of PGlite. The setting `postgresql.version` says which version production has; when it differs from PGlite, every command warns.
+- **76.** `@electric-sql/pglite-tools` becomes a dependency, from the same project and under the same licence (Apache-2.0) as PGlite. Its version must match PGlite: 0.4.17 for PGlite 0.5.17.
+
 ## Can a native statement be kept from calling a function?
 
 The owner asked whether calls can be prevented in native SQL too. The answer: at build time almost completely, at run time not reliably.
@@ -62,3 +83,6 @@ The owner asked whether calls can be prevented in native SQL too. The answer: at
 | With `batch`, `expect-rows` counts the rows before the first portion | Both keys together are an error at build time |
 | A check at run time that keeps a session from calling functions | A check at build time |
 | Part API functions named in camel case, such as `existsTable`, created in the database | Questions in MigQL, written like `table … exists`, generated as queries of the catalogue |
+| A rule `v2` of the checksum for the keys that no longer count | Rule `v1` changed once more, before the first public release |
+| A baseline without a ledger, taken as a database from before the first snippet | Every baseline has its ledger; MIG-Ace makes the first one |
+| The tool starts a temporary server from the installed PostgreSQL | PGlite in memory |

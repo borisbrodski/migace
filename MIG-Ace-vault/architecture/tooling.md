@@ -35,7 +35,9 @@ Names are provisional. **[direction]**
 
 Exit codes: 0 done. 1 the project has a problem, for example a snippet with an error or a proof that failed. 2 the command could not start: wrong use, a wrong setting, no PostgreSQL. 3 an error of the tool itself. **[direction]**
 
-`mig compile` builds the expected schema on a temporary PostgreSQL to read the fingerprint that the script records. **[direction]**, question 76.
+`mig compile` builds the expected schema in a PGlite database in memory to read the fingerprint that the script records. Every command that needs a database works in PGlite, and for the prototype in nothing else. **[decided]**, see [Answers after M4.7](../decisions/answers-after-m4-7.md).
+
+`mig baseline <name>` makes the first baseline of a project: install, generated test rows in every table, dump. The name is provisional. Built with [M5.3](../specs/m5-3-test-data.md).
 
 The first commands are built with [M5.1](../specs/m5-1-mig-command-and-project-file.md) (`mig compile`, `mig config`) and [M5.2](../specs/m5-2-proof-loop.md) (`mig test`).
 

@@ -75,7 +75,7 @@ The one defect and the two weak points of the [review of 29 November](../journal
 ### The checksum
 
 - **M4.8-AC-29** `verify-before` and `verify-after` no longer count for the checksum of a part, as `batch`, `expect-rows`, `former-names` and `retired` do not. A test shows a part with and without its checks with the same checksum.
-- **M4.8-AC-30** How the checksums that exist change is built as the owner answers question 81. With (a), the committed list is written again once, and the journal says why. With (b), rule `v2` is added, new checksums are written with `v2`, the committed list of `v1` stays unchanged and still passes, a second list for `v2` is committed, and a run against a ledger that holds `v1` checksums compares them with rule `v1`. **This criterion waits for the answer.**
+- **M4.8-AC-30** The checksums stay rule `v1`. The committed list is written again once for the parts that change; a test shows that every other line is unchanged. The journal says why, with a link to question 81.
 
 ### The bookshop and the website
 
@@ -84,5 +84,4 @@ The one defect and the two weak points of the [review of 29 November](../journal
 ## Open points
 
 - Question 68: the install of an object of `schema/` that uses a function of the project.
-- Question 81: the version of the checksum rule. M4.8-AC-30 waits for it; the other criteria do not.
 - More questions for the part API come from real migrations. The list is in [Functions](../migql/functions.md#the-part-api).

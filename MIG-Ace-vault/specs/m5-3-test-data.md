@@ -12,6 +12,8 @@ The rows that a snippet brings are used. The proof loop inserts the rows of `tes
 
 From then on a later snippet never meets an empty table in the proof, and a missing row is a failure of the build.
 
+The same generated rows make the first baseline of a project: `mig baseline` installs the schema of now with its ledger, gives every table its rows, and writes the dump.
+
 The entries are parsed since M1. Until now nothing reads them.
 
 ## Non-goals
@@ -21,6 +23,7 @@ The entries are parsed since M1. Until now nothing reads them.
 - **Rows for a baseline that is built from a release.** M7.
 - **The quick fix of the editor** that writes the skeleton of an entry. M8.
 - **Random values.**
+- **Rows from an LLM.** A configured LLM may later make the rows of a new baseline more realistic. See question 77 in [Answers after M4.7](../decisions/answers-after-m4-7.md).
 - **Test data for a snippet whose parts depend on a condition.** The rows of a snippet are inserted whenever the snippet is new, whatever its conditions said.
 
 ## Builds on
@@ -29,11 +32,12 @@ The entries are parsed since M1. Until now nothing reads them.
 - [No test rows without a testdata entry](../decisions/no-test-rows-without-a-testdata-entry.md).
 - [M5.2](m5-2-proof-loop.md): the proof loop, in which the rows are inserted.
 - [M1](m1-migql-parser.md), M1-AC-22: the entries.
+- [Answers after M4.7](../decisions/answers-after-m4-7.md): questions 75 and 77, the first baseline and the generated values. **[decided]**
 - The page [Test data](../../website/src/pages/docs/test-data.md) of the website.
 
 ## Choices of this spec
 
-Each is **[direction]**. Question 77 asks the owner about the second and the third.
+Each is **[direction]**. The owner confirmed plain generated values for the proof with question 77.
 
 1. **The script is not changed.** The loop sends the script statement by statement, as every runner does. Between the last statement of one snippet and the first of the next it sends the rows.
 2. **A generated value is plain and always the same.** A text has the full length of its column in a full row and one character in a minimal row. A number is 1. The table in M5.3-AC-16 has the rest. The rule that an author can rely on: a full row finds a column that became too short, a minimal row finds a column that became mandatory.
@@ -48,7 +52,8 @@ Each is **[direction]**. Question 77 asks the owner about the second and the thi
 3. Generated values, type by type.
 4. When rows are inserted, in the proof loop.
 5. The coverage rule and its report.
-6. The bookshop and the examples of the website.
+6. `mig baseline`.
+7. The bookshop and the examples of the website.
 
 ## Acceptance criteria
 
@@ -140,9 +145,18 @@ Each is **[direction]**. Question 77 asks the owner about the second and the thi
 - **M5.3-AC-33** A broken copy of the bookshop without the `fill: all` entry of `review` fails with the report of M5.3-AC-27.
 - **M5.3-AC-34** The status page of the website says that test data and the coverage rule are built. The journal lists where the tool and the page Test data differ.
 
+### The first baseline
+
+- **M5.3-AC-35** `mig baseline <name>` makes the folder `baselines/<name>/` with one file `<name>.sql`. A name that a baseline has already is an error with exit code 2, unless `--replace` is given.
+- **M5.3-AC-36** It reads the project as `mig compile` does and runs the script on an empty PGlite database. The result is the install of M4.6: the schema of now, and a ledger in which every snippet is recorded as included.
+- **M5.3-AC-37** It gives every table of `postgresql.schema` a full row and a minimal row, with the generated values of this spec. A table in which no column may be empty gets one row. The ledger gets no rows.
+- **M5.3-AC-38** The tables get their rows in the order of their foreign keys. A foreign key that may be empty and points to a table that gets its rows later stays empty. A ring of mandatory foreign keys is an error that names the tables.
+- **M5.3-AC-39** It writes the database with `pgDump`, as in M5.1-AC-26. The file loads with M5.2 and passes `mig test`.
+- **M5.3-AC-40** The same project gives the same file, byte for byte, on Linux, Windows and macOS. The command prints the file, the tables and the number of rows.
+- **M5.3-AC-41** A test makes a baseline of the bookshop, then adds a snippet to a copy, and `mig test` migrates the baseline with only that snippet.
+
 ## Open points
 
-- Question 77: the generated values and the generated keys.
 - Simple check constraints, such as a list of allowed values or a lower bound, could be read and obeyed by the generator. Not in the first version.
 - A project could name the sequence of its keys in a setting, so that a generated key comes from it, as the website says. Not in the first version.
 - Question 4: the spelling of the shortcut for "some row of the referenced table". This spec uses `any`, as the website does.

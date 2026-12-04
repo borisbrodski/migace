@@ -27,6 +27,8 @@ The work on M3.1 to M4.3 left questions 45 to 56, and the [review](../journal/20
 | 58 The checksum of a name that is a keyword | A name counts with its characters, whether it is also a keyword or not, as a name in quotes does. |
 | 59 The real fingerprint | The script does not compute the fingerprint of the database. It stores the expected one. |
 
+*For the tool, the answer to 53 is replaced on 2026-12-04: `mig` works in PGlite in memory and looks for no installed PostgreSQL. The tests of MIG-Ace itself keep the installed servers. See [Answers after M4.7](answers-after-m4-7.md).*
+
 ### 52, decided by the review at the owner's request
 
 The reference runner reports `column "x" does not exist`. The Java runner reports `ERROR: column "x" does not exist`, because the PostgreSQL driver for Java puts that word in front of every message. The word is written in the language of the server (`FEHLER:` on a German server), and another driver may add something else. Removing it would be knowledge about one driver inside a runner that is meant to have none. The contract asks that the report contains the message of the database, and it does. The messages of the script itself, with snippet and part, are the same in both runners.
