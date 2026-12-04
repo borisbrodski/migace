@@ -1,0 +1,21 @@
+---
+type: roadmap
+status: direction
+---
+
+# After the prototype
+
+Work that the project owner moved behind the first release, M9 in the [roadmap](roadmap.md). Each entry is wanted. It is not planned in time, and none of it may block a milestone of the prototype.
+
+Add an entry when a decision says "later" or "not in the first version". Remove it when a spec takes it up.
+
+| Topic | What is missing | Where it was decided |
+|---|---|---|
+| Objects of `schema/` that use a function of the project | An index, a default or a check that calls a function of `schema/`, such as `create index … on book (normalize_title(title))`. Functions come last, in an install as in a migration, so the build refuses such a project today. Later, such an object could be made after the replaceable objects. | Question 68, 2026-12-04 |
+| `expect-rows` together with `batch` | Both keys on one part are an error in the prototype. | [Answers after M4.7](decisions/answers-after-m4-7.md), 74 |
+| A database outside the process | The tool works in PGlite in memory only. Later, as settings: a pool of connections to prepared databases, or a connection that may create and drop schemas, for a version of PostgreSQL that PGlite does not bring. | [Answers after M4.7](decisions/answers-after-m4-7.md), 76 |
+| Dumps with `COPY … FROM stdin` | A baseline must hold `insert` statements. PGlite can read `COPY` from a blob, so a loader could take the data out of a dump. | [M5.2](specs/m5-2-proof-loop.md) |
+| Adopting a database | A database that exists without a ledger is not taken over. | Question 66, deferred 2026-11-27 |
+| Names in the form of the database | A project setting with which a name without quotes takes the default form of the database. | Question 39 |
+| Check constraints for generated test values | The generator could read simple check constraints and obey them. | [M5.3](specs/m5-3-test-data.md) |
+| The sequence of a key for test rows | A setting that names the sequence of a table, so that a generated key comes from it. | [M5.3](specs/m5-3-test-data.md) |

@@ -21,7 +21,7 @@ The spec also fixes how settings are read and where the databases of a command c
 - Publishing the command as a package. It is run from the repository.
 - The Gradle plugin.
 - A database outside the process: a pool of connections, or a connection that may create schemas. They come later, as settings.
-- Settings whose feature does not exist: `upgrade-from`, `compatible-with`, `reference-tables`, `releases`, `llm.*`, `proxy`, `batch`, `postgresql.server`, `postgresql.binaries`. They are refused, see M5.1-AC-11.
+- Settings whose feature does not exist: `upgrade-from`, `compatible-with`, `reference-tables`, `releases`, `llm.*` (built with M5.4), `proxy`, `batch`, `postgresql.server`, `postgresql.binaries`. They are refused, see M5.1-AC-11.
 - A secret setting. None exists yet.
 - A cache.
 - A second dialect.

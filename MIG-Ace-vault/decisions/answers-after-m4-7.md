@@ -41,7 +41,7 @@ The owner answered questions 75, 76, 77 and 81, and commented on 68.
 | 81 The version of the checksum rule | Rule `v1` stays `v1`. The keys of question 72 are left out like `retired`. The committed list of checksums is written again once for the parts that have `verify-before` or `verify-after`; no database outside the tests holds such a checksum. |
 | 75 A baseline | A baseline is a dump of a database state, and **it always has a ledger**. A baseline without one is an error. The first baseline of a project is made by MIG-Ace: install the schema of now with its ledger, in which every snippet is recorded as included; insert test rows into every table; dump. |
 | 76 The scratch databases | The tool works on **PGlite in memory**, and for the prototype on nothing else. Every database of a command, the comparison included, is a PGlite instance in the process. Later, configurable: a pool of connections to prepared databases, or a connection with the right to create and drop schemas. |
-| 77 Test rows | The proof uses the plain generated values. An LLM, where one is configured, may make the rows of a new baseline more realistic. That may take its time, because a baseline is made rarely; it never slows the work on a snippet. Not in the prototype. |
+| 77 Test rows | The proof uses the plain generated values. An LLM, where one is configured, may make the rows of a new baseline more realistic. That may take its time, because a baseline is made rarely; it never slows the work on a snippet. Changed in the fourth round: in the prototype. |
 | 68 The part API | It must stay compatible with every older script and be generated anew by every run. It is: the questions are written into every statement where they are used, and nothing of them stays in the database. |
 
 ### What follows
@@ -52,6 +52,15 @@ The owner answered questions 75, 76, 77 and 81, and commented on 68.
 - **76.** This replaces, for the tool, the answer to question 53 in [Answers after M4.3](answers-after-m4-3.md): the tool no longer looks for an installed PostgreSQL. The tests of MIG-Ace itself still run the script on installed servers, `npm run test:server`, because a project's production runs on a server.
 - **76.** PGlite brings one major version of PostgreSQL: 0.5.17 is PostgreSQL 18.7, 0.6.1 is PostgreSQL 19.0. A project whose production runs another major version is proven on the version of PGlite. The setting `postgresql.version` says which version production has; when it differs from PGlite, every command warns.
 - **76.** `@electric-sql/pglite-tools` becomes a dependency, from the same project and under the same licence (Apache-2.0) as PGlite. Its version must match PGlite: 0.4.17 for PGlite 0.5.17.
+
+## Fourth round, 4 December 2026
+
+| Topic | Decision |
+|---|---|
+| 68 Objects of `schema/` that use a function of the project | Moved behind the prototype. The build keeps refusing them. The new page [After the prototype](../after-the-prototype.md) collects such work. |
+| 77 An LLM in the prototype | `mig baseline` asks a configured LLM for realistic rows. The tests use a fake that answers from a committed YAML file of questions and answers, so they run without a model. A connection to a real model is built; the owner gives the implementation session a local model for the tests that are run by hand. Spec: [M5.4](../specs/m5-4-llm-rows.md). |
+
+The review added to 77, as **[direction]** in M5.4: only the schema is sent to the LLM, never a row; the LLM gives the plain columns and MIG-Ace the keys; every row is checked by the database; when the LLM fails, the baseline is made without its rows. The connection speaks the chat completions of OpenAI, which the usual local servers offer.
 
 ## Can a native statement be kept from calling a function?
 

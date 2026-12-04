@@ -13,6 +13,7 @@ Read [How to use this vault](how-to-use-this-vault.md) before you change anythin
 - [Overview](architecture/overview.md): purpose, principles, the big picture
 - [Repository layout](architecture/repository-layout.md)
 - [Roadmap](roadmap.md)
+- [After the prototype](after-the-prototype.md): work that waits until after the first release
 - [Glossary](glossary.md)
 
 ## Architecture

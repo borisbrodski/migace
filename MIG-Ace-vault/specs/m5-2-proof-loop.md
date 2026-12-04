@@ -116,5 +116,6 @@ Each is **[direction]**.
 
 ## Open points
 
+- A loader for dumps with `COPY … FROM stdin` is listed in [After the prototype](../after-the-prototype.md).
+
 - Whether a failed step should print the log of the ledger. The first version prints the statement and the message.
-- A loader for dumps with `COPY … FROM stdin`. PGlite can read `COPY` from a blob, so a later version could take the data out of the dump and give it to PGlite that way.

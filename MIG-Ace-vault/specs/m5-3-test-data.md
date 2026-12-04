@@ -23,7 +23,7 @@ The entries are parsed since M1. Until now nothing reads them.
 - **Rows for a baseline that is built from a release.** M7.
 - **The quick fix of the editor** that writes the skeleton of an entry. M8.
 - **Random values.**
-- **Rows from an LLM.** A configured LLM may later make the rows of a new baseline more realistic. See question 77 in [Answers after M4.7](../decisions/answers-after-m4-7.md).
+- **Rows from an LLM.** They are [M5.4](m5-4-llm-rows.md).
 - **Test data for a snippet whose parts depend on a condition.** The rows of a snippet are inserted whenever the snippet is new, whatever its conditions said.
 
 ## Builds on
