@@ -5,7 +5,7 @@ import type {
     Placeholder, RanCondition, RemovedEnsureColumn, RemovedRenameColumn, Snippet, TypeValue, UidEntry, UpsertEntry,
 } from '../generated/ast.js';
 import {
-    isActionEntry, isBatchEntry, isColumnReferences, isColumnValue, isDeleteRule, isDoEntry, isForeignKey, isFormerNamesEntry, isFlowMap, isInsertEntry, isIntoEntry, isKeyEntry, isNameEntry, isNameList, isNameRef, isNativeEntry,
+    isActionEntry, isAsEntry, isBatchEntry, isColumnRef, isColumnReferences, isFillEntry, isRowEntry, isTableEntry, isTestdataEntry, isColumnValue, isDeleteRule, isDoEntry, isForeignKey, isFormerNamesEntry, isFlowMap, isInsertEntry, isIntoEntry, isKeyEntry, isNameEntry, isNameList, isNameRef, isNativeEntry,
     isLetDefinition, isNegativeExpression, isNumberLiteral, isPart, isRequiresDowntimeEntry, isRowsEntry, isSnippet, isStopEntry, isTodoEntry,
     isUpsertEntry, isWhenEntry,
 } from '../generated/ast.js';
@@ -23,7 +23,7 @@ import { nameEntry, partsOf, slugOf } from '../model/snippet.js';
 export function registerValidationChecks(services: MigqlServices): void {
     const validator = services.validation.MigqlValidator;
     const checks: ValidationChecks<MigqlAstType> = {
-        Snippet: [validator.checkSnippetHasOneName, validator.checkKeysAppearOnce, validator.checkSnippetHasNoCondition],
+        Snippet: [validator.checkSnippetHasOneName, validator.checkKeysAppearOnce, validator.checkSnippetHasNoCondition, validator.checkTestData],
         RanCondition: validator.checkRanNamesAnEarlierPart,
         NameEntry: [validator.checkFormOfName, validator.checkFileName, validator.checkSlugIsUnique],
         UidEntry: validator.checkUidIsUnique,
@@ -343,6 +343,53 @@ export class MigqlValidator {
             if (entry.value && !isSimpleValue(entry.value)) {
                 accept('error', 'A flow map holds only literals, names and table.column. Write the values in the block form, one line per column.',
                     { node: entry, property: 'value' });
+            }
+        }
+    }
+
+    /**
+     * The rows of testdata-before and testdata: each with its table and fill, a name used once, every column once, and
+     * values without columns. A value may name a column of a row named earlier: in testdata-before, or above in its list.
+     */
+    checkTestData(snippet: Snippet, accept: ValidationAcceptor): void {
+        const lists = snippet.entries.filter(isTestdataEntry);
+        const named = new Set<string>();
+        for (const list of [...lists.filter(each => each.kind === 'testdata-before:'), ...lists.filter(each => each.kind === 'testdata:')]) {
+            for (const row of list.rows) {
+                const dash = { node: row, range: { start: row.$cstNode!.range.start, end: { ...row.$cstNode!.range.start, character: row.$cstNode!.range.start.character + 1 } } };
+                if (!row.entries.some(isTableEntry)) {
+                    accept('error', 'A testdata entry needs "table": the table of the row.', dash);
+                }
+                if (!row.entries.some(isFillEntry)) {
+                    accept('error', 'A testdata entry needs "fill": all, for a value in every column, or required, for the mandatory columns only.', dash);
+                }
+                const given = new Set<string>();
+                for (const value of row.entries.filter(isRowEntry).flatMap(entry => (entry.map ? entry.map.values : entry.values))) {
+                    if (given.has(value.column)) {
+                        accept('error', `The column "${value.column}" is given twice in this row.`, { node: value, property: 'column' });
+                    }
+                    given.add(value.column);
+                    this.checkTestValue(value.value, named, accept);
+                }
+                for (const as of row.entries.filter(isAsEntry)) {
+                    if (named.has(as.name)) {
+                        accept('error', `The name "${as.name}" is given to a row above already. A name stands for one row of the snippet.`, { node: as, property: 'name' });
+                    }
+                    named.add(as.name);
+                }
+            }
+        }
+    }
+
+    private checkTestValue(value: Expression, named: ReadonlySet<string>, accept: ValidationAcceptor): void {
+        if (isNameRef(value) && value.target.$refText === 'any') {
+            return;
+        }
+        for (const node of AstUtils.streamAst(value)) {
+            if (isColumnRef(node) && !named.has(node.table)) {
+                accept('error', `"${node.table}" is no row named above. Give that row a name with "as", in testdata-before or above in this list.`, { node, property: 'table' });
+            } else if (isNameRef(node)) {
+                accept('error', 'A value of a test row names no column: write a literal, an expression without columns, any, or <name>.<column> of a row named above.', { node });
             }
         }
     }

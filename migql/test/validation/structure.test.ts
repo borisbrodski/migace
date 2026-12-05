@@ -33,7 +33,7 @@ describe('Validation: keys that appear twice', () => {
     });
 
     test('testdata and testdata-before are different keys', async () => {
-        const parsed = await parseMarked(lines(NAME, 'testdata:', '  - table: t', 'testdata-before:', '  - table: t'));
+        const parsed = await parseMarked(lines(NAME, 'testdata:', '  - table: t', '    fill: all', 'testdata-before:', '  - table: t', '    fill: required'));
 
         expect(parsed).toHaveNoErrors();
     });

@@ -13,6 +13,7 @@ import { conditionsOf } from './conditions.js';
 import { generateSteps } from './index.js';
 import { name } from './names.js';
 import { batched } from './statements.js';
+import { testRowsOf, writesOf } from './testdata.js';
 import { readSchemaFolder, type SchemaObject, type SchemaStatement } from './schema-folder.js';
 import { callProblems, DEFAULT_POSTGRESQL_VERSION } from './calls.js';
 import { limits, objectsUsedBy, sqlOf, viewsGoneFor } from './schema-uses.js';
@@ -132,6 +133,7 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         problems.push(at(placeOf(source, nameEntry(snippet)!, source.file), 'the snippet has no uid. Every snippet needs one; the ledger knows a snippet by it.'));
     }
     const retired = snippet.entries.find(isRetiredEntry)?.reason;
+    const testRows = testRowsOf(snippet, source.file);
     const partPlace = (part: Part) => placeOf(source, part, `${source.file}, part "${part.name}"`);
     const parts = partsOf(snippet).map(part => attempt(() => compilePart(part, source.checksums.get(part.name) ?? ''), problems, partPlace(part)));
     const routines = new Set(objects.filter(object => object.kind === 'function' || object.kind === 'procedure').map(object => object.name));
@@ -156,6 +158,8 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         slug: slugOf(snippet)!,
         ...(retired ? { retired } : {}),
         parts: parts.filter((part): part is PlanPart => part !== undefined),
+        ...(testRows.length > 0 ? { testData: testRows } : {}),
+        writes: writesOf(snippet),
     };
 }
 

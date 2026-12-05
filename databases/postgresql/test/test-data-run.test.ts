@@ -1,0 +1,177 @@
+import { afterEach, describe, expect, test } from 'vitest';
+import type { Database, Plan, PlanPart, PlanSnippet, PlanTestRow } from '@migace/core';
+import { PGLITE } from '../src/pglite-database.js';
+import { readModel, runOn } from '../src/proof.js';
+import { writeScript } from '../src/script.js';
+import { runWithTestData } from '../src/test-data-run.js';
+
+const opened: Database[] = [];
+
+afterEach(async () => {
+    await Promise.all(opened.splice(0).map(each => each.close()));
+});
+
+const part = (name: string, sql: string): PlanPart => ({ name, checksum: `v1:${name}`, verifyBefore: [], verifyAfter: [], steps: [{ sql, outsideTransaction: false }] });
+const rowOf = (moment: 'before' | 'after', table: string, fill: 'all' | 'required', values: PlanTestRow['values'] = {}): PlanTestRow =>
+    ({ moment, table, fill, values, file: 'migrations/x.migql.yaml', line: 9 });
+
+let uid = 0;
+function snippet(name: string, parts: PlanPart[], testData: PlanTestRow[] = [], writes: PlanSnippet['writes'] = { tables: [], all: false }): PlanSnippet {
+    return { uid: `01JG00000000000000000000${String(++uid).padStart(2, '0')}`, name, slug: name.slice(14), parts, testData, writes };
+}
+
+const planOf = (...snippets: PlanSnippet[]): Plan => ({ ledgerPrefix: 'mig_', snippets, install: [], objects: [], extensions: [], findings: [] });
+
+/** A baseline with a ledger of no snippet and the table orders with one row. */
+async function baseline(...sql: string[]): Promise<Database> {
+    const database = await PGLITE.create();
+    opened.push(database);
+    await runOn(database, writeScript(planOf()), 'public');
+    await database.send(['create table orders (id bigint primary key, status varchar(20) not null)', "insert into orders values (1, 'PAID')", ...sql].join(';\n'));
+    return database;
+}
+
+const statuses = (database: Database) => database.query('select id, status from orders order by id');
+
+// M5.3-AC-07
+describe('The rows of a new snippet', () => {
+    test('of testdata-before are inserted before its first statement, those of testdata after its last', async () => {
+        const database = await baseline();
+        const plan = planOf(snippet('20260302-0900-tidy', [part('tidy', 'update orders set status = upper(trim(status))'), part('note', 'alter table orders add column note text')], [
+            rowOf('before', 'orders', 'all', { status: { sql: "'shipped '" } }),
+            rowOf('after', 'orders', 'all', { status: { sql: "'open '" } }),
+            rowOf('after', 'orders', 'required', { status: { sql: "'x'" } }),
+        ], { tables: ['orders'], all: false }));
+
+        const result = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(result.failure).toBeUndefined();
+        expect(await database.query('select id, status, note from orders order by id')).toEqual([
+            { id: 1, status: 'PAID', note: null },
+            { id: 9223372036854775805n, status: 'x', note: null },
+            { id: 9223372036854775806n, status: 'open ', note: 'notenotenotenotenotenotenoteno' },
+            { id: 9223372036854775807n, status: 'SHIPPED', note: null },
+        ]);
+        expect(result.tables).toEqual(['orders']);
+    });
+});
+
+// M5.3-AC-06, M5.3-AC-08
+describe('A snippet that is not new', () => {
+    test('gets no rows; when only some of its parts are done, the report says that its rows were left out', async () => {
+        const database = await baseline();
+        const first = snippet('20260302-0900-a', [part('one', 'select 1'), part('two', 'select 2')], [rowOf('after', 'orders', 'all')]);
+        await runOn(database, writeScript(planOf({ ...first, parts: [first.parts[0]] })), 'public');
+
+        const result = await runWithTestData(database, writeScript(planOf(first)), planOf(first), 'public', 'mig_');
+
+        expect(await statuses(database)).toEqual([{ id: 1, status: 'PAID' }]);
+        expect(result.notes).toEqual(['20260302-0900-a: only some of its parts are done in the baseline; its test data was left out.']);
+    });
+});
+
+// M5.3-AC-11
+describe('A test row', () => {
+    test('fires the triggers of its table', async () => {
+        const database = await baseline('create table audit (status text)',
+            "create function note_status() returns trigger language plpgsql as $$ begin insert into audit values (new.status); return new; end $$",
+            'create trigger tr_orders_audit after insert on orders for each row execute function note_status()');
+        const plan = planOf(snippet('20260302-0900-a', [part('p', 'select 1')], [rowOf('after', 'orders', 'all', { status: { sql: "'NEW'" } })]));
+
+        await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(await database.query('select status from audit')).toEqual([{ status: 'NEW' }]);
+    });
+});
+
+// M5.3-AC-21, M5.3-AC-22
+describe('A test row that PostgreSQL refuses', () => {
+    test('fails the run with the snippet, the place of the entry, the statement and the message', async () => {
+        const database = await baseline('alter table orders add constraint ck_status check (length(status) < 5)');
+        const plan = planOf(snippet('20260302-0900-a', [part('p', 'select 1')], [rowOf('after', 'orders', 'all')]));
+
+        const { failure } = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(failure).toEqual({
+            label: '20260302-0900-a, the test row at migrations/x.migql.yaml:9',
+            statement: expect.stringMatching(/^insert into "public"\."orders"/),
+            message: 'new row for relation "orders" violates check constraint "ck_status"',
+            hint: 'The check constraint ck_status refused the generated value of status: give this column a value in the entry.',
+        });
+    });
+});
+
+// M5.3-AC-24, M5.3-AC-25, M5.3-AC-27
+describe('The coverage rule', () => {
+    test('asks a full and a minimal row of a new table, and names the columns that stand in the way', async () => {
+        const database = await baseline();
+        const plan = planOf(snippet('20260309-1400-review-table', [part('create', 'create table review (id bigint primary key, stars integer not null, review_text text)')],
+            [rowOf('after', 'review', 'required')]));
+
+        const result = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(result.coverage).toEqual([[
+            'review has no row with a value in every column',
+            '  missing: review_text',
+            '  Add a testdata entry with "fill: all" to 20260309-1400-review-table.',
+        ].join('\n')]);
+    });
+
+    test('asks a minimal row of a table whose column became one that may be empty, and lists the columns that are never empty', async () => {
+        const database = await baseline('alter table orders add column note text', "update orders set note = 'n'");
+        const plan = planOf(snippet('20260302-0900-a', [part('optional', 'alter table orders alter column status drop not null')]));
+
+        const result = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(result.coverage).toEqual([[
+            'orders has no row in which every column that may be empty is empty',
+            '  never empty: note, status',
+            '  Add a testdata entry with "fill: required" to 20260302-0900-a.',
+        ].join('\n')]);
+    });
+
+    test('asks one row of a table in which no column may be empty; a table that a data statement writes is affected', async () => {
+        const database = await baseline('delete from orders');
+        const plan = planOf(snippet('20260302-0900-a', [part('clear', 'delete from orders')], [], { tables: ['orders'], all: false }));
+
+        const result = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(result.coverage).toEqual(['orders has no row.\n  Add a testdata entry with "fill: all" to 20260302-0900-a.']);
+    });
+
+    // M5.3-AC-26
+    test('is not asked for a snippet that only adds an index, nor for a table that the snippet dropped', async () => {
+        const database = await baseline('create table old_cart (id bigint)');
+        const plan = planOf(
+            snippet('20260302-0900-a', [part('index', 'create index ix_orders_status on orders (status)')]),
+            snippet('20260303-0900-b', [part('drop', 'drop table old_cart')]),
+        );
+
+        const result = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(result.coverage).toEqual([]);
+        expect(result.tables).toEqual([]);
+    });
+
+    test('a native part that may change rows affects every table', async () => {
+        const database = await baseline('create table book (id bigint primary key, title text)', "insert into book values (1, 't')");
+        const plan = planOf(snippet('20260302-0900-a', [part('native', 'update orders set status = status')], [], { tables: [], all: true }));
+
+        const result = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(result.coverage.map(each => each.split('\n')[0])).toEqual(['book has no row in which every column that may be empty is empty']);
+    });
+});
+
+describe('The proof with test data', () => {
+    test('leaves a database as the plain run of the script does, apart from the rows', async () => {
+        const plain = await baseline();
+        const withRows = await baseline();
+        const plan = planOf(snippet('20260302-0900-a', [part('note', 'alter table orders add column note text')], [rowOf('after', 'orders', 'all')]));
+
+        await runOn(plain, writeScript(plan), 'public');
+        await runWithTestData(withRows, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(await readModel(withRows, 'public', 'mig_')).toEqual(await readModel(plain, 'public', 'mig_'));
+    });
+});

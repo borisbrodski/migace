@@ -51,7 +51,7 @@ describe('Parser: test data', () => {
     });
 
     test('an empty flow map is a row without own values', async () => {
-        const document = await parse(lines(NAME, 'testdata:', '  - table: review', '    row: {}'));
+        const document = await parse(lines(NAME, 'testdata:', '  - table: review', '    fill: all', '    row: {}'));
 
         expect(document).toHaveNoErrors();
     });
@@ -69,17 +69,18 @@ describe('Parser: test data', () => {
     });
 
     // M1.1-AC-14
-    test.each(["'x'", '1', '-1', '4.5', 'null', 'true', "date '2026-01-31'", 'any', 'maria.id', 'status'])(
+    test.each(["'x'", '1', '-1', '4.5', 'null', 'true', "date '2026-01-31'", 'any', 'maria.id'])(
         'a value in a flow map may be %s', async value => {
-            const parsed = await parseMarked(lines(NAME, 'testdata:', '  - table: review', `    row: { a: ${value} }`));
+            const parsed = await parseMarked(lines(NAME, 'testdata:', '  - table: customer', '    as: maria', '    fill: all',
+                '  - table: review', '    fill: all', `    row: { a: ${value} }`));
 
             expect(parsed).toHaveNoIssues();
         });
 
     // M1.1-AC-14
-    test.each(['coalesce(x, 1)', "upper('a')", '1 + 2', '(select max(id) from t)', 'next value for s', '(1)'])(
+    test.each(['coalesce(null, 1)', "upper('a')", '1 + 2', '(select 1 from t)', 'next value for s', '(1)'])(
         'a value in a flow map may not be %s', async value => {
-            const parsed = await parseMarked(lines(NAME, 'testdata:', '  - table: review', `    row: { a: <<{|${value}|}>>, b: 1 }`));
+            const parsed = await parseMarked(lines(NAME, 'testdata:', '  - table: review', '    fill: all', `    row: { a: <<{|${value}|}>>, b: 1 }`));
 
             expect(parsed).toHaveDocumentIssues([
                 error('A flow map holds only literals, names and table.column. Write the values in the block form, one line per column.', 0),
@@ -87,7 +88,7 @@ describe('Parser: test data', () => {
         });
 
     test('the same values are accepted in the block form', async () => {
-        const parsed = await parseMarked(lines(NAME, 'testdata:', '  - table: review', '    row:', '      a: coalesce(x, 1)', '      b: 1 + 2'));
+        const parsed = await parseMarked(lines(NAME, 'testdata:', '  - table: review', '    fill: all', '    row:', '      a: coalesce(null, 1)', '      b: 1 + 2'));
 
         expect(parsed).toHaveNoIssues();
     });

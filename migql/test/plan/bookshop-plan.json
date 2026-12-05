@@ -54,7 +54,35 @@
             }
           ]
         }
-      ]
+      ],
+      "testData": [
+        {
+          "moment": "after",
+          "table": "customer",
+          "fill": "all",
+          "values": {
+            "loyalty_level": {
+              "sql": "'GOLD'"
+            }
+          },
+          "file": "20260302-0900-customer-loyalty.migql.yaml",
+          "line": 16
+        },
+        {
+          "moment": "after",
+          "table": "customer",
+          "fill": "required",
+          "values": {},
+          "file": "20260302-0900-customer-loyalty.migql.yaml",
+          "line": 19
+        }
+      ],
+      "writes": {
+        "tables": [
+          "customer"
+        ],
+        "all": false
+      }
     },
     {
       "uid": "01JF4C9S2M7H5K3P8V6N1Y0E4R",
@@ -109,7 +137,40 @@
             }
           ]
         }
-      ]
+      ],
+      "testData": [
+        {
+          "moment": "after",
+          "table": "review",
+          "fill": "all",
+          "values": {
+            "stars": {
+              "sql": "5"
+            },
+            "review_text": {
+              "sql": "'Could not put it down.'"
+            }
+          },
+          "file": "20260309-1400-review-table.migql.yaml",
+          "line": 32
+        },
+        {
+          "moment": "after",
+          "table": "review",
+          "fill": "required",
+          "values": {
+            "stars": {
+              "sql": "1"
+            }
+          },
+          "file": "20260309-1400-review-table.migql.yaml",
+          "line": 35
+        }
+      ],
+      "writes": {
+        "tables": [],
+        "all": false
+      }
     },
     {
       "uid": "01JFM8W1Y3A5C7E9G1J3L5N7Q9",
@@ -129,7 +190,11 @@
             }
           ]
         }
-      ]
+      ],
+      "writes": {
+        "tables": [],
+        "all": false
+      }
     },
     {
       "uid": "01JG1D5R8Y3B6F9J2L4N7Q0T3W",
@@ -254,7 +319,67 @@
             }
           ]
         }
-      ]
+      ],
+      "testData": [
+        {
+          "moment": "before",
+          "table": "orders",
+          "fill": "all",
+          "values": {
+            "status": {
+              "sql": "'shipped '"
+            }
+          },
+          "file": "20260518-1000-order-status.migql.yaml",
+          "line": 53
+        },
+        {
+          "moment": "before",
+          "table": "orders",
+          "fill": "all",
+          "values": {
+            "status": {
+              "sql": "'no idea'"
+            }
+          },
+          "file": "20260518-1000-order-status.migql.yaml",
+          "line": 56
+        },
+        {
+          "moment": "after",
+          "table": "order_status",
+          "fill": "all",
+          "values": {
+            "code": {
+              "sql": "'TEST'"
+            },
+            "label": {
+              "sql": "'Only in tests'"
+            }
+          },
+          "file": "20260518-1000-order-status.migql.yaml",
+          "line": 61
+        },
+        {
+          "moment": "after",
+          "table": "orders",
+          "fill": "required",
+          "values": {
+            "status_id": {
+              "any": true
+            }
+          },
+          "file": "20260518-1000-order-status.migql.yaml",
+          "line": 64
+        }
+      ],
+      "writes": {
+        "tables": [
+          "order_status",
+          "orders"
+        ],
+        "all": false
+      }
     },
     {
       "uid": "01JG2K8T5W1Z4C7F0H3M6P9S2V",
@@ -298,7 +423,13 @@
             }
           ]
         }
-      ]
+      ],
+      "writes": {
+        "tables": [
+          "orders"
+        ],
+        "all": false
+      }
     },
     {
       "uid": "01JG3A1D4G7K0N3R6U9X2B5E8H",
@@ -326,7 +457,13 @@
             }
           ]
         }
-      ]
+      ],
+      "writes": {
+        "tables": [
+          "book"
+        ],
+        "all": false
+      }
     },
     {
       "uid": "01JG3N7V4C8Q1S6W9Y2A5E0H3K",
@@ -345,7 +482,11 @@
             }
           ]
         }
-      ]
+      ],
+      "writes": {
+        "tables": [],
+        "all": false
+      }
     },
     {
       "uid": "01JG5R2T8V3X6Z9B1D4F7H0K2M",
@@ -367,7 +508,11 @@
             }
           ]
         }
-      ]
+      ],
+      "writes": {
+        "tables": [],
+        "all": false
+      }
     },
     {
       "uid": "01JG8T3B6X9D2F5H7K1M4Q0W8Z",
@@ -390,7 +535,13 @@
             }
           ]
         }
-      ]
+      ],
+      "writes": {
+        "tables": [
+          "orders"
+        ],
+        "all": false
+      }
     },
     {
       "uid": "01JH5P2R4T6V8X0Z2B4D6F8H0K",
@@ -409,7 +560,13 @@
             }
           ]
         }
-      ]
+      ],
+      "writes": {
+        "tables": [
+          "customer"
+        ],
+        "all": false
+      }
     }
   ],
   "install": [

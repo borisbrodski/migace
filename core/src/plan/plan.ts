@@ -48,7 +48,28 @@ export interface PlanSnippet {
     /** The reason why the snippet never runs again, if it is retired. */
     retired?: string;
     parts: PlanPart[];
+    /** The rows that the proof inserts for the snippet. They never reach the script. */
+    testData?: PlanTestRow[];
+    /** The tables that the data statements of the snippet write; `all` when a native part may change any rows. For the coverage rule. */
+    writes?: { tables: string[], all: boolean };
 }
+
+/** A row of `testdata` or `testdata-before`. Columns that it does not give are filled by the proof. */
+export interface PlanTestRow {
+    moment: 'before' | 'after';
+    table: string;
+    fill: 'all' | 'required';
+    /** The name given with `as`, by which later rows refer to this one. */
+    name?: string;
+    /** The given values by the exact name of their column. */
+    values: Record<string, PlanTestValue>;
+    /** Where the entry is written, for messages. */
+    file: string;
+    line: number;
+}
+
+/** A value of a test row: an expression of the database, a row of the referenced table, or a column of a named row. */
+export type PlanTestValue = { sql: string } | { any: true } | { row: string, column: string };
 
 export interface PlanPart {
     name: string;

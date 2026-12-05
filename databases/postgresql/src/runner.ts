@@ -11,6 +11,10 @@ export interface RunOptions {
     /** Names and values that the script reads as session settings `migace.<name>`, for example the schema. */
     parameters?: Record<string, string>;
     onNotice?: (message: string) => void;
+    /** Called before every statement after the parameters, with the label of the statement. The proof inserts its test rows here. */
+    beforeStatement?: (label: string | undefined) => Promise<void>;
+    /** Called after the last statement, before the statements after "-- @migace finally", unless a statement failed. */
+    afterStatements?: () => Promise<void>;
 }
 
 /** The script stopped at a statement that the database refused, or at a guard that gave no clear answer. */
@@ -68,8 +72,10 @@ export async function runScript(script: string, execute: Execute, options: RunOp
             await send(`select set_config('migace.parameters', '${parameters.map(([name]) => name).join(',')}', false)`);
         }
         for (const statement of statements) {
+            await options.beforeStatement?.(statement.label);
             await sendStatement(statement);
         }
+        await options.afterStatements?.();
     } catch (error) {
         firstError = error;
     }

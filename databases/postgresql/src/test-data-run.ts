@@ -1,0 +1,159 @@
+import type { Database, Plan, PlanSnippet, SchemaModel, Table } from '@migace/core';
+import { failureOf, readModel, type RunResult } from './proof.js';
+import { runScript, ScriptFailed } from './runner.js';
+import { RowRefused, rowWriter } from './test-rows.js';
+
+/**
+ * A run of the script with the test data of the proof. The script is not changed: it is sent statement by statement,
+ * and between two snippets the rows are sent. A snippet is new when the ledger has no done part of it before the run;
+ * only a new snippet gets its rows of `testdata-before` before its first statement and its rows of `testdata` after
+ * its last. After every new snippet the tables that it affected must have a full and a minimal row.
+ */
+export interface TestDataResult extends RunResult {
+    failure?: RunResult['failure'] & { hint?: string };
+    /** The tables that got test rows, in the order of their names. */
+    tables: string[];
+    /** What the report says without failing: test data that was left out. */
+    notes: string[];
+    /** One text per table that misses a row of the coverage rule. */
+    coverage: string[];
+}
+
+class RowFailed extends Error {
+    constructor(readonly failure: NonNullable<TestDataResult['failure']>) {
+        super(failure.message);
+    }
+}
+
+const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
+
+export async function runWithTestData(database: Database, script: string, plan: Plan, schema: string, prefix: string): Promise<TestDataResult> {
+    const ran = await partsDone(database, schema, prefix);
+    const isNew = (snippet: PlanSnippet) => !ran.has(snippet.uid);
+    const notes = plan.snippets.filter(snippet => ran.has(snippet.uid) && (snippet.testData ?? []).length > 0
+        && snippet.parts.some(part => !ran.get(snippet.uid)!.has(part.name)))
+        .map(snippet => `${snippet.name}: only some of its parts are done in the baseline; its test data was left out.`);
+    const writer = rowWriter(database, schema);
+    const tables = new Set<string>();
+    const coverage: string[] = [];
+    const notices: string[] = [];
+    let current: { snippet: PlanSnippet, before: SchemaModel } | undefined;
+
+    const insert = async (snippet: PlanSnippet, moment: 'before' | 'after') => {
+        for (const row of (snippet.testData ?? []).filter(each => each.moment === moment)) {
+            try {
+                await writer.insert(row);
+                tables.add(row.table);
+            } catch (error) {
+                if (!(error instanceof RowRefused)) {
+                    throw error;
+                }
+                throw new RowFailed({
+                    label: `${snippet.name}, the test row at ${row.file}:${row.line}`, message: error.message,
+                    ...(error.statement ? { statement: error.statement } : {}), ...(error.hint ? { hint: error.hint } : {}),
+                });
+            }
+        }
+    };
+    const leave = async () => {
+        if (current) {
+            const { snippet, before } = current;
+            current = undefined;
+            await insert(snippet, 'after');
+            coverage.push(...await uncovered(database, schema, snippet, before, await readModel(database, schema, prefix)));
+        }
+    };
+    const enter = async (snippet: PlanSnippet) => {
+        current = { snippet, before: await readModel(database, schema, prefix) };
+        await insert(snippet, 'before');
+    };
+
+    try {
+        await runScript(script, (sql, onNotice) => database.send(sql, onNotice), {
+            parameters: { schema },
+            onNotice: notice => notices.push(notice),
+            beforeStatement: async label => {
+                if (label === undefined) {
+                    return;
+                }
+                const snippet = plan.snippets.find(each => label === each.name || label.startsWith(`${each.name}, `));
+                if (snippet === current?.snippet) {
+                    return;
+                }
+                await leave();
+                if (snippet && isNew(snippet)) {
+                    await enter(snippet);
+                }
+            },
+            afterStatements: leave,
+        });
+    } catch (error) {
+        if (error instanceof RowFailed) {
+            return { notices, failure: error.failure, tables: [...tables].sort(), notes, coverage };
+        }
+        if (!(error instanceof ScriptFailed)) {
+            throw error;
+        }
+        return { notices, failure: await failureOf(database, schema, prefix, error), tables: [...tables].sort(), notes, coverage };
+    }
+    return { notices, tables: [...tables].sort(), notes, coverage };
+}
+
+/** The parts that are done, by the uid of their snippet, as the ledger has them before the run. */
+async function partsDone(database: Database, schema: string, prefix: string): Promise<Map<string, Set<string>>> {
+    const [{ found }] = await database.query("select to_regclass(quote_ident($1) || '.' || quote_ident($2)) is not null as found", [schema, `${prefix}part_run`]);
+    const done = new Map<string, Set<string>>();
+    if (found !== true) {
+        return done;
+    }
+    for (const row of await database.query(`select distinct snippet_uid, part from ${quoted(schema)}.${quoted(`${prefix}part_run`)} where state = 'done'`)) {
+        done.set(String(row.snippet_uid), (done.get(String(row.snippet_uid)) ?? new Set()).add(String(row.part)));
+    }
+    return done;
+}
+
+/**
+ * The tables that a snippet affected and that miss a row of the coverage rule. Affected are a table that the snippet
+ * created, a table whose columns it added, removed or changed, and a table that its data statements wrote.
+ */
+async function uncovered(database: Database, schema: string, snippet: PlanSnippet, before: SchemaModel, after: SchemaModel): Promise<string[]> {
+    const old = new Map(before.tables.map(table => [table.name, table]));
+    const writes = snippet.writes ?? { tables: [], all: false };
+    const affected = after.tables.filter(table => writes.all || writes.tables.includes(table.name) || changed(old.get(table.name), table));
+    const problems: string[] = [];
+    for (const table of affected) {
+        const name = `${quoted(schema)}.${quoted(table.name)}`;
+        const optional = table.columns.filter(column => column.nullable).map(column => column.name);
+        if (optional.length === 0) {
+            const [{ found }] = await database.query(`select exists (select 1 from ${name}) as found`);
+            if (found !== true) {
+                problems.push(`${table.name} has no row.\n  Add a testdata entry with "fill: all" to ${snippet.name}.`);
+            }
+            continue;
+        }
+        const [facts] = await database.query(`select exists (select 1 from ${name} where ${table.columns.map(column => `${quoted(column.name)} is not null`).join(' and ')}) as full, ` +
+            `exists (select 1 from ${name} where ${optional.map(column => `${quoted(column)} is null`).join(' and ')}) as minimal, ` +
+            optional.map((column, index) => `count(${quoted(column)}) as v${index}, count(*) filter (where ${quoted(column)} is null) as e${index}`).join(', ') +
+            ` from ${name}`);
+        if (facts.full !== true) {
+            const missing = optional.filter((_column, index) => Number(facts[`v${index}`]) === 0);
+            problems.push([`${table.name} has no row with a value in every column`, ...(missing.length > 0 ? [`  missing: ${missing.join(', ')}`] : []),
+                `  Add a testdata entry with "fill: all" to ${snippet.name}.`].join('\n'));
+        }
+        if (facts.minimal !== true) {
+            const never = optional.filter((_column, index) => Number(facts[`e${index}`]) === 0).sort();
+            problems.push([`${table.name} has no row in which every column that may be empty is empty`, ...(never.length > 0 ? [`  never empty: ${never.join(', ')}`] : []),
+                `  Add a testdata entry with "fill: required" to ${snippet.name}.`].join('\n'));
+        }
+    }
+    return problems;
+}
+
+/** A table that is new, or whose columns differ in name, type, length or whether they may be empty. */
+function changed(before: Table | undefined, after: Table): boolean {
+    if (!before) {
+        return true;
+    }
+    const shape = (table: Table) => table.columns.map(column => `${column.name} ${column.type} ${column.typeDetails ?? ''} ${column.nullable}`).sort().join('\n');
+    return shape(before) !== shape(after);
+}

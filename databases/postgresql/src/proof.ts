@@ -97,7 +97,7 @@ export async function runOn(database: Database, script: string, schema: string, 
 }
 
 /** The failed try of the run, which the ledger records with its statement; a failure outside a part as the runner saw it. */
-async function failureOf(database: Database, schema: string, prefix: string, error: ScriptFailed): Promise<NonNullable<RunResult['failure']>> {
+export async function failureOf(database: Database, schema: string, prefix: string, error: ScriptFailed): Promise<NonNullable<RunResult['failure']>> {
     if (await hasLedger(database, schema, prefix)) {
         const [failed] = await database.query(`select snippet_name, part, sql, error_message from ${quoted(schema)}.${quoted(`${prefix}part_run`)} ` +
             `where run_id = (select max(id) from ${quoted(schema)}.${quoted(`${prefix}run`)}) and state = 'failed' order by id desc limit 1`);

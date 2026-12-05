@@ -115,3 +115,39 @@ describe('The reference runner', () => {
         expect(source).not.toMatch(/ledger|snippet|\bpart\b/i);
     });
 });
+
+// M5.3-AC-07
+describe('The hooks of the reference runner', () => {
+    test('are called before every statement with its label, and once after the last statement before the finally part', async () => {
+        const { sent, execute } = connection();
+        const calls: string[] = [];
+
+        await runScript(script(
+            '-- @migace statement', 'select 1', '-- @migace statement label="a, part p"', 'select 2', '-- @migace finally', '-- @migace statement', 'select 3',
+        ), async (sql, onNotice) => {
+            calls.push(`send ${sql}`);
+            return execute(sql, onNotice);
+        }, {
+            beforeStatement: async label => {
+                calls.push(`before ${label ?? '-'}`);
+            },
+            afterStatements: async () => {
+                calls.push('after');
+            },
+        });
+
+        expect(calls).toEqual(['before -', 'send select 1', 'before a, part p', 'send select 2', 'after', 'send select 3']);
+        expect(sent).toEqual(['select 1', 'select 2', 'select 3']);
+    });
+
+    test('an error of a hook ends the run like an error of a statement, and the finally part is sent', async () => {
+        const { sent, execute } = connection();
+
+        const run = runScript(script('-- @migace statement', 'select 1', '-- @migace finally', '-- @migace statement', 'select 3'), execute, {
+            beforeStatement: () => Promise.reject(new Error('the rows of the snippet could not be inserted')),
+        });
+
+        await expect(run).rejects.toThrow('the rows of the snippet could not be inserted');
+        expect(sent).toEqual(['select 3']);
+    });
+});
