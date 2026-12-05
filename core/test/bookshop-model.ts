@@ -38,6 +38,7 @@ export function bookshop(): SchemaModel {
         ],
         sequences: [{ name: 'bookshop_seq', type: 'bigint', start: '1', increment: '50', min: '1', max: '9223372036854775807', cache: '1', cycle: false }],
         views: [{ name: 'v_order_totals', definition: ' SELECT customer_id,\n    count(*) AS orders\n   FROM orders o\n  GROUP BY customer_id;' }],
+        materializedViews: [],
         routines: [{
             kind: 'function', name: 'refresh_order_total', arguments: '', returns: 'trigger', language: 'plpgsql',
             body: '\nbegin\n  return null;\nend ',

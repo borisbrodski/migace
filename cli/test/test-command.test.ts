@@ -89,6 +89,34 @@ describe('A broken copy of the bookshop', () => {
     });
 });
 
+// M5.5-AC-11
+describe('A copy of the bookshop with a materialized view', () => {
+    const SALES = 'create materialized view mv_customer_sales as select customer_id, count(*) as orders from orders group by customer_id;\n';
+
+    test('that schema/ has and no snippet creates fails the comparison with its name', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'schema/190-sales.sql'), SALES);
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toMatch(/^1\.0\.0 +compared: 1 difference +FAILED$/m);
+        expect(stdout).toContain('    missing     materialized view mv_customer_sales');
+    });
+
+    test('that a snippet creates and schema/ does not have fails the comparison with its name', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'migrations/20260303-0900-sales.migql.yaml'), ['migration: 20260303-0900-sales', 'uid: 01JG0000000000000000000099',
+            'parts:', '  - sales:', '      native:', `        postgresql: ${SALES}`].join('\n'));
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toMatch(/^1\.0\.0 +compared: 1 difference +FAILED$/m);
+        expect(stdout).toContain('    unexpected  materialized view mv_customer_sales');
+    });
+});
+
 // M5.2-AC-01, M5.2-AC-02, M5.2-AC-05
 describe('mig test before any database', () => {
     test('a problem of a snippet ends it with exit code 1', async () => {

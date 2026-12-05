@@ -1,5 +1,6 @@
 import type {
-    CheckConstraint, Column, Domain, EnumType, ForeignKey, Index, Routine, SchemaModel, SchemaReader, Sequence, Table, Trigger, View,
+    CheckConstraint, Column, Domain, EnumType, ForeignKey, Index, MaterializedView, MaterializedViewColumn, Routine, SchemaModel, SchemaReader, Sequence,
+    Table, Trigger, View,
 } from '@migace/core';
 import * as catalog from './catalog-queries.js';
 
@@ -73,6 +74,13 @@ export class PostgresqlSchemaReader implements SchemaReader {
             sequences: (await inSchema(catalog.SEQUENCES)).map(sequence),
             views: (await inSchema(catalog.VIEWS)).map((row): View => ({
                 name: text(row.name), definition: text(row.definition), ...optional('comment', textOrNothing(row.comment)),
+            })),
+            materializedViews: (await inSchema(catalog.MATERIALIZED_VIEWS)).map((row): MaterializedView => ({
+                name: text(row.name),
+                columns: row.columns ? JSON.parse(text(row.columns)) as MaterializedViewColumn[] : [],
+                definition: text(row.definition),
+                indexes: of(indexes, row.name).map(index),
+                ...optional('comment', textOrNothing(row.comment)),
             })),
             routines: (await inSchema(catalog.ROUTINES)).map(routine),
             enums: (await inSchema(catalog.ENUMS)).map((row): EnumType => ({ name: text(row.name), labels: list(row.labels) })),

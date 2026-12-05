@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { canonicalForm, compare, differencesText, namesThatDifferOnlyInCase, type SchemaModel } from '../src/index.js';
 import { bookshop, table } from './bookshop-model.js';
 
-const EMPTY: SchemaModel = { tables: [], sequences: [], views: [], routines: [], enums: [], domains: [], extensions: [] };
+const EMPTY: SchemaModel = { tables: [], sequences: [], views: [], materializedViews: [], routines: [], enums: [], domains: [], extensions: [] };
 
 const column = (name: string) => ({ name, type: 'text', nullable: true });
 

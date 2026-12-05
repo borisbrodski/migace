@@ -25,9 +25,9 @@ export function compare(expected: SchemaModel, actual: SchemaModel): Difference[
     const unexpected = [...actualObjects.values()].filter(object => !expectedTitles.has(title(object)));
     const missing = expectedObjects.filter(object => !actualObjects.has(title(object)));
     const renamed = renamedObjects(missing, unexpected);
-    // The objects of a table that is missing, unexpected or renamed are not listed one by one.
-    const goneTables = new Set([...missing, ...unexpected].filter(object => object.kind === 'table').map(object => object.name));
-    const isPartOfGoneTable = (object: SchemaObject) => object.kind !== 'table' && object.table !== undefined && goneTables.has(object.table);
+    // The objects of a table or a materialized view that is missing, unexpected or renamed are not listed one by one.
+    const goneTables = new Set([...missing, ...unexpected].filter(isOwner).map(object => object.name));
+    const isPartOfGoneTable = (object: SchemaObject) => !isOwner(object) && object.table !== undefined && goneTables.has(object.table);
 
     const positioned: Array<[SchemaObject, Difference[]]> = [
         ...expectedObjects.map((object): [SchemaObject, Difference[]] => {
@@ -72,12 +72,17 @@ function block(value: string): string {
     return value.split('\n').map(line => `    |${line}`).join('\n');
 }
 
+/** A table or a materialized view: an object that others belong to. */
+function isOwner(object: SchemaObject): boolean {
+    return object.table === object.name;
+}
+
 function title(object: SchemaObject): string {
     return `${object.kind} ${object.name}`;
 }
 
 function localName(object: SchemaObject): string {
-    return object.table !== undefined && object.kind !== 'table' ? object.name.substring(object.table.length + 1) : object.name;
+    return object.table !== undefined && !isOwner(object) ? object.name.substring(object.table.length + 1) : object.name;
 }
 
 function changedProperties(expected: SchemaObject, actual: SchemaObject): Difference[] {
@@ -134,7 +139,7 @@ export interface NamesInAnotherCase {
 export function namesThatDifferOnlyInCase(model: SchemaModel): NamesInAnotherCase[] {
     const groups = new Map<string, SchemaObject[]>();
     for (const object of objectsOf(model)) {
-        const place = object.kind === 'table' ? '' : object.table ?? '';
+        const place = isOwner(object) ? '' : object.table ?? '';
         const key = JSON.stringify([object.kind, place, localName(object).toLowerCase()]);
         groups.set(key, [...(groups.get(key) ?? []), object]);
     }

@@ -1,10 +1,10 @@
-import type { SchemaModel, Table } from './model.js';
+import type { Index, MaterializedView, SchemaModel, Table } from './model.js';
 
 /** The kinds of objects, in the order in which they are listed. */
 export const OBJECT_KINDS = [
     'extension', 'enum type', 'domain', 'sequence',
     'table', 'column', 'primary key', 'unique constraint', 'foreign key', 'check constraint', 'index', 'trigger',
-    'view', 'function', 'procedure',
+    'view', 'materialized view', 'function', 'procedure',
 ] as const;
 
 export type ObjectKind = typeof OBJECT_KINDS[number];
@@ -20,7 +20,7 @@ export interface SchemaObject {
     kind: ObjectKind;
     /** The full name. Objects of a table start with the name of the table: `orders.status`. */
     name: string;
-    /** The table this object belongs to. */
+    /** The table or the materialized view this object belongs to; for a table or a materialized view, its own name. */
     table?: string;
     /** Every property as text. A property that is not set is left out. */
     properties: Record<string, string>;
@@ -47,6 +47,7 @@ export function objectsOf(model: SchemaModel): SchemaObject[] {
         })),
         ...model.tables.flatMap(objectsOfTable),
         ...model.views.map(view => object('view', view.name, { definition: view.definition, comment: view.comment })),
+        ...model.materializedViews.flatMap(objectsOfMaterializedView),
         ...model.routines.map(routine => object(routine.kind, `${routine.name}(${routine.arguments})`, {
             returns: routine.returns, language: routine.language, body: routine.body, comment: routine.comment,
         })),
@@ -76,9 +77,7 @@ function objectsOfTable(table: Table): SchemaObject[] {
             'on delete': key.onDelete,
         })),
         ...table.checks.map(check => inTable('check constraint', check.name, { expression: check.expression })),
-        ...table.indexes.map(index => inTable('index', index.name, {
-            columns: list(index.columns), unique: yesNo(index.unique), method: index.method, condition: index.condition,
-        })),
+        ...table.indexes.map(index => ({ ...indexObject(table.name, index), table: table.name })),
         ...table.triggers.map(trigger => inTable('trigger', trigger.name, {
             timing: trigger.timing, events: list(trigger.events), level: trigger.level,
             function: trigger.function, condition: trigger.condition,
@@ -86,16 +85,35 @@ function objectsOfTable(table: Table): SchemaObject[] {
     ];
 }
 
+function objectsOfMaterializedView(view: MaterializedView): SchemaObject[] {
+    return [
+        { ...object('materialized view', view.name, {
+            columns: list(view.columns.map(column => `${column.name} ${column.type}`)), definition: view.definition, comment: view.comment,
+        }), table: view.name },
+        ...view.indexes.map(index => ({ ...indexObject(view.name, index), table: view.name })),
+    ];
+}
+
+function indexObject(owner: string, index: Index): SchemaObject {
+    return object('index', `${owner}.${index.name}`, {
+        columns: list(index.columns), unique: yesNo(index.unique), method: index.method, condition: index.condition,
+    });
+}
+
 function object(kind: ObjectKind, name: string, properties: Record<string, string | undefined>): SchemaObject {
     const set = Object.entries(properties).filter((entry): entry is [string, string] => entry[1] !== undefined);
     return { kind, name, properties: Object.fromEntries(set.sort(([a], [b]) => compareText(a, b))) };
 }
 
-/** Objects of one table stay together, after the objects that tables may use and before those that use tables. */
+/**
+ * Objects of one table or materialized view stay together, the table or the view first, after the objects that tables
+ * may use and before those that use tables.
+ */
 export function inFixedOrder(a: SchemaObject, b: SchemaObject): number {
     const group = (each: SchemaObject) => (each.table !== undefined ? OBJECT_KINDS.indexOf('table') : OBJECT_KINDS.indexOf(each.kind));
     return group(a) - group(b)
         || compareText(a.table ?? '', b.table ?? '')
+        || Number(b.name === b.table) - Number(a.name === a.table)
         || OBJECT_KINDS.indexOf(a.kind) - OBJECT_KINDS.indexOf(b.kind)
         || compareText(a.name, b.name);
 }

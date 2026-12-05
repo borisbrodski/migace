@@ -9,6 +9,7 @@ export interface SchemaModel {
     tables: Table[];
     sequences: Sequence[];
     views: View[];
+    materializedViews: MaterializedView[];
     /** Functions and procedures. */
     routines: Routine[];
     enums: EnumType[];
@@ -98,6 +99,23 @@ export interface View {
     name: string;
     definition: string;
     comment?: string;
+}
+
+/** A view whose rows are stored. Unlike a view it is changed by snippets, so the proof compares it. */
+export interface MaterializedView {
+    name: string;
+    /** The order of the columns has a meaning: it is the order of the query. */
+    columns: MaterializedViewColumn[];
+    /** The query, as the database writes it. */
+    definition: string;
+    indexes: Index[];
+    comment?: string;
+}
+
+export interface MaterializedViewColumn {
+    name: string;
+    /** The type as the database writes it, with length or precision, for example `numeric(12,2)`. */
+    type: string;
 }
 
 export interface Routine {

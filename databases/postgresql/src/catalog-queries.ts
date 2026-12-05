@@ -92,6 +92,14 @@ export const VIEWS = `
     where ${IN_SCHEMA} and c.relkind = 'v' and ${notFromExtension('pg_class', 'c.oid')}
     order by c.relname`;
 
+export const MATERIALIZED_VIEWS = `
+    select c.relname as name, pg_get_viewdef(c.oid, true) as definition, obj_description(c.oid, 'pg_class') as comment,
+           (select json_agg(json_build_object('name', a.attname, 'type', format_type(a.atttypid, a.atttypmod)) order by a.attnum)::text
+            from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped) as columns
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where ${IN_SCHEMA} and c.relkind = 'm' and ${notFromExtension('pg_class', 'c.oid')}
+    order by c.relname`;
+
 export const ROUTINES = `
     select p.proname as name, p.prokind as kind,
            pg_get_function_identity_arguments(p.oid) as arguments,

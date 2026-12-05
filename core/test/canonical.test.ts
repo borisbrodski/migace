@@ -153,6 +153,7 @@ function shuffled(model: SchemaModel, random: (length: number) => number): Schem
         })),
         sequences: shuffle(model.sequences),
         views: shuffle(model.views),
+        materializedViews: shuffle(model.materializedViews).map(each => ({ ...each, indexes: shuffle(each.indexes) })),
         routines: shuffle(model.routines),
         enums: shuffle(model.enums),
         domains: shuffle(model.domains).map(each => ({ ...each, checks: shuffle(each.checks) })),

@@ -177,6 +177,33 @@ describe('Reading other objects', () => {
         }]);
     });
 
+    // M5.5-AC-07, M5.5-AC-08, M5.5-AC-09: the query as PostgreSQL writes it, so `o.customer_id` and `customer_id` compare as equal
+    test('a materialized view with its columns and their types in order, its query as PostgreSQL returns it, its comment and its indexes', async () => {
+        const model = await modelOf(
+            'create table orders (customer_id bigint, total_cents integer)',
+            'create materialized view mv_customer_sales as select o.customer_id, sum(o.total_cents)::numeric(12,2) as total from orders o group by o.customer_id',
+            'create unique index ix_mv_customer_sales on mv_customer_sales (customer_id)',
+            "comment on materialized view mv_customer_sales is 'Sales per customer'");
+
+        expect(model.materializedViews).toEqual([{
+            name: 'mv_customer_sales',
+            columns: [{ name: 'customer_id', type: 'bigint' }, { name: 'total', type: 'numeric(12,2)' }],
+            definition: ' SELECT customer_id,\n    sum(total_cents)::numeric(12,2) AS total\n   FROM orders o\n  GROUP BY customer_id;',
+            indexes: [{ name: 'ix_mv_customer_sales', unique: true, method: 'btree', columns: ['customer_id'] }],
+            comment: 'Sales per customer',
+        }]);
+        expect(model.tables[0].indexes).toEqual([]);
+        expect(model.views).toEqual([]);
+    });
+
+    // M5.5-AC-07
+    test('a materialized view of an extension is left out', async () => {
+        const schema = await withExtension.schemaWith('create extension if not exists pg_trgm',
+            'create materialized view mv_of_extension as select 1 as one', 'alter extension pg_trgm add materialized view mv_of_extension');
+
+        expect((await withExtension.read(schema)).materializedViews).toEqual([]);
+    });
+
     test('a function and a procedure with arguments, result, language and body', async () => {
         const model = await modelOf(
             "create function vat(cents integer, rate numeric) returns integer language sql as $$ select (cents * rate)::integer $$",
@@ -258,6 +285,6 @@ describe('What the reader needs', () => {
     test('a fake that returns no rows gives an empty model', async () => {
         const model = await new PostgresqlSchemaReader(async () => [], { schema: 'public' }).read();
 
-        expect(model).toEqual({ tables: [], sequences: [], views: [], routines: [], enums: [], domains: [], extensions: [] });
+        expect(model).toEqual({ tables: [], sequences: [], views: [], materializedViews: [], routines: [], enums: [], domains: [], extensions: [] });
     });
 });
