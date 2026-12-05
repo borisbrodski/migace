@@ -24,7 +24,7 @@ Top-level keys:
 |---|---|---|
 | `migration` or `repair` | snippet name; `repair` marks a repair snippet | direction |
 | `uid` | identity | direction |
-| `doc` | description | direction |
+| `doc` | description, for the administrator who runs the script; written into the script as a comment. See [the decision](../decisions/descriptions-for-administrators.md) | decided |
 | `let` | named conditions | direction |
 | `parts` | ordered list of parts | decided |
 | `testdata`, `testdata-before` | test data inserted after or before the snippet | decided |
@@ -73,6 +73,7 @@ Each part is a list entry whose key is the part name. It holds exactly one opera
 | `expect-rows` | how many rows the part may change, as named bounds: `exactly`, or one of `at-least` and `more-than` with one of `at-most` and `less-than`. Outside them the part fails and nothing changes. Not together with `batch`. Built with M4.7, changed by [the answers after M4.7](../decisions/answers-after-m4-7.md) | decided |
 | `phase` | `finish` for a part that breaks older application versions, see [Upgrade phases](upgrade-phases.md) | decided |
 | `todo` | an open decision left by snippet generation; the build fails while one is present | decided |
+| `doc` | the description of the part, for the administrator who runs the script; written into the script as a comment, not counted for the checksum. See [the decision](../decisions/descriptions-for-administrators.md) | decided |
 
 ## Test data
 

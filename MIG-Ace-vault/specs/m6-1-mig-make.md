@@ -29,6 +29,7 @@ This spec has no LLM: one snippet per table, plain names. Names and grouping by 
 - [Snippet generation](../architecture/snippet-generation.md) and [the decision](../decisions/snippet-generation-is-a-main-feature.md). **[decided]**
 - [M5.2](m5-2-proof-loop.md): the expected schema, loading a baseline, running the script, the comparison.
 - [M5.5](m5-5-corrections.md): materialized views in the model, and what is not compared.
+- [M5.6](m5-6-descriptions-in-the-script.md): `doc` of a part, and the texts for administrators of every construct. [The decision](../decisions/descriptions-for-administrators.md): `mig make` writes the descriptions. **[decided]**
 - [Actions](../migql/actions.md): where an action exists, `mig make` writes the action.
 - [M5.3](m5-3-test-data.md): test data entries and the coverage rule.
 - The page [Generated snippets](../../website/src/pages/docs/generated-snippets.md). Where this spec and the page differ, the spec holds and the journal lists the difference.
@@ -99,19 +100,20 @@ Each is **[direction]**. Names of commands and options are provisional.
 - **M6.1-AC-28** Part names without an LLM: `<table>-<what>-<object>`, for example `orders-add-column-status-id` and `orders-add-fk-orders-status`. They are slugs, unique in the snippet.
 - **M6.1-AC-29** The file name is `<time stamp>-<name>.migql.yaml` in `migrations`, with the time stamp `YYYYMMDD-HHMM` of now in local time. It is later than every snippet that exists; if now is not, it is one minute after the latest. Snippets written together get consecutive minutes in their order. An existing file is never overwritten.
 - **M6.1-AC-30** Every snippet has `migration`, a new `uid`, a `doc` line that lists what changes (`Adds the column customer.loyalty_level`), its parts, and the test data entries of choice 4. It follows the YAML profile in the form of the bookshop's snippets: two spaces of indent, the flow form `{ … }` for the parameters of an action that fit on one line, no quotes.
-- **M6.1-AC-31** The clock and the source of the uid are given to the generator. The tests fix both and compare whole files.
-- **M6.1-AC-32** `mig make <name> --empty` writes a snippet with no parts and with `todo: write the parts` as its only part, so that the build reminds the author.
+- **M6.1-AC-31** Every part that `mig make` writes has a `doc` for administrators: one sentence on what it changes, with the names of the objects, followed by the text `For administrators` of its construct from M5.6. A part with a `todo` says what is still to decide. A test compares the `doc` of each kind of part.
+- **M6.1-AC-32** The clock and the source of the uid are given to the generator. The tests fix both and compare whole files.
+- **M6.1-AC-33** `mig make <name> --empty` writes a snippet with no parts and with `todo: write the parts` as its only part, so that the build reminds the author.
 
 ### The check after writing
 
-- **M6.1-AC-33** When no `todo` is left, `mig make` migrates the same baseline again with the new snippets and compares with A. Any difference is a defect of MIG-Ace: the report lists it, the files stay, and the command ends with exit code 3.
-- **M6.1-AC-34** The report lists the files that were written, for each the parts with `+`, `~` or `-`, the native parts, the `!` lines, and the line `Run "mig test" to prove the new snippets with data.`
+- **M6.1-AC-34** When no `todo` is left, `mig make` migrates the same baseline again with the new snippets and compares with A. Any difference is a defect of MIG-Ace: the report lists it, the files stay, and the command ends with exit code 3.
+- **M6.1-AC-35** The report lists the files that were written, for each the parts with `+`, `~` or `-`, the native parts, the `!` lines, and the line `Run "mig test" to prove the new snippets with data.`
 
 ### The bookshop
 
-- **M6.1-AC-35** Each row of the table "What is generated" on the page Generated snippets is a test on a copy of the bookshop: the change in `schema/`, `mig make`, and the snippet that it writes. After each, `mig test` passes, with the answers that the test gives.
-- **M6.1-AC-36** A copy of the bookshop where the snippet `order-status` is removed: `mig make` writes snippets that reach `schema/`, and `mig test` passes. The journal shows the generated snippet next to the one written by hand.
-- **M6.1-AC-37** The status page of the website says what is built. The journal lists where the page Generated snippets and the tool differ.
+- **M6.1-AC-36** Each row of the table "What is generated" on the page Generated snippets is a test on a copy of the bookshop: the change in `schema/`, `mig make`, and the snippet that it writes. After each, `mig test` passes, with the answers that the test gives.
+- **M6.1-AC-37** A copy of the bookshop where the snippet `order-status` is removed: `mig make` writes snippets that reach `schema/`, and `mig test` passes. The journal shows the generated snippet next to the one written by hand.
+- **M6.1-AC-38** The status page of the website says what is built. The journal lists where the page Generated snippets and the tool differ.
 
 ## Open points
 

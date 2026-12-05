@@ -28,6 +28,7 @@ One note per decision. Earlier alternatives are listed so that they are not prop
 | 2026-11-22 | [Answers after the script, the real server and the Java runner](answers-after-m4-3.md) | decided |
 | 2026-11-29 | [Answers after M4.6: mise, named targets, mutation testing of MigQL, portable examples without extensions](answers-after-m4-6.md) | decided |
 | 2026-12-04 | [Answers after M4.7: triggers stay on, no functions in parts, `expect-rows` with named bounds and without `batch`](answers-after-m4-7.md) | decided |
+| 2026-12-05 | [Snippets and parts carry a description, and the script shows it](descriptions-for-administrators.md) | decided |
 | 2026-11-21 | [MIG-Ace is licensed under the Apache License 2.0](apache-license.md) | decided |
 | 2026-11-21 | [The language is called MigQL, and snippet files end in .migql.yaml](migql-name-and-extension.md) | decided |
 | 2026-11-21 | [Snippets are referenced by their slug, and slugs are unique](references-by-slug.md) | decided |
@@ -57,3 +58,4 @@ One note per decision. Earlier alternatives are listed so that they are not prop
 | A function of the project is created before the snippets for a snippet that needs it | No function in parts, except the part API |
 | `expect-rows` as a number or a range | Always a map with named bounds |
 | `expect-rows` with `batch` counts the rows before the first portion | Both together are an error at build time |
+| Descriptions only in the snippet files | Descriptions as comments in the script |
