@@ -2,8 +2,10 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+    // The scenarios are found from their own folder: an absolute pattern has backslashes on Windows and finds nothing.
+    root: fileURLToPath(new URL('.', import.meta.url)),
     test: {
-        include: [fileURLToPath(new URL('./**/*.test.ts', import.meta.url))],
+        include: ['**/*.test.ts'],
         // The scenarios run the built command; the build comes first.
         globalSetup: [fileURLToPath(new URL('./global-setup.ts', import.meta.url))],
         testTimeout: 120_000,
