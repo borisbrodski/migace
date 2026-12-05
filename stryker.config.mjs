@@ -54,5 +54,7 @@ export default {
     htmlReporter: { fileName: `${reports}/mutation.html` },
     tempDirName: '.stryker-tmp',
     timeoutMS: 30000,
+    // The first run of all tests, with every mutant instrumented, takes longer than the default of 5 minutes since the tests of cli/.
+    dryRunTimeoutMinutes: 30,
     thresholds: { high: 90, low: 80, break: null },
 };
