@@ -26,7 +26,8 @@ const lockFile = path.join(work, 'lock');
 const chunkLines = Number(process.env.MIGACE_MUTATION_CHUNK_LINES || 700);
 
 function say(text) {
-    const line = `${new Date().toISOString().slice(0, 16).replace('T', ' ')}  ${text}`;
+    const now = new Date();
+    const line = `${new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ')}  ${text}`;
     console.log(line);
     fs.appendFileSync(path.join(work, 'run.log'), `${line}\n`);
 }
@@ -70,7 +71,7 @@ function stopRunning() {
 }
 
 function lowestPriority() {
-    os.setPriority(os.constants.priority.PRIORITY_LOWEST);
+    os.setPriority(os.constants.priority.PRIORITY_LOW);
     if (process.platform === 'linux') {
         // Disk access only when nobody else needs the disk.
         spawnSync('ionice', ['-c', '3', '-p', String(process.pid)]);

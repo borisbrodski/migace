@@ -52,6 +52,10 @@ describe('Mutation testing on a computer with limited memory', () => {
         });
     });
 
+    test('runs all tests, not only those that import a changed file: a file with types only has none, and tests of other packages reach code too', async () => {
+        expect((await configWith({ MIGACE_MUTATION_PACKAGE: 'core' })).vitest).toMatchObject({ related: false });
+    });
+
     test('an unknown package is an error that lists the packages', async () => {
         await expect(configWith({ MIGACE_MUTATION_PACKAGE: 'cli' })).rejects.toThrow('Unknown package "cli" for mutation testing. The packages: core, migql, postgresql.');
     });

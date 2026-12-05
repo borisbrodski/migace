@@ -39,7 +39,7 @@ const reports = process.env.MIGACE_MUTATION_REPORTS || `reports/mutation/${name}
 
 export default {
     testRunner: 'vitest',
-    vitest: { configFile: 'vitest.coverage.config.ts' },
+    vitest: { configFile: 'vitest.coverage.config.ts', related: false },
     mutate,
     // The pages of the website stay: tests of migql/ read their examples.
     ignorePatterns: ['website/node_modules', 'website/dist', 'website/.astro', 'clients/java', 'coverage', 'reports', '**/out'],
