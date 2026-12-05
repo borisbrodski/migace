@@ -14,5 +14,7 @@ MIG-Ace generates snippets for most simple schema changes. This is a main featur
 - The tool never checks whether a table has rows. Production data is not visible at build time, so every table is assumed to have rows. **[decided]**
 - In `--batch` mode, or when no console is attached, it does not ask. It writes a `todo` into the snippet and reports it clearly. **[decided]**
 - While a `todo` is present, building the migration script fails. **[decided]**
-- A possible rename (one column removed, a similar one added) is asked about, not guessed. **[direction]**
+- A possible rename (one column removed, a similar one added) is asked about, not guessed. **[decided]** Hints as options come later.
+- A removal of a column or a table is confirmed in a terminal. `--batch` accepts it and prints a note. **[decided]**
+- A generated snippet has test data entries; with an LLM they get realistic values, and every part a description for administrators. **[decided]** See [Answers after M5.4](../decisions/answers-after-m5-4.md) and [the decision on descriptions](../decisions/descriptions-for-administrators.md).
 - A new index on a table that exists before the snippet is written as `create index concurrently`. The generator of SQL never adds the word itself; the zero-downtime check reports a plain `create index` on such a table. **[decided]**

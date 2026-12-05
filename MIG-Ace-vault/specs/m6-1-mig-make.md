@@ -40,8 +40,8 @@ Each is **[direction]**. Names of commands and options are provisional.
 
 1. **The state that the snippets reach is a baseline migrated with the snippets of now.** By default the last baseline in the order of `mig test`; `--from <name>` chooses another. A project without a baseline gets the hint to run `mig baseline` first. Test data is not inserted; only the structure counts.
 2. **Where MigQL cannot say it, the part is native.** For example a sequence, an enum, a domain, a materialized view, or a default that MigQL cannot read. The report says which parts are native.
-3. **A change that could lose data is asked about:** a rename candidate, a type that becomes narrower, a column that becomes mandatory without a default. A plain removal is not asked about; the report marks it with `!`. See question 83.
-4. **A generated snippet gets test data entries.** For every table that it creates or whose columns it changes, one entry `fill: all` and one `fill: required`, without values. So `mig test` passes after `mig make` without more work, and the author sees where the rows come from. See question 82.
+3. **A change that could lose data is asked about:** a rename candidate, a type that becomes narrower, a column that becomes mandatory without a default, and a removal of a column or a table. **[decided]** for the removal, see [Answers after M5.4](../decisions/answers-after-m5-4.md): in a terminal it is confirmed; `--batch` accepts it and prints a note.
+4. **A generated snippet gets test data entries.** For every table that it creates or whose columns it changes, one entry `fill: all` and one `fill: required`. Without an LLM they have no values, so `mig test` passes after `mig make` without more work and the author sees where the rows come from. With an LLM, [M6.3](m6-3-llm-test-data.md) gives them realistic values. **[decided]**, see [Answers after M5.4](../decisions/answers-after-m5-4.md).
 5. **Questions go through an interface.** In a terminal they are asked there; in the tests they are answered by the test. Without a terminal, or with `--batch`, nothing is asked and every open decision becomes a `todo`.
 
 ## Order of work
@@ -75,7 +75,7 @@ Each is **[direction]**. Names of commands and options are provisional.
 - **M6.1-AC-12** Any other change of a type is asked about: the author confirms it, or gives the expression of the conversion as `using`. With `--batch` it is a `todo`.
 - **M6.1-AC-13** A default that changes, appears or goes: `set default` or `drop default`.
 - **M6.1-AC-14** A missing or unexpected constraint or index: added or dropped. A changed one: dropped and added again, in two parts. A new index on a table that exists before the snippet is written with `concurrently`, as decided.
-- **M6.1-AC-15** An unexpected column or table: `drop column` or `drop table`. The report marks each with `!` and the words `drops data`.
+- **M6.1-AC-15** An unexpected column or table: `drop column` or `drop table`. In a terminal each removal is confirmed: `Remove column customer.mail? Its data is lost. [Y/n]`. A removal that is not confirmed is written as a `todo` part that names the column or the table. With `--batch`, or without a terminal, every removal is accepted, and the report ends with the note `Removed without confirmation: column customer.mail, table old_report.` The report marks every removal with `!` and the words `drops data`.
 - **M6.1-AC-16** A sequence, an enum, a domain or a materialized view: a native part for `postgresql`, written from the model, created, changed or dropped. A new label of an enum at its end is `alter type … add value`; any other change of the labels is asked about, or becomes a `todo`.
 - **M6.1-AC-17** Every part that `mig make` writes passes the checks of MigQL and of native parts. A test generates the parts for every kind of difference that the comparison has and compiles them.
 
@@ -117,6 +117,5 @@ Each is **[direction]**. Names of commands and options are provisional.
 
 ## Open points
 
-- Question 82: test data entries in a generated snippet.
-- Question 83: a removal without a question.
+- Hints for renames as options of the command. See [After the prototype](../after-the-prototype.md).
 - Whether `mig make` should offer `--from` for each baseline in turn when they reach different states. The proof fails in that case anyway.
