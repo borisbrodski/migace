@@ -38,6 +38,8 @@ export const NOT_BY_A_TEST = {
     'M4.8-AC-31': 'the bookshop and the website; the tests of the website examples parse them',
     'M5.1-AC-36': 'the workflow runs npm test, and with it the acceptance tests, on Linux, Windows and macOS',
     'M5.1-AC-37': 'the README, the status page of the website and the journal',
+    'M5.2-AC-26': 'a rule for every test of the proof: none measures a time, except the acceptance test that only prints it',
+    'M5.2-AC-33': 'the README of the bookshop, the status page of the website and the journal',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;

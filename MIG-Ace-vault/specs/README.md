@@ -26,7 +26,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M4.7 Data parts](m4-7-data-parts.md) | done; the owner answered questions 72 to 74 on 4 December, and M4.8 built the answers; see the [journal](../journal/2026-11-29-m4-7-data-parts.md) |
 | [M4.8 Corrections after the review of M4.4 to M4.7](m4-8-corrections.md) | done; see the [journal](../journal/2026-12-04-m4-8-corrections.md) |
 | [M5.1 The `mig` command and the project file](m5-1-mig-command-and-project-file.md) | done; see the [journal](../journal/2026-12-04-m5-1-mig-command.md) |
-| [M5.2 The proof loop](m5-2-proof-loop.md) | open; needs M5.1 |
+| [M5.2 The proof loop](m5-2-proof-loop.md) | done; see the [journal](../journal/2026-12-05-m5-2-proof-loop.md) |
 | [M5.3 Test data](m5-3-test-data.md) | open; needs M5.2 |
 | [M5.4 An LLM for the rows of a baseline](m5-4-llm-rows.md) | open; needs M5.3 |
 

@@ -108,10 +108,10 @@ export async function expectedSchema(project: Project, databases: DatabaseProvid
 }
 
 /** The message of a statement of `schema/` that failed. */
-export function failureText(failure: SchemaFailure, paint: Painter, indent = ''): string {
+export function failureText(failure: SchemaFailure, paint: Painter): string {
     return [
-        `${indent}${failure.file}:${failure.line}: ${paint('error', 'error')}: PostgreSQL refused this statement: ${failure.message}`,
-        ...failure.sql.split('\n').map(line => `${indent}  ${line}`),
+        `${failure.file}:${failure.line}: ${paint('error', 'error')}: PostgreSQL refused this statement: ${failure.message}`,
+        ...failure.sql.split('\n').map(line => `  ${line}`),
         '',
     ].join('\n');
 }

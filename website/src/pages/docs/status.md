@@ -7,7 +7,7 @@ lead: This site describes MIG-Ace as it will work. This page says how much of it
 
 ## In one paragraph
 
-The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile` and `mig config` work in a project; the proof loop and the other `mig` commands, which are what you would use every day, are designed and not built yet. Nothing is released: there is no package to install.
+The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config` and `mig test`, the proof loop, work in a project; test data and the other `mig` commands are designed and not built yet. Nothing is released: there is no package to install.
 
 | Status | Meaning |
 |---|---|
@@ -73,7 +73,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 |---|---|
 | The language server: explanations on hover, completion, quick fixes | Built |
 | The extension for VS Code | Designed |
-| [The proof loop](/docs/proof-loop/) and `mig test` | Designed |
+| [The proof loop](/docs/proof-loop/) and `mig test`: baselines, migration, comparison, second run, install; without test data | Built |
 | [`mig make`](/docs/generated-snippets/): snippets written from the difference | Designed |
 | [Test data](/docs/test-data/) in the proof | Designed |
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |

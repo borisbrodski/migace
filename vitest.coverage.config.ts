@@ -20,8 +20,9 @@ export default defineConfig({
         include: ['core/test/**/*.test.ts', 'migql/test/**/*.test.ts', 'databases/postgresql/test/**/*.test.ts', 'cli/test/**/*.test.ts'],
         // The tests in test/server start a real PostgreSQL. They run with "npm run test:server".
         exclude: ['**/test/server/**', '**/node_modules/**'],
-        // Measuring makes the tests on PGlite slower.
-        testTimeout: 30000,
+        // Measuring makes the tests on PGlite slower, and the scenarios of mig test start several databases each.
+        testTimeout: 120_000,
+        hookTimeout: 120_000,
         coverage: {
             provider: 'v8',
             include: ['core/src/**/*.ts', 'migql/src/**/*.ts', 'migql/generators/**/*.ts', 'databases/postgresql/src/**/*.ts', 'cli/src/**/*.ts'],

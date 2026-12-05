@@ -54,8 +54,10 @@ export function useServer() {
         await server.createDatabase('bookshop_1_0_0');
         const client = new pg.Client(server.connection('bookshop_1_0_0'));
         await client.connect();
-        // The baseline is loaded as the proof loop loads it, through the interface of the databases.
-        await loadStatements(serverDatabase(client), RELEASE_1_0_0);
+        // The baseline is loaded as the proof loop loads it, through the interface of the databases. The dump of PGlite 18
+        // sets transaction_timeout, which PostgreSQL knows since 17; psql would only warn, the loader stops.
+        const [{ major }] = (await client.query("select current_setting('server_version_num')::integer / 10000 as major")).rows;
+        await loadStatements(serverDatabase(client), RELEASE_1_0_0.filter(statement => major >= 17 || !/^SET transaction_timeout\b/i.test(statement.sql)));
         await client.end();
     });
 

@@ -128,7 +128,7 @@ describe('mig compile', () => {
     test('writes to the file of --output', async () => {
         const folder = project();
 
-        const { code, stdout } = await mig(['compile', '--output', 'out/script.sql'], { cwd: folder });
+        const { code, stdout } = await mig(['compile', '--output=out/script.sql'], { cwd: folder });
 
         expect(code).toBe(0);
         expect(stdout).toMatch(/^wrote out\/script\.sql$/m);

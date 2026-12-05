@@ -106,7 +106,7 @@ class Proof {
         const built = await expectedSchema(this.project, this.databases);
         try {
             if (built.failure) {
-                this.line('schema A', `built from ${this.project.settings.get<string>('schema')}/`, false, failureText(built.failure, this.paint, '  ').trimEnd().split('\n'));
+                this.line('schema A', `built from ${this.project.settings.get<string>('schema')}/`, false, failureText(built.failure, this.paint).trimEnd().split('\n'));
                 return undefined;
             }
             this.line('schema A', `built from ${this.project.settings.get<string>('schema')}/`, true);

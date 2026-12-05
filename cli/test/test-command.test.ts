@@ -13,7 +13,7 @@ const BASELINE = 'baselines/1.0.0/1.0.0.sql';
 /** The lines of the report, without the details below a failed step. */
 const steps = (stdout: string) => stdout.split('\n').filter(line => /^\S/.test(line));
 
-// M5.2-AC-22, M5.2-AC-23, M5.2-AC-27
+// M5.2-AC-19, M5.2-AC-20, M5.2-AC-22, M5.2-AC-23, M5.2-AC-27
 describe('mig test in the bookshop', () => {
     test('passes: one line per step in the order of the steps, and a last line with the number of baselines', async () => {
         const { code, stdout, stderr } = await mig(['test'], { cwd: bookshopCopy() });
@@ -75,6 +75,7 @@ describe('A broken copy of the bookshop', () => {
         expect(stdout).toContain('    different   column customer.loyalty_level: type details: expected 20, actual 10');
     });
 
+    // M5.2-AC-21: the install is proven also when a baseline failed.
     test('whose schema/ has a column that no snippet adds gives one difference: the column is missing in the migrated baseline', async () => {
         const folder = bookshopCopy();
         edit(folder, 'schema/101-generated.sql', text => text.replace('  stock       integer       not null,', '  stock       integer       not null,\n  isbn        varchar(17),'));
@@ -111,6 +112,7 @@ describe('mig test before any database', () => {
             'with its ledger, in a folder of its own in baselines/: baselines/<name>/<file>.sql. mig baseline will make one.\n');
     });
 
+    // M5.2-AC-21
     test('a project without snippets needs no baseline, and its install is proven', async () => {
         const folder = folderWith({ 'migace.yaml': '', 'schema/10-tables.sql': 'create table t (id bigint primary key);\n', 'migrations/x.txt': '' });
 
@@ -134,6 +136,35 @@ describe('mig test before any database', () => {
 
         expect(code).toBe(2);
         expect(stderr).toContain(`mig test: ${message}\n`);
+    });
+});
+
+// M5.2-AC-03
+describe('An expected schema that cannot be built', () => {
+    test('ends the proof with exit code 1; no baseline is tried', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'schema/140-broken.sql'), 'create view v_broken as select amount from orders;\n');
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(steps(stdout)).toEqual(['schema A   built from schema/                               FAILED', 'Not proven: the expected schema could not be built.']);
+        expect(stdout).toContain('  ✗ schema/140-broken.sql:1: error: PostgreSQL refused this statement: column "amount" does not exist');
+    });
+});
+
+// M5.2-AC-18
+describe('A second run that does something', () => {
+    test('fails the baseline and lists what it did', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'migrations/20260301-0900-early.migql.yaml'), 'migration: 20260301-0900-early\nuid: 01JG0000000000000000000098\nparts:\n' +
+            '  - shout:\n      when: column customer.loyalty_level exists\n      do: update customer set name = upper(name)\n');
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toMatch(/^1\.0\.0 +run again: did something +FAILED$/m);
+        expect(stdout).toContain('  ✗ the second run did something; a script must be repeatable\n    20260301-0900-early, part shout: done');
     });
 });
 
@@ -161,7 +192,7 @@ describe('A dump of a PostgreSQL server', () => {
     });
 });
 
-// M5.2-AC-08, M5.2-AC-09, M5.2-AC-10
+// M5.2-AC-08, M5.2-AC-09, M5.2-AC-10, M5.2-AC-17
 describe('A baseline that cannot be proven', () => {
     test.each([
         ['COPY public.customer (id) FROM stdin;\n1\n\\.\n', [
@@ -171,6 +202,7 @@ describe('A baseline that cannot be proven', () => {
             '  ✗ baselines/1.1.0/dump.sql:2: role "shop_admin" does not exist',
             '    Write the dump with: pg_dump --inserts --no-owner --no-privileges',
         ]],
+        ['create tabel t (id bigint);\n', ['  ✗ baselines/1.1.0/dump.sql:1: PostgreSQL cannot read this file: syntax error at or near "tabel"']],
         ['create table t (id bigint);\n', ['  ✗ baseline 1.1.0 has no ledger in the schema public with the prefix mig_. A baseline must have its ledger; mig baseline makes one.']],
     ])('fails with the reason, and the other baselines are proven: %j', async (dump, details) => {
         const folder = bookshopCopy();

@@ -14,6 +14,7 @@ export default defineConfig({
     },
     test: {
         include: ['test/**/*.test.ts'],
-        testTimeout: 30_000,
+        // A scenario of mig test starts several databases.
+        testTimeout: 120_000,
     },
 });

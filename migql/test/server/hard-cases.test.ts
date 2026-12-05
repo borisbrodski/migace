@@ -122,7 +122,7 @@ describe('A run whose connection is closed', () => {
         }
 
         expect(await running).toMatch(/terminat|Connection terminated/i);
-        expect(await rows(database, 'select stock from book')).toEqual([{ stock: 3 }]);
+        expect(await rows(database, 'select stock from book order by id')).toEqual([{ stock: 3 }, { stock: 0 }, { stock: 7 }]);
         // M4.4-AC-11: the try was committed before its statement ran.
         expect((await rows(database, 'select part, state from mig_part_run order by id')).map(row => `${row.part} ${row.state}`)).toEqual(['before done', 'long started']);
 
@@ -130,7 +130,7 @@ describe('A run whose connection is closed', () => {
         expect(await run(database, script)).toEqual([
             '20260302-0900-a, part before: already done', '20260302-0900-a, part long: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.',
         ]);
-        expect(await rows(database, 'select stock from book')).toEqual([{ stock: 4 }]);
+        expect(await rows(database, 'select stock from book order by id')).toEqual([{ stock: 4 }, { stock: 1 }, { stock: 8 }]);
         expect((await rows(database, 'select outcome from mig_run order by id')).map(row => row.outcome)).toEqual(['interrupted', 'done']);
         // M4.4-AC-12: the try that did not end stays apart from the one that did.
         expect((await rows(database, 'select part, state from mig_part_run order by id')).map(row => `${row.part} ${row.state}`))

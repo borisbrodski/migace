@@ -7,7 +7,7 @@ The running example as a real project: an online bookshop built with Jakarta EE 
 | `migace.yaml` | The project file. It names the database of the project and takes every other setting from the defaults. `mig compile` and `mig config` run here. |
 | `schema/` | The schema that the application expects now, after all snippets: tables, the sequence, indexes, an index on `lower(title)`, two views, a trigger with its function, a procedure, and the rows that a new database needs. A new database is installed from it. |
 | `migrations/` | The snippets of the releases after 1.0.0. |
-| `baselines/1.0.0/` | Release 1.0.0, the baseline: the database of a shop before any snippet ran. The tests that migrate start from it. |
+| `baselines/1.0.0/1.0.0.sql` | Release 1.0.0, the baseline: a dump of the database of a shop before any snippet ran, with its ledger, which holds no snippet, and with rows: three customers, three books, four orders with their items, and the untidy status values `'shipped '`, `'Paid'` and `'no idea'`. `mig test` migrates it. |
 
 ## Differences to the website
 
@@ -21,6 +21,10 @@ The snippets are the ones the website shows. They differ where the tool does not
 
 ## How the folders fit together
 
-Migrating `baselines/1.0.0/` with the snippets and installing `schema/` on an empty database end in the same schema. A test checks it.
+`mig test` proves the bookshop: it builds `schema/` in an empty database, migrates the baseline with the snippets, compares the two, runs the script a second time, and installs on an empty database. A test runs it on every system.
+
+## How the baseline is made
+
+The dump is written by a program, so that it can be made again: `node tools/bookshop-baseline/make.mjs` after `npm run build`. It creates the ledger, runs the schema files of release 1.0.0 and the rows of `tools/bookshop-baseline/`, and writes the database with `pgDump` of PGlite. A test checks that the committed dump is what the program makes.
 
 The bookshop needs no extension. Its examples stay close to what most SQL databases have.

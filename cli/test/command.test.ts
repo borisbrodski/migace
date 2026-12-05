@@ -92,6 +92,8 @@ describe('The environment of the program', () => {
         const environment = processEnvironment();
 
         expect(environment).toMatchObject({ cwd: process.cwd(), env: process.env, platform: process.platform });
+        environment.stdout.write('');
+        environment.stderr.write('');
         expect(typeof environment.stdout.write).toBe('function');
     });
 });
