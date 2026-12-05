@@ -76,6 +76,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | [The proof loop](/docs/proof-loop/) and `mig test`: baselines, migration, test data, comparison, second run, install | Built |
 | [`mig make`](/docs/generated-snippets/): snippets written from the difference | Designed |
 | [Test data](/docs/test-data/) in the proof, generated values and the coverage rule; `mig baseline` makes the first baseline | Built |
+| Realistic rows from an [LLM](/docs/configuration/) in a new baseline; only the schema is sent to it | Built |
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |
 | The other [commands](/docs/commands/) | Designed |
 

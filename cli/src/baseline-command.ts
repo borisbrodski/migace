@@ -1,12 +1,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider, SchemaModel, Table } from '@migace/core';
-import { readModel, rowWriter, RowRefused, runOn, writeScript } from '@migace/postgresql';
+import { computedColumns, readModel, rowWriter, RowRefused, type RowWriter, runOn, writeScript } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { painter } from './paint.js';
-import { PROJECT_OPTIONS, projectOf } from './project.js';
+import { chatModel, fakeModel, type LanguageModel, LlmFailed } from './llm.js';
+import { plainColumns, questionFor, rowsOf, SYSTEM } from './llm-rows.js';
+import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 
 /**
  * `mig baseline <name>`: the first baseline of a project. The script installs the schema of now on an empty database,
@@ -17,7 +19,12 @@ export function baselineCommand(databases: DatabaseProvider): Command {
         name: 'baseline',
         summary: 'Makes a baseline: a dump of the schema of now, with its ledger and test rows.',
         usage: 'mig baseline <name>',
-        options: [...PROJECT_OPTIONS, { name: 'replace', description: 'Makes a baseline again whose name exists already.' }],
+        options: [
+            ...PROJECT_OPTIONS,
+            { name: 'replace', description: 'Makes a baseline again whose name exists already.' },
+            { name: 'no-llm', description: 'Makes the baseline without an LLM, also when llm.endpoint is set.' },
+            { name: 'llm-rows', value: 'number', description: 'The number of rows per table that the LLM writes; default 5, at most 100.' },
+        ],
         async run(invocation: Invocation) {
             const [name] = invocation.args;
             if (!name) {
@@ -29,6 +36,7 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             if (fs.existsSync(folder) && !invocation.options.has('replace')) {
                 throw new UsageError(`the baseline ${name} exists already in ${baselines}/${name}/. Give another name, or --replace to make it again.`);
             }
+            const llm = languageModel(project, invocation);
             const paint = painter(project.color);
             const plan = await planOf(project, invocation, paint);
             if (!plan) {
@@ -64,7 +72,10 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                     return EXIT.problem;
                 }
                 const writer = rowWriter(database, schema);
+                const computed = await computedColumns(database, schema);
+                const summary: string[] = [];
                 let rows = 0;
+                let llmFailure: string | undefined;
                 for (const table of order.tables) {
                     // A foreign key that may be empty and points to a table that gets its rows later stays empty.
                     const later = new Set(order.tables.slice(order.tables.indexOf(table)).map(each => each.name));
@@ -83,6 +94,20 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                         }
                         rows++;
                     }
+                    if (llm && !llmFailure && plainColumns(table, computed).length > 0) {
+                        const result = await llmRowsOf(table, computed, llm, writer);
+                        rows += result.inserted;
+                        llmFailure = result.failure;
+                        if (llmFailure) {
+                            invocation.environment.stderr.write(`warning: ${llmFailure} The baseline is made with the generated rows only.\n`);
+                        }
+                        summary.push(...result.summary.map(line => `  ${line}`));
+                    }
+                }
+                if (llmFailure) {
+                    const left = order.tables.filter(table => !summary.some(line => line.startsWith(`  ${table.name}:`)) && plainColumns(table, computed).length > 0).map(table => table.name)
+                        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+                    summary.push(`  no rows of the LLM for ${left.join(', ')}: ${llmFailure}`);
                 }
                 const file = path.join(folder, `${name}.sql`);
                 fs.rmSync(folder, { recursive: true, force: true });
@@ -91,6 +116,8 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                 invocation.environment.stdout.write([
                     `wrote ${slashes(path.relative(project.settings.folder, file))}`,
                     `  ${count(names.length, 'table')}, ${count(rows, 'row')}: ${names.join(', ')}`,
+                    ...summary,
+                    ...(llm ? [] : ['An LLM could add realistic rows: set llm.endpoint, see mig config.']),
                     '',
                 ].join('\n'));
                 return EXIT.done;
@@ -124,4 +151,85 @@ function insertOrder(model: SchemaModel): { tables: Table[] } | { ring: string[]
         left.splice(left.indexOf(next), 1);
     }
     return { tables: placed };
+}
+
+/** The LLM of the settings, or none: without llm.endpoint, or with --no-llm. `file:` names a file of answers of the fake. */
+function languageModel(project: Project, invocation: Invocation): (LanguageModel & { rows: number }) | undefined {
+    const endpoint = project.settings.get<string | undefined>('llm.endpoint');
+    if (!endpoint || invocation.options.has('no-llm')) {
+        return undefined;
+    }
+    const written = invocation.options.get('llm-rows');
+    const rows = written === undefined ? 5 : Number(written);
+    if (!Number.isInteger(rows) || rows < 1 || rows > 100) {
+        throw new UsageError('--llm-rows takes a whole number from 1 to 100.');
+    }
+    if (endpoint.startsWith('file:')) {
+        return { ...fakeModel(path.resolve(project.settings.folder, endpoint.slice('file:'.length))), rows };
+    }
+    const model = project.settings.get<string | undefined>('llm.model');
+    if (!model) {
+        throw new UsageError(`${project.settings.where('llm.endpoint')}: llm.endpoint names a server; llm.model names the model of it. Set llm.model.`);
+    }
+    return {
+        ...chatModel({ endpoint, model, apiKey: project.settings.get<string | undefined>('llm.api-key'), timeoutSeconds: project.settings.get<number>('llm.timeout') }),
+        rows,
+    };
+}
+
+/**
+ * Asks the LLM for rows of one table and inserts them after the generated rows. Every row is inserted on its own; a row
+ * that the database refuses is dropped and counted. A failure of the LLM itself is returned: then no more table is asked.
+ */
+export async function llmRowsOf(table: Table, computed: ReadonlySet<string>, llm: LanguageModel & { rows: number }, writer: RowWriter):
+    Promise<{ inserted: number, summary: string[], failure?: string }> {
+    let answer: string;
+    try {
+        answer = await llm.ask(SYSTEM, questionFor(table, computed, llm.rows));
+    } catch (error) {
+        if (!(error instanceof LlmFailed)) {
+            throw error;
+        }
+        return { inserted: 0, summary: [], failure: error.message };
+    }
+    let given;
+    try {
+        given = rowsOf(answer, plainColumns(table, computed));
+    } catch (error) {
+        return { inserted: 0, summary: [`${table.name}: no rows of the LLM: ${(error as Error).message}`] };
+    }
+    let inserted = 0;
+    let firstRefusal: string | undefined;
+    for (const [index, values] of given.rows.entries()) {
+        const keys = Object.fromEntries(table.foreignKeys.flatMap(key => key.columns).map(column => [column, { any: true as const, nth: index }]));
+        try {
+            await writer.insert({ table: table.name, fill: 'all', values: { ...keys, ...Object.fromEntries(Object.entries(values).map(([column, value]) => [column, { sql: sqlLiteral(value) }])) } });
+            inserted++;
+        } catch (error) {
+            if (!(error instanceof RowRefused)) {
+                throw error;
+            }
+            firstRefusal ??= error.message;
+        }
+    }
+    const dropped = given.rows.length - inserted;
+    return {
+        inserted,
+        summary: [
+            `${table.name}: ${count(inserted, 'row')} of the LLM${dropped > 0 ? `, ${dropped} dropped: ${firstRefusal}` : ''}`,
+            ...(given.ignored.length > 0 ? [`${table.name}: the LLM gave keys that are no plain column, which were ignored: ${given.ignored.join(', ')}`] : []),
+        ],
+    };
+}
+
+/** A value of an answer as SQL: a text in quotes, a number, true or false, null; anything else as JSON in quotes. */
+function sqlLiteral(value: unknown): string {
+    if (value === null || value === undefined) {
+        return 'null';
+    }
+    if (typeof value === 'number' || typeof value === 'boolean') {
+        return String(value);
+    }
+    const text = typeof value === 'string' ? value : JSON.stringify(value);
+    return `'${text.replace(/'/g, "''")}'`;
 }

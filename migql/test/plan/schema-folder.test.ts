@@ -335,6 +335,14 @@ describe('The statements of a file of SQL', () => {
         expect(() => statementsOf('create table c (id bigint);\ncreate tabel d (id bigint);\n')).toThrow(/^2: syntax error at or near "tabel"$/);
     });
 
+    test('are cut at the right places after characters outside ASCII, which PostgreSQL counts in bytes', () => {
+        expect(statementsOf("insert into book values ('Pedro Páramo', 'Juan Rulfo');\ninsert into book values ('Ελληνικά', '日本語');\ninsert into book values ('x', 'y')")).toEqual([
+            { line: 1, sql: "insert into book values ('Pedro Páramo', 'Juan Rulfo')" },
+            { line: 2, sql: "insert into book values ('Ελληνικά', '日本語')" },
+            { line: 3, sql: "insert into book values ('x', 'y')" },
+        ]);
+    });
+
     test('of an empty text are none', () => {
         expect(statementsOf('')).toEqual([]);
         expect(statementsOf('-- nothing\n')).toEqual([]);

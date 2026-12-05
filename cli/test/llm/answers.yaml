@@ -1,0 +1,123 @@
+# The answers of the fake language model, for the tests of mig baseline. Each entry is a question that a test asks,
+# with an answer written by hand. A test fails when an entry is never asked. npm run test:llm -- --record writes the answers of a real model.
+- system: |
+    You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
+  question: |
+    Table: book
+    Comment: none
+    Columns:
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    Checks: (price_cents >= 0)
+    It references: nothing
+    Write 5 rows as a JSON array of objects with exactly these keys: title, author, price_cents, stock.
+  answer: |
+    [
+      {"title": "Things Fall Apart", "author": "Chinua Achebe", "price_cents": 1150, "stock": 4},
+      {"title": "The Master and Margarita", "author": "Mikhail Bulgakov", "price_cents": 1399, "stock": 2},
+      {"title": "Pedro Páramo", "author": "Juan Rulfo", "price_cents": 990, "stock": 0},
+      {"title": "Never Let Me Go", "author": "Kazuo Ishiguro", "price_cents": 1050, "stock": 7},
+      {"title": "The Year of the Hare", "author": "Arto Paasilinna", "price_cents": 899, "stock": 3}
+    ]
+- system: |
+    You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
+  question: |
+    Table: customer
+    Comment: none
+    Columns:
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    It references: nothing
+    Write 5 rows as a JSON array of objects with exactly these keys: name, email, created_at, loyalty_level.
+  answer: |
+    [
+      {"name": "Amara Okafor", "email": "amara.okafor@example.org", "created_at": "2025-03-14 10:22:00", "loyalty_level": "SILVER"},
+      {"name": "Lukas Brenner", "email": null, "created_at": "2025-07-02 18:05:00", "loyalty_level": "BRONZE"},
+      {"name": "Sofía Delgado", "email": "sofia.delgado@example.org", "created_at": "2025-09-21 08:47:00", "loyalty_level": "GOLD"},
+      {"name": "Kenji Watanabe", "email": "kenji.w@example.org", "created_at": "2025-11-30 21:13:00", "loyalty_level": "BRONZE"},
+      {"name": "Harbour Books", "email": "orders@harbour.example", "created_at": "2026-01-05 08:00:00", "loyalty_level": "GOLD"}
+    ]
+- system: |
+    You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
+  question: |
+    Table: order_status
+    Comment: none
+    Columns:
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    It references: nothing
+    Write 5 rows as a JSON array of objects with exactly these keys: code, label.
+  answer: |
+    Here are the rows:
+
+    ```json
+    [
+      {"code": "RETURNED", "label": "Returned"},
+      {"code": "ON_HOLD", "label": "On hold"},
+      {"code": "BACKORDERED", "label": "Waiting for stock"},
+      {"code": "REFUNDED", "label": "Refunded", "colour": "grey"},
+      {"code": "PAID", "label": "Paid again"}
+    ]
+    ```
+- system: |
+    You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
+  question: |
+    Table: orders
+    Comment: none
+    Columns:
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - ship_by: date, may be empty
+    It references: order_status, customer
+    Write 5 rows as a JSON array of objects with exactly these keys: status, created_at, total_cents, ship_by.
+  answer: |
+    [
+      {"status": "SHIPPED", "created_at": "2026-02-10 09:30:00", "total_cents": 2549, "ship_by": "2026-02-13"},
+      {"status": "PAID", "created_at": "2026-02-11 14:02:00", "total_cents": 1399, "ship_by": "2026-02-14"},
+      {"status": "OPEN", "created_at": "2026-02-12 16:45:00", "total_cents": 990, "ship_by": null},
+      {"status": "CANCELLED", "created_at": "2026-02-13 11:10:00", "total_cents": 0, "ship_by": null},
+      {"status": "SHIPPED", "created_at": "2026-02-14 08:20:00", "total_cents": 4198, "ship_by": "2026-02-17"}
+    ]
+- system: |
+    You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
+  question: |
+    Table: order_item
+    Comment: none
+    Columns:
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    It references: book, orders
+    Write 5 rows as a JSON array of objects with exactly these keys: quantity, price_cents.
+  answer: |
+    [
+      {"quantity": 1, "price_cents": 1150},
+      {"quantity": 2, "price_cents": 1399},
+      {"quantity": 1, "price_cents": 990},
+      {"quantity": 3, "price_cents": 899},
+      {"quantity": 1, "price_cents": 1050}
+    ]
+- system: |
+    You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
+  question: |
+    Table: review
+    Comment: none
+    Columns:
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    Checks: ((stars >= 1) AND (stars <= 5))
+    It references: book, customer
+    Write 5 rows as a JSON array of objects with exactly these keys: stars, review_text, created_at.
+  answer: |
+    [
+      {"stars": 5, "review_text": "Read it in one night. The ending stayed with me for weeks.", "created_at": "2026-02-20 19:40:00"},
+      {"stars": 4, "review_text": "Beautifully written, a little slow in the middle.", "created_at": "2026-02-22 07:15:00"},
+      {"stars": 3, "review_text": null, "created_at": "2026-02-25 12:00:00"},
+      {"stars": 2, "review_text": "Not for me, but my book club loved it.", "created_at": "2026-03-01 20:30:00"},
+      {"stars": 7, "review_text": "Best book ever!!!", "created_at": "2026-03-02 09:00:00"}
+    ]

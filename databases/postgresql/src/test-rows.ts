@@ -13,8 +13,13 @@ export class RowRefused extends Error {
     }
 }
 
-/** A row to insert: an entry of a snippet, or a row that `mig baseline` asks for, without values. */
-export type RowRequest = Pick<PlanTestRow, 'table' | 'fill' | 'values'> & Partial<Pick<PlanTestRow, 'name' | 'moment'>>;
+/**
+ * A row to insert: an entry of a snippet, or a row that `mig baseline` asks for. `any` with `nth` takes the referenced
+ * rows in turn, in the order of their keys, so that the rows of an LLM spread over them.
+ */
+export type RowRequest = Pick<PlanTestRow, 'table' | 'fill'> & Partial<Pick<PlanTestRow, 'name' | 'moment'>> & {
+    values: Record<string, PlanTestRow['values'][string] | { any: true, nth: number }>;
+};
 
 export interface RowWriter {
     /** Inserts the row and returns it as the database stored it. */
@@ -87,10 +92,11 @@ export function rowWriter(database: Database, schema: string): RowWriter {
         };
     };
 
-    /** The row of the referenced table with the smallest key, for every column of the foreign key. */
-    const referenced = async (table: string, key: ForeignKeyFacts, column: string): Promise<Record<string, unknown>> => {
+    /** The row of the referenced table with the smallest key, or the one at the place `nth` in turn, for every column of the foreign key. */
+    const referenced = async (table: string, key: ForeignKeyFacts, column: string, nth = 0): Promise<Record<string, unknown>> => {
         const columns = key.targetColumns.map(quoted).join(', ');
-        const [first] = await database.query(`select ${columns} from ${quoted(schema)}.${quoted(key.target)} order by ${columns} limit 1`);
+        const rows = await database.query(`select ${columns} from ${quoted(schema)}.${quoted(key.target)} order by ${columns}`);
+        const first = rows[nth % Math.max(rows.length, 1)];
         if (!first) {
             throw new RowRefused(`The table ${key.target} has no row for the column ${column} of ${table}. Add a row for it first.`);
         }
@@ -136,7 +142,7 @@ export function rowWriter(database: Database, schema: string): RowWriter {
                     if (!key) {
                         throw new RowRefused(`"any" stands for a row of the referenced table, and the column ${column.name} of ${row.table} has no foreign key.`);
                     }
-                    values.set(column.name, `${parameter((await referenced(row.table, key, column.name))[column.name])}::${column.type}`);
+                    values.set(column.name, `${parameter((await referenced(row.table, key, column.name, 'nth' in given ? given.nth : 0))[column.name])}::${column.type}`);
                 } else if (column.computed || (column.defaulted && (row.fill === 'all' || column.mandatory))) {
                     continue;
                 } else if (row.fill === 'required' && !column.mandatory) {
@@ -238,3 +244,10 @@ const CONSTRAINTS = `
     from pg_constraint c
     where c.conrelid = $1 and c.contype in ('p', 'u', 'f')
     order by c.conname`;
+
+/** The columns that the database computes, as `table.column`. */
+export async function computedColumns(database: Database, schema: string): Promise<Set<string>> {
+    const rows = await database.query(`select c.relname as table_name, a.attname as column_name from pg_attribute a join pg_class c on c.oid = a.attrelid
+        where c.relnamespace = quote_ident($1)::regnamespace and a.attgenerated <> '' and a.attnum > 0 and not a.attisdropped`, [schema]);
+    return new Set(rows.map(row => `${String(row.table_name)}.${String(row.column_name)}`));
+}

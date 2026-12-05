@@ -23,6 +23,10 @@ const DEFAULTS = [
     ['baselines', 'baselines/', 'default'],
     ['ledger.prefix', 'mig_', 'default'],
     ['color', 'auto', 'default'],
+    ['llm.endpoint', 'none', 'default'],
+    ['llm.model', 'none', 'default'],
+    ['llm.api-key', 'none', 'default'],
+    ['llm.timeout', '300', 'default'],
 ];
 
 // M5.1-AC-09
@@ -94,7 +98,7 @@ describe('The project file', () => {
             ['migrations', 'db/migrations/', 'migace.yaml'],
             ['baselines', 'db/baselines/', 'migace.yaml'],
             ['ledger.prefix', 'lg_', 'migace.yaml'],
-            ['color', 'auto', 'default'],
+            ...DEFAULTS.slice(7),
         ]);
     });
 
@@ -113,7 +117,7 @@ describe('A key that this version does not know', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: dialects, postgresql.version, postgresql.schema, ' +
-            'schema, migrations, baselines, ledger.prefix, color.\n');
+            'schema, migrations, baselines, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout.\n');
     });
 
     test('also below a key', async () => {
@@ -164,12 +168,12 @@ describe('The machine setting color', () => {
         const files = { 'migace.yaml': 'color: always\n', 'migace.local.yaml': 'color: never\n' };
         const env = { MIGACE_COLOR: 'always' };
 
-        expect((await config(files, { home, env, args: ['--color', 'never'] })).rows.at(-1)).toEqual(['color', 'never', 'option']);
-        expect((await config(files, { home, env })).rows.at(-1)).toEqual(['color', 'always', 'MIGACE_COLOR']);
-        expect((await config(files, { home })).rows.at(-1)).toEqual(['color', 'never', 'migace.local.yaml']);
-        expect((await config({ 'migace.yaml': 'color: always\n' }, { home })).rows.at(-1)).toEqual(['color', 'always', 'migace.yaml']);
-        expect((await config({}, { home })).rows.at(-1)).toEqual(['color', 'never', '~/.config/migace/config.yaml']);
-        expect((await config({})).rows.at(-1)).toEqual(['color', 'auto', 'default']);
+        expect((await config(files, { home, env, args: ['--color', 'never'] })).rows.find(row => row[0] === 'color')).toEqual(['color', 'never', 'option']);
+        expect((await config(files, { home, env })).rows.find(row => row[0] === 'color')).toEqual(['color', 'always', 'MIGACE_COLOR']);
+        expect((await config(files, { home })).rows.find(row => row[0] === 'color')).toEqual(['color', 'never', 'migace.local.yaml']);
+        expect((await config({ 'migace.yaml': 'color: always\n' }, { home })).rows.find(row => row[0] === 'color')).toEqual(['color', 'always', 'migace.yaml']);
+        expect((await config({}, { home })).rows.find(row => row[0] === 'color')).toEqual(['color', 'never', '~/.config/migace/config.yaml']);
+        expect((await config({})).rows.find(row => row[0] === 'color')).toEqual(['color', 'auto', 'default']);
     });
 
     test('the user file follows XDG_CONFIG_HOME, and on Windows APPDATA', async () => {
@@ -179,8 +183,8 @@ describe('The machine setting color', () => {
         const xdg = await mig(['config'], { cwd: folder, env: { XDG_CONFIG_HOME: configHome } });
         const windows = await mig(['config'], { cwd: folder, env: { APPDATA: configHome }, platform: 'win32' });
 
-        expect(settingRows(xdg.stdout).at(-1)).toEqual(['color', 'always', path.join(configHome, 'migace/config.yaml').split(path.sep).join('/')]);
-        expect(settingRows(windows.stdout).at(-1)?.[1]).toBe('always');
+        expect(settingRows(xdg.stdout).find(row => row[0] === 'color')).toEqual(['color', 'always', path.join(configHome, 'migace/config.yaml').split(path.sep).join('/')]);
+        expect(settingRows(windows.stdout).find(row => row[0] === 'color')?.[1]).toBe('always');
     });
 
     test('on Windows without APPDATA the user file is in AppData/Roaming of the home folder', async () => {
@@ -188,7 +192,7 @@ describe('The machine setting color', () => {
 
         const { stdout } = await mig(['config'], { cwd: folderWith({ 'migace.yaml': '' }), home, platform: 'win32' });
 
-        expect(settingRows(stdout).at(-1)).toEqual(['color', 'never', '~/AppData/Roaming/migace/config.yaml']);
+        expect(settingRows(stdout).find(row => row[0] === 'color')).toEqual(['color', 'never', '~/AppData/Roaming/migace/config.yaml']);
     });
 
     test('a wrong value in the user file or the local file is an error as in the project file', async () => {
@@ -196,7 +200,7 @@ describe('The machine setting color', () => {
 
         expect((await config({}, { home })).stderr).toBe('mig config: ~/.config/migace/config.yaml:1: color takes auto, always or never.\n');
         expect((await config({ 'migace.local.yaml': 'colour: always\n' })).stderr)
-            .toBe('mig config: migace.local.yaml:1: there is no setting "colour". The settings: color.\n');
+            .toBe('mig config: migace.local.yaml:1: there is no setting "colour". The settings: color, llm.endpoint, llm.model, llm.api-key, llm.timeout.\n');
         expect((await config({}, { env: { MIGACE_COLOR: 'blue' } })).stderr).toBe('mig config: MIGACE_COLOR: color takes auto, always or never.\n');
     });
 });
@@ -215,5 +219,42 @@ describe('A project setting in another source than migace.yaml', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe(`mig config: ${message}\n`);
+    });
+});
+
+// M5.4-AC-19, M5.4-AC-20, M5.4-AC-21, M5.4-AC-24
+describe('The settings of the LLM', () => {
+    test('are machine settings with the sources of every machine setting; mig config shows a key as (set)', async () => {
+        const home = folderWith({ '.config/migace/config.yaml': 'llm:\n  api-key: secret-key\n  timeout: 60\n' });
+
+        const { code, rows, stdout } = await config({ 'migace.yaml': 'llm:\n  endpoint: http://localhost:8080/v1\n  model: gemma\n' },
+            { home, env: { MIGACE_LLM_MODEL: 'other' } });
+
+        expect(code).toBe(0);
+        expect(rows.slice(-4)).toEqual([
+            ['llm.endpoint', 'http://localhost:8080/v1', 'migace.yaml'],
+            ['llm.model', 'other', 'MIGACE_LLM_MODEL'],
+            ['llm.api-key', '(set)', '~/.config/migace/config.yaml'],
+            ['llm.timeout', '60', '~/.config/migace/config.yaml'],
+        ]);
+        expect(stdout).not.toContain('secret-key');
+    });
+
+    test('an endpoint is the address of a server, or file: and the path of a file of the fake', async () => {
+        expect((await config({ 'migace.yaml': 'llm:\n  endpoint: file:test/answers.yaml\n' })).code).toBe(0);
+        expect((await config({ 'migace.yaml': 'llm:\n  endpoint: localhost:8080\n' })).stderr)
+            .toBe('mig config: migace.yaml:2: llm.endpoint takes the address of a server, such as http://localhost:8080/v1, or file: and a file of answers.\n');
+    });
+
+    test('a key in migace.yaml is an error that says where it belongs, and does not show the key', async () => {
+        const { code, stderr } = await config({ 'migace.yaml': 'llm:\n  api-key: secret-key\n' });
+
+        expect(code).toBe(2);
+        expect(stderr).toBe('mig config: migace.yaml:2: a secret never goes into a committed file. Set llm.api-key in MIGACE_LLM_API_KEY or in the user file.\n');
+    });
+
+    test('a time limit is a whole number of seconds above 0', async () => {
+        expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '0' } })).stderr).toBe('mig config: MIGACE_LLM_TIMEOUT: llm.timeout takes a whole number of seconds above 0.\n');
+        expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '120' } })).rows.at(-1)).toEqual(['llm.timeout', '120', 'MIGACE_LLM_TIMEOUT']);
     });
 });

@@ -26,6 +26,6 @@ The snippets are the ones the website shows. They differ where the tool does not
 
 ## How the baseline is made
 
-The dump is written by a program, so that it can be made again: `node tools/bookshop-baseline/make.mjs` after `npm run build`. It creates the ledger, runs the schema files of release 1.0.0 and the rows of `tools/bookshop-baseline/`, and writes the database with `pgDump` of PGlite. A test checks that the committed dump is what the program makes.
+The dump is written by a program, so that it can be made again: `node tools/bookshop-baseline/make.mjs` after `npm run build`. It creates the ledger, runs the schema files of release 1.0.0 and the rows of `tools/bookshop-baseline/`, and writes the database with `pgDump` of PGlite. A test checks that the committed dump is what the program makes. The baseline was not made with `mig baseline` and has no rows of an LLM: its rows are the untidy ones of an old shop, written by hand.
 
 The bookshop needs no extension. Its examples stay close to what most SQL databases have.

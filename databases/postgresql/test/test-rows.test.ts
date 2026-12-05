@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Database, PlanTestRow } from '@migace/core';
 import { PGLITE } from '../src/pglite-database.js';
-import { RowRefused, rowWriter } from '../src/test-rows.js';
+import { computedColumns, RowRefused, rowWriter } from '../src/test-rows.js';
 
 const opened: Database[] = [];
 
@@ -84,6 +84,15 @@ describe('A column with a foreign key', () => {
 
         expect(await writer.insert(row('orders', 'required', { helper_id: { any: true } }))).toMatchObject({ helper_id: 3 });
         await expect(writer.insert(row('orders', 'all', { status: { any: true } }))).rejects.toThrow('"any" stands for a row of the referenced table, and the column status of orders has no foreign key.');
+    });
+
+    // M5.4-AC-12
+    test('any with a place takes the referenced rows in turn, so that rows spread over them', async () => {
+        const target = await database(...ORDERS, "insert into customer values (7, 'Jo'), (3, 'Maria')");
+        const writer = rowWriter(target, 'shop');
+        const insert = (nth: number) => writer.insert({ table: 'orders', fill: 'all', values: { customer_id: { any: true, nth }, helper_id: { any: true, nth } } });
+
+        expect([await insert(0), await insert(1), await insert(2)].map(each => each.customer_id)).toEqual([3, 7, 3]);
     });
 
     test('whose referenced table is empty is an error that says to add a row for it first', async () => {
@@ -173,6 +182,14 @@ describe('An enumeration', () => {
         const target = await database("create type mood as enum ('calm', 'busy')", 'create table day (id bigint primary key, mood mood not null)');
 
         expect(await rowWriter(target, 'shop').insert(row('day', 'required'))).toMatchObject({ mood: 'calm' });
+    });
+});
+
+describe('The computed columns of a schema', () => {
+    test('are those that the database computes, as table.column', async () => {
+        const target = await database('create table book (id bigint primary key, pages integer, double_pages integer generated always as (pages * 2) stored)');
+
+        expect(await computedColumns(target, 'shop')).toEqual(new Set(['book.double_pages']));
     });
 });
 

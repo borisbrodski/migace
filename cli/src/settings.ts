@@ -20,6 +20,8 @@ export interface Definition {
     check(value: unknown): unknown;
     /** The value as `mig config` shows it. */
     show?(value: unknown): string;
+    /** A secret is never written in the project file, which is committed. */
+    secret?: true;
 }
 
 export interface Setting {
@@ -105,12 +107,51 @@ export const DEFINITIONS: Definition[] = [
             return value;
         },
     },
+    {
+        name: 'llm.endpoint', kind: 'machine', default: undefined,
+        check: value => {
+            if (typeof value !== 'string' || !/^(https?:\/\/\S+|file:\S+)$/.test(value)) {
+                throw new WrongValue('llm.endpoint takes the address of a server, such as http://localhost:8080/v1, or file: and a file of answers.');
+            }
+            return value;
+        },
+        show: value => (value === undefined ? 'none' : String(value)),
+    },
+    {
+        name: 'llm.model', kind: 'machine', default: undefined,
+        check: value => {
+            if (typeof value !== 'string' || value === '') {
+                throw new WrongValue('llm.model takes the name of a model of the server.');
+            }
+            return value;
+        },
+        show: value => (value === undefined ? 'none' : String(value)),
+    },
+    {
+        name: 'llm.api-key', kind: 'machine', default: undefined, secret: true,
+        check: value => {
+            if (typeof value !== 'string' || value === '') {
+                throw new WrongValue('llm.api-key takes the key of the server.');
+            }
+            return value;
+        },
+        show: value => (value === undefined ? 'none' : '(set)'),
+    },
+    {
+        name: 'llm.timeout', kind: 'machine', default: 300,
+        check: value => {
+            const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+            if (typeof number !== 'number' || !Number.isInteger(number) || number <= 0) {
+                throw new WrongValue('llm.timeout takes a whole number of seconds above 0.');
+            }
+            return number;
+        },
+    },
 ];
 
 /** Settings that the website describes and that are not built yet. */
 const NOT_BUILT = [
     'upgrade-from', 'compatible-with', 'reference-tables', 'releases', 'proxy', 'batch', 'postgresql.server', 'postgresql.binaries',
-    'llm.endpoint', 'llm.model', 'llm.api-key', 'llm.timeout',
 ];
 
 /** The keys that group settings below them. */
@@ -275,6 +316,9 @@ function readFile(file: string, shown: string, kind: Kind): Map<string, Written>
             }
             if (definition.kind === 'project' && kind === 'machine') {
                 throw new UsageError(`${at}: ${name} is a project setting. Set it in ${PROJECT_FILE}.`);
+            }
+            if (definition.secret && shown === PROJECT_FILE) {
+                throw new UsageError(`${at}: a secret never goes into a committed file. Set ${name} in ${variableOf(name)} or in the user file.`);
             }
             values.set(name, { value: valueOf(pair.value as YamlNode), at });
         }

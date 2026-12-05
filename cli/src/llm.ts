@@ -1,0 +1,92 @@
+import * as fs from 'node:fs';
+import { parse, stringify } from 'yaml';
+
+/**
+ * A language model: it takes a system text and a question and returns the text of its answer. `mig baseline` asks
+ * one for realistic rows; the tests use a fake that answers from a file of questions and answers.
+ */
+export interface LanguageModel {
+    ask(system: string, question: string): Promise<string>;
+}
+
+/** The model did not answer: it cannot be reached, it answered with an error, or it was too slow. */
+export class LlmFailed extends Error { }
+
+interface Entry {
+    system: string;
+    question: string;
+    answer: string;
+}
+
+/** A file checked out on Windows still matches: without \r, and without white space at the ends of lines. */
+const normal = (text: string) => text.replace(/\r\n/g, '\n').split('\n').map(line => line.trimEnd()).join('\n').trim();
+
+/** The fake: it knows the exact questions of its file, and refuses any other with the entry to paste. */
+export function fakeModel(file: string): LanguageModel & { unasked(): Entry[] } {
+    const entries = (parse(fs.readFileSync(file, 'utf8')) as Entry[] | null) ?? [];
+    const asked = new Set<Entry>();
+    return {
+        async ask(system, question) {
+            const entry = entries.find(each => normal(each.system) === normal(system) && normal(each.question) === normal(question));
+            if (!entry) {
+                const pasted = stringify([{ system: `${normal(system)}\n`, question: `${normal(question)}\n`, answer: '[]\n' }], { blockQuote: 'literal' }).trimEnd();
+                throw new LlmFailed(`The file ${file} has no answer to this question. Add this entry and write its answer:\n${pasted}`);
+            }
+            asked.add(entry);
+            return entry.answer;
+        },
+        unasked: () => entries.filter(entry => !asked.has(entry)),
+    };
+}
+
+export interface ChatSettings {
+    /** The base address, such as http://localhost:8080/v1. */
+    endpoint: string;
+    model: string;
+    apiKey?: string;
+    timeoutSeconds: number;
+}
+
+/** A server with the chat completions of OpenAI, which local servers such as llama.cpp, Ollama and vLLM offer. */
+export function chatModel(settings: ChatSettings): LanguageModel {
+    return {
+        async ask(system, question) {
+            const abort = new AbortController();
+            const timer = setTimeout(() => abort.abort(), settings.timeoutSeconds * 1000);
+            let response: Response;
+            try {
+                response = await fetch(`${settings.endpoint.replace(/\/+$/, '')}/chat/completions`, {
+                    method: 'POST',
+                    signal: abort.signal,
+                    headers: { 'content-type': 'application/json', ...(settings.apiKey ? { authorization: `Bearer ${settings.apiKey}` } : {}) },
+                    body: JSON.stringify({ model: settings.model, temperature: 0, messages: [{ role: 'system', content: system }, { role: 'user', content: question }] }),
+                });
+                const text = await response.text();
+                if (!response.ok) {
+                    throw new LlmFailed(`The LLM answered with the status ${response.status}: ${text.slice(0, 200)}`);
+                }
+                let body: { choices?: Array<{ message?: { content?: unknown } }> };
+                try {
+                    body = JSON.parse(text) as typeof body;
+                } catch {
+                    throw new LlmFailed(`The answer of the LLM is no JSON: ${text.slice(0, 200)}`);
+                }
+                const content = body.choices?.[0]?.message?.content;
+                if (typeof content !== 'string') {
+                    throw new LlmFailed('The answer of the LLM has no text of a first choice.');
+                }
+                return content;
+            } catch (error) {
+                if (error instanceof LlmFailed) {
+                    throw error;
+                }
+                if (abort.signal.aborted) {
+                    throw new LlmFailed(`The LLM did not answer within ${settings.timeoutSeconds} seconds.`);
+                }
+                throw new LlmFailed(`The LLM at ${settings.endpoint} cannot be reached: ${(error as Error).message}`);
+            } finally {
+                clearTimeout(timer);
+            }
+        },
+    };
+}

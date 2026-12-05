@@ -83,11 +83,15 @@ function parsed(written: string): Array<{ line: number, sql: string, stmt: Node 
         statements = text === '' ? [] : (parseSync(text) as { stmts: Statement[] }).stmts;
     } catch (error) {
         const position = (error as { sqlDetails?: { cursorPosition?: number } }).sqlDetails?.cursorPosition ?? 0;
-        throw new Error(`${lineAt(text, position)}: ${(error as Error).message}`, { cause: error });
+        throw new Error(`${lineAt(text, characterIndex(text)(position))}: ${(error as Error).message}`, { cause: error });
     }
+    const at = characterIndex(text);
     let previousEnd = 0;
     return statements.map(each => {
-        const { sql, start, end } = statementText(text, each, previousEnd);
+        // The parser counts in bytes of UTF-8; the text is indexed by characters.
+        const location = at(each.stmt_location ?? 0);
+        const inCharacters = { ...each, stmt_location: location, ...(each.stmt_len ? { stmt_len: at((each.stmt_location ?? 0) + each.stmt_len) - location } : {}) };
+        const { sql, start, end } = statementText(text, inCharacters, previousEnd);
         previousEnd = end;
         return { line: lineAt(text, start), sql, stmt: each.stmt };
     });
@@ -112,6 +116,23 @@ function statementText(text: string, statement: Statement, previousEnd: number):
     }
     const written = text.substring(gapStart + lines.slice(0, first).reduce((length, line) => length + line.length + 1, 0), end);
     return { sql: written.trim(), start: end - written.length, end };
+}
+
+/** Turns a place in bytes of UTF-8 into the index of the character there. */
+function characterIndex(text: string): (byte: number) => number {
+    if (Buffer.byteLength(text) === text.length) {
+        return byte => byte;
+    }
+    const indexes: number[] = [];
+    let index = 0;
+    for (const character of text) {
+        const bytes = Buffer.byteLength(character);
+        for (let each = 0; each < bytes; each++) {
+            indexes.push(index);
+        }
+        index += character.length;
+    }
+    return byte => (byte < indexes.length ? indexes[byte] : text.length);
 }
 
 function lineAt(text: string, offset: number): number {

@@ -41,6 +41,8 @@ export const NOT_BY_A_TEST = {
     'M5.2-AC-26': 'a rule for every test of the proof: none measures a time, except the acceptance test that only prints it',
     'M5.2-AC-33': 'the README of the bookshop, the status page of the website and the journal',
     'M5.3-AC-34': 'the status page of the website and the journal',
+    'M5.4-AC-28': 'the journal, with the model, the server and the results of the first manual run',
+    'M5.4-AC-29': 'the pages Configuration and status of the website and the README of the bookshop',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;
