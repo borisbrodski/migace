@@ -82,7 +82,7 @@ Everything of "Stable state", and:
 | Step | How |
 |---|---|
 | Oldest PostgreSQL on Linux | start the job by hand in the workflow; it must be green |
-| Mutation testing, all packages, a full run | not the short run that reuses earlier results. The scores go to `docs/quality.md` |
+| Mutation testing, all packages, a full run | `npm run test:mutation:full`, not the short run that reuses earlier results. It takes a day or two at one process and the lowest priority, in a worktree of the commit, so work goes on meanwhile; started again after a stop it goes on with the next chunk. The scores and every survivor are in `reports/mutation/full/summary.md`; the scores go to `docs/quality.md` |
 
 ### 2. What MIG-Ace depends on
 

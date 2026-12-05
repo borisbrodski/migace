@@ -56,6 +56,7 @@ npm run test:java      # the Java runner in clients/java, with Gradle
 npm run test:coverage  # all TypeScript tests in one run; fails below the limits in vitest.coverage.config.ts
 npm run test:server    # builds, then the tests on a real PostgreSQL that the tests start themselves, from the PostgreSQL installed here (15 or newer; MIGACE_POSTGRESQL_BINARIES names another)
 npm run test:generate  # rewrite the expected SQL in migql/constructs/*/generated, then review the diff
+npm run test:mutation:full  # for a release: full mutation runs of every package and the Java runner, in chunks, one process at the lowest priority; started again, it goes on where it stopped
 npm run test:llm       # by hand: the questions of mig baseline against a real LLM; needs MIGACE_LLM_ENDPOINT and MIGACE_LLM_MODEL
 ```
 
