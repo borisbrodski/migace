@@ -170,10 +170,10 @@ async function runStep(step) {
 function report(plan) {
     const results = path.join(work, 'results');
     fs.mkdirSync(results, { recursive: true });
-    const percent = ({ detected, total }) => `${detected} of ${total}, ${(Math.round(1000 * detected / total) / 10).toFixed(1)} %`;
+    const percent = ({ detected, total }) => (total === 0 ? 'no mutants' : `${detected} of ${total}, ${(Math.round(1000 * detected / total) / 10).toFixed(1)} %`);
     const lines = [`# Full mutation run of ${plan.commit}`, ''];
     const survivors = [];
-    for (const name of PACKAGES) {
+    for (const name of PACKAGES.filter(each => plan.steps.some(step => step.package === each))) {
         const chunks = plan.steps.filter(step => step.package === name)
             .map(step => JSON.parse(fs.readFileSync(path.join(work, 'chunks', step.id, 'mutation.json'), 'utf8')));
         const merged = mergeReports(chunks);
@@ -203,6 +203,10 @@ if (process.argv.includes('--restart')) {
 }
 let plan = fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : await prepare();
 if (!nextStep(plan)) {
+    if (!fs.existsSync(path.join(work, 'results', 'summary.md'))) {
+        report(plan);
+        removeCheckout();
+    }
     say(`The run of ${plan.commit} is done; its summary: ${path.join(work, 'results', 'summary.md')}. Start a new one with --restart.`);
     process.exit(0);
 }
