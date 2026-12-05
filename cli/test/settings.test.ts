@@ -257,4 +257,9 @@ describe('The settings of the LLM', () => {
         expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '0' } })).stderr).toBe('mig config: MIGACE_LLM_TIMEOUT: llm.timeout takes a whole number of seconds above 0.\n');
         expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '120' } })).rows.at(-1)).toEqual(['llm.timeout', '120', 'MIGACE_LLM_TIMEOUT']);
     });
+
+    test('a model and a key are not empty', async () => {
+        expect((await config({ 'migace.yaml': "llm:\n  model: ''\n" })).stderr).toBe('mig config: migace.yaml:2: llm.model takes the name of a model of the server.\n');
+        expect((await config({}, { env: { MIGACE_LLM_API_KEY: '' } })).stderr).toBe('mig config: MIGACE_LLM_API_KEY: llm.api-key takes the key of the server.\n');
+    });
 });

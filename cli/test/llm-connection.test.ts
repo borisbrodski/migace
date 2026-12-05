@@ -45,6 +45,13 @@ describe('The fake language model', () => {
         ].join('\n'));
     });
 
+    test('of an empty file has no entry and refuses every question', async () => {
+        const model = fakeModel(path.join(folderWith({ 'answers.yaml': '' }), 'answers.yaml'));
+
+        expect(model.unasked()).toEqual([]);
+        await expect(model.ask('You write test rows for a bookshop.', 'Table: book\nWrite 2 rows.')).rejects.toThrow('has no answer to this question');
+    });
+
     test('says which entries were asked', async () => {
         const model = fakeModel(path.join(folderWith({ 'answers.yaml': FILE }), 'answers.yaml'));
         expect(model.unasked()).toHaveLength(1);

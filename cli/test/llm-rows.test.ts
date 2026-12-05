@@ -24,6 +24,10 @@ describe('The plain columns of a table', () => {
     test('are no part of the primary key, no part of a foreign key, and not computed by the database', () => {
         expect(plainColumns(BOOK, new Set(['book.price_eur'])).map(column => column.name)).toEqual(['title', 'price_cents', 'subtitle']);
     });
+
+    test('of a table without a primary key are all columns outside its foreign keys', () => {
+        expect(plainColumns({ ...BOOK, primaryKey: undefined }, new Set(['book.price_eur'])).map(column => column.name)).toEqual(['id', 'title', 'price_cents', 'subtitle']);
+    });
 });
 
 // M5.4-AC-06, M5.4-AC-08
