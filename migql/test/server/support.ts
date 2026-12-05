@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import { loadModule } from 'libpg-query';
 import pg from 'pg';
 import { afterAll, beforeAll } from 'vitest';
 import type { Database, SchemaModel } from '@migace/core';
@@ -6,8 +7,11 @@ import { type Execute, loadStatements, PostgresqlSchemaReader, runScript, startT
 import { statementsOf } from '../../generators/postgresql/schema-folder.js';
 import { BOOKSHOP_DUMP } from '../script/proof-support.js';
 
-/** The statements of the baseline 1.0.0 of the bookshop: the dump with its ledger and its rows. */
-const RELEASE_1_0_0 = statementsOf(fs.readFileSync(BOOKSHOP_DUMP, 'utf8')).map(statement => ({ ...statement, file: '1.0.0.sql' }));
+/** The statements of the baseline 1.0.0 of the bookshop: the dump with its ledger and its rows. PostgreSQL's parser splits them once it is loaded. */
+async function release100() {
+    await loadModule();
+    return statementsOf(fs.readFileSync(BOOKSHOP_DUMP, 'utf8')).map(statement => ({ ...statement, file: '1.0.0.sql' }));
+}
 
 /** The parameters of a run of the bookshop: its schema. */
 export const RUN_PARAMETERS = { schema: 'public' };
@@ -57,7 +61,7 @@ export function useServer() {
         // The baseline is loaded as the proof loop loads it, through the interface of the databases. The dump of PGlite 18
         // sets transaction_timeout, which PostgreSQL knows since 17; psql would only warn, the loader stops.
         const [{ major }] = (await client.query("select current_setting('server_version_num')::integer / 10000 as major")).rows;
-        await loadStatements(serverDatabase(client), RELEASE_1_0_0.filter(statement => major >= 17 || !/^SET transaction_timeout\b/i.test(statement.sql)));
+        await loadStatements(serverDatabase(client), (await release100()).filter(statement => major >= 17 || !/^SET transaction_timeout\b/i.test(statement.sql)));
         await client.end();
     });
 

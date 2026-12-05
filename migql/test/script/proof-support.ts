@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { loadModule } from 'libpg-query';
 import { afterEach } from 'vitest';
 import type { Database } from '@migace/core';
 import { loadStatements, PGLITE } from '@migace/postgresql';
@@ -24,6 +25,7 @@ export async function emptyDatabase(): Promise<Database> {
 /** A database with the baseline 1.0.0 of the bookshop, loaded as the proof loop loads it. */
 export async function bookshopBaseline(): Promise<Database> {
     const database = await emptyDatabase();
+    await loadModule();
     await loadStatements(database, statementsOf(fs.readFileSync(BOOKSHOP_DUMP, 'utf8')).map(statement => ({ ...statement, file: '1.0.0.sql' })));
     return database;
 }

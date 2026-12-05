@@ -2,7 +2,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach } from 'vitest';
+import { loadModule } from 'libpg-query';
+import { afterEach, beforeAll } from 'vitest';
 import type { Environment } from '../src/environment.js';
 import { type Command, main } from '../src/main.js';
 
@@ -15,6 +16,9 @@ export interface Result {
 }
 
 const folders: string[] = [];
+
+// Some tests split a dump with PostgreSQL's parser themselves, before any command of the test file has loaded it.
+beforeAll(() => loadModule());
 
 afterEach(() => {
     for (const folder of folders.splice(0)) {
