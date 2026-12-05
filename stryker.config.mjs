@@ -6,8 +6,11 @@
 // Settings, as environment variables:
 //   MIGACE_MUTATION_PROCESSES  the number of test processes; default 2. Each one starts databases in memory.
 //   MIGACE_MUTATION_PACKAGE    core, migql or postgresql; default all of them.
+//   MIGACE_MUTATION_FILES      the files to change, one per line, in place of all files of the package.
+//   MIGACE_MUTATION_REPORTS    the folder of the reports and of the earlier results, in place of reports/mutation/<package>.
+// tools/mutation/full-run.mjs sets the last two: it runs a package in parts, so that a stopped run can go on.
 
-const PACKAGES = {
+export const PACKAGES = {
     core: ['core/src/**/*.ts'],
     migql: [
         'migql/src/**/*.ts',
@@ -30,8 +33,9 @@ const name = process.env.MIGACE_MUTATION_PACKAGE || 'all';
 if (name !== 'all' && !(name in PACKAGES)) {
     throw new Error(`Unknown package "${name}" for mutation testing. The packages: ${Object.keys(PACKAGES).join(', ')}.`);
 }
-const mutate = name === 'all' ? Object.values(PACKAGES).flat() : PACKAGES[name];
-const reports = `reports/mutation/${name}`;
+const files = process.env.MIGACE_MUTATION_FILES?.split('\n').filter(file => file !== '');
+const mutate = files ?? (name === 'all' ? Object.values(PACKAGES).flat() : PACKAGES[name]);
+const reports = process.env.MIGACE_MUTATION_REPORTS || `reports/mutation/${name}`;
 
 export default {
     testRunner: 'vitest',

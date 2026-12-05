@@ -36,6 +36,22 @@ describe('Mutation testing on a computer with limited memory', () => {
         expect(config).toMatchObject({ incrementalFile: `reports/mutation/${name}/incremental.json`, jsonReporter: { fileName: `reports/mutation/${name}/mutation.json` } });
     });
 
+    test('a list of files takes the place of the files of the package', async () => {
+        const config = await configWith({ MIGACE_MUTATION_PACKAGE: 'core', MIGACE_MUTATION_FILES: 'core/src/a.ts\ncore/src/b.ts' });
+
+        expect(config.mutate).toEqual(['core/src/a.ts', 'core/src/b.ts']);
+    });
+
+    test('a folder of reports takes the place of the folder of the package', async () => {
+        const config = await configWith({ MIGACE_MUTATION_PACKAGE: 'core', MIGACE_MUTATION_REPORTS: '/work/chunks/core-1' });
+
+        expect(config).toMatchObject({
+            incrementalFile: '/work/chunks/core-1/incremental.json',
+            jsonReporter: { fileName: '/work/chunks/core-1/mutation.json' },
+            htmlReporter: { fileName: '/work/chunks/core-1/mutation.html' },
+        });
+    });
+
     test('an unknown package is an error that lists the packages', async () => {
         await expect(configWith({ MIGACE_MUTATION_PACKAGE: 'cli' })).rejects.toThrow('Unknown package "cli" for mutation testing. The packages: core, migql, postgresql.');
     });
