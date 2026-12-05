@@ -35,8 +35,8 @@ From [Stable state and release](../engineering/stable-state-and-release.md).
 | `npm run test:coverage` | 2,189 tests pass; lines 99.2 %, branches 94.1 %, functions 99.4 % |
 | `npm run test:server` on PostgreSQL 18.7 and 15.20, here | pass, 40 tests and 1 skipped. The PostgreSQL installed here is 14, which the tests refuse; 15 and 18 were taken from the apt repository of the PostgreSQL project, their SHA-256 checked against its list of packages. |
 | `npm run test:java` | pass, 59 tests |
-| Workflow on Linux, Windows and macOS for the published commit | see "After the push" |
-| Oldest PostgreSQL on Linux, by hand | see "After the push" |
+| Workflow on Linux, Windows and macOS for the published commit | green for `25fdc7a`, on push and when started by hand |
+| Oldest PostgreSQL on Linux, by hand | green: PostgreSQL 15.20 from the apt repository of the PostgreSQL project, 40 tests and 1 skipped |
 | Mutation testing, full runs | **not run for this release.** On this computer the full runs of all packages take about a day; the owner decided to publish without them. The scores on the website and in the README are from the full runs of 28 and 29 November, and the pages say so. The incremental run of `databases/postgresql/` was stopped at 59 of 750 mutants. On the way, Stryker's first run of all tests took longer than its default limit of 5 minutes since the tests of `cli/`; `stryker.config.mjs` now allows 30 minutes. The weekly job on GitHub uses the same file. |
 | `node tools/break-the-script.mjs` | 47 of 47 breaks noticed |
 | Build of the website, every internal link and anchor | 29 pages, no broken link |
@@ -50,3 +50,7 @@ From [Stable state and release](../engineering/stable-state-and-release.md).
 | An older runner still works | the format of the script is still 1; `clients/contract/` did not change |
 | Private words | `.private-words` does not exist in this working copy, and the hook of `tools/git-hooks/` is not installed here; nothing to check |
 | The banner | right: nothing is released as a package |
+
+## After the push
+
+`main` moved from `d1d62a5` to `25fdc7a` without a merge commit. The workflow of the website ended without error. The published pages "What exists today", "Configuration" and "How MIG-Ace is tested" show the new text. The nightly job is listed in the workflows of the repository and starts from the file on `main`.
