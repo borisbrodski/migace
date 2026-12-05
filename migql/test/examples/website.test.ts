@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { loadModule } from 'libpg-query';
 import { describe, expect, test } from 'vitest';
-import { schemaObjectsUsedBy } from '../../generators/postgresql/plan.js';
+import { partProblemsOf } from '../../generators/postgresql/plan.js';
 import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
 import { partsOf } from '../../src/model/snippet.js';
 import { createMigql } from '../support.js';
@@ -35,7 +35,8 @@ describe('Examples of the website', () => {
 
             expect(document).toHaveNoErrors();
             // M4.6-AC-13: no example uses a view, a function or a procedure of the bookshop's schema/.
-            expect(partsOf(document.parseResult.value).flatMap(part => schemaObjectsUsedBy(part, BOOKSHOP_OBJECTS))).toEqual([]);
+            // M5.5-AC-06: no native part changes a view, a function, a procedure or a trigger, or uses cascade.
+            expect(partsOf(document.parseResult.value).flatMap(part => partProblemsOf(part, BOOKSHOP_OBJECTS))).toEqual([]);
         });
     }
 });

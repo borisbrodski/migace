@@ -1,5 +1,6 @@
 import type { PlanPart } from '@migace/core';
 import { parseSync } from 'libpg-query';
+import { isRefused } from './native-statements.js';
 import type { SchemaFolder, SchemaObject, SchemaStatement } from './schema-folder.js';
 
 /**
@@ -62,10 +63,13 @@ export function sqlOf(part: PlanPart): string[] {
     return [...part.steps.map(step => step.sql), ...conditions.map(condition => `select (${condition.sql})`)];
 }
 
-/** The views of the schema folder that a part uses, as "view v_order_totals", in the order they are met. Calls are checked in calls.ts. */
+/**
+ * The views of the schema folder that a part uses, as "view v_order_totals", in the order they are met. Calls are checked
+ * in calls.ts. A statement that changes a view is refused there, with a message of its own.
+ */
 export function objectsUsedBy(part: PlanPart, objects: SchemaObject[]): string[] {
     const uses: string[] = [];
-    for (const sql of sqlOf(part)) {
+    for (const sql of sqlOf(part).filter(each => !isRefused(each))) {
         for (const name of namesIn(sql).relations) {
             const view = objects.find(object => object.kind === 'view' && object.name === name);
             if (view && !uses.includes(`view ${view.name}`)) {

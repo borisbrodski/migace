@@ -1,5 +1,6 @@
 import { parsePlPgSQLSync, parseSync } from 'libpg-query';
 import { BUILT_IN_FUNCTIONS } from './built-in-functions.js';
+import { statementProblems } from './native-statements.js';
 
 /**
  * A part calls the functions that come with PostgreSQL, and nothing else. The calls are found with PostgreSQL's
@@ -29,7 +30,10 @@ export function builtInFunctions(version: number): { version: number, names: Rea
     return { version: chosen, names: new Set(BUILT_IN_FUNCTIONS[chosen]) };
 }
 
-/** The calls of a statement in the order they are written, and what the build cannot check. A text that is no SQL has none. */
+/**
+ * The calls of a statement in the order they are written, and the problems: what the build cannot check, and what a
+ * part may not do. A text that is no SQL has none.
+ */
 export function callsIn(sql: string): { calls: Call[], problems: string[] } {
     const found = { calls: [] as Call[], problems: [] as string[] };
     let tree: Node;
@@ -63,6 +67,11 @@ function walk(node: Node, found: { calls: Call[], problems: string[] }): void {
     if ('DoStmt' in fields) {
         doBlock((fields.DoStmt as Fields).args as Node[], found);
         return;
+    }
+    for (const [key, value] of Object.entries(fields)) {
+        if (key.endsWith('Stmt')) {
+            found.problems.push(...statementProblems(key, value as Fields));
+        }
     }
     Object.values(fields).forEach(value => walk(value, found));
 }

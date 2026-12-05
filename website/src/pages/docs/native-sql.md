@@ -56,6 +56,18 @@ Your own functions are brought up to date after all snippets, so a part would me
 - `execute` in a `do` block runs a text. The build accepts it only for a single text in quotes, which it reads like any statement. A text that is put together while the block runs cannot be checked and is refused.
 - A function that runs without being named is not a call of the part: a trigger, the default of a column, a check constraint. A native `insert` into a table with a trigger is fine.
 
+## What a native part may not change
+
+Views, functions, procedures and triggers live in `schema/`, and every run brings them up to date after the snippets. A native part therefore may not create, replace, change, rename, drop or comment on one of them, nor grant rights on a function. This holds for the objects of `schema/` and for any other, also in a `do` block. The build refuses such a statement and names the object:
+
+```text
+migrations/20260612-0900-book-stock.migql.yaml, part "stock-view": creates the view v_book_stock. Views, functions, procedures and triggers belong in schema/: a run brings them up to date after the snippets.
+```
+
+- A part may switch a trigger off and on again: `alter table book disable trigger …` and `enable trigger …`, for example around a large update.
+- `cascade` is refused in a `drop` and in `alter table … drop column`. It drops the views and triggers that depend on the object without naming them. Without `cascade`, a run drops the views of `schema/` that stand in the way of a change and creates them again.
+- Materialized views are not brought up to date by a run. A native part creates, refreshes, changes and drops them.
+
 ## What you give up
 
 For a native part MIG-Ace cannot do what it does for a `do` statement:

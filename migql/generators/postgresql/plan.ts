@@ -136,16 +136,13 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
     const testRows = testRowsOf(snippet, source.file);
     const partPlace = (part: Part) => placeOf(source, part, `${source.file}, part "${part.name}"`);
     const parts = partsOf(snippet).map(part => attempt(() => compilePart(part, source.checksums.get(part.name) ?? ''), problems, partPlace(part)));
-    const routines = new Set(objects.filter(object => object.kind === 'function' || object.kind === 'procedure').map(object => object.name));
     partsOf(snippet).forEach((part, index) => {
         const compiled = parts[index];
         if (!compiled) {
             return;
         }
         const place = partPlace(part);
-        problems.push(...objectsUsedBy(compiled, objects).map(object => at(place, `uses the ${object} of schema/. ` +
-            'Views of schema/ are installed after the snippets, so a snippet cannot use them.')));
-        problems.push(...callProblems(sqlOf(compiled), routines, version).map(problem => at(place, problem)));
+        problems.push(...problemsOfCompiled(compiled, objects, version).map(problem => at(place, problem)));
         const gone = viewsGoneFor(compiled.steps.flatMap(step => step.columns ?? []), objects);
         if (gone.length > 0) {
             findings.push(at(place, `the views ${gone.join(', ')} go for a time: a run drops them before this part and creates them again at its end. ` +
@@ -163,13 +160,25 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
     };
 }
 
-/** The objects of the schema folder that a part uses, as "view v_order_totals". A part that cannot be compiled uses none. */
-export function schemaObjectsUsedBy(part: Part, objects: SchemaObject[]): string[] {
+/**
+ * The problems of one part that the build of a project reports, without the place, for a check of a single part such as
+ * an example. A part that cannot be compiled has none here.
+ */
+export function partProblemsOf(part: Part, objects: SchemaObject[], version = DEFAULT_POSTGRESQL_VERSION): string[] {
     try {
-        return objectsUsedBy(compilePart(part, ''), objects);
+        return problemsOfCompiled(compilePart(part, ''), objects, version);
     } catch {
         return [];
     }
+}
+
+/** The views of the schema folder that a part uses, and what its statements may not do or call. */
+function problemsOfCompiled(part: PlanPart, objects: SchemaObject[], version: number): string[] {
+    const routines = new Set(objects.filter(object => object.kind === 'function' || object.kind === 'procedure').map(object => object.name));
+    return [
+        ...objectsUsedBy(part, objects).map(object => `uses the ${object} of schema/. Views of schema/ are installed after the snippets, so a snippet cannot use them.`),
+        ...callProblems(sqlOf(part), routines, version),
+    ];
 }
 
 /** Collects the problem of one snippet or part, so that all problems of a project are reported together. */
