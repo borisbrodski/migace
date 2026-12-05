@@ -2,7 +2,7 @@
 layout: ../../layouts/Doc.astro
 title: What exists today
 description: The implementation status of MIG-Ace - which features are built and tested, which are specified and next, and which are designed but not started.
-lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 29 November 2026.
+lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 5 December 2026.
 ---
 
 ## In one paragraph
@@ -82,7 +82,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 
 ## Known defects in what is built
 
-A review of the code found three defects, corrected since 28 November 2026. A test on the workflow found a fourth, corrected on 29 November 2026. Each has a test that shows the defect on the code before:
+A review of the code found three defects, corrected since 28 November 2026. A test on the workflow found a fourth, corrected on 29 November 2026. A fifth was found while `mig baseline` was built and corrected on 5 December 2026. Each has a test that shows the defect on the code before:
 
 | Defect | Corrected |
 |---|---|
@@ -90,6 +90,7 @@ A review of the code found three defects, corrected since 28 November 2026. A te
 | A run that failed at a statement outside a transaction kept its lock | The end of every run gives the session back as it was: no lock, no function, the search path and limits it had. |
 | Two column names that differ only in case, and that are also keywords, got the same checksum | A name counts with its characters, wherever it stands. |
 | A step that waited for a lock could name a session of another database on the same server as the one that held it | The run looks at the locks of its own database only. |
+| After a character outside ASCII, such as the á of "Pedro Páramo", a SQL file was split into statements at the wrong places | A file of `schema/` and a baseline are split where PostgreSQL's parser says, counted in characters. |
 
 ## How it is checked
 

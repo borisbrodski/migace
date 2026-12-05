@@ -73,6 +73,7 @@ The file is optional. Without it, MIG-Ace uses the defaults.
 | `postgresql.server` | A PostgreSQL server to use instead of the database in memory, see below. | none |
 | `llm.endpoint`, `llm.model` | The LLM that names and groups [generated snippets](/docs/generated-snippets/) and fills a new baseline with realistic rows. Only the schema is sent to it, never a row. Any server that offers the chat completions of OpenAI works, a local one too. | no LLM |
 | `llm.api-key` | The key for that endpoint. | none |
+| `llm.timeout` | How many seconds MIG-Ace waits for one answer of the LLM. | `300` |
 | `proxy` | The proxy for the LLM. | none |
 | `batch` | `true` means: never ask a question. | `false` |
 | `color` | `auto`, `always` or `never`. | `auto` |

@@ -5,15 +5,15 @@ description: Test counts, code coverage and mutation testing of MIG-Ace, with th
 lead: A tool that changes production databases has to be tested harder than the applications that use it. This page says how MIG-Ace is tested, how much of its code the tests reach, and how we check that the tests would notice a mistake.
 ---
 
-> MIG-Ace is in early development. The numbers on this page are from 28 November 2026 and cover the parts that exist: the language, the PostgreSQL generation, the migration script with its ledger, and the Java runner.
+> MIG-Ace is in early development. The tests and the coverage on this page are from 5 December 2026, the mutation scores from the full runs of 28 and 29 November 2026. They cover the parts that exist: the language, the PostgreSQL generation, the migration script with its ledger, the Java runner, and the `mig` command.
 
 ## The numbers
 
 | | Measured | Enforced in every build |
 |---|---|---|
-| **Tests, TypeScript** | 1,718 | all pass |
+| **Tests, TypeScript** | 2,189 | all pass |
 | **Tests, Java runner** | 59 | all pass |
-| **Tests on a real PostgreSQL server** | 39, on versions 15 and 18 | all pass |
+| **Tests on a real PostgreSQL server** | 40, on versions 15 and 18 | all pass |
 | **Line coverage, TypeScript** | 99.2 % | at least 99 % |
 | **Branch coverage, TypeScript** | 94.1 % | at least 94 % |
 | **Function coverage, TypeScript** | 99.4 % | at least 99 % |
@@ -35,7 +35,7 @@ Coverage says which lines the tests run. It does not say whether a test would fa
 - The first run on the Java runner found 16 changes that no test noticed, a score of 85 %. Tests were added for them. Today four remain: three in the three lines that start the program, and one change that does not alter the behaviour.
 - The four that remain in the Java runner are listed in the repository, with the reason for each.
 
-**Breaking the migration script.** Most logic of a migration is SQL inside the generated script, where a mutation tool sees only text. So a small program breaks it, one rule at a time, and runs the tests. It breaks 21 rules today, for example:
+**Breaking the migration script.** Most logic of a migration is SQL inside the generated script, where a mutation tool sees only text. So a small program breaks it, one rule at a time, and runs the tests. It breaks 47 rules today, for example:
 
 | What was broken | Noticed by |
 |---|---|
@@ -48,7 +48,7 @@ Coverage says which lines the tests run. It does not say whether a test would fa
 | The end of a run does not release its lock | a test that checks the session after every run |
 | A part counts as run when only its first step is done | **nothing**, at first |
 
-The last one was a real gap when the series started with eleven rules. A test for it was added. All 21 are noticed now.
+The last one was a real gap when the series started with eleven rules. A test for it was added. All 47 are noticed now.
 
 The series once fooled itself: after an update of the test tool, one of its commands ran fewer tests than it named, and it reported every break as noticed by the slower tests alone. Its output showed this, and it was corrected.
 
