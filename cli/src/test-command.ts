@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { compare, type Database, type DatabaseProvider, differencesText, type SchemaModel } from '@migace/core';
+import { compare, type Database, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@migace/core';
 import { statementsOf } from '@migace/migql';
-import { applied, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict, writeScript } from '@migace/postgresql';
+import { applied, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, DEFAULT_SCRIPT, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
@@ -56,7 +56,7 @@ export function testCommand(databases: DatabaseProvider): Command {
             const script = writeScript({ ...plan, fingerprint: expected.fingerprint });
             writeFile(path.join(project.settings.folder, DEFAULT_SCRIPT), script);
             for (const baseline of baselines) {
-                await proof.baseline(baseline, script, expected.model);
+                await proof.baseline(baseline, script, plan, expected.model);
             }
             await proof.install(script, expected.model);
             return proof.end(baselines.length) ? EXIT.done : EXIT.problem;
@@ -117,11 +117,11 @@ class Proof {
         }
     }
 
-    async baseline(baseline: Baseline, script: string, expected: SchemaModel): Promise<void> {
+    async baseline(baseline: Baseline, script: string, plan: Plan, expected: SchemaModel): Promise<void> {
         const database = await this.databases.create();
         try {
             const proven = await this.load(database, baseline)
-                && await this.migrate(database, baseline.name, script, expected, 'migrated', 'B', `baseline ${baseline.name} after the migration`);
+                && await this.migrate(database, baseline.name, script, expected, 'migrated', 'B', `baseline ${baseline.name} after the migration`, plan);
             await this.dump(database, baseline.name);
             this.failedBaselines += proven ? 0 : 1;
         } finally {
@@ -133,7 +133,7 @@ class Proof {
         const database = await this.databases.create();
         try {
             await database.send(`create schema if not exists "${this.schema.replace(/"/g, '""')}"`);
-            this.installFailed = !await this.migrate(database, 'install', script, expected, 'installed', 'installed', 'the install on an empty database');
+            this.installFailed = !await this.migrate(database, 'install', script, expected, 'installed', 'installed', 'the install on an empty database', undefined);
             await this.dump(database, 'install');
         } finally {
             await database.close();
@@ -188,8 +188,10 @@ class Proof {
     }
 
     /** Runs the script, compares the result with A, and runs the script a second time. */
-    private async migrate(database: Database, label: string, script: string, expected: SchemaModel, verb: string, side: string, actual: string): Promise<boolean> {
-        const run = await runOn(database, script, this.schema, this.prefix);
+    /** Runs the script, with the test data of the plan on a baseline, compares the result with A, and runs the script a second time. */
+    private async migrate(database: Database, label: string, script: string, expected: SchemaModel, verb: string, side: string, actual: string,
+        plan: Plan | undefined): Promise<boolean> {
+        const run = plan ? await runWithTestData(database, script, plan, this.schema, this.prefix) : { ...await runOn(database, script, this.schema, this.prefix), tables: [], notes: [], coverage: [] };
         const notes = run.notices.filter(notice => /^Left alone, not installed by MIG-Ace|It is not in schema\/ and does not come back/.test(notice)).map(notice => `  note: ${notice}`);
         if (run.failure) {
             const where = label === 'install' ? 'on an empty database' : `on baseline ${label}`;
@@ -197,10 +199,14 @@ class Proof {
                 `${run.failure.label} failed ${where}`,
                 ...(run.failure.statement ?? '').split('\n').filter(line => line.length > 0).map(line => `  ${line}`),
                 `  ERROR: ${run.failure.message}`,
+                ...('hint' in run.failure && run.failure.hint ? [`  ${run.failure.hint}`] : []),
             ]);
         }
         const done = await applied(database, this.schema, this.prefix);
         this.line(label, label === 'install' ? 'installed on an empty database' : `${verb}: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true, [], notes);
+        // A missing test row fails the baseline; the comparison and the second run are still reported.
+        const covered = !plan || this.line(label, `test data: ${run.tables.length > 0 ? run.tables.join(', ') : 'no rows'}`, run.coverage.length === 0,
+            run.coverage.flatMap(problem => problem.split('\n').map((line, index) => (index === 0 ? `✗ ${line}` : line))), run.notes.map(note => `  note: ${note}`));
         const model = await readModel(database, this.schema, this.prefix);
         const differences = compare(expected, model);
         if (differences.length > 0) {
@@ -222,7 +228,7 @@ class Proof {
                 ...differencesText(changed).trimEnd().split('\n').filter(line => line.length > 0).map(line => `  ${line}`),
             ]);
         }
-        return this.line(label, 'run again: nothing left to do', true);
+        return this.line(label, 'run again: nothing left to do', true) && covered;
     }
 
     private async dump(database: Database, name: string): Promise<void> {
@@ -239,7 +245,7 @@ class Proof {
         const status = passed ? this.paint('ok', 'ok') : this.paint('error', 'FAILED');
         this.invocation.environment.stdout.write([
             `${label.padEnd(10)} ${text.padEnd(48)} ${status}`,
-            ...details.map((detail, index) => (index === 0 && !passed ? `  ✗ ${detail}` : `  ${detail}`)),
+            ...details.map((detail, index) => (index === 0 && !passed && !detail.startsWith('✗') ? `  ✗ ${detail}` : `  ${detail}`)),
             ...notes.map(note => `  ${note}`),
             '',
         ].join('\n'));

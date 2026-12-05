@@ -56,7 +56,7 @@ describe('The rows of a new snippet', () => {
     });
 });
 
-// M5.3-AC-06, M5.3-AC-08
+// M5.3-AC-06, M5.3-AC-08, M5.3-AC-28
 describe('A snippet that is not new', () => {
     test('gets no rows; when only some of its parts are done, the report says that its rows were left out', async () => {
         const database = await baseline();
@@ -84,6 +84,21 @@ describe('A test row', () => {
     });
 });
 
+describe('A run in which a part fails', () => {
+    test('inserts no row after the failure, and reports the failure of the part', async () => {
+        const database = await baseline();
+        const plan = planOf(
+            snippet('20260302-0900-a', [part('broken', 'alter table orders add column note text not null')]),
+            snippet('20260303-0900-b', [part('review', 'create table review (id bigint primary key)')], [rowOf('after', 'review', 'all')]),
+        );
+
+        const { failure } = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(failure?.label).toBe('20260302-0900-a, part broken');
+        expect(await database.query("select to_regclass('public.review') is null as gone")).toEqual([{ gone: true }]);
+    });
+});
+
 // M5.3-AC-21, M5.3-AC-22
 describe('A test row that PostgreSQL refuses', () => {
     test('fails the run with the snippet, the place of the entry, the statement and the message', async () => {
@@ -101,8 +116,33 @@ describe('A test row that PostgreSQL refuses', () => {
     });
 });
 
+// M5.3-AC-23
+describe('A test row for a table that does not exist', () => {
+    test('fails the run with the moment and the place of the entry', async () => {
+        const database = await baseline();
+        const plan = planOf(snippet('20260302-0900-a', [part('p', 'select 1')], [rowOf('before', 'review', 'all')]));
+
+        const { failure } = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(failure).toEqual({ label: '20260302-0900-a, the test row at migrations/x.migql.yaml:9', message: 'The table review does not exist before the snippet runs.' });
+    });
+});
+
 // M5.3-AC-24, M5.3-AC-25, M5.3-AC-27
 describe('The coverage rule', () => {
+    test('names no column when every column has a value in some row, and every column that may be empty is empty in some row', async () => {
+        const database = await baseline();
+        const plan = planOf(snippet('20260302-0900-a', [part('create', 'create table pair (id bigint primary key, a text, b text)'),
+            part('fill', "insert into pair values (1, 'a', null), (2, null, 'b')")]));
+
+        const result = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(result.coverage).toEqual([
+            'pair has no row with a value in every column\n  Add a testdata entry with "fill: all" to 20260302-0900-a.',
+            'pair has no row in which every column that may be empty is empty\n  Add a testdata entry with "fill: required" to 20260302-0900-a.',
+        ]);
+    });
+
     test('asks a full and a minimal row of a new table, and names the columns that stand in the way', async () => {
         const database = await baseline();
         const plan = planOf(snippet('20260309-1400-review-table', [part('create', 'create table review (id bigint primary key, stars integer not null, review_text text)')],
@@ -163,15 +203,19 @@ describe('The coverage rule', () => {
     });
 });
 
+// M5.3-AC-10
 describe('The proof with test data', () => {
-    test('leaves a database as the plain run of the script does, apart from the rows', async () => {
+    test('leaves a database and its session as the plain run of the script does, apart from the rows', async () => {
         const plain = await baseline();
         const withRows = await baseline();
         const plan = planOf(snippet('20260302-0900-a', [part('note', 'alter table orders add column note text')], [rowOf('after', 'orders', 'all')]));
+        const session = (database: Database) => database.query("select current_setting('search_path') as path, current_setting('lock_timeout') as lock_timeout, " +
+            "current_setting('statement_timeout') as statement_timeout, coalesce(current_setting('migace.run_schema', true), '') as run_schema");
 
         await runOn(plain, writeScript(plan), 'public');
         await runWithTestData(withRows, writeScript(plan), plan, 'public', 'mig_');
 
         expect(await readModel(withRows, 'public', 'mig_')).toEqual(await readModel(plain, 'public', 'mig_'));
+        expect(await session(withRows)).toEqual(await session(plain));
     });
 });

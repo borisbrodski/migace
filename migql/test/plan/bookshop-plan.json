@@ -424,6 +424,16 @@
           ]
         }
       ],
+      "testData": [
+        {
+          "moment": "after",
+          "table": "orders",
+          "fill": "required",
+          "values": {},
+          "file": "20260525-1100-orders-ship-by.migql.yaml",
+          "line": 19
+        }
+      ],
       "writes": {
         "tables": [
           "orders"

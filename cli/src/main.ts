@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import { PGLITE } from '@migace/postgresql';
 import { type Command, EXIT, type Option } from './command.js';
+import { baselineCommand } from './baseline-command.js';
 import { compileCommand } from './compile-command.js';
 import { configCommand } from './config-command.js';
 import { testCommand } from './test-command.js';
@@ -25,7 +26,7 @@ export const COMMANDS: Command[] = [
     compileCommand(PGLITE),
     configCommand(PGLITE),
     testCommand(PGLITE),
-    notBuilt('baseline', 'Makes a baseline: a dump of the schema of now, with its ledger and test rows.'),
+    baselineCommand(PGLITE),
     notBuilt('make', 'Writes a snippet from the difference between the schema files and the migrations.'),
     notBuilt('release', 'Freezes the snippets of a release.'),
     notBuilt('archive', 'Moves the snippets of old releases out of the way.'),

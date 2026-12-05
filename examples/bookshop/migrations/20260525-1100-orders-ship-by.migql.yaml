@@ -14,3 +14,7 @@ parts:
       batch: 20000 by id
       verify-after:
         - all: orders.ship_by is not null
+
+testdata:
+  - table: orders
+    fill: required

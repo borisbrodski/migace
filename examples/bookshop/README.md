@@ -18,6 +18,7 @@ The snippets are the ones the website shows. They differ where the tool does not
 | `repair-order-status` | `when: ran order-status.link-status`, without `from 1.2.0` | release files exist |
 | `orders-customer-index` | written as `create index concurrently`, as `mig make` writes it | – |
 | `book-price-check` | written with the action `constraint-add-check` | – |
+| `orders-ship-by` | brings an order with the mandatory columns only, which the coverage rule asks after `ship_by` is filled for every order | – |
 
 ## How the folders fit together
 

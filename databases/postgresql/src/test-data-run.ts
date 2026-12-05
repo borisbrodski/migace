@@ -38,6 +38,7 @@ export async function runWithTestData(database: Database, script: string, plan: 
     const coverage: string[] = [];
     const notices: string[] = [];
     let current: { snippet: PlanSnippet, before: SchemaModel } | undefined;
+    let stopped = false;
 
     const insert = async (snippet: PlanSnippet, moment: 'before' | 'after') => {
         for (const row of (snippet.testData ?? []).filter(each => each.moment === moment)) {
@@ -73,7 +74,14 @@ export async function runWithTestData(database: Database, script: string, plan: 
             parameters: { schema },
             onNotice: notice => notices.push(notice),
             beforeStatement: async label => {
-                if (label === undefined) {
+                if (label === undefined || stopped) {
+                    return;
+                }
+                // After a failed part the script goes through the rest without running it; then no row is inserted either.
+                const [{ failed }] = await database.query("select coalesce(current_setting('migace.failed', true), '') <> '' as failed");
+                if (failed === true) {
+                    stopped = true;
+                    current = undefined;
                     return;
                 }
                 const snippet = plan.snippets.find(each => label === each.name || label.startsWith(`${each.name}, `));
@@ -85,7 +93,11 @@ export async function runWithTestData(database: Database, script: string, plan: 
                     await enter(snippet);
                 }
             },
-            afterStatements: leave,
+            afterStatements: async () => {
+                if (!stopped) {
+                    await leave();
+                }
+            },
         });
     } catch (error) {
         if (error instanceof RowFailed) {
@@ -99,13 +111,9 @@ export async function runWithTestData(database: Database, script: string, plan: 
     return { notices, tables: [...tables].sort(), notes, coverage };
 }
 
-/** The parts that are done, by the uid of their snippet, as the ledger has them before the run. */
+/** The parts that are done, by the uid of their snippet, as the ledger has them before the run. A baseline always has its ledger. */
 async function partsDone(database: Database, schema: string, prefix: string): Promise<Map<string, Set<string>>> {
-    const [{ found }] = await database.query("select to_regclass(quote_ident($1) || '.' || quote_ident($2)) is not null as found", [schema, `${prefix}part_run`]);
     const done = new Map<string, Set<string>>();
-    if (found !== true) {
-        return done;
-    }
     for (const row of await database.query(`select distinct snippet_uid, part from ${quoted(schema)}.${quoted(`${prefix}part_run`)} where state = 'done'`)) {
         done.set(String(row.snippet_uid), (done.get(String(row.snippet_uid)) ?? new Set()).add(String(row.part)));
     }

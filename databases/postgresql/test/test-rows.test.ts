@@ -136,6 +136,37 @@ describe('A key that the database does not give', () => {
     });
 });
 
+// M5.3-AC-16, M5.3-AC-17
+describe('Keys and arrays of other types', () => {
+    test('a key of numeric, floating point, uuid and date counts as well; an array of numbers has one number', async () => {
+        const target = await database('create table measure (amount numeric(6, 2) primary key, ratio double precision unique not null, ref uuid unique not null, ' +
+            'day date unique not null, at timestamptz unique not null, sizes integer[] not null)');
+        const writer = rowWriter(target, 'shop');
+
+        const first = await writer.insert(row('measure', 'all'));
+        const second = await writer.insert(row('measure', 'required'));
+
+        expect(first).toMatchObject({ amount: '9999.00', ratio: 1000000000, ref: '00000000-0000-4000-8000-000000000001', sizes: [1] });
+        expect(second).toMatchObject({ amount: '9998.00', ratio: 999999999, ref: '00000000-0000-4000-8000-000000000002', sizes: [] });
+        expect(second.day).not.toEqual(first.day);
+    });
+
+    test('a table whose only column the database fills gets a row of defaults', async () => {
+        const target = await database('create table counter (id bigint generated always as identity primary key)');
+
+        expect(await rowWriter(target, 'shop').insert(row('counter', 'all'))).toEqual({ id: 1 });
+    });
+
+    test('a check that refuses a value that the entry gave has no hint', async () => {
+        const target = await database('create table review (id bigint primary key, stars integer not null check (stars between 1 and 5))');
+
+        const refused = await rowWriter(target, 'shop').insert(row('review', 'all', { stars: { sql: '9' } })).catch(error => error as RowRefused);
+
+        expect(refused.message).toMatch(/violates check constraint "review_stars_check"/);
+        expect(refused.hint).toBeUndefined();
+    });
+});
+
 // M5.3-AC-16
 describe('An enumeration', () => {
     test('takes its first label', async () => {

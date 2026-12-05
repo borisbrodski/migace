@@ -1,0 +1,151 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { loadStatements, PGLITE } from '@migace/postgresql';
+import { statementsOf } from '@migace/migql';
+import { bookshopCopy, folderWith, mig } from './support.js';
+
+const steps = (stdout: string) => stdout.split('\n').filter(line => /^\S/.test(line));
+
+// M5.3-AC-35, M5.3-AC-36, M5.3-AC-37, M5.3-AC-39, M5.3-AC-40
+describe('mig baseline', () => {
+    test('makes the folder of the baseline with one dump, which mig test proves', async () => {
+        const folder = bookshopCopy();
+        fs.rmSync(path.join(folder, 'baselines'), { recursive: true });
+
+        const made = await mig(['baseline', '1.3.0'], { cwd: folder });
+
+        expect(made.stderr).not.toContain(': error: ');
+        expect(made.code).toBe(0);
+        expect(fs.readdirSync(path.join(folder, 'baselines/1.3.0'))).toEqual(['1.3.0.sql']);
+        expect(made.stdout).toMatch(/^wrote baselines\/1\.3\.0\/1\.3\.0\.sql$/m);
+        expect(made.stdout).toMatch(/^ {2}6 tables, 9 rows: book, customer, order_item, order_status, orders, review$/m);
+        const tested = await mig(['test'], { cwd: folder });
+        expect(steps(tested.stdout).at(-1)).toBe('Proven with 1 baseline.');
+    });
+
+    test('has the install of now: every snippet included, every table with a full and a minimal row, and no row in the tables of the ledger', async () => {
+        const folder = bookshopCopy();
+        await mig(['baseline', '1.3.0'], { cwd: folder });
+        const database = await PGLITE.create();
+        try {
+            await loadStatements(database, statementsOf(fs.readFileSync(path.join(folder, 'baselines/1.3.0/1.3.0.sql'), 'utf8')).map(each => ({ ...each, file: 'x' })));
+
+            expect(await database.query("select count(*)::integer as snippets, count(*) filter (where state = 'included')::integer as included from public.mig_snippet"))
+                .toEqual([{ snippets: 10, included: 10 }]);
+            expect(await database.query('select count(*)::integer as rows from public.review')).toEqual([{ rows: 2 }]);
+            expect(await database.query('select count(*)::integer as rows from public.review where review_text is null')).toEqual([{ rows: 1 }]);
+            // The ledger has the steps of the install only, and no test row.
+            expect(await database.query("select count(*)::integer as runs from public.mig_part_run where snippet_uid not like '@%'")).toEqual([{ runs: 0 }]);
+        } finally {
+            await database.close();
+        }
+    });
+
+    test('gives the same file, byte for byte, every time', async () => {
+        const first = bookshopCopy();
+        const second = bookshopCopy();
+
+        await mig(['baseline', 'b'], { cwd: first });
+        await mig(['baseline', 'b'], { cwd: second });
+
+        expect(fs.readFileSync(path.join(second, 'baselines/b/b.sql'), 'utf8')).toBe(fs.readFileSync(path.join(first, 'baselines/b/b.sql'), 'utf8'));
+    });
+
+    test('with a name that a baseline has already ends with exit code 2, unless --replace is given', async () => {
+        const folder = bookshopCopy();
+
+        const refused = await mig(['baseline', '1.0.0'], { cwd: folder });
+        const replaced = await mig(['baseline', '1.0.0', '--replace'], { cwd: folder });
+
+        expect(refused.code).toBe(2);
+        expect(refused.stderr).toContain('mig baseline: the baseline 1.0.0 exists already in baselines/1.0.0/. Give another name, or --replace to make it again.\n');
+        expect(replaced.code).toBe(0);
+        expect(fs.readdirSync(path.join(folder, 'baselines/1.0.0'))).toEqual(['1.0.0.sql']);
+    });
+
+    // M5.3-AC-41
+    test('of the bookshop is migrated by mig test with only a snippet that is added later', async () => {
+        const folder = bookshopCopy();
+        fs.rmSync(path.join(folder, 'baselines'), { recursive: true });
+        await mig(['baseline', '1.3.0'], { cwd: folder });
+        fs.writeFileSync(path.join(folder, 'migrations/20261001-0900-book-isbn.migql.yaml'), 'migration: 20261001-0900-book-isbn\nuid: 01JG0000000000000000000097\nparts:\n' +
+            '  - add-isbn:\n      do: alter table book add column isbn varchar(17)\n\ntestdata:\n  - table: book\n    fill: all\n');
+        fs.writeFileSync(path.join(folder, 'schema/101-generated.sql'), fs.readFileSync(path.join(folder, 'schema/101-generated.sql'), 'utf8')
+            .replace('  stock       integer       not null,', '  stock       integer       not null,\n  isbn        varchar(17),'));
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(steps(stdout)).toContain('1.3.0      migrated: 1 snippet, 1 part                      ok');
+    });
+
+    test('without a name ends with exit code 2 and says how to call it', async () => {
+        const { code, stderr } = await mig(['baseline'], { cwd: bookshopCopy() });
+
+        expect(code).toBe(2);
+        expect(stderr).toContain('mig baseline: the baseline needs a name: mig baseline <name>, for example the release of the database: mig baseline 1.3.0.\n');
+    });
+});
+
+// M5.3-AC-38
+describe('The rows of a baseline', () => {
+    test('are inserted in the order of the foreign keys; a foreign key that may be empty and points to a later table stays empty', async () => {
+        const folder = folderWith({
+            'migace.yaml': '', 'migrations/x.txt': '',
+            'schema/10-tables.sql': [
+                'create table author (id bigint primary key, name text not null, favourite_book_id bigint);',
+                'create table book (id bigint primary key, author_id bigint not null references author, title text not null);',
+                'alter table author add foreign key (favourite_book_id) references book;',
+            ].join('\n'),
+        });
+
+        const { code } = await mig(['baseline', 'b'], { cwd: folder });
+
+        expect(code).toBe(0);
+        const dump = fs.readFileSync(path.join(folder, 'baselines/b/b.sql'), 'utf8');
+        expect(dump.indexOf('INSERT INTO public.author')).toBeLessThan(dump.indexOf('INSERT INTO public.book'));
+        expect(dump).toMatch(/^INSERT INTO public\.author VALUES \(\d+, '[^']+', NULL\);$/m);
+    });
+
+    test('a row that a check constraint refuses ends the command with exit code 1 and the hint', async () => {
+        const folder = folderWith({ 'migace.yaml': '', 'migrations/x.txt': '', 'schema/10-tables.sql': 'create table review (id bigint primary key, stars integer not null check (stars > 3));\n' });
+
+        const { code, stderr } = await mig(['baseline', 'b'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stderr).toContain('mig baseline: a row of review cannot be inserted: new row for relation "review" violates check constraint "review_stars_check"\n' +
+            'The check constraint review_stars_check refused the generated value of stars: give this column a value in the entry.\n');
+    });
+
+    test('a project with a problem, or with a file of schema/ that fails, ends with exit code 1 and writes nothing', async () => {
+        const broken = folderWith({ 'migace.yaml': '', 'schema/10-tables.sql': 'create table t (id bigint);\n',
+            'migrations/20260302-0900-a.migql.yaml': 'migration: 20260302-0900-a\nuid: 01JG0000000000000000000095\nparts:\n  - p:\n      todo: x\n      do: delete from t\n' });
+        const failing = folderWith({ 'migace.yaml': '', 'migrations/x.txt': '', 'schema/10-tables.sql': 'create view v as select amount from nowhere;\n' });
+
+        const problem = await mig(['baseline', 'b'], { cwd: broken });
+        const failed = await mig(['baseline', 'b'], { cwd: failing });
+
+        expect(problem.code).toBe(1);
+        expect(failed.code).toBe(1);
+        expect(failed.stderr).toContain('schema/10-tables.sql:1: error: PostgreSQL refused this statement: relation "nowhere" does not exist');
+        expect(fs.existsSync(path.join(broken, 'baselines'))).toBe(false);
+        expect(fs.existsSync(path.join(failing, 'baselines'))).toBe(false);
+    });
+
+    test('a ring of mandatory foreign keys is an error that names the tables', async () => {
+        const folder = folderWith({
+            'migace.yaml': '', 'migrations/x.txt': '',
+            'schema/10-tables.sql': [
+                'create table a (id bigint primary key, b_id bigint not null);',
+                'create table b (id bigint primary key, a_id bigint not null references a);',
+                'alter table a add foreign key (b_id) references b;',
+            ].join('\n'),
+        });
+
+        const { code, stderr } = await mig(['baseline', 'b'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stderr).toContain('mig baseline: the tables a, b refer to each other with foreign keys that may not be empty. No row of one can be inserted before a row of the other.');
+    });
+});

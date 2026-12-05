@@ -13,7 +13,7 @@ const BASELINE = 'baselines/1.0.0/1.0.0.sql';
 /** The lines of the report, without the details below a failed step. */
 const steps = (stdout: string) => stdout.split('\n').filter(line => /^\S/.test(line));
 
-// M5.2-AC-19, M5.2-AC-20, M5.2-AC-22, M5.2-AC-23, M5.2-AC-27
+// M5.2-AC-19, M5.2-AC-20, M5.2-AC-22, M5.2-AC-23, M5.2-AC-27, M5.3-AC-29, M5.3-AC-30
 describe('mig test in the bookshop', () => {
     test('passes: one line per step in the order of the steps, and a last line with the number of baselines', async () => {
         const { code, stdout, stderr } = await mig(['test'], { cwd: bookshopCopy() });
@@ -24,6 +24,7 @@ describe('mig test in the bookshop', () => {
             'schema A   built from schema/                               ok',
             '1.0.0      loaded from baselines/1.0.0/                     ok',
             '1.0.0      migrated: 10 snippets, 22 parts                  ok',
+            '1.0.0      test data: customer, order_status, orders, review ok',
             '1.0.0      compared: A = B                                  ok',
             '1.0.0      run again: nothing left to do                    ok',
             'install    installed on an empty database                   ok',
@@ -249,7 +250,7 @@ describe('The options of mig test', () => {
         const database = await PGLITE.create();
         try {
             await loadStatements(database, statementsOf(fs.readFileSync(path.join(dumps, '1.0.0.sql'), 'utf8')).map(each => ({ ...each, file: '1.0.0.sql' })));
-            expect(await database.query('select count(*)::integer as orders from public.orders')).toEqual([{ orders: 4 }]);
+            expect(await database.query('select count(*)::integer as orders from public.orders')).toEqual([{ orders: 8 }]);
         } finally {
             await database.close();
         }

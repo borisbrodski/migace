@@ -28,6 +28,8 @@ interface ColumnFacts {
     /** The kind of type: b base, e enum, d domain; and the category of PostgreSQL: S string, N numeric, A array, … */
     kind: string;
     category: string;
+    /** The category of the element of an array. */
+    elementCategory?: string;
     /** The name of the base type: varchar, int4, …; for an array, of its element. */
     base: string;
     mandatory: boolean;
@@ -77,6 +79,7 @@ export function rowWriter(database: Database, schema: string): RowWriter {
                 ...(column.length !== null ? { length: Number(column.length) } : {}),
                 ...(column.precision !== null ? { precision: Number(column.precision), scale: Number(column.scale) } : {}),
                 ...(column.label !== null ? { label: String(column.label) } : {}),
+                ...(column.element_category !== null ? { elementCategory: String(column.element_category) } : {}),
             })),
             foreignKeys: constraints.filter(each => each.kind === 'f')
                 .map(each => ({ columns: each.columns as string[], target: String(each.target), targetColumns: each.target_columns as string[] })),
@@ -168,7 +171,8 @@ function plainValue(column: ColumnFacts, table: string, fill: 'all' | 'required'
     const typed = (value: string) => `${literal(value)}::${column.type}`;
     const unique = count >= 0;
     if (column.category === 'A') {
-        return fill === 'all' ? `array[${plainValue({ ...column, category: column.base === 'text' ? 'S' : column.category, type: column.type.replace(/\[\]$/, '') }, table, fill, row, -1)}]::${column.type}` : `'{}'::${column.type}`;
+        const element = { ...column, category: column.elementCategory!, type: column.type.replace(/\[\]$/, '') };
+        return fill === 'all' ? `array[${plainValue(element, table, fill, row, -1)}]::${column.type}` : `'{}'::${column.type}`;
     }
     if (column.kind === 'e') {
         return typed(column.label!);
@@ -215,7 +219,7 @@ async function checkHint(database: Database, schema: string, table: string, erro
 
 const COLUMNS = `
     select a.attname as name, format_type(a.atttypid, a.atttypmod) as type, t.typtype as kind, coalesce(b.typcategory, t.typcategory) as category,
-        coalesce(e.typname, b.typname, t.typname) as base, a.attnotnull as mandatory, (a.atthasdef and a.attgenerated = '') or a.attidentity <> '' as defaulted, a.attgenerated <> '' as computed,
+        coalesce(e.typname, b.typname, t.typname) as base, e.typcategory as element_category, a.attnotnull as mandatory, (a.atthasdef and a.attgenerated = '') or a.attidentity <> '' as defaulted, a.attgenerated <> '' as computed,
         case when coalesce(e.typname, b.typname, t.typname) in ('varchar', 'bpchar') and a.atttypmod > 4 then a.atttypmod - 4 end as length,
         case when coalesce(b.typname, t.typname) = 'numeric' and a.atttypmod > 4 then ((a.atttypmod - 4) >> 16) & 65535 end as precision,
         case when coalesce(b.typname, t.typname) = 'numeric' and a.atttypmod > 4 then (a.atttypmod - 4) & 65535 end as scale,

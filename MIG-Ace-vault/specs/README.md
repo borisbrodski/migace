@@ -27,7 +27,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M4.8 Corrections after the review of M4.4 to M4.7](m4-8-corrections.md) | done; see the [journal](../journal/2026-12-04-m4-8-corrections.md) |
 | [M5.1 The `mig` command and the project file](m5-1-mig-command-and-project-file.md) | done; see the [journal](../journal/2026-12-04-m5-1-mig-command.md) |
 | [M5.2 The proof loop](m5-2-proof-loop.md) | done; see the [journal](../journal/2026-12-05-m5-2-proof-loop.md) |
-| [M5.3 Test data](m5-3-test-data.md) | open; needs M5.2 |
+| [M5.3 Test data](m5-3-test-data.md) | done; see the [journal](../journal/2026-12-05-m5-3-test-data.md) |
 | [M5.4 An LLM for the rows of a baseline](m5-4-llm-rows.md) | open; needs M5.3 |
 
 M3.1 comes first: it changes how every name is generated, and the expected files of the later specs depend on it. M3.2 comes second: it changes what `do` generates. M4.2 and M4.3 do not depend on each other.
