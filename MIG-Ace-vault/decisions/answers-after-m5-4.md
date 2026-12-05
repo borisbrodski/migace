@@ -23,7 +23,7 @@ The specs [M6.1](../specs/m6-1-mig-make.md) and [M6.2](../specs/m6-2-llm-names.m
 - **82.** The spec [M6.3](../specs/m6-3-llm-test-data.md) gives the entries their values. Without an LLM, the entries of M6.1 stay without values.
 - **82.** "More where it fits" is, as **[direction]**: the descriptions of the snippets that are being written, and of the snippets that touched the same tables. The context is built in one place and used by every question to the LLM: rows of a baseline (M5.4), names and descriptions (M6.2), and test data (M6.3). Never a row of a database, never a value that an author gave.
 - **82.** The length of context is a machine setting, provisionally `llm.context-length`, in tokens.
-- **83.** M6.1 keeps its detection of candidates and its question for each. With `--batch`, a rename candidate still becomes a `todo`: accepting it either way would guess, and the build fails until someone decides. Hints as options are listed in [After the prototype](../after-the-prototype.md).
+- **83.** M6.1 keeps its detection of candidates and its question for each. With `--batch`, a rename candidate becomes a `todo`: accepting it either way would guess, and the build fails until someone decides. **[decided]** by the owner on 5 December: wherever `mig make` has no information, it writes a `todo`. Hints as options are listed in [After the prototype](../after-the-prototype.md).
 - **83.** A removal that is not confirmed in the terminal is written as a `todo`, so that the snippets and `schema/` cannot silently disagree.
 
 ## Rejected alternatives
