@@ -28,7 +28,9 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M5.2 Proof loop | `mig test`: baselines, migration, comparison, second run, install on an empty database. The bookshop passes; three broken copies fail. | done |
 | M5.3 Test data | The rows of `testdata` and `testdata-before`, generated values, the coverage rule, and `mig baseline` for the first baseline of a project. | done |
 | M5.4 LLM rows | `mig baseline` asks a configured LLM for realistic rows. A fake answers in the tests; a real local model is tested by hand. | done |
-| M6 Generation | `mig make` writes snippets from the comparison. | |
+| M5.5 Corrections | Native parts cannot touch views, functions or triggers; materialized views in the model; the proof names what it does not compare. | spec written |
+| M6.1 `mig make` | Snippets from the comparison: one per table, questions in a terminal, `todo` without one, a check after writing. | spec written |
+| M6.2 LLM names | An LLM groups and names the generated snippets and parts; the statements stay the same. | spec written |
 | M7 Releases and phases | Release files, the guard against accidental edits, ordering, `start` and `finish`, upgrade-path simulation. | |
 | M8 Editor | Schema-aware completion, VS Code extension. | |
 | M9 First release | Gradle plugin, documentation checked against the tool, the website loses its banner. | |
