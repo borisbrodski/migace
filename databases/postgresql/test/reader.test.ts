@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { SchemaModel } from '@migace/core';
-import { PostgresqlSchemaReader, type Query } from '../src/index.js';
+import { mergeNotCompared, PostgresqlSchemaReader, type Query } from '../src/index.js';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { createDatabase } from './support.js';
 
@@ -247,6 +247,69 @@ describe('Reading other objects', () => {
 
         expect(model.extensions.map(extension => extension.name)).toContain('pg_trgm');
         expect(model.routines).toEqual([]);
+    });
+});
+
+// M5.5-AC-12
+describe('The objects that the model does not read', () => {
+    const notCompared = async (schema: string, database = { query }) => new PostgresqlSchemaReader(database.query, { schema }).notCompared();
+
+    test('are listed by kind, in a fixed order, with their names sorted', async () => {
+        const schema = await schemaWith(
+            'create table book (id integer)',
+            'create type address_type as (street text, city text)',
+            'create type price_range as range (subtype = integer)',
+            'create type book_pair as (a integer, b integer)',
+            'create collation german_c from "C"',
+            "create function int_eq3(a integer, b integer) returns boolean language sql as 'select a = b'",
+            'create operator === (leftarg = integer, rightarg = integer, function = int_eq3)',
+            'create operator family book_ops using btree',
+            'create text search configuration book_search (copy = simple)',
+            'create text search dictionary book_dict (template = simple)',
+            "create conversion book_conv for 'LATIN1' to 'UTF8' from iso8859_1_to_utf8",
+            'create aggregate sum_int(integer) (sfunc = int4pl, stype = integer)',
+            'create foreign data wrapper book_fdw',
+            'create server book_server foreign data wrapper book_fdw',
+            'create foreign table book_remote (id integer) server book_server');
+
+        expect(await notCompared(schema)).toEqual([
+            { kind: 'foreign table', names: ['book_remote'] },
+            { kind: 'composite type', names: ['address_type', 'book_pair'] },
+            { kind: 'range type', names: ['price_range'] },
+            { kind: 'collation', names: ['german_c'] },
+            { kind: 'operator', names: ['==='] },
+            { kind: 'operator family', names: ['book_ops'] },
+            { kind: 'text search configuration', names: ['book_search'] },
+            { kind: 'text search dictionary', names: ['book_dict'] },
+            { kind: 'conversion', names: ['book_conv'] },
+            { kind: 'aggregate', names: ['sum_int'] },
+        ]);
+    });
+
+    test('are none for the kinds that the model reads', async () => {
+        const schema = await schemaWith(
+            'create table book (id integer primary key, title text)', 'create index ix_book on book (title)',
+            'create sequence book_seq', 'create view v_book as select id from book', 'create materialized view mv_book as select id from book',
+            "create type state as enum ('A')", 'create domain cents as integer', "create function f() returns integer language sql as 'select 1'");
+
+        expect(await notCompared(schema)).toEqual([]);
+    });
+
+    test('of several schemas are merged: every kind once, in the order of the kinds, each name once and sorted', () => {
+        expect(mergeNotCompared([
+            [{ kind: 'range type', names: ['price_range'] }, { kind: 'aggregate', names: ['sum_int'] }],
+            [{ kind: 'composite type', names: ['b_type'] }, { kind: 'aggregate', names: ['avg_int', 'sum_int'] }],
+        ])).toEqual([
+            { kind: 'composite type', names: ['b_type'] },
+            { kind: 'range type', names: ['price_range'] },
+            { kind: 'aggregate', names: ['avg_int', 'sum_int'] },
+        ]);
+    });
+
+    test('leave out the objects of an extension', async () => {
+        const schema = await withExtension.schemaWith('create extension if not exists pg_trgm');
+
+        expect(await notCompared(schema, withExtension)).toEqual([]);
     });
 });
 

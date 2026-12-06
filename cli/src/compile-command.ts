@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { type Database, type DatabaseProvider, fingerprint, type Plan, type SchemaModel } from '@migace/core';
 import { compileProject, loadProject, type Message, PlanError, readSchemaFolder } from '@migace/migql';
-import { buildSchema, readModel, StatementFailed, writeScript } from '@migace/postgresql';
+import { buildSchema, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { type Painter, painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
@@ -38,6 +38,7 @@ export function compileCommand(databases: DatabaseProvider): Command {
                 `wrote ${shownPath(output ? invocation.environment.cwd : project.settings.folder, file)}`,
                 `  ${count(plan.snippets.length, 'snippet')}, ${count(parts, 'part')}, ${count(plan.objects.length, 'replaceable object')}`,
                 `  fingerprint ${plan.fingerprint}`,
+                ...notComparedLines(expected.notCompared).map(line => `  ${line}`),
                 '',
             ].join('\n'));
             return EXIT.done;
@@ -87,7 +88,8 @@ export interface SchemaFailure {
  * comments and grants. The caller closes the database.
  */
 export async function expectedSchema(project: Project, databases: DatabaseProvider):
-    Promise<{ database: Database, model: SchemaModel, fingerprint: string, failure?: undefined } | { database: Database, failure: SchemaFailure, model?: undefined, fingerprint?: undefined }> {
+    Promise<{ database: Database, model: SchemaModel, fingerprint: string, notCompared: NotCompared[], failure?: undefined }
+        | { database: Database, failure: SchemaFailure, model?: undefined, fingerprint?: undefined, notCompared?: undefined }> {
     const schema = project.settings.get<string>('postgresql.schema');
     const schemaFolder = project.folder('schema');
     const folder = readSchemaFolder(schemaFolder);
@@ -103,8 +105,9 @@ export async function expectedSchema(project: Project, databases: DatabaseProvid
         }
         return { database, failure: { ...error.statement, message: error.message } };
     }
-    const model = await readModel(database, schema, project.settings.get('ledger.prefix'));
-    return { database, model, fingerprint: fingerprint(model) };
+    const prefix = project.settings.get<string>('ledger.prefix');
+    const model = await readModel(database, schema, prefix);
+    return { database, model, fingerprint: fingerprint(model), notCompared: await readNotCompared(database, schema, prefix) };
 }
 
 /** The message of a statement of `schema/` that failed. */
@@ -123,6 +126,12 @@ export function writeFile(file: string, text: string): void {
 
 function sorted(messages: Message[], relative: (message: Message) => string): Message[] {
     return [...messages].sort((a, b) => (relative(a) < relative(b) ? -1 : relative(a) > relative(b) ? 1 : a.line - b.line || a.column - b.column));
+}
+
+/** A note for every kind of object that the proof does not compare: `not compared: composite types address_type, money_pair`. */
+export function notComparedLines(notCompared: NotCompared[]): string[] {
+    const plural = (kind: string) => (kind.endsWith('ss') ? `${kind}es` : kind.endsWith('y') ? `${kind.slice(0, -1)}ies` : `${kind}s`);
+    return notCompared.map(each => `not compared: ${each.names.length === 1 ? each.kind : plural(each.kind)} ${each.names.join(', ')}`);
 }
 
 export function count(number: number, thing: string): string {

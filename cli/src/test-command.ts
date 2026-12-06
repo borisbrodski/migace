@@ -2,9 +2,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type Database, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@migace/core';
 import { statementsOf } from '@migace/migql';
-import { applied, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript } from '@migace/postgresql';
+import { applied, copyLine, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
-import { count, DEFAULT_SCRIPT, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
+import { count, DEFAULT_SCRIPT, expectedSchema, failureText, notComparedLines, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { type Painter, painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
@@ -93,6 +93,8 @@ function findBaselines(project: Project): Baseline[] {
 class Proof {
     private failedBaselines = 0;
     private installFailed = false;
+    /** The objects of every schema that was read, of a kind that the comparison does not see. */
+    private notCompared: NotCompared[] = [];
     private readonly schema: string;
     private readonly prefix: string;
 
@@ -110,6 +112,7 @@ class Proof {
                 return undefined;
             }
             this.line('schema A', `built from ${this.project.settings.get<string>('schema')}/`, true);
+            this.notCompared = mergeNotCompared([this.notCompared, built.notCompared]);
             await this.dump(built.database, 'expected');
             return built;
         } finally {
@@ -147,6 +150,9 @@ class Proof {
             ...(this.failedBaselines > 0 ? [`${this.failedBaselines} of ${count(baselines, 'baseline')} failed`] : []),
             ...(this.installFailed ? ['the install failed'] : []),
         ];
+        if (this.notCompared.length > 0) {
+            stdout.write(`\n${notComparedLines(this.notCompared).join('\n')}\n`);
+        }
         if (reasons.length === 0 && this.passedExpected) {
             stdout.write(`\n${this.paint('ok', 'Proven')} with ${count(baselines, 'baseline')}.\n`);
             return true;
@@ -208,6 +214,7 @@ class Proof {
         const covered = !plan || this.line(label, `test data: ${run.tables.length > 0 ? run.tables.join(', ') : 'no rows'}`, run.coverage.length === 0,
             run.coverage.flatMap(problem => problem.split('\n').map((line, index) => (index === 0 ? `✗ ${line}` : line))), run.notes.map(note => `  note: ${note}`));
         const model = await readModel(database, this.schema, this.prefix);
+        this.notCompared = mergeNotCompared([this.notCompared, await readNotCompared(database, this.schema, this.prefix)]);
         const differences = compare(expected, model);
         if (differences.length > 0) {
             return this.line(label, `compared: ${count(differences.length, 'difference')}`, false, [

@@ -128,6 +128,41 @@ export const DOMAINS = `
     where ${IN_SCHEMA} and t.typtype = 'd' and ${notFromExtension('pg_type', 't.oid')}
     order by t.typname`;
 
+/** The kinds of objects that the model does not read, in the order of the notes. */
+export const NOT_COMPARED_KINDS = [
+    'foreign table', 'composite type', 'range type', 'base type', 'collation', 'operator', 'operator class', 'operator family',
+    'text search configuration', 'text search dictionary', 'conversion', 'aggregate', 'window function',
+] as const;
+
+/** Where each kind is in the catalog: the catalog, its name and schema columns, and the condition for the kind. */
+const OTHER_KINDS: Record<typeof NOT_COMPARED_KINDS[number], [string, string, string, string?]> = {
+    'foreign table': ['pg_class', 'relname', 'relnamespace', "o.relkind = 'f'"],
+    'composite type': ['pg_type', 'typname', 'typnamespace', "o.typtype = 'c' and (select r.relkind from pg_class r where r.oid = o.typrelid) = 'c'"],
+    'range type': ['pg_type', 'typname', 'typnamespace', "o.typtype = 'r'"],
+    'base type': ['pg_type', 'typname', 'typnamespace', "o.typtype = 'b' and o.typcategory <> 'A'"],
+    'collation': ['pg_collation', 'collname', 'collnamespace'],
+    'operator': ['pg_operator', 'oprname', 'oprnamespace'],
+    'operator class': ['pg_opclass', 'opcname', 'opcnamespace'],
+    'operator family': ['pg_opfamily', 'opfname', 'opfnamespace'],
+    'text search configuration': ['pg_ts_config', 'cfgname', 'cfgnamespace'],
+    'text search dictionary': ['pg_ts_dict', 'dictname', 'dictnamespace'],
+    'conversion': ['pg_conversion', 'conname', 'connamespace'],
+    'aggregate': ['pg_proc', 'proname', 'pronamespace', "o.prokind = 'a'"],
+    'window function': ['pg_proc', 'proname', 'pronamespace', "o.prokind = 'w'"],
+};
+
+/** The objects of the schema of a kind that the model does not read, so that the proof can say it does not compare them. */
+export const NOT_COMPARED = `
+    select kind, name from (${NOT_COMPARED_KINDS.map((kind, position) => {
+        const [table, name, schema, condition] = OTHER_KINDS[kind];
+        return `
+        select ${position} as position, '${kind}' as kind, o.${name}::text as name
+        from ${table} o join pg_namespace n on n.oid = o.${schema}
+        where ${IN_SCHEMA} and ${condition ?? 'true'} and ${notFromExtension(table, 'o.oid')}`;
+    }).join('\n        union all')}
+    ) objects
+    order by position, name collate "C"`;
+
 /** Extensions belong to the database, not to one schema. */
 export const EXTENSIONS = `
     select e.extname as name from pg_extension e order by e.extname`;

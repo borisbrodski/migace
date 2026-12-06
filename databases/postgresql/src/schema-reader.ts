@@ -9,6 +9,21 @@ type Row = Record<string, unknown>;
 /** Runs one query and returns its rows. This is all the reader needs from a connection. */
 export type Query = (sql: string, parameters?: unknown[]) => Promise<Row[]>;
 
+/** The objects of one kind that the model does not read, and so no comparison sees. */
+export interface NotCompared {
+    kind: string;
+    names: string[];
+}
+
+/** Several lists in one: every kind once, in the order of the kinds, with the names of all lists sorted. */
+export function mergeNotCompared(lists: NotCompared[][]): NotCompared[] {
+    const kinds: readonly string[] = catalog.NOT_COMPARED_KINDS;
+    return kinds.flatMap(kind => {
+        const names = [...new Set(lists.flat().filter(each => each.kind === kind).flatMap(each => each.names))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+        return names.length > 0 ? [{ kind, names }] : [];
+    });
+}
+
 export interface ReadOptions {
     /** The schema to read. Nothing outside it becomes part of the model, except the list of extensions. */
     schema: string;
@@ -43,6 +58,20 @@ export class PostgresqlSchemaReader implements SchemaReader {
                 await this.query("select set_config('search_path', $1, false)", [text(setting.path)]);
             }
         }
+    }
+
+    /** The objects of the schema of a kind that the model does not read, by kind in a fixed order. Objects of an extension are left out. */
+    async notCompared(): Promise<NotCompared[]> {
+        const groups: NotCompared[] = [];
+        for (const row of await this.query(catalog.NOT_COMPARED, [this.options.schema])) {
+            const last = groups.at(-1);
+            if (last && last.kind === row.kind) {
+                last.names.push(text(row.name));
+            } else {
+                groups.push({ kind: text(row.kind), names: [text(row.name)] });
+            }
+        }
+        return groups;
     }
 
     private async readCatalog(): Promise<SchemaModel> {

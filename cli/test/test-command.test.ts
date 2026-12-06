@@ -89,6 +89,21 @@ describe('A broken copy of the bookshop', () => {
     });
 });
 
+// M5.5-AC-13
+describe('A copy of the bookshop with a composite type in schema/', () => {
+    test('is proven, with a note that the type is not compared', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'schema/105-types.sql'), 'create type address_type as (street text, city text);\n');
+        fs.writeFileSync(path.join(folder, 'migrations/20260303-0900-types.migql.yaml'), ['migration: 20260303-0900-types', 'uid: 01JG0000000000000000000099',
+            'parts:', '  - address:', '      native:', '        postgresql: create type address_type as (street text, city text)'].join('\n'));
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(stdout).toMatch(/^not compared: composite type address_type$/m);
+    });
+});
+
 // M5.5-AC-11
 describe('A copy of the bookshop with a materialized view', () => {
     const SALES = 'create materialized view mv_customer_sales as select customer_id, count(*) as orders from orders group by customer_id;\n';

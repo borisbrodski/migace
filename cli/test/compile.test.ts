@@ -125,6 +125,20 @@ describe('mig compile', () => {
         ].join('\n'));
     });
 
+    // M5.5-AC-13
+    test('notes the objects of schema/ that the proof does not compare, one line for every kind, and succeeds', async () => {
+        const folder = project({ 'schema/20-types.sql': 'create type address_type as (street text, city text);\ncreate type money_pair as (a integer, b integer);\n' +
+            'create type price_range as range (subtype = integer);\n' });
+
+        const { code, stdout } = await mig(['compile'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(stdout.split('\n').filter(line => line.includes('not compared'))).toEqual([
+            '  not compared: composite types address_type, money_pair',
+            '  not compared: range type price_range',
+        ]);
+    });
+
     test('writes to the file of --output', async () => {
         const folder = project();
 

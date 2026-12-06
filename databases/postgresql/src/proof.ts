@@ -1,6 +1,6 @@
 import type { Database, SchemaModel } from '@migace/core';
 import { runScript, ScriptFailed } from './runner.js';
-import { PostgresqlSchemaReader } from './schema-reader.js';
+import { PostgresqlSchemaReader, type NotCompared } from './schema-reader.js';
 
 /**
  * The steps of the proof loop on PostgreSQL, each on a database of the interface of `core/`: build the expected schema,
@@ -80,6 +80,11 @@ export async function hasLedger(database: Database, schema: string, prefix: stri
 /** The model of the schema, without the tables of the ledger. */
 export function readModel(database: Database, schema: string, prefix: string): Promise<SchemaModel> {
     return new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).read();
+}
+
+/** The objects of the schema of a kind that the model does not read. */
+export function readNotCompared(database: Database, schema: string, prefix: string): Promise<NotCompared[]> {
+    return new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).notCompared();
 }
 
 /** Runs the script through the reference runner with the schema of the run. */
