@@ -350,6 +350,17 @@ describe('A changed project', () => {
         expect((await model()).tables.find(table => table.name === 'customer')!.columns.find(column => column.name === 'a')!.type).toBe('integer');
     });
 
+    // M5.6-AC-04
+    test('a new doc of a part and of its snippet that ran changes nothing: no notice of another version, and no changed key', async () => {
+        await bookshop();
+        await run(await scriptWith(FIRST));
+
+        const notices = await run(await scriptWith({ '20260302-0900-a': ['doc: Adds the column a.', 'parts:', '  - p:', '      doc: |', '        Adds a to customer.',
+            '        Takes a short lock.', '      do: alter table customer add column a integer'] }));
+
+        expect(notices).toEqual(['20260302-0900-a, part p: already done', 'Nothing to do.']);
+    });
+
     test('a retired snippet never runs and is recorded as retired', async () => {
         await bookshop();
 

@@ -2,6 +2,7 @@ import { AstUtils, type Grammar, GrammarAST } from 'langium';
 import { type Action, ACTIONS, type ParameterKind } from '../actions/catalogue.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { BOUNDS } from '../expect-rows.js';
+import { commentOf } from '../grammar-comments.js';
 import { type Context, type KeySpec, partBody, snippetContext } from '../lexer/envelope-schema.js';
 
 type Schema = Record<string, unknown>;
@@ -106,10 +107,10 @@ function actionSchema(action: Action): Schema {
 function explanationsOfKeys(grammar: Grammar): Map<string, string> {
     const explanations = new Map<string, string>();
     for (const keyword of AstUtils.streamAllContents(grammar).filter(GrammarAST.isKeyword)) {
-        const comment = (keyword as { $comment?: string }).$comment;
+        const comment = commentOf(keyword);
         const name = keyword.value.slice(0, -1);
         if (comment && keyword.value.endsWith(':') && !explanations.has(name)) {
-            explanations.set(name, comment.replace(/^\/\*\*\s*|\s*\*\/$/g, '').replace(/\s*\n\s*\*\s?/g, ' ').trim());
+            explanations.set(name, comment);
         }
     }
     return explanations;

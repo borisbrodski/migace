@@ -68,9 +68,9 @@ function textV1(token: IToken): string {
 /**
  * The keys of a part that are no part of its checksum, with what stands below them. Former names and the reason of
  * a retired part say how to find or treat the part; batch, expect-rows and the checks say how it runs and when it
- * stops, not what it changes.
+ * stops, not what it changes. The doc says it in words for a person.
  */
-const NOT_CONTENT = new Set(['former-names:', 'retired:', 'batch:', 'expect-rows:', 'verify-before:', 'verify-after:']);
+const NOT_CONTENT = new Set(['former-names:', 'retired:', 'batch:', 'expect-rows:', 'verify-before:', 'verify-after:', 'doc:']);
 
 /**
  * The tokens of every part, without the name of the part: what stands between `- name:` and the next part.

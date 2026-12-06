@@ -27,7 +27,10 @@ UidEntry:
     'uid:' value=WORD EOL;
 
 DocEntry:
-    /** One sentence that says what the snippet is for. */
+    /**
+     * What the snippet or the part is for, written for the administrator who runs the script. The script shows it
+     * as a comment, and the log of a failed part repeats it. One line, or several in a block: `doc: |`.
+     */
     'doc:' text=TEXT EOL;
 
 ChangedEntry:
@@ -69,7 +72,7 @@ Part:
 
 PartEntry:
     DoEntry | ActionEntry | InsertEntry | UpsertEntry | NativeEntry | StopEntry
-    | WhenEntry | VerifyEntry | BatchEntry | ExpectRowsEntry | PhaseEntry | TodoEntry | RetiredEntry | FormerNamesEntry;
+    | WhenEntry | VerifyEntry | BatchEntry | ExpectRowsEntry | PhaseEntry | TodoEntry | RetiredEntry | FormerNamesEntry | DocEntry;
 
 DoEntry:
     /** One statement in the statement language. It is checked and then translated for the database. */

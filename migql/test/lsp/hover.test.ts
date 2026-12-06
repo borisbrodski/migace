@@ -52,6 +52,9 @@ describe('Hover', () => {
         // M4.5-AC-04
         await at(lines(NAME, 'parts:', '  - p:', '      former-<|>names: link-staus', '      do: delete from t'), /^The names that the part had before/);
         await at(lines(NAME, 'former-<|>names: [order-state]', 'parts:', '  - p:', '      do: delete from t'), /^The names that the part had before/);
+        // M5.6-AC-01
+        await at(lines(NAME, 'd<|>oc: Adds the note.', 'parts:', '  - p:', '      do: delete from t'), /^What the snippet or the part is for, written for the administrator/);
+        await at(lines(NAME, 'parts:', '  - p:', '      d<|>oc: Removes old rows.', '      do: delete from t'), /^What the snippet or the part is for, written for the administrator/);
     });
 
     // M3.2-AC-24

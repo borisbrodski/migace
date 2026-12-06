@@ -101,6 +101,7 @@ export const partBody: Context = {
         'todo': text,
         'retired': text,
         'former-names': formerNames,
+        'doc': text,
     },
 };
 

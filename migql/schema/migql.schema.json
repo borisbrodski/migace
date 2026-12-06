@@ -32,7 +32,7 @@
       ]
     },
     "doc": {
-      "description": "One sentence that says what the snippet is for.",
+      "description": "What the snippet or the part is for, written for the administrator who runs the script. The script shows it as a comment, and the log of a failed part repeats it. One line, or several in a block: `doc: |`.",
       "type": "string"
     },
     "let": {
@@ -178,7 +178,7 @@
       "type": "string"
     },
     "former-names": {
-      "description": "* The names that the part had before, or the slugs of the snippet without date and time. The ledger and the conditions `ran` still find it by them. One name, or a list: `[link-staus, link]`.",
+      "description": "The names that the part had before, or the slugs of the snippet without date and time. The ledger and the conditions `ran` still find it by them. One name, or a list: `[link-staus, link]`.",
       "anyOf": [
         {
           "type": "string"
@@ -667,7 +667,7 @@
           "type": "string"
         },
         "former-names": {
-          "description": "* The names that the part had before, or the slugs of the snippet without date and time. The ledger and the conditions `ran` still find it by them. One name, or a list: `[link-staus, link]`.",
+          "description": "The names that the part had before, or the slugs of the snippet without date and time. The ledger and the conditions `ran` still find it by them. One name, or a list: `[link-staus, link]`.",
           "anyOf": [
             {
               "type": "string"
@@ -680,6 +680,10 @@
               "minItems": 1
             }
           ]
+        },
+        "doc": {
+          "description": "What the snippet or the part is for, written for the administrator who runs the script. The script shows it as a comment, and the log of a failed part repeats it. One line, or several in a block: `doc: |`.",
+          "type": "string"
         }
       },
       "additionalProperties": false

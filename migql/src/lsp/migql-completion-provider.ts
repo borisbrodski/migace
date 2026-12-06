@@ -3,6 +3,7 @@ import { type CompletionAcceptor, type CompletionContext, DefaultCompletionProvi
 import { CompletionItemKind, InsertTextFormat } from 'vscode-languageserver';
 import { type Action, actionNamed } from '../actions/catalogue.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
+import { commentOf } from '../grammar-comments.js';
 import { actionOf, parametersOf } from '../actions/parameters.js';
 import { type ActionEntry, type ExpectRowsEntry, isActionEntry, isExpectRowsEntry, isLetDefinition, isPart, isVerifyEntry, isWhenEntry } from '../generated/ast.js';
 import { BOUNDS, boundEntries } from '../expect-rows.js';
@@ -126,8 +127,7 @@ function withPlacesToFillIn(action: Action): string {
 
 /** The first sentence of the comment that stands in front of a key in the grammar. */
 function summaryOf(keyword: GrammarAST.Keyword): string | undefined {
-    const comment = (keyword as { $comment?: string }).$comment;
-    const text = comment?.replace(/^\/\*\*\s*|\s*\*\/$/g, '').replace(/\s*\n\s*\*\s?/g, ' ').trim();
+    const text = commentOf(keyword);
     return text ? /^.*?[.](?=\s|$)/.exec(text)?.[0] ?? text : undefined;
 }
 

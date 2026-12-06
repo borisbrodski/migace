@@ -38,9 +38,9 @@ describe('Completion: keys', () => {
     test('inside a part the keys of a part are offered', async () => {
         const labels = await offered(lines(NAME, 'parts:', '  - p:', '      <|>'));
 
-        // M4.5-AC-04
+        // M4.5-AC-04, M5.6-AC-01
         expect(labels).toEqual(expect.arrayContaining(['do:', 'insert:', 'native:', 'stop:', 'when:', 'verify-before:', 'verify-after:', 'batch:', 'expect-rows:', 'phase:', 'todo:',
-            'retired:', 'former-names:']));
+            'retired:', 'former-names:', 'doc:']));
         expect(labels).not.toContain('uid:');
     });
 
@@ -126,6 +126,8 @@ describe('Completion: operations of a part', () => {
             'insert:': 'Inserts rows, written as YAML: `into`, and `values` for one row or `rows` for several.',
             'upsert:': 'Inserts the rows that are missing and updates the rows that exist, found by `key`.',
             'native:': 'SQL in the dialect of one database, one entry per database.',
+            'doc:': 'What the snippet or the part is for, written for the administrator who runs the script.',
+            'former-names:': 'The names that the part had before, or the slugs of the snippet without date and time.',
             'column-ensure:': 'Makes sure that a column exists with at least the given type.',
             'column-rename:': 'Gives a column another name.',
             'column-set-not-null:': 'Makes a column mandatory without blocking the table while its rows are read.',

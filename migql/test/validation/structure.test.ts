@@ -134,3 +134,21 @@ describe('Validation: requires-downtime', () => {
         ]);
     });
 });
+
+// M5.6-AC-02
+describe('Validation: doc', () => {
+    test('of a snippet and of a part takes one line, or a block of several lines', async () => {
+        expect(await parseMarked(lines(NAME, 'doc: Adds the note of an order.', 'parts:', '  - p:', '      doc: Adds the column.', '      do: delete from t'))).toHaveNoErrors();
+        await clear();
+        expect(await parseMarked(lines(NAME, 'doc: |', '  Adds the note.', '  Fills it for old orders.', 'parts:', '  - p:', '      doc: |',
+            '        Adds the column.', '        It may be empty.', '      do: delete from t'))).toHaveNoErrors();
+    });
+
+    test('an empty doc is an error where the text should start, also an empty block', async () => {
+        for (const text of [lines(NAME, 'doc:', 'parts:', '  - p:', '      do: delete from t'), lines(NAME, 'parts:', '  - p:', '      doc: |', '      do: delete from t')]) {
+            const document = await parse(text, { validation: true });
+            expect(document.diagnostics?.map(diagnostic => diagnostic.message)).toEqual(['Expected a text, but the value ends here.']);
+            await clear();
+        }
+    });
+});

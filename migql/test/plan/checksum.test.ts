@@ -93,7 +93,8 @@ describe('Checksum of a part, rule v1', () => {
     });
 
     // M4.5-AC-03, M4.7-AC-04, M4.8-AC-29
-    test('the name of a part, former-names, retired, batch, expect-rows and the checks do not count', () => {
+    // M5.6-AC-03: with and without doc, and with two texts, the checksum is the same.
+    test('the name of a part, former-names, retired, batch, expect-rows, the checks and doc do not count', () => {
         const body = ['do: update t set value = 1', 'verify-after: exists (select 1 from t)'];
         const expected = checksum(...body);
         const extras = fc.record({
@@ -102,11 +103,12 @@ describe('Checksum of a part, rule v1', () => {
             retired: fc.option(fc.constantFrom('retired: Not needed any more.', 'retired: |\n        Filled by the application.'), { nil: undefined }),
             batch: fc.option(fc.constantFrom('batch: 20000 by id', 'batch: 5 by "Id"'), { nil: undefined }),
             expectRows: fc.option(fc.constantFrom('expect-rows: { at-least: 0, at-most: 50 }', 'expect-rows:\n          exactly: 5'), { nil: undefined }),
+            doc: fc.option(fc.constantFrom('doc: Sets the value of every row.', 'doc: |\n        Sets the value.\n        Takes a lock on t.'), { nil: undefined }),
             position: fc.nat(2),
         });
 
-        fc.assert(fc.property(extras, ({ name, former, retired, batch, expectRows, position }) => {
-            const added = ([former, retired, batch, expectRows] as Array<string | undefined>).filter((line): line is string => line !== undefined).flatMap(line => line.split('\n').map(each => each.replace(/^ {8}/, '  ')));
+        fc.assert(fc.property(extras, ({ name, former, retired, batch, expectRows, doc, position }) => {
+            const added = ([former, retired, batch, expectRows, doc] as Array<string | undefined>).filter((line): line is string => line !== undefined).flatMap(line => line.split('\n').map(each => each.replace(/^ {8}/, '  ')));
             const entries = [...body.slice(0, position % (body.length + 1)), ...added, ...body.slice(position % (body.length + 1))];
             const text = lines('migration: 20260302-0900-x', 'parts:', `  - ${name}:`, ...entries.map(line => '      ' + line));
 

@@ -54,11 +54,18 @@ describe('YAML schema: what it describes', () => {
         ]);
         expect(Object.keys(partBody)).toEqual([
             'do', ...ACTIONS.map(action => action.name), 'insert', 'upsert', 'native', 'stop', 'when', 'verify-before', 'verify-after',
-            'batch', 'expect-rows', 'phase', 'todo', 'retired', 'former-names',
+            'batch', 'expect-rows', 'phase', 'todo', 'retired', 'former-names', 'doc',
         ]);
+        // M5.6-AC-01
+        expect(partBody.doc).toMatchObject({ type: 'string', description: expect.stringMatching(/^What the snippet or the part is for/) });
         // M4.5-AC-04: one name or a list of names.
         expect(properties['former-names']).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] });
         expect(partBody['former-names']).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] });
+    });
+
+    test('a description over several lines of the grammar is one sentence, without the stars of the comment', () => {
+        expect(properties['former-names']).toMatchObject({ description: expect.stringMatching(/^The names that the part had before, or the slugs/) });
+        expect(JSON.stringify(schema)).not.toMatch(/"description":"\*/);
     });
 
     test('every action with its parameters, the mandatory ones, and the descriptions', () => {
