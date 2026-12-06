@@ -4,30 +4,13 @@ import { PGLITE } from '@migace/postgresql';
 import { describe, expect, test } from 'vitest';
 import { makeCommand } from '../src/make-command.js';
 import { COMMANDS } from '../src/main.js';
-import { bookshopCopy, mig } from './support.js';
+import { bookshopCopy, mig, withoutDocs } from './support.js';
 
 const MAKE = makeCommand(PGLITE, { now: () => new Date(2026, 11, 6, 9, 5), uid: () => '01BOOKSHOPTEST' });
 const WITH_MAKE = [...COMMANDS.filter(command => command.name !== 'make'), MAKE];
 
 /** A change of a file of schema/: the text that is replaced, and its replacement; an empty `from` appends. */
 interface SchemaChange { file: string, from: string, to: string }
-
-/** The text of a snippet without its doc entries, which another test compares, and without its uid. */
-function withoutDocs(text: string): string {
-    const lines = text.split('\n');
-    const kept: string[] = [];
-    for (let index = 0; index < lines.length; index++) {
-        const doc = /^(\s*)doc: (\|?)/.exec(lines[index]);
-        if (!doc) {
-            kept.push(lines[index]);
-            continue;
-        }
-        while (doc[2] === '|' && index + 1 < lines.length && lines[index + 1].startsWith(`${doc[1]}  `)) {
-            index++;
-        }
-    }
-    return kept.filter(line => !line.startsWith('uid: ')).join('\n');
-}
 
 /** Runs mig make on a copy of the bookshop with the changes, then mig test. The result is the new snippets without docs, by file. */
 async function made(changes: SchemaChange[], answers: string[], args: string[] = []): Promise<Record<string, string>> {

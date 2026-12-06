@@ -86,3 +86,20 @@ export async function mig(args: string[], options: RunOptions = {}): Promise<Res
     const code = await main(args, environment, options.commands);
     return { code, stdout, stderr };
 }
+
+/** The text of a snippet without its doc entries, which another test compares, and without its uid. */
+export function withoutDocs(text: string): string {
+    const lines = text.split('\n');
+    const kept: string[] = [];
+    for (let index = 0; index < lines.length; index++) {
+        const doc = /^(\s*)doc: (\|?)/.exec(lines[index]);
+        if (!doc) {
+            kept.push(lines[index]);
+            continue;
+        }
+        while (doc[2] === '|' && index + 1 < lines.length && lines[index + 1].startsWith(`${doc[1]}  `)) {
+            index++;
+        }
+    }
+    return kept.filter(line => !line.startsWith('uid: ')).join('\n');
+}

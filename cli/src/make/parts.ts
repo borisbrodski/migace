@@ -18,6 +18,11 @@ export interface GeneratedPart {
     sign: '+' | '~' | '-';
     /** One sentence on what the part changes, with the names of the objects. */
     summary: string;
+    /** The kind of change in words, such as `add column`, and the names of its table and objects: what an LLM sees of the part. */
+    kind: string;
+    objects: string[];
+    /** The construct of MigQL whose text for administrators the doc has, such as `create-table`. */
+    construct?: string;
     /** What the part changes, for the administrator: the summary, then the text of its construct. */
     doc: string;
     body: PartBody;
@@ -49,7 +54,7 @@ export interface Questions {
 }
 
 /** A part as the functions below build it; the doc, the name and the order come later. */
-type Draft = Omit<GeneratedPart, 'summary' | 'doc' | 'provides' | 'requires'> & { sentence: string, construct?: string, provides?: string[], requires?: string[] };
+type Draft = Omit<GeneratedPart, 'summary' | 'doc' | 'provides' | 'requires'> & { sentence: string, provides?: string[], requires?: string[] };
 
 const table = (tableName: string) => `table:${tableName}`;
 const columnKey = (tableName: string, column: string) => `column:${tableName}.${column}`;
@@ -61,10 +66,10 @@ export async function partsOf(changes: Change[], questions: Questions): Promise<
         drafts.push(...await draftsOf(change, questions));
     }
     const used = new Map<string, number>();
-    return drafts.map(({ sentence, construct, provides, requires, ...draft }) => {
+    return drafts.map(({ sentence, provides, requires, ...draft }) => {
         const count = (used.get(draft.name) ?? 0) + 1;
         used.set(draft.name, count);
-        const text = construct ? ADMINISTRATOR_TEXTS[construct] : undefined;
+        const text = draft.construct ? ADMINISTRATOR_TEXTS[draft.construct] : undefined;
         return {
             ...draft,
             name: count === 1 ? draft.name : `${draft.name}-${count}`,
@@ -78,12 +83,20 @@ export async function partsOf(changes: Change[], questions: Questions): Promise<
 
 const partName = (owner: string, what: string, object = '') => [slug(owner), what, slug(object)].filter(each => each !== '').join('-');
 
+/**
+ * The name of a part, and the facts that an LLM may see of it: the kind of change in words, such as `add foreign key`,
+ * and the names of the objects. Never a value.
+ */
+function named(owner: string, what: string, object = '', kind = what.replace(/-/g, ' '), more: string[] = []): Pick<Draft, 'name' | 'kind' | 'objects'> {
+    return { name: partName(owner, what, object), kind, objects: [owner, ...(object === '' ? [] : [object]), ...more] };
+}
+
 async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> {
     switch (change.kind) {
         case 'create-table': return createTable(change.table);
         case 'drop-table': return removal(questions, `table ${change.table}`, {
             provides: change.references.map(target => `gone-references:${target}`),
-            owner: change.table, name: partName(change.table, 'drop-table'), sign: '-', sentence: `Removes the table ${change.table} and its rows.`, construct: 'drop-table',
+            owner: change.table, ...named(change.table, 'drop-table'), sign: '-', sentence: `Removes the table ${change.table} and its rows.`, construct: 'drop-table',
             body: { do: `drop table ${name(change.table)}` }, requires: [`gone-references:${change.table}`],
         });
         case 'rename-table': return renameTable(change.from, change.to, questions);
@@ -101,7 +114,7 @@ async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> 
         case 'add-unique': return [addKey(change.table, change.constraint, 'unique')];
         case 'add-foreign-key': return [addForeignKey(change.table, change.foreignKey)];
         case 'add-check': return [{
-            owner: change.table, name: partName(change.table, 'add', change.check.name), sign: '+', construct: 'constraint-add-check',
+            owner: change.table, ...named(change.table, 'add', change.check.name, 'add check'), sign: '+', construct: 'constraint-add-check',
             sentence: `Adds the check ${change.check.name} to ${change.table}.`,
             body: migqlCheck(change.check.expression)
                 ? { action: 'constraint-add-check', parameters: [['name', change.check.name], ['table', change.table], ['check', change.check.expression]] }
@@ -112,21 +125,21 @@ async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> 
         case 'drop-unique':
         case 'drop-check':
         case 'drop-foreign-key': return [{
-            owner: change.table, name: partName(change.table, 'drop', change.constraint), sign: '-', sentence: `Removes the constraint ${change.constraint} of ${change.table}.`,
+            owner: change.table, ...named(change.table, 'drop', change.constraint, 'drop constraint'), sign: '-', sentence: `Removes the constraint ${change.constraint} of ${change.table}.`,
             body: { native: `alter table ${name(change.table)} drop constraint ${name(change.constraint)}` },
             provides: change.kind === 'drop-foreign-key' ? [`gone-references:${change.target}`] : [],
         }];
         case 'rename-constraint': return [{
-            owner: change.table, name: partName(change.table, 'rename', change.from), sign: '~', sentence: `Renames the constraint ${change.from} of ${change.table} to ${change.to}.`,
+            owner: change.table, ...named(change.table, 'rename', change.from, 'rename constraint', [change.to]), sign: '~', sentence: `Renames the constraint ${change.from} of ${change.table} to ${change.to}.`,
             body: { native: `alter table ${name(change.table)} rename constraint ${name(change.from)} to ${name(change.to)}` },
         }];
         case 'add-index': return [addIndex(change.table, change.index, true)];
         case 'drop-index': return [{
-            owner: change.table, name: partName(change.table, 'drop', change.index), sign: '-', sentence: `Removes the index ${change.index} of ${change.table}.`, construct: 'drop-index',
+            owner: change.table, ...named(change.table, 'drop', change.index, 'drop index'), sign: '-', sentence: `Removes the index ${change.index} of ${change.table}.`, construct: 'drop-index',
             body: { do: `drop index ${name(change.index)}` },
         }];
         case 'rename-index': return [{
-            owner: change.table, name: partName(change.table, 'rename', change.from), sign: '~', sentence: `Renames the index ${change.from} of ${change.table} to ${change.to}.`,
+            owner: change.table, ...named(change.table, 'rename', change.from, 'rename index', [change.to]), sign: '~', sentence: `Renames the index ${change.from} of ${change.table} to ${change.to}.`,
             body: { native: `alter index ${name(change.from)} rename to ${name(change.to)}` },
         }];
         case 'create-sequence': return [native(change.sequence.name, 'create-sequence', '+', `Creates the sequence ${change.sequence.name}.`, sequenceSql('create', change.sequence))];
@@ -157,8 +170,8 @@ async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> 
 
 const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
 
-function native(owner: string, what: string, sign: Draft['sign'], sentence: string, sql: string): Draft {
-    return { owner, name: partName(owner, what), sign, sentence, body: { native: sql } };
+function native(owner: string, what: string, sign: Draft['sign'], sentence: string, sql: string, kind?: string): Draft {
+    return { owner, ...named(owner, what, '', kind), sign, sentence, body: { native: sql } };
 }
 
 /** A column as `create table` and `add column` write it, in MigQL or, with `sql`, in PostgreSQL; nothing when MigQL cannot say it. */
@@ -187,7 +200,7 @@ function createTable(created: Table): Draft[] {
     const statement = `create table ${name(owner)} (\n${lines.map(line => `  ${line}`).join(',\n')}\n)`;
     return [
         {
-            owner, name: partName(owner, 'create-table'), sign: '+', sentence: `Creates the table ${owner}.`, construct: 'create-table', testTable: owner,
+            owner, ...named(owner, 'create-table'), sign: '+', sentence: `Creates the table ${owner}.`, construct: 'create-table', testTable: owner,
             body: isNative ? { native: statement } : { do: statement }, provides: [table(owner), ...created.columns.map(column => columnKey(owner, column.name))],
         },
         ...created.foreignKeys.map(foreignKey => addForeignKey(owner, foreignKey)),
@@ -199,7 +212,7 @@ function addForeignKey(owner: string, foreignKey: ForeignKey): Draft {
     const columns = (list: string[]) => (list.length === 1 ? list[0] : `[${list.join(', ')}]`);
     const parameters: Array<[string, string]> = [['name', foreignKey.name], ['table', owner], ['columns', columns(foreignKey.columns)], ['references', foreignKey.target]];
     return {
-        owner, name: partName(owner, 'add', foreignKey.name), sign: '+', construct: 'constraint-add-foreign-key',
+        owner, ...named(owner, 'add', foreignKey.name, 'add foreign key', [foreignKey.target]), sign: '+', construct: 'constraint-add-foreign-key',
         sentence: `Adds the foreign key ${foreignKey.name} from ${owner} to ${foreignKey.target}.`,
         body: foreignKey.onUpdate !== 'no action' ? { native: `alter table ${name(owner)} add constraint ${name(foreignKey.name)} foreign key (${foreignKey.columns.map(name).join(', ')}) ` +
             `references ${name(foreignKey.target)} (${foreignKey.targetColumns.map(name).join(', ')}) on update ${foreignKey.onUpdate} on delete ${foreignKey.onDelete}` } : {
@@ -212,7 +225,7 @@ function addForeignKey(owner: string, foreignKey: ForeignKey): Draft {
 
 function addKey(owner: string, key: KeyConstraint, rule: 'primary key' | 'unique'): Draft {
     return {
-        owner, name: partName(owner, 'add', key.name), sign: '+', sentence: `Adds the ${rule === 'unique' ? 'unique constraint' : 'primary key'} ${key.name} to ${owner}.`,
+        owner, ...named(owner, 'add', key.name, rule === 'unique' ? 'add unique constraint' : 'add primary key'), sign: '+', sentence: `Adds the ${rule === 'unique' ? 'unique constraint' : 'primary key'} ${key.name} to ${owner}.`,
         construct: 'alter-table-add-constraint',
         body: { do: `alter table ${name(owner)} add constraint ${name(key.name)} ${rule} (${key.columns.map(name).join(', ')})` },
         requires: [table(owner), ...key.columns.map(column => columnKey(owner, column))],
@@ -224,7 +237,7 @@ function addIndex(owner: string, index: Index, concurrently: boolean, sentenceOw
     const plain = index.method === 'btree' && index.condition === undefined && index.columns.every(column => /^[A-Za-z_][\w ]*$/.test(column) || /^"[^"]+"$/.test(column));
     const head = `create ${index.unique ? 'unique ' : ''}index ${concurrently ? 'concurrently ' : ''}${name(index.name)} on ${name(owner)}`;
     return {
-        owner, name: partName(owner, 'add', index.name), sign: '+', sentence: `Adds the index ${index.name} on ${sentenceOwner}.`, construct: 'create-index',
+        owner, ...named(owner, 'add', index.name, 'add index'), sign: '+', sentence: `Adds the index ${index.name} on ${sentenceOwner}.`, construct: 'create-index',
         body: plain ? { do: `${head} (${index.columns.map(column => name(column.replace(/^"|"$/g, ''))).join(', ')})` }
             : { native: `${head} using ${index.method} (${index.columns.join(', ')})${index.condition ? ` where ${index.condition}` : ''}` },
         requires: [table(owner)],
@@ -245,7 +258,7 @@ async function removal(questions: Questions, what: string, part: Draft): Promise
 
 async function addColumn(owner: string, column: Column, questions: Questions): Promise<Draft[]> {
     const added = (text: string, isNative: boolean): Draft => ({
-        owner, name: partName(owner, 'add-column', column.name), sign: '+', sentence: `Adds the column ${owner}.${column.name}.`, construct: 'alter-table-add-column',
+        owner, ...named(owner, 'add-column', column.name), sign: '+', sentence: `Adds the column ${owner}.${column.name}.`, construct: 'alter-table-add-column',
         testTable: owner, body: isNative ? { native: `alter table ${name(owner)} add column ${text}` } : { do: `alter table ${name(owner)} add column ${text}` },
         provides: [columnKey(owner, column.name)], requires: [table(owner)],
     });
@@ -263,13 +276,13 @@ async function setNotNull(owner: string, column: Column, questions: Questions): 
     const value = await questions.valueForRows(owner, column);
     return [
         {
-            owner, name: partName(owner, 'fill', column.name), sign: '~', sentence: `Fills the empty rows of the column ${owner}.${column.name}.`, construct: 'update',
+            owner, ...named(owner, 'fill', column.name), sign: '~', sentence: `Fills the empty rows of the column ${owner}.${column.name}.`, construct: 'update',
             body: { do: `update ${name(owner)} set ${name(column.name)} = ${value ?? '?'} where ${name(column.name)} is null` },
             ...(value === undefined ? { todo: `Choose a value for the rows of ${owner} that exist` } : {}),
             provides: [`filled:${owner}.${column.name}`], requires: [columnKey(owner, column.name)],
         },
         {
-            owner, name: partName(owner, 'set-not-null', column.name), sign: '~', sentence: `Makes the column ${owner}.${column.name} mandatory.`, construct: 'column-set-not-null',
+            owner, ...named(owner, 'set-not-null', column.name), sign: '~', sentence: `Makes the column ${owner}.${column.name} mandatory.`, construct: 'column-set-not-null',
             testTable: owner, body: { action: 'column-set-not-null', parameters: [['table', owner], ['column', column.name]] }, requires: [`filled:${owner}.${column.name}`],
         },
     ];
@@ -277,7 +290,7 @@ async function setNotNull(owner: string, column: Column, questions: Questions): 
 
 function dropColumn(owner: string, column: string, questions: Questions): Promise<Draft[]> {
     return removal(questions, `column ${owner}.${column}`, {
-        owner, name: partName(owner, 'drop-column', column), sign: '-', sentence: `Removes the column ${owner}.${column} and its values.`, construct: 'alter-table-drop-column',
+        owner, ...named(owner, 'drop-column', column), sign: '-', sentence: `Removes the column ${owner}.${column} and its values.`, construct: 'alter-table-drop-column',
         testTable: owner, body: { do: `alter table ${name(owner)} drop column ${name(column)}` },
     });
 }
@@ -288,7 +301,7 @@ async function renameColumn(owner: string, from: Column, to: Column, questions: 
         return [...await addColumn(owner, to, questions), ...await dropColumn(owner, from.name, questions)];
     }
     return [{
-        owner, name: partName(owner, 'rename-column', from.name), sign: '~', sentence: `Renames the column ${owner}.${from.name} to ${to.name}.`, construct: 'column-rename',
+        owner, ...named(owner, 'rename-column', from.name, undefined, [to.name]), sign: '~', sentence: `Renames the column ${owner}.${from.name} to ${to.name}.`, construct: 'column-rename',
         testTable: owner, body: { action: 'column-rename', parameters: [['table', owner], ['from', from.name], ['to', to.name]] },
         ...(answer === undefined ? { todo: `Decide whether ${owner}.${from.name} is renamed to ${owner}.${to.name}; if not, add ${owner}.${to.name} and remove ${owner}.${from.name}` } : {}),
         provides: [columnKey(owner, to.name)], requires: [table(owner)],
@@ -301,7 +314,7 @@ async function renameTable(from: Table, to: Table, questions: Questions): Promis
         return [...createTable(to), ...await draftsOf({ kind: 'drop-table', table: from.name, references: from.foreignKeys.map(foreignKey => foreignKey.target) }, questions)];
     }
     return [{
-        owner: from.name, name: partName(from.name, 'rename-table'), sign: '~', sentence: `Renames the table ${from.name} to ${to.name}.`, testTable: to.name,
+        owner: from.name, ...named(from.name, 'rename-table', '', undefined, [to.name]), sign: '~', sentence: `Renames the table ${from.name} to ${to.name}.`, testTable: to.name,
         body: { native: `alter table ${name(from.name)} rename to ${name(to.name)}` },
         ...(answer === undefined ? { todo: `Decide whether the table ${from.name} is renamed to ${to.name}; if not, create ${to.name} and remove ${from.name}` } : {}),
         provides: [table(to.name), ...to.columns.map(column => columnKey(to.name, column.name))],
@@ -311,7 +324,7 @@ async function renameTable(from: Table, to: Table, questions: Questions): Promis
 function alterColumn(owner: string, column: string, what: string, change: string, sentence: string, isNative = false): Draft {
     const statement = `alter table ${name(owner)} alter column ${name(column)} ${change}`;
     return {
-        owner, name: partName(owner, what, column), sign: '~', sentence, construct: 'alter-table-alter-column', body: isNative ? { native: statement } : { do: statement },
+        owner, ...named(owner, what, column), sign: '~', sentence, construct: 'alter-table-alter-column', body: isNative ? { native: statement } : { do: statement },
         requires: [columnKey(owner, column)],
     };
 }
@@ -334,7 +347,7 @@ function setComment(on: string, comment: string | undefined): Draft {
     const [kind, target] = on.split(' ');
     const owner = target.split('.')[0];
     return {
-        owner, name: partName(owner, 'comment', kind === 'column' ? target.split('.')[1] : ''), sign: '~',
+        owner, ...named(owner, 'comment', kind === 'column' ? target.split('.')[1] : '', `set comment on ${kind}`), sign: '~',
         sentence: comment === undefined ? `Removes the comment on the ${on}.` : `Sets the comment on the ${on}.`,
         body: { native: `comment on ${kind} ${target.split('.').map(name).join('.')} is ${comment === undefined ? 'null' : literal(comment)}` },
         requires: [kind === 'column' ? columnKey(owner, target.split('.')[1]) : table(owner)],
@@ -356,7 +369,7 @@ function changeEnum(owner: string, from: string[], to: string[]): Draft[] {
     const appended = to.length > from.length && from.every((label, index) => to[index] === label);
     if (appended) {
         return to.slice(from.length).map(label => native(owner, `add-value-${slug(label)}`, '~', `Adds ${label} to the labels of the enum ${owner}.`,
-            `alter type ${name(owner)} add value ${literal(label)}`));
+            `alter type ${name(owner)} add value ${literal(label)}`, 'add enum label'));
     }
     return [{
         ...native(owner, 'change-enum', '~', `Changes the labels of the enum ${owner}.`, '?'),

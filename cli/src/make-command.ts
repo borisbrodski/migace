@@ -7,8 +7,10 @@ import { count, planOf, slashes } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { type Change, changesBetween } from './make/changes.js';
 import { fileName, newUid, snippetText, stampsFor } from './make/files.js';
+import { NAMING_SYSTEM, namedSnippets, namingQuestion } from './make/llm-names.js';
+import { configuredModel, LlmFailed } from './llm.js';
 import { type GeneratedSnippet, snippetsOf } from './make/order.js';
-import { partsOf } from './make/parts.js';
+import { type GeneratedPart, partsOf } from './make/parts.js';
 import { BATCH, terminalQuestions } from './make/questions.js';
 import { painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
@@ -39,6 +41,7 @@ export function makeCommand(databases: DatabaseProvider, sources: MakeSources = 
             { name: 'single-snippet', description: 'Writes all changes into one snippet, named after the first table.' },
             { name: 'batch', description: 'Asks nothing: every open decision becomes a todo, and a removal is accepted with a note.' },
             { name: 'empty', description: 'Writes a snippet with the given name and no parts, only a todo, without comparing.' },
+            { name: 'no-llm', description: 'Names the snippets and parts without an LLM, also when llm.endpoint is set.' },
         ],
         async run(invocation: Invocation) {
             const [name, ...more] = invocation.args;
@@ -119,8 +122,10 @@ class Make {
         const asked = !this.invocation.options.has('batch') && stdin?.isTTY === true && stdout.isTTY;
         const parts = await (this.sources.parts ?? partsOf)(generated, asked ? terminalQuestions({ ask: question => stdin.ask(question), print: line => stdout.write(`${line}\n`) }) : BATCH);
         const single = this.invocation.options.has('single-snippet');
-        const written = write(this.project, snippetsOf(parts, { single, ...(name !== undefined ? { name } : {}) }), this.sources);
-        stdout.write(`\n${this.report(written, others, !single && name === undefined)}`);
+        const options = { single, ...(name !== undefined ? { name } : {}) };
+        const named = await this.named(parts, options);
+        const written = write(this.project, named ?? snippetsOf(parts, options), this.sources);
+        stdout.write(`\n${this.report(written, others, named === undefined && !single && name === undefined)}`);
         const todos = written.flatMap(each => each.snippet.parts.filter(part => part.todo !== undefined).map(part => ({ file: each.shown, part })));
         if (todos.length > 0) {
             stdout.write(`\n${count(todos.length, 'todo part')}:\n${todos.map(({ file, part }) => `  ${file}, part ${part.name}: ${part.todo}\n`).join('')}` +
@@ -134,6 +139,36 @@ class Make {
         }
         stdout.write('\nRun "mig test" to prove the new snippets with data.\n');
         return checked === 'reached' ? EXIT.done : EXIT.tool;
+    }
+
+    /**
+     * The snippets as an LLM groups, names and describes them, or nothing: without an LLM, or when it fails or answers
+     * wrong. Then the snippets of M6.1 are written, with a warning.
+     */
+    private async named(parts: GeneratedPart[], options: { single: boolean, name?: string }): Promise<GeneratedSnippet[] | undefined> {
+        const llm = configuredModel(this.project, this.invocation);
+        if (!llm) {
+            return undefined;
+        }
+        const { stderr } = this.invocation.environment;
+        const naming = { ...options, taken: takenNames(this.project) };
+        let answer: string;
+        try {
+            answer = await llm.ask(NAMING_SYSTEM, namingQuestion(parts, naming));
+        } catch (error) {
+            if (!(error instanceof LlmFailed)) {
+                throw error;
+            }
+            stderr.write(`warning: the LLM did not help: ${error.message.replace(/\.$/, '')}. The snippets are named by MIG-Ace.\n`);
+            return undefined;
+        }
+        const result = namedSnippets(answer, parts, naming);
+        if ('wrong' in result) {
+            stderr.write(`warning: the answer of the LLM is not used: ${result.wrong}. The snippets are named by MIG-Ace.\n`);
+            return undefined;
+        }
+        result.warnings.forEach(warning => stderr.write(`warning: ${warning}.\n`));
+        return result.snippets;
     }
 
     /** The baseline of `--from`, or the last one in the order of `mig test`. */
@@ -156,6 +191,7 @@ class Make {
             `Wrote ${count(written.length, 'snippet')}${perTable ? ', one per table' : ''}:`,
             ...written.flatMap(each => [
                 `  ${each.shown}`,
+                ...(each.snippet.doc !== undefined ? [`    "${each.snippet.doc}"`] : []),
                 ...each.snippet.parts.flatMap(part => [
                     `    ${part.sign} ${part.name}${'native' in part.body ? ' (native)' : ''}${part.todo !== undefined ? ' (todo)' : ''}`,
                     ...(part.dropsData ? ['      ! drops data'] : []),
@@ -189,6 +225,13 @@ class Make {
             ...differencesText(differences).trimEnd().split('\n').map(line => `  ${line}`),
         ]) ? 'reached' : 'different';
     }
+}
+
+/** The names of the snippets that exist, without date and time. */
+function takenNames(project: Project): string[] {
+    const folder = project.folder('migrations');
+    return fs.readdirSync(folder, { recursive: true, encoding: 'utf8' }).map(file => /\d{8}-\d{4}-([^/\\]*)\.migql\.yaml$/.exec(file)?.[1])
+        .filter(name => name !== undefined).sort();
 }
 
 /** The differences that are no snippet: objects that come from schema/, and extensions that an administrator creates. */

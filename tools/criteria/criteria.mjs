@@ -47,6 +47,9 @@ export const NOT_BY_A_TEST = {
     'M5.4-AC-29': 'the pages Configuration and status of the website and the README of the bookshop',
     'M5.6-AC-15': 'the pages Snippets, Running migrations and status of the website; their examples are checked by migql/test/examples',
     'M6.1-AC-38': 'the status page of the website and the journal note of M6.1',
+    'M6.2-AC-14': 'npm run test:llm against a real model, by hand: cli/test/llm-real/real-model.llm-test.ts; the journal of M6.2 has the model and its answer',
+    'M6.2-AC-15': 'npm run test:llm shows the descriptions of the real model; the journal of M6.2 has some and the judgement',
+    'M6.2-AC-16': 'the pages Generated snippets and status of the website',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;

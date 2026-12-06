@@ -1,0 +1,58 @@
+# The answers of the fake language model, for the tests of mig make with an LLM (M6.2). Each entry is a question that a test asks,
+# with an answer written by hand. The answer to the question about the column fax is wrong on purpose: a part name that is no slug.
+- system: |
+    You name and describe the parts of a database migration. The descriptions are read by administrators who run the migration script on a production database. They did not write the change. From the description alone they must judge what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails. Plain sentences, no marketing, nothing that the facts do not say, at most three sentences for a part. Name the tables, columns and constraints in every description. Parts that belong to one change of the application go into one snippet; split only changes that are independent of each other. You answer with one JSON object and nothing else.
+  question: |
+    The parts of a migration, in the order in which they run. Group them into snippets, name the snippets and the parts, and describe them.
+
+    p1: add column
+      table: customer
+      objects: customer, phone
+      comes after: none
+      what PostgreSQL does: Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
+
+    Names that snippets have already: book-price-check, book-title-search, customer-email, customer-loyalty, order-status, order-total-bigint, orders-customer-index, orders-ship-by, repair-order-status, review-table.
+
+    Answer with one JSON object and nothing else:
+    {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+  answer: |
+    {"snippets": [{"name": "customer-phone", "doc": "Customers can leave a phone number", "parts": [{"id": "p1", "name": "add-phone", "doc": "Adds the empty column phone to customer. A short ACCESS EXCLUSIVE lock; the table is not read or rewritten."}]}]}
+- system: |
+    You name and describe the parts of a database migration. The descriptions are read by administrators who run the migration script on a production database. They did not write the change. From the description alone they must judge what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails. Plain sentences, no marketing, nothing that the facts do not say, at most three sentences for a part. Name the tables, columns and constraints in every description. Parts that belong to one change of the application go into one snippet; split only changes that are independent of each other. You answer with one JSON object and nothing else.
+  question: |
+    The parts of a migration, in the order in which they run. Group them into snippets, name the snippets and the parts, and describe them.
+
+    p1: add column
+      table: customer
+      objects: customer, phone
+      comes after: none
+      what PostgreSQL does: Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
+
+    Names that snippets have already: book-price-check, book-title-search, customer-email, customer-loyalty, order-status, order-total-bigint, orders-customer-index, orders-ship-by, repair-order-status, review-table.
+
+    Put all parts into one snippet. Its name is customer-contact.
+
+    Answer with one JSON object and nothing else:
+    {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+  answer: |
+    {"snippets": [{"name": "contact", "doc": "Customers can leave a phone number", "parts": [{"id": "p1", "name": "add-phone-column", "doc": "Adds the empty column phone to customer. A short ACCESS EXCLUSIVE lock; the table is not read or rewritten."}]}]}
+- system: |
+    You name and describe the parts of a database migration. The descriptions are read by administrators who run the migration script on a production database. They did not write the change. From the description alone they must judge what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails. Plain sentences, no marketing, nothing that the facts do not say, at most three sentences for a part. Name the tables, columns and constraints in every description. Parts that belong to one change of the application go into one snippet; split only changes that are independent of each other. You answer with one JSON object and nothing else.
+  question: |
+    The parts of a migration, in the order in which they run. Group them into snippets, name the snippets and the parts, and describe them.
+
+    p1: add column
+      table: customer
+      objects: customer, fax
+      comes after: none
+      what PostgreSQL does: Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
+
+    Names that snippets have already: book-price-check, book-title-search, customer-email, customer-loyalty, order-status, order-total-bigint, orders-customer-index, orders-ship-by, repair-order-status, review-table.
+
+    Answer with one JSON object and nothing else:
+    {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+  answer: |
+    {"snippets": [{"name": "customer-fax", "doc": "Customers can leave a fax number", "parts": [{"id": "p1", "name": "Add Fax", "doc": "Adds the empty column fax to customer."}]}]}

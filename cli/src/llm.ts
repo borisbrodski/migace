@@ -1,5 +1,9 @@
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { parse, stringify } from 'yaml';
+import type { Invocation } from './command.js';
+import { UsageError } from './errors.js';
+import type { Project } from './project.js';
 
 /**
  * A language model: it takes a system text and a question and returns the text of its answer. `mig baseline` asks
@@ -89,4 +93,20 @@ export function chatModel(settings: ChatSettings): LanguageModel {
             }
         },
     };
+}
+
+/** The LLM of the settings, or none: without llm.endpoint, or with --no-llm. `file:` names a file of answers of the fake. */
+export function configuredModel(project: Project, invocation: Invocation): LanguageModel | undefined {
+    const endpoint = project.settings.get<string | undefined>('llm.endpoint');
+    if (!endpoint || invocation.options.has('no-llm')) {
+        return undefined;
+    }
+    if (endpoint.startsWith('file:')) {
+        return fakeModel(path.resolve(project.settings.folder, endpoint.slice('file:'.length)));
+    }
+    const model = project.settings.get<string | undefined>('llm.model');
+    if (!model) {
+        throw new UsageError(`${project.settings.where('llm.endpoint')}: llm.endpoint names a server; llm.model names the model of it. Set llm.model.`);
+    }
+    return chatModel({ endpoint, model, apiKey: project.settings.get<string | undefined>('llm.api-key'), timeoutSeconds: project.settings.get<number>('llm.timeout') });
 }

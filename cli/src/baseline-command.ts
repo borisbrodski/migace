@@ -6,7 +6,7 @@ import { type Command, EXIT, type Invocation } from './command.js';
 import { count, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { painter } from './paint.js';
-import { chatModel, fakeModel, type LanguageModel, LlmFailed } from './llm.js';
+import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
 import { plainColumns, questionFor, rowsOf, SYSTEM } from './llm-rows.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 
@@ -153,10 +153,10 @@ function insertOrder(model: SchemaModel): { tables: Table[] } | { ring: string[]
     return { tables: placed };
 }
 
-/** The LLM of the settings, or none: without llm.endpoint, or with --no-llm. `file:` names a file of answers of the fake. */
+/** The LLM of the settings with the number of rows it writes per table, or none. */
 function languageModel(project: Project, invocation: Invocation): (LanguageModel & { rows: number }) | undefined {
-    const endpoint = project.settings.get<string | undefined>('llm.endpoint');
-    if (!endpoint || invocation.options.has('no-llm')) {
+    const model = configuredModel(project, invocation);
+    if (!model) {
         return undefined;
     }
     const written = invocation.options.get('llm-rows');
@@ -164,17 +164,7 @@ function languageModel(project: Project, invocation: Invocation): (LanguageModel
     if (!Number.isInteger(rows) || rows < 1 || rows > 100) {
         throw new UsageError('--llm-rows takes a whole number from 1 to 100.');
     }
-    if (endpoint.startsWith('file:')) {
-        return { ...fakeModel(path.resolve(project.settings.folder, endpoint.slice('file:'.length))), rows };
-    }
-    const model = project.settings.get<string | undefined>('llm.model');
-    if (!model) {
-        throw new UsageError(`${project.settings.where('llm.endpoint')}: llm.endpoint names a server; llm.model names the model of it. Set llm.model.`);
-    }
-    return {
-        ...chatModel({ endpoint, model, apiKey: project.settings.get<string | undefined>('llm.api-key'), timeoutSeconds: project.settings.get<number>('llm.timeout') }),
-        rows,
-    };
+    return { ask: (system, question) => model.ask(system, question), rows };
 }
 
 /**

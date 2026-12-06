@@ -7,7 +7,7 @@ lead: This site describes MIG-Ace as it will work. This page says how much of it
 
 ## In one paragraph
 
-The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, and `mig make` without an LLM work in a project; the other `mig` commands are designed and not built yet. Nothing is released: there is no package to install.
+The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, and `mig make` work in a project; the other `mig` commands are designed and not built yet. Nothing is released: there is no package to install.
 
 | Status | Meaning |
 |---|---|
@@ -79,7 +79,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | The language server: explanations on hover, completion, quick fixes | Built |
 | The extension for VS Code | Designed |
 | [The proof loop](/docs/proof-loop/) and `mig test`: baselines, migration, test data, comparison, second run, install | Built |
-| [`mig make`](/docs/generated-snippets/): snippets written from the difference, one per table, with questions or `todo`, checked after writing | Built, without an LLM; names and grouping by an LLM come with M6.2 |
+| [`mig make`](/docs/generated-snippets/): snippets written from the difference, one per table, with questions or `todo`, checked after writing | Built; with an LLM configured, it groups, names and describes the snippets and parts |
 | [Test data](/docs/test-data/) in the proof, generated values and the coverage rule; `mig baseline` makes the first baseline | Built |
 | Realistic rows from an [LLM](/docs/configuration/) in a new baseline; only the schema is sent to it | Built |
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |

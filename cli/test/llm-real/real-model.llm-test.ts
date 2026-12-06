@@ -7,6 +7,8 @@ import { parse, stringify } from 'yaml';
 import { statementsOf } from '@migace/migql';
 import { computedColumns, loadStatements, PGLITE, readModel, rowWriter } from '@migace/postgresql';
 import { llmRowsOf } from '../../src/baseline-command.js';
+import { makeCommand } from '../../src/make-command.js';
+import { COMMANDS } from '../../src/main.js';
 import { chatModel, type LanguageModel } from '../../src/llm.js';
 import { bookshopCopy, mig } from '../support.js';
 
@@ -63,4 +65,29 @@ describe(`The real model ${model} at ${endpoint}`, () => {
             fs.writeFileSync(ANSWERS, `${header}\n${stringify(entries, { blockQuote: 'literal', lineWidth: 0 })}`);
         }
     });
+});
+
+// M6.2-AC-14, M6.2-AC-15
+describe(`mig make with the real model ${model} at ${endpoint}`, () => {
+    test('names and describes the snippets of the bookshop without order-status with an answer that is right', async () => {
+        const folder = bookshopCopy();
+        fs.rmSync(path.join(folder, 'migrations', '20260518-1000-order-status.migql.yaml'));
+        fs.rmSync(path.join(folder, 'migrations', '20260622-0900-repair-order-status.migql.yaml'));
+        const make = makeCommand(PGLITE, { now: () => new Date(2026, 11, 6, 9, 5), uid: () => '01REALMODEL' });
+        const started = performance.now();
+        const { stdout, stderr } = await mig(['make', '--batch'], {
+            cwd: folder, commands: [...COMMANDS.filter(command => command.name !== 'make'), make],
+            env: { NO_COLOR: '1', MIGACE_LLM_ENDPOINT: endpoint, MIGACE_LLM_MODEL: model, MIGACE_LLM_TIMEOUT: process.env.MIGACE_LLM_TIMEOUT ?? '600',
+                ...(process.env.MIGACE_LLM_API_KEY ? { MIGACE_LLM_API_KEY: process.env.MIGACE_LLM_API_KEY } : {}) },
+        });
+        const seconds = ((performance.now() - started) / 1000).toFixed(1);
+        const files = fs.readdirSync(path.join(folder, 'migrations')).filter(file => file.startsWith('20261206'));
+        const docs = files.flatMap(file => [file, ...fs.readFileSync(path.join(folder, 'migrations', file), 'utf8').split('\n')
+            .filter(line => /^(doc: | {2}- |\s+doc: )/.test(line)).map(line => `  ${line}`)]);
+        fs.appendFileSync(process.env.MIGACE_LLM_RESULTS!, `\nmig make with the real model, ${seconds} s:\n${stderr.split('\n').filter(line => line.includes('LLM')).map(line => `  ${line}`).join('\n')}\n` +
+            `${stdout.slice(stdout.indexOf('Wrote')).split('\n').map(line => `  ${line}`).join('\n')}\n${docs.map(line => `  ${line}`).join('\n')}\n`);
+
+        expect(stderr).not.toMatch(/warning: the (LLM did not help|answer of the LLM is not used)/);
+        expect(files.length).toBeGreaterThan(0);
+    }, 900_000);
 });

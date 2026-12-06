@@ -4,6 +4,8 @@ import { slug } from './sql.js';
 /** A snippet that `mig make` writes: its name without the time stamp, and its parts in their order. */
 export interface GeneratedSnippet {
     name: string;
+    /** The doc line of the snippet; without it, the summaries of its parts. */
+    doc?: string;
     parts: GeneratedPart[];
 }
 

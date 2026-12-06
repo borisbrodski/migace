@@ -87,7 +87,7 @@ export function snippetText(snippet: GeneratedSnippet, migration: string, uid: s
     return [
         `migration: ${migration}`,
         `uid: ${uid}`,
-        ...entry('', 'doc', snippetDoc(snippet.parts)),
+        ...entry('', 'doc', snippet.doc ?? snippetDoc(snippet.parts)),
         '',
         'parts:',
         ...(snippet.parts.length === 0 ? ['  - write-the-parts:', '      todo: write the parts', ''] : snippet.parts.flatMap(partLines)),

@@ -35,7 +35,7 @@ describe('A new uid', () => {
 });
 
 const part = (name: string, summary: string, body: GeneratedPart['body'], extra: Partial<GeneratedPart> = {}): GeneratedPart =>
-    ({ owner: 'customer', name, sign: '+', summary, doc: `${summary} The lock is short.`, body, provides: [], requires: [], ...extra });
+    ({ owner: 'customer', name, sign: '+', summary, kind: 'add column', objects: ['customer'], doc: `${summary} The lock is short.`, body, provides: [], requires: [], ...extra });
 
 // M6.1-AC-30
 describe('The text of a snippet', () => {

@@ -16,7 +16,7 @@ lead: A tool that changes production databases has to be tested harder than the 
 | **Tests on a real PostgreSQL server** | 40, on versions 15 and 18 | all pass |
 | **Line coverage, TypeScript** | 99.1 % | at least 99 % |
 | **Branch coverage, TypeScript** | 94.8 % | at least 94 % |
-| **Function coverage, TypeScript** | 99.2 % | at least 99 % |
+| **Function coverage, TypeScript** | 99.1 % | at least 99 % |
 | **Line coverage, Java runner** | 95 % | at least 95 % |
 | **Branch coverage, Java runner** | 94 % | at least 94 % |
 | **Mutation score, Java runner** | 97 % (115 of 119) | reported |

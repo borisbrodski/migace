@@ -114,22 +114,27 @@ $ mig make order-status
 Grouping changes and finding good names is a task for a language model. If you configure one, `mig make` uses it for three things:
 
 - It decides how many snippets a change deserves.
-- It names each snippet.
-- It names the parts and writes the `doc` line.
+- It names each snippet and writes its `doc` line.
+- It names the parts and writes their descriptions for the administrators who run the script on production: what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails.
 
 ```text
 $ mig make
 
 Wrote 1 snippet:
   migrations/20260518-1000-order-status.migql.yaml
-  "The order status moves from free text into the table order_status"
+    "The order status moves from free text into the table order_status"
+    + create-status-table
+    + add-status-id
+    ~ fill-status-id
+    ~ status-mandatory
+    + status-fk
 ```
 
 Compare the part names. Without an LLM:
 
 ```yaml
   - orders-add-column-status-id:
-  - orders-add-constraint-fk-orders-status:
+  - orders-add-fk-orders-status:
 ```
 
 With an LLM:
@@ -151,7 +156,8 @@ llm:
 The key does not belong into the project file. Each developer sets it in the user file or in the variable `MIGACE_LLM_API_KEY`. See [Configuration](/docs/configuration/).
 
 - **Your endpoint.** You can use a model your company hosts.
-- **Only names of tables and columns are sent.** No rows, no data.
+- **Only facts about the parts are sent.** For each part: the kind of change, such as `add column`, its table, the names of its objects, the parts it comes after, and the text of MIG-Ace on what PostgreSQL does for it. Never a statement, a value, a default, a check or a row.
+- **A wrong answer costs nothing.** If a part is missing, a name is not a slug, or the answer cannot be read, `mig make` warns and writes the snippets with plain names. A description that is empty or too long is replaced by the one of MIG-Ace.
 - **Optional.** Without the setting, MIG-Ace uses plain names and one snippet per table.
 - **Names are chosen once.** After a snippet is written, nothing renames it.
 
