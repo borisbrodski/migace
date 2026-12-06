@@ -35,3 +35,7 @@ Steps 1, 3 and 4 take the strong lock on the table for a moment. Step 2 reads al
 ## Notes
 
 - The plain statement `alter table … alter column … set not null` under `do` is one step. It reads the whole table under the strong lock.
+
+## For administrators
+
+Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.

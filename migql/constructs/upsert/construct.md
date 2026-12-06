@@ -17,3 +17,7 @@ upsert:
 - Columns that are not the key are updated when the row exists.
 - The key columns need a unique constraint or a primary key in the table.
 - A value in a row is a literal, a name or `table.column`, as in every flow map.
+
+## For administrators
+
+Inserts and updates rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it writes until the part commits. It finds an existing row by the unique index of its key and reads no other rows. After a failure the transaction is rolled back and no row has changed.

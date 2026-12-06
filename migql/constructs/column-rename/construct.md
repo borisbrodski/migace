@@ -32,3 +32,7 @@ The action is one step. After a failure nothing is changed, and the next run tri
 
 - A change of case only, such as `key` to `Key`, is an ordinary rename.
 - An older application version that uses the old name stops working after a plain rename.
+
+## For administrators
+
+Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.

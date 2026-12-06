@@ -20,3 +20,7 @@ alter table <table> alter column <column> drop default
 ## Actions
 
 - `do` runs `set not null` as one statement. It reads the whole table under a lock that blocks everybody. The action [`column-set-not-null`](../column-set-not-null/construct.md) has the same result in four steps that do not.
+
+## For administrators
+
+Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes. A new or dropped default and `drop not null` change only the catalog and hold it for a moment; `set not null` reads every row while it holds it, and a new type rewrites the table and its indexes unless the old values fit as they are, such as a longer `varchar`. After a failure the transaction is rolled back and the column is as before.

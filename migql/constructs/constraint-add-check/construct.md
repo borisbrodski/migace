@@ -33,3 +33,7 @@ Step 1 takes the strong lock on the table for a moment. Step 2 reads the rows un
 
 - The plain statement `alter table … add constraint … check (…)` under `do` is one step. It checks all rows under the strong lock.
 - State what you assume with `verify-before`, so that the message names the rows that are wrong.
+
+## For administrators
+
+Adds the constraint as not valid under an ACCESS EXCLUSIVE lock held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row breaks the rule, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.

@@ -36,3 +36,7 @@ Step 1 takes a strong lock on both tables for a moment. Step 2 reads the rows un
 
 - The plain statement `alter table … add constraint … foreign key …` under `do` is one step. It checks all rows under its lock.
 - The plain statement under `do` takes the same rule at its end: `… references book on delete cascade`.
+
+## For administrators
+
+Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.

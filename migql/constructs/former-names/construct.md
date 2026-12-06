@@ -14,3 +14,7 @@ former-names: [<name>, <name>]
 - A former name belongs to one part, or to one snippet, only. It is not the present name, and not the name of another part of the snippet or the slug of another snippet.
 - The name of a part and its former names do not count for its checksum.
 - A run that finds a record of a part that the script does not know, in a snippet with a part that did not run, stops before that snippet and proposes `former-names`.
+
+## For administrators
+
+Changes no statement and takes no lock: the ledger finds a part or a snippet that ran under an older name. A part that ran under one of its former names does not run again.

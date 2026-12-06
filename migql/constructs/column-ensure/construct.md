@@ -37,3 +37,7 @@ The action is one step and one transaction. After a failure nothing is changed, 
 
 - No condition is needed around this action. It says what is wanted.
 - `default` and `not-null` are used only when the column is added. An existing column keeps its own.
+
+## For administrators
+
+Adds or widens the column in one transaction, under an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes. Adding a column without a default that is computed for each row, and widening a `varchar` or a `numeric` with the same scale, change only the catalog and hold the lock for a moment. After a failure nothing is changed, and the next run decides again.
