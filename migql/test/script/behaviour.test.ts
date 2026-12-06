@@ -686,7 +686,7 @@ describe('A statement outside a transaction', () => {
         await bookshop(CUSTOMERS);
         const script = await scriptWith(INDEX);
 
-        expect(script).toContain('-- @migace guard\nselect pg_temp.migace_begin(');
+        expect(script).toContain('-- @migace guard\n-- part index\nselect pg_temp.migace_begin(');
         expect(script).toContain('-- @migace statement outside-transaction label="20260302-0900-a, part index"\ncreate unique index concurrently ux_customer_name on customer (name)\n');
         expect(await run(script)).toEqual(['20260302-0900-a, part index: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.']);
         expect(await states()).toEqual(['index 1/1 done', 'after 1/1 done']);

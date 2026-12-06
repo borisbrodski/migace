@@ -5,6 +5,7 @@
       "uid": "01JF2A6QW3ZK8M4T7R9B5X0C1D",
       "name": "20260302-0900-customer-loyalty",
       "slug": "customer-loyalty",
+      "doc": "Every customer gets a loyalty level",
       "parts": [
         {
           "name": "add-column",
@@ -88,6 +89,7 @@
       "uid": "01JF4C9S2M7H5K3P8V6N1Y0E4R",
       "name": "20260309-1400-review-table",
       "slug": "review-table",
+      "doc": "Customers can review books",
       "parts": [
         {
           "name": "create-table",
@@ -176,6 +178,7 @@
       "uid": "01JFM8W1Y3A5C7E9G1J3L5N7Q9",
       "name": "20260401-0830-orders-customer-index",
       "slug": "orders-customer-index",
+      "doc": "The order list of a customer loads quickly",
       "parts": [
         {
           "name": "index",
@@ -200,6 +203,7 @@
       "uid": "01JG1D5R8Y3B6F9J2L4N7Q0T3W",
       "name": "20260518-1000-order-status",
       "slug": "order-status",
+      "doc": "The order status moves from free text into the table order_status",
       "parts": [
         {
           "name": "create-status-table",
@@ -385,6 +389,7 @@
       "uid": "01JG2K8T5W1Z4C7F0H3M6P9S2V",
       "name": "20260525-1100-orders-ship-by",
       "slug": "orders-ship-by",
+      "doc": "Every order gets a ship-by date, three days after its creation",
       "parts": [
         {
           "name": "add-column",
@@ -445,6 +450,7 @@
       "uid": "01JG3A1D4G7K0N3R6U9X2B5E8H",
       "name": "20260601-0900-book-price-check",
       "slug": "book-price-check",
+      "doc": "Book prices can no longer be negative",
       "parts": [
         {
           "name": "price-not-negative",
@@ -479,6 +485,7 @@
       "uid": "01JG3N7V4C8Q1S6W9Y2A5E0H3K",
       "name": "20260608-1500-book-title-search",
       "slug": "book-title-search",
+      "doc": "Find a book by its title, whatever the case of its letters",
       "parts": [
         {
           "name": "title-lower-index",
@@ -502,6 +509,7 @@
       "uid": "01JG5R2T8V3X6Z9B1D4F7H0K2M",
       "name": "20260615-0900-order-total-bigint",
       "slug": "order-total-bigint",
+      "doc": "The order total gets a bigger number type",
       "parts": [
         {
           "name": "widen-total",
@@ -528,6 +536,7 @@
       "uid": "01JG8T3B6X9D2F5H7K1M4Q0W8Z",
       "name": "20260622-0900-repair-order-status",
       "slug": "repair-order-status",
+      "doc": "Orders wrongly set to UNKNOWN by release 1.2.0 get their real status",
       "parts": [
         {
           "name": "relink",
@@ -557,6 +566,7 @@
       "uid": "01JH5P2R4T6V8X0Z2B4D6F8H0K",
       "name": "20260907-1000-customer-email",
       "slug": "customer-email",
+      "doc": "The e-mail column is renamed from mail to email",
       "parts": [
         {
           "name": "rename-mail",

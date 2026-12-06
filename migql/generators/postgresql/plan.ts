@@ -4,7 +4,7 @@ import { type AstNode, GrammarUtils } from 'langium';
 import type { BatchEntry, ExpectRowsEntry, Part } from '../../src/generated/ast.js';
 import {
     isAlterColumn, isAlterTable, isBatchEntry, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
-    isNativeEntry, isRetiredEntry, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
+    isDocEntry, isNativeEntry, isRetiredEntry, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
 } from '../../src/generated/ast.js';
 import { boundsOf } from '../../src/expect-rows.js';
 import { nameEntry, partsOf, slugOf } from '../../src/model/snippet.js';
@@ -133,6 +133,7 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         problems.push(at(placeOf(source, nameEntry(snippet)!, source.file), 'the snippet has no uid. Every snippet needs one; the ledger knows a snippet by it.'));
     }
     const retired = snippet.entries.find(isRetiredEntry)?.reason;
+    const doc = snippet.entries.find(isDocEntry)?.text.trimEnd();
     const testRows = testRowsOf(snippet, source.file);
     const partPlace = (part: Part) => placeOf(source, part, `${source.file}, part "${part.name}"`);
     const parts = partsOf(snippet).map(part => attempt(() => compilePart(part, source.checksums.get(part.name) ?? ''), problems, partPlace(part)));
@@ -153,6 +154,7 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         uid: uid ?? '',
         name: nameEntry(snippet)!.name,
         slug: slugOf(snippet)!,
+        ...(doc ? { doc } : {}),
         ...(retired ? { retired } : {}),
         parts: parts.filter((part): part is PlanPart => part !== undefined),
         ...(testRows.length > 0 ? { testData: testRows } : {}),
@@ -202,9 +204,11 @@ function compilePart(part: Part, checksum: string): PlanPart {
     const retired = part.entries.find(isRetiredEntry)?.reason;
     const formerNames = part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names);
     const stop = part.entries.find(isStopEntry);
+    const doc = part.entries.find(isDocEntry)?.text.trimEnd();
     return {
         name: part.name,
         checksum,
+        ...(doc ? { doc } : {}),
         ...(formerNames.length > 0 ? { formerNames } : {}),
         ...(retired ? { retired } : {}),
         ...conditionsOf(part),

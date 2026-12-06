@@ -50,6 +50,8 @@ interface Section {
     outsideTransaction?: boolean;
     /** Names what the statement belongs to, for the error of a runner. */
     label?: string;
+    /** Comment lines between the marker and the statement: the name and the description of a snippet or a part. */
+    comment?: string[];
 }
 
 /**
@@ -79,7 +81,22 @@ function sectionText(section: Section): string {
         throw new ScriptError(`${section.label ?? 'A statement'}: a line starts with "${MARKER}". The script uses such lines to separate statements. Change the line.`);
     }
     const attributes = (section.outsideTransaction ? ' outside-transaction' : '') + (section.label ? ` label="${section.label.replace(/"/g, "'")}"` : '');
-    return `${MARKER} ${section.kind}${attributes}\n${section.sql}`;
+    return [`${MARKER} ${section.kind}${attributes}`, ...(section.comment ?? []), section.sql].join('\n');
+}
+
+/**
+ * The comment of a snippet or a part: `-- snippet <name>` or `-- part <name>`, then each line of the doc indented,
+ * so that no line can look like a marker. PostgreSQL ends a comment at a carriage return as well, so every kind of line
+ * break starts a comment line of its own.
+ */
+function described(what: 'snippet' | 'part', name: string, doc: string | undefined): string[] {
+    const lines = doc === undefined ? [] : doc.split(/\r\n|\r|\n/);
+    return [`-- ${what} ${name}`, ...lines.map(line => (line.length > 0 ? `--   ${line}` : '--'))];
+}
+
+/** The first section with the comment that describes what it belongs to. */
+function withComment([first, ...rest]: Section[], comment: string[]): Section[] {
+    return [{ ...first, comment }, ...rest];
 }
 
 const statement = (sql: string): Section => ({ kind: 'statement', sql });
@@ -104,13 +121,17 @@ function activeParts(snippet: PlanSnippet): string {
 }
 
 function snippetSections(snippet: PlanSnippet): Section[] {
+    return withComment(snippetStatements(snippet), described('snippet', snippet.name, snippet.doc));
+}
+
+function snippetStatements(snippet: PlanSnippet): Section[] {
     if (snippet.retired) {
         return [statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${activeParts(snippet)}, ${literal(snippet.retired)})`)];
     }
     return [
         // A ledger row of a part that the script does not know, while another part has not run: perhaps a part was renamed.
         statement(`select pg_temp.migace_known(${literal(snippet.uid)}, ${literal(snippet.name)}, ${list(snippet.parts.flatMap(namesOf))}, ${activeParts(snippet)})`),
-        ...snippet.parts.flatMap(part => partSections(snippet, part)),
+        ...snippet.parts.flatMap(part => withComment(partSections(snippet, part), described('part', part.name, part.doc))),
         // A retired part does not count: the snippet is done when the others are.
         statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${activeParts(snippet)}, null)`),
     ];

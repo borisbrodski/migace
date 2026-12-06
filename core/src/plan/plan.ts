@@ -45,6 +45,8 @@ export interface PlanSnippet {
     name: string;
     /** The name without date and time. */
     slug: string;
+    /** What the snippet is for, for the administrator: the script shows it as a comment. */
+    doc?: string;
     /** The reason why the snippet never runs again, if it is retired. */
     retired?: string;
     parts: PlanPart[];
@@ -73,6 +75,8 @@ export type PlanTestValue = { sql: string } | { any: true } | { row: string, col
 
 export interface PlanPart {
     name: string;
+    /** What the part is for, for the administrator: the script shows it as a comment, and the notice of a failure repeats it. */
+    doc?: string;
     /** The checksum of the part as the author wrote it, with the version of its rule: `v1:…`. */
     checksum: string;
     /** The names that the part had before. The ledger may hold its rows under one of them. */
