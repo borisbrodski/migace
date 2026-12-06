@@ -3,3 +3,4 @@ export { loadProject, type Problem, type Project, type ProjectSnippet } from './
 export { compilePlan, compileProject, PlanError, type CompileOptions, type Message } from '../generators/postgresql/plan.js';
 export { readSchemaFolder, statementsOf, type SchemaFolder, type SchemaStatement } from '../generators/postgresql/schema-folder.js';
 export { ADMINISTRATOR_TEXTS } from './constructs/administrator-texts.js';
+export { expressionProblem } from './expression-check.js';
