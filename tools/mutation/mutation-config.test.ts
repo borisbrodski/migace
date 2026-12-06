@@ -29,6 +29,8 @@ describe('Mutation testing on a computer with limited memory', () => {
         ['migql', ['migql/src/**/*.ts', 'migql/generators/**/*.ts', '!migql/src/generated/**', '!migql/src/actions/descriptions.ts',
             '!migql/generators/postgresql/built-in-functions.ts']],
         ['postgresql', ['databases/postgresql/src/**/*.ts', '!databases/postgresql/src/temporary-server.ts']],
+        // M5.5-AC-16
+        ['cli', ['cli/src/**/*.ts']],
     ])('every package can be run alone: %s', async (name, mutate) => {
         const config = await configWith({ MIGACE_MUTATION_PACKAGE: name });
 
@@ -57,6 +59,6 @@ describe('Mutation testing on a computer with limited memory', () => {
     });
 
     test('an unknown package is an error that lists the packages', async () => {
-        await expect(configWith({ MIGACE_MUTATION_PACKAGE: 'cli' })).rejects.toThrow('Unknown package "cli" for mutation testing. The packages: core, migql, postgresql.');
+        await expect(configWith({ MIGACE_MUTATION_PACKAGE: 'website' })).rejects.toThrow('Unknown package "website" for mutation testing. The packages: core, migql, postgresql, cli.');
     });
 });

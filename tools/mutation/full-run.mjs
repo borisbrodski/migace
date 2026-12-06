@@ -16,7 +16,6 @@ import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chunksOf, filesOf, javaScoreOf, mergeReports, nextStep, planOf, scoreOf, survivorsOf } from './full-run-plan.mjs';
 
-const PACKAGES = ['core', 'postgresql', 'migql'];
 const windows = process.platform === 'win32';
 const repository = fileURLToPath(new URL('../..', import.meta.url));
 const work = process.env.MIGACE_MUTATION_WORK || path.join(os.homedir(), '.cache', 'migace', 'mutation-full');
@@ -128,7 +127,8 @@ async function prepare() {
         }
     }
     const config = await import(pathToFileURL(path.join(checkout, 'stryker.config.mjs')).href);
-    const packages = PACKAGES.map(name => ({
+    // Every package of the configuration, in its order.
+    const packages = Object.keys(config.PACKAGES).map(name => ({
         package: name,
         chunks: chunksOf(filesOf(config.PACKAGES[name], checkout)
             .map(file => ({ path: file, lines: fs.readFileSync(path.join(checkout, file), 'utf8').split('\n').length })), chunkLines),
@@ -173,7 +173,7 @@ function report(plan) {
     const percent = ({ detected, total }) => (total === 0 ? 'no mutants' : `${detected} of ${total}, ${(Math.round(1000 * detected / total) / 10).toFixed(1)} %`);
     const lines = [`# Full mutation run of ${plan.commit}`, ''];
     const survivors = [];
-    for (const name of PACKAGES.filter(each => plan.steps.some(step => step.package === each))) {
+    for (const name of [...new Set(plan.steps.filter(step => step.package).map(step => step.package))]) {
         const chunks = plan.steps.filter(step => step.package === name)
             .map(step => JSON.parse(fs.readFileSync(path.join(work, 'chunks', step.id, 'mutation.json'), 'utf8')));
         const merged = mergeReports(chunks);

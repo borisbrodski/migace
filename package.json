@@ -24,6 +24,7 @@
     "test:mutation:core": "node tools/with-env.mjs MIGACE_MUTATION_PACKAGE=core stryker run",
     "test:mutation:migql": "node tools/with-env.mjs MIGACE_MUTATION_PACKAGE=migql stryker run",
     "test:mutation:postgresql": "node tools/with-env.mjs MIGACE_MUTATION_PACKAGE=postgresql stryker run",
+    "test:mutation:cli": "node tools/with-env.mjs MIGACE_MUTATION_PACKAGE=cli stryker run",
     "test:mutation:full": "node tools/mutation/full-run.mjs",
     "test:generate": "npm run test:generate --workspaces --if-present",
     "test:server": "npm run build && node tools/java.mjs jar copyDriver && npm run test:server --workspaces --if-present",

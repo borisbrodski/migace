@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [core, migql, postgresql]
+        package: [core, migql, postgresql, cli]
     runs-on: ubuntu-latest
     timeout-minutes: 180
     continue-on-error: true

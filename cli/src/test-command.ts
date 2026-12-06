@@ -89,6 +89,9 @@ function findBaselines(project: Project): Baseline[] {
     });
 }
 
+/** The width of the text of a step in the report, so that the results stand in one column. */
+const TEXT_WIDTH = 48;
+
 /** The steps of one proof and its report: one line per step, the details of a failed step below its line. */
 class Proof {
     private failedBaselines = 0;
@@ -250,8 +253,11 @@ class Proof {
             this.passedExpected = false;
         }
         const status = passed ? this.paint('ok', 'ok') : this.paint('error', 'FAILED');
+        // The result stays in its column: a longer text is cut there and written in full below.
+        const cut = text.length > TEXT_WIDTH;
         this.invocation.environment.stdout.write([
-            `${label.padEnd(10)} ${text.padEnd(48)} ${status}`,
+            `${label.padEnd(10)} ${(cut ? `${text.slice(0, TEXT_WIDTH - 1)}…` : text).padEnd(TEXT_WIDTH)} ${status}`,
+            ...(cut ? [`  ${text}`] : []),
             ...details.map((detail, index) => (index === 0 && !passed && !detail.startsWith('✗') ? `  ✗ ${detail}` : `  ${detail}`)),
             ...notes.map(note => `  ${note}`),
             '',

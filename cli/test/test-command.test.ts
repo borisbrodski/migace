@@ -24,7 +24,7 @@ describe('mig test in the bookshop', () => {
             'schema A   built from schema/                               ok',
             '1.0.0      loaded from baselines/1.0.0/                     ok',
             '1.0.0      migrated: 10 snippets, 22 parts                  ok',
-            '1.0.0      test data: customer, order_status, orders, review ok',
+            '1.0.0      test data: customer, order_status, orders, revi… ok',
             '1.0.0      compared: A = B                                  ok',
             '1.0.0      run again: nothing left to do                    ok',
             'install    installed on an empty database                   ok',
@@ -32,6 +32,16 @@ describe('mig test in the bookshop', () => {
             'install    run again: nothing left to do                    ok',
             'Proven with 1 baseline.',
         ]);
+    });
+
+    // M5.5-AC-15
+    test('has the result of every step in the same column; a text longer than its column is cut, and written in full below', async () => {
+        const { stdout } = await mig(['test'], { cwd: bookshopCopy() });
+
+        const results = steps(stdout).filter(line => / (ok|FAILED)$/.test(line));
+        expect(results.length).toBeGreaterThan(5);
+        expect(new Set(results.map(line => line.lastIndexOf(' ')))).toEqual(new Set([59]));
+        expect(stdout).toContain('1.0.0      test data: customer, order_status, orders, revi… ok\n  test data: customer, order_status, orders, review\n');
     });
 
     // M5.2-AC-04

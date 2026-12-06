@@ -5,7 +5,7 @@
 //
 // Settings, as environment variables:
 //   MIGACE_MUTATION_PROCESSES  the number of test processes; default 2. Each one starts databases in memory.
-//   MIGACE_MUTATION_PACKAGE    core, migql or postgresql; default all of them.
+//   MIGACE_MUTATION_PACKAGE    core, migql, postgresql or cli; default all of them.
 //   MIGACE_MUTATION_FILES      the files to change, one per line, in place of all files of the package.
 //   MIGACE_MUTATION_REPORTS    the folder of the reports and of the earlier results, in place of reports/mutation/<package>.
 // tools/mutation/full-run.mjs sets the last two: it runs a package in parts, so that a stopped run can go on.
@@ -27,6 +27,7 @@ export const PACKAGES = {
         // Tested in the server stage, on a real PostgreSQL.
         '!databases/postgresql/src/temporary-server.ts',
     ],
+    cli: ['cli/src/**/*.ts'],
 };
 
 const name = process.env.MIGACE_MUTATION_PACKAGE || 'all';
