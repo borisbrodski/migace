@@ -4,4 +4,5 @@ doc: The order total gets a bigger number type
 
 parts:
   - widen-total:
+      doc: Changes total_cents of orders to bigint. Rewrites orders and its indexes under a lock that blocks reads and writes; the view v_order_totals is dropped before and created again after.
       do: alter table orders alter column total_cents type bigint

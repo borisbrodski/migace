@@ -4,6 +4,7 @@ doc: Customers can review books
 
 parts:
   - create-table:
+      doc: Creates the empty table review. No other table is locked.
       do: |
         create table review (
           id          bigint         not null,
@@ -16,16 +17,19 @@ parts:
         )
 
   - fk-book:
+      doc: Links every review to its book. Blocks writes to review and book while review is checked; review is new and has few rows.
       do: |
         alter table review
         add constraint fk_review_book foreign key (book_id) references book
 
   - fk-customer:
+      doc: Links every review to its customer. Blocks writes to review and customer while review is checked; review is new and has few rows.
       do: |
         alter table review
         add constraint fk_review_customer foreign key (customer_id) references customer
 
   - index-book:
+      doc: Builds the index of the reviews of a book. Blocks writes to review while it is built.
       do: create index ix_review_book on review (book_id)
 
 testdata:

@@ -4,4 +4,5 @@ doc: The order list of a customer loads quickly
 
 parts:
   - index:
+      doc: Builds the index of the orders of a customer while orders stays readable and writable. A failed build leaves an invalid index, which the next run drops and builds again.
       do: create index concurrently ix_orders_customer on orders (customer_id)

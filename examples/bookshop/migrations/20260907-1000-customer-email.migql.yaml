@@ -4,4 +4,5 @@ doc: The e-mail column is renamed from mail to email
 
 parts:
   - rename-mail:
+      doc: Renames the column mail of customer to email. A short lock on customer; an application that still uses mail fails from then on.
       column-rename: { table: customer, from: mail, to: email }

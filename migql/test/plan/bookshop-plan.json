@@ -10,6 +10,7 @@
         {
           "name": "add-column",
           "checksum": "v1:46ef9d6135ed41c4c238eb2a06c0cc0c6536bc5066fac6747273dfeacc803ede",
+          "doc": "Adds the column loyalty_level, empty. A short lock on customer; the table is not read.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -22,6 +23,7 @@
         {
           "name": "fill-existing",
           "checksum": "v1:1c27a3e76c95b432f00ab60011ab94f0cb1aaa69c14bac8f72ff5ae94ac975c3",
+          "doc": "Gives every customer the level BRONZE. Writes every row of customer; reads and writes of other sessions go on.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -34,6 +36,7 @@
         {
           "name": "make-mandatory",
           "checksum": "v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38",
+          "doc": "Makes loyalty_level mandatory without blocking customer while its rows are checked. Fails if a customer has no level; then fill the rows and run again.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -67,7 +70,7 @@
             }
           },
           "file": "20260302-0900-customer-loyalty.migql.yaml",
-          "line": 16
+          "line": 19
         },
         {
           "moment": "after",
@@ -75,7 +78,7 @@
           "fill": "required",
           "values": {},
           "file": "20260302-0900-customer-loyalty.migql.yaml",
-          "line": 19
+          "line": 22
         }
       ],
       "writes": {
@@ -94,6 +97,7 @@
         {
           "name": "create-table",
           "checksum": "v1:fcd7c809cf3dbcb166fd96c3e71e858789a4c159f6f7c2d5c1e6be0dfc24a1f1",
+          "doc": "Creates the empty table review. No other table is locked.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -106,6 +110,7 @@
         {
           "name": "fk-book",
           "checksum": "v1:426a7335bcdb53e691a14f3286e4d9967b19e18ce0db61ee2aa23065fe90b4cb",
+          "doc": "Links every review to its book. Blocks writes to review and book while review is checked; review is new and has few rows.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -118,6 +123,7 @@
         {
           "name": "fk-customer",
           "checksum": "v1:1b3fe3a75f4fe3571e96f281094d7941e34a2ce72d354b1bd69164fb7c6d19db",
+          "doc": "Links every review to its customer. Blocks writes to review and customer while review is checked; review is new and has few rows.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -130,6 +136,7 @@
         {
           "name": "index-book",
           "checksum": "v1:3e42da17ec5e0197b6dff7e9afed933fbc8347797c6faa71f30bd98066a1f1c2",
+          "doc": "Builds the index of the reviews of a book. Blocks writes to review while it is built.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -154,7 +161,7 @@
             }
           },
           "file": "20260309-1400-review-table.migql.yaml",
-          "line": 32
+          "line": 36
         },
         {
           "moment": "after",
@@ -166,7 +173,7 @@
             }
           },
           "file": "20260309-1400-review-table.migql.yaml",
-          "line": 35
+          "line": 39
         }
       ],
       "writes": {
@@ -183,6 +190,7 @@
         {
           "name": "index",
           "checksum": "v1:09382d5a6d84ee88ce142912f0783f6ddbefc650942de79ac8c3f9df919511c9",
+          "doc": "Builds the index of the orders of a customer while orders stays readable and writable. A failed build leaves an invalid index, which the next run drops and builds again.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -208,6 +216,7 @@
         {
           "name": "create-status-table",
           "checksum": "v1:06fe85072a15b7e15bdc4e92adbaa04735da4cc57f3392b69722242f3d18cc36",
+          "doc": "Creates the empty table order_status. No other table is locked.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -220,6 +229,7 @@
         {
           "name": "add-statuses",
           "checksum": "v1:e2211f2711807c75301dd39fdf617336ca5364591f7663afc0dd520c9c5fafc7",
+          "doc": "Inserts the five statuses into order_status.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -232,6 +242,7 @@
         {
           "name": "add-status-id",
           "checksum": "v1:cf0b54d570650f5262478046c444ab8169c494aba5c99159afa302534f919d9b",
+          "doc": "Adds the column status_id to orders, empty. A short lock on orders; the table is not read.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -244,6 +255,7 @@
         {
           "name": "link-status",
           "checksum": "v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8",
+          "doc": "Sets status_id from the old text status, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.",
           "verifyBefore": [],
           "verifyAfter": [],
           "batch": {
@@ -264,6 +276,7 @@
         {
           "name": "default-unknown",
           "checksum": "v1:17a5ddc83b5f4318bb8da3e363e83afbee6940222bee8b02fcaaf6149df60a56",
+          "doc": "Gives the orders whose status is not known the status UNKNOWN. Fails if more than 1000 orders would change; then look at the old statuses first.",
           "verifyBefore": [],
           "verifyAfter": [
             {
@@ -286,6 +299,7 @@
         {
           "name": "status-fk",
           "checksum": "v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f",
+          "doc": "Links every order to its status without blocking orders while its rows are checked. Fails if an order points to no status.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -302,6 +316,7 @@
         {
           "name": "status-mandatory",
           "checksum": "v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a",
+          "doc": "Makes status_id mandatory without blocking orders while its rows are checked.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -335,7 +350,7 @@
             }
           },
           "file": "20260518-1000-order-status.migql.yaml",
-          "line": 53
+          "line": 60
         },
         {
           "moment": "before",
@@ -347,7 +362,7 @@
             }
           },
           "file": "20260518-1000-order-status.migql.yaml",
-          "line": 56
+          "line": 63
         },
         {
           "moment": "after",
@@ -362,7 +377,7 @@
             }
           },
           "file": "20260518-1000-order-status.migql.yaml",
-          "line": 61
+          "line": 68
         },
         {
           "moment": "after",
@@ -374,7 +389,7 @@
             }
           },
           "file": "20260518-1000-order-status.migql.yaml",
-          "line": 64
+          "line": 71
         }
       ],
       "writes": {
@@ -394,6 +409,7 @@
         {
           "name": "add-column",
           "checksum": "v1:a2ec6b440775e1a479b8abea2917334b27d88602f6a4f2c3af4963e2a01c03ec",
+          "doc": "Adds the column ship_by to orders, empty. A short lock on orders; the table is not read.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -406,6 +422,7 @@
         {
           "name": "fill-ship-by",
           "checksum": "v1:2927b2a35c2338d449df4b3190e7d49b315504e9101ce39f35238ac1f677e3b7",
+          "doc": "Sets ship_by to three days after the order was created, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.",
           "verifyBefore": [],
           "verifyAfter": [
             {
@@ -436,7 +453,7 @@
           "fill": "required",
           "values": {},
           "file": "20260525-1100-orders-ship-by.migql.yaml",
-          "line": 19
+          "line": 21
         }
       ],
       "writes": {
@@ -455,6 +472,7 @@
         {
           "name": "price-not-negative",
           "checksum": "v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63",
+          "doc": "Refuses negative prices from now on. Checks the books without blocking book; fails, naming the books, if a price is negative already.",
           "verifyBefore": [
             {
               "text": "none: book.price_cents < 0",
@@ -490,6 +508,7 @@
         {
           "name": "title-lower-index",
           "checksum": "v1:bbf78688dda3995462839f0c421e9e063f327c514fec32c5fa4a9af4e89b4207",
+          "doc": "Builds an index on the lower-case title of book. Blocks writes to book while it is built.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -514,6 +533,7 @@
         {
           "name": "widen-total",
           "checksum": "v1:4650afd17cd9490add7b0ea5ea8c8c5b5ce14dec3e2e53e67191f581fdaa262d",
+          "doc": "Changes total_cents of orders to bigint. Rewrites orders and its indexes under a lock that blocks reads and writes; the view v_order_totals is dropped before and created again after.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -541,6 +561,7 @@
         {
           "name": "relink",
           "checksum": "v1:7d3bbcfc038262e6a766eabdf67b5b8b320500358002a1caca9dcbeb91f847cd",
+          "doc": "Corrects the orders that release 1.2.0 set to UNKNOWN although their old status is known. Runs only where link-status ran.",
           "when": {
             "text": "ran order-status.link-status",
             "sql": "pg_temp.migace_ran('01JG1D5R8Y3B6F9J2L4N7Q0T3W', array['link-status'])"
@@ -571,6 +592,7 @@
         {
           "name": "rename-mail",
           "checksum": "v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83",
+          "doc": "Renames the column mail of customer to email. A short lock on customer; an application that still uses mail fails from then on.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [

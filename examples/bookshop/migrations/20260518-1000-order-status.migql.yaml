@@ -4,6 +4,7 @@ doc: The order status moves from free text into the table order_status
 
 parts:
   - create-status-table:
+      doc: Creates the empty table order_status. No other table is locked.
       do: |
         create table order_status (
           id    bigint      not null,
@@ -14,6 +15,7 @@ parts:
         )
 
   - add-statuses:
+      doc: Inserts the five statuses into order_status.
       insert:
         into: order_status
         rows:
@@ -24,9 +26,11 @@ parts:
           - { id: 5, code: 'UNKNOWN',   label: 'Unknown' }
 
   - add-status-id:
+      doc: Adds the column status_id to orders, empty. A short lock on orders; the table is not read.
       do: alter table orders add column status_id bigint
 
   - link-status:
+      doc: Sets status_id from the old text status, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.
       do: |
         update orders o
         set status_id = (select s.id from order_status s
@@ -35,6 +39,7 @@ parts:
       batch: 20000 by id
 
   - default-unknown:
+      doc: Gives the orders whose status is not known the status UNKNOWN. Fails if more than 1000 orders would change; then look at the old statuses first.
       do: |
         update orders
         set status_id = (select id from order_status where code = 'UNKNOWN')
@@ -44,9 +49,11 @@ parts:
         - all: orders.status_id is not null
 
   - status-fk:
+      doc: Links every order to its status without blocking orders while its rows are checked. Fails if an order points to no status.
       constraint-add-foreign-key: { name: fk_orders_status, table: orders, columns: status_id, references: order_status }
 
   - status-mandatory:
+      doc: Makes status_id mandatory without blocking orders while its rows are checked.
       column-set-not-null: { table: orders, column: status_id }
 
 testdata-before:

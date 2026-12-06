@@ -4,6 +4,7 @@ doc: Orders wrongly set to UNKNOWN by release 1.2.0 get their real status
 
 parts:
   - relink:
+      doc: Corrects the orders that release 1.2.0 set to UNKNOWN although their old status is known. Runs only where link-status ran.
       when: ran order-status.link-status
       do: |
         update orders o

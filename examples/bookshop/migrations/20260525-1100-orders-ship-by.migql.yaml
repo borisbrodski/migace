@@ -4,9 +4,11 @@ doc: Every order gets a ship-by date, three days after its creation
 
 parts:
   - add-column:
+      doc: Adds the column ship_by to orders, empty. A short lock on orders; the table is not read.
       do: alter table orders add column ship_by date
 
   - fill-ship-by:
+      doc: Sets ship_by to three days after the order was created, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.
       do: |
         update orders
         set ship_by = cast(created_at as date) + days(3)

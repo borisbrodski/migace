@@ -48,6 +48,14 @@ describe('The plan', () => {
         await expect(first).toMatchFileSnapshot(path.join(HERE, 'bookshop-plan.json'));
     });
 
+    // M5.6-AC-14
+    test('of the bookshop has a doc for every snippet and every part', async () => {
+        const plan = await compilePlan(await loadProject(BOOKSHOP), { schemaFolder: BOOKSHOP_SCHEMA_FOLDER });
+
+        expect(plan.snippets.filter(snippet => !snippet.doc).map(snippet => snippet.name)).toEqual([]);
+        expect(plan.snippets.flatMap(snippet => snippet.parts.filter(part => !part.doc).map(part => `${snippet.name} ${part.name}`))).toEqual([]);
+    });
+
     test('has the snippets in the order of their names and the parts in the order of the file', async () => {
         const plan = await planOf({
             '20260302-0900-b': ['parts:', '  - second:', '      do: delete from b', '  - first:', '      do: delete from a'],

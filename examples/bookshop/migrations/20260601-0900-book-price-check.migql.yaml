@@ -4,6 +4,7 @@ doc: Book prices can no longer be negative
 
 parts:
   - price-not-negative:
+      doc: Refuses negative prices from now on. Checks the books without blocking book; fails, naming the books, if a price is negative already.
       verify-before:
         - none: book.price_cents < 0
       constraint-add-check:

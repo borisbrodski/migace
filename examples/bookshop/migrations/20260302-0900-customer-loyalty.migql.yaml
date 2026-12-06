@@ -4,12 +4,15 @@ doc: Every customer gets a loyalty level
 
 parts:
   - add-column:
+      doc: Adds the column loyalty_level, empty. A short lock on customer; the table is not read.
       do: alter table customer add column loyalty_level varchar(10)
 
   - fill-existing:
+      doc: Gives every customer the level BRONZE. Writes every row of customer; reads and writes of other sessions go on.
       do: update customer set loyalty_level = 'BRONZE'
 
   - make-mandatory:
+      doc: Makes loyalty_level mandatory without blocking customer while its rows are checked. Fails if a customer has no level; then fill the rows and run again.
       column-set-not-null: { table: customer, column: loyalty_level }
 
 testdata:

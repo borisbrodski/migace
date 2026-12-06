@@ -4,5 +4,6 @@ doc: Find a book by its title, whatever the case of its letters
 
 parts:
   - title-lower-index:
+      doc: Builds an index on the lower-case title of book. Blocks writes to book while it is built.
       native:
         postgresql: create index ix_book_title_lower on book (lower(title))
