@@ -2,7 +2,7 @@
 layout: ../../layouts/Doc.astro
 title: What exists today
 description: The implementation status of MIG-Ace - which features are built and tested, which are specified and next, and which are designed but not started.
-lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 5 December 2026.
+lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 6 December 2026.
 ---
 
 ## In one paragraph
@@ -33,6 +33,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | `batch` and `expect-rows` with named bounds for large [data migrations](/docs/data-migrations/) | Built |
 | The [questions about the schema](/docs/conditions/#what-you-can-test): constraints, sequences, whether a column may be empty, its type, whether a table has rows | Built |
 | A [native part](/docs/native-sql/#the-functions-a-native-part-may-call) calls only the functions that come with PostgreSQL, also in a `do` block | Built |
+| A native part does not [change a view, a function, a procedure or a trigger](/docs/native-sql/#what-a-native-part-may-not-change), nor use `cascade` | Built |
 
 ## From snippets to SQL
 
@@ -40,6 +41,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 |---|---|
 | SQL for PostgreSQL from every statement and every action | Built |
 | Reading a PostgreSQL schema into a model, comparing two models, the [fingerprint](/docs/desired-schema/) | Built |
+| Materialized views with their columns, query and indexes in the model and the comparison | Built |
+| A note for every kind of object that the comparison does not read, such as composite types | Built |
 | A finding when two names differ only in case | Built |
 | Other databases | Designed |
 

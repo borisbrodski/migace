@@ -1,5 +1,6 @@
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
+import { isRefused } from '../../generators/postgresql/native-statements.js';
 import { compilePlan, partProblemsOf, PlanError } from '../../generators/postgresql/plan.js';
 import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
 import { partsOf } from '../../src/model/snippet.js';
@@ -114,6 +115,33 @@ describe('The check of one part, for the examples of the website', () => {
             ['uses the view v_order_totals of schema/. Views of schema/ are installed after the snippets, so a snippet cannot use them.'],
             [`drops the view v_new. ${BELONGS}`],
         ]);
+    });
+});
+
+// M5.5-AC-01
+describe('The same statements on a table, a type or a sequence', () => {
+    test.each([
+        'alter table orders owner to app',
+        'alter table audit set schema archive',
+        'alter type order_state owner to app',
+        'alter sequence seq_orders set schema archive',
+        "comment on table orders is 'Orders of customers'",
+        "comment on column orders.note is 'A note'",
+        'grant select on orders to app',
+        'revoke select on all tables in schema public from app',
+        'alter table orders rename to orders_old',
+    ])('%s is allowed', async sql => {
+        expect(await problemsOfPart(sql)).toEqual([]);
+    });
+});
+
+describe('A statement that is no statement', () => {
+    test('a part of only a comment is not refused', () => {
+        expect(isRefused('-- nothing to do')).toBe(false);
+    });
+
+    test('SQL that PostgreSQL cannot parse is not refused here: the check of the syntax names it', () => {
+        expect(isRefused('create vew v as select 1')).toBe(false);
     });
 });
 

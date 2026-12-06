@@ -61,9 +61,17 @@ MIG-Ace reads both databases into a model and compares the models. It does not c
 | Indexes, including their type and columns | |
 | Sequences | The current value of a sequence |
 | Views, functions and triggers | |
+| Materialized views: their columns, query and indexes | The rows of a materialized view |
+| Enums and domains | |
 | Comments on tables and columns | |
 
 The right-hand column lists things an administrator may tune in production. Changing them does not make the schema "wrong".
+
+Some kinds of objects are not in the model yet: composite, range and base types, foreign tables, collations, operators with their classes and families, text search configurations and dictionaries, conversions, aggregates and window functions. They are not compared, so the proof cannot see a difference in them. `mig compile` and `mig test` say so, one line for every kind:
+
+```text
+not compared: composite type address_type
+```
 
 ## Names of constraints and indexes
 

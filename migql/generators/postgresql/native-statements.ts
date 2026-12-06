@@ -25,40 +25,43 @@ function kindOf(objectType: unknown): string {
     return objectType === 'OBJECT_MATVIEW' ? 'materialized view' : String(objectType).replace(/^OBJECT_/, '').toLowerCase().replace(/_/g, ' ');
 }
 
-const strings = (list: unknown): string[] => (Array.isArray(list) ? list : []).map(item => String(((item as Fields).String as Fields | undefined)?.sval ?? ''));
+type StringNode = { String: { sval: string } };
 
-/** The last name of an object in the tree: of a function with its arguments, of a list of names, of a relation, of a string. */
+/** The last of a qualified name such as `archive.audit_order`, which the parser gives as a list of strings. */
+const lastOf = (names: unknown): string => {
+    const list = names as StringNode[];
+    return list[list.length - 1].String.sval;
+};
+
+/** The last name of an object in the tree: of a function with its arguments, of a type, of a list of names, of a relation, of a string. */
 function nameOf(node: unknown): string {
-    const fields = (node ?? {}) as Fields;
+    const fields = node as Fields;
     if (fields.ObjectWithArgs) {
-        return strings((fields.ObjectWithArgs as Fields).objname).at(-1) ?? '';
+        return lastOf((fields.ObjectWithArgs as Fields).objname);
     }
     if (fields.TypeName) {
-        return strings((fields.TypeName as Fields).names).at(-1) ?? '';
+        return lastOf((fields.TypeName as Fields).names);
     }
     if (fields.List) {
-        return strings((fields.List as Fields).items).at(-1) ?? '';
-    }
-    if (fields.RangeVar) {
-        return String((fields.RangeVar as Fields).relname);
+        return lastOf((fields.List as Fields).items);
     }
     if (typeof fields.relname === 'string') {
         return fields.relname;
     }
-    return String((fields.String as Fields | undefined)?.sval ?? '');
+    return (node as StringNode).String.sval;
 }
 
 const refused = (verb: string, kind: string, name: string) => `${verb} the ${kind} ${name}. ${BELONGS}`;
 
 /** Whether a statement does something that a part may not do. */
 export function isRefused(sql: string): boolean {
-    let tree: { stmts?: Array<{ stmt: Fields }> };
+    let tree: { stmts: Array<{ stmt: Fields }> };
     try {
         tree = parseSync(sql) as typeof tree;
     } catch {
         return false;
     }
-    return (tree.stmts ?? []).some(({ stmt }) => Object.entries(stmt).some(([type, body]) => statementProblems(type, body as Fields).length > 0));
+    return tree.stmts.some(({ stmt }) => Object.entries(stmt).some(([type, body]) => statementProblems(type, body as Fields).length > 0));
 }
 
 /** The problems of one node of the tree; none for a node that is no statement or that a part may send. */
@@ -68,7 +71,7 @@ export function statementProblems(type: string, body: Fields): string[] {
         case 'ViewStmt':
             return created('view', nameOf(body.view));
         case 'CreateFunctionStmt':
-            return created(body.is_procedure ? 'procedure' : 'function', strings(body.funcname).at(-1) ?? '');
+            return created(body.is_procedure ? 'procedure' : 'function', lastOf(body.funcname));
         case 'CreateTrigStmt':
             return created('trigger', String(body.trigname));
         case 'AlterFunctionStmt':

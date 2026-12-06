@@ -28,7 +28,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M5.2 Proof loop | `mig test`: baselines, migration, comparison, second run, install on an empty database. The bookshop passes; three broken copies fail. | done |
 | M5.3 Test data | The rows of `testdata` and `testdata-before`, generated values, the coverage rule, and `mig baseline` for the first baseline of a project. | done |
 | M5.4 LLM rows | `mig baseline` asks a configured LLM for realistic rows. A fake answers in the tests; a real local model is tested by hand. | done |
-| M5.5 Corrections | Native parts cannot touch views, functions or triggers; materialized views in the model; the proof names what it does not compare. | spec written |
+| M5.5 Corrections | Native parts cannot touch views, functions or triggers; materialized views in the model; the proof names what it does not compare. | done |
 | M5.6 Descriptions | A part gets `doc`; the script shows the descriptions of snippets and parts as comments; every construct gets a text for administrators. | spec written |
 | M6.1 `mig make` | Snippets from the comparison: one per table, questions in a terminal, `todo` without one, a check after writing. | spec written |
 | M6.2 LLM names and descriptions | An LLM groups and names the generated snippets and parts and writes their descriptions for administrators; the statements stay the same. | spec written |
