@@ -17,6 +17,7 @@ doc: Customers can review books
 
 parts:
   - create-table:
+      doc: Creates the empty table review. No other table is locked.
       do: |
         create table review (
           id          bigint         not null,
@@ -29,16 +30,19 @@ parts:
         )
 
   - fk-book:
+      doc: Links every review to its book. Blocks writes to review and book while review is checked; review is new and has few rows.
       do: |
         alter table review
         add constraint fk_review_book foreign key (book_id) references book
 
   - fk-customer:
+      doc: Links every review to its customer. Blocks writes to review and customer while review is checked; review is new and has few rows.
       do: |
         alter table review
         add constraint fk_review_customer foreign key (customer_id) references customer
 
   - index-book:
+      doc: Builds the index of the reviews of a book. Blocks writes to review while it is built.
       do: create index ix_review_book on review (book_id)
 ```
 
@@ -69,6 +73,27 @@ Parts are small on purpose:
 - **A run continues where it stopped.** Parts one and two are not repeated.
 - **The database remembers a part by its name** inside the snippet. If you rename a part, say what it was called before with `former-names`. See [Fixing mistakes](/docs/fixing-mistakes/#renaming-a-part-or-a-snippet).
 
+## Descriptions for the administrator
+
+The administrator who runs the script on production sees statements, not intentions. `doc` says what a snippet or a part is meant to do: what it changes, which lock it takes, and what to do when it fails. Write it for that reader.
+
+```yaml
+  - index-book:
+      doc: Builds the index of the reviews of a book. Blocks writes to review while it is built.
+      do: create index ix_review_book on review (book_id)
+```
+
+A longer text goes into a block, like a statement:
+
+```yaml
+  - link-status:
+      doc: |
+        Sets status_id from the old text status, 20000 orders at a time.
+        After a failure the next run continues with the orders that are left.
+```
+
+The [migration script](/docs/running-migrations/#the-migration-script) shows every description as a comment, and the log of a failed part repeats it. A description is not part of the checksum: you may improve it in a released part without `changed`. `doc` is optional; `mig make` writes one for every part.
+
 ## Operations
 
 A part holds exactly one of these:
@@ -85,6 +110,7 @@ Next to the operation, a part can have these keys:
 
 | Key | Meaning | Read more |
 |---|---|---|
+| `doc` | What the part is for, written for the administrator. | [Descriptions](#descriptions-for-the-administrator) |
 | `when` | Run the part only if a condition holds. | [Conditions](/docs/conditions/) |
 | `verify-before` | Fail before running if something is not true. | [Data migrations](/docs/data-migrations/) |
 | `verify-after` | Fail after running if something is not true. | [Data migrations](/docs/data-migrations/) |
@@ -119,7 +145,7 @@ Inside a block you can indent freely and write comments with `--`.
 
 | Key | Meaning |
 |---|---|
-| `doc` | One sentence that says what the snippet is for. |
+| `doc` | What the snippet is for, written for the administrator. See [Descriptions](#descriptions-for-the-administrator). |
 | `testdata` | Rows inserted after the snippet ran. See [Test data](/docs/test-data/). |
 | `testdata-before` | Rows inserted before the snippet runs. |
 | `let` | Names for conditions that you use in more than one part. A condition itself always stands on a part. |

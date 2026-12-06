@@ -86,6 +86,7 @@ describe('The locks and rewrites that the texts for administrators name', () => 
             { order_item: READ_WRITE, book: 'RowShareLock' }, []],
         ['create-index', ['create index ix_book_title on book (title)'], { book: 'ShareLock' }, []],
         ['drop-index', ['create index ix_book_title on book (title)', '---', 'drop index ix_book_title'], { book: ALL }, []],
+        ['create-table with a foreign key', ['create table scratch (id bigint, book_id bigint references book)'], { book: 'ShareRowExclusiveLock' }, []],
         ['drop-table', ['create table scratch (id bigint)', '---', 'drop table scratch'], {}, []],
         ['update', ['update book set stock = stock'], { book: 'RowExclusiveLock' }, []],
         ['delete', ['delete from order_item where quantity < 0'], { order_item: 'RowExclusiveLock' }, []],

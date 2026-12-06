@@ -34,6 +34,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | The [questions about the schema](/docs/conditions/#what-you-can-test): constraints, sequences, whether a column may be empty, its type, whether a table has rows | Built |
 | A [native part](/docs/native-sql/#the-functions-a-native-part-may-call) calls only the functions that come with PostgreSQL, also in a `do` block | Built |
 | A native part does not [change a view, a function, a procedure or a trigger](/docs/native-sql/#what-a-native-part-may-not-change), nor use `cascade` | Built |
+| A [description](/docs/snippets/#descriptions-for-the-administrator) for every snippet and part, as comments in the script and in the log of a failed part | Built |
+| A text for administrators for every construct: lock, rewrite, what a failure leaves behind | Built; `mig make` uses it with M6.1 |
 
 ## From snippets to SQL
 

@@ -15,6 +15,15 @@ It is safe to run the script at any time, on any release of your database:
 - Parts that are missing are applied in order.
 - A run that was interrupted continues where it stopped.
 
+Every snippet and every part starts with its name and its [description](/docs/snippets/#descriptions-for-the-administrator) as comments, so that an administrator who reads the script, or looks for a part that failed, sees what it is meant to do:
+
+```sql
+-- @migace statement label="20260309-1400-review-table, part fk-book"
+-- part fk-book
+--   Links every review to its book. Blocks writes to review and book while review is checked; review is new and has few rows.
+select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-book', …
+```
+
 The Gradle plugin puts the script into your JAR or WAR under `/migace/`. `mig compile` writes it as a separate file.
 
 The same script also sets up a new, empty database, and it creates its own ledger tables. See [New and existing databases](/docs/first-run/).
@@ -114,6 +123,14 @@ The password is read from the environment variable `MIGACE_PASSWORD`. Without it
   price-not-negative    FAILED
     verify-before: 2 rows in book have price_cents < 0 (ids 4411, 9032)
 Stopped. Nothing after this part was run.
+```
+
+The log of the run repeats the description of the failed part after the message of PostgreSQL:
+
+```text
+20260601-0900-book-price-check, part price-not-negative: FAILED: …
+About this part:
+Refuses negative prices from now on. Checks the books without blocking book; fails, naming the books, if a price is negative already.
 ```
 
 Fix the cause, here the two prices, and run again. The run continues with the failed part.

@@ -45,6 +45,7 @@ export const NOT_BY_A_TEST = {
     'M5.4-AC-27': 'the recording of npm run test:llm -- --record, run by hand against a real model; the journal tells the first run',
     'M5.4-AC-28': 'the journal, with the model, the server and the results of the first manual run',
     'M5.4-AC-29': 'the pages Configuration and status of the website and the README of the bookshop',
+    'M5.6-AC-15': 'the pages Snippets, Running migrations and status of the website; their examples are checked by migql/test/examples',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;
