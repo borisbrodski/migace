@@ -99,7 +99,7 @@ describe('The changes of constraints and indexes', () => {
         ]);
         expect(changes(model([CUSTOMER, bare]), model([CUSTOMER, full]))).toEqual([
             { kind: 'drop-unique', table: 'orders', constraint: 'uq_orders_total' },
-            { kind: 'drop-foreign-key', table: 'orders', constraint: 'fk_orders_customer' },
+            { kind: 'drop-foreign-key', table: 'orders', constraint: 'fk_orders_customer', target: 'customer' },
             { kind: 'drop-check', table: 'orders', constraint: 'ck_total' },
             { kind: 'drop-index', table: 'orders', index: 'ix_orders_customer' },
         ]);

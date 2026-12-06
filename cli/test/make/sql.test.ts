@@ -1,0 +1,78 @@
+import { describe, expect, test } from 'vitest';
+import { migqlDefault, migqlType, name, postgresqlType, slug } from '../../src/make/sql.js';
+import { column } from './models.js';
+
+// M6.1-AC-17, choice 2: where MigQL cannot say it, the part is native.
+describe('A type in MigQL', () => {
+    test.each([
+        [['character varying', '100'], 'varchar(100)'],
+        [['character varying'], 'varchar'],
+        [['numeric', '12,2'], 'numeric(12, 2)'],
+        [['numeric'], 'numeric'],
+        [['integer'], 'integer'],
+        [['bigint'], 'bigint'],
+        [['text'], 'text'],
+        [['boolean'], 'boolean'],
+        [['date'], 'date'],
+        [['timestamp without time zone'], 'timestamp'],
+        [['timestamp without time zone', '3'], 'timestamp(3)'],
+        [['timestamp with time zone'], 'timestamptz'],
+        [['character', '3'], 'char(3)'],
+        [['double precision'], 'double precision'],
+    ])('%j is %s', ([type, details], written) => {
+        expect(migqlType(column('c', type, details))).toBe(written);
+    });
+
+    test.each([['smallint'], ['uuid'], ['jsonb'], ['bytea'], ['integer[]']])('%s is none', type => {
+        expect(migqlType(column('c', type))).toBeUndefined();
+    });
+});
+
+describe('A type in PostgreSQL', () => {
+    test.each([
+        [['character varying', '100'], 'character varying(100)'],
+        [['numeric', '12,2'], 'numeric(12,2)'],
+        [['timestamp without time zone', '3'], 'timestamp(3) without time zone'],
+        [['time with time zone', '0'], 'time(0) with time zone'],
+        [['smallint'], 'smallint'],
+        [['uuid'], 'uuid'],
+    ])('%j is %s', ([type, details], written) => {
+        expect(postgresqlType(column('c', type, details))).toBe(written);
+    });
+});
+
+// A default is written so that PostgreSQL stores the same text again: the check after writing compares that text.
+describe('A default in MigQL', () => {
+    test.each([
+        ['0', '0'],
+        ['1.5', '1.5'],
+        ["'-1'::integer", '-1'],
+        ["'-2.5'::numeric", '-2.5'],
+        ['true', 'true'],
+        ['false', 'false'],
+        ["'BRONZE'::character varying", "'BRONZE'"],
+        ["'it''s'::text", "'it''s'"],
+        ["''::character varying", "''"],
+        ["'2026-01-01'::date", "date '2026-01-01'"],
+        ['CURRENT_TIMESTAMP', 'current_timestamp'],
+        ['CURRENT_DATE', 'current_date'],
+        ['now()', 'now()'],
+    ])('%s is %s', (written, migql) => {
+        expect(migqlDefault(written)).toBe(migql);
+    });
+
+    test.each([["nextval('seq'::regclass)"], ['gen_random_uuid()'], ["'{}'::jsonb"], ['(1 + 2)']])('%s is none', written => {
+        expect(migqlDefault(written)).toBeUndefined();
+    });
+});
+
+describe('A name', () => {
+    test.each([['customer', 'customer'], ['order_item', 'order_item'], ['Customer', '"Customer"'], ['Loyalty Level', '"Loyalty Level"'], ['order', '"order"'], ['user', '"user"'], ['a"b', '"a""b"']])(
+        '%s is written %s', (written, quoted) => {
+            expect(name(written)).toBe(quoted);
+        });
+
+    test.each([['order_item', 'order-item'], ['ix_Orders__customer', 'ix-orders-customer'], ['Loyalty Level', 'loyalty-level'], ['_x_', 'x']])('%s as a slug is %s', (written, expected) => {
+        expect(slug(written)).toBe(expected);
+    });
+});

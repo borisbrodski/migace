@@ -20,7 +20,8 @@ export type Change =
     | { kind: 'add-primary-key' | 'add-unique', table: string, constraint: KeyConstraint }
     | { kind: 'add-foreign-key', table: string, foreignKey: ForeignKey }
     | { kind: 'add-check', table: string, check: CheckConstraint }
-    | { kind: 'drop-primary-key' | 'drop-unique' | 'drop-foreign-key' | 'drop-check', table: string, constraint: string }
+    | { kind: 'drop-primary-key' | 'drop-unique' | 'drop-check', table: string, constraint: string }
+    | { kind: 'drop-foreign-key', table: string, constraint: string, target: string }
     | { kind: 'rename-constraint' | 'rename-index', table: string, from: string, to: string }
     | { kind: 'add-index', table: string, index: Index }
     | { kind: 'drop-index', table: string, index: string }
@@ -92,8 +93,16 @@ function changesOfTable(a: Table, b: Table): Change[] {
         ...gone.filter(column => !renames.some(pair => pair.from === column)).map(column => ({ kind: 'drop-column' as const, table, column: column.name })),
         ...keyChanges(table, a.primaryKey ? [a.primaryKey] : [], b.primaryKey ? [b.primaryKey] : [], 'primary-key'),
         ...keyChanges(table, a.uniques, b.uniques, 'unique'),
-        ...constraintChanges(table, a.foreignKeys, b.foreignKeys, foreignKey => ({ kind: 'add-foreign-key', table, foreignKey }), 'drop-foreign-key'),
-        ...constraintChanges(table, a.checks, b.checks, check => ({ kind: 'add-check', table, check }), 'drop-check'),
+        ...namedChanges(a.foreignKeys, b.foreignKeys, {
+            add: foreignKey => ({ kind: 'add-foreign-key', table, foreignKey }),
+            drop: foreignKey => ({ kind: 'drop-foreign-key', table, constraint: foreignKey.name, target: foreignKey.target }),
+            rename: (from, to) => ({ kind: 'rename-constraint', table, from: from.name, to: to.name }),
+        }),
+        ...namedChanges(a.checks, b.checks, {
+            add: check => ({ kind: 'add-check', table, check }),
+            drop: check => ({ kind: 'drop-check', table, constraint: check.name }),
+            rename: (from, to) => ({ kind: 'rename-constraint', table, from: from.name, to: to.name }),
+        }),
         ...namedChanges(a.indexes, b.indexes, {
             add: index => ({ kind: 'add-index', table, index }),
             drop: index => ({ kind: 'drop-index', table, index: index.name }),
@@ -106,14 +115,6 @@ function keyChanges(table: string, a: KeyConstraint[], b: KeyConstraint[], kind:
     return namedChanges(a, b, {
         add: constraint => ({ kind: `add-${kind}`, table, constraint }),
         drop: constraint => ({ kind: `drop-${kind}`, table, constraint: constraint.name }),
-        rename: (from, to) => ({ kind: 'rename-constraint', table, from: from.name, to: to.name }),
-    });
-}
-
-function constraintChanges<T extends { name: string }>(table: string, a: T[], b: T[], add: (constraint: T) => Change, drop: 'drop-foreign-key' | 'drop-check'): Change[] {
-    return namedChanges(a, b, {
-        add,
-        drop: constraint => ({ kind: drop, table, constraint: constraint.name }),
         rename: (from, to) => ({ kind: 'rename-constraint', table, from: from.name, to: to.name }),
     });
 }
