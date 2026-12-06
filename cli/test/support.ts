@@ -57,6 +57,8 @@ export interface RunOptions {
     home?: string;
     platform?: NodeJS.Platform;
     terminal?: boolean;
+    /** Answers typed in a terminal: standard input is then a terminal too. */
+    answers?: string[];
     commands?: Command[];
 }
 
@@ -69,8 +71,17 @@ export async function mig(args: string[], options: RunOptions = {}): Promise<Res
         env: options.env ?? {},
         home: options.home ?? temporaryFolder(),
         platform: options.platform ?? 'linux',
-        stdout: { write: text => { stdout += text; }, isTTY: options.terminal ?? false },
+        stdout: { write: text => { stdout += text; }, isTTY: options.terminal ?? options.answers !== undefined },
         stderr: { write: text => { stderr += text; }, isTTY: options.terminal ?? false },
+        stdin: {
+            isTTY: options.answers !== undefined,
+            ask: async question => {
+                stdout += question;
+                const answer = options.answers?.shift() ?? '';
+                stdout += `${answer}\n`;
+                return answer;
+            },
+        },
     };
     const code = await main(args, environment, options.commands);
     return { code, stdout, stderr };

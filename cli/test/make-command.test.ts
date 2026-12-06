@@ -1,0 +1,222 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { ADMINISTRATOR_TEXTS } from '@migace/migql';
+import { PGLITE } from '@migace/postgresql';
+import { describe, expect, test } from 'vitest';
+import { makeCommand, otherLines } from '../src/make-command.js';
+import { partsOf } from '../src/make/parts.js';
+import { COMMANDS } from '../src/main.js';
+import { bookshopCopy, mig, type RunOptions } from './support.js';
+
+/** mig make with a fixed clock and fixed uids, as M6.1-AC-32 asks. */
+const MAKE = makeCommand(PGLITE, { now: () => new Date(2026, 11, 6, 9, 5), uid: (() => { let count = 0; return () => `01TESTUID${String(++count).padStart(17, '0')}`; })() });
+const COMMANDS_WITH_MAKE = [...COMMANDS.filter(command => command.name !== 'make'), MAKE];
+
+const make = (args: string[], options: RunOptions) => mig(['make', ...args], { commands: COMMANDS_WITH_MAKE, env: { NO_COLOR: '1' }, ...options });
+
+/** A copy of the bookshop whose schema/ has a change, given as a replacement in 101-generated.sql. */
+function changedBookshop(from: string, to: string): string {
+    const folder = bookshopCopy();
+    const file = path.join(folder, 'schema', '101-generated.sql');
+    const text = fs.readFileSync(file, 'utf8');
+    expect(text).toContain(from);
+    fs.writeFileSync(file, text.replace(from, to));
+    return folder;
+}
+
+const newFiles = (folder: string) => fs.readdirSync(path.join(folder, 'migrations')).filter(file => file.startsWith('20261206'));
+
+// M6.1-AC-02, M6.1-AC-03
+describe('mig make on a project whose snippets reach schema/', () => {
+    test('says so and writes nothing', async () => {
+        const folder = bookshopCopy();
+        const { code, stdout } = await make([], { cwd: folder });
+
+        expect(stdout).toContain('Nothing to generate: the snippets reach schema/.');
+        expect(newFiles(folder)).toEqual([]);
+        expect(code).toBe(0);
+    }, 120_000);
+});
+
+// M6.1-AC-06, M6.1-AC-25, M6.1-AC-29, M6.1-AC-30, M6.1-AC-34, M6.1-AC-35
+describe('mig make with a new column', () => {
+    test('writes one snippet for the table, checks it, and reports it', async () => {
+        const folder = changedBookshop('  loyalty_level varchar(10)   not null,\n', '  loyalty_level varchar(10)   not null,\n  phone         varchar(30),\n');
+        const { code, stdout, stderr } = await make([], { cwd: folder });
+
+        expect(stderr).not.toContain(': error: ');
+        // The check after writing compiles again, without repeating the warnings.
+        expect(stderr.split('\n').filter(line => line.includes(': warning: '))).toHaveLength(1);
+        expect(newFiles(folder)).toEqual(['20261206-0905-customer.migql.yaml']);
+        expect(fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer.migql.yaml'), 'utf8')).toBe([
+            'migration: 20261206-0905-customer',
+            'uid: 01TESTUID00000000000000001',
+            'doc: Adds the column customer.phone',
+            '',
+            'parts:',
+            '  - customer-add-column-phone:',
+            // The text for administrators holds ": ", which YAML reads otherwise on the line of the key.
+            '      doc: |',
+            `        Adds the column customer.phone. ${ADMINISTRATOR_TEXTS['alter-table-add-column']}`,
+            '      do: alter table customer add column phone varchar(30)',
+            '',
+            'testdata:',
+            '  - table: customer',
+            '    fill: all',
+            '  - table: customer',
+            '    fill: required',
+            '',
+        ].join('\n'));
+        expect(stdout.slice(stdout.indexOf('Wrote')).replace(/ {2,}(?=\S)/g, (spaces, at, text: string) => (text[at - 1] === '\n' ? spaces : ' '))).toBe([
+            'Wrote 1 snippet, one per table:',
+            '  migrations/20261206-0905-customer.migql.yaml',
+            '    + customer-add-column-phone',
+            '',
+            'Tip: "mig make --single-snippet" writes all changes into one snippet.',
+            '',
+            '1.0.0 loaded from baselines/1.0.0/ ok',
+            'check migrated: 11 snippets, 23 parts ok',
+            'check the new snippets reach schema/ ok',
+            '',
+            'Run "mig test" to prove the new snippets with data.',
+            '',
+        ].join('\n'));
+        expect(code).toBe(0);
+        expect((await mig(['test'], { cwd: folder })).code).toBe(0);
+    }, 240_000);
+});
+
+// M6.1-AC-08, M6.1-AC-15, M6.1-AC-21, M6.1-AC-23
+describe('mig make asks in a terminal and writes a todo without one', () => {
+    const MANDATORY = ['  loyalty_level varchar(10)   not null,\n', '  loyalty_level varchar(10)   not null,\n  points        integer       not null,\n'] as const;
+
+    test('in a terminal the value for the rows is asked, and the snippet passes mig test', async () => {
+        const folder = changedBookshop(...MANDATORY);
+        const { code, stdout } = await make(['--single-snippet'], { cwd: folder, answers: ['0'] });
+
+        expect(stdout).toContain('Value for the rows of customer that exist, column points integer (empty: decide later): 0\n');
+        const text = fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer.migql.yaml'), 'utf8');
+        expect(text).toContain('      do: update customer set points = 0 where points is null\n');
+        expect(text).toContain('      column-set-not-null: { table: customer, column: points }\n');
+        expect(code).toBe(0);
+        expect((await mig(['test'], { cwd: folder })).code).toBe(0);
+    }, 240_000);
+
+    test('without a terminal nothing is asked: the fill is a todo, the report ends with it, and there is no check', async () => {
+        const folder = changedBookshop(...MANDATORY);
+        const { code, stdout } = await make([], { cwd: folder });
+
+        expect(stdout).not.toContain('Value for the rows');
+        expect(fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer.migql.yaml'), 'utf8'))
+            .toContain('      todo: Choose a value for the rows of customer that exist\n      do: update customer set points = ? where points is null\n');
+        expect(stdout).toContain([
+            '1 todo part:',
+            '  migrations/20261206-0905-customer.migql.yaml, part customer-fill-points: Choose a value for the rows of customer that exist',
+            '  The migration script cannot be built until every todo is resolved.',
+        ].join('\n'));
+        expect(stdout).not.toMatch(/^check/m);
+        expect(code).toBe(1);
+    }, 240_000);
+
+    test('--batch asks nothing in a terminal either, and a removal is accepted with a note and marked', async () => {
+        const folder = changedBookshop('  ship_by     date,\n', '');
+        const { code, stdout } = await make(['--batch'], { cwd: folder, answers: [] });
+
+        expect(stdout).not.toContain('Remove column');
+        expect(stdout).toContain('    - orders-drop-column-ship-by\n      ! drops data\n');
+        expect(stdout).toContain('Removed without confirmation: column orders.ship_by.\n');
+        expect(code).toBe(0);
+    }, 240_000);
+
+    test('in a terminal a removal is confirmed; refused, it is a todo', async () => {
+        const folder = changedBookshop('  ship_by     date,\n', '');
+        const { code, stdout } = await make([], { cwd: folder, answers: ['n'] });
+
+        expect(stdout).toContain('Remove column orders.ship_by? Its data is lost. [Y/n] n\n');
+        expect(stdout).toContain('part orders-drop-column-ship-by: Decide whether the column orders.ship_by is removed; its data would be lost');
+        expect(code).toBe(1);
+    }, 240_000);
+});
+
+// M6.1-AC-26, M6.1-AC-33
+describe('mig make with a name', () => {
+    test('writes one snippet with that name; a name that is not a slug is a usage error', async () => {
+        const folder = changedBookshop('  loyalty_level varchar(10)   not null,\n', '  loyalty_level varchar(10)   not null,\n  phone         varchar(30),\n');
+
+        expect(await make(['Customer Phone'], { cwd: folder })).toMatchObject({ code: 2, stderr: expect.stringContaining('"Customer Phone" is not a slug') });
+        const { code } = await make(['customer-phone'], { cwd: folder });
+        expect(newFiles(folder)).toEqual(['20261206-0905-customer-phone.migql.yaml']);
+        expect(code).toBe(0);
+    }, 240_000);
+
+    test('--empty writes a snippet that reminds the author, without comparing', async () => {
+        const folder = bookshopCopy();
+        const { code, stdout } = await make(['loyalty-points', '--empty'], { cwd: folder });
+
+        expect(fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-loyalty-points.migql.yaml'), 'utf8')).toContain('  - write-the-parts:\n      todo: write the parts\n');
+        expect(stdout).not.toContain('schema A');
+        expect(code).toBe(0);
+        expect((await make(['--empty'], { cwd: folder })).code).toBe(2);
+    }, 120_000);
+});
+
+// M6.1-AC-01, M6.1-AC-02
+describe('mig make stops', () => {
+    test('on a problem of a snippet, with exit code 1', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'migrations', '20261201-0900-broken.migql.yaml'), 'migration: 20261201-0900-broken\nuid: X\nparts:\n  - p:\n      todo: later\n      do: delete from book\n');
+
+        const { code, stderr } = await make([], { cwd: folder });
+        expect(stderr).toContain('a todo is left: later');
+        expect(code).toBe(1);
+    }, 120_000);
+
+    test('without a baseline, with the hint to make one', async () => {
+        const folder = bookshopCopy();
+        fs.rmSync(path.join(folder, 'baselines'), { recursive: true });
+
+        const { code, stderr } = await make([], { cwd: folder });
+        expect(stderr).toContain('mig make: there is no baseline. mig make starts from a baseline migrated with the snippets of now; mig baseline will make one.');
+        expect(code).toBe(1);
+    }, 120_000);
+});
+
+// M6.1-AC-02
+describe('mig make on a part that fails on the baseline', () => {
+    test('ends with exit code 1 and the report of mig test for that part', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'migrations', '20261201-0900-broken.migql.yaml'), 'migration: 20261201-0900-broken\nuid: 01BROKEN\nparts:\n  - p:\n      do: update book set stock = stock / 0\n');
+
+        const { code, stdout } = await make([], { cwd: folder });
+        expect(stdout).toMatch(/1\.0\.0 +migrated: stopped +FAILED\n {2}✗ 20261201-0900-broken, part p failed on baseline 1\.0\.0\n/);
+        expect(stdout).toContain('ERROR: division by zero');
+        expect(code).toBe(1);
+    }, 120_000);
+});
+
+// M6.1-AC-34
+describe('The check after writing', () => {
+    test('finds a snippet that does not reach schema/: a defect of MIG-Ace, exit code 3, and the files stay', async () => {
+        const wrong = makeCommand(PGLITE, {
+            now: () => new Date(2026, 11, 6, 9, 5), uid: () => '01WRONG',
+            parts: async (changes, questions) => (await partsOf(changes, questions)).map(part => ({ ...part, body: { do: 'alter table customer add column phone varchar(31)' } })),
+        });
+        const folder = changedBookshop('  loyalty_level varchar(10)   not null,\n', '  loyalty_level varchar(10)   not null,\n  phone         varchar(30),\n');
+        const { code, stdout } = await mig(['make'], { cwd: folder, commands: [wrong], env: { NO_COLOR: '1' } });
+
+        expect(stdout).toMatch(/check +the new snippets reach schema\/ +FAILED\n {2}✗ the new snippets leave 1 difference; this is a defect of MIG-Ace\. Please report it\. The files stay\.\n/);
+        expect(stdout).toContain('column customer.phone: type details: expected 30, actual 31');
+        expect(newFiles(folder)).toEqual(['20261206-0905-customer.migql.yaml']);
+        expect(code).toBe(3);
+    }, 240_000);
+});
+
+// M6.1-AC-04
+describe('The differences that are no snippet', () => {
+    test('are listed as left to schema/, and an extension as created by an administrator', () => {
+        expect(otherLines([{ kind: 'left-to-schema', what: 'view v_order_totals' }, { kind: 'left-to-schema', what: 'function f' }, { kind: 'extension', name: 'pg_trgm' },
+            { kind: 'extension', name: 'citext' }, { kind: 'drop-index', table: 'a', index: 'b' }]))
+            .toEqual(['Left to schema/: view v_order_totals, function f.', 'An administrator creates it: extension pg_trgm, extension citext.']);
+        expect(otherLines([])).toEqual([]);
+    });
+});

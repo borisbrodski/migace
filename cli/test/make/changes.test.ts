@@ -33,7 +33,7 @@ describe('The changes of tables', () => {
     });
 });
 
-// M6.1-AC-06 to M6.1-AC-13, M6.1-AC-15
+// M6.1-AC-06, M6.1-AC-07, M6.1-AC-08, M6.1-AC-09, M6.1-AC-10, M6.1-AC-11, M6.1-AC-12, M6.1-AC-13, M6.1-AC-15
 describe('The changes of columns', () => {
     test('a missing column is added, an unexpected one dropped', () => {
         const level = column('level', 'character varying', '10');

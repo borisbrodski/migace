@@ -58,7 +58,7 @@ describe('A command or an option that does not exist', () => {
 
 // M5.1-AC-04
 describe('A command that is not built yet', () => {
-    test.each(['make', 'release', 'archive', 'ls'])('mig %s ends with exit code 2 and says so', async name => {
+    test.each(['release', 'archive', 'ls'])('mig %s ends with exit code 2 and says so', async name => {
         const { code, stdout, stderr } = await mig([name]);
 
         expect(code).toBe(2);

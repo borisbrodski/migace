@@ -94,7 +94,7 @@ describe('The parts of a new column', () => {
     });
 });
 
-// M6.1-AC-09 to M6.1-AC-13
+// M6.1-AC-09, M6.1-AC-10, M6.1-AC-11, M6.1-AC-12, M6.1-AC-13
 describe('The parts of a changed column', () => {
     const mail = CUSTOMER.columns[2];
 

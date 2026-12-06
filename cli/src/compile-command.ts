@@ -50,7 +50,7 @@ export function compileCommand(databases: DatabaseProvider): Command {
  * The plan of a project, without its fingerprint, or nothing when the project has a problem. Problems and findings
  * are printed to standard error as `file:line:column: error: message`, in the order of the files and places.
  */
-export async function planOf(project: Project, invocation: Invocation, paint: Painter): Promise<Plan | undefined> {
+export async function planOf(project: Project, invocation: Invocation, paint: Painter, warnings = true): Promise<Plan | undefined> {
     const { stderr } = invocation.environment;
     const migrations = project.folder('migrations');
     const schemaFolder = project.folder('schema');
@@ -68,10 +68,12 @@ export async function planOf(project: Project, invocation: Invocation, paint: Pa
         sorted(error.messages, relative).forEach(message => print('error', message));
         return undefined;
     }
-    for (const warning of loaded.problems.filter(problem => problem.severity === 'warning')) {
-        print('warning', { folder: 'migrations', ...warning, text: warning.message });
+    if (warnings) {
+        for (const warning of loaded.problems.filter(problem => problem.severity === 'warning')) {
+            print('warning', { folder: 'migrations', ...warning, text: warning.message });
+        }
+        sorted(compiled.findings, relative).forEach(message => print('warning', message));
     }
-    sorted(compiled.findings, relative).forEach(message => print('warning', message));
     return compiled.plan;
 }
 

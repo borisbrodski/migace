@@ -4,6 +4,7 @@ import { type Command, EXIT, type Option } from './command.js';
 import { baselineCommand } from './baseline-command.js';
 import { compileCommand } from './compile-command.js';
 import { configCommand } from './config-command.js';
+import { makeCommand } from './make-command.js';
 import { testCommand } from './test-command.js';
 import type { Environment } from './environment.js';
 import { UsageError } from './errors.js';
@@ -27,7 +28,7 @@ export const COMMANDS: Command[] = [
     configCommand(PGLITE),
     testCommand(PGLITE),
     baselineCommand(PGLITE),
-    notBuilt('make', 'Writes a snippet from the difference between the schema files and the migrations.'),
+    makeCommand(PGLITE),
     notBuilt('release', 'Freezes the snippets of a release.'),
     notBuilt('archive', 'Moves the snippets of old releases out of the way.'),
     notBuilt('ls', 'Lists the snippets and their state.'),

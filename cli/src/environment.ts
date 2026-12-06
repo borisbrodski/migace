@@ -1,10 +1,19 @@
 import * as os from 'node:os';
+import * as readline from 'node:readline/promises';
 
 /** Where output goes. */
 export interface Output {
     write(text: string): void;
     /** Whether the output is a terminal, which may show colours. */
     readonly isTTY: boolean;
+}
+
+/** Where answers come from. */
+export interface Input {
+    /** Whether the input is a terminal, where somebody can answer. */
+    readonly isTTY: boolean;
+    /** Writes the question and reads one line. */
+    ask(question: string): Promise<string>;
 }
 
 /**
@@ -18,6 +27,8 @@ export interface Environment {
     readonly platform: NodeJS.Platform;
     readonly stdout: Output;
     readonly stderr: Output;
+    /** Standard input; without it nobody can be asked. */
+    readonly stdin?: Input;
 }
 
 export function processEnvironment(): Environment {
@@ -28,5 +39,16 @@ export function processEnvironment(): Environment {
         platform: process.platform,
         stdout: { write: text => process.stdout.write(text), isTTY: process.stdout.isTTY === true },
         stderr: { write: text => process.stderr.write(text), isTTY: process.stderr.isTTY === true },
+        stdin: {
+            isTTY: process.stdin.isTTY === true,
+            async ask(question) {
+                const terminal = readline.createInterface({ input: process.stdin, output: process.stdout });
+                try {
+                    return await terminal.question(question);
+                } finally {
+                    terminal.close();
+                }
+            },
+        },
     };
 }

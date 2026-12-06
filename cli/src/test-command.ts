@@ -2,12 +2,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type Database, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@migace/core';
 import { statementsOf } from '@migace/migql';
-import { applied, copyLine, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared } from '@migace/postgresql';
+import { applied, copyLine, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, DEFAULT_SCRIPT, expectedSchema, failureText, notComparedLines, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { type Painter, painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
+
+type RunFailure = NonNullable<RunResult['failure']> & { hint?: string };
 
 const DUMP_HINT = 'Write the dump with: pg_dump --inserts --no-owner --no-privileges';
 
@@ -64,14 +66,14 @@ export function testCommand(databases: DatabaseProvider): Command {
     };
 }
 
-interface Baseline {
+export interface Baseline {
     name: string;
     /** The .sql files of the baseline, in the order of their names. */
     files: string[];
 }
 
 /** Every folder directly in the folder of baselines is a baseline, in the order of the names, by characters. */
-function findBaselines(project: Project): Baseline[] {
+export function findBaselines(project: Project): Baseline[] {
     const folder = path.join(project.settings.folder, project.settings.get<string>('baselines'));
     if (!fs.existsSync(folder)) {
         return [];
@@ -93,7 +95,7 @@ function findBaselines(project: Project): Baseline[] {
 const TEXT_WIDTH = 48;
 
 /** The steps of one proof and its report: one line per step, the details of a failed step below its line. */
-class Proof {
+export class Proof {
     private failedBaselines = 0;
     private installFailed = false;
     /** The objects of every schema that was read, of a kind that the comparison does not see. */
@@ -144,6 +146,34 @@ class Proof {
         } finally {
             await database.close();
         }
+    }
+
+    /**
+     * The schema that a baseline reaches with the script, without test data: B of `mig make`. Nothing when a step
+     * failed; its report is written.
+     */
+    async reached(baseline: Baseline, script: string, label = baseline.name): Promise<SchemaModel | undefined> {
+        const database = await this.databases.create();
+        try {
+            if (!await this.load(database, baseline)) {
+                return undefined;
+            }
+            const run = await runOn(database, script, this.schema, this.prefix);
+            if (run.failure) {
+                this.stopped(label, 'migrated', run.failure);
+                return undefined;
+            }
+            const done = await applied(database, this.schema, this.prefix);
+            this.line(label, `migrated: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true);
+            return await readModel(database, this.schema, this.prefix);
+        } finally {
+            await database.close();
+        }
+    }
+
+    /** Writes the line of a step that passed or failed, for a command that reports its own steps. */
+    step(label: string, text: string, passed: boolean, details: string[] = []): boolean {
+        return this.line(label, text, passed, details);
     }
 
     /** The last line. True when every step passed. */
@@ -203,13 +233,7 @@ class Proof {
         const run = plan ? await runWithTestData(database, script, plan, this.schema, this.prefix) : { ...await runOn(database, script, this.schema, this.prefix), tables: [], notes: [], coverage: [] };
         const notes = run.notices.filter(notice => /^Left alone, not installed by MIG-Ace|It is not in schema\/ and does not come back/.test(notice)).map(notice => `  note: ${notice}`);
         if (run.failure) {
-            const where = label === 'install' ? 'on an empty database' : `on baseline ${label}`;
-            return this.line(label, `${verb}: stopped`, false, [
-                `${run.failure.label} failed ${where}`,
-                ...(run.failure.statement ?? '').split('\n').filter(line => line.length > 0).map(line => `  ${line}`),
-                `  ERROR: ${run.failure.message}`,
-                ...('hint' in run.failure && run.failure.hint ? [`  ${run.failure.hint}`] : []),
-            ]);
+            return this.stopped(label, verb, run.failure);
         }
         const done = await applied(database, this.schema, this.prefix);
         this.line(label, label === 'install' ? 'installed on an empty database' : `${verb}: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true, [], notes);
@@ -239,6 +263,17 @@ class Proof {
             ]);
         }
         return this.line(label, 'run again: nothing left to do', true) && covered;
+    }
+
+    /** The report of a part that failed: the part, its statement, and the error of PostgreSQL. */
+    private stopped(label: string, verb: string, failure: RunFailure): false {
+        const where = label === 'install' ? 'on an empty database' : `on baseline ${label}`;
+        return this.line(label, `${verb}: stopped`, false, [
+            `${failure.label} failed ${where}`,
+            ...(failure.statement ?? '').split('\n').filter(line => line.length > 0).map(line => `  ${line}`),
+            `  ERROR: ${failure.message}`,
+            ...('hint' in failure && failure.hint ? [`  ${failure.hint}`] : []),
+        ]) as false;
     }
 
     private async dump(database: Database, name: string): Promise<void> {
