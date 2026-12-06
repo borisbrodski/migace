@@ -16,7 +16,9 @@ export interface GeneratedPart {
     name: string;
     /** `+` adds, `~` changes, `-` removes. */
     sign: '+' | '~' | '-';
-    /** What the part changes, for the administrator: a sentence with the names of the objects, then the text of its construct. */
+    /** One sentence on what the part changes, with the names of the objects. */
+    summary: string;
+    /** What the part changes, for the administrator: the summary, then the text of its construct. */
     doc: string;
     body: PartBody;
     /** What is still to decide. The statement holds `?` where the answer goes. */
@@ -47,7 +49,7 @@ export interface Questions {
 }
 
 /** A part as the functions below build it; the doc, the name and the order come later. */
-type Draft = Omit<GeneratedPart, 'doc' | 'provides' | 'requires'> & { sentence: string, construct?: string, provides?: string[], requires?: string[] };
+type Draft = Omit<GeneratedPart, 'summary' | 'doc' | 'provides' | 'requires'> & { sentence: string, construct?: string, provides?: string[], requires?: string[] };
 
 const table = (tableName: string) => `table:${tableName}`;
 const columnKey = (tableName: string, column: string) => `column:${tableName}.${column}`;
@@ -66,6 +68,7 @@ export async function partsOf(changes: Change[], questions: Questions): Promise<
         return {
             ...draft,
             name: count === 1 ? draft.name : `${draft.name}-${count}`,
+            summary: sentence,
             doc: [sentence, ...(draft.todo ? [`Still to decide: ${draft.todo}.`] : []), ...(text ? [text] : [])].join(' '),
             provides: provides ?? [],
             requires: requires ?? [],
@@ -82,7 +85,7 @@ async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> 
             provides: change.references.map(target => `gone-references:${target}`),
             owner: change.table, name: partName(change.table, 'drop-table'), sign: '-', sentence: `Removes the table ${change.table} and its rows.`, construct: 'drop-table',
             body: { do: `drop table ${name(change.table)}` }, requires: [`gone-references:${change.table}`],
-        }, `drop table ?`);
+        });
         case 'rename-table': return renameTable(change.from, change.to, questions);
         case 'add-column': return addColumn(change.table, change.column, questions);
         case 'drop-column': return dropColumn(change.table, change.column, questions);
@@ -100,7 +103,9 @@ async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> 
         case 'add-check': return [{
             owner: change.table, name: partName(change.table, 'add', change.check.name), sign: '+', construct: 'constraint-add-check',
             sentence: `Adds the check ${change.check.name} to ${change.table}.`,
-            body: { action: 'constraint-add-check', parameters: [['name', change.check.name], ['table', change.table], ['check', change.check.expression]] },
+            body: migqlCheck(change.check.expression)
+                ? { action: 'constraint-add-check', parameters: [['name', change.check.name], ['table', change.table], ['check', change.check.expression]] }
+                : { native: `alter table ${name(change.table)} add constraint ${name(change.check.name)} check ${change.check.expression}` },
             requires: [table(change.table)],
         }];
         case 'drop-primary-key':
@@ -129,11 +134,13 @@ async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> 
         case 'drop-sequence': return [native(change.name, 'drop-sequence', '-', `Removes the sequence ${change.name}.`, `drop sequence ${name(change.name)}`)];
         case 'create-enum': return [native(change.enum.name, 'create-enum', '+', `Creates the enum ${change.enum.name}.`,
             `create type ${name(change.enum.name)} as enum (${change.enum.labels.map(literal).join(', ')})`)];
-        case 'change-enum': return [changeEnum(change.from.name, change.from.labels, change.to.labels)];
+        case 'change-enum': return changeEnum(change.from.name, change.from.labels, change.to.labels);
         case 'drop-enum': return [native(change.name, 'drop-enum', '-', `Removes the enum ${change.name}.`, `drop type ${name(change.name)}`)];
         case 'create-domain': return [native(change.domain.name, 'create-domain', '+', `Creates the domain ${change.domain.name}.`, domainSql(change.domain))];
-        case 'change-domain': return [native(change.to.name, 'change-domain', '~', `Creates the domain ${change.to.name} again with its new definition.`,
-            `drop domain ${name(change.to.name)};\n${domainSql(change.to)}`)];
+        case 'change-domain': return [
+            native(change.to.name, 'drop-domain', '-', `Removes the domain ${change.to.name}, to create it again with its new definition.`, `drop domain ${name(change.to.name)}`),
+            native(change.to.name, 'create-domain', '+', `Creates the domain ${change.to.name} with its new definition.`, domainSql(change.to)),
+        ];
         case 'drop-domain': return [native(change.name, 'drop-domain', '-', `Removes the domain ${change.name}.`, `drop domain ${name(change.name)}`)];
         case 'create-materialized-view': return materializedView(change.view);
         case 'change-materialized-view': return [
@@ -224,11 +231,14 @@ function addIndex(owner: string, index: Index, concurrently: boolean, sentenceOw
     };
 }
 
-/** A removal that the author confirms. Not confirmed, it is a todo; nobody to ask, it is accepted with a note. */
-async function removal(questions: Questions, what: string, part: Draft, unconfirmedSql: string): Promise<Draft[]> {
+/**
+ * A removal that the author confirms. Not confirmed, it is a todo that keeps the statement, so that deleting the `todo`
+ * line is the decision; nobody to ask, it is accepted with a note.
+ */
+async function removal(questions: Questions, what: string, part: Draft): Promise<Draft[]> {
     const confirmed = await questions.confirmRemoval(what);
     if (confirmed === false) {
-        return [{ ...part, body: { do: unconfirmedSql }, todo: `Decide whether the ${what} is removed; its data would be lost` }];
+        return [{ ...part, todo: `Decide whether the ${what} is removed; its data would be lost` }];
     }
     return [{ ...part, dropsData: true, ...(confirmed === undefined ? { unconfirmed: what } : {}) }];
 }
@@ -269,7 +279,7 @@ function dropColumn(owner: string, column: string, questions: Questions): Promis
     return removal(questions, `column ${owner}.${column}`, {
         owner, name: partName(owner, 'drop-column', column), sign: '-', sentence: `Removes the column ${owner}.${column} and its values.`, construct: 'alter-table-drop-column',
         testTable: owner, body: { do: `alter table ${name(owner)} drop column ${name(column)}` },
-    }, `alter table ${name(owner)} drop column ?`);
+    });
 }
 
 async function renameColumn(owner: string, from: Column, to: Column, questions: Questions): Promise<Draft[]> {
@@ -340,17 +350,17 @@ function domainSql(domain: Domain): string {
         ...(domain.nullable ? [] : ['not null']), ...domain.checks.map(check => `constraint ${name(check.name)} ${check.expression}`)].join(' ');
 }
 
-function changeEnum(owner: string, from: string[], to: string[]): Draft {
+/** Labels added at the end, one part each; any other change of the labels is a todo. */
+function changeEnum(owner: string, from: string[], to: string[]): Draft[] {
     const appended = to.length > from.length && from.every((label, index) => to[index] === label);
     if (appended) {
-        const added = to.slice(from.length);
-        return native(owner, `add-value-${added.map(slug).join('-')}`, '~', `Adds ${added.join(', ')} to the labels of the enum ${owner}.`,
-            added.map(label => `alter type ${name(owner)} add value ${literal(label)}`).join(';\n'));
+        return to.slice(from.length).map(label => native(owner, `add-value-${slug(label)}`, '~', `Adds ${label} to the labels of the enum ${owner}.`,
+            `alter type ${name(owner)} add value ${literal(label)}`));
     }
-    return {
+    return [{
         ...native(owner, 'change-enum', '~', `Changes the labels of the enum ${owner}.`, '?'),
         todo: `Change the labels of ${owner} from ${from.join(', ')} to ${to.join(', ')}; PostgreSQL can only add labels, so the values need a conversion`,
-    };
+    }];
 }
 
 function materializedView(view: MaterializedView): Draft[] {

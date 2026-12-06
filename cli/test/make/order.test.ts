@@ -4,7 +4,7 @@ import type { GeneratedPart } from '../../src/make/parts.js';
 
 /** A part that only has what the order looks at. */
 const part = (owner: string, partName: string, provides: string[] = [], requires: string[] = []): GeneratedPart =>
-    ({ owner, name: partName, sign: '+', doc: '', body: { do: '' }, provides, requires });
+    ({ owner, name: partName, sign: '+', summary: '', doc: '', body: { do: '' }, provides, requires });
 
 const names = (snippets: ReturnType<typeof snippetsOf>) => snippets.map(snippet => [snippet.name, snippet.parts.map(each => each.name)]);
 

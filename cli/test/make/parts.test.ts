@@ -137,6 +137,8 @@ describe('The parts of constraints and indexes', () => {
     test('a check and a foreign key are added with their actions, a unique constraint with add constraint', async () => {
         expect(await body({ kind: 'add-check', table: 'review', check: REVIEW.checks[0] })).toEqual([['review-add-review-stars-check',
             { action: 'constraint-add-check', parameters: [['name', 'review_stars_check'], ['table', 'review'], ['check', '((stars >= 1) AND (stars <= 5))']] }]]);
+        expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_note', expression: '(length((note)::text) > 0)' } })).toEqual([['review-add-ck-note',
+            { native: 'alter table review add constraint ck_note check (length((note)::text) > 0)' }]]);
         expect(await body({ kind: 'add-unique', table: 'review', constraint: REVIEW.uniques[0] }))
             .toEqual([['review-add-uq-review-book', { do: 'alter table review add constraint uq_review_book unique (book_id, id)' }]]);
         expect(await body({ kind: 'add-primary-key', table: 'review', constraint: REVIEW.primaryKey! }))
@@ -173,7 +175,7 @@ describe('The parts of a removal', () => {
 
     test('not confirmed: a todo that names it; without anybody to ask: accepted, with a note', async () => {
         expect(await body({ kind: 'drop-column', table: 'customer', column: 'mail' }, answers({ removals: { 'column customer.mail': false } })))
-            .toEqual([['customer-drop-column-mail', { do: 'alter table customer drop column ?' }, 'Decide whether the column customer.mail is removed; its data would be lost']]);
+            .toEqual([['customer-drop-column-mail', { do: 'alter table customer drop column mail' }, 'Decide whether the column customer.mail is removed; its data would be lost']]);
         const [part] = await partsFor([{ kind: 'drop-column', table: 'customer', column: 'mail' }]);
         expect([part.body, part.unconfirmed]).toEqual([{ do: 'alter table customer drop column mail' }, 'column customer.mail']);
     });
@@ -231,8 +233,10 @@ describe('The parts of sequences, enums, domains and materialized views', () => 
     test('a new label at the end of an enum is added; any other change is a todo', async () => {
         const from = { name: 'order_state', labels: ['new', 'paid'] };
 
-        expect(await body({ kind: 'change-enum', from, to: { ...from, labels: ['new', 'paid', 'sent'] } }))
-            .toEqual([['order-state-add-value-sent', { native: "alter type order_state add value 'sent'" }]]);
+        expect(await body({ kind: 'change-enum', from, to: { ...from, labels: ['new', 'paid', 'sent', 'lost'] } })).toEqual([
+            ['order-state-add-value-sent', { native: "alter type order_state add value 'sent'" }],
+            ['order-state-add-value-lost', { native: "alter type order_state add value 'lost'" }],
+        ]);
         expect(await body({ kind: 'change-enum', from, to: { ...from, labels: ['paid', 'new'] } })).toEqual([['order-state-change-enum', { native: '?' },
             'Change the labels of order_state from new, paid to paid, new; PostgreSQL can only add labels, so the values need a conversion']]);
     });
@@ -258,8 +262,10 @@ describe('The parts of comments, and of a changed domain or materialized view', 
         const domain = { name: 'positive', type: 'integer', nullable: true, checks: [] };
         const view = { name: 'mv_sales', columns: [], definition: ' SELECT 2 AS two;', indexes: [] };
 
-        expect(await body({ kind: 'change-domain', from: domain, to: { ...domain, type: 'bigint' } }))
-            .toEqual([['positive-change-domain', { native: 'drop domain positive;\ncreate domain positive as bigint' }]]);
+        expect(await body({ kind: 'change-domain', from: domain, to: { ...domain, type: 'bigint' } })).toEqual([
+            ['positive-drop-domain', { native: 'drop domain positive' }],
+            ['positive-create-domain', { native: 'create domain positive as bigint' }],
+        ]);
         expect(await body({ kind: 'change-materialized-view', from: view, to: view })).toEqual([
             ['mv-sales-drop-materialized-view', { native: 'drop materialized view mv_sales' }],
             ['mv-sales-create-materialized-view', { native: 'create materialized view mv_sales as\n SELECT 2 AS two' }],
