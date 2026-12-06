@@ -79,6 +79,7 @@ async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> 
     switch (change.kind) {
         case 'create-table': return createTable(change.table);
         case 'drop-table': return removal(questions, `table ${change.table}`, {
+            provides: change.references.map(target => `gone-references:${target}`),
             owner: change.table, name: partName(change.table, 'drop-table'), sign: '-', sentence: `Removes the table ${change.table} and its rows.`, construct: 'drop-table',
             body: { do: `drop table ${name(change.table)}` }, requires: [`gone-references:${change.table}`],
         }, `drop table ?`);
@@ -287,7 +288,7 @@ async function renameColumn(owner: string, from: Column, to: Column, questions: 
 async function renameTable(from: Table, to: Table, questions: Questions): Promise<Draft[]> {
     const answer = await questions.isRename(`table ${from.name}`, to.name);
     if (answer === false) {
-        return [...createTable(to), ...await draftsOf({ kind: 'drop-table', table: from.name }, questions)];
+        return [...createTable(to), ...await draftsOf({ kind: 'drop-table', table: from.name, references: from.foreignKeys.map(foreignKey => foreignKey.target) }, questions)];
     }
     return [{
         owner: from.name, name: partName(from.name, 'rename-table'), sign: '~', sentence: `Renames the table ${from.name} to ${to.name}.`, testTable: to.name,

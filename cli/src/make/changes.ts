@@ -6,7 +6,8 @@ import type { CheckConstraint, Column, Domain, EnumType, ForeignKey, Index, KeyC
  */
 export type Change =
     | { kind: 'create-table', table: Table }
-    | { kind: 'drop-table', table: string }
+    /** `references` are the tables that its foreign keys point to: they can go only after it. */
+    | { kind: 'drop-table', table: string, references: string[] }
     | { kind: 'rename-table', from: Table, to: Table }
     | { kind: 'add-column', table: string, column: Column }
     | { kind: 'drop-column', table: string, column: string }
@@ -59,7 +60,8 @@ function tableChanges(a: Table[], b: Table[]): Change[] {
             }
             return before ? changesOfTable(table, before) : [{ kind: 'create-table' as const, table }];
         }),
-        ...gone.filter(table => !renames.some(pair => pair.from === table)).map(table => ({ kind: 'drop-table' as const, table: table.name })),
+        ...gone.filter(table => !renames.some(pair => pair.from === table))
+            .map(table => ({ kind: 'drop-table' as const, table: table.name, references: [...new Set(table.foreignKeys.map(foreignKey => foreignKey.target))] })),
     ];
 }
 

@@ -162,7 +162,7 @@ describe('The parts of constraints and indexes', () => {
 describe('The parts of a removal', () => {
     test('confirmed: drop column or drop table, marked as dropping data', async () => {
         const questions = answers({ removals: { 'column customer.mail': true, 'table old_report': true } });
-        const parts = await partsFor([{ kind: 'drop-column', table: 'customer', column: 'mail' }, { kind: 'drop-table', table: 'old_report' }], questions);
+        const parts = await partsFor([{ kind: 'drop-column', table: 'customer', column: 'mail' }, { kind: 'drop-table', table: 'old_report', references: [] }], questions);
 
         expect(parts.map(part => [part.name, part.body, part.dropsData, part.unconfirmed])).toEqual([
             ['customer-drop-column-mail', { do: 'alter table customer drop column mail' }, true, undefined],
@@ -284,7 +284,7 @@ describe('The doc of a part', () => {
             `Adds the foreign key fk_review_book from review to book. ${ADMINISTRATOR_TEXTS['constraint-add-foreign-key']}`,
             `Adds the index ix_review_book on review. ${ADMINISTRATOR_TEXTS['create-index']}`,
         ]);
-        expect(await docOf({ kind: 'drop-table', table: 'old_report' }, answers({ removals: { 'table old_report': true } })))
+        expect(await docOf({ kind: 'drop-table', table: 'old_report', references: [] }, answers({ removals: { 'table old_report': true } })))
             .toEqual([`Removes the table old_report and its rows. ${ADMINISTRATOR_TEXTS['drop-table']}`]);
     });
 

@@ -29,7 +29,7 @@ describe('The changes of tables', () => {
     });
 
     test('an unexpected table is dropped', () => {
-        expect(changes(model([CUSTOMER]), model([CUSTOMER, ORDERS]))).toEqual([{ kind: 'drop-table', table: 'orders' }]);
+        expect(changes(model([CUSTOMER]), model([CUSTOMER, ORDERS]))).toEqual([{ kind: 'drop-table', table: 'orders', references: ['customer'] }]);
     });
 });
 
