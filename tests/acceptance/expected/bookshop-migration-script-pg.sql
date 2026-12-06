@@ -152,6 +152,19 @@ $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.ru
 end
 $migace_in_schema$
 -- @migace statement
+create or replace function pg_temp.migace_has_rows(p_table text) returns boolean language plpgsql as $migace$
+declare
+    v_found boolean;
+begin
+    if not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                   where n.nspname = current_schema() and c.relname = p_table and c.relkind in ('r', 'p')) then
+        return false;
+    end if;
+    execute format('select exists (select 1 from %I.%I)', current_schema(), p_table) into v_found;
+    return v_found;
+end
+$migace$
+-- @migace statement
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_ran(p_uid text, p_names text[]) returns boolean language plpgsql as $migace$

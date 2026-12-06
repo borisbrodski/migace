@@ -75,10 +75,9 @@ function columnQuestion(table: string, column: string, condition: string): strin
         `where n.nspname = current_schema() and c.relname = ${text(table)} and a.attname = ${text(column)} and a.attnum > 0 and not a.attisdropped${condition})`;
 }
 
-/** The table is read with a query that is built when the question is asked, so that a table that does not exist gives false. */
+/** A function of the script reads the table, so that a table that does not exist gives false. */
 function tableHasRows(table: string): string {
-    return `case when ${relationExists(table, ['r', 'p'])} ` +
-        `then query_to_xml(format('select 1 from %I.%I limit 1', current_schema(), ${text(table)}), false, true, '')::text <> '' else false end`;
+    return `pg_temp.migace_has_rows(${text(table)})`;
 }
 
 /** A type as PostgreSQL's format_type writes it: `character varying(20)`, `numeric(10,2)`, `timestamp(3) without time zone`. */

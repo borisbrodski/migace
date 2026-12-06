@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { QUESTION_FUNCTIONS } from '@migace/postgresql';
 import { expression } from '../../generators/postgresql/expressions.js';
 import { isWhenEntry } from '../../src/generated/ast.js';
 import { createMigql, lines } from '../support.js';
@@ -27,6 +28,10 @@ beforeAll(async () => {
         -- A run puts the schemas of extra_schemas behind the schema of the run.
         set search_path = shop, other;
     `);
+    // The functions of the script that the questions call, as a run creates them.
+    for (const definition of QUESTION_FUNCTIONS) {
+        await database.exec(definition);
+    }
 });
 
 afterAll(() => database.close());

@@ -392,10 +392,30 @@ $migace$`),
 }
 
 /** The functions of the script. They exist for this session only, so nothing of MIG-Ace stays in the database but the ledger. */
+/**
+ * The functions of the script that the questions of MigQL call, which need no ledger. `table … has rows` reads the table
+ * with a statement built when it is asked, so that a table that does not exist gives false.
+ */
+export const QUESTION_FUNCTIONS = [
+    `create or replace function pg_temp.migace_has_rows(p_table text) returns boolean language plpgsql as $migace$
+declare
+    v_found boolean;
+begin
+    if not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                   where n.nspname = current_schema() and c.relname = p_table and c.relkind in ('r', 'p')) then
+        return false;
+    end if;
+    execute format('select exists (select 1 from %I.%I)', current_schema(), p_table) into v_found;
+    return v_found;
+end
+$migace$`,
+];
+
 function functions(t: (name: string) => string): string[] {
     const identity = 'p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer';
     const conditions = 'p_when text[], p_when_text text[], p_before text[], p_before_text text[]';
     return [
+        ...QUESTION_FUNCTIONS,
         `create or replace function pg_temp.migace_ran(p_uid text, p_names text[]) returns boolean language plpgsql as $migace$
 begin
     -- The part may have run under a name it had before.

@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import type { SchemaModel } from '@migace/core';
-import { PostgresqlSchemaReader } from '@migace/postgresql';
+import { PostgresqlSchemaReader, QUESTION_FUNCTIONS } from '@migace/postgresql';
 import { conditionsOf } from '../../generators/postgresql/conditions.js';
 import { generateSteps } from '../../generators/postgresql/index.js';
 import type { Snippet } from '../../src/generated/ast.js';
@@ -31,7 +31,8 @@ export function createBookshopDatabase() {
             await ready;
             current = `bookshop_${++count}`;
             await database.exec(`create schema ${current}; set search_path to ${current}, public;`);
-            for (const sql of [...schemaFiles, ...more]) {
+            // The functions of the script that the conditions call, as a run creates them.
+            for (const sql of [...QUESTION_FUNCTIONS, ...schemaFiles, ...more]) {
                 await database.exec(sql);
             }
         },
