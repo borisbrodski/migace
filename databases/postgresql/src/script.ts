@@ -33,7 +33,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout',
-    'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views',
+    'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc',
 ] as const;
 
 /** The snippet under which the statements of an install are recorded in the ledger. */
@@ -90,8 +90,19 @@ function sectionText(section: Section): string {
  * break starts a comment line of its own.
  */
 function described(what: 'snippet' | 'part', name: string, doc: string | undefined): string[] {
-    const lines = doc === undefined ? [] : doc.split(/\r\n|\r|\n/);
+    const lines = linesOf(doc);
     return [`-- ${what} ${name}`, ...lines.map(line => (line.length > 0 ? `--   ${line}` : '--'))];
+}
+
+/** The lines of a text, for every kind of line break. */
+function linesOf(text: string | undefined): string[] {
+    return text === undefined ? [] : text.split(/\r\n|\r|\n/);
+}
+
+/** A text of several lines as an expression that keeps each line on one line of the script: no line of it can look like a marker. */
+function textOfLines(text: string | undefined): string {
+    const lines = linesOf(text);
+    return lines.length <= 1 ? literal(text) : `array_to_string(${list(lines)}, chr(10))`;
 }
 
 /** The first section with the comment that describes what it belongs to. */
@@ -151,7 +162,7 @@ function installSections(plan: Plan): Section[] {
             const label = `install, schema/${file}:${each.line}`;
             const none = 'null::text[], null::text[]';
             return [
-                { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none}, ${none},\n    null, null::text[])` },
+                { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none}, ${none},\n    null, null::text[], null)` },
                 { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(each.sql)},\n    ${none},\n    null, null::text[], null, null, null)` },
             ];
         });
@@ -200,6 +211,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
     const conditions = (checks: PlanCondition[]) => `${list(checks.map(check => check.sql))}, ${list(checks.map(check => check.text))}`;
     const label = `${snippet.name}, part ${part.name}`;
     const former = list(part.formerNames ?? []);
+    const doc = textOfLines(part.doc);
     // A part that stops the run has no statement. It is one step that fails with the message of the author.
     const steps: Array<PlanStep | undefined> = part.stop === undefined ? part.steps : [undefined];
     return steps.flatMap((step, index): Section[] => {
@@ -211,7 +223,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
             const batch = part.batch;
             // The start of the try is committed on its own; the batch commits after every portion, so it is sent outside a transaction.
             return [
-                { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step.sql)},\n    ${before},\n    null, ${former})` },
+                { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step.sql)},\n    ${before},\n    null, ${former}, ${doc})` },
                 {
                     kind: 'statement', outsideTransaction: true, label,
                     sql: `call pg_temp.migace_batch(${identity}, ${position},\n    ${literal(step.sql)},\n    ${literal(batch.before)}, ${literal(batch.after)},\n    ` +
@@ -221,14 +233,14 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         }
         if (step?.outsideTransaction) {
             return [
-                { kind: 'guard', sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step.sql)},\n    ${before},\n    ${literal(step.cleanup)}, ${former})` },
+                { kind: 'guard', sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step.sql)},\n    ${before},\n    ${literal(step.cleanup)}, ${former}, ${doc})` },
                 { kind: 'statement', sql: step.sql, outsideTransaction: true, label },
                 statement(`select pg_temp.migace_outside_end(${identity}, ${position},\n    ${after})`),
             ];
         }
         // The start of the try is committed on its own, before the statement runs: a try that never ends still leaves its row.
         return [
-            { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former})` },
+            { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former}, ${doc})` },
             { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list(step?.columns ?? [])}, ${range})` },
         ];
     });
@@ -499,10 +511,11 @@ begin
     end if;
     perform set_config('migace.failed', format('%s, part %s: %s', p_snippet, p_part, p_message), false);
     perform pg_temp.migace_log('failed', p_snippet, p_part, p_step, p_message);
-    raise notice '%, part %: FAILED: %', p_snippet, p_part, p_message;
+    raise notice '%, part %: FAILED: %', p_snippet, p_part, p_message ||
+        case when current_setting('migace.part_doc') <> '' then chr(10) || 'About this part:' || chr(10) || current_setting('migace.part_doc') else '' end;
 end
 $migace$`,
-        `create or replace function pg_temp.migace_begin(${identity}, p_sql text, ${conditions}, p_cleanup text, p_former text[]) returns boolean language plpgsql as $migace$
+        `create or replace function pg_temp.migace_begin(${identity}, p_sql text, ${conditions}, p_cleanup text, p_former text[], p_doc text) returns boolean language plpgsql as $migace$
 declare
     v_done text;
     v_untrue integer;
@@ -514,6 +527,8 @@ declare
     v_context text;
 begin
     perform set_config('migace.try', '', false);
+    -- The notice of a failure of this part repeats its description.
+    perform set_config('migace.part_doc', coalesce(p_doc, ''), false);
     if current_setting('migace.failed') <> '' then
         return false;
     end if;

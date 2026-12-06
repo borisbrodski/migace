@@ -1,0 +1,36 @@
+{
+  "description": "Comment lines after a marker belong to the statement and are sent with it; the database ignores them. A comment line that is not exactly a marker line, such as an indented \"@migace statement\", is text of the statement. The script describes snippets and parts this way, so a script with descriptions sends as many statements, in the same order, as the same script without them.",
+  "script": "-- @migace script format=1\n-- @migace statement\n-- snippet 20260302-0900-customer-loyalty\n--   Every customer gets a loyalty level.\n--   @migace statement\n--   -- @migace finally\n--\n--   */ Größe – 料金\nselect pg_temp.migace_known('A')\n-- @migace guard\n-- part add-index\n--   Builds the index without blocking writes.\nselect pg_temp.migace_begin('A')\n-- @migace statement outside-transaction\ncreate index concurrently ix_customer_level on customer (loyalty_level)\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
+  "answers": [
+    {
+      "notices": [
+        "20260302-0900-customer-loyalty: known"
+      ]
+    },
+    {
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    {
+      "notices": [
+        "index built"
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "-- snippet 20260302-0900-customer-loyalty\n--   Every customer gets a loyalty level.\n--   @migace statement\n--   -- @migace finally\n--\n--   */ Größe – 料金\nselect pg_temp.migace_known('A')",
+      "-- part add-index\n--   Builds the index without blocking writes.\nselect pg_temp.migace_begin('A')",
+      "create index concurrently ix_customer_level on customer (loyalty_level)",
+      "select 'cleaned up'"
+    ],
+    "notices": [
+      "20260302-0900-customer-loyalty: known",
+      "index built"
+    ]
+  }
+}

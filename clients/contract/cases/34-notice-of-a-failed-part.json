@@ -1,0 +1,27 @@
+{
+  "description": "The notice of a failed part has several lines: the message of PostgreSQL, then \"About this part:\" and the description of the part. It reaches the caller as one notice, with its line breaks.",
+  "script": "-- @migace script format=1\n-- @migace statement\n-- part fill\n--   Fills the column a.\n--   Reads the whole table.\nselect pg_temp.migace_step('A')\n-- @migace statement\nselect pg_temp.migace_end()\n",
+  "answers": [
+    {
+      "notices": [
+        "20260302-0900-a, part fill: FAILED: column \"no_such_column\" of relation \"customer\" does not exist\nAbout this part:\nFills the column a.\nReads the whole table."
+      ]
+    },
+    {
+      "notices": [
+        "Stopped."
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "-- part fill\n--   Fills the column a.\n--   Reads the whole table.\nselect pg_temp.migace_step('A')",
+      "select pg_temp.migace_end()"
+    ],
+    "notices": [
+      "20260302-0900-a, part fill: FAILED: column \"no_such_column\" of relation \"customer\" does not exist\nAbout this part:\nFills the column a.\nReads the whole table.",
+      "Stopped."
+    ]
+  }
+}
