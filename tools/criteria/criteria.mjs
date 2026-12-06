@@ -46,6 +46,7 @@ export const NOT_BY_A_TEST = {
     'M5.4-AC-28': 'the journal, with the model, the server and the results of the first manual run',
     'M5.4-AC-29': 'the pages Configuration and status of the website and the README of the bookshop',
     'M5.6-AC-15': 'the pages Snippets, Running migrations and status of the website; their examples are checked by migql/test/examples',
+    'M6.1-AC-38': 'the status page of the website and the journal note of M6.1',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;

@@ -7,7 +7,7 @@ lead: This site describes MIG-Ace as it will work. This page says how much of it
 
 ## In one paragraph
 
-The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, and `mig baseline` work in a project; the other `mig` commands are designed and not built yet. Nothing is released: there is no package to install.
+The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, and `mig make` without an LLM work in a project; the other `mig` commands are designed and not built yet. Nothing is released: there is no package to install.
 
 | Status | Meaning |
 |---|---|
@@ -35,7 +35,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | A [native part](/docs/native-sql/#the-functions-a-native-part-may-call) calls only the functions that come with PostgreSQL, also in a `do` block | Built |
 | A native part does not [change a view, a function, a procedure or a trigger](/docs/native-sql/#what-a-native-part-may-not-change), nor use `cascade` | Built |
 | A [description](/docs/snippets/#descriptions-for-the-administrator) for every snippet and part, as comments in the script and in the log of a failed part | Built |
-| A text for administrators for every construct: lock, rewrite, what a failure leaves behind | Built; `mig make` uses it with M6.1 |
+| A text for administrators for every construct: lock, rewrite, what a failure leaves behind | Built; `mig make` writes it into every part |
 
 ## From snippets to SQL
 
@@ -79,7 +79,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | The language server: explanations on hover, completion, quick fixes | Built |
 | The extension for VS Code | Designed |
 | [The proof loop](/docs/proof-loop/) and `mig test`: baselines, migration, test data, comparison, second run, install | Built |
-| [`mig make`](/docs/generated-snippets/): snippets written from the difference | Designed |
+| [`mig make`](/docs/generated-snippets/): snippets written from the difference, one per table, with questions or `todo`, checked after writing | Built, without an LLM; names and grouping by an LLM come with M6.2 |
 | [Test data](/docs/test-data/) in the proof, generated values and the coverage rule; `mig baseline` makes the first baseline | Built |
 | Realistic rows from an [LLM](/docs/configuration/) in a new baseline; only the schema is sent to it | Built |
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |

@@ -132,8 +132,8 @@ describe('The text of a snippet', () => {
             '',
         ]);
         const long: GeneratedSnippet = { name: 'review', parts: [part('p', 'Adds a key.', { action: 'constraint-add-foreign-key',
-            parameters: [['name', 'fk_review_edition_of_the_book_in_its_currency'], ['table', 'review'], ['columns', '[book_id, currency]'], ['references', 'price_of_an_edition']] })] };
-        expect(snippetText(long, 'm', 'U').split('\n').slice(7, 9)).toEqual(['      constraint-add-foreign-key:', '        name: fk_review_edition_of_the_book_in_its_currency']);
+            parameters: [['name', 'fk_review_edition_of_the_book_in_its_currency_and_its_country'], ['table', 'review'], ['columns', '[book_id, currency]'], ['references', 'price_of_an_edition']] })] };
+        expect(snippetText(long, 'm', 'U').split('\n').slice(7, 9)).toEqual(['      constraint-add-foreign-key:', '        name: fk_review_edition_of_the_book_in_its_currency_and_its_country']);
     });
 
     // M6.1-AC-33

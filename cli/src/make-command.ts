@@ -128,8 +128,12 @@ class Make {
             return EXIT.problem;
         }
         const checked = await this.check(baseline, expected.model);
+        if (checked === 'failed') {
+            stdout.write('\nThe new snippets fail on the baseline. Correct them, then run mig test.\n');
+            return EXIT.problem;
+        }
         stdout.write('\nRun "mig test" to prove the new snippets with data.\n');
-        return checked ? EXIT.done : EXIT.tool;
+        return checked === 'reached' ? EXIT.done : EXIT.tool;
     }
 
     /** The baseline of `--from`, or the last one in the order of `mig test`. */
@@ -164,22 +168,26 @@ class Make {
         ].join('\n');
     }
 
-    /** Migrates the baseline again, now with the new snippets, and compares with A. A difference is a defect of MIG-Ace. */
-    private async check(baseline: Baseline, expected: SchemaModel): Promise<boolean> {
+    /**
+     * Migrates the baseline again, now with the new snippets, and compares with A. A difference is a defect of MIG-Ace.
+     * A part that fails is not: the value that the author gave, or rows that only the author can add, may be missing.
+     */
+    private async check(baseline: Baseline, expected: SchemaModel): Promise<'reached' | 'failed' | 'different'> {
         this.invocation.environment.stdout.write('\n');
         const plan = await planOf(this.project, this.invocation, this.paint, false);
         if (!plan) {
-            return this.proof.step('check', 'the new snippets compile', false, ['the written snippets do not compile; this is a defect of MIG-Ace. Please report it.']);
+            this.proof.step('check', 'the new snippets compile', false, ['the written snippets do not compile; this is a defect of MIG-Ace. Please report it.']);
+            return 'different';
         }
         const reached = await this.proof.reached(baseline, writeScript({ ...plan, fingerprint: '' }), 'check');
         if (!reached) {
-            return false;
+            return 'failed';
         }
         const differences = compare(expected, reached);
         return this.proof.step('check', 'the new snippets reach schema/', differences.length === 0, differences.length === 0 ? [] : [
             `the new snippets leave ${count(differences.length, 'difference')}; this is a defect of MIG-Ace. Please report it. The files stay.`,
             ...differencesText(differences).trimEnd().split('\n').map(line => `  ${line}`),
-        ]);
+        ]) ? 'reached' : 'different';
     }
 }
 

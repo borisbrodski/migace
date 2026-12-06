@@ -39,6 +39,8 @@ describe('The order of the parts', () => {
         const parts = [part('a', 'a-1', ['x'], ['y']), part('a', 'a-2', ['y'], ['x']), part('a', 'a-3', [], ['x'])];
 
         expect(names(snippetsOf(parts, { single: true }))[0][1]).toEqual(['a-1', 'a-2', 'a-3']);
+        // a-1 needs what a-2 provides only later, so it cannot join an earlier snippet of its table.
+        expect(names(snippetsOf([part('a', 'a-0'), part('b', 'b-0'), ...parts], {}))).toEqual([['a', ['a-0']], ['b', ['b-0']], ['a-2', ['a-1', 'a-2', 'a-3']]]);
     });
 
     test('of no change is no snippet', () => {

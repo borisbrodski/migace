@@ -24,6 +24,8 @@ function changedBookshop(from: string, to: string): string {
     return folder;
 }
 
+const LOYALTY_LINE = '  loyalty_level varchar(10)   not null,\n';
+
 const newFiles = (folder: string) => fs.readdirSync(path.join(folder, 'migrations')).filter(file => file.startsWith('20261206'));
 
 // M6.1-AC-02, M6.1-AC-03
@@ -86,15 +88,19 @@ describe('mig make with a new column', () => {
     }, 240_000);
 });
 
-// M6.1-AC-08, M6.1-AC-15, M6.1-AC-21, M6.1-AC-23
+// M6.1-AC-08, M6.1-AC-15, M6.1-AC-21, M6.1-AC-23, M6.1-AC-24
 describe('mig make asks in a terminal and writes a todo without one', () => {
     const MANDATORY = ['  loyalty_level varchar(10)   not null,\n', '  loyalty_level varchar(10)   not null,\n  points        integer       not null,\n'] as const;
 
     test('in a terminal the value for the rows is asked, and the snippet passes mig test', async () => {
         const folder = changedBookshop(...MANDATORY);
-        const { code, stdout } = await make(['--single-snippet'], { cwd: folder, answers: ['0'] });
+        const { code, stdout } = await make(['--single-snippet'], { cwd: folder, answers: ['1 +', '0'] });
 
-        expect(stdout).toContain('Value for the rows of customer that exist, column points integer (empty: decide later): 0\n');
+        expect(stdout).toContain([
+            'Value for the rows of customer that exist, column points integer (empty: decide later): 1 +',
+            '  Not a MigQL expression: Expected a value, but the value ends here.',
+            'Value for the rows of customer that exist, column points integer (empty: decide later): 0',
+        ].join('\n'));
         const text = fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer.migql.yaml'), 'utf8');
         expect(text).toContain('      do: update customer set points = 0 where points is null\n');
         expect(text).toContain('      column-set-not-null: { table: customer, column: points }\n');
@@ -107,6 +113,7 @@ describe('mig make asks in a terminal and writes a todo without one', () => {
         const { code, stdout } = await make([], { cwd: folder });
 
         expect(stdout).not.toContain('Value for the rows');
+        expect(stdout).toContain('    ~ customer-fill-points (todo)\n');
         expect(fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer.migql.yaml'), 'utf8'))
             .toContain('      todo: Choose a value for the rows of customer that exist\n      do: update customer set points = ? where points is null\n');
         expect(stdout).toContain([
@@ -219,4 +226,46 @@ describe('The differences that are no snippet', () => {
             .toEqual(['Left to schema/: view v_order_totals, function f.', 'An administrator creates it: extension pg_trgm, extension citext.']);
         expect(otherLines([])).toEqual([]);
     });
+});
+
+describe('mig make, the remaining paths', () => {
+    test('more than one name is a usage error', async () => {
+        expect(await make(['a', 'b'], { cwd: bookshopCopy() })).toMatchObject({ code: 2, stderr: 'mig make: one name at most; got a, b.\n' });
+    }, 120_000);
+
+    test('a statement of schema/ that PostgreSQL refuses stops it with exit code 1', async () => {
+        const folder = changedBookshop('create table book (', 'create table book (\n  cover       no_such_type,');
+
+        const { code, stdout } = await make([], { cwd: folder });
+        expect(stdout).toMatch(/schema A +built from schema\/ +FAILED/);
+        expect(code).toBe(1);
+    }, 120_000);
+
+    test('--from chooses the baseline; an unknown one is a usage error; a part that MigQL cannot say is marked native', async () => {
+        const folder = changedBookshop(LOYALTY_LINE, `${LOYALTY_LINE}  small         smallint,\n`);
+
+        expect(await make(['--from', '0.9.0'], { cwd: folder })).toMatchObject({ code: 2, stderr: expect.stringContaining('mig make: there is no baseline "0.9.0". The baselines: 1.0.0.\n') });
+        const { code, stdout } = await make(['--from', '1.0.0'], { cwd: folder });
+        expect(stdout).toContain('    + customer-add-column-small (native)\n');
+        expect(code).toBe(0);
+    }, 240_000);
+
+    test('snippets that do not compile after writing are a defect of MIG-Ace', async () => {
+        const broken = makeCommand(PGLITE, { now: () => new Date(2026, 11, 6, 9, 5), uid: () => '01BROKEN',
+            parts: async (changes, questions) => (await partsOf(changes, questions)).map(part => ({ ...part, body: { do: 'this is no statement' } })) });
+        const folder = changedBookshop(LOYALTY_LINE, `${LOYALTY_LINE}  phone         varchar(30),\n`);
+
+        const { code, stdout } = await mig(['make'], { cwd: folder, commands: [broken], env: { NO_COLOR: '1' } });
+        expect(stdout).toMatch(/check +the new snippets compile +FAILED\n {2}✗ the written snippets do not compile; this is a defect of MIG-Ace\. Please report it\.\n/);
+        expect(code).toBe(3);
+    }, 240_000);
+
+    test('without sources of its own it takes the clock and new uids', async () => {
+        const folder = bookshopCopy();
+
+        expect((await mig(['make', 'later', '--empty'], { cwd: folder })).code).toBe(0);
+        const [file] = fs.readdirSync(path.join(folder, 'migrations')).filter(name => name.endsWith('-later.migql.yaml'));
+        expect(file).toMatch(/^\d{8}-\d{4}-later\.migql\.yaml$/);
+        expect(fs.readFileSync(path.join(folder, 'migrations', file), 'utf8')).toMatch(/^uid: [0-9A-HJKMNP-TV-Z]{26}$/m);
+    }, 120_000);
 });

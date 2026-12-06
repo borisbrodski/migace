@@ -321,7 +321,8 @@ async function changeType(change: Extract<Change, { kind: 'change-type' }>, ques
     const type = migqlType(to);
     const sentence = `Changes the type of the column ${owner}.${column} from ${postgresqlType(from)} to ${postgresqlType(to)}.`;
     if (change.wider) {
-        return [{ ...alterColumn(owner, column, 'widen', `type ${type ?? postgresqlType(to)}`, sentence, type === undefined), testTable: owner }];
+        // A wider type is always one of MigQL: bigint, integer, a longer varchar, text, or a larger numeric.
+        return [{ ...alterColumn(owner, column, 'widen', `type ${type!}`, sentence), testTable: owner }];
     }
     const using = await questions.conversion(owner, column, postgresqlType(from), postgresqlType(to));
     const part = { ...alterColumn(owner, column, 'change-type', `type ${using ? postgresqlType(to) : type ?? postgresqlType(to)}${using ? ` using ${using}` : ''}`,

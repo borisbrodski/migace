@@ -24,14 +24,22 @@ Compares the [desired schema](/docs/desired-schema/) with the result of your cur
 ```text
 $ mig make review-table
 
-Comparing schema/ with the migrated release 1.0.0
-  + table review
-  + foreign key fk_review_book
-  + foreign key fk_review_customer
-  + index ix_review_book
+schema A   built from schema/                               ok
+1.0.0      loaded from baselines/1.0.0/                     ok
+1.0.0      migrated: 1 snippet, 3 parts                     ok
 
-Wrote migrations/20260309-1400-review-table.migql.yaml
-  ! Add a testdata entry for the new table review.
+Wrote 1 snippet:
+  migrations/20260309-1400-review-table.migql.yaml
+    + review-create-table
+    + review-add-fk-review-book
+    + review-add-fk-review-customer
+    + review-add-ix-review-book
+
+1.0.0      loaded from baselines/1.0.0/                     ok
+check      migrated: 2 snippets, 7 parts                    ok
+check      the new snippets reach schema/                   ok
+
+Run "mig test" to prove the new snippets with data.
 ```
 
 | Option | Meaning |
@@ -40,9 +48,10 @@ Wrote migrations/20260309-1400-review-table.migql.yaml
 | `mig make <name>` | All changes go into one snippet with this name. |
 | `--single-snippet` | All changes go into one snippet, and MIG-Ace names it. |
 | `--batch` | Ask no questions. Open decisions become `todo` entries. This is also the behaviour when no terminal is attached. |
-| `--empty` | Write an empty snippet, for example for a data-only change. |
+| `--empty` | Write an empty snippet, for example for a data-only change. It has one part, `todo: write the parts`. |
+| `--from 1.0.0` | Start from this baseline. Without it, the last one. |
 
-A generated snippet is a starting point. You add what MIG-Ace cannot know: data parts and test data. See [Generated snippets](/docs/generated-snippets/).
+A generated snippet is a starting point. You add what MIG-Ace cannot know: data parts and the values of the test data. After writing, MIG-Ace migrates the baseline again with the new snippets and checks that they reach `schema/`. See [Generated snippets](/docs/generated-snippets/).
 
 ## `mig test`
 

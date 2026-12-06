@@ -150,7 +150,8 @@ export class Proof {
 
     /**
      * The schema that a baseline reaches with the script, without test data: B of `mig make`. Nothing when a step
-     * failed; its report is written.
+     * failed; its report is written. The objects of `schema/` come after the snippets and are not compared as tables
+     * are: when they cannot be installed, because a snippet is still missing, B is read all the same, with a note.
      */
     async reached(baseline: Baseline, script: string, label = baseline.name): Promise<SchemaModel | undefined> {
         const database = await this.databases.create();
@@ -159,12 +160,14 @@ export class Proof {
                 return undefined;
             }
             const run = await runOn(database, script, this.schema, this.prefix);
-            if (run.failure) {
-                this.stopped(label, 'migrated', run.failure);
+            const objects = run.failure?.label.startsWith('objects, ') === true;
+            if (run.failure && !objects) {
+                this.stopped(label, 'migrated', run.failure, baseline.name);
                 return undefined;
             }
             const done = await applied(database, this.schema, this.prefix);
-            this.line(label, `migrated: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true);
+            this.line(label, `migrated: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true, [], objects
+                ? [`note: the objects of schema/ could not be installed: ${run.failure!.label}: ${run.failure!.message}. They are left to schema/.`] : []);
             return await readModel(database, this.schema, this.prefix);
         } finally {
             await database.close();
@@ -266,8 +269,8 @@ export class Proof {
     }
 
     /** The report of a part that failed: the part, its statement, and the error of PostgreSQL. */
-    private stopped(label: string, verb: string, failure: RunFailure): false {
-        const where = label === 'install' ? 'on an empty database' : `on baseline ${label}`;
+    private stopped(label: string, verb: string, failure: RunFailure, baseline = label): false {
+        const where = label === 'install' ? 'on an empty database' : `on baseline ${baseline}`;
         return this.line(label, `${verb}: stopped`, false, [
             `${failure.label} failed ${where}`,
             ...(failure.statement ?? '').split('\n').filter(line => line.length > 0).map(line => `  ${line}`),

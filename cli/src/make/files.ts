@@ -49,7 +49,8 @@ function entry(indent: string, key: string, value: string): string[] {
     return fitsOnLine(value) ? [`${indent}${key}: ${value}`] : [`${indent}${key}: |`, ...value.split('\n').map(line => `${indent}  ${line}`)];
 }
 
-const MAX_LINE = 120;
+/** The longest line of an action in flow form; the bookshop's snippets have lines of 121 characters. */
+const MAX_LINE = 140;
 
 function bodyLines(body: PartBody): string[] {
     if ('do' in body) {

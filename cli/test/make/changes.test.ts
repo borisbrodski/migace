@@ -195,3 +195,47 @@ describe('Views, functions, procedures, triggers and extensions', () => {
         ]);
     });
 });
+
+describe('Changes that only some schemas have', () => {
+    const changes = (a: Parameters<typeof changesBetween>[0], b: Parameters<typeof changesBetween>[1]) => changesBetween(a, b);
+
+    test('a comment on a table or a column that appears, changes or goes', () => {
+        const commented = table('customer', [{ ...CUSTOMER.columns[2], comment: 'Where the invoice goes' }, ...CUSTOMER.columns.slice(0, 2)], { primaryKey: CUSTOMER.primaryKey, comment: 'People who buy' });
+        const plain = table('customer', [CUSTOMER.columns[2], ...CUSTOMER.columns.slice(0, 2)], { primaryKey: CUSTOMER.primaryKey });
+
+        expect(changes(model([commented]), model([plain]))).toEqual([
+            { kind: 'set-comment', on: 'table customer', comment: 'People who buy' },
+            { kind: 'set-comment', on: 'column customer.mail', comment: 'Where the invoice goes' },
+        ]);
+        expect(changes(model([plain]), model([commented]))).toEqual([{ kind: 'set-comment', on: 'table customer' }, { kind: 'set-comment', on: 'column customer.mail' }]);
+    });
+
+    test('a foreign key or a check with the same definition and another name is renamed', () => {
+        const fk = { name: 'fk_a', columns: ['id'], target: 'book', targetColumns: ['id'], onUpdate: 'no action', onDelete: 'no action' };
+        const check = { name: 'ck_a', expression: '(id > 0)' };
+        const before = table('customer', [ID], { foreignKeys: [fk], checks: [check] });
+        const after = table('customer', [ID], { foreignKeys: [{ ...fk, name: 'fk_b' }], checks: [{ ...check, name: 'ck_b' }] });
+
+        expect(changes(model([after]), model([before]))).toEqual([
+            { kind: 'rename-constraint', table: 'customer', from: 'fk_a', to: 'fk_b' },
+            { kind: 'rename-constraint', table: 'customer', from: 'ck_a', to: 'ck_b' },
+        ]);
+    });
+
+    test('a domain and a materialized view that appear, change or go', () => {
+        const domain = { name: 'positive', type: 'integer', nullable: true, checks: [] };
+        const view = { name: 'mv_sales', columns: [], definition: ' SELECT 1;', indexes: [] };
+
+        expect(changes(model([], { domains: [domain], materializedViews: [view] }), model([]))).toEqual([
+            { kind: 'create-domain', domain }, { kind: 'create-materialized-view', view },
+        ]);
+        expect(changes(model([], { domains: [{ ...domain, type: 'bigint' }], materializedViews: [{ ...view, definition: ' SELECT 2;' }] }),
+            model([], { domains: [domain], materializedViews: [view] }))).toEqual([
+            { kind: 'change-domain', from: domain, to: { ...domain, type: 'bigint' } },
+            { kind: 'change-materialized-view', from: view, to: { ...view, definition: ' SELECT 2;' } },
+        ]);
+        expect(changes(model([]), model([], { domains: [domain], materializedViews: [view] }))).toEqual([
+            { kind: 'drop-domain', name: 'positive' }, { kind: 'drop-materialized-view', name: 'mv_sales' },
+        ]);
+    });
+});

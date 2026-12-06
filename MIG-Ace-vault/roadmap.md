@@ -30,7 +30,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M5.4 LLM rows | `mig baseline` asks a configured LLM for realistic rows. A fake answers in the tests; a real local model is tested by hand. | done |
 | M5.5 Corrections | Native parts cannot touch views, functions or triggers; materialized views in the model; the proof names what it does not compare. | done |
 | M5.6 Descriptions | A part gets `doc`; the script shows the descriptions of snippets and parts as comments; every construct gets a text for administrators. | done |
-| M6.1 `mig make` | Snippets from the comparison: one per table, questions in a terminal, `todo` without one, a check after writing. | spec written |
+| M6.1 `mig make` | Snippets from the comparison: one per table, questions in a terminal, `todo` without one, a check after writing. | done |
 | M6.2 LLM names and descriptions | An LLM groups and names the generated snippets and parts and writes their descriptions for administrators; the statements stay the same. | spec written |
 | M6.3 LLM test data | Realistic values for the test data entries of generated snippets; the whole schema with comments as the context of every question to the LLM. | spec written |
 | M7 Releases and phases | Release files, the guard against accidental edits, ordering, `start` and `finish`, upgrade-path simulation. | |

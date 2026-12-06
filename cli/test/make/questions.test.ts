@@ -46,6 +46,13 @@ describe('Questions in a terminal: values', () => {
         ]);
     });
 
+    test('a type that MigQL does not know is named as PostgreSQL names it', async () => {
+        const io = terminal('1');
+        await terminalQuestions(io).valueForRows('customer', column('small', 'smallint', undefined, { nullable: false }));
+
+        expect(io.shown).toEqual(['? Value for the rows of customer that exist, column small smallint (empty: decide later): ']);
+    });
+
     test('an empty answer leaves it open', async () => {
         expect(await terminalQuestions(terminal('  ')).valueForRows('customer', LEVEL)).toBeUndefined();
     });

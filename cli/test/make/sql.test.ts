@@ -54,6 +54,8 @@ describe('A default in MigQL', () => {
         ["'it''s'::text", "'it''s'"],
         ["''::character varying", "''"],
         ["'2026-01-01'::date", "date '2026-01-01'"],
+        ["'2026-01-01 10:00:00'::timestamp without time zone", "timestamp '2026-01-01 10:00:00'"],
+        ["'2026-01-01 10:00:00+00'::timestamp with time zone", "timestamptz '2026-01-01 10:00:00+00'"],
         ['CURRENT_TIMESTAMP', 'current_timestamp'],
         ['CURRENT_DATE', 'current_date'],
         ['now()', 'now()'],

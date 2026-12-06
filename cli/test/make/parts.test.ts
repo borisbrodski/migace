@@ -303,3 +303,33 @@ describe('The doc of a part', () => {
         expect(await docOf({ kind: 'drop-sequence', name: 'seq_orders' })).toEqual(['Removes the sequence seq_orders.']);
     });
 });
+
+describe('The remaining kinds of parts', () => {
+    test('a dropped table makes the foreign keys to its targets gone, so that their tables can go after it', async () => {
+        const [part] = await partsOf([{ kind: 'drop-table', table: 'review', references: ['book'] }], answers({ removals: { 'table review': true } }));
+
+        expect([part.provides, part.requires]).toEqual([['gone-references:book'], ['gone-references:review']]);
+    });
+
+    test('what is left to schema/ and an extension give no part', async () => {
+        expect(await partsOf([{ kind: 'left-to-schema', what: 'view v' }, { kind: 'extension', name: 'pg_trgm' }], answers())).toEqual([]);
+    });
+
+    test('an optional column that MigQL cannot say is added natively', async () => {
+        expect(await body({ kind: 'add-column', table: 'customer', column: column('small', 'smallint') }))
+            .toEqual([['customer-add-column-small', { native: 'alter table customer add column small smallint' }]]);
+    });
+
+    test('a table that is not renamed is created, and the old one dropped after its own question', async () => {
+        const parts = await body({ kind: 'rename-table', from: CUSTOMER, to: { ...CUSTOMER, name: 'client' } }, answers({ renames: { 'table customer client': false }, removals: { 'table customer': true } }));
+
+        expect(parts.map(([partName]) => partName)).toEqual(['client-create-table', 'customer-drop-table']);
+    });
+
+    test('a sequence that cycles, and an index of a materialized view on an expression', async () => {
+        const sequence = { name: 's', type: 'integer', start: '1', increment: '1', min: '1', max: '10', cache: '1', cycle: true };
+        expect(await body({ kind: 'create-sequence', sequence })).toEqual([['s-create-sequence', { native: 'create sequence s as integer increment by 1 minvalue 1 maxvalue 10 start with 1 cache 1 cycle' }]]);
+        const view = { name: 'mv', columns: [], definition: ' SELECT 1 AS one', indexes: [{ name: 'ix_mv', unique: false, method: 'btree', columns: ['(one + 1)'] }] };
+        expect((await body({ kind: 'create-materialized-view', view }))[1]).toEqual(['mv-add-ix-mv', { native: 'create index ix_mv on mv using btree ((one + 1))' }]);
+    });
+});
