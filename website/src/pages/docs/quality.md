@@ -15,8 +15,8 @@ lead: A tool that changes production databases has to be tested harder than the 
 | **Tests, Java runner** | 59 | all pass |
 | **Tests on a real PostgreSQL server** | 40, on versions 15 and 18 | all pass |
 | **Line coverage, TypeScript** | 99.2 % | at least 99 % |
-| **Branch coverage, TypeScript** | 95.1 % | at least 94 % |
-| **Function coverage, TypeScript** | 99.4 % | at least 99 % |
+| **Branch coverage, TypeScript** | 95.3 % | at least 94 % |
+| **Function coverage, TypeScript** | 99.5 % | at least 99 % |
 | **Line coverage, Java runner** | 95 % | at least 95 % |
 | **Branch coverage, Java runner** | 94 % | at least 94 % |
 | **Mutation score, Java runner** | 97 % (115 of 119) | reported |
@@ -86,5 +86,5 @@ For the Java runner, in `clients/java`:
 
 ## What is not covered yet
 
-- Mutation testing is not part of every build: a full run takes many hours. The `mig` command has no mutation run yet; its newest tests were proven by 57 deliberate breaks, one at a time.
+- Mutation testing is not part of every build: a full run takes many hours. The `mig` command has no mutation run yet; its newest tests were proven by deliberate breaks, one at a time.
 - The parts of MIG-Ace that are not built yet have no tests.

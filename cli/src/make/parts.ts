@@ -1,6 +1,7 @@
-import type { Column, Domain, ForeignKey, Index, KeyConstraint, MaterializedView, SchemaModel, Sequence, Table } from '@migace/core';
+import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@migace/core';
 import { ADMINISTRATOR_TEXTS, expressionProblem, statementProblem } from '@migace/migql';
 import type { Change, RenameQuestion } from './changes.js';
+import type { CheckQuestion } from './passing-rows.js';
 import { hasSqlValueWord, migqlDefault, migqlType, name, postgresqlType, slug } from './sql.js';
 
 /** A statement of MigQL, an action with its parameters in their order, or SQL of PostgreSQL. */
@@ -37,8 +38,8 @@ export interface GeneratedPart {
     requires: string[];
     /** A table whose rows the test data has to cover: the part creates it or changes the shape of its columns. */
     testTable?: string;
-    /** For a new foreign key: the table that it points to, and whether every row must point there. For the order of the test rows. */
-    pointsTo?: { table: string, mandatory: boolean };
+    /** For a new foreign key: the table that it points to, and whether a row can be inserted before the row it points to. For the order of the test rows. */
+    pointsTo?: { table: string, waits: boolean };
 }
 
 /**
@@ -53,6 +54,8 @@ export interface Questions {
     confirmRemoval(what: string): Promise<boolean | undefined>;
     /** For a type that is not wider: an empty text converts as PostgreSQL does, any other text is the expression of `using`. */
     conversion(table: string, column: string, from: string, to: string): Promise<string | undefined>;
+    /** A value for a column of a check that a test row does not pass. */
+    valueForCheck: CheckQuestion;
 }
 
 /** A part as the functions below build it; the doc, the name and the order come later. */
@@ -317,14 +320,14 @@ function addForeignKey(owner: string, foreignKey: ForeignKey, schema: SchemaMode
     const columns = (list: string[]) => (list.length === 1 ? name(list[0]) : `[${list.map(name).join(', ')}]`);
     const primaryKey = schema.tables.find(table => table.name === foreignKey.target)?.primaryKey?.columns ?? [];
     const toPrimaryKey = primaryKey.join('\n') === foreignKey.targetColumns.join('\n');
-    const columnsOfOwner = schema.tables.find(table => table.name === owner)?.columns ?? [];
+    const reference = referringTables(schema).find(table => table.name === owner)?.references.find(each => each.name === foreignKey.name);
     return {
-        pointsTo: { table: foreignKey.target, mandatory: foreignKey.columns.every(column => columnsOfOwner.some(each => each.name === column && !each.nullable)) },
+        pointsTo: { table: foreignKey.target, waits: reference?.waits ?? true },
         owner, ...named(owner, 'add', foreignKey.name, 'add foreign key', [foreignKey.target]), sign: '+', construct: 'constraint-add-foreign-key',
         sentence: `Adds the foreign key ${foreignKey.name} from ${owner} to ${foreignKey.target}.`,
-        // The action knows no rule for an update of the referenced key.
-        body: foreignKey.onUpdate !== 'no action' ? { native: `alter table ${name(owner)} add constraint ${name(foreignKey.name)} foreign key (${foreignKey.columns.map(name).join(', ')}) ` +
-            `references ${name(foreignKey.target)} (${foreignKey.targetColumns.map(name).join(', ')}) on update ${foreignKey.onUpdate} on delete ${foreignKey.onDelete}` } : {
+        // The action knows no rule for an update of the referenced key, and no key that a transaction checks at its end.
+        body: foreignKey.onUpdate !== 'no action' || foreignKey.deferrable ? { native: `alter table ${name(owner)} add constraint ${name(foreignKey.name)} foreign key (${foreignKey.columns.map(name).join(', ')}) ` +
+            `references ${name(foreignKey.target)} (${foreignKey.targetColumns.map(name).join(', ')}) on update ${foreignKey.onUpdate} on delete ${foreignKey.onDelete}${foreignKey.deferrable ? ` deferrable ${foreignKey.deferrable}` : ''}` } : {
             action: 'constraint-add-foreign-key',
             parameters: [
                 ['name', name(foreignKey.name)], ['table', name(owner)], ['columns', columns(foreignKey.columns)], ['references', name(foreignKey.target)],

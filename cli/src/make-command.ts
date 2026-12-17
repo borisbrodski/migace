@@ -1,9 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { compare, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@migace/core';
-import { RowRefused, rowWriter, writeScript } from '@migace/postgresql';
+import { compare, type DatabaseProvider, differencesText, insertOrder, type Plan, referringTables, ringsOf, ringText, type SchemaModel } from '@migace/core';
+import { rowWriter, writeScript } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
-import { generatedRows, insertOrder } from './baseline-command.js';
+import { generatedRows } from './baseline-command.js';
 import { count, expectedSchema, planOf, slashes } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { type Change, changesBetween } from './make/changes.js';
@@ -14,7 +14,8 @@ import { askedEntries, entriesWithValues, TEST_DATA_SYSTEM, testDataQuestion } f
 import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
 import { contextBuilder, earlierDescriptions } from './llm-context.js';
 import { type GeneratedSnippet, snippetsOf } from './make/order.js';
-import { type GeneratedPart, partsOf } from './make/parts.js';
+import { type GeneratedPart, partsOf, type Questions } from './make/parts.js';
+import { NoValueForCheck, passingEntries } from './make/passing-rows.js';
 import { BATCH, terminalQuestions } from './make/questions.js';
 import { painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
@@ -130,17 +131,25 @@ class Make {
             stdout.write(`\n${others.map(line => `${line}\n`).join('')}Nothing to generate: the snippets reach schema/.\n`);
             return EXIT.done;
         }
+        const order = insertOrder(referringTables(expected.model));
+        if ('ring' in order && order.ring.tables.every(table => changes.some(change => change.kind === 'create-table' && change.table.name === table))) {
+            stderr.write(`mig make: the new tables cannot have rows: ${ringText(order.ring)}. No file was written.\n`);
+            return EXIT.problem;
+        }
         const parts = await (this.sources.parts ?? partsOf)(generated, questions, expected.model);
         const single = this.invocation.options.has('single-snippet');
         const options = { single, ...(name !== undefined ? { name } : {}) };
         const llm = configuredModel(this.project, this.invocation);
         const named = llm ? await this.named(llm, parts, options, expected.model, plan) : undefined;
-        const snippets = named === 'unreachable' || named === undefined ? snippetsOf(parts, { ...options, taken: takenNames(this.project) }) : named;
+        const snippets = named === 'unreachable' || named === undefined ? snippetsOf(parts, { ...options, taken: takenNames(this.project), rings: [expected.model, reached].flatMap(model => ringsOf(referringTables(model))) }) : named;
         // Values cannot be tried while a todo is left, and a server that did not answer is not asked again.
         const asksValues = llm !== undefined && named !== 'unreachable' && !snippets.some(snippet => snippet.parts.some(part => part.todo !== undefined));
-        const valued = asksValues ? await this.withValues(llm, snippets, expected.model, plan) : { snippets, lines: [] };
-        const written = write(this.project, valued.snippets, this.sources);
-        stdout.write(`\n${this.report(written, [...others, ...valued.lines], typeof named !== 'object' && !single && name === undefined)}`);
+        const valued = asksValues ? await this.withValues(llm, snippets, expected.model, plan) : { snippets };
+        const passed = await this.passing(valued.snippets, expected.model, questions);
+        const llmLine = valued.asked === undefined ? [] : [`Test data: values of the LLM in ${passed.llm.rows} of ${count(passed.snippets.reduce((sum, snippet) => sum + testEntries(snippet).length, 0), 'row')}, ` +
+            `${passed.llm.values} of ${count(valued.asked.wanted, 'value')}${valued.asked.leftOut > 0 ? `; ${count(valued.asked.leftOut, 'value')} of its answer left out` : ''}.`];
+        const written = write(this.project, passed.snippets, this.sources);
+        stdout.write(`\n${this.report(written, [...others, ...llmLine], typeof named !== 'object' && !single && name === undefined)}`);
         const todos = written.flatMap(each => each.snippet.parts.filter(part => part.todo !== undefined).map(part => ({ file: each.shown, part })));
         if (todos.length > 0) {
             stdout.write(`\n${count(todos.length, 'todo part')}:\n${todos.map(({ file, part }) => `  ${file}, part ${part.name}: ${part.todo}\n`).join('')}` +
@@ -188,10 +197,12 @@ class Make {
     }
 
     /**
-     * The snippets with the values of an LLM in their test data entries: one question for each snippet, and every row
-     * with values tried in a database before it is kept. Without an answer, the entries stay as M6.1 writes them.
+     * The snippets with the values of an LLM in their test data entries: one question for each snippet. `asked` says
+     * how many values were asked for and how many of the answers were left out; without it the LLM gave no answer, and
+     * the entries stay as M6.1 writes them.
      */
-    private async withValues(llm: LanguageModel, snippets: GeneratedSnippet[], expected: SchemaModel, plan: Plan): Promise<{ snippets: GeneratedSnippet[], lines: string[] }> {
+    private async withValues(llm: LanguageModel, snippets: GeneratedSnippet[], expected: SchemaModel, plan: Plan):
+        Promise<{ snippets: GeneratedSnippet[], asked?: { wanted: number, leftOut: number } }> {
         const { stderr } = this.invocation.environment;
         // Only a doc of the LLM: a doc of MIG-Ace may hold a value that the author gave.
         const writing = snippets.flatMap(snippet => (snippet.doc !== undefined ? [snippet.doc] : []));
@@ -215,7 +226,7 @@ class Make {
                     throw error;
                 }
                 stderr.write(`warning: the LLM did not help: ${error.message.replace(/\.$/, '')}. The test data is written without values.\n`);
-                return { snippets, lines: [] };
+                return { snippets };
             }
             const result = entriesWithValues(answer, asked);
             if ('wrong' in result) {
@@ -226,58 +237,34 @@ class Make {
             leftOut += result.leftOut;
             answered.push({ ...snippet, entries: result.entries });
         }
-        const tried = await this.tried(answered);
-        const rows = tried.flatMap(snippet => snippet.entries ?? []).flatMap(entry => (entry.row ? [entry.row] : []));
-        const all = tried.reduce((sum, snippet) => sum + testEntries(snippet).length, 0);
-        const kept = rows.reduce((sum, row) => sum + row.length, 0);
-        return { snippets: tried, lines: [`Test data: values of the LLM in ${rows.length} of ${count(all, 'row')}, ${kept} of ${count(wanted, 'value')}${leftOut > 0 ? `; ${count(leftOut, 'value')} of its answer left out` : ''}.`] };
+        return { snippets: answered, asked: { wanted, leftOut } };
     }
 
     /**
-     * Inserts every row that has values into the schema A with generated rows in every table, as the proof inserts a
-     * test row. A row that PostgreSQL refuses loses its values, with a warning.
+     * The snippets with test data entries that PostgreSQL takes: every row is inserted into the schema A, in which
+     * every table has the generated rows of a baseline, as the proof inserts a test row. A row that a check refuses gets
+     * a value that passes; a row with values of the LLM that is refused for another reason loses them, with a warning.
+     * Nothing is tried when no entry has a value and no table of an entry has a check.
      */
-    private async tried(snippets: GeneratedSnippet[]): Promise<GeneratedSnippet[]> {
-        if (!snippets.some(snippet => snippet.entries?.some(entry => entry.row !== undefined))) {
-            return snippets;
+    private async passing(snippets: GeneratedSnippet[], expected: SchemaModel, questions: Questions) {
+        const entriesOf = (snippet: GeneratedSnippet) => snippet.entries ?? testEntries(snippet);
+        const entries = snippets.flatMap(entriesOf);
+        const checked = new Set(expected.tables.filter(table => table.checks.length > 0).map(table => table.name));
+        if (!entries.some(entry => entry.row !== undefined || checked.has(entry.table))) {
+            return { snippets, llm: { rows: 0, values: 0 } };
         }
-        const { stderr } = this.invocation.environment;
         const built = await expectedSchema(this.project, this.databases);
         try {
-            const writer = rowWriter(built.database, this.project.settings.get<string>('postgresql.schema'));
-            const refused = async (insert: () => Promise<unknown>): Promise<string | undefined> => {
-                try {
-                    await insert();
-                    return undefined;
-                } catch (error) {
-                    if (!(error instanceof RowRefused)) {
-                        throw error;
-                    }
-                    return error.message;
-                }
-            };
-            const order = insertOrder(built.model!);
-            const tables = 'ring' in order ? [] : order.tables;
-            // The rows that a foreign key of a tried row can point to. One that is refused is missed by the rows that need it.
-            for (const table of tables) {
-                for (const row of generatedRows(table, tables)) {
-                    await refused(() => writer.insert(row));
-                }
-            }
-            const result: GeneratedSnippet[] = [];
-            for (const snippet of snippets) {
-                const entries = [];
-                for (const entry of snippet.entries ?? []) {
-                    const message = entry.row === undefined ? undefined
-                        : await refused(() => writer.insert({ table: entry.table, fill: entry.fill, values: Object.fromEntries(entry.row!.map(([column, literal]) => [column, { sql: literal }])) }));
-                    if (message !== undefined) {
-                        stderr.write(`warning: the values of the LLM for a row of ${entry.table} (fill: ${entry.fill}) in ${snippet.name} are not used: ${message.replace(/\.$/, '')}.\n`);
-                    }
-                    entries.push(message === undefined ? entry : { table: entry.table, fill: entry.fill });
-                }
-                result.push(snippet.entries ? { ...snippet, entries } : snippet);
-            }
+            const generated = generatedRows(built.model!);
+            const result = await passingEntries(snippets, entriesOf, 'ring' in generated ? [] : generated.rows, built.model!,
+                rowWriter(built.database, this.project.settings.get<string>('postgresql.schema')), questions.valueForCheck);
+            result.warnings.forEach(warning => this.invocation.environment.stderr.write(`warning: ${warning}.\n`));
             return result;
+        } catch (error) {
+            if (!(error instanceof NoValueForCheck)) {
+                throw error;
+            }
+            throw new UsageError(`${error.message}. No file was written. Run mig make in a terminal to give the value.`);
         } finally {
             await built.database.close();
         }

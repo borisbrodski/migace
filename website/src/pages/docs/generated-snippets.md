@@ -60,6 +60,25 @@ Is this a rename of customer.mail to customer.email? [y/N]
 
 Without the question, a rename would look like "drop one column and add another", and the e-mail addresses would be lost.
 
+**A test row that a check constraint refuses.** `mig make` tries every test row before it writes a file. Where a check refuses the generated value, it reads a value from the check: the first value of a list, a number at the bound of a range, a text of the needed length.
+
+```yaml
+testdata:
+  - table: book
+    fill: all
+    row: { format: 'PAPER' }     # from: check (format in ('PAPER', 'EBOOK'))
+```
+
+A check that tells no value, such as `code = upper(code)`, is a question:
+
+```text
+A test row of book (fill: all) does not pass the check ck_book_code: (code = upper(code)).
+Value for code in the test row (empty: stop):
+> 'B-1'
+```
+
+Without a terminal there is nobody to ask. Then `mig make` stops, names the check, and writes no file: a `todo` cannot stand in a test row.
+
 ## When nobody can answer: TODO
 
 In a script, in CI, or with `--batch`, there is no one to ask. MIG-Ace then writes the snippet with a `todo` and tells you.
@@ -103,7 +122,7 @@ Wrote 2 snippets, one per table:
 Tip: "mig make --single-snippet" writes all changes into one snippet.
 ```
 
-The snippets are ordered by what they need: the snippet of a new table comes before the snippet of a table that points to it. Tables that point to each other go into one snippet.
+The snippets are ordered by what they need: the snippet of a new table comes before the snippet of a table that points to it. Tables that point to each other, directly or in a ring over other tables, go into one snippet, also when a later change touches them together. When such tables are removed, their foreign keys go first.
 
 You can also give the name yourself. Then everything goes into that one snippet:
 

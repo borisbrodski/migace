@@ -1,10 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { compare, type Database, differencesText } from '@migace/core';
+import { compare, type Database, differencesText, referringTables, ringsOf, ringText } from '@migace/core';
 import { compileProject, loadProject, PlanError } from '@migace/migql';
 import { PGLITE, readModel, rowWriter, runOn, runWithTestData, writeScript } from '@migace/postgresql';
-import { generatedRows, insertOrder } from '../../src/baseline-command.js';
+import { generatedRows } from '../../src/baseline-command.js';
 import { changesBetween } from '../../src/make/changes.js';
 import { fileName, snippetText, stampsFor } from '../../src/make/files.js';
 import { type GeneratedSnippet, snippetsOf } from '../../src/make/order.js';
@@ -19,6 +19,7 @@ export const YES: Questions = {
     isRename: async () => true,
     confirmRemoval: async () => true,
     conversion: async () => '',
+    valueForCheck: async () => undefined,
 };
 
 export interface RoundTrip {
@@ -79,14 +80,15 @@ async function installed(database: Database, folders: string[], sql: string, row
     }
     const model = await readModel(database, SCHEMA, PREFIX);
     if (rows) {
-        const order = insertOrder(model);
-        if ('ring' in order) {
-            throw new Error(`The tables of the test refer to each other: ${order.ring.join(', ')}.`);
+        const generated = generatedRows(model);
+        if ('ring' in generated) {
+            throw new Error(`The test cannot have rows: ${ringText(generated.ring)}.`);
         }
         const writer = rowWriter(database, SCHEMA);
-        for (const row of order.tables.flatMap(table => generatedRows(table, order.tables))) {
+        for (const row of generated.rows) {
             await writer.insert(row);
         }
+        await writer.complete();
     }
     return model;
 }
@@ -99,7 +101,7 @@ async function installed(database: Database, folders: string[], sql: string, row
 async function roundTrip(database: Database, folders: string[], before: string, after: string, { questions, single, testData }: Required<RoundTripOptions>): Promise<RoundTrip> {
     const expected = await installed(database, folders, after);
     const reached = await installed(database, folders, before, true);
-    const snippets = snippetsOf(await partsOf(await changesBetween(expected, reached, questions.isRename), questions, expected), { single });
+    const snippets = snippetsOf(await partsOf(await changesBetween(expected, reached, questions.isRename), questions, expected), { single, rings: [expected, reached].flatMap(model => ringsOf(referringTables(model))) });
     const shown = (part: GeneratedPart) => `${part.sign} ${part.name}${'native' in part.body ? ' (native)' : ''}${part.todo !== undefined ? ' (todo)' : ''}`;
     const result = { parts: snippets.flatMap(snippet => snippet.parts.map(shown)), snippets };
 

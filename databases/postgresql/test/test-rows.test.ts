@@ -248,3 +248,201 @@ describe('A row that cannot be inserted', () => {
         await expect(writer.insert(row('review', 'all', { stars: { sql: '5' } }))).rejects.toThrow('The table review has no column stars after the snippet ran.');
     });
 });
+
+const SHELVES = ['create table shelf (id bigint primary key, top_box_id bigint)', 'create table box (id bigint primary key, shelf_id bigint not null references shelf)',
+    'alter table shelf add constraint fk_shelf_box foreign key (top_box_id) references box'];
+const LATER = ['create table a (id bigint primary key, b_id bigint not null)', 'create table b (id bigint primary key, a_id bigint not null constraint fk_b_a references a)',
+    'alter table a add constraint fk_a_b foreign key (b_id) references b deferrable'];
+const [HIGHEST, SECOND] = [9223372036854775807n, 9223372036854775806n];
+
+// M6.4-AC-15
+describe('A reference in a ring of foreign keys that may be empty', () => {
+    test('is empty until complete() sets it, when the row to point to is there', async () => {
+        const target = await database(...SHELVES);
+        const writer = rowWriter(target, 'shop');
+
+        expect(await writer.insert(row('shelf', 'all'))).toEqual({ id: HIGHEST, top_box_id: null });
+        await writer.insert(row('shelf', 'required'));
+        await writer.insert(row('box', 'all'));
+        await writer.complete();
+
+        expect(await target.query('select * from shop.shelf order by id desc')).toEqual([{ id: HIGHEST, top_box_id: HIGHEST }, { id: SECOND, top_box_id: null }]);
+        // What is set is set: a second call has nothing to do.
+        await target.send('update shop.shelf set top_box_id = null');
+        await writer.complete();
+        expect(await target.query('select count(top_box_id)::int as set from shop.shelf')).toEqual([{ set: 0 }]);
+    });
+
+    test('is filled at once when the row to point to is there already', async () => {
+        const writer = rowWriter(await database(...SHELVES, 'insert into shelf values (1), (2)', 'insert into box values (7, 1)'), 'shop');
+
+        expect(await writer.insert(row('shelf', 'all'))).toEqual({ id: HIGHEST, top_box_id: 7 });
+    });
+
+    test('to its own table points to another row, or to the row itself when there is no other', async () => {
+        const CATEGORY = 'create table category (id bigint primary key, parent_id bigint references category)';
+        const [two, one] = [await database(CATEGORY), await database(CATEGORY)];
+        const [writer, alone] = [rowWriter(two, 'shop'), rowWriter(one, 'shop')];
+        await writer.insert(row('category', 'all', { id: { sql: '1' } }));
+        await writer.insert(row('category', 'required', { id: { sql: '2' } }));
+        await writer.complete();
+        await alone.insert(row('category', 'all', { id: { sql: '1' } }));
+        await alone.complete();
+
+        expect(await two.query('select * from shop.category order by id')).toEqual([{ id: 1, parent_id: 2 }, { id: 2, parent_id: null }]);
+        expect(await one.query('select * from shop.category')).toEqual([{ id: 1, parent_id: 1 }]);
+    });
+
+    test('written as "any" waits too, and a row with a name has the reference afterwards', async () => {
+        const target = await database(...SHELVES, 'create table label (id bigint primary key, box bigint)');
+        const writer = rowWriter(target, 'shop');
+        await writer.insert(row('shelf', 'required', { top_box_id: { any: true } }, 'first'));
+        await writer.insert(row('box', 'all', { id: { sql: '7' } }));
+        await writer.complete();
+
+        expect(await writer.insert(row('label', 'all', { box: { row: 'first', column: 'top_box_id' } }))).toEqual({ id: HIGHEST, box: 7 });
+    });
+
+    test('written as a place in turn gets the row at that place', async () => {
+        const target = await database(...SHELVES);
+        const writer = rowWriter(target, 'shop');
+        await writer.insert(row('shelf', 'required', { id: { sql: '1' } }));
+        await writer.insert({ table: 'shelf', fill: 'all', values: { id: { sql: '2' }, top_box_id: { any: true, nth: 1 } } });
+        await writer.insert(row('box', 'all', { id: { sql: '7' } }));
+        await writer.insert(row('box', 'all', { id: { sql: '8' } }));
+        await writer.complete();
+
+        expect(await target.query('select * from shop.shelf order by id')).toEqual([{ id: 1, top_box_id: null }, { id: 2, top_box_id: 8 }]);
+    });
+
+    test('over two columns, of which the entry gives one, does not wait: the value of the entry is never replaced', async () => {
+        const writer = rowWriter(await database('create table shelf (id bigint primary key, floor integer, top_box_id bigint)',
+            'create table box (id bigint, floor integer, shelf_id bigint not null references shelf, primary key (id, floor))',
+            'alter table shelf add foreign key (top_box_id, floor) references box (id, floor)'), 'shop');
+
+        await expect(writer.insert(row('shelf', 'all', { floor: { sql: '2' } }))).rejects.toThrow('The table box has no row for the column top_box_id of shelf. Add a row for it first.');
+    });
+
+    test('of a row without a value in any key is refused: the row cannot be found again', async () => {
+        const writer = rowWriter(await database('create table category (code varchar(5) unique, parent varchar(5) not null references category (code) deferrable)'), 'shop');
+        await writer.insert(row('category', 'required'));
+
+        await expect(writer.complete()).rejects.toThrow('A row of category refers to a row that comes later, and it has no key by which it can be found again.');
+    });
+
+    test('over two columns, of which one is mandatory, is empty in the other one', async () => {
+        const target = await database('create table shelf (id bigint primary key, floor integer not null, top_box_id bigint)',
+            'create table box (id bigint, floor integer, shelf_id bigint not null references shelf, primary key (id, floor))',
+            'alter table shelf add foreign key (top_box_id, floor) references box (id, floor)');
+        const writer = rowWriter(target, 'shop');
+
+        expect(await writer.insert(row('shelf', 'all', { id: { sql: '1' } }))).toEqual({ id: 1, floor: 1, top_box_id: null });
+        await writer.insert(row('box', 'all', { id: { sql: '7' }, floor: { sql: '3' } }));
+        await writer.complete();
+
+        expect(await target.query('select * from shop.shelf')).toEqual([{ id: 1, floor: 3, top_box_id: 7 }]);
+    });
+
+    test('over two columns stays empty in a minimal row', async () => {
+        const target = await database('create table shelf (id bigint primary key, floor integer not null, top_box_id bigint)',
+            'create table box (id bigint, floor integer, shelf_id bigint not null references shelf, primary key (id, floor))',
+            'alter table shelf add foreign key (top_box_id, floor) references box (id, floor)');
+        const writer = rowWriter(target, 'shop');
+        await writer.insert(row('shelf', 'required', { id: { sql: '1' } }));
+        await writer.insert(row('box', 'all', { id: { sql: '7' }, floor: { sql: '3' } }));
+        await writer.complete();
+
+        expect(await target.query('select * from shop.shelf')).toEqual([{ id: 1, floor: 1, top_box_id: null }]);
+    });
+
+    test('of a table whose only key is a unique constraint finds its row by that constraint', async () => {
+        const target = await database('create table category (note text, code varchar(5) unique, parent varchar(5) references category (code))');
+        const writer = rowWriter(target, 'shop');
+        await writer.insert(row('category', 'all', { code: { sql: "'A'" } }));
+        await writer.insert(row('category', 'required', { code: { sql: "'B'" } }));
+        await writer.complete();
+
+        expect(await target.query('select code, parent from shop.category order by code')).toEqual([{ code: 'A', parent: 'B' }, { code: 'B', parent: null }]);
+    });
+
+    test('to a table that got no row is refused at the end, with the row that has it', async () => {
+        const writer = rowWriter(await database(...SHELVES), 'shop');
+        const shelf = row('shelf', 'all');
+        await writer.insert(shelf);
+
+        const refused = await writer.complete().catch((error: unknown) => error as RowRefused);
+
+        expect(refused).toBeInstanceOf(RowRefused);
+        expect(refused).toMatchObject({ message: 'The table box has no row for the column top_box_id of shelf. Add a row for it first.', row: shelf });
+    });
+
+    test('that a check refuses is refused at the end, with the statement', async () => {
+        const writer = rowWriter(await database('create table category (id bigint primary key, parent_id bigint references category, constraint ck_parent check (parent_id <> id))'), 'shop');
+        await writer.insert(row('category', 'all'));
+
+        await expect(writer.complete()).rejects.toMatchObject({ message: expect.stringContaining('violates check constraint "ck_parent"') as string, statement: expect.stringMatching(/^update /) as string });
+        // The row is given up: it does not stand in the way of the next ones.
+        await writer.complete();
+    });
+});
+
+// M6.4-AC-16
+describe('A ring of mandatory foreign keys of which one is deferrable', () => {
+    test('is inserted in one transaction that checks the key at its end', async () => {
+        const target = await database(...LATER);
+        const writer = rowWriter(target, 'shop');
+        await writer.insert(row('a', 'all'));
+        await writer.insert(row('a', 'required'));
+        await writer.insert(row('b', 'all', { id: { sql: '5' } }));
+        await writer.complete();
+        await target.send('rollback');
+
+        expect(await target.query('select * from shop.a order by id desc')).toEqual([{ id: HIGHEST, b_id: 5 }, { id: SECOND, b_id: 5 }]);
+        expect(await target.query('select * from shop.b')).toEqual([{ id: 5, a_id: SECOND }]);
+        // The next row is inserted on its own again.
+        expect(await writer.insert(row('b', 'all', { id: { sql: '6' } }))).toEqual({ id: 6, a_id: SECOND });
+    });
+
+    test('goes on after a row that is refused in between', async () => {
+        const target = await database(...LATER);
+        const writer = rowWriter(target, 'shop');
+        await writer.insert(row('a', 'all', { id: { sql: '1' } }));
+        await expect(writer.insert(row('b', 'all', { id: { sql: "'x'" } }))).rejects.toThrow(/invalid input syntax/);
+        await writer.insert(row('b', 'all', { id: { sql: '5' } }));
+        await writer.complete();
+
+        expect(await target.query('select * from shop.a')).toEqual([{ id: 1, b_id: 5 }]);
+    });
+
+    test('leaves no row and no open transaction when it cannot be completed', async () => {
+        const target = await database(...LATER);
+        const writer = rowWriter(target, 'shop');
+        await writer.insert(row('a', 'all'));
+
+        await expect(writer.complete()).rejects.toThrow('The table b has no row for the column b_id of a. Add a row for it first.');
+        expect(await target.query('select count(*)::int as rows from shop.a')).toEqual([{ rows: 0 }]);
+        const notices: string[] = [];
+        await target.send('rollback', notice => notices.push(notice));
+        expect(notices).toEqual(['there is no transaction in progress']);
+    });
+
+    test('is refused at the end when another row points nowhere', async () => {
+        const target = await database(...LATER);
+        const writer = rowWriter(target, 'shop');
+        const first = row('a', 'all');
+        await writer.insert(first);
+        await writer.insert(row('a', 'all', { b_id: { sql: '99' } }));
+        await writer.insert(row('b', 'all', { id: { sql: '5' } }));
+
+        await expect(writer.complete()).rejects.toMatchObject({ message: expect.stringContaining('violates foreign key constraint "fk_a_b"') as string, row: first });
+    });
+});
+
+// M6.4-AC-18
+describe('A ring in which no foreign key can wait', () => {
+    test('refuses its first row with the tables and the foreign keys', async () => {
+        const writer = rowWriter(await database(...LATER.map(sql => sql.replace(' deferrable', ''))), 'shop');
+
+        await expect(writer.insert(row('a', 'all'))).rejects.toThrow(/^No row of a can be inserted: the tables a, b refer to each other with the foreign keys fk_a_b, fk_b_a, which can neither/);
+    });
+});

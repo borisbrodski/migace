@@ -99,6 +99,19 @@ describe('The snippets of the parts', () => {
         ]);
     });
 
+    // M6.4-AC-19
+    test('the tables of a ring that change together are one snippet, also when their parts do not need each other', () => {
+        const parts = [part('a', 'a-1'), part('b', 'b-1'), part('c', 'c-1'), part('d', 'd-1')];
+
+        expect(names(snippetsOf(parts, { rings: [['c', 'x', 'a'], ['d']] }))).toEqual([['a', ['a-1', 'c-1']], ['b', ['b-1']], ['d', ['d-1']]]);
+    });
+
+    test('a table between two tables of a ring joins them: it needs one, and the other needs it', () => {
+        const parts = [part('a', 'a-1', ['a']), part('b', 'b-1', ['b'], ['a']), part('c', 'c-1', [], ['b'])];
+
+        expect(names(snippetsOf(parts, { rings: [['a', 'c']] }))).toEqual([['a', ['a-1', 'b-1', 'c-1']]]);
+    });
+
     test('a ring of three tables is one snippet too', () => {
         const ring = [part('a', 'a-1', ['a'], ['c']), part('b', 'b-1', ['b'], ['a']), part('c', 'c-1', ['c'], ['b']), part('d', 'd-1', [], ['a'])];
 

@@ -2,7 +2,7 @@
 layout: ../../layouts/Doc.astro
 title: What exists today
 description: The implementation status of MIG-Ace - which features are built and tested, which are specified and next, and which are designed but not started.
-lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 6 December 2026.
+lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 17 December 2026.
 ---
 
 ## In one paragraph
@@ -80,6 +80,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | The extension for VS Code | Designed |
 | [The proof loop](/docs/proof-loop/) and `mig test`: baselines, migration, test data, comparison, second run, install | Built |
 | [`mig make`](/docs/generated-snippets/): snippets written from the difference, one per table, with questions or `todo`, checked after writing | Built; with an LLM configured, it groups, names and describes the snippets and parts, and gives their test data realistic values |
+| Test rows that pass a check constraint, with a value that `mig make` reads from the check, takes from an LLM or asks for | Built |
+| [Tables that point to each other](/docs/test-data/): their rows in the proof and in a baseline, and their snippets | Built |
 | [Test data](/docs/test-data/) in the proof, generated values and the coverage rule; `mig baseline` makes the first baseline | Built |
 | Realistic rows from an [LLM](/docs/configuration/) in a new baseline; only the schema is sent to it | Built |
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |

@@ -76,6 +76,7 @@ function objectsOfTable(table: Table): SchemaObject[] {
             'references': `${key.target} (${list(key.targetColumns)})`,
             'on update': key.onUpdate,
             'on delete': key.onDelete,
+            'deferrable': key.deferrable,
         })),
         ...table.checks.map(check => inTable('check constraint', check.name, { expression: check.expression })),
         ...table.indexes.map(index => ({ ...indexObject(table.name, index), table: table.name })),

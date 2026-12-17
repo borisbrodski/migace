@@ -17,6 +17,6 @@ Add an entry when a decision says "later" or "not in the first version". Remove 
 | Dumps with `COPY … FROM stdin` | A baseline must hold `insert` statements. PGlite can read `COPY` from a blob, so a loader could take the data out of a dump. | [M5.2](specs/m5-2-proof-loop.md) |
 | Adopting a database | A database that exists without a ledger is not taken over. | Question 66, deferred 2026-11-27 |
 | Names in the form of the database | A project setting with which a name without quotes takes the default form of the database. | Question 39 |
-| Check constraints for generated test values | The generator could read simple check constraints and obey them. | [M5.3](specs/m5-3-test-data.md) |
+| Check constraints for generated test values | `mig make` reads simple check constraints and writes a value that passes, see [M6.4](specs/m6-4-corrections.md). `mig baseline` and an entry that an author writes do not: a generated value that a check refuses is an error with a hint. | [M5.3](specs/m5-3-test-data.md) |
 | The sequence of a key for test rows | A setting that names the sequence of a table, so that a generated key comes from it. | [M5.3](specs/m5-3-test-data.md) |
 | Hints for renames | Options of `mig make` that say which column or table was renamed to which, or an interview that goes through every candidate. M6.1 asks one question per candidate. | [Answers after M5.4](decisions/answers-after-m5-4.md), 83 |

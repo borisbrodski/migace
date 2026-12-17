@@ -156,6 +156,34 @@ const CASES: Record<string, Case> = {
         ['  constraint fk_review_customer', '  shop_id bigint constraint fk_review_shop references shop,\n  constraint fk_review_customer']) },
 };
 
+// M6.4-AC-19, M6.4-AC-20: rings of foreign keys, each created, changed and dropped.
+const RINGS: Record<string, { tables: string, change: [from: string, to: string] }> = {
+    'two tables': { change: ['note varchar(10)', 'note varchar(20) not null'], tables: `
+create table shelf (id bigint not null, top_box_id bigint, note varchar(10), primary key (id));
+create table box (id bigint not null, shelf_id bigint not null, note varchar(10), primary key (id), constraint fk_box_shelf foreign key (shelf_id) references shelf);
+alter table shelf add constraint fk_shelf_box foreign key (top_box_id) references box;
+` },
+    'three tables': { change: ['note varchar(10)', 'note varchar(20) not null'], tables: `
+create table shop (id bigint not null, owner_id bigint, note varchar(10), primary key (id));
+create table team (id bigint not null, shop_id bigint not null, note varchar(10), primary key (id), constraint fk_team_shop foreign key (shop_id) references shop);
+create table person (id bigint not null, team_id bigint not null, note varchar(10), primary key (id), constraint fk_person_team foreign key (team_id) references team);
+alter table shop add constraint fk_shop_owner foreign key (owner_id) references person;
+` },
+    'a table that points to itself': { change: ['note varchar(10)', 'note varchar(20) not null'], tables: `
+create table category (id bigint not null, parent_id bigint, note varchar(10), primary key (id), constraint fk_category_parent foreign key (parent_id) references category);
+` },
+    'two tables with mandatory keys, one of them deferrable': { change: ['note varchar(10)', 'note varchar(20) not null'], tables: `
+create table invoice (id bigint not null, first_line_id bigint not null, note varchar(10), primary key (id));
+create table invoice_line (id bigint not null, invoice_id bigint not null, note varchar(10), primary key (id), constraint fk_line_invoice foreign key (invoice_id) references invoice);
+alter table invoice add constraint fk_invoice_line foreign key (first_line_id) references invoice_line deferrable initially deferred;
+` },
+};
+for (const [name, { tables, change: [from, to] }] of Object.entries(RINGS)) {
+    CASES[`a ring of ${name}, created`] = { after: shop(['', tables]) };
+    CASES[`a ring of ${name}, changed`] = { before: shop(['', tables]), after: shop(['', tables.replaceAll(from, to)]) };
+    CASES[`a ring of ${name}, dropped`] = { before: shop(['', tables]), after: shop() };
+}
+
 describe('The snippets of mig make, run on the schema before, reach the schema after', () => {
     for (const [name, { before, after, ...options }] of Object.entries(CASES)) {
         for (const single of [false, true]) {
@@ -183,6 +211,24 @@ describe('The snippets of mig make when nobody answers', () => {
             }
         });
     }
+});
+
+// M6.4-AC-19, M6.4-AC-20
+describe('The tables of a ring', () => {
+    const namesOf = async (name: string) => {
+        const { before, after, ...options } = CASES[name];
+        const trip = await trips.run(before ?? SHOP, after, options);
+        return trip.snippets.map(snippet => [snippet.name, snippet.parts.map(part => part.name)]);
+    };
+
+    test('are one snippet, named after the first table, when they are created and when they change', async () => {
+        expect((await namesOf('a ring of three tables, created')).map(([snippet]) => snippet)).toEqual(['person']);
+        expect((await namesOf('a ring of three tables, changed')).map(([snippet]) => snippet)).toEqual(['person']);
+    });
+
+    test('are dropped after their foreign keys', async () => {
+        expect(await namesOf('a ring of two tables, dropped')).toEqual([['box', ['box-drop-fk-box-shelf', 'shelf-drop-fk-shelf-box', 'box-drop-table', 'shelf-drop-table']]]);
+    });
 });
 
 // M6.4-AC-04

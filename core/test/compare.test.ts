@@ -108,6 +108,9 @@ describe('Every single change is found, and it changes the fingerprint', () => {
             'different   check constraint orders.ck_orders_total: expression: expected (total_cents >= 0), actual (total_cents > 0)\n'],
         ['a foreign key changed', model => { orders(model).foreignKeys[0].onDelete = 'no action'; },
             'different   foreign key orders.fk_orders_customer: on delete: expected cascade, actual no action\n'],
+        // M6.4-AC-16
+        ['a foreign key that is deferrable', model => { orders(model).foreignKeys[0].deferrable = 'initially deferred'; },
+            'different   foreign key orders.fk_orders_customer: deferrable: expected nothing, actual initially deferred\n'],
         ['a primary key changed', model => { orders(model).primaryKey!.columns = ['id', 'customer_id']; },
             'different   primary key orders.orders_pkey: columns: expected id, actual id, customer_id\n'],
         ['an index added', model => orders(model).indexes.push({ name: 'ix_orders_status', unique: false, method: 'btree', columns: ['status'] }),

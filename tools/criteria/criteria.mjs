@@ -52,6 +52,9 @@ export const NOT_BY_A_TEST = {
     'M6.2-AC-16': 'the pages Generated snippets and status of the website',
     'M6.3-AC-17': 'npm run test:llm against a real model, by hand: the third test of cli/test/llm-real/real-model.llm-test.ts; the journal of M6.3 has the model, the values and the judgement',
     'M6.3-AC-18': 'the pages Generated snippets, Configuration and status of the website',
+    'M6.4-AC-06': 'the page Statements of the website and the note Functions',
+    'M6.4-AC-17': 'MIG-Ace deletes no row that it inserted: every database of a command is thrown away as a whole; see the journal of M6.4',
+    'M6.4-AC-21': 'the pages Generated snippets, Test data and status of the website',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;

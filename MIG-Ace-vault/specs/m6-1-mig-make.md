@@ -94,7 +94,7 @@ Each is **[direction]**. Names of commands and options are provisional.
 
 ### Snippets and files
 
-- **M6.1-AC-25** Without a name, `mig make` writes one snippet per table, named after the table: `customer`, `order-item` for `order_item`. It then prints `Tip: "mig make --single-snippet" writes all changes into one snippet.`
+- **M6.1-AC-25** (changed by [M6.4](m6-4-corrections.md): the tables of a ring of foreign keys share one snippet) Without a name, `mig make` writes one snippet per table, named after the table: `customer`, `order-item` for `order_item`. It then prints `Tip: "mig make --single-snippet" writes all changes into one snippet.`
 - **M6.1-AC-26** `--single-snippet` writes one snippet, named after the first table. `mig make <name>` writes one snippet with that name. A name that is not a valid slug is an error with exit code 2.
 - **M6.1-AC-27** Parts are ordered so that every part comes after what it needs: a table before a foreign key that points to it, a column before its index, a fill before `column-set-not-null`, a drop of a foreign key before the drop of its table. Snippets are ordered the same way across tables. A cycle of foreign keys is broken by adding the foreign keys after both tables.
 - **M6.1-AC-28** Part names without an LLM: `<table>-<what>-<object>`, for example `orders-add-column-status-id` and `orders-add-fk-orders-status`. They are slugs, unique in the snippet.

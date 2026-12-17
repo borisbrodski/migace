@@ -45,9 +45,20 @@ In the example above you chose the stars and the text. MIG-Ace supplies everythi
 - a `created_at`,
 - a `book_id` and a `customer_id` that point to existing rows.
 
-Generated values respect the column type, its length and its check constraints. The same build always produces the same values, so a failure can be repeated.
+Generated values respect the column type and its length. The same build always produces the same values, so a failure can be repeated.
+
+A generated value is plain: a text is the name of its column, repeated; a number is 1. A check constraint may refuse it. Then the entry needs a value from you. [`mig make`](/docs/generated-snippets/) writes that value for you: it reads it from the check, asks an LLM, or asks you.
 
 MIG-Ace never inserts rows on its own. A table gets test rows only where a snippet has a `testdata` entry.
+
+## Tables that point to each other
+
+A shelf has a top box, and every box stands on a shelf. Which row comes first? You do not have to care. MIG-Ace finds such a ring of foreign keys, also over three or more tables and for a table that points to itself:
+
+- **A reference that may be empty** waits. The row is inserted without it, and the reference is set when the row it points to exists.
+- **A mandatory reference whose foreign key is `deferrable`** waits too. The rows are inserted in one transaction, which checks the key at its end.
+
+A ring in which every foreign key is mandatory and none is deferrable has no first row. `mig test`, `mig baseline` and `mig make` then name the tables and the foreign keys.
 
 ## Refer to other rows
 

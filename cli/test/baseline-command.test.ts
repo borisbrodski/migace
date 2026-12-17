@@ -88,9 +88,9 @@ describe('mig baseline', () => {
     });
 });
 
-// M5.3-AC-38
+// M5.3-AC-38, M6.4-AC-15
 describe('The rows of a baseline', () => {
-    test('are inserted in the order of the foreign keys; a foreign key that may be empty and points to a later table stays empty', async () => {
+    test('are inserted in the order of the foreign keys; a reference in a ring is set when the row to point to is there', async () => {
         const folder = folderWith({
             'migace.yaml': '', 'migrations/x.txt': '',
             'schema/10-tables.sql': [
@@ -105,7 +105,8 @@ describe('The rows of a baseline', () => {
         expect(code).toBe(0);
         const dump = fs.readFileSync(path.join(folder, 'baselines/b/b.sql'), 'utf8');
         expect(dump.indexOf('INSERT INTO public.author')).toBeLessThan(dump.indexOf('INSERT INTO public.book'));
-        expect(dump).toMatch(/^INSERT INTO public\.author VALUES \(\d+, '[^']+', NULL\);$/m);
+        const [, book] = /^INSERT INTO public\.book VALUES \((\d+), /m.exec(dump)!;
+        expect(dump.match(/^INSERT INTO public\.author VALUES .*$/gm)!.map(line => /, (\w+)\);$/.exec(line)![1]).sort()).toEqual([book, 'NULL']);
     });
 
     test('a row that a check constraint refuses ends the command with exit code 1 and the hint', async () => {
@@ -133,7 +134,36 @@ describe('The rows of a baseline', () => {
         expect(fs.existsSync(path.join(failing, 'baselines'))).toBe(false);
     });
 
-    test('a ring of mandatory foreign keys is an error that names the tables', async () => {
+    // M6.4-AC-16
+    test('of a ring of mandatory foreign keys are inserted in one transaction when one of them is deferrable', async () => {
+        const folder = folderWith({
+            'migace.yaml': '', 'migrations/x.txt': '',
+            'schema/10-tables.sql': [
+                'create table a (id bigint primary key, b_id bigint not null);',
+                'create table b (id bigint primary key, a_id bigint not null references a);',
+                'alter table a add foreign key (b_id) references b deferrable initially deferred;',
+            ].join('\n'),
+        });
+
+        const { code, stdout } = await mig(['baseline', 'b'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(stdout).toContain('  2 tables, 2 rows: a, b\n');
+        expect(steps((await mig(['test'], { cwd: folder })).stdout).at(-1)).toBe('Proven with 1 baseline.');
+    });
+
+    test('that cannot get its reference, because a check refuses it, ends the command with exit code 1', async () => {
+        const folder = folderWith({ 'migace.yaml': '', 'migrations/x.txt': '',
+            'schema/10-tables.sql': 'create table category (id bigint primary key, parent_id bigint references category, constraint ck_top check (parent_id is null)); create table wishlist (id bigint primary key);\n' });
+
+        const { code, stderr } = await mig(['baseline', 'b'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stderr).toContain('mig baseline: a row of category cannot be inserted: new row for relation "category" violates check constraint "ck_top"\n');
+    });
+
+    // M6.4-AC-18
+    test('a ring of mandatory foreign keys is an error that names the tables and the foreign keys', async () => {
         const folder = folderWith({
             'migace.yaml': '', 'migrations/x.txt': '',
             'schema/10-tables.sql': [
@@ -146,6 +176,7 @@ describe('The rows of a baseline', () => {
         const { code, stderr } = await mig(['baseline', 'b'], { cwd: folder });
 
         expect(code).toBe(1);
-        expect(stderr).toContain('mig baseline: the tables a, b refer to each other with foreign keys that may not be empty. No row of one can be inserted before a row of the other.');
+        expect(stderr).toContain('mig baseline: the tables a, b refer to each other with the foreign keys a_b_id_fkey, b_a_id_fkey, which can neither be empty nor be checked at the end of a transaction. ' +
+            'No row can be the first. Let a column of one of them be empty, or make one deferrable.\n');
     });
 });

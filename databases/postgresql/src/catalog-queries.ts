@@ -41,7 +41,7 @@ export const CONSTRAINTS = `
            ${columnNames('con.conkey', 'con.conrelid')} as columns,
            target.relname as target,
            ${columnNames('con.confkey', 'con.confrelid')} as target_columns,
-           con.confupdtype as on_update, con.confdeltype as on_delete,
+           con.confupdtype as on_update, con.confdeltype as on_delete, con.condeferrable as "deferrable", con.condeferred as deferred,
            pg_get_expr(con.conbin, con.conrelid) as expression
     from pg_constraint con
     join pg_class c on c.oid = con.conrelid

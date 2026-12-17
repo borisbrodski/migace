@@ -134,6 +134,60 @@ describe('mig make on the bookshop with a column that has a new name', () => {
     }, 300_000);
 });
 
+const STOCK = '  stock       integer       not null,\n';
+
+// M6.4-AC-12
+describe('mig make on the bookshop with a new column that has a check on a list of values', () => {
+    test('gives the test row the first value of the list, without an LLM and without a question, and mig test passes', async () => {
+        const format = "  format      varchar(10)   constraint ck_book_format check (format in ('PAPER', 'EBOOK')),\n";
+
+        expect(await made([{ file: '101-generated.sql', from: STOCK, to: `${STOCK}${format}` }], [])).toEqual({ '20261206-0905-book.migql.yaml': [
+            'migration: 20261206-0905-book',
+            '',
+            'parts:',
+            '  - book-add-column-format:',
+            '      do: alter table book add column format varchar(10)',
+            '',
+            '  - book-add-ck-book-format:',
+            '      constraint-add-check:',
+            '        name: ck_book_format',
+            '        table: book',
+            "        check: (format IN ('PAPER', 'EBOOK'))",
+            '',
+            'testdata:',
+            '  - table: book',
+            '    fill: all',
+            "    row: { format: 'PAPER' }",
+            '  - table: book',
+            '    fill: required',
+            '',
+        ].join('\n') });
+    }, 300_000);
+
+    // M6.4-AC-10
+    test('asks the author for a value when the check tells none, until the row passes', async () => {
+        const code = '  code        varchar(10)   constraint ck_book_code check (code = upper(code) and code <> lower(code)),\n';
+
+        const snippets = await made([{ file: '101-generated.sql', from: STOCK, to: `${STOCK}${code}` }], ["'abc'", "'B-1'"]);
+
+        expect(snippets['20261206-0905-book.migql.yaml']).toContain("testdata:\n  - table: book\n    fill: all\n    row: { code: 'B-1' }\n  - table: book\n    fill: required\n");
+    }, 300_000);
+
+    // M6.4-AC-11
+    test('fails without a terminal when the check tells no value, and writes no file', async () => {
+        const folder = bookshopCopy();
+        const file = path.join(folder, 'schema', '101-generated.sql');
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(STOCK, `${STOCK}  code        varchar(10)   constraint ck_book_code check (code = upper(code) and code <> lower(code)),\n`));
+
+        const { code, stderr } = await mig(['make'], { cwd: folder, commands: WITH_MAKE, env: { NO_COLOR: '1' } });
+
+        expect(stderr).toContain('mig make: a test row of book (fill: all) does not pass the check ck_book_code, ' +
+            '(((code)::text = upper((code)::text)) AND ((code)::text <> lower((code)::text))), and there is no value for code. No file was written. Run mig make in a terminal to give the value.\n');
+        expect(code).toBe(2);
+        expect(fs.readdirSync(path.join(folder, 'migrations')).filter(name => name.startsWith('20261206'))).toEqual([]);
+    }, 300_000);
+});
+
 // M6.1-AC-37
 describe('mig make on the bookshop without the snippet order-status', () => {
     test('writes the snippet; once the author adds the rows of the new table, nothing is left to generate and mig test passes', async () => {
@@ -172,4 +226,28 @@ describe('mig make on the bookshop without the snippet order-status', () => {
         expect(proof.stdout.split('\n').filter(line => /FAILED|✗/.test(line))).toEqual([]);
         expect(proof.code).toBe(0);
     }, 300_000);
+});
+
+// M6.4-AC-18
+describe('mig make on new tables in a ring in which no row can be the first', () => {
+    test('names the tables and the foreign keys, and writes no file', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'schema/110-shelves.sql'), ['create table shelf (id bigint primary key, top_box_id bigint not null);',
+            'create table box (id bigint primary key, shelf_id bigint not null constraint fk_box_shelf references shelf);', 'alter table shelf add constraint fk_shelf_box foreign key (top_box_id) references box;'].join('\n'));
+        const before = fs.readdirSync(path.join(folder, 'migrations'));
+
+        const { code, stderr } = await mig(['make', '--batch'], { cwd: folder, commands: WITH_MAKE, env: { NO_COLOR: '1' } });
+
+        expect(code).toBe(1);
+        expect(stderr).toContain('mig make: the new tables cannot have rows: the tables box, shelf refer to each other with the foreign keys fk_box_shelf, fk_shelf_box, which can neither be empty nor be ' +
+            'checked at the end of a transaction. No row can be the first. Let a column of one of them be empty, or make one deferrable. No file was written.\n');
+        expect(fs.readdirSync(path.join(folder, 'migrations'))).toEqual(before);
+    });
+
+    test('with a foreign key that can wait, writes one snippet that mig test proves', async () => {
+        const written = await made([{ file: '101-generated.sql', from: '', to: ['', 'create table shelf (id bigint primary key, top_box_id bigint not null);',
+            'create table box (id bigint primary key, shelf_id bigint not null constraint fk_box_shelf references shelf);', 'alter table shelf add constraint fk_shelf_box foreign key (top_box_id) references box deferrable;', ''].join('\n') }], []);
+
+        expect(Object.keys(written)).toEqual(['20261206-0905-box.migql.yaml']);
+    });
 });

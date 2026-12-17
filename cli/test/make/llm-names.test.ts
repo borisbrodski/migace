@@ -10,8 +10,9 @@ const ANSWERED: Questions = {
     isRename: async () => true,
     confirmRemoval: async () => true,
     conversion: async () => 'secret_conversion(mail)',
+    valueForCheck: async () => undefined,
 };
-const NOBODY: Questions = { valueForRows: async () => undefined, isRename: async () => undefined, confirmRemoval: async () => undefined, conversion: async () => undefined };
+const NOBODY: Questions = { valueForRows: async () => undefined, isRename: async () => undefined, confirmRemoval: async () => undefined, conversion: async () => undefined, valueForCheck: async () => undefined };
 
 const STATUS = table('order_status', [ID, column('code', 'character varying', '20', { nullable: false })], { primaryKey: { name: 'order_status_pkey', columns: ['id'] } });
 const SCHEMA = model([STATUS, CUSTOMER]);

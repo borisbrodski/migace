@@ -1,4 +1,4 @@
-import type { Column, Database, Plan, PlanSnippet, SchemaModel, Table } from '@migace/core';
+import { canBeEmpty, type Database, type Plan, type PlanSnippet, type PlanTestRow, type SchemaModel, type Table } from '@migace/core';
 import { failureOf, readModel, type RunResult } from './proof.js';
 import { runScript, ScriptFailed } from './runner.js';
 import { RowRefused, rowWriter } from './test-rows.js';
@@ -41,19 +41,27 @@ export async function runWithTestData(database: Database, script: string, plan: 
     let stopped = false;
 
     const insert = async (snippet: PlanSnippet, moment: 'before' | 'after') => {
-        for (const row of (snippet.testData ?? []).filter(each => each.moment === moment)) {
-            try {
+        const all = (snippet.testData ?? []).filter(each => each.moment === moment);
+        let current: PlanTestRow | undefined;
+        try {
+            for (const row of all) {
+                current = row;
                 await writer.insert(row);
                 tables.add(row.table);
-            } catch (error) {
-                if (!(error instanceof RowRefused)) {
-                    throw error;
-                }
-                throw new RowFailed({
-                    label: `${snippet.name}, the test row at ${row.file}:${row.line}`, message: error.message,
-                    ...(error.statement ? { statement: error.statement } : {}), ...(error.hint ? { hint: error.hint } : {}),
-                });
             }
+            current = undefined;
+            await writer.complete();
+        } catch (error) {
+            if (!(error instanceof RowRefused)) {
+                throw error;
+            }
+            const row = current ?? all.find(each => each === error.row)!;
+            // The rows before the refused one may wait in a transaction: it ends here, with or without them.
+            await writer.complete().catch(() => undefined);
+            throw new RowFailed({
+                label: `${snippet.name}, the test row at ${row.file}:${row.line}`, message: error.message,
+                ...(error.statement ? { statement: error.statement } : {}), ...(error.hint ? { hint: error.hint } : {}),
+            });
         }
     };
     const leave = async () => {
@@ -155,11 +163,6 @@ async function uncovered(database: Database, schema: string, snippet: PlanSnippe
         }
     }
     return problems;
-}
-
-/** A column in which a row can have no value: it may be empty, the database does not compute it, and its domain does not refuse empty values. */
-function canBeEmpty(column: Column, model: SchemaModel): boolean {
-    return column.nullable && column.generated === undefined && !model.domains.some(domain => domain.name === column.type && !domain.nullable);
 }
 
 /** A table that is new, or whose columns differ in name, type, length or whether they may be empty. */

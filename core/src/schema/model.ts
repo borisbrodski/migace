@@ -59,6 +59,8 @@ export interface ForeignKey {
     targetColumns: string[];
     onUpdate: string;
     onDelete: string;
+    /** Set when a transaction may check the key at its end, with the way it starts: checked at once, or at the end. */
+    deferrable?: 'initially immediate' | 'initially deferred';
 }
 
 export interface CheckConstraint {

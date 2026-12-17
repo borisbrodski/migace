@@ -150,7 +150,7 @@ Each is **[direction]**. The owner confirmed plain generated values for the proo
 - **M5.3-AC-35** `mig baseline <name>` makes the folder `baselines/<name>/` with one file `<name>.sql`. A name that a baseline has already is an error with exit code 2, unless `--replace` is given.
 - **M5.3-AC-36** It reads the project as `mig compile` does and runs the script on an empty PGlite database. The result is the install of M4.6: the schema of now, and a ledger in which every snippet is recorded as included.
 - **M5.3-AC-37** It gives every table of `postgresql.schema` a full row and a minimal row, with the generated values of this spec. A table in which no column may be empty gets one row. The ledger gets no rows.
-- **M5.3-AC-38** The tables get their rows in the order of their foreign keys. A foreign key that may be empty and points to a table that gets its rows later stays empty. A ring of mandatory foreign keys is an error that names the tables.
+- **M5.3-AC-38** (changed by [M6.4](m6-4-corrections.md): a reference in a ring is set at the end, and a mandatory ring works when a key is deferrable) The tables get their rows in the order of their foreign keys. A foreign key that may be empty and points to a table that gets its rows later stays empty. A ring of mandatory foreign keys is an error that names the tables.
 - **M5.3-AC-39** It writes the database with `pgDump`, as in M5.1-AC-26. The file loads with M5.2 and passes `mig test`.
 - **M5.3-AC-40** The same project gives the same file, byte for byte, on Linux, Windows and macOS. The command prints the file, the tables and the number of rows.
 - **M5.3-AC-41** A test makes a baseline of the bookshop, then adds a snippet to a copy, and `mig test` migrates the baseline with only that snippet.

@@ -84,24 +84,25 @@ describe('mig make with an LLM that gives values for the test data', () => {
         expect(proof.code).toBe(0);
     }, 300_000);
 
-    // M6.3-AC-13, M6.3-AC-16
-    test('tries every row: a row that a check refuses loses its values, with a warning; a key that is no column is left out and counted', async () => {
+    // M6.3-AC-13, M6.3-AC-16, M6.4-AC-09
+    test('tries every row: a value that a check refuses is replaced by one that the check allows; a key that is no column is left out and counted', async () => {
         const folder = bookshopCopy();
         const file = path.join(folder, 'schema', '101-generated.sql');
         fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('  review_text varchar(2000),\n', '  review_text varchar(2000),\n  headline    varchar(80),\n'));
         const { code, stdout, stderr } = await make(folder, []);
 
-        expect(warnings(stderr)).toBe('warning: the values of the LLM for a row of review (fill: all) in review-headline are not used: new row for relation "review" violates check constraint "review_stars_check".');
+        expect(warnings(stderr)).toBe('');
         expect(testData(written(folder)['20261206-0905-review-headline.migql.yaml'])).toBe([
             'testdata:',
             '  - table: review',
             '    fill: all',
+            "    row: { stars: 1, review_text: 'Could not stop reading. The ending stays with you.', headline: 'A book for long evenings', created_at: '2026-04-01 21:10:00' }",
             '  - table: review',
             '    fill: required',
             "    row: { stars: 4, created_at: '2026-04-02 19:20:00' }",
             '',
         ].join('\n'));
-        expect(stdout).toContain('\nTest data: values of the LLM in 1 of 2 rows, 2 of 6 values; 1 value of its answer left out.\n');
+        expect(stdout).toContain('\nTest data: values of the LLM in 2 of 2 rows, 5 of 6 values; 1 value of its answer left out.\n');
         expect(code).toBe(0);
         expect((await mig(['test'], { cwd: folder })).code).toBe(0);
     }, 300_000);
@@ -224,6 +225,28 @@ describe('The questions of mig make to an LLM', () => {
         const proof = await mig(['test'], { cwd: folder });
         expect(proof.stdout.split('\n').filter(line => /FAILED|✗/.test(line))).toEqual([]);
         expect(proof.code).toBe(0);
+    }, 300_000);
+
+    // M6.3-AC-13
+    test('are answered with values that PostgreSQL refuses for a reason that is no check: the row loses them, with a warning', async () => {
+        const answers = path.join(temporaryFolder(), 'answers.yaml');
+        const run = async () => {
+            const folder = bookshopCopy();
+            fs.appendFileSync(path.join(folder, 'schema', '101-generated.sql'), '\ncreate table shelf (\n  id bigint not null,\n  code varchar(10) not null,\n  primary key (id),\n  constraint uq_shelf_code unique (code)\n);\n');
+            return { folder, ...await make(folder, [], { MIGACE_LLM_ENDPOINT: `file:${answers}` }) };
+        };
+        fs.writeFileSync(answers, '[]\n');
+        const naming = refused((await run()).stderr);
+        const names = JSON.stringify({ snippets: [{ name: 'shelves', doc: 'The shop has shelves', parts: [{ id: 'p1', name: 'create-shelf', doc: 'Creates the table shelf.' }] }] });
+        fs.writeFileSync(answers, stringify([{ ...naming, answer: names }]));
+        const values = refused((await run()).stderr);
+        fs.writeFileSync(answers, stringify([{ ...naming, answer: names }, { ...values, answer: '{"e1": {"code": "A-01"}, "e2": {"code": "A-01"}}' }]));
+
+        const { folder, stdout, stderr } = await run();
+
+        expect(warnings(stderr)).toBe('warning: the values of the LLM for a row of shelf (fill: required) in shelves are not used: duplicate key value violates unique constraint "uq_shelf_code".');
+        expect(testData(written(folder)['20261206-0905-shelves.migql.yaml'])).toBe("testdata:\n  - table: shelf\n    fill: all\n    row: { code: 'A-01' }\n  - table: shelf\n    fill: required\n");
+        expect(stdout).toContain('\nTest data: values of the LLM in 1 of 2 rows, 1 of 2 values.\n');
     }, 300_000);
 
     // Values cannot be tried while the snippets do not compile.

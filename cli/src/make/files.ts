@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { insertOrder, type Reference } from '@migace/core';
 import type { GeneratedSnippet } from './order.js';
 import type { GeneratedPart, PartBody } from './parts.js';
 import { name } from './sql.js';
@@ -99,27 +100,23 @@ export interface TestEntry {
 
 /**
  * The test data entries of a snippet: a full and a minimal row for every table whose shape a part changes, in an order
- * in which the proof can insert them. A table stands after the tables that its mandatory foreign keys point to. A
- * table that points to itself, or to a table that stands later, gets its minimal row first and its full row at the
+ * in which the proof can insert them. A table stands after the tables that its foreign keys point to. A table that
+ * points to itself, or to a table of its ring that stands later, gets its minimal row first and its full row at the
  * end, when a row to point to is there.
  */
 export function testEntries(snippet: GeneratedSnippet): TestEntry[] {
-    const pointsTo = new Map<string, Array<{ table: string, mandatory: boolean }>>(snippet.parts.flatMap(part => (part.testTable !== undefined ? [[part.testTable, []]] : [])));
+    const pointsTo = new Map<string, Reference[]>(snippet.parts.flatMap(part => (part.testTable !== undefined ? [[part.testTable, []]] : [])));
     for (const part of snippet.parts) {
         if (part.pointsTo) {
-            pointsTo.get(part.owner)?.push(part.pointsTo);
+            pointsTo.get(part.owner)?.push({ name: part.name, target: part.pointsTo.table, waits: part.pointsTo.waits });
         }
     }
-    const waiting = [...pointsTo.keys()];
-    const tables: string[] = [];
-    while (waiting.length > 0) {
-        const ready = waiting.findIndex(table => pointsTo.get(table)!.every(target => !target.mandatory || target.table === table || !waiting.includes(target.table)));
-        // A ring of mandatory foreign keys: no row can be the first, and the order of the parts stays.
-        tables.push(...waiting.splice(ready === -1 ? 0 : ready, 1));
-    }
+    const order = insertOrder([...pointsTo].map(([table, references]) => ({ name: table, references })));
+    // A ring in which no row can be the first: the order of the parts stays, and the rows are refused with the reason.
+    const tables = 'ring' in order ? [...pointsTo.keys()] : order.tables;
     const fullRowsLater: TestEntry[] = [];
     const entries = tables.flatMap((table, index): TestEntry[] => {
-        if (pointsTo.get(table)!.some(target => tables.indexOf(target.table) >= index)) {
+        if (pointsTo.get(table)!.some(reference => tables.indexOf(reference.target) >= index)) {
             fullRowsLater.push({ table, fill: 'all' });
             return [{ table, fill: 'required' }];
         }

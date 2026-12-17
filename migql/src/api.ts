@@ -2,6 +2,7 @@
 export { loadProject, type Problem, type Project, type ProjectSnippet } from './project.js';
 export { compilePlan, compileProject, PlanError, type CompileOptions, type Message } from '../generators/postgresql/plan.js';
 export { readSchemaFolder, statementsOf, type SchemaFolder, type SchemaStatement } from '../generators/postgresql/schema-folder.js';
+export { columnsOfCheck, valueForChecks } from '../generators/postgresql/check-values.js';
 export { ADMINISTRATOR_TEXTS } from './constructs/administrator-texts.js';
 export { expressionProblem, statementProblem } from './expression-check.js';
 export { writtenName } from './written-name.js';

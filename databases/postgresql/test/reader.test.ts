@@ -121,6 +121,19 @@ describe('Reading constraints', () => {
         }]);
     });
 
+    // M6.4-AC-16
+    test('a foreign key says whether a transaction may check it at its end', async () => {
+        const model = await modelOf('create table customer (id bigint primary key)',
+            `create table orders (
+              a bigint constraint fk_a references customer,
+              b bigint constraint fk_b references customer deferrable,
+              c bigint constraint fk_c references customer deferrable initially deferred
+            )`);
+
+        expect(model.tables.find(each => each.name === 'orders')!.foreignKeys.map(key => [key.name, key.deferrable]))
+            .toEqual([['fk_a', undefined], ['fk_b', 'initially immediate'], ['fk_c', 'initially deferred']]);
+    });
+
     // M2-AC-18
     test('a check constraint with its expression as PostgreSQL returns it', async () => {
         const model = await modelOf(`

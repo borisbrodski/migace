@@ -46,6 +46,22 @@ describe('Questions in a terminal: values', () => {
         ]);
     });
 
+    // M6.4-AC-10, M6.4-AC-13
+    test('a value for a check that a test row does not pass: the question names the row, the check and its columns; an empty answer stops', async () => {
+        const check = { name: 'ck_loan', expression: '(back > lent)' };
+        const io = terminal('20 +', '20', '');
+        const questions = terminalQuestions(io);
+
+        expect(await questions.valueForCheck({ table: 'loan', fill: 'all' }, check, ['back', 'lent'], 'back')).toBe('20');
+        expect(await questions.valueForCheck({ table: 'loan', fill: 'required' }, { name: 'ck_day', expression: '(day > 0)' }, ['day'], 'day')).toBeUndefined();
+        expect(io.shown).toEqual([
+            '? A test row of loan (fill: all) does not pass the check ck_loan: (back > lent). The check is about back, lent. Value for back in the test row (empty: stop): ',
+            expect.stringMatching(/^ {2}Not a MigQL expression: /),
+            '? A test row of loan (fill: all) does not pass the check ck_loan: (back > lent). The check is about back, lent. Value for back in the test row (empty: stop): ',
+            '? A test row of loan (fill: required) does not pass the check ck_day: (day > 0). Value for day in the test row (empty: stop): ',
+        ]);
+    });
+
     test('a type that MigQL does not know is named as PostgreSQL names it', async () => {
         const io = terminal('1');
         await terminalQuestions(io).valueForRows('customer', column('small', 'smallint', undefined, { nullable: false }));

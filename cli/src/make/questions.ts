@@ -15,6 +15,7 @@ export const BATCH: Questions = {
     isRename: async () => undefined,
     confirmRemoval: async () => undefined,
     conversion: async () => undefined,
+    valueForCheck: async () => undefined,
 };
 
 /** Asks until the answer is a MigQL expression or one of the other answers the question allows. Gives the answer as typed. */
@@ -50,6 +51,11 @@ export function terminalQuestions(terminal: Terminal): Questions {
             const answer = await expressionOr(['', '?'], terminal, `The type of ${table}.${column} changes from ${from} to ${to}. ` +
                 'Enter converts as PostgreSQL does, an expression is the conversion with using, ? decides later: ');
             return answer === '?' ? undefined : answer;
+        },
+        async valueForCheck(row, check, columns, column) {
+            const answer = await expressionOr([''], terminal, `A test row of ${row.table} (fill: ${row.fill}) does not pass the check ${check.name}: ${check.expression}. ` +
+                `${columns.length > 1 ? `The check is about ${columns.join(', ')}. ` : ''}Value for ${column} in the test row (empty: stop): `);
+            return answer === '' ? undefined : answer;
         },
     };
 }

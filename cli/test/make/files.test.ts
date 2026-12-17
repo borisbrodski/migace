@@ -164,7 +164,7 @@ describe('The text of a snippet', () => {
 // M6.1-AC-30: the entries stand in an order in which the proof can insert their rows.
 describe('The test data entries of a snippet', () => {
     /** The parts of a new table: the table, then one for each of its foreign keys. */
-    const creates = (tableName: string, pointsTo: Array<{ table: string, mandatory: boolean }> = []) => [
+    const creates = (tableName: string, pointsTo: Array<{ table: string, waits: boolean }> = []) => [
         part(`${tableName}-create-table`, 'Creates a table.', { do: 'create table t (id bigint)' }, { owner: tableName, testTable: tableName }),
         ...pointsTo.map(target => part(`${tableName}-add-fk`, 'Adds a foreign key.', { do: 'x' }, { owner: tableName, pointsTo: target })),
     ];
@@ -174,27 +174,28 @@ describe('The test data entries of a snippet', () => {
         expect(entries(creates('customer'), [part('p', 'Adds.', { do: 'x' })], creates('customer'), creates('book'))).toEqual(['customer all', 'customer required', 'book all', 'book required']);
     });
 
-    test('a table stands after the tables that its mandatory foreign keys point to', () => {
-        expect(entries(creates('order_item', [{ table: 'orders', mandatory: true }, { table: 'book', mandatory: true }]), creates('orders', [{ table: 'customer', mandatory: true }]), creates('book')))
+    test('a table stands after the tables that its foreign keys point to', () => {
+        expect(entries(creates('order_item', [{ table: 'orders', waits: false }, { table: 'book', waits: false }]), creates('orders', [{ table: 'customer', waits: false }]), creates('book')))
             .toEqual(['orders all', 'orders required', 'book all', 'book required', 'order_item all', 'order_item required']);
     });
 
     test('a table that points to itself, or to a table that stands later, gets its minimal row first and its full row last', () => {
-        expect(entries(creates('category', [{ table: 'category', mandatory: false }]))).toEqual(['category required', 'category all']);
-        expect(entries(creates('shelf', [{ table: 'box', mandatory: false }]), creates('box', [{ table: 'shelf', mandatory: true }]), creates('label', [{ table: 'box', mandatory: false }])))
+        expect(entries(creates('category', [{ table: 'category', waits: true }]))).toEqual(['category required', 'category all']);
+        expect(entries(creates('shelf', [{ table: 'box', waits: true }]), creates('box', [{ table: 'shelf', waits: false }]), creates('label', [{ table: 'box', waits: true }])))
             .toEqual(['shelf required', 'box all', 'box required', 'label all', 'label required', 'shelf all']);
+        expect(entries(creates('box', [{ table: 'shelf', waits: false }]), creates('shelf', [{ table: 'box', waits: true }]))).toEqual(['shelf required', 'box all', 'box required', 'shelf all']);
     });
 
     test('a table that exists and gets a foreign key to a new table stands after it; a foreign key of a table without test rows counts for nothing', () => {
         const addsColumn = part('review-add-column', 'Adds a column.', { do: 'x' }, { owner: 'review', testTable: 'review' });
-        const addsKey = part('review-add-fk', 'Adds a foreign key.', { do: 'x' }, { owner: 'review', pointsTo: { table: 'shop', mandatory: true } });
-        const other = part('note-add-fk', 'Adds a foreign key.', { do: 'x' }, { owner: 'note', pointsTo: { table: 'shop', mandatory: true } });
+        const addsKey = part('review-add-fk', 'Adds a foreign key.', { do: 'x' }, { owner: 'review', pointsTo: { table: 'shop', waits: false } });
+        const other = part('note-add-fk', 'Adds a foreign key.', { do: 'x' }, { owner: 'note', pointsTo: { table: 'shop', waits: false } });
 
         expect(entries([addsColumn, addsKey, other], creates('shop'))).toEqual(['shop all', 'shop required', 'review all', 'review required']);
     });
 
     test('tables whose mandatory foreign keys form a ring keep their order: no row of one can be the first', () => {
-        expect(entries(creates('a', [{ table: 'b', mandatory: true }]), creates('b', [{ table: 'a', mandatory: true }]))).toEqual(['a required', 'b all', 'b required', 'a all']);
+        expect(entries(creates('a', [{ table: 'b', waits: false }]), creates('b', [{ table: 'a', waits: false }]))).toEqual(['a required', 'b all', 'b required', 'a all']);
     });
 
     // M6.3-AC-12

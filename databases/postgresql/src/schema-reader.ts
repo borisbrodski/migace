@@ -145,6 +145,7 @@ function foreignKey(row: Row): ForeignKey {
         targetColumns: list(row.target_columns),
         onUpdate: ACTIONS[text(row.on_update)],
         onDelete: ACTIONS[text(row.on_delete)],
+        ...(row.deferrable === true ? { deferrable: row.deferred === true ? 'initially deferred' as const : 'initially immediate' as const } : {}),
     };
 }
 

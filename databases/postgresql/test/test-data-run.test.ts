@@ -99,6 +99,58 @@ describe('A run in which a part fails', () => {
     });
 });
 
+describe('The rows of tables in a ring of foreign keys', () => {
+    const ring = (foreignKey: string) => [part('shelf', 'create table shelf (id bigint primary key, top_box_id bigint not null)'),
+        part('box', 'create table box (id bigint primary key, shelf_id bigint not null constraint fk_box_shelf references shelf)'), part('key', `alter table shelf add constraint fk_shelf_box ${foreignKey}`)];
+    const KEY = 'foreign key (top_box_id) references box';
+    const run = async (parts: PlanPart[], rows: PlanTestRow[]) => {
+        const database = await baseline();
+        const plan = planOf(snippet('20260302-0900-shelf', parts, rows));
+        return { database, result: await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_') };
+    };
+
+    // M6.4-AC-15
+    test('have their references at the end, so that the coverage rule finds a full row', async () => {
+        const { database, result } = await run([...ring(KEY), part('optional', 'alter table shelf alter column top_box_id drop not null')],
+            [rowOf('after', 'shelf', 'all'), rowOf('after', 'shelf', 'required'), rowOf('after', 'box', 'all')]);
+
+        expect(result).toMatchObject({ coverage: [], tables: ['box', 'shelf'] });
+        expect(result.failure).toBeUndefined();
+        expect(await database.query('select count(*)::int as rows, count(top_box_id)::int as set from shelf')).toEqual([{ rows: 2, set: 1 }]);
+    });
+
+    // M6.4-AC-16
+    test('may be mandatory on both sides when a foreign key is deferrable', async () => {
+        const { database, result } = await run(ring(`${KEY} deferrable`), [rowOf('after', 'shelf', 'all'), rowOf('after', 'box', 'all')]);
+
+        expect(result.failure).toBeUndefined();
+        expect(await database.query('select s.top_box_id = b.id and b.shelf_id = s.id as ring from shelf s, box b')).toEqual([{ ring: true }]);
+    });
+
+    test('fail at the entry whose reference finds no row, and leave no transaction open', async () => {
+        const { database, result } = await run(ring(`${KEY} deferrable`), [{ ...rowOf('after', 'shelf', 'all'), line: 12 }, rowOf('after', 'orders', 'all')]);
+
+        expect(result.failure).toEqual({ label: '20260302-0900-shelf, the test row at migrations/x.migql.yaml:12', message: 'The table box has no row for the column top_box_id of shelf. Add a row for it first.' });
+        expect(await database.query('select count(*)::int as rows from shelf')).toEqual([{ rows: 0 }]);
+    });
+
+    test('a row that is refused while the transaction is open ends it', async () => {
+        const { database, result } = await run(ring(`${KEY} deferrable`), [rowOf('after', 'shelf', 'all'), rowOf('after', 'box', 'all', { id: { sql: "'x'" } })]);
+        const notices: string[] = [];
+        await database.send('rollback', notice => notices.push(notice));
+
+        expect(result.failure?.message).toContain('invalid input syntax');
+        expect(notices).toEqual(['there is no transaction in progress']);
+    });
+
+    // M6.4-AC-18
+    test('fail with the tables and the foreign keys when no foreign key can wait', async () => {
+        const { result } = await run(ring(KEY), [rowOf('after', 'shelf', 'all'), rowOf('after', 'box', 'all')]);
+
+        expect(result.failure?.message).toMatch(/^No row of shelf can be inserted: the tables box, shelf refer to each other with the foreign keys fk_box_shelf, fk_shelf_box, which can neither be empty/);
+    });
+});
+
 // M5.3-AC-21, M5.3-AC-22
 describe('A test row that PostgreSQL refuses', () => {
     test('fails the run with the snippet, the place of the entry, the statement and the message', async () => {

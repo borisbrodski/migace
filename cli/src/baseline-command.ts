@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { DatabaseProvider, SchemaModel, Table } from '@migace/core';
+import { type DatabaseProvider, insertOrder, referringTables, type Ring, ringText, type SchemaModel, type Table } from '@migace/core';
 import { computedColumns, readModel, rowWriter, RowRefused, type RowRequest, type RowWriter, runOn, writeScript } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
@@ -66,31 +66,32 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                     await database.send(`update ${quoted(schema)}.${table} set ${name} = timestamptz '2000-01-01 00:00:00+00' where ${name} is not null`);
                 }
                 const model = await readModel(database, schema, prefix);
-                const order = insertOrder(model);
-                if ('ring' in order) {
-                    invocation.environment.stderr.write(`mig baseline: the tables ${order.ring.join(', ')} refer to each other with foreign keys that may not be empty. ` +
-                        'No row of one can be inserted before a row of the other.\n');
+                const generated = generatedRows(model);
+                if ('ring' in generated) {
+                    invocation.environment.stderr.write(`mig baseline: ${ringText(generated.ring)}.\n`);
                     return EXIT.problem;
                 }
                 const writer = rowWriter(database, schema);
                 const computed = await computedColumns(database, schema);
                 const summary: string[] = [];
-                let rows = 0;
+                let rows = generated.rows.length;
                 let llmFailure: string | undefined;
                 const context = contextBuilder(project.settings.get<number>('llm.context-length'), text => invocation.environment.stderr.write(`warning: ${text}.\n`));
-                for (const table of order.tables) {
-                    for (const row of generatedRows(table, order.tables)) {
-                        try {
-                            await writer.insert(row);
-                        } catch (error) {
-                            if (!(error instanceof RowRefused)) {
-                                throw error;
-                            }
-                            invocation.environment.stderr.write(`mig baseline: a row of ${table.name} cannot be inserted: ${error.message}\n${error.hint ? `${error.hint}\n` : ''}`);
-                            return EXIT.problem;
-                        }
-                        rows++;
+                let current: RowRequest | undefined;
+                try {
+                    for (const row of generated.rows) {
+                        current = row;
+                        await writer.insert(row);
                     }
+                    await writer.complete();
+                } catch (error) {
+                    if (!(error instanceof RowRefused)) {
+                        throw error;
+                    }
+                    invocation.environment.stderr.write(`mig baseline: a row of ${(error.row ?? current)?.table} cannot be inserted: ${error.message}\n${error.hint ? `${error.hint}\n` : ''}`);
+                    return EXIT.problem;
+                }
+                for (const table of generated.tables) {
                     if (llm && !llmFailure && plainColumns(table, computed).length > 0) {
                         const result = await llmRowsOf(table, computed, llm, writer, context(model, [table.name], { writing: [], earlier: earlierDescriptions(plan.snippets, [table.name]) }));
                         rows += result.inserted;
@@ -102,14 +103,14 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                     }
                 }
                 if (llmFailure) {
-                    const left = order.tables.filter(table => !summary.some(line => line.startsWith(`  ${table.name}:`)) && plainColumns(table, computed).length > 0).map(table => table.name)
+                    const left = generated.tables.filter(table => !summary.some(line => line.startsWith(`  ${table.name}:`)) && plainColumns(table, computed).length > 0).map(table => table.name)
                         .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
                     summary.push(`  no rows of the LLM for ${left.join(', ')}: ${llmFailure}`);
                 }
                 const file = path.join(folder, `${name}.sql`);
                 fs.rmSync(folder, { recursive: true, force: true });
                 writeFile(file, await database.dump());
-                const names = order.tables.map(table => table.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+                const names = generated.tables.map(table => table.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
                 invocation.environment.stdout.write([
                     `wrote ${slashes(path.relative(project.settings.folder, file))}`,
                     `  ${count(names.length, 'table')}, ${count(rows, 'row')}: ${names.join(', ')}`,
@@ -130,36 +131,18 @@ function quoted(name: string): string {
 }
 
 /**
- * The rows that every table of a baseline gets: one with a value in every column, and one with only the mandatory
- * columns when a column may be empty. `order` is the order in which the tables get their rows.
+ * The rows that every table of a baseline gets, in the order in which they can be inserted: one with a value in every
+ * column, and one with only the mandatory columns when a column may be empty. A ring of foreign keys in which no row
+ * can be the first is returned instead. Call `complete()` of the row writer after the last row.
  */
-export function generatedRows(table: Table, order: Table[]): RowRequest[] {
-    // A foreign key that may be empty and points to a table that gets its rows later stays empty.
-    const later = new Set(order.slice(order.indexOf(table)).map(each => each.name));
-    const empty = Object.fromEntries(table.foreignKeys.filter(key => later.has(key.target)).flatMap(key => key.columns).map(column => [column, { sql: 'null' }]));
-    const fills: Array<'all' | 'required'> = table.columns.some(column => column.nullable) ? ['all', 'required'] : ['all'];
-    return fills.map(fill => ({ table: table.name, fill, values: empty }));
-}
-
-/**
- * The tables in an order in which every table comes after the tables that its mandatory foreign keys point to,
- * by name where the keys leave the choice. A ring of mandatory foreign keys has no such order.
- */
-export function insertOrder(model: SchemaModel): { tables: Table[] } | { ring: string[] } {
-    const mandatory = (table: Table) => new Set(table.foreignKeys
-        .filter(key => key.target !== table.name && key.columns.every(column => !table.columns.find(each => each.name === column)?.nullable))
-        .map(key => key.target));
-    const left = [...model.tables].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    const placed: Table[] = [];
-    while (left.length > 0) {
-        const next = left.find(table => [...mandatory(table)].every(target => placed.some(each => each.name === target)));
-        if (!next) {
-            return { ring: left.map(table => table.name) };
-        }
-        placed.push(next);
-        left.splice(left.indexOf(next), 1);
+export function generatedRows(model: SchemaModel): { tables: Table[], rows: RowRequest[] } | { ring: Ring } {
+    const order = insertOrder(referringTables(model));
+    if ('ring' in order) {
+        return order;
     }
-    return { tables: placed };
+    const tables = order.tables.map(name => model.tables.find(table => table.name === name)!);
+    const fills = (table: Table): Array<'all' | 'required'> => (table.columns.some(column => column.nullable) ? ['all', 'required'] : ['all']);
+    return { tables, rows: tables.flatMap(table => fills(table).map(fill => ({ table: table.name, fill, values: {} }))) };
 }
 
 /** The LLM of the settings with the number of rows it writes per table, or none. */

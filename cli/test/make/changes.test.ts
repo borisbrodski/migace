@@ -38,6 +38,22 @@ describe('The changes of tables', () => {
     test('an unexpected table is dropped', async () => {
         expect(await changes(model([CUSTOMER]), model([CUSTOMER, ORDERS]))).toEqual([{ kind: 'drop-table', table: 'orders', references: ['customer'], frees: ['orders_pkey', 'ix_orders_customer'] }]);
     });
+
+    // M6.4-AC-20
+    test('unexpected tables in a ring of foreign keys lose the keys of the ring first; a table that points to itself goes as it is', async () => {
+        const key = (name: string, target: string) => ({ name, columns: ['id'], target, targetColumns: ['id'], onUpdate: 'a', onDelete: 'a' });
+        const shelf = table('shelf', [ID], { foreignKeys: [key('fk_shelf_box', 'box'), key('fk_shelf_customer', 'customer')] });
+        const box = table('box', [ID], { foreignKeys: [key('fk_box_shelf', 'shelf'), key('fk_box_box', 'box')] });
+        const category = table('category', [ID], { foreignKeys: [key('fk_category_parent', 'category')] });
+
+        expect(await changes(model([CUSTOMER]), model([CUSTOMER, box, category, shelf]))).toEqual([
+            { kind: 'drop-foreign-key', table: 'box', constraint: 'fk_box_shelf', references: 'shelf' },
+            { kind: 'drop-foreign-key', table: 'shelf', constraint: 'fk_shelf_box', references: 'box' },
+            { kind: 'drop-table', table: 'box', references: [], frees: [] },
+            { kind: 'drop-table', table: 'category', references: [], frees: [] },
+            { kind: 'drop-table', table: 'shelf', references: ['customer'], frees: [] },
+        ]);
+    });
 });
 
 // M6.1-AC-06, M6.1-AC-07, M6.1-AC-08, M6.1-AC-09, M6.1-AC-10, M6.1-AC-11, M6.1-AC-12, M6.1-AC-13, M6.1-AC-15

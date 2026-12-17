@@ -1,3 +1,4 @@
+import { connected } from '@migace/core';
 import type { TestEntry } from './files.js';
 import type { GeneratedPart } from './parts.js';
 import { slug } from './sql.js';
@@ -60,46 +61,29 @@ export function inOrderOfNeeds<T extends { parts: GeneratedPart[] }>(snippets: T
 
 /**
  * The groups with every ring of groups that need each other joined into one, at the place of its first group. The
- * parts of a joined group stand in the order of `position`.
+ * owners of a ring of foreign keys in `rings` need each other. The parts of a joined group stand in the order of `position`.
  */
-function withoutRings(groups: Array<{ owner: string, parts: GeneratedPart[] }>, position: Map<GeneratedPart, number>): Array<{ owner: string, parts: GeneratedPart[] }> {
+function withoutRings(groups: Array<{ owner: string, parts: GeneratedPart[] }>, rings: string[][], position: Map<GeneratedPart, number>): Array<{ owner: string, parts: GeneratedPart[] }> {
     const needs = needsOf(groups.map(group => group.parts));
-    // reaches[i] has every group that group i needs, directly or through others.
-    const reaches = needs.map(direct => new Set(direct));
-    for (let changed = true; changed;) {
-        changed = false;
-        for (const reached of reaches) {
-            for (const through of [...reached]) {
-                for (const further of reaches[through]) {
-                    changed = !reached.has(further) || changed;
-                    reached.add(further);
-                }
-            }
-        }
+    for (const ring of rings) {
+        const members = groups.flatMap((group, index) => (ring.includes(group.owner) ? [index] : []));
+        members.forEach(member => members.forEach(other => needs[member].add(other)));
     }
-    const joined: Array<{ owner: string, parts: GeneratedPart[] }> = [];
-    const placeOf = new Map<number, number>();
-    groups.forEach((group, index) => {
-        const first = groups.findIndex((_, other) => other === index || (reaches[index].has(other) && reaches[other].has(index)));
-        if (first === index) {
-            placeOf.set(index, joined.push({ owner: group.owner, parts: [...group.parts] }) - 1);
-        } else {
-            joined[placeOf.get(first)!].parts.push(...group.parts);
-        }
-    });
-    joined.forEach(group => group.parts.sort((a, b) => position.get(a)! - position.get(b)!));
-    return joined;
+    return connected(needs).map(members => ({
+        owner: groups[members[0]].owner,
+        parts: members.flatMap(member => groups[member].parts).sort((a, b) => position.get(a)! - position.get(b)!),
+    }));
 }
 
 /**
  * The snippets of the parts. With a name or `single`, one snippet, named by the author or after the first table.
  * Otherwise one snippet per table, each after the snippets that give what its parts need. Tables that need each
- * other, as with foreign keys in a ring, are one snippet, named after the first of them: the test rows of a table are
- * inserted after its snippet, and only then can a row of each table point to a row of the other.
+ * other, and the tables of a ring of foreign keys in `rings`, are one snippet, named after the first of them: the test
+ * rows of a table are inserted after its snippet, and only then can a row of each table point to a row of the other.
  *
  * A name that a snippet has already, in `taken` or among the new ones, gets a number: `orders-2`.
  */
-export function snippetsOf(parts: GeneratedPart[], options: { single?: boolean, name?: string, taken?: string[] }): GeneratedSnippet[] {
+export function snippetsOf(parts: GeneratedPart[], options: { single?: boolean, name?: string, taken?: string[], rings?: string[][] }): GeneratedSnippet[] {
     const sorted = ordered(parts);
     if (sorted.length === 0) {
         return [];
@@ -124,6 +108,6 @@ export function snippetsOf(parts: GeneratedPart[], options: { single?: boolean, 
         const group = groups.find(each => each.owner === part.owner) ?? groups[groups.push({ owner: part.owner, parts: [] }) - 1];
         group.parts.push(part);
     }
-    const inOrder = inOrderOfNeeds(withoutRings(groups, new Map(sorted.map((part, index) => [part, index])))) as { ordered: typeof groups };
+    const inOrder = inOrderOfNeeds(withoutRings(groups, options.rings ?? [], new Map(sorted.map((part, index) => [part, index])))) as { ordered: typeof groups };
     return inOrder.ordered.map(group => ({ name: free(slug(group.owner)), parts: group.parts }));
 }

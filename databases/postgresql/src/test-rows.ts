@@ -1,14 +1,20 @@
-import type { Database, DatabaseRow, PlanTestRow } from '@migace/core';
+import { type Database, type DatabaseRow, insertOrder, type PlanTestRow, referringTables, ringsOf, ringText } from '@migace/core';
+import { PostgresqlSchemaReader } from './schema-reader.js';
 
 /**
  * Test rows on PostgreSQL: one entry of `testdata` becomes one `insert`. A column that the entry does not give is filled
  * by the rules of M5.3: left to the database, empty, a row of the referenced table, or a generated value. A generated
  * value is plain and always the same, so that two proofs of a project give the same rows.
+ *
+ * In a ring of foreign keys the row to point to may not be there yet. Then the reference waits: the row is inserted with
+ * the reference empty, or, when it is mandatory and deferrable, with a value that points nowhere, in a transaction that
+ * checks the key at its end. `complete()` sets it.
  */
 
 /** PostgreSQL refused a test row. `hint` says what the author can do, where MIG-Ace knows it. */
 export class RowRefused extends Error {
-    constructor(message: string, readonly statement?: string, readonly hint?: string) {
+    /** `row` is set when the row was inserted and only its references were refused. */
+    constructor(message: string, readonly statement?: string, readonly hint?: string, readonly row?: RowRequest) {
         super(message);
     }
 }
@@ -24,6 +30,16 @@ export type RowRequest = Pick<PlanTestRow, 'table' | 'fill'> & Partial<Pick<Plan
 export interface RowWriter {
     /** Inserts the row and returns it as the database stored it. */
     insert(row: RowRequest): Promise<DatabaseRow>;
+    /** Sets the references that wait, after the last row of a group. Until then a transaction may be open. */
+    complete(): Promise<void>;
+}
+
+/** A row with references that wait. */
+interface Waiting {
+    row: RowRequest;
+    table: TableFacts;
+    inserted: DatabaseRow;
+    references: Array<{ key: ForeignKeyFacts, nth: number }>;
 }
 
 interface ColumnFacts {
@@ -48,9 +64,16 @@ interface ColumnFacts {
 }
 
 interface ForeignKeyFacts {
+    name: string;
     columns: string[];
     target: string;
     targetColumns: string[];
+}
+
+/** A condition on a row, with its parameters. */
+interface Condition {
+    sql: string;
+    parameters: unknown[];
 }
 
 interface TableFacts {
@@ -63,11 +86,16 @@ interface TableFacts {
 const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
 const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
 
+/** Whether an entry gives the value itself, and does not leave it to a row of the referenced table. */
+const isValue = (given: RowRequest['values'][string] | undefined) => given !== undefined && !('any' in given);
+
 const LARGEST: Record<string, bigint> = { int2: 32767n, int4: 2147483647n, int8: 9223372036854775807n };
 
 export function rowWriter(database: Database, schema: string): RowWriter {
     const named = new Map<string, DatabaseRow>();
     const taken = new Map<string, number>();
+    const waiting: Waiting[] = [];
+    let transaction = false;
     let rows = 0;
 
     const facts = async (table: string, moment: string): Promise<TableFacts> => {
@@ -87,15 +115,19 @@ export function rowWriter(database: Database, schema: string): RowWriter {
                 ...(column.element_category !== null ? { elementCategory: String(column.element_category) } : {}),
             })),
             foreignKeys: constraints.filter(each => each.kind === 'f')
-                .map(each => ({ columns: each.columns as string[], target: String(each.target), targetColumns: each.target_columns as string[] })),
+                .map(each => ({ name: String(each.name), columns: each.columns as string[], target: String(each.target), targetColumns: each.target_columns as string[] })),
             keys: constraints.filter(each => each.kind === 'p' || each.kind === 'u').map(each => each.columns as string[]),
         };
     };
 
-    /** The row of the referenced table with the smallest key, or the one at the place `nth` in turn, for every column of the foreign key. */
-    const referenced = async (table: string, key: ForeignKeyFacts, column: string, nth = 0): Promise<Record<string, unknown>> => {
+    /**
+     * The row of the referenced table with the smallest key, or the one at the place `nth` in turn, for every column of
+     * the foreign key. `except` is a condition for a row that comes last, after all others.
+     */
+    const referenced = async (table: string, key: ForeignKeyFacts, column: string, nth = 0, except?: Condition): Promise<Record<string, unknown>> => {
         const columns = key.targetColumns.map(quoted).join(', ');
-        const rows = await database.query(`select ${columns} from ${quoted(schema)}.${quoted(key.target)} order by ${columns}`);
+        const last = except ? `(${except.sql}), ` : '';
+        const rows = await database.query(`select ${columns} from ${quoted(schema)}.${quoted(key.target)} order by ${last}${columns}`, except?.parameters);
         const first = rows[nth % Math.max(rows.length, 1)];
         if (!first) {
             throw new RowRefused(`The table ${key.target} has no row for the column ${column} of ${table}. Add a row for it first.`);
@@ -116,7 +148,89 @@ export function rowWriter(database: Database, schema: string): RowWriter {
         }
     };
 
+    /**
+     * Whether the foreign key of a new row waits for a row to point to: its target has no row, and both are tables of a
+     * ring that is closed by this key. A key that may be empty or is deferrable can wait.
+     */
+    const waits = async (table: string, key: ForeignKeyFacts): Promise<boolean> => {
+        const [{ found }] = await database.query(`select exists (select 1 from ${quoted(schema)}.${quoted(key.target)}) as found`);
+        if (found === true) {
+            return false;
+        }
+        const tables = referringTables(await new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema }).read());
+        const ring = ringsOf(tables).find(each => each.includes(table) && each.includes(key.target));
+        if (!ring) {
+            return false;
+        }
+        const order = insertOrder(tables.filter(each => ring.includes(each.name)));
+        if ('ring' in order && order.ring.foreignKeys.includes(key.name)) {
+            throw new RowRefused(`No row of ${table} can be inserted: ${ringText(order.ring)}.`);
+        }
+        return tables.find(each => each.name === table)!.references.find(each => each.name === key.name)!.waits;
+    };
+
+    /** Sends a statement that PostgreSQL may refuse. In an open transaction, the statements before it stay. */
+    const tried = async (sql: string, parameters: unknown[]): Promise<DatabaseRow[]> => {
+        if (!transaction) {
+            return database.query(sql, parameters);
+        }
+        await database.send('savepoint migace_row');
+        try {
+            return await database.query(sql, parameters);
+        } catch (error) {
+            await database.send('rollback to savepoint migace_row');
+            throw error;
+        }
+    };
+
+    /** Sets the references of a row that waited. */
+    const setReferences = async ({ row, table, inserted, references }: Waiting): Promise<void> => {
+        const identity = table.keys.find(key => key.every(column => inserted[column] !== null));
+        if (!identity) {
+            throw new RowRefused(`A row of ${row.table} refers to a row that comes later, and it has no key by which it can be found again.`);
+        }
+        const typeOf = (name: string) => table.columns.find(column => column.name === name)!.type;
+        const itself = (parameters: unknown[]): Condition =>
+            ({ sql: identity.map(column => `${quoted(column)} = $${parameters.push(inserted[column])}::${typeOf(column)}`).join(' and '), parameters });
+        const values: Record<string, unknown> = {};
+        for (const { key, nth } of references) {
+            Object.assign(values, await referenced(row.table, key, key.columns[0], nth, key.target === row.table ? itself([]) : undefined));
+        }
+        const parameters: unknown[] = [];
+        const assignments = Object.entries(values).map(([column, value]) => `${quoted(column)} = $${parameters.push(value)}::${typeOf(column)}`);
+        const sql = `update ${quoted(schema)}.${quoted(row.table)} set ${assignments.join(', ')} where ${itself(parameters).sql} returning *`;
+        try {
+            const [updated] = await database.query(sql, parameters);
+            if (row.name) {
+                named.set(row.name, updated);
+            }
+        } catch (error) {
+            throw new RowRefused((error as Error).message, sql);
+        }
+    };
+
     return {
+        async complete() {
+            const all = waiting.splice(0);
+            let current = all[0];
+            try {
+                for (const each of all) {
+                    current = each;
+                    await setReferences(each);
+                }
+                if (transaction) {
+                    // Checks the deferred keys.
+                    await database.send('commit');
+                }
+            } catch (error) {
+                if (transaction) {
+                    await database.send('rollback');
+                }
+                throw new RowRefused((error as Error).message, (error as RowRefused).statement, undefined, current?.row);
+            } finally {
+                transaction = false;
+            }
+        },
         async insert(row: RowRequest): Promise<DatabaseRow> {
             const moment = row.moment === 'before' ? 'before the snippet runs' : 'after the snippet ran';
             const table = await facts(row.table, moment);
@@ -130,6 +244,19 @@ export function rowWriter(database: Database, schema: string): RowWriter {
             const values = new Map<string, string>();
             const generated = new Set<string>();
             const parameter = (value: unknown) => `$${parameters.push(value)}`;
+            const plainOf = async (column: ColumnFacts) => {
+                const plain = (count: number) => plainValue(column, row.table, row.fill, number, count);
+                return keyColumns.has(column.name) ? unique(row.table, column, plain) : plain(-1);
+            };
+            const late = new Map<ForeignKeyFacts, { nth: number, optional: boolean }>();
+            const reference = async (key: ForeignKeyFacts, column: ColumnFacts, nth = 0): Promise<string> => {
+                const open = key.columns.map(name => table.columns.find(each => each.name === name)!).filter(each => !each.mandatory);
+                if (late.has(key) || (key.columns.every(name => !isValue(row.values[name])) && await waits(row.table, key))) {
+                    late.set(key, { nth, optional: open.length > 0 });
+                    return open.includes(column) ? 'null' : plainOf(column);
+                }
+                return `${parameter((await referenced(row.table, key, column.name, nth))[column.name])}::${column.type}`;
+            };
             for (const column of table.columns) {
                 const given = row.values[column.name];
                 const key = table.foreignKeys.find(each => each.columns.includes(column.name));
@@ -142,27 +269,36 @@ export function rowWriter(database: Database, schema: string): RowWriter {
                     if (!key) {
                         throw new RowRefused(`"any" stands for a row of the referenced table, and the column ${column.name} of ${row.table} has no foreign key.`);
                     }
-                    values.set(column.name, `${parameter((await referenced(row.table, key, column.name, 'nth' in given ? given.nth : 0))[column.name])}::${column.type}`);
+                    values.set(column.name, await reference(key, column, 'nth' in given ? given.nth : 0));
                 } else if (column.computed || (column.defaulted && (row.fill === 'all' || column.mandatory))) {
                     continue;
                 } else if (row.fill === 'required' && !column.mandatory) {
                     values.set(column.name, 'null');
                 } else if (key) {
-                    values.set(column.name, `${parameter((await referenced(row.table, key, column.name))[column.name])}::${column.type}`);
+                    values.set(column.name, await reference(key, column));
                 } else {
                     generated.add(column.name);
-                    const plain = (count: number) => plainValue(column, row.table, row.fill, number, count);
-                    values.set(column.name, keyColumns.has(column.name) ? await unique(row.table, column, plain) : plain(-1));
+                    values.set(column.name, await plainOf(column));
                 }
             }
             const names = [...values.keys()];
             const sql = names.length === 0
                 ? `insert into ${quoted(schema)}.${quoted(row.table)} default values returning *`
                 : `insert into ${quoted(schema)}.${quoted(row.table)} (${names.map(quoted).join(', ')}) values (${names.map(name => values.get(name)).join(', ')}) returning *`;
+            if (!transaction && [...late.values()].some(each => !each.optional)) {
+                await database.send('begin');
+                await database.send('set constraints all deferred');
+                transaction = true;
+            }
             try {
-                const [inserted] = await database.query(sql, parameters);
+                const [inserted] = await tried(sql, parameters);
                 if (row.name) {
                     named.set(row.name, inserted);
+                }
+                // A minimal row keeps what may be empty empty, unless the entry asks for a row.
+                const references = [...late].filter(([key, { optional }]) => !optional || row.fill === 'all' || key.columns.some(column => row.values[column] !== undefined)).map(([key, { nth }]) => ({ key, nth }));
+                if (references.length > 0) {
+                    waiting.push({ row, table, inserted, references });
                 }
                 return inserted;
             } catch (error) {
@@ -238,7 +374,7 @@ const COLUMNS = `
     order by a.attnum`;
 
 const CONSTRAINTS = `
-    select c.contype as kind, (select r.relname::text from pg_class r where r.oid = c.confrelid) as target,
+    select c.conname as name, c.contype as kind, (select r.relname::text from pg_class r where r.oid = c.confrelid) as target,
         array(select a.attname::text from unnest(c.conkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.n order by k.i) as columns,
         array(select a.attname::text from unnest(c.confkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.n order by k.i) as target_columns
     from pg_constraint c

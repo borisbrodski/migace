@@ -81,8 +81,9 @@ const ANSWERED: Questions = {
     isRename: async () => true,
     confirmRemoval: async () => true,
     conversion: async (_, columnName) => (columnName === 'note' ? 'to_jsonb(note)' : ''),
+    valueForCheck: async () => undefined,
 };
-const NOBODY: Questions = { valueForRows: async () => undefined, isRename: async () => undefined, confirmRemoval: async () => false, conversion: async () => undefined };
+const NOBODY: Questions = { valueForRows: async () => undefined, isRename: async () => undefined, confirmRemoval: async () => false, conversion: async () => undefined, valueForCheck: async () => undefined };
 /** The changes that only an author can finish: a rename that nobody decided, another expression of a computed column, a domain in use with another type. */
 const UNDECIDED: Change[] = [
     { kind: 'rename-table', from: 'shop', to: 'store', undecided: true },

@@ -1,4 +1,4 @@
-import type { CheckConstraint, Column, Domain, EnumType, ForeignKey, Index, KeyConstraint, MaterializedView, SchemaModel, Sequence, Table } from '@migace/core';
+import { type CheckConstraint, type Column, type Domain, type EnumType, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, ringsOf, type SchemaModel, type Sequence, type Table } from '@migace/core';
 
 /**
  * One difference between B, the database that the snippets of now reach, and A, the schema of `schema/`, with what
@@ -150,13 +150,19 @@ function withRenamedColumn(model: SchemaModel, owner: string, from: string, to: 
 }
 
 function tableChanges(a: Table[], b: Table[]): Change[] {
+    const gone = missing(b, a);
+    const rings = ringsOf(gone.map(table => ({ name: table.name, references: table.foreignKeys.map(key => ({ name: key.name, target: key.target, waits: false })) })));
+    // In a ring every table is referenced by another: none can go before a foreign key of the ring is gone.
+    const inRing = (table: Table, key: ForeignKey) => key.target !== table.name && rings.some(ring => ring.includes(table.name) && ring.includes(key.target));
     return [
         ...a.flatMap(table => {
             const before = byName(b, table.name);
             return before ? changesOfTable(table, before) : [{ kind: 'create-table' as const, table }];
         }),
-        ...missing(b, a).map(table => ({
-            kind: 'drop-table' as const, table: table.name, references: [...new Set(table.foreignKeys.map(foreignKey => foreignKey.target))],
+        ...gone.flatMap(table => table.foreignKeys.filter(key => inRing(table, key)).map(key => ({ kind: 'drop-foreign-key' as const, table: table.name, constraint: key.name, references: key.target }))),
+        ...gone.map(table => ({
+            kind: 'drop-table' as const, table: table.name,
+            references: [...new Set(table.foreignKeys.filter(key => key.target !== table.name && !inRing(table, key)).map(key => key.target))],
             frees: [...(table.primaryKey ? [table.primaryKey.name] : []), ...table.uniques.map(unique => unique.name), ...table.indexes.map(index => index.name)],
         })),
     ];
