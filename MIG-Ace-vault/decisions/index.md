@@ -30,6 +30,7 @@ One note per decision. Earlier alternatives are listed so that they are not prop
 | 2026-12-04 | [Answers after M4.7: triggers stay on, no functions in parts, `expect-rows` with named bounds and without `batch`](answers-after-m4-7.md) | decided |
 | 2026-12-05 | [Snippets and parts carry a description, and the script shows it](descriptions-for-administrators.md) | decided |
 | 2026-12-05 | [Answers after M5.4: realistic test data in generated snippets, removals confirmed in a terminal](answers-after-m5-4.md) | decided |
+| 2026-12-17 | [Answers after M6.2: `current_date` in MigQL, rings of foreign keys handled, test rows that pass a check](answers-after-m6-2.md) | decided |
 | 2026-11-21 | [MIG-Ace is licensed under the Apache License 2.0](apache-license.md) | decided |
 | 2026-11-21 | [The language is called MigQL, and snippet files end in .migql.yaml](migql-name-and-extension.md) | decided |
 | 2026-11-21 | [Snippets are referenced by their slug, and slugs are unique](references-by-slug.md) | decided |
@@ -61,3 +62,5 @@ One note per decision. Earlier alternatives are listed so that they are not prop
 | `expect-rows` with `batch` counts the rows before the first portion | Both together are an error at build time |
 | Descriptions only in the snippet files | Descriptions as comments in the script |
 | A removal written without a question also in a terminal | Confirmed in a terminal; accepted with a note by `--batch` |
+| The check of a statement refuses `current_date` and points to a native part | MigQL knows the value |
+| Test data entries that fail `mig test` until the author gives a value | A value that passes the check, from the check, the LLM or the author |
