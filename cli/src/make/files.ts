@@ -93,6 +93,8 @@ function snippetDoc(parts: GeneratedPart[]): string {
 export interface TestEntry {
     table: string;
     fill: 'all' | 'required';
+    /** The values that the entry gives: columns with a literal of MigQL each. */
+    row?: Array<[column: string, literal: string]>;
 }
 
 /**
@@ -126,9 +128,22 @@ export function testEntries(snippet: GeneratedSnippet): TestEntry[] {
     return [...entries, ...fullRowsLater];
 }
 
+/** An entry of `testdata`, with its values in a flow map on one line where YAML reads that as MigQL does. */
+function entryLines(testEntry: TestEntry): string[] {
+    const row = testEntry.row ?? [];
+    const flow = `    row: { ${row.map(([column, literal]) => `${name(column)}: ${literal}`).join(', ')} }`;
+    // One line also when it is long: below each other, every text would need a block of its own. But YAML reads " #" as a comment also inside the quotes of a flow map.
+    const inFlow = row.every(([, literal]) => !/\s#/.test(literal));
+    return [
+        `  - table: ${name(testEntry.table)}`,
+        `    fill: ${testEntry.fill}`,
+        ...(row.length === 0 ? [] : inFlow ? [flow] : ['    row:', ...row.flatMap(([column, literal]) => entry('      ', name(column), literal))]),
+    ];
+}
+
 /** The text of a snippet file in the profile of the bookshop's snippets. A snippet without parts reminds the author with a `todo`. */
 export function snippetText(snippet: GeneratedSnippet, migration: string, uid: string): string {
-    const entries = testEntries(snippet);
+    const entries = snippet.entries ?? testEntries(snippet);
     return [
         `migration: ${migration}`,
         `uid: ${uid}`,
@@ -136,6 +151,6 @@ export function snippetText(snippet: GeneratedSnippet, migration: string, uid: s
         '',
         'parts:',
         ...(snippet.parts.length === 0 ? ['  - write-the-parts:', '      todo: write the parts', ''] : snippet.parts.flatMap(partLines)),
-        ...(entries.length === 0 ? [] : ['testdata:', ...entries.flatMap(entry => [`  - table: ${name(entry.table)}`, `    fill: ${entry.fill}`]), '']),
+        ...(entries.length === 0 ? [] : ['testdata:', ...entries.flatMap(entryLines), '']),
     ].join('\n');
 }

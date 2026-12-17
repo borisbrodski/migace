@@ -197,6 +197,34 @@ describe('The test data entries of a snippet', () => {
         expect(entries(creates('a', [{ table: 'b', mandatory: true }]), creates('b', [{ table: 'a', mandatory: true }]))).toEqual(['a required', 'b all', 'b required', 'a all']);
     });
 
+    // M6.3-AC-12
+    test('of the snippet itself replace the ones of the parts, and their values stand on one line where YAML reads it as MigQL does', () => {
+        const long = `'${'A long review. '.repeat(10).trim()}'`;
+        const text = snippetText({
+            name: 's', parts: creates('review'),
+            entries: [{ table: 'review', fill: 'all', row: [['stars', '5'], ['Text', "'Fine: a {thing}'"]] }, { table: 'review', fill: 'required', row: [['Text', long], ['stars', '1']] },
+                { table: 'review', fill: 'all', row: [['Text', "'A #1'"]] }, { table: 'shop', fill: 'all' }],
+        }, 'm', 'U');
+
+        expect(text.slice(text.indexOf('testdata:'))).toBe([
+            'testdata:',
+            '  - table: review',
+            '    fill: all',
+            `    row: { stars: 5, "Text": 'Fine: a {thing}' }`,
+            '  - table: review',
+            '    fill: required',
+            `    row: { "Text": ${long}, stars: 1 }`,
+            '  - table: review',
+            '    fill: all',
+            '    row:',
+            '      "Text": |',
+            `        'A #1'`,
+            '  - table: shop',
+            '    fill: all',
+            '',
+        ].join('\n'));
+    });
+
     test('are written with the names of the tables as MigQL reads them', () => {
         expect(snippetText({ name: 's', parts: creates('Wish') }, 'm', 'U').split('\n').slice(-6)).toEqual(['testdata:', '  - table: "Wish"', '    fill: all', '  - table: "Wish"', '    fill: required', '']);
     });

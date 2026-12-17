@@ -50,6 +50,8 @@ export const NOT_BY_A_TEST = {
     'M6.2-AC-14': 'npm run test:llm against a real model, by hand: cli/test/llm-real/real-model.llm-test.ts; the journal of M6.2 has the model and its answer',
     'M6.2-AC-15': 'npm run test:llm shows the descriptions of the real model; the journal of M6.2 has some and the judgement',
     'M6.2-AC-16': 'the pages Generated snippets and status of the website',
+    'M6.3-AC-17': 'npm run test:llm against a real model, by hand: the third test of cli/test/llm-real/real-model.llm-test.ts; the journal of M6.3 has the model, the values and the judgement',
+    'M6.3-AC-18': 'the pages Generated snippets, Configuration and status of the website',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;

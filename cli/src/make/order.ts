@@ -1,3 +1,4 @@
+import type { TestEntry } from './files.js';
 import type { GeneratedPart } from './parts.js';
 import { slug } from './sql.js';
 
@@ -7,6 +8,8 @@ export interface GeneratedSnippet {
     /** The doc line of the snippet; without it, the summaries of its parts. */
     doc?: string;
     parts: GeneratedPart[];
+    /** The test data entries, where they are not the ones that follow from the parts: with values of an LLM. */
+    entries?: TestEntry[];
 }
 
 /**

@@ -95,3 +95,27 @@ describe(`mig make with the real model ${model} at ${endpoint}`, () => {
         expect(files.length).toBeGreaterThan(0);
     }, 900_000);
 });
+
+// M6.3-AC-17
+describe(`mig make with the real model ${model} at ${endpoint}, for test data`, () => {
+    test('gives the entries of the bookshop without order-status values of which at least half are kept', async () => {
+        const folder = bookshopCopy();
+        fs.rmSync(path.join(folder, 'migrations', '20260518-1000-order-status.migql.yaml'));
+        fs.rmSync(path.join(folder, 'migrations', '20260622-0900-repair-order-status.migql.yaml'));
+        const make = makeCommand(PGLITE, { now: () => new Date(2026, 11, 6, 9, 5), uid: () => '01REALMODEL' });
+        const started = performance.now();
+        // The answer in the terminal is the status of the orders that exist; without it a todo is left and no test data is asked for.
+        const { stdout, stderr } = await mig(['make', 'order-status'], {
+            cwd: folder, commands: [...COMMANDS.filter(command => command.name !== 'make'), make], answers: ['5'],
+            env: { NO_COLOR: '1', MIGACE_LLM_ENDPOINT: endpoint, MIGACE_LLM_MODEL: model, MIGACE_LLM_TIMEOUT: process.env.MIGACE_LLM_TIMEOUT ?? '600',
+                ...(process.env.MIGACE_LLM_API_KEY ? { MIGACE_LLM_API_KEY: process.env.MIGACE_LLM_API_KEY } : {}) },
+        });
+        const seconds = ((performance.now() - started) / 1000).toFixed(1);
+        const text = fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-order-status.migql.yaml'), 'utf8');
+        fs.appendFileSync(process.env.MIGACE_LLM_RESULTS!, `\nmig make with the real model, test data, ${seconds} s:\n${stderr.split('\n').filter(line => line.startsWith('warning: ')).map(line => `  ${line}`).join('\n')}\n` +
+            `${text.slice(text.indexOf('testdata:')).split('\n').map(line => `  ${line}`).join('\n')}\n  ${stdout.split('\n').find(line => line.startsWith('Test data: ')) ?? 'no line about the test data'}\n`);
+
+        const [, kept, wanted] = /^Test data: .*, (\d+) of (\d+) values/m.exec(stdout)!.map(Number);
+        expect(kept).toBeGreaterThanOrEqual(wanted / 2);
+    }, 900_000);
+});

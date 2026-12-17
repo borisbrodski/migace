@@ -1,15 +1,17 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@migace/core';
-import { writeScript } from '@migace/postgresql';
+import { RowRefused, rowWriter, writeScript } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
-import { count, planOf, slashes } from './compile-command.js';
+import { generatedRows, insertOrder } from './baseline-command.js';
+import { count, expectedSchema, planOf, slashes } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { type Change, changesBetween } from './make/changes.js';
-import { fileName, newUid, snippetText, stampsFor } from './make/files.js';
+import { fileName, newUid, snippetText, stampsFor, testEntries } from './make/files.js';
 import { isSlug } from './make/sql.js';
 import { NAMING_SYSTEM, namedSnippets, namingQuestion } from './make/llm-names.js';
-import { configuredModel, LlmFailed } from './llm.js';
+import { askedEntries, entriesWithValues, TEST_DATA_SYSTEM, testDataQuestion } from './make/llm-testdata.js';
+import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
 import { contextBuilder, earlierDescriptions } from './llm-context.js';
 import { type GeneratedSnippet, snippetsOf } from './make/order.js';
 import { type GeneratedPart, partsOf } from './make/parts.js';
@@ -94,7 +96,7 @@ class Make {
     /** The context of a question to the LLM. */
     private readonly context;
 
-    constructor(private readonly project: Project, databases: DatabaseProvider, private readonly invocation: Invocation, private readonly sources: MakeSources) {
+    constructor(private readonly project: Project, private readonly databases: DatabaseProvider, private readonly invocation: Invocation, private readonly sources: MakeSources) {
         this.paint = painter(project.color);
         this.proof = new Proof(project, databases, invocation, this.paint, undefined);
         this.context = contextBuilder(project.settings.get<number>('llm.context-length'), text => invocation.environment.stderr.write(`warning: ${text}.\n`));
@@ -131,9 +133,14 @@ class Make {
         const parts = await (this.sources.parts ?? partsOf)(generated, questions, expected.model);
         const single = this.invocation.options.has('single-snippet');
         const options = { single, ...(name !== undefined ? { name } : {}) };
-        const named = await this.named(parts, options, expected.model, plan);
-        const written = write(this.project, named ?? snippetsOf(parts, { ...options, taken: takenNames(this.project) }), this.sources);
-        stdout.write(`\n${this.report(written, others, named === undefined && !single && name === undefined)}`);
+        const llm = configuredModel(this.project, this.invocation);
+        const named = llm ? await this.named(llm, parts, options, expected.model, plan) : undefined;
+        const snippets = named === 'unreachable' || named === undefined ? snippetsOf(parts, { ...options, taken: takenNames(this.project) }) : named;
+        // Values cannot be tried while a todo is left, and a server that did not answer is not asked again.
+        const asksValues = llm !== undefined && named !== 'unreachable' && !snippets.some(snippet => snippet.parts.some(part => part.todo !== undefined));
+        const valued = asksValues ? await this.withValues(llm, snippets, expected.model, plan) : { snippets, lines: [] };
+        const written = write(this.project, valued.snippets, this.sources);
+        stdout.write(`\n${this.report(written, [...others, ...valued.lines], typeof named !== 'object' && !single && name === undefined)}`);
         const todos = written.flatMap(each => each.snippet.parts.filter(part => part.todo !== undefined).map(part => ({ file: each.shown, part })));
         if (todos.length > 0) {
             stdout.write(`\n${count(todos.length, 'todo part')}:\n${todos.map(({ file, part }) => `  ${file}, part ${part.name}: ${part.todo}\n`).join('')}` +
@@ -153,14 +160,11 @@ class Make {
     }
 
     /**
-     * The snippets as an LLM groups, names and describes them, or nothing: without an LLM, or when it fails or answers
-     * wrong. Then the snippets of M6.1 are written, with a warning.
+     * The snippets as an LLM groups, names and describes them, or nothing when it answers wrong. Then the snippets of
+     * M6.1 are written, with a warning. The same when the LLM itself fails, which is told apart.
      */
-    private async named(parts: GeneratedPart[], options: { single: boolean, name?: string }, expected: SchemaModel, plan: Plan): Promise<GeneratedSnippet[] | undefined> {
-        const llm = configuredModel(this.project, this.invocation);
-        if (!llm) {
-            return undefined;
-        }
+    private async named(llm: LanguageModel, parts: GeneratedPart[], options: { single: boolean, name?: string }, expected: SchemaModel, plan: Plan):
+        Promise<GeneratedSnippet[] | 'unreachable' | undefined> {
         const { stderr } = this.invocation.environment;
         const tables = [...new Set(parts.map(part => part.owner))];
         const naming = { ...options, taken: takenNames(this.project), context: this.context(expected, tables, { writing: [], earlier: earlierDescriptions(plan.snippets, tables) }) };
@@ -172,7 +176,7 @@ class Make {
                 throw error;
             }
             stderr.write(`warning: the LLM did not help: ${error.message.replace(/\.$/, '')}. The snippets are named by MIG-Ace.\n`);
-            return undefined;
+            return 'unreachable';
         }
         const result = namedSnippets(answer, parts, naming);
         if ('wrong' in result) {
@@ -181,6 +185,102 @@ class Make {
         }
         result.warnings.forEach(warning => stderr.write(`warning: ${warning}.\n`));
         return result.snippets;
+    }
+
+    /**
+     * The snippets with the values of an LLM in their test data entries: one question for each snippet, and every row
+     * with values tried in a database before it is kept. Without an answer, the entries stay as M6.1 writes them.
+     */
+    private async withValues(llm: LanguageModel, snippets: GeneratedSnippet[], expected: SchemaModel, plan: Plan): Promise<{ snippets: GeneratedSnippet[], lines: string[] }> {
+        const { stderr } = this.invocation.environment;
+        // Only a doc of the LLM: a doc of MIG-Ace may hold a value that the author gave.
+        const writing = snippets.flatMap(snippet => (snippet.doc !== undefined ? [snippet.doc] : []));
+        let leftOut = 0;
+        let wanted = 0;
+        const answered: GeneratedSnippet[] = [];
+        for (const snippet of snippets) {
+            const asked = askedEntries(testEntries(snippet), expected);
+            const tables = [...new Set(asked.filter(each => each.columns.length > 0).map(each => each.entry.table))];
+            const question = testDataQuestion(asked, this.context(expected, tables, { writing, earlier: earlierDescriptions(plan.snippets, tables) }));
+            if (question === undefined) {
+                answered.push(snippet);
+                continue;
+            }
+            wanted += asked.reduce((sum, each) => sum + each.columns.length, 0);
+            let answer: string;
+            try {
+                answer = await llm.ask(TEST_DATA_SYSTEM, question);
+            } catch (error) {
+                if (!(error instanceof LlmFailed)) {
+                    throw error;
+                }
+                stderr.write(`warning: the LLM did not help: ${error.message.replace(/\.$/, '')}. The test data is written without values.\n`);
+                return { snippets, lines: [] };
+            }
+            const result = entriesWithValues(answer, asked);
+            if ('wrong' in result) {
+                stderr.write(`warning: the answer of the LLM for the test data of ${snippet.name} is not used: ${result.wrong}.\n`);
+                answered.push(snippet);
+                continue;
+            }
+            leftOut += result.leftOut;
+            answered.push({ ...snippet, entries: result.entries });
+        }
+        const tried = await this.tried(answered);
+        const rows = tried.flatMap(snippet => snippet.entries ?? []).flatMap(entry => (entry.row ? [entry.row] : []));
+        const all = tried.reduce((sum, snippet) => sum + testEntries(snippet).length, 0);
+        const kept = rows.reduce((sum, row) => sum + row.length, 0);
+        return { snippets: tried, lines: [`Test data: values of the LLM in ${rows.length} of ${count(all, 'row')}, ${kept} of ${count(wanted, 'value')}${leftOut > 0 ? `; ${count(leftOut, 'value')} of its answer left out` : ''}.`] };
+    }
+
+    /**
+     * Inserts every row that has values into the schema A with generated rows in every table, as the proof inserts a
+     * test row. A row that PostgreSQL refuses loses its values, with a warning.
+     */
+    private async tried(snippets: GeneratedSnippet[]): Promise<GeneratedSnippet[]> {
+        if (!snippets.some(snippet => snippet.entries?.some(entry => entry.row !== undefined))) {
+            return snippets;
+        }
+        const { stderr } = this.invocation.environment;
+        const built = await expectedSchema(this.project, this.databases);
+        try {
+            const writer = rowWriter(built.database, this.project.settings.get<string>('postgresql.schema'));
+            const refused = async (insert: () => Promise<unknown>): Promise<string | undefined> => {
+                try {
+                    await insert();
+                    return undefined;
+                } catch (error) {
+                    if (!(error instanceof RowRefused)) {
+                        throw error;
+                    }
+                    return error.message;
+                }
+            };
+            const order = insertOrder(built.model!);
+            const tables = 'ring' in order ? [] : order.tables;
+            // The rows that a foreign key of a tried row can point to. One that is refused is missed by the rows that need it.
+            for (const table of tables) {
+                for (const row of generatedRows(table, tables)) {
+                    await refused(() => writer.insert(row));
+                }
+            }
+            const result: GeneratedSnippet[] = [];
+            for (const snippet of snippets) {
+                const entries = [];
+                for (const entry of snippet.entries ?? []) {
+                    const message = entry.row === undefined ? undefined
+                        : await refused(() => writer.insert({ table: entry.table, fill: entry.fill, values: Object.fromEntries(entry.row!.map(([column, literal]) => [column, { sql: literal }])) }));
+                    if (message !== undefined) {
+                        stderr.write(`warning: the values of the LLM for a row of ${entry.table} (fill: ${entry.fill}) in ${snippet.name} are not used: ${message.replace(/\.$/, '')}.\n`);
+                    }
+                    entries.push(message === undefined ? entry : { table: entry.table, fill: entry.fill });
+                }
+                result.push(snippet.entries ? { ...snippet, entries } : snippet);
+            }
+            return result;
+        } finally {
+            await built.database.close();
+        }
     }
 
     /** The baseline of `--from`, or the last one in the order of `mig test`. */

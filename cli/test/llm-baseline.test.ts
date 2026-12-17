@@ -65,6 +65,16 @@ describe('The committed file of the fake', () => {
             expect(entry.question).not.toMatch(/titletitle|namename|OPEN|Shipped|Harbour|@example/);
         }
     });
+
+    // M6.3-AC-07
+    test('has the context before the text of every question, with the table of the question first', () => {
+        for (const entry of parse(fs.readFileSync(ANSWERS, 'utf8')) as Array<{ question: string }>) {
+            const [, first, asked] = /^The schema of the database:\n\nTable (\S+?):?\n[\s\S]*\n\nTable: (\S+)\n/.exec(entry.question) ?? [];
+
+            expect(first).toBeDefined();
+            expect(first).toBe(asked);
+        }
+    });
 });
 
 // M5.4-AC-15, M5.4-AC-16

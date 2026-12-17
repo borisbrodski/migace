@@ -158,17 +158,36 @@ llm:
 The key does not belong into the project file. Each developer sets it in the user file or in the variable `MIGACE_LLM_API_KEY`. See [Configuration](/docs/configuration/).
 
 - **Your endpoint.** You can use a model your company hosts.
-- **Only facts about the parts are sent.** For each part: the kind of change, such as `add column`, its table, the names of its objects, the parts it comes after, and the text of MIG-Ace on what PostgreSQL does for it. Never a statement, a value, a default, a check or a row.
+- **Only the schema and facts about the parts are sent.** The schema is sent as text: tables, columns, keys, checks and comments, as much as `llm.context-length` allows. For each part: the kind of change, such as `add column`, its table, the names of its objects, the parts it comes after, and the text of MIG-Ace on what PostgreSQL does for it. Never a statement, a row of a database, or a value that you typed in an answer.
 - **A wrong answer costs nothing.** If a part is missing, a name is not a slug, or the answer cannot be read, `mig make` warns and writes the snippets with plain names. A description that is empty or too long is replaced by the one of MIG-Ace.
 - **Optional.** Without the setting, MIG-Ace uses plain names and one snippet per table.
 - **Names are chosen once.** After a snippet is written, nothing renames it.
+
+## Realistic test data from the LLM
+
+A generated snippet has [test data](/docs/test-data/) entries for every table whose shape it changes. Without an LLM they have no values, and the proof fills every column with a plain value such as `namenamename`. With an LLM, `mig make` asks one more question for each snippet, and the entries get values that a reviewer can read:
+
+```yaml
+testdata:
+  - table: order_status
+    fill: all
+    row: { code: 'RETURNED', label: 'Returned to the shop' }
+  - table: orders
+    fill: required
+    row: { status: 'OPEN', created_at: '2026-05-21 09:03:00', total_cents: 990 }
+```
+
+- **MIG-Ace keeps the structure.** The tables, `fill` and the order of the entries are the same with and without an LLM. The LLM gives values for plain columns only. Keys, foreign keys and computed columns stay with the proof.
+- **Every row is tried first.** Before the files are written, `mig make` inserts each row into a database with your schema. A row that PostgreSQL refuses, for example because of a check, loses its values, and `mig make` warns.
+- **The report counts.** `Test data: values of the LLM in 3 of 4 rows, 9 of 11 values.`
+- **Not while a `todo` is left.** Values cannot be tried before the snippets compile. Answer the questions of `mig make` in the terminal, and the LLM is asked.
 
 ## A generated snippet is a draft
 
 `mig make` gives you the structure. You add what only you know:
 
 - [Data parts](/docs/data-migrations/) that go beyond a single value, such as converting old values.
-- [Test data](/docs/test-data/) for new tables and columns.
+- [Test data](/docs/test-data/) for the cases that matter to you: the old values that a data part converts, the row that once broke production.
 - [Conditions](/docs/conditions/), in the rare cases where they are needed.
 
 Then `mig test` proves the result. A generated snippet goes through exactly the same proof as a hand-written one.

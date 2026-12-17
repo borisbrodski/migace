@@ -1,6 +1,9 @@
 # The answers of the fake language model, for the tests of mig make with an LLM (M6.2). Each entry is a question that a test asks,
 # with an answer written by hand. The answer to the question about the column fax is wrong on purpose: a part name that is no slug.
 # The answer about the column mobile has a description of a part that is too long.
+# The questions for test data (M6.3) come after the naming question of the same change. The one about the column phone is answered right;
+# the one about the column mobile has no JSON; the one about the column fax has no entry, as if the server were gone;
+# the one about review.headline has a value that a check refuses, and a key that is no column.
 - system: |
     You name and describe the parts of a database migration. The descriptions are read by administrators who run the migration script on a production database. They did not write the change. From the description alone they must judge what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails. Plain sentences, no marketing, nothing that the facts do not say, at most three sentences for a part. Name the tables, columns and constraints in every description. Parts that belong to one change of the application go into one snippet; split only changes that are independent of each other. You answer with one JSON object and nothing else.
   question: |
@@ -339,3 +342,550 @@
     Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
   answer: |
     {"snippets": [{"name": "customer-mobile", "doc": "Customers can leave a mobile number", "parts": [{"id": "p1", "name": "add-mobile", "doc": "Adds the empty column mobile to customer. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be."}]}]}
+- system: |
+    You write test rows for a database migration. A developer reads them in a review, and a proof inserts them into a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. They keep to the checks and the lengths of the schema. You answer with one JSON object and nothing else.
+  question: |
+    The schema of the database:
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - phone: character varying(30), may be empty
+    - primary key customer_pkey: id
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    The snippets that are being written:
+    - Customers can leave a phone number
+
+    Earlier snippets on these tables, newest first:
+    - 20260907-1000-customer-email: The e-mail column is renamed from mail to email
+    - 20260309-1400-review-table: Customers can review books
+    - 20260302-0900-customer-loyalty: Every customer gets a loyalty level
+
+    The test rows of a new snippet of a migration. Give a value for every column that is listed.
+
+    e1: a row of customer with a value in every column (fill: all)
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - phone: character varying(30), may be empty
+    e2: a row of customer with only its mandatory columns (fill: required)
+    - name: character varying(100), not empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+
+    Answer with one JSON object and nothing else, with an entry for every row:
+    {"e1": {"<column>": <value>}, "e2": {"<column>": <value>}}
+    A text, a date and a time stamp are JSON strings; a number is a JSON number; true and false are JSON booleans. Two rows of a table get different values, above all in a column of a key or of a unique constraint.
+  answer: |
+    {"e1": {"name": "Ada Lindqvist", "email": "ada.lindqvist@example.org", "created_at": "2026-02-14 10:30:00", "loyalty_level": "SILVER", "phone": "+46 70 555 01 42"}, "e2": {"name": "Tom Okafor", "created_at": "2026-03-01 08:05:00", "loyalty_level": "BRONZE"}}
+- system: |
+    You write test rows for a database migration. A developer reads them in a review, and a proof inserts them into a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. They keep to the checks and the lengths of the schema. You answer with one JSON object and nothing else.
+  question: |
+    The schema of the database:
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - mobile: character varying(30), may be empty
+    - primary key customer_pkey: id
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    The snippets that are being written:
+    - Customers can leave a mobile number
+
+    Earlier snippets on these tables, newest first:
+    - 20260907-1000-customer-email: The e-mail column is renamed from mail to email
+    - 20260309-1400-review-table: Customers can review books
+    - 20260302-0900-customer-loyalty: Every customer gets a loyalty level
+
+    The test rows of a new snippet of a migration. Give a value for every column that is listed.
+
+    e1: a row of customer with a value in every column (fill: all)
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - mobile: character varying(30), may be empty
+    e2: a row of customer with only its mandatory columns (fill: required)
+    - name: character varying(100), not empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+
+    Answer with one JSON object and nothing else, with an entry for every row:
+    {"e1": {"<column>": <value>}, "e2": {"<column>": <value>}}
+    A text, a date and a time stamp are JSON strings; a number is a JSON number; true and false are JSON booleans. Two rows of a table get different values, above all in a column of a key or of a unique constraint.
+  answer: |
+    I cannot write test rows for this table.
+- system: |
+    You name and describe the parts of a database migration. The descriptions are read by administrators who run the migration script on a production database. They did not write the change. From the description alone they must judge what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails. Plain sentences, no marketing, nothing that the facts do not say, at most three sentences for a part. Name the tables, columns and constraints in every description. Parts that belong to one change of the application go into one snippet; split only changes that are independent of each other. You answer with one JSON object and nothing else.
+  question: |
+    The schema of the database:
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - headline: character varying(80), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Earlier snippets on these tables, newest first:
+    - 20260309-1400-review-table: Customers can review books
+
+    The parts of a migration, in the order in which they run. Group them into snippets, name the snippets and the parts, and describe them.
+
+    p1: add column
+      table: review
+      objects: review, headline
+      comes after: none
+      what PostgreSQL does: Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
+
+    Names that snippets have already: book-price-check, book-title-search, customer-email, customer-loyalty, order-status, order-total-bigint, orders-customer-index, orders-ship-by, repair-order-status, review-table.
+
+    Answer with one JSON object and nothing else:
+    {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+  answer: |
+    {"snippets": [{"name": "review-headline", "doc": "A review can have a headline", "parts": [{"id": "p1", "name": "add-headline", "doc": "Adds the empty column headline to review. A short ACCESS EXCLUSIVE lock; the table is not read or rewritten."}]}]}
+- system: |
+    You write test rows for a database migration. A developer reads them in a review, and a proof inserts them into a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. They keep to the checks and the lengths of the schema. You answer with one JSON object and nothing else.
+  question: |
+    The schema of the database:
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - headline: character varying(80), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    The snippets that are being written:
+    - A review can have a headline
+
+    Earlier snippets on these tables, newest first:
+    - 20260309-1400-review-table: Customers can review books
+
+    The test rows of a new snippet of a migration. Give a value for every column that is listed.
+
+    e1: a row of review with a value in every column (fill: all)
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - headline: character varying(80), may be empty
+    - created_at: timestamp without time zone, not empty
+    e2: a row of review with only its mandatory columns (fill: required)
+    - stars: integer, not empty
+    - created_at: timestamp without time zone, not empty
+
+    Answer with one JSON object and nothing else, with an entry for every row:
+    {"e1": {"<column>": <value>}, "e2": {"<column>": <value>}}
+    A text, a date and a time stamp are JSON strings; a number is a JSON number; true and false are JSON booleans. Two rows of a table get different values, above all in a column of a key or of a unique constraint.
+  answer: |
+    {"e1": {"stars": 9, "review_text": "Could not stop reading. The ending stays with you.", "headline": "A book for long evenings", "created_at": "2026-04-01 21:10:00"}, "e2": {"stars": 4, "created_at": "2026-04-02 19:20:00", "nickname": "bookworm"}}
+- system: |
+    You name and describe the parts of a database migration. The descriptions are read by administrators who run the migration script on a production database. They did not write the change. From the description alone they must judge what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails. Plain sentences, no marketing, nothing that the facts do not say, at most three sentences for a part. Name the tables, columns and constraints in every description. Parts that belong to one change of the application go into one snippet; split only changes that are independent of each other. You answer with one JSON object and nothing else.
+  question: |
+    The schema of the database:
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Earlier snippets on these tables, newest first:
+    - 20260615-0900-order-total-bigint: The order total gets a bigger number type
+    - 20260525-1100-orders-ship-by: Every order gets a ship-by date, three days after its creation
+    - 20260401-0830-orders-customer-index: The order list of a customer loads quickly
+
+    The parts of a migration, in the order in which they run. Group them into snippets, name the snippets and the parts, and describe them.
+
+    p1: create table
+      table: order_status
+      objects: order_status
+      comes after: none
+      what PostgreSQL does: Creates a new, empty table; no existing table is locked or read, except for a short lock on a table that a foreign key refers to. After a failure the transaction is rolled back and the table does not exist.
+    p2: add column
+      table: orders
+      objects: orders, status_id
+      comes after: none
+      what PostgreSQL does: Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
+    p3: fill
+      table: orders
+      objects: orders, status_id
+      comes after: p2
+      what PostgreSQL does: Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.
+    p4: set not null
+      table: orders
+      objects: orders, status_id
+      comes after: p3
+      what PostgreSQL does: Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.
+    p5: add foreign key
+      table: orders
+      objects: orders, fk_orders_status, order_status
+      comes after: p1, p2
+      what PostgreSQL does: Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.
+
+    Names that snippets have already: book-price-check, book-title-search, customer-email, customer-loyalty, order-total-bigint, orders-customer-index, orders-ship-by, review-table.
+
+    Put all parts into one snippet. Its name is order-status.
+
+    Answer with one JSON object and nothing else:
+    {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+  answer: |
+    {"snippets": [{"name": "order-status", "doc": "Orders refer to a table of statuses", "parts": [{"id": "p1", "name": "create-order-status", "doc": "Creates the table order_status with its primary key and the unique constraint uq_order_status_code. The table is new, so nothing is locked."}, {"id": "p2", "name": "add-status-id", "doc": "Adds the empty column status_id to orders. A short ACCESS EXCLUSIVE lock; the table is not rewritten."}, {"id": "p3", "name": "fill-status-id", "doc": "Gives every row of orders a status_id. The update locks the rows of orders that it changes and takes as long as the table is large."}, {"id": "p4", "name": "status-id-not-null", "doc": "Makes orders.status_id mandatory. It fails when a row of orders still has no status_id."}, {"id": "p5", "name": "add-fk-orders-status", "doc": "Adds the foreign key fk_orders_status from orders.status_id to order_status. It fails when an order points to a status that is not in order_status."}]}]}
+- system: |
+    You write test rows for a database migration. A developer reads them in a review, and a proof inserts them into a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. They keep to the checks and the lengths of the schema. You answer with one JSON object and nothing else.
+  question: |
+    The schema of the database:
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    The snippets that are being written:
+    - Orders refer to a table of statuses
+
+    Earlier snippets on these tables, newest first:
+    - 20260615-0900-order-total-bigint: The order total gets a bigger number type
+    - 20260525-1100-orders-ship-by: Every order gets a ship-by date, three days after its creation
+    - 20260401-0830-orders-customer-index: The order list of a customer loads quickly
+
+    The test rows of a new snippet of a migration. Give a value for every column that is listed.
+
+    e1: a row of order_status with a value in every column (fill: all)
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    e2: a row of order_status with only its mandatory columns (fill: required)
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    e3: a row of orders with a value in every column (fill: all)
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - ship_by: date, may be empty
+    e4: a row of orders with only its mandatory columns (fill: required)
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+
+    Answer with one JSON object and nothing else, with an entry for every row:
+    {"e1": {"<column>": <value>}, "e2": {"<column>": <value>}, "e3": {"<column>": <value>}, "e4": {"<column>": <value>}}
+    A text, a date and a time stamp are JSON strings; a number is a JSON number; true and false are JSON booleans. Two rows of a table get different values, above all in a column of a key or of a unique constraint.
+  answer: |
+    {"e1": {"code": "RETURNED", "label": "Returned to the shop"}, "e2": {"code": "ON_HOLD", "label": "On hold"}, "e3": {"status": "PAID", "created_at": "2026-05-20 14:12:00", "total_cents": 2980, "ship_by": "2026-05-27"}, "e4": {"status": "OPEN", "created_at": "2026-05-21 09:03:00", "total_cents": 990}}

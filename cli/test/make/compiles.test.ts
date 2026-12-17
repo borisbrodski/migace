@@ -119,6 +119,31 @@ describe('The snippets that mig make writes', () => {
         }
     });
 
+    // M6.3-AC-12
+    test('with values in their test data entries compile, whatever characters a text has, on one line and in the block form', async () => {
+        const folder = mkdtempSync(path.join(tmpdir(), 'migace-make-'));
+        folders.push(folder);
+        mkdirSync(path.join(folder, 'migrations'));
+        const [snippet] = snippetsOf(await partsOf([{ kind: 'add-column', table: 'customer', column: column('Note', 'text') }], ANSWERED, model([CUSTOMER])), {});
+        const tricky = `'It''s: a # "test", {yes} [no] | > - \\ ünï'`;
+        const entries = [
+            { table: 'customer', fill: 'all' as const, row: [['Note', tricky], ['name', "'Ada: {a}, [b] ''c'' \"d\"'"]] as Array<[string, string]> },
+            { table: 'customer', fill: 'all' as const, row: [['name', `'Bo: {a}, [b] ''c'' "d"'`], ['id', '3']] as Array<[string, string]> },
+            { table: 'customer', fill: 'required' as const, row: [['Note', `'${'long '.repeat(40)}${tricky.slice(1)}`], ['id', '-7'], ['mail', "'2026-01-02'"]] as Array<[string, string]> },
+        ];
+        writeFileSync(path.join(folder, 'migrations', fileName('20261206-0900', snippet.name)), snippetText({ ...snippet, entries }, `20261206-0900-${snippet.name}`, 'UID'));
+
+        const project = await loadProject(path.join(folder, 'migrations'));
+
+        expect(project.problems.map(problem => `${problem.file}:${problem.line}: ${problem.message}`)).toEqual([]);
+        const { plan } = await compileProject(project);
+        expect(plan.snippets[0].testData?.map(row => row.values)).toEqual([
+            { Note: { sql: expect.stringContaining('ünï') }, name: { sql: `'Ada: {a}, [b] ''c'' "d"'` } },
+            { name: { sql: `'Bo: {a}, [b] ''c'' "d"'` }, id: { sql: '3' } },
+            { Note: { sql: expect.stringContaining('long long') }, id: { sql: '-7' }, mail: { sql: "'2026-01-02'" } },
+        ]);
+    });
+
     test('with the questions unanswered, load without a problem and fail to compile only on their todo parts', async () => {
         const reordered: Change = { kind: 'change-enum', from: { name: 'pay_state', labels: ['a', 'b'] }, to: { name: 'pay_state', labels: ['b', 'a'] } };
         const project = await written(NOBODY, { single: true }, [...EVERY_KIND, reordered, ...UNDECIDED]);
