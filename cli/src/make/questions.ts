@@ -17,12 +17,12 @@ export const BATCH: Questions = {
     conversion: async () => undefined,
 };
 
-/** Asks until the answer is empty or a MigQL expression. */
-async function expression(terminal: Terminal, question: string, open: (answer: string) => boolean): Promise<string | undefined> {
+/** Asks until the answer is a MigQL expression or one of the other answers the question allows. Gives the answer as typed. */
+async function expressionOr(others: string[], terminal: Terminal, question: string): Promise<string> {
     for (;;) {
         const answer = (await terminal.ask(question)).trim();
-        if (open(answer)) {
-            return answer === '' ? '' : undefined;
+        if (others.includes(answer)) {
+            return answer;
         }
         const problem = await expressionProblem(answer);
         if (problem === undefined) {
@@ -36,8 +36,8 @@ async function expression(terminal: Terminal, question: string, open: (answer: s
 export function terminalQuestions(terminal: Terminal): Questions {
     return {
         async valueForRows(table: string, column: Column) {
-            const answer = await expression(terminal,
-                `Value for the rows of ${table} that exist, column ${column.name} ${migqlType(column) ?? postgresqlType(column)} (empty: decide later): `, text => text === '');
+            const answer = await expressionOr([''], terminal,
+                `Value for the rows of ${table} that exist, column ${column.name} ${migqlType(column) ?? postgresqlType(column)} (empty: decide later): `);
             return answer === '' ? undefined : answer;
         },
         async isRename(from: string, to: string) {
@@ -46,9 +46,10 @@ export function terminalQuestions(terminal: Terminal): Questions {
         async confirmRemoval(what: string) {
             return !/^no?$/i.test((await terminal.ask(`Remove ${what}? Its data is lost. [Y/n] `)).trim());
         },
-        conversion(table: string, column: string, from: string, to: string) {
-            return expression(terminal, `The type of ${table}.${column} changes from ${from} to ${to}. ` +
-                'Enter converts as PostgreSQL does, an expression is the conversion with using, ? decides later: ', text => text === '' || text === '?');
+        async conversion(table: string, column: string, from: string, to: string) {
+            const answer = await expressionOr(['', '?'], terminal, `The type of ${table}.${column} changes from ${from} to ${to}. ` +
+                'Enter converts as PostgreSQL does, an expression is the conversion with using, ? decides later: ');
+            return answer === '?' ? undefined : answer;
         },
     };
 }
