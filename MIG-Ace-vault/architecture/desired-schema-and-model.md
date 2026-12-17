@@ -26,6 +26,7 @@ status: mixed
 
 - Column order is not significant, because PostgreSQL can only append columns. **[direction]**
 - Objects that belong to another object (the index behind a primary key, the sequence behind an identity column) are compared through their owner only. **[direction]**
+- A column that the database computes from others (`generated always as (…) stored`) has its expression as `generated` and no default, so that it differs from a column with a default. **[direction]**
 
 ## Naming of constraints and indexes
 

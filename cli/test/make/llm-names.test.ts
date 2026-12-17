@@ -225,6 +225,14 @@ describe('A wrong answer', () => {
         expect(await named(circle)).toEqual({ wrong: 'the snippets a, b, c need each other' });
     });
 
+    test('of another shape than asked: every missing piece is named by the first check that it fails', async () => {
+        expect(await named('{"snippets": ["order-status"]}')).toEqual({ wrong: 'the part p1 is in no snippet' });
+        expect(await named('{"snippets": [{"name": "a", "doc": "d", "parts": "p1"}]}')).toEqual({ wrong: 'the part p1 is in no snippet' });
+        expect(await named('{"snippets": [{"name": "a", "doc": "d", "parts": ["p1", null, {"id": 7}]}]}')).toEqual({ wrong: 'there is no part ' });
+        expect(await named(answer(snippets => { (snippets[0] as { name: unknown }).name = 7; }))).toEqual({ wrong: 'the snippet name "" is not a slug' });
+        expect(await named(answer(snippets => { (snippets[0] as { doc: unknown }).doc = ['Adds']; }))).toEqual({ wrong: 'the snippet order-status-table has no doc' });
+    });
+
     test('for one snippet: more than one', async () => {
         expect(await named(answer(), { single: true })).toEqual({ wrong: 'the answer has 2 snippets; one was asked for' });
     });

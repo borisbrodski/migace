@@ -42,17 +42,17 @@ npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generat
 
 ### Tests, coverage and proof
 
-| | Measured on 2026-12-05; mutation scores from 2026-11-29 | Enforced |
+| | Measured on 2026-12-17; mutation scores from 2026-12-08 | Enforced |
 |---|---|---|
-| Tests, TypeScript | 2,189 | all pass |
+| Tests, TypeScript | 2,770 | all pass |
 | Tests, Java runner | 59 | all pass |
 | Tests on a real PostgreSQL (15 and 18) | 40 | all pass |
-| TypeScript: lines / branches / functions | 99.1 % / 94.8 % / 99.1 % | 99 % / 94 % / 99 % |
+| TypeScript: lines / branches / functions | 99.2 % / 95.0 % / 99.4 % | 99 % / 94 % / 99 % |
 | Java runner: lines / branches | 95 % / 94 % | 95 % / 94 % |
 | Mutation score, Java runner | 97 % | reported |
 | Mutation score, `core/` | 95 % | reported |
-| Mutation score, `databases/postgresql/` | 95 % | reported |
-| Mutation score, `migql/` | 86 % | reported |
+| Mutation score, `databases/postgresql/` | 93 % | reported |
+| Mutation score, `migql/` | 87 % | reported |
 
 Since Vitest 5 the branches are counted from the syntax tree; the same code gave 95.4 % before and 93.9 % after the change of Vitest.
 

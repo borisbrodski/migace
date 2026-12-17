@@ -94,3 +94,32 @@ describe('mig make with an LLM that does not help', () => {
         expect(code).toBe(0);
     }, 300_000);
 });
+
+/** A table whose facts alone are longer than a context of 1,000 tokens. */
+const WIDE = `\ncreate table survey (\n  id bigint not null,\n${Array.from({ length: 90 }, (_, index) => `  answer_to_question_${index + 1} varchar(200),`).join('\n')}\n  primary key (id)\n);\n`;
+
+// M6.3-AC-03
+describe('mig make with a context that is longer than llm.context-length', () => {
+    test('warns once, and asks all the same: the tables of the question are always in', async () => {
+        const folder = bookshopCopy();
+        fs.appendFileSync(path.join(folder, 'schema', '101-generated.sql'), WIDE);
+        const { stderr, code } = await make(folder, [], { MIGACE_LLM_ENDPOINT: `file:${ANSWERS}`, MIGACE_LLM_CONTEXT_LENGTH: '1000' });
+
+        expect(stderr.split('\n').filter(line => line.includes('llm.context-length'))).toEqual(['warning: the context of the LLM is longer than llm.context-length, 1000 tokens.']);
+        // The fake has no answer to this question, which shows that it was asked, with the wide table in it.
+        expect(stderr).toMatch(/warning: the LLM did not help: The file .* has no answer to this question[\s\S]*- answer_to_question_90: character varying\(200\), may be empty/);
+        expect(code).toBe(0);
+    }, 300_000);
+});
+
+// M6.2-AC-08
+describe('mig make with an answer whose description of a part is too long', () => {
+    test('warns, keeps the rest of the answer, and writes the description of MIG-Ace for that part', async () => {
+        const folder = withColumn('  mobile        varchar(30),');
+        const { stderr, stdout } = await make(folder, []);
+
+        expect(stderr).toContain('warning: the LLM gave part add-mobile a description of 617 characters, more than 600; the one of MIG-Ace is used.\n');
+        expect(stdout).toContain('migrations/20261206-0905-customer-mobile.migql.yaml\n    "Customers can leave a mobile number"\n    + add-mobile\n');
+        expect(written(folder)['20261206-0905-customer-mobile.migql.yaml']).toContain('  - add-mobile:\n      doc: |\n        Adds the column customer.mobile. Takes an ACCESS EXCLUSIVE lock');
+    }, 300_000);
+});

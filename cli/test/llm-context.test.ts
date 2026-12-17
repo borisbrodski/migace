@@ -1,6 +1,6 @@
 import type { PlanSnippet } from '@migace/core';
 import { describe, expect, test } from 'vitest';
-import { earlierDescriptions, schemaContext } from '../src/llm-context.js';
+import { contextBuilder, earlierDescriptions, schemaContext } from '../src/llm-context.js';
 import { column, ID, model, table } from './make/models.js';
 
 const fk = (name: string, columns: string[], target: string) => ({ name, columns, target, targetColumns: ['id'], onUpdate: 'no action', onDelete: 'no action' });
@@ -62,10 +62,18 @@ describe('The context of the LLM', () => {
     });
 
     // M6.3-AC-05
-    test('is the same for the same model, whatever the order of its tables', () => {
-        const shuffled = model([ORDERS, ITEM, CUSTOMER, BOOK], { enums: SHOP.enums, domains: SHOP.domains });
+    test('is the same for the same model, whatever the order of its tables, enums and domains', () => {
+        const kind = { name: 'customer_kind', labels: ['private'] };
+        const amount = { name: 'amount', type: 'numeric', nullable: true, checks: [] };
+        const sorted = model(SHOP.tables, { enums: [kind, ...SHOP.enums], domains: [amount, ...SHOP.domains] });
+        const shuffled = model([ORDERS, ITEM, CUSTOMER, BOOK], { enums: [...SHOP.enums, kind], domains: [...SHOP.domains, amount] });
 
-        expect(schemaContext(shuffled, ['orders'], NONE, 8000)).toEqual(schemaContext(SHOP, ['orders'], NONE, 8000));
+        expect(schemaContext(shuffled, ['orders'], NONE, 8000)).toEqual(schemaContext(sorted, ['orders'], NONE, 8000));
+        expect(schemaContext(shuffled, ['orders'], NONE, 8000).text).toContain('\n\nEnum customer_kind: private\nEnum order_state: new, paid\nDomain amount: numeric\nDomain positive: integer, CHECK ((VALUE > 0))');
+    });
+
+    test('of a table that the schema does not have is the schema in the order of its names', () => {
+        expect(schemaContext(model([ORDERS, CUSTOMER]), ['wishlist'], NONE, 8000).text).toMatch(/^The schema of the database:\n\nTable customer[\s\S]*\n\nTable orders/);
     });
 });
 
@@ -91,6 +99,25 @@ describe('The context with a small budget', () => {
         expect(over).toBe(true);
         expect(text).toContain('Table order_item');
         expect(text).toContain('Table orders');
+    });
+});
+
+describe('The context of the questions of one command', () => {
+    test('is built with the budget of the command, and a context that is longer is warned about once', () => {
+        const warnings: string[] = [];
+        const context = contextBuilder(20, text => warnings.push(text));
+
+        expect(context(SHOP, ['book'], NONE)).toBe(schemaContext(SHOP, ['book'], NONE, 20).text);
+        expect(context(SHOP, ['orders'], NONE)).toContain('Table orders');
+        expect(warnings).toEqual(['the context of the LLM is longer than llm.context-length, 20 tokens']);
+    });
+
+    test('that fits is not warned about', () => {
+        const warnings: string[] = [];
+
+        contextBuilder(8000, text => warnings.push(text))(SHOP, ['book'], NONE);
+
+        expect(warnings).toEqual([]);
     });
 });
 

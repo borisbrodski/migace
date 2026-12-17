@@ -69,6 +69,7 @@ The amounts follow the test pyramid: many unit tests, fewer integration tests, f
 - **Golden files** for generated SQL, scripts, release files and messages. A changed golden file is always reviewed.
 - **Property-based tests** for the schema comparison, the ordering and the checksums. Example: formatting a snippet never changes its checksum.
 - **Differential tests.** Two ways to the same result must agree: the MIG-Ace parser and a reference YAML parser; PGlite and real PostgreSQL; installing and migrating.
+- **Round trips on real schemas** for `mig make`. Two schemas are read from PostgreSQL; the snippets for their difference are written, run on the first schema with rows and with their test data, and the result is compared with the second. A model written by hand in a test can differ from what the reader gives; a round trip cannot. See `cli/test/make/round-trip.ts`.
 - **Mutation tests** for `core/` and the generators, to measure whether the tests would notice a wrong change.
 - **Fuzzing** of the parser: random input never crashes it and always gives an error with a position.
 - **Fault injection** in the script runtime: fail at a chosen part, then run again.

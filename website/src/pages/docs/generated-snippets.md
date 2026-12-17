@@ -103,6 +103,8 @@ Wrote 2 snippets, one per table:
 Tip: "mig make --single-snippet" writes all changes into one snippet.
 ```
 
+The snippets are ordered by what they need: the snippet of a new table comes before the snippet of a table that points to it. Tables that point to each other go into one snippet.
+
 You can also give the name yourself. Then everything goes into that one snippet:
 
 ```text

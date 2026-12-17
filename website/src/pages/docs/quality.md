@@ -5,24 +5,24 @@ description: Test counts, code coverage and mutation testing of MIG-Ace, with th
 lead: A tool that changes production databases has to be tested harder than the applications that use it. This page says how MIG-Ace is tested, how much of its code the tests reach, and how we check that the tests would notice a mistake.
 ---
 
-> MIG-Ace is in early development. The tests and the coverage on this page are from 5 December 2026, the mutation scores from the full runs of 28 and 29 November 2026. They cover the parts that exist: the language, the PostgreSQL generation, the migration script with its ledger, the Java runner, and the `mig` command.
+> MIG-Ace is in early development. The tests and the coverage on this page are from 17 December 2026, the mutation scores from the full run of 8 December 2026. They cover the parts that exist: the language, the PostgreSQL generation, the migration script with its ledger, the Java runner, and the `mig` command.
 
 ## The numbers
 
 | | Measured | Enforced in every build |
 |---|---|---|
-| **Tests, TypeScript** | 2,189 | all pass |
+| **Tests, TypeScript** | 2,770 | all pass |
 | **Tests, Java runner** | 59 | all pass |
 | **Tests on a real PostgreSQL server** | 40, on versions 15 and 18 | all pass |
-| **Line coverage, TypeScript** | 99.1 % | at least 99 % |
-| **Branch coverage, TypeScript** | 94.8 % | at least 94 % |
-| **Function coverage, TypeScript** | 99.1 % | at least 99 % |
+| **Line coverage, TypeScript** | 99.2 % | at least 99 % |
+| **Branch coverage, TypeScript** | 95.0 % | at least 94 % |
+| **Function coverage, TypeScript** | 99.4 % | at least 99 % |
 | **Line coverage, Java runner** | 95 % | at least 95 % |
 | **Branch coverage, Java runner** | 94 % | at least 94 % |
 | **Mutation score, Java runner** | 97 % (115 of 119) | reported |
 | **Mutation score, schema model and comparison** | 95 % (313 of 328) | reported |
-| **Mutation score, PostgreSQL: script, runner, reader** | 95 % (860 of 905) | reported |
-| **Mutation score, MigQL: language, checks, editor and generation** | 86 % (3,343 of 3,892) | reported |
+| **Mutation score, PostgreSQL: script, runner, reader** | 93 % (1,471 of 1,588) | reported |
+| **Mutation score, MigQL: language, checks, editor and generation** | 87 % (4,123 of 4,717) | reported |
 
 A build fails when the coverage falls below a limit. The limits are the levels that are reached today. They are raised when the coverage rises. The branch limit of the TypeScript code went from 95 % to 93 % on 28 November without a change of the code: the new version of the test tool counts branches in another way. It went up to 94 % on 29 November, with the tests of M4.6.
 
@@ -86,5 +86,5 @@ For the Java runner, in `clients/java`:
 
 ## What is not covered yet
 
-- Mutation testing of the language and the generators has not completed a full run. It is not part of every build.
+- Mutation testing is not part of every build: a full run takes many hours. The `mig` command has no mutation run yet; its newest tests were proven by 57 deliberate breaks, one at a time.
 - The parts of MIG-Ace that are not built yet have no tests.

@@ -1,5 +1,6 @@
 import type { Column, Table } from '@migace/core';
 import { firstJson } from './llm.js';
+import { columnLine } from './llm-context.js';
 
 /**
  * The questions to an LLM for the rows of a baseline, and the reading of its answers. Only the schema goes into a
@@ -24,8 +25,7 @@ export function questionFor(table: Table, computed: ReadonlySet<string>, rows: n
         `Table: ${table.name}`,
         `Comment: ${table.comment ?? 'none'}`,
         'Columns:',
-        ...plain.map(column => `- ${column.name}: ${column.type}${column.typeDetails ? `(${column.typeDetails})` : ''}, ${column.nullable ? 'may be empty' : 'not empty'}` +
-            (column.comment ? `. ${column.comment}` : '')),
+        ...plain.map(column => columnLine(column)),
         ...(table.checks.length > 0 ? [`Checks: ${table.checks.map(check => check.expression).join('; ')}`] : []),
         `It references: ${references.length > 0 ? references.join(', ') : 'nothing'}`,
         `Write ${rows} rows as a JSON array of objects with exactly these keys: ${plain.map(column => column.name).join(', ')}.`,

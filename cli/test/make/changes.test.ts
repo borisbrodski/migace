@@ -29,6 +29,12 @@ describe('The changes of tables', () => {
         expect(await changes(model([CUSTOMER, ORDERS]), model([CUSTOMER]))).toEqual([{ kind: 'create-table', table: ORDERS }]);
     });
 
+    test('an unexpected table frees the names of its keys and indexes for the tables that come', async () => {
+        const keyed = { ...ORDERS, uniques: [{ name: 'uq_orders_total', columns: ['total'] }] };
+
+        expect(await changes(model([CUSTOMER]), model([CUSTOMER, keyed]))).toMatchObject([{ kind: 'drop-table', frees: ['orders_pkey', 'uq_orders_total', 'ix_orders_customer'] }]);
+    });
+
     test('an unexpected table is dropped', async () => {
         expect(await changes(model([CUSTOMER]), model([CUSTOMER, ORDERS]))).toEqual([{ kind: 'drop-table', table: 'orders', references: ['customer'], frees: ['orders_pkey', 'ix_orders_customer'] }]);
     });
@@ -169,6 +175,7 @@ describe('A rename candidate', () => {
         const client = { ...CUSTOMER, name: 'client' };
 
         expect(await changes(model([client]), model([CUSTOMER]))).toEqual([{ kind: 'rename-table', from: 'customer', to: 'client', undecided: false }]);
+        expect(await changes(model([client]), model([CUSTOMER]), async () => undefined)).toEqual([{ kind: 'rename-table', from: 'customer', to: 'client', undecided: true }]);
         expect(await changes(model([client]), model([CUSTOMER]), async () => false)).toEqual([
             { kind: 'create-table', table: client },
             { kind: 'drop-table', table: 'customer', references: [], frees: ['customer_pkey'] },

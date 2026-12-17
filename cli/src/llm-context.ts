@@ -1,4 +1,4 @@
-import type { PlanSnippet, SchemaModel, Table } from '@migace/core';
+import type { Column, PlanSnippet, SchemaModel, Table } from '@migace/core';
 
 /**
  * The context of every question to an LLM: a text of the schema with its comments, what matters most first, as long
@@ -17,11 +17,16 @@ const SHARE_FOR_THE_QUESTION = 3 / 4;
 
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** A column as a question describes it: `- name: character varying(100), not empty. The full name`; with `defaults`, its default too. */
+export function columnLine(column: Column, defaults = false): string {
+    return `- ${column.name}: ${column.type}${column.typeDetails ? `(${column.typeDetails})` : ''}, ${column.nullable ? 'may be empty' : 'not empty'}` +
+        `${defaults && column.default !== undefined ? `, default ${column.default}` : ''}${column.comment ? `. ${column.comment}` : ''}`;
+}
+
 function tableText(table: Table): string {
     return [
         `Table ${table.name}${table.comment ? `: ${table.comment}` : ''}`,
-        ...table.columns.map(column => `- ${column.name}: ${column.type}${column.typeDetails ? `(${column.typeDetails})` : ''}, ${column.nullable ? 'may be empty' : 'not empty'}` +
-            `${column.default !== undefined ? `, default ${column.default}` : ''}${column.comment ? `. ${column.comment}` : ''}`),
+        ...table.columns.map(column => columnLine(column, true)),
         ...(table.primaryKey ? [`- primary key ${table.primaryKey.name}: ${table.primaryKey.columns.join(', ')}`] : []),
         ...table.uniques.map(unique => `- unique ${unique.name}: ${unique.columns.join(', ')}`),
         ...table.checks.map(check => `- check ${check.name}: ${check.expression}`),
@@ -106,4 +111,20 @@ export function earlierDescriptions(snippets: PlanSnippet[], tables: string[]): 
         || (snippet.testData ?? []).some(row => tables.includes(row.table))))
         .map(snippet => ({ name: snippet.name, doc: snippet.doc! }))
         .sort((a, b) => byName(b.name, a.name));
+}
+
+/**
+ * The context of the questions of one command: built with the budget of `llm.context-length`, and warned about once
+ * when the tables of a question alone are longer than that.
+ */
+export function contextBuilder(budget: number, warn: (text: string) => void): (model: SchemaModel, focus: string[], descriptions: ContextDescriptions) => string {
+    let warned = false;
+    return (model, focus, descriptions) => {
+        const context = schemaContext(model, focus, descriptions, budget);
+        if (context.over && !warned) {
+            warn(`the context of the LLM is longer than llm.context-length, ${budget} tokens`);
+            warned = true;
+        }
+        return context.text;
+    };
 }

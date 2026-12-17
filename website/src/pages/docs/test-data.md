@@ -106,6 +106,8 @@ test data
 
 Only affected tables are checked: those whose columns changed, and those that a data part wrote to. A snippet that only adds an index triggers no check.
 
+A column that can never be empty needs no `required` row with an empty value: a column that the database computes, and a column whose domain is `not null`.
+
 ## Let the editor write the skeleton
 
 In VS Code and IntelliJ IDEA, the quick fix on that error inserts a `testdata` entry that lists every column. You replace the values that should be meaningful and delete the rest.

@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
 import { statementsOf } from '@migace/migql';
-import { loadStatements, PGLITE } from '@migace/postgresql';
+import { loadStatements, PGLITE, type RowWriter } from '@migace/postgresql';
+import { llmRowsOf } from '../src/baseline-command.js';
 import { bookshopCopy, mig } from './support.js';
 
 const ANSWERS = fileURLToPath(new URL('./llm/answers.yaml', import.meta.url));
@@ -101,4 +102,31 @@ describe('An LLM that cannot be reached', () => {
         expect(stderr).toMatch(/^warning: The LLM at http:\/\/127\.0\.0\.1:9\/v1 cannot be reached: .* The baseline is made with the generated rows only\.$/m);
         expect(stdout).toMatch(/^ {2}no rows of the LLM for book, customer, order_item, order_status, orders, review: The LLM at http/m);
     });
+});
+
+describe('An answer that has no rows', () => {
+    test('costs the rows of that table only: the summary says so, and the next table is asked', async () => {
+        const customer = { name: 'customer', columns: [{ name: 'id', type: 'bigint', nullable: false }, { name: 'name', type: 'text', nullable: false }], primaryKey: { name: 'customer_pkey', columns: ['id'] },
+            uniques: [], foreignKeys: [], checks: [], indexes: [], triggers: [] };
+        const never: RowWriter = { insert: async () => { throw new Error('no row is inserted'); } };
+
+        expect(await llmRowsOf(customer, new Set(), { rows: 3, ask: async () => 'I cannot help with that.' }, never)).toEqual({ inserted: 0, summary: ['customer: no rows of the LLM: The answer has no JSON array.'] });
+    });
+});
+
+// M6.3-AC-03
+describe('mig baseline with a context that is longer than llm.context-length', () => {
+    test('warns, and asks all the same: the table of the question is always in', async () => {
+        const folder = bookshopCopy();
+        fs.rmSync(path.join(folder, 'baselines'), { recursive: true });
+        // The table gets its rows first, by its name, so that its question is the first.
+        fs.appendFileSync(path.join(folder, 'schema', '101-generated.sql'),
+            `\ncreate table a_survey (\n  id bigint not null,\n${Array.from({ length: 90 }, (_, index) => `  answer_to_question_${index + 1} varchar(200),`).join('\n')}\n  primary key (id)\n);\n`);
+        const { stderr, code } = await mig(['baseline', '1.4.0'], { cwd: folder, env: { ...FAKE, MIGACE_LLM_CONTEXT_LENGTH: '1000' } });
+
+        expect(stderr.split('\n').filter(line => line.includes('llm.context-length'))).toEqual(['warning: the context of the LLM is longer than llm.context-length, 1000 tokens.']);
+        // The fake has no answer to this question, which shows that it was asked, with the wide table in it.
+        expect(stderr).toMatch(/has no answer to this question[\s\S]*Table a_survey\n[\s\S]*- answer_to_question_90: character varying\(200\), may be empty/);
+        expect(code).toBe(0);
+    }, 300_000);
 });

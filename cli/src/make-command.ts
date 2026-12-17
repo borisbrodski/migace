@@ -10,7 +10,7 @@ import { fileName, newUid, snippetText, stampsFor } from './make/files.js';
 import { isSlug } from './make/sql.js';
 import { NAMING_SYSTEM, namedSnippets, namingQuestion } from './make/llm-names.js';
 import { configuredModel, LlmFailed } from './llm.js';
-import { earlierDescriptions, schemaContext } from './llm-context.js';
+import { contextBuilder, earlierDescriptions } from './llm-context.js';
 import { type GeneratedSnippet, snippetsOf } from './make/order.js';
 import { type GeneratedPart, partsOf } from './make/parts.js';
 import { BATCH, terminalQuestions } from './make/questions.js';
@@ -91,11 +91,13 @@ function write(project: Project, snippets: GeneratedSnippet[], sources: MakeSour
 class Make {
     private readonly paint;
     private readonly proof: Proof;
-    private warnedOver = false;
+    /** The context of a question to the LLM. */
+    private readonly context;
 
     constructor(private readonly project: Project, databases: DatabaseProvider, private readonly invocation: Invocation, private readonly sources: MakeSources) {
         this.paint = painter(project.color);
         this.proof = new Proof(project, databases, invocation, this.paint, undefined);
+        this.context = contextBuilder(project.settings.get<number>('llm.context-length'), text => invocation.environment.stderr.write(`warning: ${text}.\n`));
     }
 
     async run(name: string | undefined): Promise<number> {
@@ -160,7 +162,8 @@ class Make {
             return undefined;
         }
         const { stderr } = this.invocation.environment;
-        const naming = { ...options, taken: takenNames(this.project), context: this.context(expected, plan, [...new Set(parts.map(part => part.owner))], []) };
+        const tables = [...new Set(parts.map(part => part.owner))];
+        const naming = { ...options, taken: takenNames(this.project), context: this.context(expected, tables, { writing: [], earlier: earlierDescriptions(plan.snippets, tables) }) };
         let answer: string;
         try {
             answer = await llm.ask(NAMING_SYSTEM, namingQuestion(parts, naming));
@@ -178,17 +181,6 @@ class Make {
         }
         result.warnings.forEach(warning => stderr.write(`warning: ${warning}.\n`));
         return result.snippets;
-    }
-
-    /** The context of a question to the LLM for these tables; a context that is longer than the setting is warned about once. */
-    private context(expected: SchemaModel, plan: Plan, tables: string[], writing: string[]): string {
-        const budget = this.project.settings.get<number>('llm.context-length');
-        const context = schemaContext(expected, tables, { writing, earlier: earlierDescriptions(plan.snippets, tables) }, budget);
-        if (context.over && !this.warnedOver) {
-            this.invocation.environment.stderr.write(`warning: the context of the LLM is longer than llm.context-length, ${budget} tokens.\n`);
-            this.warnedOver = true;
-        }
-        return context.text;
     }
 
     /** The baseline of `--from`, or the last one in the order of `mig test`. */
@@ -250,9 +242,6 @@ class Make {
 /** The snippets that exist: their names without date and time, and their files, relative to the project folder, with `/`. */
 function takenSnippets(project: Project): Array<{ name: string, file: string }> {
     const folder = project.folder('migrations');
-    if (!fs.existsSync(folder)) {
-        return [];
-    }
     return fs.readdirSync(folder, { recursive: true, encoding: 'utf8' }).flatMap(file => {
         const name = /\d{8}-\d{4}-([^/\\]*)\.migql\.yaml$/.exec(file)?.[1];
         return name === undefined ? [] : [{ name, file: slashes(path.relative(project.settings.folder, path.join(folder, file))) }];

@@ -110,6 +110,30 @@ describe('mig make on the bookshop', () => {
     }, 300_000);
 });
 
+// M6.1-AC-18, M6.1-AC-19
+describe('mig make on the bookshop with a column that has a new name', () => {
+    const RENAMED = [
+        { file: '101-generated.sql', from: '  review_text varchar(2000),', to: "  remark      varchar(2000) default '',\n" },
+        { file: '102-indexes.sql', from: '', to: 'create index ix_review_remark on review (remark);\n' },
+    ];
+
+    test('yes, it is a rename: the action column-rename, then what the column has besides its new name', async () => {
+        expect(await made(RENAMED, ['y'])).toEqual({ '20261206-0905-review.migql.yaml': snippet('20261206-0905-review', [
+            '  - review-rename-column-review-text:\n      column-rename: { table: review, from: review_text, to: remark }',
+            "  - review-set-default-remark:\n      do: alter table review alter column remark set default ''",
+            '  - review-add-ix-review-remark:\n      do: create index concurrently ix_review_remark on review (remark)',
+        ], ['review']) });
+    }, 300_000);
+
+    test('no, it is another column: the new one is added and the old one removed, after its own question', async () => {
+        expect(await made(RENAMED, ['n', 'y'])).toEqual({ '20261206-0905-review.migql.yaml': snippet('20261206-0905-review', [
+            "  - review-add-column-remark:\n      do: alter table review add column remark varchar(2000) default ''",
+            '  - review-drop-column-review-text:\n      do: alter table review drop column review_text',
+            '  - review-add-ix-review-remark:\n      do: create index concurrently ix_review_remark on review (remark)',
+        ], ['review']) });
+    }, 300_000);
+});
+
 // M6.1-AC-37
 describe('mig make on the bookshop without the snippet order-status', () => {
     test('writes the snippet; once the author adds the rows of the new table, nothing is left to generate and mig test passes', async () => {
