@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import type { Change } from '../../src/make/changes.js';
 import { NAMING_SYSTEM, namedSnippets, namingQuestion } from '../../src/make/llm-names.js';
 import { partsOf, type Questions } from '../../src/make/parts.js';
-import { column, CUSTOMER, ID, table } from './models.js';
+import { column, CUSTOMER, ID, model, table } from './models.js';
 
 const ANSWERED: Questions = {
     valueForRows: async () => "'SECRET-VALUE'",
@@ -14,6 +14,7 @@ const ANSWERED: Questions = {
 const NOBODY: Questions = { valueForRows: async () => undefined, isRename: async () => undefined, confirmRemoval: async () => undefined, conversion: async () => undefined };
 
 const STATUS = table('order_status', [ID, column('code', 'character varying', '20', { nullable: false })], { primaryKey: { name: 'order_status_pkey', columns: ['id'] } });
+const SCHEMA = model([STATUS, CUSTOMER]);
 /** The changes of the bookshop without the snippet order-status. */
 const ORDER_STATUS: Change[] = [
     { kind: 'create-table', table: STATUS },
@@ -21,7 +22,7 @@ const ORDER_STATUS: Change[] = [
     { kind: 'add-foreign-key', table: 'orders', foreignKey: { name: 'fk_orders_status', columns: ['status_id'], target: 'order_status', targetColumns: ['id'], onUpdate: 'no action', onDelete: 'no action' } },
 ];
 
-const question = async (changes: Change[], questions = ANSWERED, options = {}) => namingQuestion(await partsOf(changes, questions), { taken: ['customer-loyalty', 'review-table'], ...options });
+const question = async (changes: Change[], questions = ANSWERED, options = {}) => namingQuestion(await partsOf(changes, questions, SCHEMA), { taken: ['customer-loyalty', 'review-table'], ...options });
 
 // M6.2-AC-03
 describe('The system text of the question', () => {
@@ -98,7 +99,7 @@ describe('The question holds no value', () => {
             { kind: 'set-default', table: 'customer', column: 'name', default: "'SECRET-DEFAULT-2'::character varying" },
             { kind: 'add-check', table: 'customer', check: { name: 'ck_secret', expression: '(length((name)::text) > 4711)' } },
             { kind: 'change-type', table: 'customer', column: 'mail', from: CUSTOMER.columns[2], to: column('mail', 'integer'), wider: false },
-            { kind: 'set-comment', on: 'column customer.mail', comment: 'SECRET-COMMENT' },
+            { kind: 'set-comment', table: 'customer', column: 'mail', comment: 'SECRET-COMMENT' },
             { kind: 'create-enum', enum: { name: 'secret_state', labels: ['SECRET-LABEL'] } },
         ];
         const text = await question(changes);
@@ -132,12 +133,12 @@ function answer(change: (snippets: Array<{ name: string, doc: string, parts: Arr
     return `Here you are:\n\`\`\`json\n${JSON.stringify({ snippets }, undefined, 2)}\n\`\`\`\n`;
 }
 
-const named = async (text: string, options = {}) => namedSnippets(text, await partsOf(ORDER_STATUS, ANSWERED), { taken: ['customer-loyalty'], ...options });
+const named = async (text: string, options = {}) => namedSnippets(text, await partsOf(ORDER_STATUS, ANSWERED, SCHEMA), { taken: ['customer-loyalty'], ...options });
 
 // M6.2-AC-07, M6.2-AC-11, choice 2
 describe('A right answer', () => {
     test('is read from a fenced block; the parts keep their statements and their order, and get the names and docs of the answer', async () => {
-        const parts = await partsOf(ORDER_STATUS, ANSWERED);
+        const parts = await partsOf(ORDER_STATUS, ANSWERED, SCHEMA);
         const result = await named(answer());
 
         expect(result).toMatchObject({ warnings: [] });
@@ -178,7 +179,7 @@ describe('A right answer', () => {
 // M6.2-AC-08
 describe('The doc of a part', () => {
     test('that is empty or longer than 600 characters is replaced by the description of MIG-Ace, with a warning', async () => {
-        const parts = await partsOf(ORDER_STATUS, ANSWERED);
+        const parts = await partsOf(ORDER_STATUS, ANSWERED, SCHEMA);
         const result = await named(answer(snippets => {
             snippets[0].parts[0].doc = ' ';
             snippets[1].parts[0].doc = 'x'.repeat(601);
@@ -226,5 +227,17 @@ describe('A wrong answer', () => {
 
     test('for one snippet: more than one', async () => {
         expect(await named(answer(), { single: true })).toEqual({ wrong: 'the answer has 2 snippets; one was asked for' });
+    });
+
+    test('for one snippet without a name of the author: the name of the answer is checked as any other', async () => {
+        const one = (name: string) => answer(snippets => {
+            snippets[0].parts.push(...snippets[1].parts);
+            snippets.pop();
+            snippets[0].name = name;
+        });
+
+        expect(await named(one('Order Status'), { single: true })).toEqual({ wrong: 'the snippet name "Order Status" is not a slug' });
+        expect(await named(one('customer-loyalty'), { single: true })).toEqual({ wrong: 'a snippet is named customer-loyalty already' });
+        expect(await named(one('order-status'), { single: true })).toMatchObject({ snippets: [{ name: 'order-status' }] });
     });
 });

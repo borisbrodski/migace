@@ -177,7 +177,7 @@ function plainValue(column: ColumnFacts, table: string, fill: 'all' | 'required'
     const typed = (value: string) => `${literal(value)}::${column.type}`;
     const unique = count >= 0;
     if (column.category === 'A') {
-        const element = { ...column, category: column.elementCategory!, type: column.type.replace(/\[\]$/, '') };
+        const element = { ...column, category: column.elementCategory!, kind: column.elementCategory === 'E' ? 'e' : column.kind, type: column.type.replace(/\[\]$/, '') };
         return fill === 'all' ? `array[${plainValue(element, table, fill, row, -1)}]::${column.type}` : `'{}'::${column.type}`;
     }
     if (column.kind === 'e') {
@@ -225,11 +225,11 @@ async function checkHint(database: Database, schema: string, table: string, erro
 
 const COLUMNS = `
     select a.attname as name, format_type(a.atttypid, a.atttypmod) as type, t.typtype as kind, coalesce(b.typcategory, t.typcategory) as category,
-        coalesce(e.typname, b.typname, t.typname) as base, e.typcategory as element_category, a.attnotnull as mandatory, (a.atthasdef and a.attgenerated = '') or a.attidentity <> '' as defaulted, a.attgenerated <> '' as computed,
+        coalesce(e.typname, b.typname, t.typname) as base, e.typcategory as element_category, a.attnotnull or (t.typtype = 'd' and t.typnotnull) as mandatory, (a.atthasdef and a.attgenerated = '') or a.attidentity <> '' as defaulted, a.attgenerated <> '' as computed,
         case when coalesce(e.typname, b.typname, t.typname) in ('varchar', 'bpchar') and a.atttypmod > 4 then a.atttypmod - 4 end as length,
         case when coalesce(b.typname, t.typname) = 'numeric' and a.atttypmod > 4 then ((a.atttypmod - 4) >> 16) & 65535 end as precision,
         case when coalesce(b.typname, t.typname) = 'numeric' and a.atttypmod > 4 then (a.atttypmod - 4) & 65535 end as scale,
-        (select l.enumlabel from pg_enum l where l.enumtypid = t.oid order by l.enumsortorder limit 1) as label
+        (select l.enumlabel from pg_enum l where l.enumtypid = coalesce(e.oid, t.oid) order by l.enumsortorder limit 1) as label
     from pg_attribute a
     join pg_type t on t.oid = a.atttypid
     left join pg_type b on b.oid = t.typbasetype and t.typtype = 'd'

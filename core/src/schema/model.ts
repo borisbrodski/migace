@@ -41,6 +41,8 @@ export interface Column {
     default?: string;
     /** Set for an identity column. Its sequence belongs to the column and is not listed. */
     identity?: 'always' | 'by default';
+    /** The expression of a column that the database computes from other columns and stores. Such a column has no default. */
+    generated?: string;
     comment?: string;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { snippetsOf } from '../../src/make/order.js';
+import { inOrderOfNeeds, snippetsOf } from '../../src/make/order.js';
 import type { GeneratedPart } from '../../src/make/parts.js';
 
 /** A part that only has what the order looks at. */
@@ -39,8 +39,7 @@ describe('The order of the parts', () => {
         const parts = [part('a', 'a-1', ['x'], ['y']), part('a', 'a-2', ['y'], ['x']), part('a', 'a-3', [], ['x'])];
 
         expect(names(snippetsOf(parts, { single: true }))[0][1]).toEqual(['a-1', 'a-2', 'a-3']);
-        // a-1 needs what a-2 provides only later, so it cannot join an earlier snippet of its table.
-        expect(names(snippetsOf([part('a', 'a-0'), part('b', 'b-0'), ...parts], {}))).toEqual([['a', ['a-0']], ['b', ['b-0']], ['a-2', ['a-1', 'a-2', 'a-3']]]);
+        expect(names(snippetsOf([part('a', 'a-0'), part('b', 'b-0'), ...parts], {}))).toEqual([['a', ['a-0', 'a-1', 'a-2', 'a-3']], ['b', ['b-0']]]);
     });
 
     test('of no change is no snippet', () => {
@@ -59,13 +58,11 @@ describe('The snippets of the parts', () => {
     ];
 
     test('are one per table without a name, named after the table, in the order of what they need', () => {
-        expect(names(snippetsOf([parts[1], parts[2], parts[0]], {}))).toEqual([
-            ['orders', ['orders-add-column-status-id']],
-            ['order-status', ['order-status-create-table']],
-            // The foreign key needs both tables, so it comes after both.
-            ['orders-2', ['orders-add-fk']],
-        ]);
-        expect(names(snippetsOf(parts, {}))).toEqual([['order-status', ['order-status-create-table']], ['orders', ['orders-add-column-status-id', 'orders-add-fk']]]);
+        const expected = [['order-status', ['order-status-create-table']], ['orders', ['orders-add-column-status-id', 'orders-add-fk']]];
+
+        // The foreign key needs the other table, so the snippet of that table comes first, whatever the order of the changes.
+        expect(names(snippetsOf([parts[1], parts[2], parts[0]], {}))).toEqual(expected);
+        expect(names(snippetsOf(parts, {}))).toEqual(expected);
     });
 
     test('are one, named after the first table, with --single-snippet, or one with the name of the author', () => {
@@ -73,7 +70,7 @@ describe('The snippets of the parts', () => {
         expect(names(snippetsOf(parts, { name: 'order-status-table' }))).toEqual([['order-status-table', ['order-status-create-table', 'orders-add-column-status-id', 'orders-add-fk']]]);
     });
 
-    test('a part joins an earlier snippet of its table when what it needs is there already', () => {
+    test('that need nothing of each other keep the order of the changes, each with all parts of its table', () => {
         const parts = [
             part('orders', 'orders-add-column-note', ['column:orders.note']),
             part('customer', 'customer-add-column-level', ['column:customer.level']),
@@ -83,14 +80,63 @@ describe('The snippets of the parts', () => {
         expect(names(snippetsOf(parts, {}))).toEqual([['orders', ['orders-add-column-note', 'orders-add-ix-note']], ['customer', ['customer-add-column-level']]]);
     });
 
-    test('a cycle of foreign keys: each foreign key after both tables', () => {
+    test('a cycle of foreign keys: the tables are one snippet, named after the first, each foreign key after both tables', () => {
         const cycle = [
-            part('a', 'a-create-table', ['table:a']),
-            part('a', 'a-add-fk-b', [], ['table:a', 'table:b']),
-            part('b', 'b-create-table', ['table:b']),
-            part('b', 'b-add-fk-a', [], ['table:b', 'table:a']),
+            part('customer', 'customer-add-column-level'),
+            part('shelf', 'shelf-create-table', ['table:shelf']),
+            part('shelf', 'shelf-add-fk-box', [], ['table:shelf', 'table:box']),
+            part('box', 'box-create-table', ['table:box']),
+            part('box', 'box-add-fk-shelf', [], ['table:box', 'table:shelf']),
+            part('label', 'label-create-table', ['table:label']),
+            part('label', 'label-add-fk-box', [], ['table:box']),
         ];
 
-        expect(names(snippetsOf(cycle, {}))).toEqual([['a', ['a-create-table']], ['b', ['b-create-table', 'b-add-fk-a']], ['a-2', ['a-add-fk-b']]]);
+        // The test rows of a table are inserted after its snippet: only in one snippet can a row of each table point to the other.
+        expect(names(snippetsOf(cycle, {}))).toEqual([
+            ['customer', ['customer-add-column-level']],
+            ['shelf', ['shelf-create-table', 'box-create-table', 'shelf-add-fk-box', 'box-add-fk-shelf']],
+            ['label', ['label-create-table', 'label-add-fk-box']],
+        ]);
+    });
+
+    test('a ring of three tables is one snippet too', () => {
+        const ring = [part('a', 'a-1', ['a'], ['c']), part('b', 'b-1', ['b'], ['a']), part('c', 'c-1', ['c'], ['b']), part('d', 'd-1', [], ['a'])];
+
+        expect(names(snippetsOf(ring, {}))).toEqual([['a', ['a-1', 'b-1', 'c-1']], ['d', ['d-1']]]);
+    });
+
+    test('what several parts give is needed from all of them: a materialized view comes after every table', () => {
+        const parts = [
+            part('mv_stock', 'mv-stock-create', [], ['tables']),
+            part('book', 'book-add-column', ['tables']),
+            part('review', 'review-add-column', ['tables']),
+        ];
+
+        expect(names(snippetsOf(parts, {}))).toEqual([['book', ['book-add-column']], ['review', ['review-add-column']], ['mv-stock', ['mv-stock-create']]]);
+    });
+
+    test('get a number when a snippet has the name already: one that exists, or one written with it', () => {
+        const parts = [part('order_status', 'a'), part('Order Status', 'b'), part('orders', 'c')];
+
+        expect(names(snippetsOf(parts, { taken: ['order-status', 'order-status-2', 'review'] }))).toEqual([['order-status-3', ['a']], ['order-status-4', ['b']], ['orders', ['c']]]);
+        expect(names(snippetsOf(parts, { single: true, taken: ['order-status'] }))).toEqual([['order-status-2', ['a', 'b', 'c']]]);
+        // The author chose the name: the command refuses one that exists before it comes here.
+        expect(names(snippetsOf(parts, { name: 'order-status', taken: ['order-status'] }))).toEqual([['order-status', ['a', 'b', 'c']]]);
+    });
+});
+
+describe('Snippets in the order of what they need', () => {
+    const snippet = (name: string, ...parts: GeneratedPart[]) => ({ name, parts });
+
+    test('each after the snippets that give what its parts need; the others keep their order', () => {
+        const [a, b, c] = [snippet('a', part('x', 'a-1', [], ['c'])), snippet('b', part('x', 'b-1')), snippet('c', part('x', 'c-1', ['c']))];
+
+        expect(inOrderOfNeeds([a, b, c])).toEqual({ ordered: [b, c, a] });
+    });
+
+    test('that need each other have no order: they are named', () => {
+        const [a, b, c] = [snippet('a', part('x', 'a-1', ['a'], ['b'])), snippet('b', part('x', 'b-1', ['b'], ['a'])), snippet('c', part('x', 'c-1'))];
+
+        expect(inOrderOfNeeds([c, a, b])).toEqual({ cycle: [a, b] });
     });
 });

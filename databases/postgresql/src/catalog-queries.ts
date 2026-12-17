@@ -25,7 +25,8 @@ export const COLUMNS = `
     select c.relname as "table", a.attname as name,
            format_type(a.atttypid, a.atttypmod) as type,
            not a.attnotnull as nullable,
-           pg_get_expr(d.adbin, d.adrelid) as "default",
+           case when a.attgenerated = '' then pg_get_expr(d.adbin, d.adrelid) end as "default",
+           case when a.attgenerated <> '' then pg_get_expr(d.adbin, d.adrelid) end as generated,
            a.attidentity as identity,
            col_description(c.oid, a.attnum) as comment
     from pg_attribute a

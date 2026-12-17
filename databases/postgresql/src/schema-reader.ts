@@ -126,6 +126,7 @@ function column(row: Row): Column {
         nullable: row.nullable === true,
         ...optional('default', textOrNothing(row.default)),
         ...optional('identity', IDENTITIES[text(row.identity)]),
+        ...optional('generated', textOrNothing(row.generated)),
         ...optional('comment', textOrNothing(row.comment)),
     };
 }

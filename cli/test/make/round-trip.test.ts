@@ -1,0 +1,195 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import type { Questions } from '../../src/make/parts.js';
+import { BATCH } from '../../src/make/questions.js';
+import { roundTrips, YES } from './round-trip.js';
+
+let trips: Awaited<ReturnType<typeof roundTrips>>;
+beforeAll(async () => {
+    trips = await roundTrips();
+});
+afterAll(() => trips.close());
+
+/** A small bookshop, as PostgreSQL reads it. Every case changes it. */
+const SHOP = `
+create sequence bookshop_seq start with 1 increment by 50;
+
+create table customer (
+  id    bigint       not null,
+  name  varchar(100) not null,
+  email varchar(255),
+  primary key (id)
+);
+
+create table book (
+  id          bigint       not null,
+  title       varchar(200) not null,
+  author      varchar(200) not null,
+  price_cents integer      not null,
+  stock       integer      not null,
+  primary key (id),
+  constraint ck_book_price check (price_cents >= 0)
+);
+
+create table review (
+  id          bigint  not null,
+  book_id     bigint  not null,
+  customer_id bigint  not null,
+  stars       integer not null check (stars between 1 and 5),
+  review_text varchar(2000),
+  primary key (id),
+  constraint fk_review_book foreign key (book_id) references book,
+  constraint fk_review_customer foreign key (customer_id) references customer
+);
+
+create index ix_review_book on review (book_id);
+`;
+
+/** The shop with texts replaced; an empty text to replace appends. */
+function shop(...edits: Array<[from: string, to: string]>): string {
+    return edits.reduce((sql, [from, to]) => {
+        if (!sql.includes(from)) {
+            throw new Error(`The shop has no "${from}".`);
+        }
+        return from === '' ? `${sql}${to}` : sql.replace(from, to);
+    }, SHOP);
+}
+
+const EMAIL = '  email varchar(255),\n';
+const STOCK = '  stock       integer      not null,\n';
+const NO: Questions = { ...YES, isRename: async () => false };
+
+interface Case { before?: string, after: string, questions?: Questions, testData?: boolean }
+
+const CASES: Record<string, Case> = {
+    'a new optional column': { after: shop([EMAIL, `${EMAIL}  phone varchar(30),\n`]) },
+    'a new mandatory column': { after: shop([EMAIL, `${EMAIL}  loyalty_level varchar(10) not null,\n`]) },
+    'a new column with a comment': { after: shop([EMAIL, `${EMAIL}  phone varchar(30),\n`], ['', "comment on column customer.phone is 'With the country code';"]) },
+    'new columns with defaults of every kind': { after: shop([STOCK, `${STOCK}  rating numeric(3, 1) default 0.0,\n  listed_at timestamp not null default now(),\n  visible boolean not null default true,\n` +
+        "  lang char(2) default 'en',\n  weight double precision default -1.5,\n  added date default current_date,\n  token uuid default gen_random_uuid(),\n  tags text[] default '{}',\n  facts jsonb,\n  seen timestamp(3) with time zone,\n"]) },
+    'a new column whose name is a key word': { after: shop([EMAIL, `${EMAIL}  "right" integer,\n  "where" integer not null,\n  "like" integer default 0,\n  "Mixed Case" integer,\n`]) },
+    'a new column of a new enum': { after: shop(['create table customer', "create type customer_kind as enum ('private', 'company');\ncreate table customer"], [EMAIL, `${EMAIL}  kind customer_kind,\n`]) },
+    'a new column of a new domain': { after: shop(['create table customer', 'create domain positive as integer not null default 1 check (value > 0);\ncreate table customer'], [EMAIL, `${EMAIL}  points positive,\n`]) },
+    'a new column with a default from a new sequence': { after: shop(['create table customer', 'create sequence customer_no_seq;\ncreate table customer'], [EMAIL, `${EMAIL}  no bigint default nextval('customer_no_seq'),\n`]) },
+    // No generated value is in the list: the author writes the test rows of such a column.
+    'a new mandatory column with a check on a list of values': { after: shop([STOCK, `${STOCK}  format varchar(10) not null constraint ck_book_format check (format in ('x', 'PAPER')),\n`]), testData: false },
+    'a removed column with its foreign key and its index': { after: shop(['  book_id     bigint  not null,\n', ''], ['  constraint fk_review_book foreign key (book_id) references book,\n', ''], ['create index ix_review_book on review (book_id);', '']) },
+    'a removed column that another table references': {
+        before: shop([EMAIL, `${EMAIL}  code varchar(10) constraint uq_customer_code unique,\n`], ['  customer_id bigint  not null,\n', '  customer_id bigint  not null,\n  customer_code varchar(10) constraint fk_review_code references customer (code),\n']),
+        after: shop(),
+    },
+    'a renamed column, with its index and its foreign key': { after: shop(['  book_id     bigint  not null,', '  volume_id   bigint  not null,'], ['foreign key (book_id)', 'foreign key (volume_id)'], ['on review (book_id)', 'on review (volume_id)']) },
+    'a renamed column with a new default and a comment': { after: shop([EMAIL, "  mail_address varchar(255) default 'none',\n"], ['', "comment on column customer.mail_address is 'Where the invoice goes';"]) },
+    'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
+    'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
+    'a table that is not a rename: one created, one removed': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']), questions: NO },
+    'a narrower type': { after: shop(['stock       integer', 'stock       smallint']) },
+    'wider types': { after: shop(['review_text varchar(2000)', 'review_text text'], ['price_cents integer', 'price_cents bigint'], ['name  varchar(100)', 'name  varchar(150)']) },
+    'a type with a conversion': { after: shop(['review_text varchar(2000)', 'review_text integer']), questions: { ...YES, conversion: async () => 'length(review_text)' } },
+    'comments set, changed and removed': {
+        before: shop(['', "comment on table book is 'Old'; comment on column book.title is 'Old'; comment on column book.author is 'Goes';"]),
+        after: shop(['', "comment on table book is 'Books for sale'; comment on column book.stock is 'Copies in the store''s stock: counted'; comment on column book.title is 'New'; comment on table customer is 'x';"]),
+    },
+    'two new tables, the first references the second, with actions on delete and update': { after: shop(['', 'create table wishlist (id bigint not null, primary key (id));\n' +
+        'create table a_item (id bigint not null, wishlist_id bigint not null, parent_id bigint references a_item, primary key (id),\n' +
+        '  constraint fk_item_wishlist foreign key (wishlist_id) references wishlist on delete cascade on update cascade);']) },
+    'two new tables that reference each other': { after: shop(['', 'create table shelf (id bigint not null, top_box_id bigint, primary key (id));\n' +
+        'create table box (id bigint not null, shelf_id bigint not null references shelf, primary key (id));\nalter table shelf add constraint fk_shelf_box foreign key (top_box_id) references box;']) },
+    'a new table with comments, a check on a list, a unique key and indexes': { after: shop(['', "create table wishlist (id bigint not null, note varchar(100), state varchar(10) not null default 'NEW' check (state in ('NEW', 'OLD')),\n" +
+        "  customer_id bigint not null references customer, primary key (id), constraint uq_wishlist unique (customer_id, note));\ncomment on table wishlist is 'Books a customer wants';\n" +
+        "comment on column wishlist.note is 'Free text';\ncreate index ix_wishlist_state on wishlist (state);\ncreate unique index ix_wishlist_note on wishlist (lower(note)) where state = 'NEW';"]) },
+    'a new table whose names are key words or have upper case': { after: shop(['', 'create table "Wish" (id bigint not null, "left" integer, "like" integer not null default 0, "set" integer, "Mixed Case" integer, primary key (id));\n' +
+        'create index "ix Wish" on "Wish" ("left", "set");']) },
+    'a new table with an identity column and a generated column': { after: shop(['', 'create table invoice (id bigint generated by default as identity, no bigint generated always as identity, net integer not null,\n' +
+        '  gross integer generated always as (net * 2) stored, primary key (id));']) },
+    'a removed table that others reference and that references others': {
+        before: shop(['', 'create table note (id bigint not null, review_id bigint not null references review, primary key (id));']),
+        after: shop(['', 'create table note (id bigint not null, review_id bigint not null, primary key (id));']).replace(/create table review \([\s\S]*?\n\);\n/, '').replace('create index ix_review_book on review (book_id);', ''),
+    },
+    'indexes: descending, on an expression, partial, unique': { after: shop(['', 'create index ix_book_price on book (price_cents desc, title);\ncreate index ix_book_author on book (lower(author)) where stock > 0;\n' +
+        'create unique index ix_book_title on book (title);\ncreate index ix_book_hash on book using hash (author);']) },
+    'a unique constraint and a default on a column that exists': { after: shop([EMAIL, "  email varchar(255) default 'none' constraint uq_customer_email unique,\n"]) },
+    'a check that MigQL can say, and a column that may be empty now': { after: shop(['check (price_cents >= 0)', 'check (price_cents >= 0),\n  constraint ck_book_stock check (stock >= 0)'], ['author      varchar(200) not null', 'author      varchar(200)']) },
+    'a default removed, a column made mandatory': { before: shop([EMAIL, "  email varchar(255) default 'none',\n"]), after: shop([EMAIL, '  email varchar(255) not null,\n']) },
+    'a changed unique key, a changed index and a changed check': {
+        before: shop([EMAIL, `${EMAIL}  constraint uq_customer unique (name),\n`]),
+        after: shop([EMAIL, `${EMAIL}  constraint uq_customer unique (name, email),\n`], ['on review (book_id)', 'on review (book_id, customer_id)'], ['check (price_cents >= 0)', 'check (price_cents > 0)']),
+    },
+    'a changed primary key': { after: shop(['  primary key (id),\n  constraint fk_review_book', '  constraint review_pkey primary key (id, book_id),\n  constraint fk_review_book']) },
+    'a renamed constraint and a renamed index': { after: shop(['constraint ck_book_price check', 'constraint ck_book_price_positive check'], ['index ix_review_book on', 'index ix_review_by_book on'], ['constraint fk_review_book foreign', 'constraint fk_review_to_book foreign']) },
+    'a foreign key that changes what a delete does': { after: shop(['references customer\n', 'references customer on delete cascade\n']) },
+    'a foreign key to a unique column, and one over two columns': { after: shop([EMAIL, `${EMAIL}  constraint uq_customer_name unique (name, id),\n`],
+        ['  constraint fk_review_customer', '  customer_name varchar(100),\n  constraint fk_review_name foreign key (customer_name, customer_id) references customer (name, id),\n  constraint fk_review_customer']) },
+    'a changed sequence, a new one and a removed one': { after: shop(['create sequence bookshop_seq start with 1 increment by 50;', 'create sequence other_seq increment by 10 minvalue 5 maxvalue 500 cycle;']),
+        before: shop(['', 'create sequence old_seq;']) },
+    'a sequence with another increment': { after: shop(['increment by 50', 'increment by 100']) },
+    'an enum with new labels at its end': {
+        before: shop(['create table customer', "create type customer_kind as enum ('private');\ncreate table customer"], [EMAIL, `${EMAIL}  kind customer_kind,\n`]),
+        after: shop(['create table customer', "create type customer_kind as enum ('private', 'company', 'it''s');\ncreate table customer"], [EMAIL, `${EMAIL}  kind customer_kind,\n`]),
+    },
+    'a removed enum, domain and sequence with the columns that used them': {
+        before: shop(['create table customer', "create type customer_kind as enum ('private');\ncreate domain positive as integer check (value > 0);\ncreate sequence no_seq;\ncreate table customer"],
+            [EMAIL, `${EMAIL}  kind customer_kind,\n  points positive,\n  no bigint default nextval('no_seq'),\n`]),
+        after: shop(),
+    },
+    'a changed domain that no column uses': {
+        before: shop(['create table customer', 'create domain positive as integer check (value > 0);\ncreate table customer']),
+        after: shop(['create table customer', 'create domain positive as bigint check (value >= 0);\ncreate table customer']),
+    },
+    'an identity column: new on a column that exists, changed, and gone': {
+        before: shop(['', 'create table invoice (id bigint not null, no bigint generated by default as identity, old_no bigint generated always as identity, primary key (id));']),
+        after: shop(['', 'create table invoice (id bigint generated by default as identity, no bigint generated always as identity, old_no bigint not null, primary key (id));']),
+    },
+    'a domain that a column uses: its default, whether it may be empty, and its checks': {
+        before: shop(['create table customer', 'create domain positive as integer not null check (value > 0) constraint positive_small check (value < 1000);\ncreate table customer'], [EMAIL, `${EMAIL}  points positive,\n`]),
+        after: shop(['create table customer', 'create domain positive as integer default 1 check (value >= 0);\ncreate table customer'], [EMAIL, `${EMAIL}  points positive,\n`]),
+    },
+    'a new enum for a new table and for an array column': { after: shop(['create table customer', "create type shelf_kind as enum ('floor', 'wall');\ncreate table customer"],
+        ['', 'create table shelf (id bigint not null, kind shelf_kind not null, kinds shelf_kind[], primary key (id));']) },
+    'a materialized view: new, with an index': { after: shop(['', 'create materialized view mv_stock as select author, sum(stock) as copies from book group by author;\ncreate unique index ix_mv_stock on mv_stock (author);']) },
+    'a materialized view: changed and removed': {
+        before: shop(['', 'create materialized view mv_stock as select author, sum(stock) as copies from book group by author;\ncreate materialized view mv_old as select count(*) as books from book;']),
+        after: shop(['', 'create materialized view mv_stock as select author, max(stock) as copies from book group by author;']),
+    },
+    'a new table for a column of an old one, with its foreign key': { after: shop(['create table review', 'create table shop (id bigint not null, primary key (id));\ncreate table review'],
+        ['  constraint fk_review_customer', '  shop_id bigint constraint fk_review_shop references shop,\n  constraint fk_review_customer']) },
+};
+
+describe('The snippets of mig make, run on the schema before, reach the schema after', () => {
+    for (const [name, { before, after, ...options }] of Object.entries(CASES)) {
+        for (const single of [false, true]) {
+            test(`${name}${single ? ', in one snippet' : ''}`, async () => {
+                const trip = await trips.run(before ?? SHOP, after, { ...options, single });
+
+                expect({ failure: trip.failure, differences: trip.differences, uncovered: trip.uncovered, parts: trip.parts }).toEqual({ failure: undefined, differences: [], uncovered: [], parts: trip.parts });
+                expect(trip.parts.filter(part => part.endsWith('(todo)'))).toEqual([]);
+            });
+        }
+    }
+});
+
+describe('The snippets of mig make when nobody answers', () => {
+    for (const [name, { before, after }] of Object.entries(CASES)) {
+        test(`${name}: they load, and only their todo parts stop the script`, async () => {
+            const trip = await trips.run(before ?? SHOP, after, { questions: BATCH });
+            const todos = trip.parts.filter(part => part.endsWith('(todo)'));
+
+            if (todos.length === 0) {
+                expect({ failure: trip.failure, differences: trip.differences }).toEqual({ failure: undefined, differences: [] });
+            } else {
+                expect((trip.failure ?? '').split('\n').filter(line => !line.includes('a todo is left: '))).toEqual([]);
+                expect(trip.failure!.split('\n').length).toBe(todos.length);
+            }
+        });
+    }
+});
+
+describe('What only the author can decide', () => {
+    test('another type for a domain in use, another expression for a computed column, other labels of an enum: a todo each, and nothing else', async () => {
+        const before = shop(['create table customer', "create domain positive as integer;\ncreate type customer_kind as enum ('a', 'b');\ncreate table customer"],
+            [EMAIL, `${EMAIL}  points positive,\n  kind customer_kind,\n  shout text generated always as (upper(name)) stored,\n`]);
+        const after = shop(['create table customer', "create domain positive as bigint;\ncreate type customer_kind as enum ('b', 'a');\ncreate table customer"],
+            [EMAIL, `${EMAIL}  points positive,\n  kind customer_kind,\n  shout text generated always as (lower(name)) stored,\n`]);
+
+        expect((await trips.run(before, after)).parts).toEqual(['~ customer-kind-change-enum (native) (todo)', '~ positive-change-domain (native) (todo)', '~ customer-change-generated-shout (native) (todo)']);
+    });
+});

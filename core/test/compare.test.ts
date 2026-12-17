@@ -97,6 +97,9 @@ describe('Every single change is found, and it changes the fingerprint', () => {
             "different   column orders.status: default: expected 'OPEN'::character varying, actual nothing\n"],
         ['a column that is no identity any more', model => { delete orders(model).columns[0].identity; },
             'different   column orders.id: identity: expected by default, actual nothing\n'],
+        ['a column that is computed from others and not only defaulted', model => { delete orders(model).columns[2].default; orders(model).columns[2].generated = "'OPEN'::character varying"; },
+            "different   column orders.status: default: expected 'OPEN'::character varying, actual nothing\n" +
+            "different   column orders.status: generated: expected nothing, actual 'OPEN'::character varying\n"],
         ['a constraint added', model => orders(model).checks.push({ name: 'ck_orders_status', expression: "(status <> ''::text)" }),
             'unexpected  check constraint orders.ck_orders_status\n'],
         ['a constraint removed', model => { orders(model).foreignKeys = []; },

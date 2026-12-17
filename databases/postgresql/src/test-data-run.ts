@@ -1,4 +1,4 @@
-import type { Database, Plan, PlanSnippet, SchemaModel, Table } from '@migace/core';
+import type { Column, Database, Plan, PlanSnippet, SchemaModel, Table } from '@migace/core';
 import { failureOf, readModel, type RunResult } from './proof.js';
 import { runScript, ScriptFailed } from './runner.js';
 import { RowRefused, rowWriter } from './test-rows.js';
@@ -131,7 +131,7 @@ async function uncovered(database: Database, schema: string, snippet: PlanSnippe
     const problems: string[] = [];
     for (const table of affected) {
         const name = `${quoted(schema)}.${quoted(table.name)}`;
-        const optional = table.columns.filter(column => column.nullable).map(column => column.name);
+        const optional = table.columns.filter(column => canBeEmpty(column, after)).map(column => column.name);
         if (optional.length === 0) {
             const [{ found }] = await database.query(`select exists (select 1 from ${name}) as found`);
             if (found !== true) {
@@ -155,6 +155,11 @@ async function uncovered(database: Database, schema: string, snippet: PlanSnippe
         }
     }
     return problems;
+}
+
+/** A column in which a row can have no value: it may be empty, the database does not compute it, and its domain does not refuse empty values. */
+function canBeEmpty(column: Column, model: SchemaModel): boolean {
+    return column.nullable && column.generated === undefined && !model.domains.some(domain => domain.name === column.type && !domain.nullable);
 }
 
 /** A table that is new, or whose columns differ in name, type, length or whether they may be empty. */

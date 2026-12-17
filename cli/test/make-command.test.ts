@@ -151,6 +151,10 @@ describe('mig make with a name', () => {
         const folder = changedBookshop('  loyalty_level varchar(10)   not null,\n', '  loyalty_level varchar(10)   not null,\n  phone         varchar(30),\n');
 
         expect(await make(['Customer Phone'], { cwd: folder })).toMatchObject({ code: 2, stderr: expect.stringContaining('"Customer Phone" is not a slug') });
+        expect(await make(['customer-loyalty'], { cwd: folder })).toMatchObject({ code: 2, stderr: expect.stringContaining(
+            'a snippet is named customer-loyalty already: migrations/20260302-0900-customer-loyalty.migql.yaml. Slugs are unique in a project; give another name.') });
+        expect(await make(['customer-loyalty', '--empty'], { cwd: folder })).toMatchObject({ code: 2, stderr: expect.stringContaining('a snippet is named customer-loyalty already') });
+        expect(newFiles(folder)).toEqual([]);
         const { code } = await make(['customer-phone'], { cwd: folder });
         expect(newFiles(folder)).toEqual(['20261206-0905-customer-phone.migql.yaml']);
         expect(code).toBe(0);
@@ -206,7 +210,7 @@ describe('The check after writing', () => {
     test('finds a snippet that does not reach schema/: a defect of MIG-Ace, exit code 3, and the files stay', async () => {
         const wrong = makeCommand(PGLITE, {
             now: () => new Date(2026, 11, 6, 9, 5), uid: () => '01WRONG',
-            parts: async (changes, questions) => (await partsOf(changes, questions)).map(part => ({ ...part, body: { do: 'alter table customer add column phone varchar(31)' } })),
+            parts: async (changes, questions, schema) => (await partsOf(changes, questions, schema)).map(part => ({ ...part, body: { do: 'alter table customer add column phone varchar(31)' } })),
         });
         const folder = changedBookshop('  loyalty_level varchar(10)   not null,\n', '  loyalty_level varchar(10)   not null,\n  phone         varchar(30),\n');
         const { code, stdout } = await mig(['make'], { cwd: folder, commands: [wrong], env: { NO_COLOR: '1' } });
@@ -214,7 +218,21 @@ describe('The check after writing', () => {
         expect(stdout).toMatch(/check +the new snippets reach schema\/ +FAILED\n {2}✗ the new snippets leave 1 difference; this is a defect of MIG-Ace\. Please report it\. The files stay\.\n/);
         expect(stdout).toContain('column customer.phone: type details: expected 30, actual 31');
         expect(newFiles(folder)).toEqual(['20261206-0905-customer.migql.yaml']);
+        // The snippets are wrong: there is nothing to prove with mig test.
+        expect(stdout).not.toContain('Run "mig test"');
         expect(code).toBe(3);
+    }, 240_000);
+});
+
+// M6.1-AC-25
+describe('mig make for a table whose name a snippet has already', () => {
+    test('gives the new snippet a number, so that the slugs of the project stay unique', async () => {
+        const folder = changedBookshop('  label varchar(50) not null,\n', '  label varchar(50) not null,\n  sort_order integer,\n');
+        const { code, stdout } = await make([], { cwd: folder });
+
+        expect(newFiles(folder)).toEqual(['20261206-0905-order-status-2.migql.yaml']);
+        expect(stdout).toMatch(/check +the new snippets reach schema\/ +ok/);
+        expect(code).toBe(0);
     }, 240_000);
 });
 
@@ -242,17 +260,17 @@ describe('mig make, the remaining paths', () => {
     }, 120_000);
 
     test('--from chooses the baseline; an unknown one is a usage error; a part that MigQL cannot say is marked native', async () => {
-        const folder = changedBookshop(LOYALTY_LINE, `${LOYALTY_LINE}  small         smallint,\n`);
+        const folder = changedBookshop(LOYALTY_LINE, `${LOYALTY_LINE}  since         timestamp default now(),\n`);
 
         expect(await make(['--from', '0.9.0'], { cwd: folder })).toMatchObject({ code: 2, stderr: expect.stringContaining('mig make: there is no baseline "0.9.0". The baselines: 1.0.0.\n') });
         const { code, stdout } = await make(['--from', '1.0.0'], { cwd: folder });
-        expect(stdout).toContain('    + customer-add-column-small (native)\n');
+        expect(stdout).toContain('    + customer-add-column-since (native)\n');
         expect(code).toBe(0);
     }, 240_000);
 
     test('snippets that do not compile after writing are a defect of MIG-Ace', async () => {
         const broken = makeCommand(PGLITE, { now: () => new Date(2026, 11, 6, 9, 5), uid: () => '01BROKEN',
-            parts: async (changes, questions) => (await partsOf(changes, questions)).map(part => ({ ...part, body: { do: 'this is no statement' } })) });
+            parts: async (changes, questions, schema) => (await partsOf(changes, questions, schema)).map(part => ({ ...part, body: { do: 'this is no statement' } })) });
         const folder = changedBookshop(LOYALTY_LINE, `${LOYALTY_LINE}  phone         varchar(30),\n`);
 
         const { code, stdout } = await mig(['make'], { cwd: folder, commands: [broken], env: { NO_COLOR: '1' } });

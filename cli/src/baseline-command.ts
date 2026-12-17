@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider, SchemaModel, Table } from '@migace/core';
-import { computedColumns, readModel, rowWriter, RowRefused, type RowWriter, runOn, writeScript } from '@migace/postgresql';
+import { computedColumns, readModel, rowWriter, RowRefused, type RowRequest, type RowWriter, runOn, writeScript } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
@@ -79,14 +79,9 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                 let llmFailure: string | undefined;
                 let warnedOver = false;
                 for (const table of order.tables) {
-                    // A foreign key that may be empty and points to a table that gets its rows later stays empty.
-                    const later = new Set(order.tables.slice(order.tables.indexOf(table)).map(each => each.name));
-                    const empty = Object.fromEntries(table.foreignKeys.filter(key => later.has(key.target))
-                        .flatMap(key => key.columns).map(column => [column, { sql: 'null' }]));
-                    const fills: Array<'all' | 'required'> = table.columns.some(column => column.nullable) ? ['all', 'required'] : ['all'];
-                    for (const fill of fills) {
+                    for (const row of generatedRows(table, order.tables)) {
                         try {
-                            await writer.insert({ table: table.name, fill, values: empty });
+                            await writer.insert(row);
                         } catch (error) {
                             if (!(error instanceof RowRefused)) {
                                 throw error;
@@ -141,10 +136,22 @@ function quoted(name: string): string {
 }
 
 /**
+ * The rows that every table of a baseline gets: one with a value in every column, and one with only the mandatory
+ * columns when a column may be empty. `order` is the order in which the tables get their rows.
+ */
+export function generatedRows(table: Table, order: Table[]): RowRequest[] {
+    // A foreign key that may be empty and points to a table that gets its rows later stays empty.
+    const later = new Set(order.slice(order.indexOf(table)).map(each => each.name));
+    const empty = Object.fromEntries(table.foreignKeys.filter(key => later.has(key.target)).flatMap(key => key.columns).map(column => [column, { sql: 'null' }]));
+    const fills: Array<'all' | 'required'> = table.columns.some(column => column.nullable) ? ['all', 'required'] : ['all'];
+    return fills.map(fill => ({ table: table.name, fill, values: empty }));
+}
+
+/**
  * The tables in an order in which every table comes after the tables that its mandatory foreign keys point to,
  * by name where the keys leave the choice. A ring of mandatory foreign keys has no such order.
  */
-function insertOrder(model: SchemaModel): { tables: Table[] } | { ring: string[] } {
+export function insertOrder(model: SchemaModel): { tables: Table[] } | { ring: string[] } {
     const mandatory = (table: Table) => new Set(table.foreignKeys
         .filter(key => key.target !== table.name && key.columns.every(column => !table.columns.find(each => each.name === column)?.nullable))
         .map(key => key.target));

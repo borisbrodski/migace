@@ -66,6 +66,7 @@ function objectsOfTable(table: Table): SchemaObject[] {
             'nullable': yesNo(column.nullable),
             'default': column.default,
             'identity': column.identity,
+            'generated': column.generated,
             'comment': column.comment,
         })),
         ...(table.primaryKey ? [inTable('primary key', table.primaryKey.name, { columns: list(table.primaryKey.columns) })] : []),

@@ -201,6 +201,17 @@ describe('The coverage rule', () => {
 
         expect(result.coverage.map(each => each.split('\n')[0])).toEqual(['book has no row in which every column that may be empty is empty']);
     });
+
+    test('does not ask for an empty value where there can be none: in a column that the database computes, or whose domain refuses empty values', async () => {
+        const database = await baseline('create domain points as integer not null');
+        const plan = planOf(snippet('20260309-1400-invoice', [part('create', 'create table invoice (id bigint primary key, net integer not null, gross integer generated always as (net * 2) stored, score points, note text)')],
+            [rowOf('after', 'invoice', 'all'), rowOf('after', 'invoice', 'required')]));
+
+        const result = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect(result.failure).toBeUndefined();
+        expect(result.coverage).toEqual([]);
+    });
 });
 
 // M5.3-AC-10

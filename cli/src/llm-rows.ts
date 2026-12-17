@@ -1,4 +1,5 @@
 import type { Column, Table } from '@migace/core';
+import { firstJson } from './llm.js';
 
 /**
  * The questions to an LLM for the rows of a baseline, and the reading of its answers. Only the schema goes into a
@@ -33,7 +34,7 @@ export function questionFor(table: Table, computed: ReadonlySet<string>, rows: n
 
 /** The objects of the first JSON array of an answer, with the plain columns only, and the other keys that the answer gave. */
 export function rowsOf(answer: string, plain: Column[]): { rows: Array<Record<string, unknown>>, ignored: string[] } {
-    const array = firstArray(answer);
+    const array = firstJson(answer, 'array');
     if (!array) {
         throw new Error('The answer has no JSON array.');
     }
@@ -47,21 +48,4 @@ export function rowsOf(answer: string, plain: Column[]): { rows: Array<Record<st
             return names.has(key);
         })));
     return { rows, ignored: [...ignored] };
-}
-
-/** The first text from a `[` to its `]` that is JSON, whatever stands around it. */
-function firstArray(text: string): unknown[] | undefined {
-    for (let start = text.indexOf('['); start >= 0; start = text.indexOf('[', start + 1)) {
-        for (let end = text.indexOf(']', start); end >= 0; end = text.indexOf(']', end + 1)) {
-            try {
-                const value = JSON.parse(text.slice(start, end + 1)) as unknown;
-                if (Array.isArray(value)) {
-                    return value;
-                }
-            } catch {
-                // Not yet the end of the array.
-            }
-        }
-    }
-    return undefined;
 }

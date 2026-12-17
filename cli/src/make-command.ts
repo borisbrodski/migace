@@ -7,6 +7,7 @@ import { count, planOf, slashes } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { type Change, changesBetween } from './make/changes.js';
 import { fileName, newUid, snippetText, stampsFor } from './make/files.js';
+import { isSlug } from './make/sql.js';
 import { NAMING_SYSTEM, namedSnippets, namingQuestion } from './make/llm-names.js';
 import { configuredModel, LlmFailed } from './llm.js';
 import { earlierDescriptions, schemaContext } from './llm-context.js';
@@ -24,8 +25,6 @@ export interface MakeSources {
     /** Turns the changes into parts; the tests give a broken one to see the check after writing fail. */
     parts?: typeof partsOf;
 }
-
-const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /**
  * `mig make`: writes the snippets that bring the baseline, migrated with the snippets of now, to the schema that
@@ -49,10 +48,14 @@ export function makeCommand(databases: DatabaseProvider, sources: MakeSources = 
             if (more.length > 0) {
                 throw new UsageError(`one name at most; got ${invocation.args.join(', ')}.`);
             }
-            if (name !== undefined && !SLUG.test(name)) {
+            if (name !== undefined && !isSlug(name)) {
                 throw new UsageError(`"${name}" is not a slug. A name is made of lower-case letters and digits, with single dashes between words: order-status.`);
             }
             const project = await projectOf(invocation, databases);
+            const taken = name === undefined ? undefined : takenSnippets(project).find(snippet => snippet.name === name);
+            if (taken) {
+                throw new UsageError(`a snippet is named ${name} already: ${taken.file}. Slugs are unique in a project; give another name.`);
+            }
             if (invocation.options.has('empty')) {
                 if (name === undefined) {
                     throw new UsageError('--empty needs a name: mig make <name> --empty.');
@@ -114,19 +117,20 @@ class Make {
         if (!reached) {
             return EXIT.problem;
         }
-        const changes = changesBetween(expected.model, reached);
+        const asked = !this.invocation.options.has('batch') && stdin?.isTTY === true && stdout.isTTY;
+        const questions = asked ? terminalQuestions({ ask: question => stdin.ask(question), print: line => stdout.write(`${line}\n`) }) : BATCH;
+        const changes = await changesBetween(expected.model, reached, questions.isRename);
         const generated = changes.filter(change => change.kind !== 'left-to-schema' && change.kind !== 'extension');
         const others = otherLines(changes);
         if (generated.length === 0) {
             stdout.write(`\n${others.map(line => `${line}\n`).join('')}Nothing to generate: the snippets reach schema/.\n`);
             return EXIT.done;
         }
-        const asked = !this.invocation.options.has('batch') && stdin?.isTTY === true && stdout.isTTY;
-        const parts = await (this.sources.parts ?? partsOf)(generated, asked ? terminalQuestions({ ask: question => stdin.ask(question), print: line => stdout.write(`${line}\n`) }) : BATCH);
+        const parts = await (this.sources.parts ?? partsOf)(generated, questions, expected.model);
         const single = this.invocation.options.has('single-snippet');
         const options = { single, ...(name !== undefined ? { name } : {}) };
         const named = await this.named(parts, options, expected.model, plan);
-        const written = write(this.project, named ?? snippetsOf(parts, options), this.sources);
+        const written = write(this.project, named ?? snippetsOf(parts, { ...options, taken: takenNames(this.project) }), this.sources);
         stdout.write(`\n${this.report(written, others, named === undefined && !single && name === undefined)}`);
         const todos = written.flatMap(each => each.snippet.parts.filter(part => part.todo !== undefined).map(part => ({ file: each.shown, part })));
         if (todos.length > 0) {
@@ -139,8 +143,11 @@ class Make {
             stdout.write('\nThe new snippets fail on the baseline. Correct them, then run mig test.\n');
             return EXIT.problem;
         }
+        if (checked === 'different') {
+            return EXIT.tool;
+        }
         stdout.write('\nRun "mig test" to prove the new snippets with data.\n');
-        return checked === 'reached' ? EXIT.done : EXIT.tool;
+        return EXIT.done;
     }
 
     /**
@@ -240,12 +247,19 @@ class Make {
     }
 }
 
-/** The names of the snippets that exist, without date and time. */
-function takenNames(project: Project): string[] {
+/** The snippets that exist: their names without date and time, and their files, relative to the project folder, with `/`. */
+function takenSnippets(project: Project): Array<{ name: string, file: string }> {
     const folder = project.folder('migrations');
-    return fs.readdirSync(folder, { recursive: true, encoding: 'utf8' }).map(file => /\d{8}-\d{4}-([^/\\]*)\.migql\.yaml$/.exec(file)?.[1])
-        .filter(name => name !== undefined).sort();
+    if (!fs.existsSync(folder)) {
+        return [];
+    }
+    return fs.readdirSync(folder, { recursive: true, encoding: 'utf8' }).flatMap(file => {
+        const name = /\d{8}-\d{4}-([^/\\]*)\.migql\.yaml$/.exec(file)?.[1];
+        return name === undefined ? [] : [{ name, file: slashes(path.relative(project.settings.folder, path.join(folder, file))) }];
+    }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
+
+const takenNames = (project: Project) => takenSnippets(project).map(snippet => snippet.name);
 
 /** The differences that are no snippet: objects that come from schema/, and extensions that an administrator creates. */
 export function otherLines(changes: Change[]): string[] {

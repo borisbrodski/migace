@@ -43,6 +43,29 @@ export function fakeModel(file: string): LanguageModel & { unasked(): Entry[] } 
     };
 }
 
+/**
+ * The first JSON object or array in an answer, whatever stands around it: a sentence before it, a fenced block.
+ * Nothing when the answer has none.
+ */
+export function firstJson(answer: string, kind: 'object'): Record<string, unknown> | undefined;
+export function firstJson(answer: string, kind: 'array'): unknown[] | undefined;
+export function firstJson(answer: string, kind: 'object' | 'array'): Record<string, unknown> | unknown[] | undefined {
+    const [open, close] = kind === 'object' ? ['{', '}'] : ['[', ']'];
+    for (let start = answer.indexOf(open); start >= 0; start = answer.indexOf(open, start + 1)) {
+        for (let end = answer.indexOf(close, start); end >= 0; end = answer.indexOf(close, end + 1)) {
+            try {
+                const value = JSON.parse(answer.slice(start, end + 1)) as unknown;
+                if (typeof value === 'object' && value !== null && Array.isArray(value) === (kind === 'array')) {
+                    return value as Record<string, unknown> | unknown[];
+                }
+            } catch {
+                // Not yet the end of the value.
+            }
+        }
+    }
+    return undefined;
+}
+
 export interface ChatSettings {
     /** The base address, such as http://localhost:8080/v1. */
     endpoint: string;

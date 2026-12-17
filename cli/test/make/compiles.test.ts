@@ -7,12 +7,12 @@ import type { Change } from '../../src/make/changes.js';
 import { fileName, snippetText, stampsFor } from '../../src/make/files.js';
 import { snippetsOf } from '../../src/make/order.js';
 import { partsOf, type Questions } from '../../src/make/parts.js';
-import { column, CUSTOMER, ID, table } from './models.js';
+import { column, CUSTOMER, ID, model, table } from './models.js';
 
 const MAIL = CUSTOMER.columns[2];
 const SEQUENCE = { name: 'seq_orders', type: 'bigint', start: '1', increment: '50', min: '1', max: '9223372036854775807', cache: '1', cycle: false };
 const VIEW = { name: 'mv_sales', columns: [], definition: ' SELECT count(*) AS sold\n   FROM customer;', indexes: [{ name: 'ix_mv_sales', unique: true, method: 'btree', columns: ['sold'] }] };
-const DOMAIN = { name: 'positive', type: 'integer', nullable: false, default: '1', checks: [{ name: 'positive_check', expression: 'CHECK ((VALUE > 0))' }] };
+const DOMAIN = { name: 'positive', type: 'integer', nullable: false, default: '1', checks: [{ name: 'positive_check', expression: '(VALUE > 0)' }] };
 const REVIEW = table('review', [ID, column('book_id', 'bigint', undefined, { nullable: false }), column('stars', 'integer', undefined, { nullable: false }),
     column('token', 'uuid', undefined, { default: 'gen_random_uuid()' }), column('state', 'character varying', '10', { default: "'NEW'::character varying" })], {
     primaryKey: { name: 'review_pkey', columns: ['id'] },
@@ -28,13 +28,16 @@ const REVIEW = table('review', [ID, column('book_id', 'bigint', undefined, { nul
 /** One change of every kind that mig make turns into parts. */
 const EVERY_KIND: Change[] = [
     { kind: 'create-table', table: REVIEW },
-    { kind: 'drop-table', table: 'old_report', references: [] },
-    { kind: 'rename-table', from: CUSTOMER, to: { ...CUSTOMER, name: 'client' } },
+    { kind: 'drop-table', table: 'old_report', references: [], frees: [] },
+    { kind: 'rename-table', from: 'customer', to: 'client', undecided: false },
     { kind: 'add-column', table: 'customer', column: column('loyalty_level', 'character varying', '10', { nullable: false }) },
     { kind: 'add-column', table: 'customer', column: column('since', 'date', undefined, { default: "'2026-01-01'::date" }) },
     { kind: 'add-column', table: 'customer', column: column('small', 'smallint', undefined, { nullable: false }) },
     { kind: 'drop-column', table: 'customer', column: 'fax' },
-    { kind: 'rename-column', table: 'customer', from: MAIL, to: { ...MAIL, name: 'email' } },
+    { kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: false },
+    { kind: 'add-column', table: 'customer', column: column('where', 'integer', undefined, { nullable: false, comment: 'A key word as a name' }) },
+    { kind: 'add-column', table: 'customer', column: column('no', 'bigint', undefined, { nullable: false, identity: 'always' }) },
+    { kind: 'change-identity', table: 'customer', column: 'id', to: 'by default' },
     { kind: 'change-type', table: 'customer', column: 'mail', from: MAIL, to: { ...MAIL, typeDetails: '500' }, wider: true },
     { kind: 'change-type', table: 'customer', column: 'name', from: MAIL, to: column('name', 'integer'), wider: false },
     { kind: 'change-type', table: 'customer', column: 'note', from: MAIL, to: column('note', 'jsonb'), wider: false },
@@ -43,15 +46,15 @@ const EVERY_KIND: Change[] = [
     { kind: 'set-default', table: 'customer', column: 'name', default: "'x'::character varying" },
     { kind: 'set-default', table: 'customer', column: 'id', default: "nextval('seq_orders'::regclass)" },
     { kind: 'drop-default', table: 'customer', column: 'name' },
-    { kind: 'set-comment', on: 'column customer.mail', comment: "The customer's mail: where the invoice goes" },
-    { kind: 'set-comment', on: 'table customer' },
+    { kind: 'set-comment', table: 'customer', column: 'mail', comment: "The customer's mail: where the invoice goes" },
+    { kind: 'set-comment', table: 'customer' },
     { kind: 'add-primary-key', table: 'customer', constraint: { name: 'customer_pkey', columns: ['id'] } },
     { kind: 'add-unique', table: 'customer', constraint: { name: 'uq_customer_mail', columns: ['mail'] } },
     { kind: 'add-foreign-key', table: 'customer', foreignKey: { name: 'fk_customer_book', columns: ['id'], target: 'book', targetColumns: ['id'], onUpdate: 'no action', onDelete: 'set null' } },
     { kind: 'add-check', table: 'customer', check: { name: 'ck_customer_name', expression: "(length((name)::text) > 0)" } },
     { kind: 'drop-primary-key', table: 'customer', constraint: 'customer_pkey' },
     { kind: 'drop-unique', table: 'customer', constraint: 'uq_customer_mail' },
-    { kind: 'drop-foreign-key', table: 'customer', constraint: 'fk_customer_book', target: 'book' },
+    { kind: 'drop-foreign-key', table: 'customer', constraint: 'fk_customer_book', references: 'book' },
     { kind: 'drop-check', table: 'customer', constraint: 'ck_customer_name' },
     { kind: 'rename-constraint', table: 'customer', from: 'ck_a', to: 'ck_b' },
     { kind: 'add-index', table: 'customer', index: { name: 'ix_customer_mail', unique: false, method: 'btree', columns: ['mail'] } },
@@ -65,10 +68,10 @@ const EVERY_KIND: Change[] = [
     { kind: 'change-enum', from: { name: 'order_state', labels: ['new'] }, to: { name: 'order_state', labels: ['new', 'paid'] } },
     { kind: 'drop-enum', name: 'old_state' },
     { kind: 'create-domain', domain: DOMAIN },
-    { kind: 'change-domain', from: DOMAIN, to: { ...DOMAIN, type: 'bigint' } },
+    { kind: 'change-domain', from: DOMAIN, to: { ...DOMAIN, type: 'bigint' }, used: false },
+    { kind: 'change-domain', from: DOMAIN, to: { ...DOMAIN, nullable: true, default: '2', checks: [] }, used: true },
     { kind: 'drop-domain', name: 'old_domain' },
     { kind: 'create-materialized-view', view: VIEW },
-    { kind: 'change-materialized-view', from: VIEW, to: VIEW },
     { kind: 'drop-materialized-view', name: 'mv_old' },
 ];
 
@@ -80,6 +83,13 @@ const ANSWERED: Questions = {
     conversion: async (_, columnName) => (columnName === 'note' ? 'to_jsonb(note)' : ''),
 };
 const NOBODY: Questions = { valueForRows: async () => undefined, isRename: async () => undefined, confirmRemoval: async () => false, conversion: async () => undefined };
+/** The changes that only an author can finish: a rename that nobody decided, another expression of a computed column, a domain in use with another type. */
+const UNDECIDED: Change[] = [
+    { kind: 'rename-table', from: 'shop', to: 'store', undecided: true },
+    { kind: 'rename-column', table: 'book', from: 'title', to: 'name', undecided: true },
+    { kind: 'change-generated', table: 'book', column: column('shout', 'text', undefined, { generated: 'upper(title)' }) },
+    { kind: 'change-domain', from: DOMAIN, to: { ...DOMAIN, type: 'bigint' }, used: true },
+];
 
 const folders: string[] = [];
 afterEach(() => folders.splice(0).forEach(folder => rmSync(folder, { recursive: true, force: true })));
@@ -89,7 +99,7 @@ async function written(questions: Questions, options: { single?: boolean }, chan
     const folder = mkdtempSync(path.join(tmpdir(), 'migace-make-'));
     folders.push(folder);
     mkdirSync(path.join(folder, 'migrations'));
-    const snippets = snippetsOf(await partsOf(changes, questions), options);
+    const snippets = snippetsOf(await partsOf(changes, questions, model([CUSTOMER])), options);
     const stamps = stampsFor(new Date(2026, 11, 6, 9, 0), [], snippets.length);
     snippets.forEach((snippet, index) => {
         const migration = `${stamps[index]}-${snippet.name}`;
@@ -111,13 +121,13 @@ describe('The snippets that mig make writes', () => {
 
     test('with the questions unanswered, load without a problem and fail to compile only on their todo parts', async () => {
         const reordered: Change = { kind: 'change-enum', from: { name: 'pay_state', labels: ['a', 'b'] }, to: { name: 'pay_state', labels: ['b', 'a'] } };
-        const project = await written(NOBODY, { single: true }, [...EVERY_KIND, reordered]);
+        const project = await written(NOBODY, { single: true }, [...EVERY_KIND, reordered, ...UNDECIDED]);
 
         expect(project.problems).toEqual([]);
         const failure = await compileProject(project).catch((error: unknown) => error);
         expect(failure).toBeInstanceOf(PlanError);
         const messages = (failure as PlanError).messages.map(message => message.message);
-        expect(messages.length).toBe(10);
+        expect(messages.length).toBe(13);
         expect(messages.filter(message => !message.startsWith('a todo is left: '))).toEqual([]);
     });
 });

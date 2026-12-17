@@ -1,6 +1,8 @@
 import { ADMINISTRATOR_TEXTS } from '@migace/migql';
-import { type GeneratedSnippet, ordered } from './order.js';
+import { firstJson } from '../llm.js';
+import { type GeneratedSnippet, inOrderOfNeeds, ordered } from './order.js';
 import type { GeneratedPart } from './parts.js';
+import { isSlug } from './sql.js';
 
 /** M6.2: an LLM groups the parts into snippets, names them, and describes them for administrators. It never sees a value. */
 
@@ -20,7 +22,6 @@ export interface NamingOptions {
     context?: string;
 }
 
-const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_DOC = 600;
 
 /** The parts in the order in which they run, each with its id: p1, p2, … */
@@ -61,23 +62,6 @@ export function namingQuestion(parts: GeneratedPart[], options: NamingOptions): 
 }
 
 interface AnswerSnippet { name: string, doc: string, parts: Array<{ id: string, name: string, doc: string }> }
-
-/** The first text from a `{` to its `}` that is a JSON object, whatever stands around it. */
-function firstObject(text: string): Record<string, unknown> | undefined {
-    for (let start = text.indexOf('{'); start >= 0; start = text.indexOf('{', start + 1)) {
-        for (let end = text.indexOf('}', start); end >= 0; end = text.indexOf('}', end + 1)) {
-            try {
-                const value = JSON.parse(text.slice(start, end + 1)) as unknown;
-                if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-                    return value as Record<string, unknown>;
-                }
-            } catch {
-                // Not yet the end of the object.
-            }
-        }
-    }
-    return undefined;
-}
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
@@ -120,16 +104,18 @@ function wrongness(snippets: AnswerSnippet[], ids: Set<string>, options: NamingO
     if (missing) {
         return `the part ${missing} is in no snippet`;
     }
+    // The name that the author gave replaces the one of the answer, which then counts for nothing.
+    const named = options.name === undefined;
     const names = new Set<string>();
     for (const snippet of snippets) {
-        if (!one && !SLUG.test(snippet.name)) {
+        if (named && !isSlug(snippet.name)) {
             return `the snippet name "${snippet.name}" is not a slug`;
         }
         if (names.has(snippet.name)) {
             return `two snippets are named ${snippet.name}`;
         }
         names.add(snippet.name);
-        if (!one && options.taken.includes(snippet.name)) {
+        if (named && options.taken.includes(snippet.name)) {
             return `a snippet is named ${snippet.name} already`;
         }
         if (snippet.doc === '') {
@@ -137,7 +123,7 @@ function wrongness(snippets: AnswerSnippet[], ids: Set<string>, options: NamingO
         }
         const partNames = new Set<string>();
         for (const part of snippet.parts) {
-            if (!SLUG.test(part.name)) {
+            if (!isSlug(part.name)) {
                 return `the part name "${part.name}" is not a slug`;
             }
             if (partNames.has(part.name)) {
@@ -155,7 +141,7 @@ function wrongness(snippets: AnswerSnippet[], ids: Set<string>, options: NamingO
  * warning. Anything else that is wrong makes the whole answer wrong.
  */
 export function namedSnippets(answer: string, parts: GeneratedPart[], options: NamingOptions): { snippets: GeneratedSnippet[], warnings: string[] } | { wrong: string } {
-    const object = firstObject(answer);
+    const object = firstJson(answer, 'object');
     if (!object) {
         return { wrong: 'the answer has no JSON object' };
     }
@@ -183,29 +169,9 @@ export function namedSnippets(answer: string, parts: GeneratedPart[], options: N
             return { ...part, name: entry.name, doc: entry.doc };
         }),
     }));
-    const sorted = bySnippetNeeds(snippets);
-    return 'wrong' in sorted ? sorted : { snippets: sorted.snippets, warnings };
-}
-
-/** The snippets in an order where each comes after the snippets whose parts provide what its parts need. */
-function bySnippetNeeds(snippets: GeneratedSnippet[]): { snippets: GeneratedSnippet[] } | { wrong: string } {
-    const needs = (a: GeneratedSnippet, b: GeneratedSnippet) => a !== b && a.parts.some(part => part.requires.some(need => b.parts.some(other => other.provides.includes(need))));
-    for (const a of snippets) {
-        const b = snippets.find(other => needs(a, other) && needs(other, a));
-        if (b) {
-            const [first, second] = [a.name, b.name].sort();
-            return { wrong: `the snippets ${first} and ${second} need each other` };
-        }
+    const inOrder = inOrderOfNeeds(snippets);
+    if ('cycle' in inOrder) {
+        return { wrong: `the snippets ${inOrder.cycle.map(snippet => snippet.name).sort().join(inOrder.cycle.length === 2 ? ' and ' : ', ')} need each other` };
     }
-    // Snippets that need nothing of each other keep the order of the answer.
-    const waiting = [...snippets];
-    const result: GeneratedSnippet[] = [];
-    while (waiting.length > 0) {
-        const ready = waiting.findIndex(snippet => waiting.every(other => !needs(snippet, other)));
-        if (ready === -1) {
-            return { wrong: `the snippets ${waiting.map(snippet => snippet.name).join(', ')} need each other` };
-        }
-        result.push(...waiting.splice(ready, 1));
-    }
-    return { snippets: result };
+    return { snippets: inOrder.ordered, warnings };
 }

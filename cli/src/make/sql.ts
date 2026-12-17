@@ -1,4 +1,5 @@
 import type { Column } from '@migace/core';
+import { writtenName } from '@migace/migql';
 
 /** The types that MigQL knows, by the name of PostgreSQL's catalog, and how MigQL writes them. */
 const MIGQL_TYPES: Record<string, string> = {
@@ -31,16 +32,18 @@ export function postgresqlType(column: Column): string {
     if (!column.typeDetails) {
         return column.type;
     }
-    const time = /^(time|timestamp) (with(?:out)? time zone)$/.exec(column.type);
-    return time ? `${time[1]}(${column.typeDetails}) ${time[2]}` : `${column.type}(${column.typeDetails})`;
+    // The details stand after the first word of a time, and before the brackets of an array.
+    const [, type, array] = /^(.*?)((?:\[\])*)$/.exec(column.type)!;
+    const time = /^(time|timestamp) (with(?:out)? time zone)$/.exec(type);
+    return `${time ? `${time[1]}(${column.typeDetails}) ${time[2]}` : `${type}(${column.typeDetails})`}${array}`;
 }
 
 /**
  * A default as PostgreSQL stores it, written in MigQL so that PostgreSQL stores the same text again; nothing when
- * MigQL cannot say it. `'BRONZE'::character varying` is `'BRONZE'`: PostgreSQL adds the type of the column itself.
+ * MigQL cannot say it, as for `now()` or `CURRENT_DATE`. `'BRONZE'::character varying` is `'BRONZE'`: PostgreSQL adds the type of the column itself.
  */
 export function migqlDefault(stored: string): string | undefined {
-    if (/^\d+(\.\d+)?$/.test(stored) || stored === 'true' || stored === 'false' || stored === 'now()') {
+    if (/^\d+(\.\d+)?$/.test(stored) || stored === 'true' || stored === 'false') {
         return stored;
     }
     const negative = /^'(-\d+(?:\.\d+)?)'::(?:smallint|integer|bigint|numeric)$/.exec(stored);
@@ -55,19 +58,23 @@ export function migqlDefault(stored: string): string | undefined {
     if (moment) {
         return `${moment[2] === 'date' ? 'date' : moment[2] === 'timestamp with time zone' ? 'timestamptz' : 'timestamp'} ${moment[1]}`;
     }
-    return /^CURRENT_(TIMESTAMP|DATE)$/.test(stored) ? stored.toLowerCase() : undefined;
+    return undefined;
 }
 
-/** Words that PostgreSQL reserves: as a name they stand in quotes. */
-const RESERVED = new Set(['all', 'and', 'any', 'array', 'as', 'asc', 'both', 'case', 'cast', 'check', 'collate', 'column', 'constraint', 'create',
-    'current_date', 'current_time', 'current_timestamp', 'current_user', 'default', 'desc', 'distinct', 'do', 'else', 'end', 'except', 'false',
-    'fetch', 'for', 'foreign', 'from', 'grant', 'group', 'having', 'in', 'into', 'leading', 'limit', 'not', 'null', 'offset', 'on', 'only', 'or',
-    'order', 'primary', 'references', 'returning', 'select', 'session_user', 'some', 'table', 'then', 'to', 'trailing', 'true', 'union', 'unique',
-    'user', 'using', 'when', 'where', 'window', 'with']);
+/**
+ * Whether an expression of PostgreSQL has a word that MigQL would read as the name of a column: `CURRENT_DATE` and
+ * its kind are values in SQL and names in MigQL.
+ */
+export function hasSqlValueWord(expression: string): boolean {
+    return /\b(CURRENT_(DATE|TIME|TIMESTAMP|USER|ROLE|CATALOG|SCHEMA)|LOCALTIME|LOCALTIMESTAMP|SESSION_USER|SYSTEM_USER|USER)\b/.test(expression);
+}
 
-/** A name of the schema as SQL and MigQL write it: in quotes when it is not all lower case, or when it is a reserved word. */
-export function name(written: string): string {
-    return /^[a-z_][a-z0-9_]*$/.test(written) && !RESERVED.has(written) ? written : `"${written.replace(/"/g, '""')}"`;
+/** A name of the schema as SQL and MigQL write it: in quotes when either would read it differently without them. */
+export const name = writtenName;
+
+/** Whether a text is a slug, the name of a snippet or a part: lower-case letters and digits, words separated by single dashes. */
+export function isSlug(text: string): boolean {
+    return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(text);
 }
 
 /** A name as a slug: lower case, words separated by single dashes. */

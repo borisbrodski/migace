@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { GeneratedSnippet } from './order.js';
 import type { GeneratedPart, PartBody } from './parts.js';
+import { name } from './sql.js';
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0');
 
@@ -39,8 +40,11 @@ export function newUid(now = Date.now(), random: (size: number) => Uint8Array = 
     return time + Array.from({ length: 16 }, (_, index) => CROCKFORD[parseInt(bits.slice(index * 5, index * 5 + 5), 2)]).join('');
 }
 
-/** A value stays on the line of its key when YAML and MigQL read it the same there. */
+/** A value stays on the line of its key when YAML and MigQL read it the same there. A name in quotes is the name without them for both, also in a list. */
 function fitsOnLine(value: string): boolean {
+    if (NAME_OR_LIST.test(value)) {
+        return true;
+    }
     return !value.includes('\n') && !/:(\s|$)|\s#/.test(value) && !/^[\s'"@`%[\]{},&*!>|?#-]/.test(value) && value.trim() === value && value !== '';
 }
 
@@ -48,6 +52,11 @@ function fitsOnLine(value: string): boolean {
 function entry(indent: string, key: string, value: string): string[] {
     return fitsOnLine(value) ? [`${indent}${key}: ${value}`] : [`${indent}${key}: |`, ...value.split('\n').map(line => `${indent}  ${line}`)];
 }
+
+/** What a flow map takes: a name, also in quotes, or a literal. A list and an expression need the block form. */
+const QUOTED_NAME = '"(?:[^"]|"")*"';
+const NAME_OR_LIST = new RegExp(`^(${QUOTED_NAME}|\\[(?:\\w+|${QUOTED_NAME})(?:, (?:\\w+|${QUOTED_NAME}))*\\])$`);
+const FLOW_VALUE = new RegExp(`^([\\w.-]+|${QUOTED_NAME}|'(?:[^']|'')*')$`);
 
 /** The longest line of an action in flow form; the bookshop's snippets have lines of 121 characters. */
 const MAX_LINE = 140;
@@ -60,8 +69,7 @@ function bodyLines(body: PartBody): string[] {
         return ['      native:', ...entry('        ', 'postgresql', body.native)];
     }
     const flow = `      ${body.action}: { ${body.parameters.map(([key, value]) => `${key}: ${value}`).join(', ')} }`;
-    // A flow map takes a name, a list of names or a literal; an expression needs the block form.
-    const inFlow = body.parameters.every(([, value]) => /^(\[[\w ,]*\]|[\w.-]+|'(?:[^']|'')*')$/.test(value));
+    const inFlow = body.parameters.every(([, value]) => FLOW_VALUE.test(value));
     return inFlow && flow.length <= MAX_LINE ? [flow] : [`      ${body.action}:`, ...body.parameters.flatMap(([key, value]) => entry('        ', key, value))];
 }
 
@@ -81,9 +89,46 @@ function snippetDoc(parts: GeneratedPart[]): string {
     return text === '' ? 'Still to write' : text;
 }
 
+/** A row that the proof inserts after the snippet: one with a value in every column, or one with only the mandatory columns. */
+export interface TestEntry {
+    table: string;
+    fill: 'all' | 'required';
+}
+
+/**
+ * The test data entries of a snippet: a full and a minimal row for every table whose shape a part changes, in an order
+ * in which the proof can insert them. A table stands after the tables that its mandatory foreign keys point to. A
+ * table that points to itself, or to a table that stands later, gets its minimal row first and its full row at the
+ * end, when a row to point to is there.
+ */
+export function testEntries(snippet: GeneratedSnippet): TestEntry[] {
+    const pointsTo = new Map<string, Array<{ table: string, mandatory: boolean }>>(snippet.parts.flatMap(part => (part.testTable !== undefined ? [[part.testTable, []]] : [])));
+    for (const part of snippet.parts) {
+        if (part.pointsTo) {
+            pointsTo.get(part.owner)?.push(part.pointsTo);
+        }
+    }
+    const waiting = [...pointsTo.keys()];
+    const tables: string[] = [];
+    while (waiting.length > 0) {
+        const ready = waiting.findIndex(table => pointsTo.get(table)!.every(target => !target.mandatory || target.table === table || !waiting.includes(target.table)));
+        // A ring of mandatory foreign keys: no row can be the first, and the order of the parts stays.
+        tables.push(...waiting.splice(ready === -1 ? 0 : ready, 1));
+    }
+    const fullRowsLater: TestEntry[] = [];
+    const entries = tables.flatMap((table, index): TestEntry[] => {
+        if (pointsTo.get(table)!.some(target => tables.indexOf(target.table) >= index)) {
+            fullRowsLater.push({ table, fill: 'all' });
+            return [{ table, fill: 'required' }];
+        }
+        return [{ table, fill: 'all' }, { table, fill: 'required' }];
+    });
+    return [...entries, ...fullRowsLater];
+}
+
 /** The text of a snippet file in the profile of the bookshop's snippets. A snippet without parts reminds the author with a `todo`. */
 export function snippetText(snippet: GeneratedSnippet, migration: string, uid: string): string {
-    const tables = [...new Set(snippet.parts.flatMap(part => (part.testTable ? [part.testTable] : [])))];
+    const entries = testEntries(snippet);
     return [
         `migration: ${migration}`,
         `uid: ${uid}`,
@@ -91,6 +136,6 @@ export function snippetText(snippet: GeneratedSnippet, migration: string, uid: s
         '',
         'parts:',
         ...(snippet.parts.length === 0 ? ['  - write-the-parts:', '      todo: write the parts', ''] : snippet.parts.flatMap(partLines)),
-        ...(tables.length === 0 ? [] : ['testdata:', ...tables.flatMap(table => [`  - table: ${table}`, '    fill: all', `  - table: ${table}`, '    fill: required']), '']),
+        ...(entries.length === 0 ? [] : ['testdata:', ...entries.flatMap(entry => [`  - table: ${name(entry.table)}`, `    fill: ${entry.fill}`]), '']),
     ].join('\n');
 }

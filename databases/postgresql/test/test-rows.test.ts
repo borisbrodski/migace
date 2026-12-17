@@ -37,6 +37,14 @@ describe('A row with fill: all', () => {
     });
 });
 
+describe('A column of a domain', () => {
+    test('that does not allow empty values is mandatory: with fill: required it has a value too', async () => {
+        const target = await database('create domain points as integer not null', 'create domain note as varchar(5)', 'create table customer (id bigint primary key, score points, remark note)');
+
+        expect(await rowWriter(target, 'shop').insert(row('customer', 'required'))).toEqual({ id: 9223372036854775807n, score: 1, remark: null });
+    });
+});
+
 // M5.3-AC-15, M5.3-AC-16
 describe('A row with fill: required', () => {
     test('has a value in the mandatory columns only, of one character; every other column is empty', async () => {
@@ -182,6 +190,15 @@ describe('An enumeration', () => {
         const target = await database("create type mood as enum ('calm', 'busy')", 'create table day (id bigint primary key, mood mood not null)');
 
         expect(await rowWriter(target, 'shop').insert(row('day', 'required'))).toMatchObject({ mood: 'calm' });
+    });
+
+    test('in an array: with fill: all the array has the first label, with fill: required it is empty', async () => {
+        const target = await database("create type shelf_kind as enum ('floor', 'wall')", 'create table shelf (id bigint primary key, kinds shelf_kind[] not null)');
+        const writer = rowWriter(target, 'shop');
+
+        // The database gives an array of an enumeration back as its text.
+        expect((await writer.insert(row('shelf', 'all'))).kinds).toBe('{floor}');
+        expect((await writer.insert(row('shelf', 'required'))).kinds).toBe('{}');
     });
 });
 

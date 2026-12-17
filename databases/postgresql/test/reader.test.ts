@@ -48,6 +48,12 @@ describe('Reading tables and columns', () => {
         expect(model.sequences).toEqual([]);
     });
 
+    test('a generated column has its expression as generated, not as a default', async () => {
+        const model = await modelOf('create table invoice (net integer not null, gross integer generated always as (net * 2) stored, tax integer default 19)');
+
+        expect(model.tables[0].columns.map(column => [column.name, column.generated, column.default])).toEqual([['net', undefined, undefined], ['gross', '(net * 2)', undefined], ['tax', undefined, '19']]);
+    });
+
     test('comments on a table and on a column are read', async () => {
         const model = await modelOf(
             'create table customer (id bigint not null, mail varchar(255))',

@@ -1,7 +1,7 @@
-import type { Column, Domain, ForeignKey, Index, KeyConstraint, MaterializedView, Sequence, Table } from '@migace/core';
-import { ADMINISTRATOR_TEXTS } from '@migace/migql';
-import type { Change } from './changes.js';
-import { migqlDefault, migqlType, name, postgresqlType, slug } from './sql.js';
+import type { Column, Domain, ForeignKey, Index, KeyConstraint, MaterializedView, SchemaModel, Sequence, Table } from '@migace/core';
+import { ADMINISTRATOR_TEXTS, expressionProblem, statementProblem } from '@migace/migql';
+import type { Change, RenameQuestion } from './changes.js';
+import { hasSqlValueWord, migqlDefault, migqlType, name, postgresqlType, slug } from './sql.js';
 
 /** A statement of MigQL, an action with its parameters in their order, or SQL of PostgreSQL. */
 export type PartBody =
@@ -35,8 +35,10 @@ export interface GeneratedPart {
     /** What the part makes exist or go, and what has to exist or be gone before it runs. For the order of the parts. */
     provides: string[];
     requires: string[];
-    /** A table whose rows the test data has to cover: the part creates it or changes its columns. */
+    /** A table whose rows the test data has to cover: the part creates it or changes the shape of its columns. */
     testTable?: string;
+    /** For a new foreign key: the table that it points to, and whether every row must point there. For the order of the test rows. */
+    pointsTo?: { table: string, mandatory: boolean };
 }
 
 /**
@@ -46,8 +48,8 @@ export interface GeneratedPart {
 export interface Questions {
     /** A MigQL expression for the rows of the table that exist. */
     valueForRows(table: string, column: Column): Promise<string | undefined>;
-    /** `what` is `column customer.mail customer.email` or `table customer client`, split as from and to. */
-    isRename(from: string, to: string): Promise<boolean | undefined>;
+    /** Asked while the schemas are compared, see `changesBetween`. */
+    isRename: RenameQuestion;
     confirmRemoval(what: string): Promise<boolean | undefined>;
     /** For a type that is not wider: an empty text converts as PostgreSQL does, any other text is the expression of `using`. */
     conversion(table: string, column: string, from: string, to: string): Promise<string | undefined>;
@@ -56,14 +58,54 @@ export interface Questions {
 /** A part as the functions below build it; the doc, the name and the order come later. */
 type Draft = Omit<GeneratedPart, 'summary' | 'doc' | 'provides' | 'requires'> & { sentence: string, provides?: string[], requires?: string[] };
 
-const table = (tableName: string) => `table:${tableName}`;
-const columnKey = (tableName: string, column: string) => `column:${tableName}.${column}`;
+/**
+ * What a part gives and what a part needs, by which the parts are ordered. A need that no part gives is there already;
+ * a need that several parts give waits for all of them.
+ */
+const KEY = {
+    table: (table: string) => `table:${table}`,
+    column: (table: string, column: string) => `column:${table}.${column}`,
+    /** Every row of the column has a value. */
+    filled: (table: string, column: string) => `filled:${table}.${column}`,
+    /** An enum or a domain exists. */
+    type: (type: string) => `type:${type}`,
+    sequence: (sequence: string) => `sequence:${sequence}`,
+    /** The columns are a primary key or a unique constraint, so that a foreign key can point to them. */
+    unique: (table: string, columns: string[]) => `unique:${table}(${columns.join(',')})`,
+    /** No table, index or key has the name any more. */
+    free: (taken: string) => `free:${taken}`,
+    /** The foreign keys that pointed to the table and go are gone. */
+    unreferenced: (table: string) => `unreferenced:${table}`,
+    /** The constraints and indexes of the table that go are gone: a column takes those that use it with it. */
+    unconstrained: (table: string) => `unconstrained:${table}`,
+    /** The materialized views that go are gone; they may read any table. */
+    VIEWS_GONE: 'materialized-views-gone',
+    /** Every change of a table is done. */
+    TABLES: 'tables',
+};
 
-/** The parts for the changes, with unique names, in the order of the changes. */
-export async function partsOf(changes: Change[], questions: Questions): Promise<GeneratedPart[]> {
+const OF_AN_OBJECT = /-(sequence|enum|domain|materialized-view)$/;
+
+/** Where a part stands among the tables: a materialized view goes before them and comes after them, and a type or a sequence goes after them. */
+function inPhase(change: Change, draft: Draft): Draft {
+    const more = (provides: string[], requires: string[]): Draft => ({ ...draft, provides: [...(draft.provides ?? []), ...provides], requires: [...(draft.requires ?? []), ...requires] });
+    if (!OF_AN_OBJECT.test(change.kind)) {
+        return more([KEY.TABLES], [KEY.VIEWS_GONE]);
+    }
+    if (change.kind === 'drop-materialized-view') {
+        return more([KEY.VIEWS_GONE], []);
+    }
+    return change.kind === 'create-materialized-view' || change.kind.startsWith('drop-') ? more([], [KEY.TABLES]) : draft;
+}
+
+/**
+ * The parts for the changes, with unique names, in the order of the changes. `schema` is A, the schema that the
+ * changes lead to.
+ */
+export async function partsOf(changes: Change[], questions: Questions, schema: SchemaModel): Promise<GeneratedPart[]> {
     const drafts: Draft[] = [];
     for (const change of changes) {
-        drafts.push(...await draftsOf(change, questions));
+        drafts.push(...(await draftsOf(change, questions, schema)).map(draft => inPhase(change, draft)));
     }
     const used = new Map<string, number>();
     return drafts.map(({ sentence, provides, requires, ...draft }) => {
@@ -91,76 +133,116 @@ function named(owner: string, what: string, object = '', kind = what.replace(/-/
     return { name: partName(owner, what, object), kind, objects: [owner, ...(object === '' ? [] : [object]), ...more] };
 }
 
-async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> {
+/**
+ * The statement under `do` when MigQL reads it, as SQL of PostgreSQL otherwise. The parser decides, so that a written
+ * snippet always loads. Without a text in MigQL, because MigQL has no words for it, the statement is SQL.
+ */
+async function statement(migql: string | undefined, native: string = migql!): Promise<PartBody> {
+    return migql !== undefined && await statementProblem(migql) === undefined ? { do: migql } : { native };
+}
+
+const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
+
+async function draftsOf(change: Change, questions: Questions, schema: SchemaModel): Promise<Draft[]> {
     switch (change.kind) {
-        case 'create-table': return createTable(change.table);
+        case 'create-table': return createTable(change.table, schema);
         case 'drop-table': return removal(questions, `table ${change.table}`, {
-            provides: change.references.map(target => `gone-references:${target}`),
             owner: change.table, ...named(change.table, 'drop-table'), sign: '-', sentence: `Removes the table ${change.table} and its rows.`, construct: 'drop-table',
-            body: { do: `drop table ${name(change.table)}` }, requires: [`gone-references:${change.table}`],
+            body: await statement(`drop table ${name(change.table)}`),
+            provides: [...change.references.map(KEY.unreferenced), KEY.free(change.table), ...change.frees.map(KEY.free)], requires: [KEY.unreferenced(change.table)],
         });
-        case 'rename-table': return renameTable(change.from, change.to, questions);
+        case 'rename-table': return [{
+            owner: change.to, ...named(change.to, 'rename-table', '', undefined, [change.from]), sign: '~', sentence: `Renames the table ${change.from} to ${change.to}.`, testTable: change.to,
+            body: { native: `alter table ${name(change.from)} rename to ${name(change.to)}` },
+            ...(change.undecided ? { todo: `Decide whether the table ${change.from} is renamed to ${change.to}; if not, create ${change.to} and remove ${change.from}` } : {}),
+            provides: [KEY.table(change.to), KEY.free(change.from)], requires: [KEY.free(change.to)],
+        }];
         case 'add-column': return addColumn(change.table, change.column, questions);
-        case 'drop-column': return dropColumn(change.table, change.column, questions);
-        case 'rename-column': return renameColumn(change.table, change.from, change.to, questions);
+        case 'drop-column': return removal(questions, `column ${change.table}.${change.column}`, {
+            owner: change.table, ...named(change.table, 'drop-column', change.column), sign: '-', sentence: `Removes the column ${change.table}.${change.column} and its values.`,
+            construct: 'alter-table-drop-column', testTable: change.table, body: await statement(`alter table ${name(change.table)} drop column ${name(change.column)}`),
+            requires: [KEY.unreferenced(change.table), KEY.unconstrained(change.table)],
+        });
+        case 'rename-column': return [{
+            owner: change.table, ...named(change.table, 'rename-column', change.from, undefined, [change.to]), sign: '~', construct: 'column-rename',
+            sentence: `Renames the column ${change.table}.${change.from} to ${change.to}.`, testTable: change.table,
+            body: { action: 'column-rename', parameters: [['table', name(change.table)], ['from', name(change.from)], ['to', name(change.to)]] },
+            ...(change.undecided ? { todo: `Decide whether ${change.table}.${change.from} is renamed to ${change.table}.${change.to}; if not, add ${change.table}.${change.to} and remove ${change.table}.${change.from}` } : {}),
+            provides: [KEY.column(change.table, change.to)], requires: [KEY.table(change.table)],
+        }];
         case 'change-type': return changeType(change, questions);
         case 'set-not-null': return setNotNull(change.table, change.column, questions);
-        case 'drop-not-null': return [alterColumn(change.table, change.column, 'drop-not-null', 'drop not null', `Lets the column ${change.table}.${change.column} be empty.`)];
-        case 'set-default': return [alterColumn(change.table, change.column, 'set-default', `set default ${migqlDefault(change.default) ?? change.default}`,
-            `Gives the column ${change.table}.${change.column} the default ${change.default}.`, migqlDefault(change.default) === undefined)];
-        case 'drop-default': return [alterColumn(change.table, change.column, 'drop-default', 'drop default', `Removes the default of the column ${change.table}.${change.column}.`)];
-        case 'set-comment': return [setComment(change.on, change.comment)];
-        case 'add-primary-key': return [addKey(change.table, change.constraint, 'primary key')];
-        case 'add-unique': return [addKey(change.table, change.constraint, 'unique')];
-        case 'add-foreign-key': return [addForeignKey(change.table, change.foreignKey)];
-        case 'add-check': return [{
-            owner: change.table, ...named(change.table, 'add', change.check.name, 'add check'), sign: '+', construct: 'constraint-add-check',
-            sentence: `Adds the check ${change.check.name} to ${change.table}.`,
-            body: migqlCheck(change.check.expression)
-                ? { action: 'constraint-add-check', parameters: [['name', change.check.name], ['table', change.table], ['check', change.check.expression]] }
-                : { native: `alter table ${name(change.table)} add constraint ${name(change.check.name)} check ${change.check.expression}` },
-            requires: [table(change.table)],
+        case 'drop-not-null': return [{ ...await alterColumn(change.table, change.column, 'drop-not-null', 'drop not null', `Lets the column ${change.table}.${change.column} be empty.`), testTable: change.table }];
+        case 'set-default': return [{
+            ...await alterColumn(change.table, change.column, 'set-default', migqlDefault(change.default) && `set default ${migqlDefault(change.default)}`,
+                `Gives the column ${change.table}.${change.column} the default ${change.default}.`, `set default ${change.default}`),
+            requires: [KEY.column(change.table, change.column), ...sequencesOf(change.default).map(KEY.sequence)],
         }];
+        case 'drop-default': return [await alterColumn(change.table, change.column, 'drop-default', 'drop default', `Removes the default of the column ${change.table}.${change.column}.`)];
+        case 'change-identity': return [changeIdentity(change)];
+        case 'change-generated': return [{
+            owner: change.table, ...named(change.table, 'change-generated', change.column.name, 'change generated column'), sign: '~',
+            sentence: `Changes how the database computes the column ${change.table}.${change.column.name}.`, body: { native: '?' },
+            todo: `PostgreSQL cannot change in place how ${change.table}.${change.column.name} is computed` +
+                `${change.column.generated !== undefined ? `, to ${change.column.generated}` : ''}; remove the column and add it again, or write the statement`,
+            requires: [KEY.column(change.table, change.column.name)],
+        }];
+        case 'set-comment': return [setComment(change.table, change.column, change.comment)];
+        case 'add-primary-key': return [await addKey(change.table, change.constraint, 'primary key')];
+        case 'add-unique': return [await addKey(change.table, change.constraint, 'unique')];
+        case 'add-foreign-key': return [addForeignKey(change.table, change.foreignKey, schema)];
+        case 'add-check': {
+            const check = checkForms(change.check.expression);
+            return [{
+                owner: change.table, ...named(change.table, 'add', change.check.name, 'add check'), sign: '+', construct: 'constraint-add-check',
+                sentence: `Adds the check ${change.check.name} to ${change.table}.`,
+                body: check.migql !== undefined && await expressionProblem(check.migql) === undefined
+                    ? { action: 'constraint-add-check', parameters: [['name', name(change.check.name)], ['table', name(change.table)], ['check', check.migql]] }
+                    : { native: `alter table ${name(change.table)} add constraint ${name(change.check.name)} check ${check.native}` },
+                requires: [KEY.table(change.table)],
+            }];
+        }
         case 'drop-primary-key':
         case 'drop-unique':
         case 'drop-check':
         case 'drop-foreign-key': return [{
             owner: change.table, ...named(change.table, 'drop', change.constraint, 'drop constraint'), sign: '-', sentence: `Removes the constraint ${change.constraint} of ${change.table}.`,
             body: { native: `alter table ${name(change.table)} drop constraint ${name(change.constraint)}` },
-            provides: change.kind === 'drop-foreign-key' ? [`gone-references:${change.target}`] : [],
+            provides: [KEY.unconstrained(change.table), KEY.free(change.constraint), ...(change.references !== undefined ? [KEY.unreferenced(change.references)] : [])],
+            // A key goes after the foreign keys that point to it.
+            requires: change.kind === 'drop-primary-key' || change.kind === 'drop-unique' ? [KEY.unreferenced(change.table)] : [],
         }];
         case 'rename-constraint': return [{
             owner: change.table, ...named(change.table, 'rename', change.from, 'rename constraint', [change.to]), sign: '~', sentence: `Renames the constraint ${change.from} of ${change.table} to ${change.to}.`,
             body: { native: `alter table ${name(change.table)} rename constraint ${name(change.from)} to ${name(change.to)}` },
+            provides: [KEY.free(change.from)], requires: [KEY.table(change.table), KEY.free(change.to)],
         }];
-        case 'add-index': return [addIndex(change.table, change.index, true)];
+        case 'add-index': return [await addIndex(change.table, change.index, { concurrently: true })];
         case 'drop-index': return [{
             owner: change.table, ...named(change.table, 'drop', change.index, 'drop index'), sign: '-', sentence: `Removes the index ${change.index} of ${change.table}.`, construct: 'drop-index',
-            body: { do: `drop index ${name(change.index)}` },
+            body: await statement(`drop index ${name(change.index)}`), provides: [KEY.unconstrained(change.table), KEY.free(change.index)],
         }];
         case 'rename-index': return [{
             owner: change.table, ...named(change.table, 'rename', change.from, 'rename index', [change.to]), sign: '~', sentence: `Renames the index ${change.from} of ${change.table} to ${change.to}.`,
             body: { native: `alter index ${name(change.from)} rename to ${name(change.to)}` },
+            provides: [KEY.free(change.from)], requires: [KEY.table(change.table), KEY.free(change.to)],
         }];
-        case 'create-sequence': return [native(change.sequence.name, 'create-sequence', '+', `Creates the sequence ${change.sequence.name}.`, sequenceSql('create', change.sequence))];
+        case 'create-sequence': return [{
+            ...native(change.sequence.name, 'create-sequence', '+', `Creates the sequence ${change.sequence.name}.`, sequenceSql('create', change.sequence)),
+            provides: [KEY.sequence(change.sequence.name)],
+        }];
         case 'change-sequence': return [native(change.to.name, 'change-sequence', '~', `Changes the sequence ${change.to.name}.`, sequenceSql('alter', change.to))];
         case 'drop-sequence': return [native(change.name, 'drop-sequence', '-', `Removes the sequence ${change.name}.`, `drop sequence ${name(change.name)}`)];
-        case 'create-enum': return [native(change.enum.name, 'create-enum', '+', `Creates the enum ${change.enum.name}.`,
-            `create type ${name(change.enum.name)} as enum (${change.enum.labels.map(literal).join(', ')})`)];
+        case 'create-enum': return [{
+            ...native(change.enum.name, 'create-enum', '+', `Creates the enum ${change.enum.name}.`, `create type ${name(change.enum.name)} as enum (${change.enum.labels.map(literal).join(', ')})`),
+            provides: [KEY.type(change.enum.name)],
+        }];
         case 'change-enum': return changeEnum(change.from.name, change.from.labels, change.to.labels);
         case 'drop-enum': return [native(change.name, 'drop-enum', '-', `Removes the enum ${change.name}.`, `drop type ${name(change.name)}`)];
-        case 'create-domain': return [native(change.domain.name, 'create-domain', '+', `Creates the domain ${change.domain.name}.`, domainSql(change.domain))];
-        case 'change-domain': return [
-            native(change.to.name, 'drop-domain', '-', `Removes the domain ${change.to.name}, to create it again with its new definition.`, `drop domain ${name(change.to.name)}`),
-            native(change.to.name, 'create-domain', '+', `Creates the domain ${change.to.name} with its new definition.`, domainSql(change.to)),
-        ];
+        case 'create-domain': return [{ ...native(change.domain.name, 'create-domain', '+', `Creates the domain ${change.domain.name}.`, domainSql(change.domain)), provides: [KEY.type(change.domain.name)] }];
+        case 'change-domain': return changeDomain(change.from, change.to, change.used);
         case 'drop-domain': return [native(change.name, 'drop-domain', '-', `Removes the domain ${change.name}.`, `drop domain ${name(change.name)}`)];
         case 'create-materialized-view': return materializedView(change.view);
-        case 'change-materialized-view': return [
-            native(change.to.name, 'drop-materialized-view', '-', `Removes the materialized view ${change.to.name}, to create it again with its new definition.`,
-                `drop materialized view ${name(change.to.name)}`),
-            ...materializedView(change.to),
-        ];
         case 'drop-materialized-view': return [native(change.name, 'drop-materialized-view', '-', `Removes the materialized view ${change.name}.`,
             `drop materialized view ${name(change.name)}`)];
         case 'left-to-schema':
@@ -168,79 +250,121 @@ async function draftsOf(change: Change, questions: Questions): Promise<Draft[]> 
     }
 }
 
-const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
-
 function native(owner: string, what: string, sign: Draft['sign'], sentence: string, sql: string, kind?: string): Draft {
     return { owner, ...named(owner, what, '', kind), sign, sentence, body: { native: sql } };
 }
 
-/** A column as `create table` and `add column` write it, in MigQL or, with `sql`, in PostgreSQL; nothing when MigQL cannot say it. */
-function columnText(column: Column, sql = false): string | undefined {
-    const type = sql ? postgresqlType(column) : migqlType(column);
-    const value = column.default === undefined ? undefined : sql ? column.default : migqlDefault(column.default);
-    if (type === undefined || (column.default !== undefined && value === undefined)) {
-        return undefined;
-    }
-    return [name(column.name), type, ...(column.nullable ? [] : ['not null']), ...(value !== undefined ? [`default ${value}`] : [])].join(' ');
+/** The sequences that a default takes its values from: `nextval('customer_no_seq'::regclass)`. */
+function sequencesOf(stored: string | undefined): string[] {
+    return [...(stored ?? '').matchAll(/nextval\('("?)([^'"]+)\1'::regclass\)/g)].map(match => match[2]);
 }
 
-/** A check expression that MigQL can read: no casts, no array or pattern operators. */
-const migqlCheck = (expression: string) => !/::|\bANY\b|\bARRAY\b|~/.test(expression);
+/** What has to exist before a column of this type and with this default can: its enum or domain, and the sequence of its default. */
+const columnNeeds = (column: Column) => [KEY.type(column.type.replace(/\[\]$/, '')), ...sequencesOf(column.default).map(KEY.sequence)];
 
-function createTable(created: Table): Draft[] {
+/**
+ * A column as `create table` and `add column` write it: as PostgreSQL stores it, and in MigQL, with the type and the
+ * default as MigQL writes them. MigQL has no words for a default that is no constant, nor for a column that the
+ * database numbers or computes.
+ */
+function columnForms(column: Column): { migql?: string, native: string } {
+    const computed = column.generated !== undefined ? [`generated always as ${column.generated} stored`] : column.identity ? [`generated ${column.identity} as identity`] : [];
+    const form = (type: string, value: string | undefined) =>
+        [name(column.name), type, ...computed, ...(column.nullable ? [] : ['not null']), ...(value !== undefined ? [`default ${value}`] : [])].join(' ');
+    const value = column.default === undefined ? undefined : migqlDefault(column.default);
+    const inMigql = computed.length === 0 && (column.default === undefined || value !== undefined);
+    return { ...(inMigql ? { migql: form(migqlType(column) ?? postgresqlType(column), value) } : {}), native: form(postgresqlType(column), column.default) };
+}
+
+/**
+ * A check as PostgreSQL stores it, written so that PostgreSQL stores the same text again. A list of values for a
+ * varchar column is stored as `(c)::text = ANY ((ARRAY['a'::character varying])::text[])`, and only `c IN ('a')` gives
+ * that text back. In MigQL the values of the list stand without their type.
+ */
+function checkForms(expression: string): { migql?: string, native: string } {
+    const written = (values: (list: string) => string) => expression.replace(/\(([^()]+)\)::text (= ANY|<> ALL) \(\(ARRAY\[(.*?)\]\)::text\[\]\)/g,
+        (_all, column: string, operator: string, list: string) => `${column} ${operator === '= ANY' ? 'IN' : 'NOT IN'} (${values(list)})`);
+    return { native: written(list => list), ...(hasSqlValueWord(expression) ? {} : { migql: written(list => list.replace(/('(?:[^']|'')*')::character varying/g, '$1')) }) };
+}
+
+async function createTable(created: Table, schema: SchemaModel): Promise<Draft[]> {
     const owner = created.name;
-    const keys = [
+    const keys = [...(created.primaryKey ? [created.primaryKey] : []), ...created.uniques];
+    const checks = created.checks.map(check => ({ name: check.name, ...checkForms(check.expression) }));
+    const columns = created.columns.map(columnForms);
+    const inMigql = [...columns, ...checks].every(each => each.migql !== undefined);
+    const text = (form: 'migql' | 'native') => `create table ${name(owner)} (\n${[
+        ...columns.map(column => column[form]),
         ...(created.primaryKey ? [`constraint ${name(created.primaryKey.name)} primary key (${created.primaryKey.columns.map(name).join(', ')})`] : []),
         ...created.uniques.map(unique => `constraint ${name(unique.name)} unique (${unique.columns.map(name).join(', ')})`),
-        ...created.checks.map(check => `constraint ${name(check.name)} check ${check.expression}`),
-    ];
-    const migql = created.columns.map(column => columnText(column));
-    const isNative = migql.some(text => text === undefined) || !created.checks.every(check => migqlCheck(check.expression));
-    const lines = [...(isNative ? created.columns.map(column => columnText(column, true)!) : migql as string[]), ...keys];
-    const statement = `create table ${name(owner)} (\n${lines.map(line => `  ${line}`).join(',\n')}\n)`;
+        ...checks.map(check => `constraint ${name(check.name)} check ${check[form]}`),
+    ].map(line => `  ${line}`).join(',\n')}\n)`;
     return [
         {
-            owner, ...named(owner, 'create-table'), sign: '+', sentence: `Creates the table ${owner}.`, construct: 'create-table', testTable: owner,
-            body: isNative ? { native: statement } : { do: statement }, provides: [table(owner), ...created.columns.map(column => columnKey(owner, column.name))],
+            owner, ...named(owner, 'create-table'), sign: '+', sentence: `Creates the table ${owner}.`, construct: 'create-table', body: await statement(inMigql ? text('migql') : undefined, text('native')),
+            testTable: owner,
+            provides: [KEY.table(owner), ...created.columns.map(column => KEY.column(owner, column.name)), ...keys.map(key => KEY.unique(owner, key.columns))],
+            requires: [KEY.free(owner), ...keys.map(key => KEY.free(key.name)), ...created.columns.flatMap(columnNeeds)],
         },
-        ...created.foreignKeys.map(foreignKey => addForeignKey(owner, foreignKey)),
-        ...created.indexes.map(index => addIndex(owner, index, false)),
+        ...(created.comment !== undefined ? [setComment(owner, undefined, created.comment)] : []),
+        ...created.columns.filter(column => column.comment !== undefined).map(column => setComment(owner, column.name, column.comment)),
+        ...created.foreignKeys.map(foreignKey => addForeignKey(owner, foreignKey, schema)),
+        ...await Promise.all(created.indexes.map(index => addIndex(owner, index, { concurrently: false }))),
     ];
 }
 
-function addForeignKey(owner: string, foreignKey: ForeignKey): Draft {
-    const columns = (list: string[]) => (list.length === 1 ? list[0] : `[${list.join(', ')}]`);
-    const parameters: Array<[string, string]> = [['name', foreignKey.name], ['table', owner], ['columns', columns(foreignKey.columns)], ['references', foreignKey.target]];
+function addForeignKey(owner: string, foreignKey: ForeignKey, schema: SchemaModel): Draft {
+    const columns = (list: string[]) => (list.length === 1 ? name(list[0]) : `[${list.map(name).join(', ')}]`);
+    const primaryKey = schema.tables.find(table => table.name === foreignKey.target)?.primaryKey?.columns ?? [];
+    const toPrimaryKey = primaryKey.join('\n') === foreignKey.targetColumns.join('\n');
+    const columnsOfOwner = schema.tables.find(table => table.name === owner)?.columns ?? [];
     return {
+        pointsTo: { table: foreignKey.target, mandatory: foreignKey.columns.every(column => columnsOfOwner.some(each => each.name === column && !each.nullable)) },
         owner, ...named(owner, 'add', foreignKey.name, 'add foreign key', [foreignKey.target]), sign: '+', construct: 'constraint-add-foreign-key',
         sentence: `Adds the foreign key ${foreignKey.name} from ${owner} to ${foreignKey.target}.`,
+        // The action knows no rule for an update of the referenced key.
         body: foreignKey.onUpdate !== 'no action' ? { native: `alter table ${name(owner)} add constraint ${name(foreignKey.name)} foreign key (${foreignKey.columns.map(name).join(', ')}) ` +
             `references ${name(foreignKey.target)} (${foreignKey.targetColumns.map(name).join(', ')}) on update ${foreignKey.onUpdate} on delete ${foreignKey.onDelete}` } : {
             action: 'constraint-add-foreign-key',
-            parameters: [...parameters, ...(foreignKey.onDelete !== 'no action' ? [['on-delete', foreignKey.onDelete] as [string, string]] : [])],
+            parameters: [
+                ['name', name(foreignKey.name)], ['table', name(owner)], ['columns', columns(foreignKey.columns)], ['references', name(foreignKey.target)],
+                ...(toPrimaryKey ? [] : [['referenced-columns', columns(foreignKey.targetColumns)] as [string, string]]),
+                ...(foreignKey.onDelete !== 'no action' ? [['on-delete', foreignKey.onDelete] as [string, string]] : []),
+            ],
         },
-        requires: [table(owner), table(foreignKey.target), ...foreignKey.columns.map(column => columnKey(owner, column))],
+        requires: [KEY.table(owner), KEY.table(foreignKey.target), ...foreignKey.columns.map(column => KEY.column(owner, column)), KEY.unique(foreignKey.target, foreignKey.targetColumns)],
     };
 }
 
-function addKey(owner: string, key: KeyConstraint, rule: 'primary key' | 'unique'): Draft {
+async function addKey(owner: string, key: KeyConstraint, rule: 'primary key' | 'unique'): Promise<Draft> {
     return {
         owner, ...named(owner, 'add', key.name, rule === 'unique' ? 'add unique constraint' : 'add primary key'), sign: '+', sentence: `Adds the ${rule === 'unique' ? 'unique constraint' : 'primary key'} ${key.name} to ${owner}.`,
         construct: 'alter-table-add-constraint',
-        body: { do: `alter table ${name(owner)} add constraint ${name(key.name)} ${rule} (${key.columns.map(name).join(', ')})` },
-        requires: [table(owner), ...key.columns.map(column => columnKey(owner, column))],
+        body: await statement(`alter table ${name(owner)} add constraint ${name(key.name)} ${rule} (${key.columns.map(name).join(', ')})`),
+        provides: [KEY.unique(owner, key.columns)], requires: [KEY.table(owner), KEY.free(key.name), ...key.columns.map(column => KEY.column(owner, column))],
     };
 }
 
-/** A new index; on a table that exists before the snippet it is built concurrently, so that writes go on. */
-function addIndex(owner: string, index: Index, concurrently: boolean, sentenceOwner = owner): Draft {
-    const plain = index.method === 'btree' && index.condition === undefined && index.columns.every(column => /^[A-Za-z_][\w ]*$/.test(column) || /^"[^"]+"$/.test(column));
-    const head = `create ${index.unique ? 'unique ' : ''}index ${concurrently ? 'concurrently ' : ''}${name(index.name)} on ${name(owner)}`;
+/** A column of an index as the model has it, when it is the name of a column and nothing else: no order, no expression. */
+function indexedColumn(written: string): string | undefined {
+    const quoted = /^"((?:[^"]|"")+)"$/.exec(written);
+    return quoted ? quoted[1].replace(/""/g, '"') : /^[a-z_][a-z0-9_]*$/.test(written) ? written : undefined;
+}
+
+/**
+ * A new index. MigQL says an index on columns; on a table that exists before the snippet it is built concurrently,
+ * so that writes go on. An index with an order, an expression, a condition or another method is SQL of PostgreSQL,
+ * and it is built inside the transaction of its part, which blocks writes while it is built.
+ */
+async function addIndex(owner: string, index: Index, options: { concurrently: boolean, onWhat?: string, native?: boolean }): Promise<Draft> {
+    const columns = index.columns.map(indexedColumn);
+    const head = (concurrently: boolean) => `create ${index.unique ? 'unique ' : ''}index ${concurrently ? 'concurrently ' : ''}${name(index.name)} on ${name(owner)}`;
+    const sql = `${head(false)} using ${index.method} (${index.columns.join(', ')})${index.condition ? ` where ${index.condition}` : ''}`;
+    const plain = !options.native && index.method === 'btree' && index.condition === undefined && columns.every(column => column !== undefined);
     return {
-        owner, ...named(owner, 'add', index.name, 'add index'), sign: '+', sentence: `Adds the index ${index.name} on ${sentenceOwner}.`, construct: 'create-index',
-        body: plain ? { do: `${head} (${index.columns.map(column => name(column.replace(/^"|"$/g, ''))).join(', ')})` }
-            : { native: `${head} using ${index.method} (${index.columns.join(', ')})${index.condition ? ` where ${index.condition}` : ''}` },
-        requires: [table(owner)],
+        owner, ...named(owner, 'add', index.name, 'add index'), sign: '+', sentence: `Adds the index ${index.name} on ${options.onWhat ?? owner}.`, construct: 'create-index',
+        body: plain ? await statement(`${head(options.concurrently)} (${columns.map(column => name(column!)).join(', ')})`, sql) : { native: sql },
+        requires: [KEY.table(owner), KEY.free(index.name), ...columns.flatMap(column => (column !== undefined ? [KEY.column(owner, column)] : []))],
     };
 }
 
@@ -257,100 +381,76 @@ async function removal(questions: Questions, what: string, part: Draft): Promise
 }
 
 async function addColumn(owner: string, column: Column, questions: Questions): Promise<Draft[]> {
-    const added = (text: string, isNative: boolean): Draft => ({
-        owner, ...named(owner, 'add-column', column.name), sign: '+', sentence: `Adds the column ${owner}.${column.name}.`, construct: 'alter-table-add-column',
-        testTable: owner, body: isNative ? { native: `alter table ${name(owner)} add column ${text}` } : { do: `alter table ${name(owner)} add column ${text}` },
-        provides: [columnKey(owner, column.name)], requires: [table(owner)],
-    });
-    if (column.nullable || column.default !== undefined) {
-        const migql = columnText(column);
-        return [migql !== undefined ? added(migql, false) : added(columnText(column, true)!, true)];
-    }
-    // A mandatory column without a default: the rows that exist need a value first.
-    const empty = { ...column, nullable: true };
-    const migql = columnText(empty);
-    return [migql !== undefined ? added(migql, false) : added(columnText(empty, true)!, true), ...await setNotNull(owner, column, questions)];
+    // A mandatory column that the database does not fill itself: it is added empty, and the rows that exist get a value first.
+    const filledLater = !column.nullable && column.default === undefined && column.identity === undefined && column.generated === undefined;
+    const forms = columnForms(filledLater ? { ...column, nullable: true } : column);
+    return [
+        {
+            owner, ...named(owner, 'add-column', column.name), sign: '+', sentence: `Adds the column ${owner}.${column.name}.`, construct: 'alter-table-add-column', testTable: owner,
+            body: await statement(forms.migql && `alter table ${name(owner)} add column ${forms.migql}`, `alter table ${name(owner)} add column ${forms.native}`),
+            provides: [KEY.column(owner, column.name)], requires: [KEY.table(owner), ...columnNeeds(column)],
+        },
+        ...(filledLater ? await setNotNull(owner, column, questions) : []),
+        ...(column.comment !== undefined ? [setComment(owner, column.name, column.comment)] : []),
+    ];
 }
 
 async function setNotNull(owner: string, column: Column, questions: Questions): Promise<Draft[]> {
     const value = await questions.valueForRows(owner, column);
+    const fill = (text: string) => `update ${name(owner)} set ${name(column.name)} = ${text} where ${name(column.name)} is null`;
     return [
         {
             owner, ...named(owner, 'fill', column.name), sign: '~', sentence: `Fills the empty rows of the column ${owner}.${column.name}.`, construct: 'update',
-            body: { do: `update ${name(owner)} set ${name(column.name)} = ${value ?? '?'} where ${name(column.name)} is null` },
-            ...(value === undefined ? { todo: `Choose a value for the rows of ${owner} that exist` } : {}),
-            provides: [`filled:${owner}.${column.name}`], requires: [columnKey(owner, column.name)],
+            ...(value === undefined ? { body: { do: fill('?') }, todo: `Choose a value for the rows of ${owner} that exist` } : { body: await statement(fill(value)) }),
+            provides: [KEY.filled(owner, column.name)], requires: [KEY.column(owner, column.name)],
         },
         {
-            owner, ...named(owner, 'set-not-null', column.name), sign: '~', sentence: `Makes the column ${owner}.${column.name} mandatory.`, construct: 'column-set-not-null',
-            testTable: owner, body: { action: 'column-set-not-null', parameters: [['table', owner], ['column', column.name]] }, requires: [`filled:${owner}.${column.name}`],
+            owner, ...named(owner, 'set-not-null', column.name), sign: '~', sentence: `Makes the column ${owner}.${column.name} mandatory.`, construct: 'column-set-not-null', testTable: owner,
+            body: { action: 'column-set-not-null', parameters: [['table', name(owner)], ['column', name(column.name)]] }, requires: [KEY.filled(owner, column.name)],
         },
     ];
 }
 
-function dropColumn(owner: string, column: string, questions: Questions): Promise<Draft[]> {
-    return removal(questions, `column ${owner}.${column}`, {
-        owner, ...named(owner, 'drop-column', column), sign: '-', sentence: `Removes the column ${owner}.${column} and its values.`, construct: 'alter-table-drop-column',
-        testTable: owner, body: { do: `alter table ${name(owner)} drop column ${name(column)}` },
-    });
-}
-
-async function renameColumn(owner: string, from: Column, to: Column, questions: Questions): Promise<Draft[]> {
-    const answer = await questions.isRename(`column ${owner}.${from.name}`, `${owner}.${to.name}`);
-    if (answer === false) {
-        return [...await addColumn(owner, to, questions), ...await dropColumn(owner, from.name, questions)];
-    }
-    return [{
-        owner, ...named(owner, 'rename-column', from.name, undefined, [to.name]), sign: '~', sentence: `Renames the column ${owner}.${from.name} to ${to.name}.`, construct: 'column-rename',
-        testTable: owner, body: { action: 'column-rename', parameters: [['table', owner], ['from', from.name], ['to', to.name]] },
-        ...(answer === undefined ? { todo: `Decide whether ${owner}.${from.name} is renamed to ${owner}.${to.name}; if not, add ${owner}.${to.name} and remove ${owner}.${from.name}` } : {}),
-        provides: [columnKey(owner, to.name)], requires: [table(owner)],
-    }];
-}
-
-async function renameTable(from: Table, to: Table, questions: Questions): Promise<Draft[]> {
-    const answer = await questions.isRename(`table ${from.name}`, to.name);
-    if (answer === false) {
-        return [...createTable(to), ...await draftsOf({ kind: 'drop-table', table: from.name, references: from.foreignKeys.map(foreignKey => foreignKey.target) }, questions)];
-    }
-    return [{
-        owner: from.name, ...named(from.name, 'rename-table', '', undefined, [to.name]), sign: '~', sentence: `Renames the table ${from.name} to ${to.name}.`, testTable: to.name,
-        body: { native: `alter table ${name(from.name)} rename to ${name(to.name)}` },
-        ...(answer === undefined ? { todo: `Decide whether the table ${from.name} is renamed to ${to.name}; if not, create ${to.name} and remove ${from.name}` } : {}),
-        provides: [table(to.name), ...to.columns.map(column => columnKey(to.name, column.name))],
-    }];
-}
-
-function alterColumn(owner: string, column: string, what: string, change: string, sentence: string, isNative = false): Draft {
-    const statement = `alter table ${name(owner)} alter column ${name(column)} ${change}`;
+/** `alter table … alter column …`, in MigQL and, where its words differ, as PostgreSQL says it. */
+async function alterColumn(owner: string, column: string, what: string, change: string | undefined, sentence: string, nativeChange: string = change!): Promise<Draft> {
+    const head = `alter table ${name(owner)} alter column ${name(column)}`;
     return {
-        owner, ...named(owner, what, column), sign: '~', sentence, construct: 'alter-table-alter-column', body: isNative ? { native: statement } : { do: statement },
-        requires: [columnKey(owner, column)],
+        owner, ...named(owner, what, column), sign: '~', sentence, construct: 'alter-table-alter-column', body: await statement(change && `${head} ${change}`, `${head} ${nativeChange}`),
+        requires: [KEY.column(owner, column)],
     };
 }
 
 async function changeType(change: Extract<Change, { kind: 'change-type' }>, questions: Questions): Promise<Draft[]> {
     const { table: owner, column, from, to } = change;
-    const type = migqlType(to);
+    const [migql, sql] = [`type ${migqlType(to) ?? postgresqlType(to)}`, `type ${postgresqlType(to)}`];
     const sentence = `Changes the type of the column ${owner}.${column} from ${postgresqlType(from)} to ${postgresqlType(to)}.`;
+    const needs = { testTable: owner, requires: [KEY.column(owner, column), ...columnNeeds(to)] };
     if (change.wider) {
-        // A wider type is always one of MigQL: bigint, integer, a longer varchar, text, or a larger numeric.
-        return [{ ...alterColumn(owner, column, 'widen', `type ${type!}`, sentence), testTable: owner }];
+        return [{ ...await alterColumn(owner, column, 'widen', migql, sentence, sql), ...needs }];
     }
     const using = await questions.conversion(owner, column, postgresqlType(from), postgresqlType(to));
-    const part = { ...alterColumn(owner, column, 'change-type', `type ${using ? postgresqlType(to) : type ?? postgresqlType(to)}${using ? ` using ${using}` : ''}`,
-        sentence, Boolean(using) || type === undefined), testTable: owner };
+    const part = { ...await alterColumn(owner, column, 'change-type', using ? undefined : migql, sentence, using ? `${sql} using ${using}` : sql), ...needs };
     return [using === undefined ? { ...part, todo: `Confirm the new type of ${owner}.${column}, ${postgresqlType(from)} to ${postgresqlType(to)}, or give the conversion with using` } : part];
 }
 
-function setComment(on: string, comment: string | undefined): Draft {
-    const [kind, target] = on.split(' ');
-    const owner = target.split('.')[0];
+function changeIdentity(change: Extract<Change, { kind: 'change-identity' }>): Draft {
+    const { table: owner, column, from, to } = change;
+    const [what, action, sentence] = to === undefined ? ['drop-identity', 'drop identity', `The database no longer numbers the column ${owner}.${column}.`]
+        : from === undefined ? ['add-identity', `add generated ${to} as identity`, `Lets the database number the column ${owner}.${column}.`]
+            : ['set-identity', `set generated ${to}`, `Changes whether a value can be given for the identity column ${owner}.${column}.`];
     return {
-        owner, ...named(owner, 'comment', kind === 'column' ? target.split('.')[1] : '', `set comment on ${kind}`), sign: '~',
-        sentence: comment === undefined ? `Removes the comment on the ${on}.` : `Sets the comment on the ${on}.`,
-        body: { native: `comment on ${kind} ${target.split('.').map(name).join('.')} is ${comment === undefined ? 'null' : literal(comment)}` },
-        requires: [kind === 'column' ? columnKey(owner, target.split('.')[1]) : table(owner)],
+        owner, ...named(owner, what, column), sign: '~', sentence, body: { native: `alter table ${name(owner)} alter column ${name(column)} ${action}` },
+        requires: [KEY.column(owner, column)],
+    };
+}
+
+function setComment(owner: string, column: string | undefined, comment: string | undefined): Draft {
+    const [kind, target] = column === undefined ? ['table', name(owner)] : ['column', `${name(owner)}.${name(column)}`];
+    const on = `the ${kind} ${column === undefined ? owner : `${owner}.${column}`}`;
+    return {
+        owner, ...named(owner, 'comment', column ?? '', `set comment on ${kind}`), sign: '~', sentence: comment === undefined ? `Removes the comment on ${on}.` : `Sets the comment on ${on}.`,
+        body: { native: `comment on ${kind} ${target} is ${comment === undefined ? 'null' : literal(comment)}` },
+        requires: [column === undefined ? KEY.table(owner) : KEY.column(owner, column)],
     };
 }
 
@@ -361,7 +461,37 @@ function sequenceSql(verb: 'create' | 'alter', sequence: Sequence): string {
 
 function domainSql(domain: Domain): string {
     return [`create domain ${name(domain.name)} as ${domain.type}`, ...(domain.default !== undefined ? [`default ${domain.default}`] : []),
-        ...(domain.nullable ? [] : ['not null']), ...domain.checks.map(check => `constraint ${name(check.name)} ${check.expression}`)].join(' ');
+        ...(domain.nullable ? [] : ['not null']), ...domain.checks.map(check => `constraint ${name(check.name)} check ${check.expression}`)].join(' ');
+}
+
+/**
+ * A domain that no column uses is removed and created again. One in use keeps its place: its default, whether it may
+ * be empty, and its checks are changed one statement at a time. Its type cannot change while a column has it.
+ */
+function changeDomain(from: Domain, to: Domain, used: boolean): Draft[] {
+    const owner = to.name;
+    if (!used) {
+        return [
+            native(owner, 'drop-domain', '-', `Removes the domain ${owner}, to create it again with its new definition.`, `drop domain ${name(owner)}`),
+            { ...native(owner, 'create-domain', '+', `Creates the domain ${owner} with its new definition.`, domainSql(to)), provides: [KEY.type(owner)] },
+        ];
+    }
+    if (from.type !== to.type) {
+        return [{
+            ...native(owner, 'change-domain', '~', `Changes the type of the domain ${owner}.`, '?'),
+            todo: `Change the type of the domain ${owner} from ${from.type} to ${to.type}; PostgreSQL cannot do it while a column has the domain as its type`,
+        }];
+    }
+    const alter = (what: string, sentence: string, change: string, object = '') => ({ ...native(owner, what, '~', sentence, `alter domain ${name(owner)} ${change}`, 'change domain'), name: partName(owner, what, object) });
+    const gone = from.checks.filter(check => !to.checks.some(other => other.name === check.name && other.expression === check.expression));
+    const added = to.checks.filter(check => !from.checks.some(other => other.name === check.name && other.expression === check.expression));
+    return [
+        ...(from.default !== to.default ? [alter(to.default === undefined ? 'drop-default' : 'set-default', `Changes the default of the domain ${owner}.`, to.default === undefined ? 'drop default' : `set default ${to.default}`)] : []),
+        ...(from.nullable !== to.nullable ? [alter(to.nullable ? 'drop-not-null' : 'set-not-null', to.nullable ? `Lets a value of the domain ${owner} be empty.` : `Makes a value of the domain ${owner} mandatory.`,
+            to.nullable ? 'drop not null' : 'set not null')] : []),
+        ...gone.map(check => alter('drop', `Removes the check ${check.name} of the domain ${owner}.`, `drop constraint ${name(check.name)}`, check.name)),
+        ...added.map(check => alter('add', `Adds the check ${check.name} to the domain ${owner}.`, `add constraint ${name(check.name)} check ${check.expression}`, check.name)),
+    ];
 }
 
 /** Labels added at the end, one part each; any other change of the labels is a todo. */
@@ -377,14 +507,10 @@ function changeEnum(owner: string, from: string[], to: string[]): Draft[] {
     }];
 }
 
-function materializedView(view: MaterializedView): Draft[] {
+async function materializedView(view: MaterializedView): Promise<Draft[]> {
     return [
         native(view.name, 'create-materialized-view', '+', `Creates the materialized view ${view.name} and fills it.`,
             `create materialized view ${name(view.name)} as\n${view.definition.replace(/;\s*$/, '')}`),
-        ...view.indexes.map(index => {
-            const part = addIndex(view.name, index, false, `the materialized view ${view.name}`);
-            const body = 'do' in part.body ? { native: `create ${index.unique ? 'unique ' : ''}index ${name(index.name)} on ${name(view.name)} using ${index.method} (${index.columns.join(', ')})` } : part.body;
-            return { ...part, body };
-        }),
+        ...await Promise.all(view.indexes.map(index => addIndex(view.name, index, { concurrently: false, onWhat: `the materialized view ${view.name}`, native: true }))),
     ];
 }

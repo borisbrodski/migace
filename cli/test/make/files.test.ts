@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { fileName, newUid, snippetText, stampsFor } from '../../src/make/files.js';
+import { fileName, newUid, snippetText, stampsFor, testEntries } from '../../src/make/files.js';
 import type { GeneratedSnippet } from '../../src/make/order.js';
 import type { GeneratedPart } from '../../src/make/parts.js';
 
@@ -112,10 +112,11 @@ describe('The text of a snippet', () => {
         ]);
     });
 
-    test('writes the parameters of an action in block form when they do not fit on one line or hold a comma', () => {
+    test('writes the parameters of an action in block form when they do not fit on one line or hold a list or an expression; a name in quotes stays on its line', () => {
         const snippet: GeneratedSnippet = { name: 'review', parts: [
             part('review-add-check', 'Adds a check.', { action: 'constraint-add-check', parameters: [['name', 'ck'], ['table', 'review'], ['check', '(stars IN (1, 2))']] }),
-            part('review-add-fk', 'Adds a key.', { action: 'constraint-add-foreign-key', parameters: [['name', 'fk'], ['table', 'review'], ['columns', '[book_id, currency]'], ['references', 'price']] }),
+            part('review-add-fk', 'Adds a key.', { action: 'constraint-add-foreign-key', parameters: [['name', 'fk'], ['table', 'review'], ['columns', '[book_id, "where"]'], ['references', '"Price List"']] }),
+            part('review-rename', 'Renames a column.', { action: 'column-rename', parameters: [['table', 'review'], ['from', '"where"'], ['to', 'place']] }),
         ] };
 
         expect(snippetText(snippet, 'm', 'U').split('\n').slice(5)).toEqual([
@@ -128,7 +129,16 @@ describe('The text of a snippet', () => {
             '',
             '  - review-add-fk:',
             '      doc: Adds a key. The lock is short.',
-            '      constraint-add-foreign-key: { name: fk, table: review, columns: [book_id, currency], references: price }',
+            // A flow map takes no list: the parameters stand one per line.
+            '      constraint-add-foreign-key:',
+            '        name: fk',
+            '        table: review',
+            '        columns: [book_id, "where"]',
+            '        references: "Price List"',
+            '',
+            '  - review-rename:',
+            '      doc: Renames a column. The lock is short.',
+            '      column-rename: { table: review, from: "where", to: place }',
             '',
         ]);
         const long: GeneratedSnippet = { name: 'review', parts: [part('p', 'Adds a key.', { action: 'constraint-add-foreign-key',
@@ -148,5 +158,46 @@ describe('The text of a snippet', () => {
             '      todo: write the parts',
             '',
         ].join('\n'));
+    });
+});
+
+// M6.1-AC-30: the entries stand in an order in which the proof can insert their rows.
+describe('The test data entries of a snippet', () => {
+    /** The parts of a new table: the table, then one for each of its foreign keys. */
+    const creates = (tableName: string, pointsTo: Array<{ table: string, mandatory: boolean }> = []) => [
+        part(`${tableName}-create-table`, 'Creates a table.', { do: 'create table t (id bigint)' }, { owner: tableName, testTable: tableName }),
+        ...pointsTo.map(target => part(`${tableName}-add-fk`, 'Adds a foreign key.', { do: 'x' }, { owner: tableName, pointsTo: target })),
+    ];
+    const entries = (...parts: GeneratedPart[][]) => testEntries({ name: 's', parts: parts.flat() }).map(entry => `${entry.table} ${entry.fill}`);
+
+    test('are a full and a minimal row for every table whose shape a part changes, each table once', () => {
+        expect(entries(creates('customer'), [part('p', 'Adds.', { do: 'x' })], creates('customer'), creates('book'))).toEqual(['customer all', 'customer required', 'book all', 'book required']);
+    });
+
+    test('a table stands after the tables that its mandatory foreign keys point to', () => {
+        expect(entries(creates('order_item', [{ table: 'orders', mandatory: true }, { table: 'book', mandatory: true }]), creates('orders', [{ table: 'customer', mandatory: true }]), creates('book')))
+            .toEqual(['orders all', 'orders required', 'book all', 'book required', 'order_item all', 'order_item required']);
+    });
+
+    test('a table that points to itself, or to a table that stands later, gets its minimal row first and its full row last', () => {
+        expect(entries(creates('category', [{ table: 'category', mandatory: false }]))).toEqual(['category required', 'category all']);
+        expect(entries(creates('shelf', [{ table: 'box', mandatory: false }]), creates('box', [{ table: 'shelf', mandatory: true }]), creates('label', [{ table: 'box', mandatory: false }])))
+            .toEqual(['shelf required', 'box all', 'box required', 'label all', 'label required', 'shelf all']);
+    });
+
+    test('a table that exists and gets a foreign key to a new table stands after it; a foreign key of a table without test rows counts for nothing', () => {
+        const addsColumn = part('review-add-column', 'Adds a column.', { do: 'x' }, { owner: 'review', testTable: 'review' });
+        const addsKey = part('review-add-fk', 'Adds a foreign key.', { do: 'x' }, { owner: 'review', pointsTo: { table: 'shop', mandatory: true } });
+        const other = part('note-add-fk', 'Adds a foreign key.', { do: 'x' }, { owner: 'note', pointsTo: { table: 'shop', mandatory: true } });
+
+        expect(entries([addsColumn, addsKey, other], creates('shop'))).toEqual(['shop all', 'shop required', 'review all', 'review required']);
+    });
+
+    test('tables whose mandatory foreign keys form a ring keep their order: no row of one can be the first', () => {
+        expect(entries(creates('a', [{ table: 'b', mandatory: true }]), creates('b', [{ table: 'a', mandatory: true }]))).toEqual(['a required', 'b all', 'b required', 'a all']);
+    });
+
+    test('are written with the names of the tables as MigQL reads them', () => {
+        expect(snippetText({ name: 's', parts: creates('Wish') }, 'm', 'U').split('\n').slice(-6)).toEqual(['testdata:', '  - table: "Wish"', '    fill: all', '  - table: "Wish"', '    fill: required', '']);
     });
 });
