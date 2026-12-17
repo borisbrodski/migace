@@ -3,6 +3,72 @@
 - system: |
     You name and describe the parts of a database migration. The descriptions are read by administrators who run the migration script on a production database. They did not write the change. From the description alone they must judge what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails. Plain sentences, no marketing, nothing that the facts do not say, at most three sentences for a part. Name the tables, columns and constraints in every description. Parts that belong to one change of the application go into one snippet; split only changes that are independent of each other. You answer with one JSON object and nothing else.
   question: |
+    The schema of the database:
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - phone: character varying(30), may be empty
+    - primary key customer_pkey: id
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Earlier snippets on these tables, newest first:
+    - 20260907-1000-customer-email: The e-mail column is renamed from mail to email
+    - 20260309-1400-review-table: Customers can review books
+    - 20260302-0900-customer-loyalty: Every customer gets a loyalty level
+
     The parts of a migration, in the order in which they run. Group them into snippets, name the snippets and the parts, and describe them.
 
     p1: add column
@@ -21,6 +87,72 @@
 - system: |
     You name and describe the parts of a database migration. The descriptions are read by administrators who run the migration script on a production database. They did not write the change. From the description alone they must judge what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails. Plain sentences, no marketing, nothing that the facts do not say, at most three sentences for a part. Name the tables, columns and constraints in every description. Parts that belong to one change of the application go into one snippet; split only changes that are independent of each other. You answer with one JSON object and nothing else.
   question: |
+    The schema of the database:
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - phone: character varying(30), may be empty
+    - primary key customer_pkey: id
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Earlier snippets on these tables, newest first:
+    - 20260907-1000-customer-email: The e-mail column is renamed from mail to email
+    - 20260309-1400-review-table: Customers can review books
+    - 20260302-0900-customer-loyalty: Every customer gets a loyalty level
+
     The parts of a migration, in the order in which they run. Group them into snippets, name the snippets and the parts, and describe them.
 
     p1: add column
@@ -41,6 +173,72 @@
 - system: |
     You name and describe the parts of a database migration. The descriptions are read by administrators who run the migration script on a production database. They did not write the change. From the description alone they must judge what the part changes, which lock it takes and for how long, whether data is at risk, and what to look at when it fails. Plain sentences, no marketing, nothing that the facts do not say, at most three sentences for a part. Name the tables, columns and constraints in every description. Parts that belong to one change of the application go into one snippet; split only changes that are independent of each other. You answer with one JSON object and nothing else.
   question: |
+    The schema of the database:
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - fax: character varying(30), may be empty
+    - primary key customer_pkey: id
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Earlier snippets on these tables, newest first:
+    - 20260907-1000-customer-email: The e-mail column is renamed from mail to email
+    - 20260309-1400-review-table: Customers can review books
+    - 20260302-0900-customer-loyalty: Every customer gets a loyalty level
+
     The parts of a migration, in the order in which they run. Group them into snippets, name the snippets and the parts, and describe them.
 
     p1: add column

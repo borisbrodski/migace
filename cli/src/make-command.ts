@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { compare, type DatabaseProvider, differencesText, type SchemaModel } from '@migace/core';
+import { compare, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@migace/core';
 import { writeScript } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, planOf, slashes } from './compile-command.js';
@@ -9,6 +9,7 @@ import { type Change, changesBetween } from './make/changes.js';
 import { fileName, newUid, snippetText, stampsFor } from './make/files.js';
 import { NAMING_SYSTEM, namedSnippets, namingQuestion } from './make/llm-names.js';
 import { configuredModel, LlmFailed } from './llm.js';
+import { earlierDescriptions, schemaContext } from './llm-context.js';
 import { type GeneratedSnippet, snippetsOf } from './make/order.js';
 import { type GeneratedPart, partsOf } from './make/parts.js';
 import { BATCH, terminalQuestions } from './make/questions.js';
@@ -87,6 +88,7 @@ function write(project: Project, snippets: GeneratedSnippet[], sources: MakeSour
 class Make {
     private readonly paint;
     private readonly proof: Proof;
+    private warnedOver = false;
 
     constructor(private readonly project: Project, databases: DatabaseProvider, private readonly invocation: Invocation, private readonly sources: MakeSources) {
         this.paint = painter(project.color);
@@ -123,7 +125,7 @@ class Make {
         const parts = await (this.sources.parts ?? partsOf)(generated, asked ? terminalQuestions({ ask: question => stdin.ask(question), print: line => stdout.write(`${line}\n`) }) : BATCH);
         const single = this.invocation.options.has('single-snippet');
         const options = { single, ...(name !== undefined ? { name } : {}) };
-        const named = await this.named(parts, options);
+        const named = await this.named(parts, options, expected.model, plan);
         const written = write(this.project, named ?? snippetsOf(parts, options), this.sources);
         stdout.write(`\n${this.report(written, others, named === undefined && !single && name === undefined)}`);
         const todos = written.flatMap(each => each.snippet.parts.filter(part => part.todo !== undefined).map(part => ({ file: each.shown, part })));
@@ -145,13 +147,13 @@ class Make {
      * The snippets as an LLM groups, names and describes them, or nothing: without an LLM, or when it fails or answers
      * wrong. Then the snippets of M6.1 are written, with a warning.
      */
-    private async named(parts: GeneratedPart[], options: { single: boolean, name?: string }): Promise<GeneratedSnippet[] | undefined> {
+    private async named(parts: GeneratedPart[], options: { single: boolean, name?: string }, expected: SchemaModel, plan: Plan): Promise<GeneratedSnippet[] | undefined> {
         const llm = configuredModel(this.project, this.invocation);
         if (!llm) {
             return undefined;
         }
         const { stderr } = this.invocation.environment;
-        const naming = { ...options, taken: takenNames(this.project) };
+        const naming = { ...options, taken: takenNames(this.project), context: this.context(expected, plan, [...new Set(parts.map(part => part.owner))], []) };
         let answer: string;
         try {
             answer = await llm.ask(NAMING_SYSTEM, namingQuestion(parts, naming));
@@ -169,6 +171,17 @@ class Make {
         }
         result.warnings.forEach(warning => stderr.write(`warning: ${warning}.\n`));
         return result.snippets;
+    }
+
+    /** The context of a question to the LLM for these tables; a context that is longer than the setting is warned about once. */
+    private context(expected: SchemaModel, plan: Plan, tables: string[], writing: string[]): string {
+        const budget = this.project.settings.get<number>('llm.context-length');
+        const context = schemaContext(expected, tables, { writing, earlier: earlierDescriptions(plan.snippets, tables) }, budget);
+        if (context.over && !this.warnedOver) {
+            this.invocation.environment.stderr.write(`warning: the context of the LLM is longer than llm.context-length, ${budget} tokens.\n`);
+            this.warnedOver = true;
+        }
+        return context.text;
     }
 
     /** The baseline of `--from`, or the last one in the order of `mig test`. */

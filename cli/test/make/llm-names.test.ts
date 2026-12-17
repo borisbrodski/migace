@@ -80,6 +80,13 @@ describe('The question', () => {
         expect(await question(ORDER_STATUS, NOBODY)).toBe(await question(ORDER_STATUS, NOBODY));
         expect(await question(ORDER_STATUS, NOBODY)).toBe(await question(ORDER_STATUS, ANSWERED));
     });
+
+    // M6.3-AC-08
+    test('starts with the context of the schema when there is one', async () => {
+        const text = await question(ORDER_STATUS, NOBODY, { context: 'The schema of the database:\n\nTable orders' });
+
+        expect(text.startsWith('The schema of the database:\n\nTable orders\n\nThe parts of a migration')).toBe(true);
+    });
 });
 
 // M6.2-AC-04

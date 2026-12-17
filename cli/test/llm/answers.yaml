@@ -3,6 +3,71 @@
 - system: |
     You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
   question: |
+    The schema of the database:
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Earlier snippets on these tables, newest first:
+    - 20260608-1500-book-title-search: Find a book by its title, whatever the case of its letters
+    - 20260601-0900-book-price-check: Book prices can no longer be negative
+    - 20260309-1400-review-table: Customers can review books
+
     Table: book
     Comment: none
     Columns:
@@ -24,6 +89,71 @@
 - system: |
     You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
   question: |
+    The schema of the database:
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Earlier snippets on these tables, newest first:
+    - 20260907-1000-customer-email: The e-mail column is renamed from mail to email
+    - 20260309-1400-review-table: Customers can review books
+    - 20260302-0900-customer-loyalty: Every customer gets a loyalty level
+
     Table: customer
     Comment: none
     Columns:
@@ -44,6 +174,70 @@
 - system: |
     You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
   question: |
+    The schema of the database:
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Earlier snippets on these tables, newest first:
+    - 20260622-0900-repair-order-status: Orders wrongly set to UNKNOWN by release 1.2.0 get their real status
+    - 20260518-1000-order-status: The order status moves from free text into the table order_status
+
     Table: order_status
     Comment: none
     Columns:
@@ -66,6 +260,73 @@
 - system: |
     You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
   question: |
+    The schema of the database:
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Earlier snippets on these tables, newest first:
+    - 20260622-0900-repair-order-status: Orders wrongly set to UNKNOWN by release 1.2.0 get their real status
+    - 20260615-0900-order-total-bigint: The order total gets a bigger number type
+    - 20260525-1100-orders-ship-by: Every order gets a ship-by date, three days after its creation
+    - 20260518-1000-order-status: The order status moves from free text into the table order_status
+    - 20260401-0830-orders-customer-index: The order list of a customer loads quickly
+
     Table: orders
     Comment: none
     Columns:
@@ -86,6 +347,66 @@
 - system: |
     You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
   question: |
+    The schema of the database:
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
     Table: order_item
     Comment: none
     Columns:
@@ -104,6 +425,69 @@
 - system: |
     You write test rows for a database. They look like the rows of a real application: real names, real titles, plausible numbers and dates. You answer with a JSON array of objects and nothing else.
   question: |
+    The schema of the database:
+
+    Table review
+    - id: bigint, not empty
+    - book_id: bigint, not empty
+    - customer_id: bigint, not empty
+    - stars: integer, not empty
+    - review_text: character varying(2000), may be empty
+    - created_at: timestamp without time zone, not empty
+    - primary key review_pkey: id
+    - check review_stars_check: ((stars >= 1) AND (stars <= 5))
+    - foreign key fk_review_book: book_id references book (id)
+    - foreign key fk_review_customer: customer_id references customer (id)
+
+    Table book
+    - id: bigint, not empty
+    - title: character varying(200), not empty
+    - author: character varying(200), not empty
+    - price_cents: integer, not empty
+    - stock: integer, not empty
+    - primary key book_pkey: id
+    - check ck_book_price: (price_cents >= 0)
+
+    Table customer
+    - id: bigint, not empty
+    - name: character varying(100), not empty
+    - email: character varying(255), may be empty
+    - created_at: timestamp without time zone, not empty
+    - loyalty_level: character varying(10), not empty
+    - primary key customer_pkey: id
+
+    Table order_item
+    - id: bigint, not empty
+    - order_id: bigint, not empty
+    - book_id: bigint, not empty
+    - quantity: integer, not empty
+    - price_cents: integer, not empty
+    - primary key order_item_pkey: id
+    - foreign key order_item_book_id_fkey: book_id references book (id)
+    - foreign key order_item_order_id_fkey: order_id references orders (id)
+
+    Table orders
+    - id: bigint, not empty
+    - customer_id: bigint, not empty
+    - status: character varying(20), not empty
+    - created_at: timestamp without time zone, not empty
+    - total_cents: bigint, not empty
+    - status_id: bigint, not empty
+    - ship_by: date, may be empty
+    - primary key orders_pkey: id
+    - foreign key fk_orders_status: status_id references order_status (id)
+    - foreign key orders_customer_id_fkey: customer_id references customer (id)
+
+    Table order_status
+    - id: bigint, not empty
+    - code: character varying(20), not empty
+    - label: character varying(50), not empty
+    - primary key order_status_pkey: id
+    - unique uq_order_status_code: code
+
+    Earlier snippets on these tables, newest first:
+    - 20260309-1400-review-table: Customers can review books
+
     Table: review
     Comment: none
     Columns:

@@ -16,6 +16,8 @@ export interface NamingOptions {
     taken: string[];
     single?: boolean;
     name?: string;
+    /** The context of the schema, before the parts. */
+    context?: string;
 }
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -38,6 +40,7 @@ function after(part: GeneratedPart, all: Array<{ id: string, part: GeneratedPart
 export function namingQuestion(parts: GeneratedPart[], options: NamingOptions): string {
     const all = withIds(parts);
     return [
+        ...(options.context ? [options.context, ''] : []),
         'The parts of a migration, in the order in which they run. Group them into snippets, name the snippets and the parts, and describe them.',
         '',
         ...all.flatMap(({ id, part }) => [

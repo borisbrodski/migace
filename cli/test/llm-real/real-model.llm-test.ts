@@ -7,6 +7,7 @@ import { parse, stringify } from 'yaml';
 import { statementsOf } from '@migace/migql';
 import { computedColumns, loadStatements, PGLITE, readModel, rowWriter } from '@migace/postgresql';
 import { llmRowsOf } from '../../src/baseline-command.js';
+import { schemaContext } from '../../src/llm-context.js';
 import { makeCommand } from '../../src/make-command.js';
 import { COMMANDS } from '../../src/main.js';
 import { chatModel, type LanguageModel } from '../../src/llm.js';
@@ -34,7 +35,8 @@ describe(`The real model ${model} at ${endpoint}`, () => {
         const results: string[] = [];
         try {
             await loadStatements(database, statementsOf(fs.readFileSync(path.join(folder, 'baselines/real/real.sql'), 'utf8')).map(each => ({ ...each, file: 'real.sql' })));
-            const tables = (await readModel(database, 'public', 'mig_')).tables;
+            const schemaModel = await readModel(database, 'public', 'mig_');
+            const tables = schemaModel.tables;
             const computed = await computedColumns(database, 'public');
             const writer = rowWriter(database, 'public');
             const real = chatModel({ endpoint, model, apiKey: process.env.MIGACE_LLM_API_KEY, timeoutSeconds: Number(process.env.MIGACE_LLM_TIMEOUT ?? 600) });
@@ -52,7 +54,9 @@ describe(`The real model ${model} at ${endpoint}`, () => {
                         return answer;
                     },
                 };
-                const result = await llmRowsOf(tables.find(table => table.name === name)!, computed, recorder, writer);
+                // The context without the descriptions of earlier snippets, which need the plan of the project.
+                const context = schemaContext(schemaModel, [name], { writing: [], earlier: [] }, Number(process.env.MIGACE_LLM_CONTEXT_LENGTH ?? 8000)).text;
+                const result = await llmRowsOf(tables.find(table => table.name === name)!, computed, recorder, writer, context);
                 results.push(...result.summary, ...(result.failure ? [`${name}: ${result.failure}`] : []));
                 expect.soft(result.inserted, `${name}: ${result.summary.join('; ')}${result.failure ?? ''}`).toBeGreaterThanOrEqual(recorder.rows / 2);
             }

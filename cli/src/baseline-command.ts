@@ -7,6 +7,7 @@ import { count, expectedSchema, failureText, planOf, slashes, writeFile } from '
 import { UsageError } from './errors.js';
 import { painter } from './paint.js';
 import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
+import { earlierDescriptions, schemaContext } from './llm-context.js';
 import { plainColumns, questionFor, rowsOf, SYSTEM } from './llm-rows.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 
@@ -76,6 +77,7 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                 const summary: string[] = [];
                 let rows = 0;
                 let llmFailure: string | undefined;
+                let warnedOver = false;
                 for (const table of order.tables) {
                     // A foreign key that may be empty and points to a table that gets its rows later stays empty.
                     const later = new Set(order.tables.slice(order.tables.indexOf(table)).map(each => each.name));
@@ -95,7 +97,13 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                         rows++;
                     }
                     if (llm && !llmFailure && plainColumns(table, computed).length > 0) {
-                        const result = await llmRowsOf(table, computed, llm, writer);
+                        const context = schemaContext(model, [table.name], { writing: [], earlier: earlierDescriptions(plan.snippets, [table.name]) },
+                            project.settings.get<number>('llm.context-length'));
+                        if (context.over && !warnedOver) {
+                            invocation.environment.stderr.write(`warning: the context of the LLM is longer than llm.context-length, ${project.settings.get<number>('llm.context-length')} tokens.\n`);
+                            warnedOver = true;
+                        }
+                        const result = await llmRowsOf(table, computed, llm, writer, context.text);
                         rows += result.inserted;
                         llmFailure = result.failure;
                         if (llmFailure) {
@@ -171,11 +179,11 @@ function languageModel(project: Project, invocation: Invocation): (LanguageModel
  * Asks the LLM for rows of one table and inserts them after the generated rows. Every row is inserted on its own; a row
  * that the database refuses is dropped and counted. A failure of the LLM itself is returned: then no more table is asked.
  */
-export async function llmRowsOf(table: Table, computed: ReadonlySet<string>, llm: LanguageModel & { rows: number }, writer: RowWriter):
+export async function llmRowsOf(table: Table, computed: ReadonlySet<string>, llm: LanguageModel & { rows: number }, writer: RowWriter, context = ''):
     Promise<{ inserted: number, summary: string[], failure?: string }> {
     let answer: string;
     try {
-        answer = await llm.ask(SYSTEM, questionFor(table, computed, llm.rows));
+        answer = await llm.ask(SYSTEM, `${context === '' ? '' : `${context}\n\n`}${questionFor(table, computed, llm.rows)}`);
     } catch (error) {
         if (!(error instanceof LlmFailed)) {
             throw error;

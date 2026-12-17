@@ -147,6 +147,17 @@ export const DEFINITIONS: Definition[] = [
             return number;
         },
     },
+    {
+        // The length of the context of the model in tokens. A quarter of it is kept free for the answer.
+        name: 'llm.context-length', kind: 'machine', default: 8000,
+        check: value => {
+            const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+            if (typeof number !== 'number' || !Number.isInteger(number) || number < 1000) {
+                throw new WrongValue('llm.context-length takes a whole number of tokens, 1000 or more.');
+            }
+            return number;
+        },
+    },
 ];
 
 /** Settings that the website describes and that are not built yet. */

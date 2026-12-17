@@ -27,6 +27,7 @@ const DEFAULTS = [
     ['llm.model', 'none', 'default'],
     ['llm.api-key', 'none', 'default'],
     ['llm.timeout', '300', 'default'],
+    ['llm.context-length', '8000', 'default'],
 ];
 
 // M5.1-AC-09
@@ -117,7 +118,7 @@ describe('A key that this version does not know', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: dialects, postgresql.version, postgresql.schema, ' +
-            'schema, migrations, baselines, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout.\n');
+            'schema, migrations, baselines, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length.\n');
     });
 
     test('also below a key', async () => {
@@ -200,7 +201,7 @@ describe('The machine setting color', () => {
 
         expect((await config({}, { home })).stderr).toBe('mig config: ~/.config/migace/config.yaml:1: color takes auto, always or never.\n');
         expect((await config({ 'migace.local.yaml': 'colour: always\n' })).stderr)
-            .toBe('mig config: migace.local.yaml:1: there is no setting "colour". The settings: color, llm.endpoint, llm.model, llm.api-key, llm.timeout.\n');
+            .toBe('mig config: migace.local.yaml:1: there is no setting "colour". The settings: color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length.\n');
         expect((await config({}, { env: { MIGACE_COLOR: 'blue' } })).stderr).toBe('mig config: MIGACE_COLOR: color takes auto, always or never.\n');
     });
 });
@@ -231,7 +232,7 @@ describe('The settings of the LLM', () => {
             { home, env: { MIGACE_LLM_MODEL: 'other' } });
 
         expect(code).toBe(0);
-        expect(rows.slice(-4)).toEqual([
+        expect(rows.slice(-5, -1)).toEqual([
             ['llm.endpoint', 'http://localhost:8080/v1', 'migace.yaml'],
             ['llm.model', 'other', 'MIGACE_LLM_MODEL'],
             ['llm.api-key', '(set)', '~/.config/migace/config.yaml'],
@@ -255,7 +256,11 @@ describe('The settings of the LLM', () => {
 
     test('a time limit is a whole number of seconds above 0', async () => {
         expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '0' } })).stderr).toBe('mig config: MIGACE_LLM_TIMEOUT: llm.timeout takes a whole number of seconds above 0.\n');
-        expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '120' } })).rows.at(-1)).toEqual(['llm.timeout', '120', 'MIGACE_LLM_TIMEOUT']);
+        expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '120' } })).rows.at(-2)).toEqual(['llm.timeout', '120', 'MIGACE_LLM_TIMEOUT']);
+        // M6.3-AC-06
+        expect((await config({}, { env: { MIGACE_LLM_CONTEXT_LENGTH: '999' } })).stderr)
+            .toBe('mig config: MIGACE_LLM_CONTEXT_LENGTH: llm.context-length takes a whole number of tokens, 1000 or more.\n');
+        expect((await config({}, { env: { MIGACE_LLM_CONTEXT_LENGTH: '32000' } })).rows.at(-1)).toEqual(['llm.context-length', '32000', 'MIGACE_LLM_CONTEXT_LENGTH']);
     });
 
     test('a model and a key are not empty', async () => {
