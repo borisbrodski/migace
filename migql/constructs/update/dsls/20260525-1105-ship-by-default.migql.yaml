@@ -1,0 +1,5 @@
+migration: 20260525-1105-ship-by-default
+
+parts:
+  - ship-within-a-week:
+      do: update orders set ship_by = current_date + days(7) where ship_by is null and created_at < current_timestamp

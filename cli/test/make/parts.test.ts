@@ -209,9 +209,11 @@ describe('The parts of constraints and indexes', () => {
             { action: 'constraint-add-check', parameters: [['name', 'review_stars_check'], ['table', 'review'], ['check', '((stars >= 1) AND (stars <= 5))']] }]]);
         expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_note', expression: '(length((note)::text) > 0)' } })).toEqual([['review-add-ck-note',
             { native: 'alter table review add constraint ck_note check (length((note)::text) > 0)' }]]);
-        // CURRENT_DATE is a value in SQL; MigQL would read it as the name of a column.
+        // M6.4-AC-04: CURRENT_DATE is a value of MigQL. CURRENT_USER is a value in SQL only; MigQL would read it as the name of a column.
         expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_day', expression: '(day <= CURRENT_DATE)' } })).toEqual([['review-add-ck-day',
-            { native: 'alter table review add constraint ck_day check (day <= CURRENT_DATE)' }]]);
+            { action: 'constraint-add-check', parameters: [['name', 'ck_day'], ['table', 'review'], ['check', '(day <= CURRENT_DATE)']] }]]);
+        expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_owner', expression: '(owner = CURRENT_USER)' } })).toEqual([['review-add-ck-owner',
+            { native: 'alter table review add constraint ck_owner check (owner = CURRENT_USER)' }]]);
         expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_state', expression: "((state)::text = ANY ((ARRAY['NEW'::character varying, 'OLD'::character varying])::text[]))" } }))
             .toEqual([['review-add-ck-state', { action: 'constraint-add-check', parameters: [['name', 'ck_state'], ['table', 'review'], ['check', "(state IN ('NEW', 'OLD'))"]] }]]);
         expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_state', expression: "(((state)::text = ANY ((ARRAY['NEW'::character varying])::text[])) OR (lower((state)::text) = 'x'::text))" } }))
@@ -443,8 +445,16 @@ describe('The remaining kinds of parts', () => {
     test('a column with a default that MigQL cannot say is added natively, and so is such a default set', async () => {
         expect(await body({ kind: 'add-column', table: 'customer', column: column('since', 'timestamp without time zone', undefined, { default: 'now()' }) }))
             .toEqual([['customer-add-column-since', { native: 'alter table customer add column since timestamp without time zone default now()' }]]);
+        expect(await body({ kind: 'set-default', table: 'customer', column: 'at', default: 'LOCALTIMESTAMP' }))
+            .toEqual([['customer-set-default-at', { native: 'alter table customer alter column at set default LOCALTIMESTAMP' }]]);
+    });
+
+    // M6.4-AC-04
+    test('a default of the date or the time of now is MigQL', async () => {
+        expect(await body({ kind: 'add-column', table: 'customer', column: column('since', 'timestamp without time zone', undefined, { default: 'CURRENT_TIMESTAMP' }) }))
+            .toEqual([['customer-add-column-since', { do: 'alter table customer add column since timestamp default current_timestamp' }]]);
         expect(await body({ kind: 'set-default', table: 'customer', column: 'day', default: 'CURRENT_DATE' }))
-            .toEqual([['customer-set-default-day', { native: 'alter table customer alter column day set default CURRENT_DATE' }]]);
+            .toEqual([['customer-set-default-day', { do: 'alter table customer alter column day set default current_date' }]]);
     });
 
     test('a sequence that cycles, and an index of a materialized view on an expression', async () => {

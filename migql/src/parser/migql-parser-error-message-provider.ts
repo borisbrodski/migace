@@ -66,9 +66,9 @@ function message(expected: TokenType[], actual: IToken, nameKeywords: Set<string
         (names.includes('ID') && isKeyword(actual) ? quoteAdvice(actual.image) : '');
 }
 
-/** A keyword of the statement language is a token whose name is its own text, made of letters. */
+/** A keyword of the statement language is a token whose name is its own text, made of letters and underscores. */
 function isKeyword(token: IToken): boolean {
-    return /^[A-Za-z]+$/.test(token.image) && token.tokenType.name.toLowerCase() === token.image.toLowerCase();
+    return /^[A-Za-z_]+$/.test(token.image) && token.tokenType.name.toLowerCase() === token.image.toLowerCase();
 }
 
 function quoteAdvice(keyword: string): string {

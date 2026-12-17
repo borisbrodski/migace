@@ -35,6 +35,7 @@ export function expression(node: Expression): string {
         ].join(' ');
         case 'CastExpression': return `cast(${expression(node.expression)} as ${dataType(node.type)})`;
         case 'NextValueExpression': return `nextval(${text(name(node.sequence))})`;
+        case 'CurrentValue': return node.value.toLowerCase();
         case 'FunctionCall': return functionCall(node.name, node.star ? ['*'] : node.arguments.map(expression));
         case 'ColumnRef': return `${name(node.table)}.${name(node.column)}`;
         // In a condition a name stands for its definition under `let`. Everywhere else it is a column.

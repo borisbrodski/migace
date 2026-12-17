@@ -68,6 +68,8 @@ const CASES: Record<string, Case> = {
         "  lang char(2) default 'en',\n  weight double precision default -1.5,\n  added date default current_date,\n  token uuid default gen_random_uuid(),\n  tags text[] default '{}',\n  facts jsonb,\n  seen timestamp(3) with time zone,\n"]) },
     'a new column whose name is a key word': { after: shop([EMAIL, `${EMAIL}  "right" integer,\n  "where" integer not null,\n  "like" integer default 0,\n  "Mixed Case" integer,\n`]) },
     'a new column of a new enum': { after: shop(['create table customer', "create type customer_kind as enum ('private', 'company');\ncreate table customer"], [EMAIL, `${EMAIL}  kind customer_kind,\n`]) },
+    // M6.4-AC-04
+    'the date and the time of now, as defaults and in a check': { after: shop([STOCK, `${STOCK}  listed_on date not null default current_date constraint ck_book_listed check (listed_on <= current_date),\n  changed_at timestamp default current_timestamp,\n  seen_at timestamp default now(),\n`]) },
     'a new column of a new domain': { after: shop(['create table customer', 'create domain positive as integer not null default 1 check (value > 0);\ncreate table customer'], [EMAIL, `${EMAIL}  points positive,\n`]) },
     'a new column with a default from a new sequence': { after: shop(['create table customer', 'create sequence customer_no_seq;\ncreate table customer'], [EMAIL, `${EMAIL}  no bigint default nextval('customer_no_seq'),\n`]) },
     // No generated value is in the list: the author writes the test rows of such a column.
@@ -181,6 +183,27 @@ describe('The snippets of mig make when nobody answers', () => {
             }
         });
     }
+});
+
+// M6.4-AC-04
+describe('The date and the time of now', () => {
+    test('are MigQL as a default and in a check; now() stays native', async () => {
+        const trip = await trips.run(SHOP, CASES['the date and the time of now, as defaults and in a check'].after);
+
+        expect(trip.parts).toEqual(['+ book-add-column-listed-on', '+ book-add-column-changed-at', '+ book-add-column-seen-at (native)', '+ book-add-ck-book-listed']);
+    });
+
+    // M6.4-AC-05
+    test('are an answer for the rows that exist', async () => {
+        const trip = await trips.run(SHOP, shop([STOCK, `${STOCK}  listed_on date not null,\n  changed_at timestamp not null,\n`]),
+            { questions: { ...YES, valueForRows: async (_, column) => (column.name === 'listed_on' ? 'current_date' : 'CURRENT_TIMESTAMP') } });
+
+        expect({ failure: trip.failure, differences: trip.differences }).toEqual({ failure: undefined, differences: [] });
+        expect(trip.snippets.flatMap(snippet => snippet.parts).filter(part => part.kind === 'fill').map(part => part.body)).toEqual([
+            { do: 'update book set listed_on = current_date where listed_on is null' },
+            { do: 'update book set changed_at = CURRENT_TIMESTAMP where changed_at is null' },
+        ]);
+    });
 });
 
 describe('What only the author can decide', () => {

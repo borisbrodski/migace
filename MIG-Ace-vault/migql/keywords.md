@@ -11,7 +11,7 @@ The rule is in [Names and case](names-and-case.md): a keyword is accepted as a n
 
 A test compares this table with the grammar (`migql/test/parser/names.test.ts`). A keyword that is added to the grammar has to be added here, with its reason.
 
-33 of 70 keywords can be a name without quotes.
+33 of 72 keywords can be a name without quotes.
 
 | Keyword | Name without quotes | Reason |
 |---|---|---|
@@ -35,6 +35,8 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `data` | yes | only inside `set data type` |
 | `date` | yes | starts a date literal, which continues with a text in quotes |
 | `default` | no | follows the type of a column |
+| `current_date` | no | starts an expression: the date of now |
+| `current_timestamp` | no | starts an expression: the date and the time of now |
 | `delete` | yes | starts a statement |
 | `double` | no | starts the type `double precision`, where a type of the schema with any name could stand |
 | `drop` | yes | starts a statement or a change of a table |

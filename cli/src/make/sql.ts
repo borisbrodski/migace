@@ -40,11 +40,15 @@ export function postgresqlType(column: Column): string {
 
 /**
  * A default as PostgreSQL stores it, written in MigQL so that PostgreSQL stores the same text again; nothing when
- * MigQL cannot say it, as for `now()` or `CURRENT_DATE`. `'BRONZE'::character varying` is `'BRONZE'`: PostgreSQL adds the type of the column itself.
+ * MigQL cannot say it, as for `now()`, which PostgreSQL would not store again for `current_timestamp`.
+ * `'BRONZE'::character varying` is `'BRONZE'`: PostgreSQL adds the type of the column itself.
  */
 export function migqlDefault(stored: string): string | undefined {
     if (/^\d+(\.\d+)?$/.test(stored) || stored === 'true' || stored === 'false') {
         return stored;
+    }
+    if (stored === 'CURRENT_DATE' || stored === 'CURRENT_TIMESTAMP') {
+        return stored.toLowerCase();
     }
     const negative = /^'(-\d+(?:\.\d+)?)'::(?:smallint|integer|bigint|numeric)$/.exec(stored);
     if (negative) {
@@ -62,11 +66,11 @@ export function migqlDefault(stored: string): string | undefined {
 }
 
 /**
- * Whether an expression of PostgreSQL has a word that MigQL would read as the name of a column: `CURRENT_DATE` and
- * its kind are values in SQL and names in MigQL.
+ * Whether an expression of PostgreSQL has a word that MigQL would read as the name of a column: `CURRENT_USER` and
+ * its kind are values in SQL and names in MigQL. `CURRENT_DATE` and `CURRENT_TIMESTAMP` are values in both.
  */
 export function hasSqlValueWord(expression: string): boolean {
-    return /\b(CURRENT_(DATE|TIME|TIMESTAMP|USER|ROLE|CATALOG|SCHEMA)|LOCALTIME|LOCALTIMESTAMP|SESSION_USER|SYSTEM_USER|USER)\b/.test(expression);
+    return /\b(CURRENT_(TIME|USER|ROLE|CATALOG|SCHEMA)|LOCALTIME|LOCALTIMESTAMP|SESSION_USER|SYSTEM_USER|USER)\b/.test(expression);
 }
 
 /** A name of the schema as SQL and MigQL write it: in quotes when either would read it differently without them. */

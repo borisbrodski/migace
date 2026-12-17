@@ -112,3 +112,4 @@ question-table-exists/dsls/20260901-0900-review-table review-table v1:3273218a38
 question-table-exists/dsls/20260901-0910-legacy-status legacy-status v1:85a7d8a228fa293cbe7ab234d8acee61f49c16dd11c38e9dc98511f08dcbdb3a
 question-table-has-rows/dsls/20260901-1600-first-customer first-customer v1:183184620756a77a4cf4eaf196be25d927b6013e6c8ecfe85a728c8a1870b5b8
 question-table-has-rows/dsls/20260901-1610-empty-orders empty-orders v1:b6a769c61dd30ff6dfa084edf6b91735f0bb4df9643d117a10116ba2287836df
+update/dsls/20260525-1105-ship-by-default ship-within-a-week v1:aee347c6a05cd9afade3f759a20e48bf650e3f337e185d97b2042f7c3a779ea5

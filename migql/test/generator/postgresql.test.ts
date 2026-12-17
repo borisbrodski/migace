@@ -107,6 +107,18 @@ describe('PostgreSQL: expressions', () => {
         expect(await statement('update t set c = next value for bookshop_seq')).toBe("update t set c = nextval('bookshop_seq');");
     });
 
+    // M6.4-AC-01, M6.4-AC-02, M6.4-AC-03
+    test('current_date and current_timestamp are the date and the time of now, in any case of letters; in quotes they are names of columns', async () => {
+        expect(await statement('update orders set ship_by = current_date + days(7), created_at = CURRENT_TIMESTAMP where ship_by < Current_Date'))
+            .toBe('update orders set ship_by = current_date + make_interval(days => 7), created_at = current_timestamp where ship_by < current_date;');
+        expect(await statement('update orders set "current_date" = current_date where orders."current_timestamp" is null'))
+            .toBe('update orders set "current_date" = current_date where orders."current_timestamp" is null;');
+        expect(await statement('alter table book add column listed_at timestamp default current_timestamp'))
+            .toBe('alter table book add column listed_at timestamp default current_timestamp;');
+        expect(await statement("insert into orders (id, created_at, ship_by) values (1, current_timestamp, current_date)"))
+            .toBe('insert into orders (id, created_at, ship_by) values (1, current_timestamp, current_date);');
+    });
+
     test('days is an interval', async () => {
         expect(await statement('update t set c = cast(created_at as date) + days(3)'))
             .toBe('update t set c = cast(created_at as date) + make_interval(days => 3);');

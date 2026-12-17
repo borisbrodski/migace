@@ -324,6 +324,7 @@ Primary infers Expression:
     | CaseExpression
     | {infer CastExpression} 'cast' '(' expression=Expression 'as' type=DataType ')'
     | {infer NextValueExpression} 'next' 'value' 'for' sequence=Name
+    | {infer CurrentValue} value=('current_date' | 'current_timestamp')
     | Literal
     | {infer Placeholder} '?'
     | {infer NameList} '[' names+=Name (',' names+=Name)* ']'

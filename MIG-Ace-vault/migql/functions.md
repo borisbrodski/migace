@@ -31,7 +31,11 @@ These are written with their own syntax and are not functions of this list:
 |---|---|
 | `cast(value as type)` | `cast(value as type)` |
 | `next value for sequence` | `nextval('sequence')` |
+| `current_date` | `current_date`: the date of now |
+| `current_timestamp` | `current_timestamp`: the date and the time at the start of the transaction |
 | `case when … then … else … end` | the same |
+
+`current_date` and `current_timestamp` are written without parentheses, as in standard SQL and in HQL. They are key words: a column with such a name is written in quotes, `"current_date"`. `now()` is PostgreSQL's spelling of `current_timestamp` and is not part of MigQL. **[decided]** by the owner on 17 December 2026, see [Answers after M6.2](../decisions/answers-after-m6-2.md).
 
 ## The part API
 

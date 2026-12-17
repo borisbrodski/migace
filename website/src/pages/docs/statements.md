@@ -188,8 +188,11 @@ If your application sends names without quotes, write them in lower case for Pos
 | A value from another table | `(select max(id) from order_status)` |
 | A check against another table | `exists (select 1 from orders o where o.customer_id = c.id)` |
 | The next id | `next value for bookshop_seq` |
+| The date and the time of now | `current_date`, `current_timestamp` |
 
 Text needs single quotes. A word without quotes is a column name, so `code: OPEN` is reported as an unknown column.
+
+A column whose name is a keyword is written in double quotes: `"current_date"` is a column, `current_date` is today.
 
 ## Your snippets keep their meaning
 

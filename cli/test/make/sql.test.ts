@@ -59,22 +59,25 @@ describe('A default in MigQL', () => {
         ["'2026-01-01'::date", "date '2026-01-01'"],
         ["'2026-01-01 10:00:00'::timestamp without time zone", "timestamp '2026-01-01 10:00:00'"],
         ["'2026-01-01 10:00:00+00'::timestamp with time zone", "timestamptz '2026-01-01 10:00:00+00'"],
+        // M6.4-AC-04
+        ['CURRENT_DATE', 'current_date'],
+        ['CURRENT_TIMESTAMP', 'current_timestamp'],
     ])('%s is %s', (written, migql) => {
         expect(migqlDefault(written)).toBe(migql);
     });
 
-    // MigQL has no word for the time of now: it would read CURRENT_DATE as the name of a column.
-    test.each([["nextval('seq'::regclass)"], ['gen_random_uuid()'], ["'{}'::jsonb"], ['(1 + 2)'], ['CURRENT_TIMESTAMP'], ['CURRENT_DATE'], ['now()']])('%s is none', written => {
+    // now() is PostgreSQL's own spelling, and PostgreSQL would store current_timestamp in its place.
+    test.each([["nextval('seq'::regclass)"], ['gen_random_uuid()'], ["'{}'::jsonb"], ['(1 + 2)'], ['CURRENT_TIME'], ['LOCALTIMESTAMP'], ['now()']])('%s is none', written => {
         expect(migqlDefault(written)).toBeUndefined();
     });
 });
 
 describe('An expression of PostgreSQL with a word that is a value in SQL and a name in MigQL', () => {
-    test.each([['(day <= CURRENT_DATE)'], ['(owner = CURRENT_USER)'], ['(at < LOCALTIMESTAMP)'], ['(who = SESSION_USER)'], ['(who = USER)']])('%s has one', expression => {
+    test.each([['(at <= CURRENT_TIME)'], ['(owner = CURRENT_USER)'], ['(at < LOCALTIMESTAMP)'], ['(who = SESSION_USER)'], ['(who = USER)']])('%s has one', expression => {
         expect(hasSqlValueWord(expression)).toBe(true);
     });
 
-    test.each([['(price_cents >= 0)'], ["(state = 'CURRENT_DATEX')"], ['(user_id > 0)'], ['(current_dates > 0)']])('%s has none', expression => {
+    test.each([['(price_cents >= 0)'], ["(state = 'CURRENT_DATEX')"], ['(user_id > 0)'], ['(current_dates > 0)'], ['(day <= CURRENT_DATE)'], ['(at <= CURRENT_TIMESTAMP)']])('%s has none', expression => {
         expect(hasSqlValueWord(expression)).toBe(false);
     });
 });

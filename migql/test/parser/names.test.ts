@@ -84,7 +84,7 @@ describe('Names: what is not supported', () => {
 /** The words of the language, read from the grammar: all keywords of the statement language, and those that the rule Name accepts. */
 function keywords(): { all: string[], names: string[] } {
     const grammar = services.migql.Grammar;
-    const isWord = (keyword: GrammarAST.Keyword) => /^[a-z]+$/.test(keyword.value);
+    const isWord = (keyword: GrammarAST.Keyword) => /^[a-z_]+$/.test(keyword.value);
     const all = AstUtils.streamAllContents(grammar).filter(GrammarAST.isKeyword).filter(isWord).map(keyword => keyword.value).toArray();
     const nameRule = grammar.rules.find(rule => rule.name === 'Name')!;
     const names = AstUtils.streamAllContents(nameRule).filter(GrammarAST.isKeyword).map(keyword => keyword.value).toArray();
@@ -96,7 +96,7 @@ describe('Names: keywords that may be a name without quotes', () => {
     const KEYWORDS_NOTE = fileURLToPath(new URL('../../../MIG-Ace-vault/migql/keywords.md', import.meta.url));
 
     test('the list in the vault is the list of the grammar', () => {
-        const rows = [...fs.readFileSync(KEYWORDS_NOTE, 'utf8').matchAll(/^\| `([a-z]+)` \| (yes|no) \|/gm)];
+        const rows = [...fs.readFileSync(KEYWORDS_NOTE, 'utf8').matchAll(/^\| `([a-z_]+)` \| (yes|no) \|/gm)];
         const listed = rows.map(row => row[1]).sort();
         const listedAsName = rows.filter(row => row[2] === 'yes').map(row => row[1]).sort();
 

@@ -27,6 +27,7 @@ export function printExpression(node: Expression): string {
         ].join('; ') + ')';
         case 'CastExpression': return `cast(${printExpression(node.expression)} as ${printType(node.type)})`;
         case 'NextValueExpression': return `next(${node.sequence})`;
+        case 'CurrentValue': return node.value.toLowerCase();
         case 'FunctionCall': return `${node.name}(${node.star ? '*' : node.arguments.map(printExpression).join(', ')})`;
         case 'ColumnRef': return `${node.table}.${node.column}`;
         case 'NameRef': return node.target.$refText;
