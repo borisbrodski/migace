@@ -21,7 +21,6 @@ The spec needs no answer of the owner. It comes before M7.1.
 
 - Fewer round-trip cases. Every case stays.
 - A list of functions for PostgreSQL 19. It comes when MIG-Ace's PGlite brings 19.
-- A shorter `doc` in generated snippets. See question 90.
 
 ## Builds on
 
@@ -66,6 +65,13 @@ The spec needs no answer of the owner. It comes before M7.1.
 - **M6.5-AC-21** The breaks of M6.3 and M6.4 that the journal describes are committed as files of that tool, so that they can run again.
 - **M6.5-AC-22** A pre-commit hook in `tools/git-hooks` refuses a commit while a marker file of a running series exists in the working copy; the tool never writes one there, the hook guards the work by hand.
 
+### The `doc` of a generated part
+
+- **M6.5-AC-23** The machine setting `make.doc` has the values `short`, the default, and `full`. It has the sources of M5.1: an option `--doc`, `MIGACE_MAKE_DOC`, the local file, `migace.yaml`, the user file. `mig config` shows it. See [Answers after M6.4](../decisions/answers-after-m6-4.md).
+- **M6.5-AC-24** With `short`, the `doc` of a generated part is the sentence of the change alone. With `full`, it is as today. A `doc` of an LLM (M6.2) is not changed by the setting.
+- **M6.5-AC-25** The script writes, in the comment of every part whose statement is a construct or an action of MigQL, the text for administrators of the construct after the `doc`, unless the `doc` already contains that text. The notice of a failed part has it too. No checksum changes, and the format of the script stays 1.
+- **M6.5-AC-26** The bookshop's parts keep the sentence written for their case and lose the copied text of the construct. The expected script changes only in comments and in the description argument of `migace_begin`.
+
 ## Open points
 
-- Question 90: the `doc` of a generated part.
+- Flexible configuration as a whole waits for a talk with the owner.

@@ -29,6 +29,7 @@ One note per decision. Earlier alternatives are listed so that they are not prop
 | 2026-11-29 | [Answers after M4.6: mise, named targets, mutation testing of MigQL, portable examples without extensions](answers-after-m4-6.md) | decided |
 | 2026-12-04 | [Answers after M4.7: triggers stay on, no functions in parts, `expect-rows` with named bounds and without `batch`](answers-after-m4-7.md) | decided |
 | 2026-12-05 | [Snippets and parts carry a description, and the script shows it](descriptions-for-administrators.md) | decided |
+| 2026-12-18 | [Answers after M6.4: the generated `doc` is short and customizable](answers-after-m6-4.md) | decided |
 | 2026-12-05 | [Answers after M5.4: realistic test data in generated snippets, removals confirmed in a terminal](answers-after-m5-4.md) | decided |
 | 2026-12-17 | [Answers after M6.2: `current_date` in MigQL, rings of foreign keys handled, test rows that pass a check](answers-after-m6-2.md) | decided |
 | 2026-11-21 | [MIG-Ace is licensed under the Apache License 2.0](apache-license.md) | decided |
