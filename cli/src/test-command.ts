@@ -7,6 +7,7 @@ import { type Command, EXIT, type Invocation } from './command.js';
 import { count, DEFAULT_SCRIPT, expectedSchema, failureText, notComparedLines, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { type Painter, painter } from './paint.js';
+import { dumpName, startOf, stepAt, stepWith, withProjectsAt } from './path.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 
 type RunFailure = NonNullable<RunResult['failure']> & { hint?: string };
@@ -26,10 +27,17 @@ export function testCommand(databases: DatabaseProvider): Command {
             ...PROJECT_OPTIONS,
             { name: 'from', value: 'name', description: 'Proves this one baseline, besides the expected schema and the install.' },
             { name: 'dump', value: 'folder', description: 'Writes every database of the proof, as it is at the end, as a dump into the folder.' },
+            { name: 'path', value: 'revisions', description: 'Replays one upgrade path: the project as it was at each git revision, in the given order, then the working tree. Revisions with commas between them.' },
         ],
         async run(invocation: Invocation) {
             const project = await projectOf(invocation, databases);
             const paint = painter(project.color);
+            const dumps = invocation.options.get('dump') as string | undefined;
+            const proof = new Proof(project, databases, invocation, paint, dumps ? path.resolve(invocation.environment.cwd, dumps) : undefined);
+            const revisions = invocation.options.get('path') as string | undefined;
+            if (revisions !== undefined) {
+                return await replay(revisions, project, proof, databases, invocation, paint) ? EXIT.done : EXIT.problem;
+            }
             // The proof stops at an edit of a released snippet that gives no reason.
             const plan = await planOf(project, invocation, paint, true, 'error');
             if (!plan) {
@@ -49,8 +57,6 @@ export function testCommand(databases: DatabaseProvider): Command {
                 }
                 baselines = baselines.filter(baseline => baseline.name === from);
             }
-            const dumps = invocation.options.get('dump') as string | undefined;
-            const proof = new Proof(project, databases, invocation, paint, dumps ? path.resolve(invocation.environment.cwd, dumps) : undefined);
             const expected = await proof.expected();
             if (!expected) {
                 proof.end(baselines.length);
@@ -65,6 +71,62 @@ export function testCommand(databases: DatabaseProvider): Command {
             return proof.end(baselines.length) ? EXIT.done : EXIT.problem;
         },
     };
+}
+
+/**
+ * `mig test --path`: one upgrade path, replayed. The baseline is loaded once; the script of the project at each
+ * revision runs on it in turn, each compared with the `schema/` of its revision; then the script of the working
+ * tree, which is also run a second time. An install on an empty database is no part of a path.
+ */
+async function replay(written: string, project: Project, proof: Proof, databases: DatabaseProvider, invocation: Invocation, paint: Painter): Promise<boolean> {
+    const names = written.split(',').map(name => name.trim());
+    if (names.some(name => name === '')) {
+        throw new UsageError('--path takes one revision or several with commas between them: --path 1.2.0,1.3.0.');
+    }
+    const baseline = startOf(project, invocation.options.get('from') as string | undefined,
+        'there is no baseline to start the path from. A baseline is a dump of a database of an earlier release; mig baseline makes one.');
+    const steps = names.length + 1;
+    const { stdout } = invocation.environment;
+    return await withProjectsAt(names, project, invocation, databases, async projects => {
+        // The working tree is no history: the guard of released snippets stops the proof there, before the first step.
+        const plan = await planOf(project, invocation, paint, true, 'error');
+        if (!plan) {
+            return false;
+        }
+        const database = await databases.create();
+        const failed = (step: number, name: string) => {
+            proof.notes();
+            stdout.write(`\n${paint('error', 'Not proven')}: the path failed at step ${step} of ${steps}, ${name}.\n`);
+            return false;
+        };
+        try {
+            if (!await proof.load(database, baseline)) {
+                stdout.write(`\n${paint('error', 'Not proven')}: the baseline ${baseline.name} could not be loaded.\n`);
+                return false;
+            }
+            for (const [index, at] of projects.entries()) {
+                const stepped = await stepAt(proof, database, at, paint, { step: index + 1, steps });
+                await proof.dump(database, dumpName(index + 1, at.revision.name));
+                if (!stepped?.covered) {
+                    return failed(index + 1, at.revision.name);
+                }
+            }
+            const expected = await proof.expected(project, { label: 'tree', text: `step ${steps} of ${steps}: the working tree` });
+            const last = expected && await stepWith(proof, database, 'tree', plan, expected, project,
+                { expected: `${project.settings.get<string>('schema')}/`, step: steps, project: 'the working tree', newer: 'the working tree' });
+            const proven = last && await proof.again(database, 'tree', last.script, last.model) && last.covered;
+            await proof.dump(database, dumpName(steps, 'tree'));
+            if (!proven) {
+                return failed(steps, 'the working tree');
+            }
+            writeFile(path.join(project.settings.folder, DEFAULT_SCRIPT), last.script);
+            proof.notes();
+            stdout.write(`\n${paint('ok', 'Proven')} on the path ${[baseline.name, ...names, 'working tree'].join(', ')}.\n`);
+            return true;
+        } finally {
+            await database.close();
+        }
+    });
 }
 
 export interface Baseline {
@@ -110,16 +172,25 @@ export class Proof {
         this.prefix = project.settings.get('ledger.prefix');
     }
 
-    async expected(): Promise<{ model: SchemaModel, fingerprint: string } | undefined> {
-        const built = await expectedSchema(this.project, this.databases);
+    /**
+     * The expected schema A: `schema/` of a project, built on an empty database. `step` is the label and the text of
+     * its line, for a project at a revision; without it the line is that of the working tree.
+     */
+    async expected(project: Project = this.project, step?: { label: string, text: string }, dump = 'expected'): Promise<{ model: SchemaModel, fingerprint: string } | undefined> {
+        const built = await expectedSchema(project, this.databases);
+        const label = step?.label ?? 'schema A';
+        const text = step?.text ?? `built from ${project.settings.get<string>('schema')}/`;
         try {
             if (built.failure) {
-                this.line('schema A', `built from ${this.project.settings.get<string>('schema')}/`, false, failureText(built.failure, this.paint).trimEnd().split('\n'));
+                this.passedExpected = false;
+                this.line(label, text, false, failureText(built.failure, this.paint).trimEnd().split('\n'));
                 return undefined;
             }
-            this.line('schema A', `built from ${this.project.settings.get<string>('schema')}/`, true);
+            this.line(label, text, true);
             this.notCompared = mergeNotCompared([this.notCompared, built.notCompared]);
-            await this.dump(built.database, 'expected');
+            if (!step) {
+                await this.dump(built.database, dump);
+            }
             return built;
         } finally {
             await built.database.close();
@@ -187,9 +258,7 @@ export class Proof {
             ...(this.failedBaselines > 0 ? [`${this.failedBaselines} of ${count(baselines, 'baseline')} failed`] : []),
             ...(this.installFailed ? ['the install failed'] : []),
         ];
-        if (this.notCompared.length > 0) {
-            stdout.write(`\n${notComparedLines(this.notCompared).join('\n')}\n`);
-        }
+        this.notes();
         if (reasons.length === 0 && this.passedExpected) {
             stdout.write(`\n${this.paint('ok', 'Proven')} with ${count(baselines, 'baseline')}.\n`);
             return true;
@@ -198,9 +267,17 @@ export class Proof {
         return false;
     }
 
+    /** The notes of what the comparison did not read, before the last line of a report. */
+    notes(): void {
+        if (this.notCompared.length > 0) {
+            this.invocation.environment.stdout.write(`\n${notComparedLines(this.notCompared).join('\n')}\n`);
+        }
+    }
+
     private passedExpected = true;
 
-    private async load(database: Database, baseline: Baseline): Promise<boolean> {
+    /** Loads the files of a baseline into a database, and reports it. */
+    async load(database: Database, baseline: Baseline): Promise<boolean> {
         const folder = `${slashes(path.relative(this.project.settings.folder, path.dirname(baseline.files[0])))}/`;
         for (const file of baseline.files) {
             const text = withoutRestrict(fs.readFileSync(file, 'utf8'));
@@ -230,33 +307,53 @@ export class Proof {
         return this.line(baseline.name, `loaded from ${folder}`, true);
     }
 
-    /** Runs the script, compares the result with A, and runs the script a second time. */
     /** Runs the script, with the test data of the plan on a baseline, compares the result with A, and runs the script a second time. */
     private async migrate(database: Database, label: string, script: string, expected: SchemaModel, verb: string, side: string, actual: string,
         plan: Plan | undefined): Promise<boolean> {
-        const run = plan ? await runWithTestData(database, script, plan, this.schema, this.prefix) : { ...await runOn(database, script, this.schema, this.prefix), tables: [], notes: [], coverage: [] };
+        const advanced = await this.advance(database, label, script, expected, plan, { verb, side, actual });
+        return advanced !== undefined && await this.again(database, label, script, advanced.model) && advanced.covered;
+    }
+
+    /**
+     * Runs the script on a database, with the test data of the plan where one is given, and compares the result with A.
+     * Nothing when the run or the comparison failed. `covered` is false when a test row is missing: that fails the proof,
+     * and the steps after it are still reported.
+     */
+    async advance(database: Database, label: string, script: string, expected: SchemaModel, plan: Plan | undefined,
+        texts: { verb: string, side: string, actual: string, expected?: string, where?: string }, project: Project = this.project): Promise<{ model: SchemaModel, covered: boolean } | undefined> {
+        const schema = project.settings.get<string>('postgresql.schema');
+        const prefix = project.settings.get<string>('ledger.prefix');
+        const run = plan ? await runWithTestData(database, script, plan, schema, prefix) : { ...await runOn(database, script, schema, prefix), tables: [], notes: [], coverage: [] };
         const notes = run.notices.filter(notice => /^Left alone, not installed by MIG-Ace|It is not in schema\/ and does not come back/.test(notice)).map(notice => `  note: ${notice}`);
         if (run.failure) {
-            return this.stopped(label, verb, run.failure);
+            return this.stopped(label, texts.verb, run.failure, label, texts.where) || undefined;
         }
-        const done = await applied(database, this.schema, this.prefix);
-        this.line(label, label === 'install' ? 'installed on an empty database' : `${verb}: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true, [], notes);
+        const done = await applied(database, schema, prefix);
+        this.line(label, label === 'install' ? 'installed on an empty database' : `${texts.verb}: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true, [], notes);
         // A missing test row fails the baseline; the comparison and the second run are still reported.
         const covered = !plan || this.line(label, `test data: ${run.tables.length > 0 ? run.tables.join(', ') : 'no rows'}`, run.coverage.length === 0,
             run.coverage.flatMap(problem => problem.split('\n').map((line, index) => (index === 0 ? `✗ ${line}` : line))), run.notes.map(note => `  note: ${note}`));
-        const model = await readModel(database, this.schema, this.prefix);
-        this.notCompared = mergeNotCompared([this.notCompared, await readNotCompared(database, this.schema, this.prefix)]);
+        const model = await readModel(database, schema, prefix);
+        this.notCompared = mergeNotCompared([this.notCompared, await readNotCompared(database, schema, prefix)]);
         const differences = compare(expected, model);
         if (differences.length > 0) {
-            return this.line(label, `compared: ${count(differences.length, 'difference')}`, false, [
-                `A and ${side} differ`,
-                `  expected: ${this.project.settings.get<string>('schema')}/; actual: ${actual}`,
+            this.line(label, `compared: ${count(differences.length, 'difference')}`, false, [
+                `A and ${texts.side} differ`,
+                `  expected: ${texts.expected ?? `${project.settings.get<string>('schema')}/`}; actual: ${texts.actual}`,
                 ...differencesText(differences).trimEnd().split('\n').map(line => `  ${line}`),
             ]);
+            return undefined;
         }
-        this.line(label, `compared: A = ${side}`, true);
-        const second = await secondRun(database, script, this.schema, this.prefix);
-        const changed = compare(model, await readModel(database, this.schema, this.prefix));
+        this.line(label, `compared: A = ${texts.side}`, true);
+        return { model, covered };
+    }
+
+    /** Runs the script a second time, which must do nothing. */
+    async again(database: Database, label: string, script: string, model: SchemaModel, project: Project = this.project): Promise<boolean> {
+        const schema = project.settings.get<string>('postgresql.schema');
+        const prefix = project.settings.get<string>('ledger.prefix');
+        const second = await secondRun(database, script, schema, prefix);
+        const changed = compare(model, await readModel(database, schema, prefix));
         if (second.failure || second.steps.length > 0 || second.objects.length > 0 || changed.length > 0) {
             return this.line(label, 'run again: did something', false, [
                 'the second run did something; a script must be repeatable',
@@ -266,12 +363,12 @@ export class Proof {
                 ...differencesText(changed).trimEnd().split('\n').filter(line => line.length > 0).map(line => `  ${line}`),
             ]);
         }
-        return this.line(label, 'run again: nothing left to do', true) && covered;
+        return this.line(label, 'run again: nothing left to do', true);
     }
 
     /** The report of a part that failed: the part, its statement, and the error of PostgreSQL. */
-    private stopped(label: string, verb: string, failure: RunFailure, baseline = label): false {
-        const where = label === 'install' ? 'on an empty database' : `on baseline ${baseline}`;
+    private stopped(label: string, verb: string, failure: RunFailure, baseline = label, place?: string): false {
+        const where = place ?? (label === 'install' ? 'on an empty database' : `on baseline ${baseline}`);
         return this.line(label, `${verb}: stopped`, false, [
             `${failure.label} failed ${where}`,
             ...(failure.statement ?? '').split('\n').filter(line => line.length > 0).map(line => `  ${line}`),
@@ -280,7 +377,8 @@ export class Proof {
         ]) as false;
     }
 
-    private async dump(database: Database, name: string): Promise<void> {
+    /** Writes the database as a dump into the folder of the dumps, where one was asked for. */
+    async dump(database: Database, name: string): Promise<void> {
         if (this.dumps) {
             writeFile(path.join(this.dumps, `${name}.sql`), await database.dump());
         }
@@ -288,9 +386,6 @@ export class Proof {
 
     /** Writes the line of a step and the details below it. The result is whether the step passed. */
     private line(label: string, text: string, passed: boolean, details: string[] = [], notes: string[] = []): boolean {
-        if (label === 'schema A' && !passed) {
-            this.passedExpected = false;
-        }
         const status = passed ? this.paint('ok', 'ok') : this.paint('error', 'FAILED');
         // The result stays in its column: a longer text is cut there and written in full below.
         const cut = text.length > TEXT_WIDTH;

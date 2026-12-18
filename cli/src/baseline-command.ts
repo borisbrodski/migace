@@ -1,15 +1,17 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { type DatabaseProvider, insertOrder, referringTables, type Ring, ringText, type SchemaModel, type Table } from '@migace/core';
+import { type Database, type DatabaseProvider, insertOrder, referringTables, type Ring, ringText, type SchemaModel, type Table } from '@migace/core';
 import { computedColumns, readModel, rowWriter, RowRefused, type RowRequest, type RowWriter, runOn, writeScript } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
-import { painter } from './paint.js';
+import { type Painter, painter } from './paint.js';
+import { startOf, stepAt, withProjectsAt } from './path.js';
 import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
 import { contextBuilder, earlierDescriptions } from './llm-context.js';
 import { plainColumns, questionFor, rowsOf, SYSTEM } from './llm-rows.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
+import { Proof } from './test-command.js';
 
 /**
  * `mig baseline <name>`: the first baseline of a project. The script installs the schema of now on an empty database,
@@ -25,6 +27,9 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             { name: 'replace', description: 'Makes a baseline again whose name exists already.' },
             { name: 'no-llm', description: 'Makes the baseline without an LLM, also when llm.endpoint is set.' },
             { name: 'llm-rows', value: 'number', description: 'The number of rows per table that the LLM writes; default 5, at most 100.' },
+            { name: 'at', value: 'revision', description: 'Moves the baseline: migrates the baseline that exists with the project as it was at this git revision, proves it, and saves the dump.' },
+            { name: 'from', value: 'baseline', description: 'With --at: the baseline to start from, where the project has several.' },
+            { name: 'keep', description: 'With --at: keeps the old baseline.' },
         ],
         async run(invocation: Invocation) {
             const [name] = invocation.args;
@@ -37,8 +42,15 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             if (fs.existsSync(folder) && !invocation.options.has('replace')) {
                 throw new UsageError(`the baseline ${name} exists already in ${baselines}/${name}/. Give another name, or --replace to make it again.`);
             }
-            const llm = languageModel(project, invocation);
             const paint = painter(project.color);
+            const at = invocation.options.get('at') as string | undefined;
+            if (at !== undefined) {
+                return await moved(name, at, project, databases, invocation, paint);
+            }
+            if (invocation.options.has('keep') || invocation.options.has('from')) {
+                throw new UsageError('--keep and --from belong to --at <revision>, which moves the baseline.');
+            }
+            const llm = languageModel(project, invocation);
             const plan = await planOf(project, invocation, paint);
             if (!plan) {
                 return EXIT.problem;
@@ -59,12 +71,7 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                     invocation.environment.stderr.write(`mig baseline: the install failed: ${install.failure.label}: ${install.failure.message}\n`);
                     return EXIT.problem;
                 }
-                // The ledger holds the times of the install. A baseline gets one fixed time instead, so that it is the same every time it is made.
-                for (const column of await database.query("select table_name, column_name from information_schema.columns where table_schema = $1 " +
-                    "and left(table_name, length($2)) = $2 and data_type like 'timestamp%' order by table_name, column_name", [schema, prefix])) {
-                    const [table, name] = [quoted(String(column.table_name)), quoted(String(column.column_name))];
-                    await database.send(`update ${quoted(schema)}.${table} set ${name} = timestamptz '2000-01-01 00:00:00+00' where ${name} is not null`);
-                }
+                await fixedTimes(database, schema, prefix);
                 const model = await readModel(database, schema, prefix);
                 const generated = generatedRows(model);
                 if ('ring' in generated) {
@@ -124,6 +131,79 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             }
         },
     };
+}
+
+/**
+ * The ledger holds the times of its runs. A baseline gets one fixed time instead, so that it is the same every time
+ * it is made.
+ */
+async function fixedTimes(database: Database, schema: string, prefix: string): Promise<void> {
+    for (const column of await database.query("select table_name, column_name from information_schema.columns where table_schema = $1 " +
+        "and left(table_name, length($2)) = $2 and data_type like 'timestamp%' order by table_name, column_name", [schema, prefix])) {
+        const [table, name] = [quoted(String(column.table_name)), quoted(String(column.column_name))];
+        await database.send(`update ${quoted(schema)}.${table} set ${name} = timestamptz '2000-01-01 00:00:00+00' where ${name} is not null`);
+    }
+}
+
+/**
+ * `mig baseline <name> --at <revision>`: moves the baseline. The baseline that exists is migrated with the script of
+ * the project as it was at the revision, with the test data of the snippets that run, and compared with the
+ * `schema/` of that revision. Only a proven result is written; then the old baseline goes, unless `--keep` is given.
+ * No LLM is asked: the rows are those of the old baseline and of the test data.
+ */
+async function moved(name: string, at: string, project: Project, databases: DatabaseProvider, invocation: Invocation, paint: Painter): Promise<number> {
+    const { stdout } = invocation.environment;
+    const old = startOf(project, invocation.options.get('from') as string | undefined, 'there is no baseline to move. Without --at, mig baseline makes one of the schema of now.');
+    const proof = new Proof(project, databases, invocation, paint, undefined);
+    const shown = (file: string) => slashes(path.relative(project.settings.folder, file));
+    return await withProjectsAt([at], project, invocation, databases, async ([then]) => {
+        const schema = then.project.settings.get<string>('postgresql.schema');
+        const prefix = then.project.settings.get<string>('ledger.prefix');
+        const snippets = async (database: Database) => (await database.query(`select name from ${quoted(schema)}.${quoted(`${prefix}snippet`)} order by name`)).map(row => String(row.name));
+        const database = await databases.create();
+        try {
+            const loaded = await proof.load(database, old);
+            const before = loaded ? await snippets(database) : [];
+            const stepped = loaded ? await stepAt(proof, database, then, paint, { step: 1, steps: 1 }) : undefined;
+            const proven = stepped !== undefined && await proof.again(database, stepped.label, stepped.script, stepped.model, then.project) && stepped.covered;
+            proof.notes();
+            if (!proven) {
+                stdout.write(`\n${paint('error', 'Not written')}: the baseline ${old.name} could not be migrated to ${then.revision.name}. It stays as it is.\n`);
+                return EXIT.problem;
+            }
+            await fixedTimes(database, schema, prefix);
+            const ran = (await snippets(database)).filter(snippet => !before.includes(snippet));
+            const rows: string[] = [];
+            let total = 0;
+            for (const table of [...stepped.model.tables].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+                const [{ rows: number }] = await database.query(`select count(*)::integer as rows from ${quoted(schema)}.${quoted(table.name)}`);
+                rows.push(`${table.name} ${String(number)}`);
+                total += Number(number);
+            }
+            const folder = path.join(project.settings.folder, project.settings.get<string>('baselines'), name);
+            const file = path.join(folder, `${name}.sql`);
+            const dump = await database.dump();
+            fs.rmSync(folder, { recursive: true, force: true });
+            writeFile(file, dump);
+            const oldFolder = path.dirname(old.files[0]);
+            const removed = !invocation.options.has('keep') && path.resolve(oldFolder) !== path.resolve(folder);
+            if (removed) {
+                fs.rmSync(oldFolder, { recursive: true });
+            }
+            stdout.write([
+                '',
+                `wrote ${shown(file)}`,
+                `  the baseline ${old.name}, migrated to ${then.revision.name} at ${then.revision.short}`,
+                `  ${count(ran.length, 'snippet')} ran${ran.length > 0 ? `: ${ran.join(', ')}` : ''}`,
+                `  ${count(rows.length, 'table')}, ${count(total, 'row')}: ${rows.join(', ')}`,
+                ...(removed ? [`removed ${shown(oldFolder)}/`] : []),
+                '',
+            ].join('\n'));
+            return EXIT.done;
+        } finally {
+            await database.close();
+        }
+    });
 }
 
 function quoted(name: string): string {

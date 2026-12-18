@@ -362,8 +362,8 @@
     {
       "name": "test: the guard is a warning",
       "file": "cli/src/test-command.ts",
-      "text": "planOf(project, invocation, paint, true, 'error')",
-      "replacement": "planOf(project, invocation, paint, true, 'warning')",
+      "text": "            const plan = await planOf(project, invocation, paint, true, 'error');\n            if (!plan) {\n                return EXIT.problem;",
+      "replacement": "            const plan = await planOf(project, invocation, paint, true, 'warning');\n            if (!plan) {\n                return EXIT.problem;",
       "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
     }
   ]

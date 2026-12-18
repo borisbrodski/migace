@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { type Database, type DatabaseProvider, fingerprint, type Plan, type SchemaModel } from '@migace/core';
 import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readSchemaFolder, RELEASED_PART } from '@migace/migql';
+import { CHANGED_WITHOUT_EFFECT } from '@migace/migql';
 import { buildSchema, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { type Painter, painter } from './paint.js';
@@ -48,28 +49,29 @@ export function compileCommand(databases: DatabaseProvider): Command {
 
 /**
  * How a command takes the findings of the guard of released snippets: as warnings while the author works, as errors
- * where the project is proven or released.
+ * where the project is proven or released. A project at a git revision is history: there the guard is off.
  */
-export type GuardLevel = 'warning' | 'error';
+export type GuardLevel = 'warning' | 'error' | 'off';
 
 /**
  * The plan of a project, without its fingerprint, or nothing when the project has a problem. Problems and findings
  * are printed to standard error as `file:line:column: error: message`, in the order of the files and places.
  */
-export async function planOf(project: Project, invocation: Invocation, paint: Painter, warnings = true, guard: GuardLevel = 'warning'): Promise<Plan | undefined> {
-    return (await compiledOf(project, invocation, paint, warnings, guard))?.plan;
+export async function planOf(project: Project, invocation: Invocation, paint: Painter, warnings = true, guard: GuardLevel = 'warning', revision?: string): Promise<Plan | undefined> {
+    return (await compiledOf(project, invocation, paint, warnings, guard, revision))?.plan;
 }
 
 /** The plan of a project as `planOf` gives it, with the snippets it was compiled from. */
-export async function compiledOf(project: Project, invocation: Invocation, paint: Painter, warnings = true, guard: GuardLevel = 'warning'):
+export async function compiledOf(project: Project, invocation: Invocation, paint: Painter, warnings = true, guard: GuardLevel = 'warning', revision?: string):
     Promise<{ plan: Plan, loaded: LoadedProject } | undefined> {
     const { stderr } = invocation.environment;
     const migrations = project.folder('migrations');
     const schemaFolder = project.folder('schema');
     const relative = (message: Message) => slashes(path.relative(project.settings.folder, path.join(message.folder === 'schema' ? schemaFolder : migrations, message.file)));
     const print = (kind: 'error' | 'warning', message: Message) =>
-        stderr.write(`${relative(message)}:${message.line}:${message.column}: ${paint(kind, kind)}: ${message.message}\n`);
-    const loaded = await loadProject(migrations, { releases: project.releases });
+        stderr.write(`${revision === undefined ? '' : `${revision}:`}${relative(message)}:${message.line}:${message.column}: ${paint(kind, kind)}: ${message.message}\n`);
+    // Without the guard no release file is read: the folder that is named does not exist.
+    const loaded = await loadProject(migrations, { releases: guard === 'off' ? path.join(migrations, '.no-releases') : project.releases });
     const inSnippets = (problem: Problem): Message => ({ folder: 'migrations', ...problem, text: problem.message });
     // The guard stops the proof and the release: there its findings are errors.
     const guarded = guard === 'error' ? loaded.problems.filter(problem => problem.code === RELEASED_PART).map(inSnippets) : [];
@@ -84,7 +86,8 @@ export async function compiledOf(project: Project, invocation: Invocation, paint
         errors = error.messages;
     }
     if (warnings) {
-        const ofSnippets = loaded.problems.filter(problem => problem.severity === 'warning' && !(guard === 'error' && problem.code === RELEASED_PART)).map(inSnippets);
+        const ofSnippets = loaded.problems.filter(problem => problem.severity === 'warning' && !(guard === 'error' && problem.code === RELEASED_PART)
+            && !(guard === 'off' && problem.code === CHANGED_WITHOUT_EFFECT)).map(inSnippets);
         sorted([...ofSnippets, ...(compiled?.findings ?? [])], relative).forEach(message => print('warning', message));
     }
     sorted([...errors, ...guarded], relative).forEach(message => print('error', message));

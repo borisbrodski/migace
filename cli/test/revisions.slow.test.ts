@@ -1,0 +1,477 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { statementsOf } from '@migace/migql';
+import { loadStatements, PGLITE } from '@migace/postgresql';
+import { TestRepository } from './git-support.js';
+import { BOOKSHOP, mig, temporaryFolder } from './support.js';
+
+const STATUS = 'migrations/20260518-1000-order-status.migql.yaml';
+const REPAIR = 'migrations/20260622-0900-repair-order-status.migql.yaml';
+const EMAIL = 'migrations/20260907-1000-customer-email.migql.yaml';
+const TABLES = 'schema/101-generated.sql';
+const bookshop = (file: string) => fs.readFileSync(path.join(BOOKSHOP, file), 'utf8');
+const MISTAKE = (text: string) => text.replace('where s.code = upper(trim(o.status)))', 'where s.code = o.status)');
+
+/**
+ * The bookshop with a history, the story of the page Fixing mistakes:
+ * - 1.2.0: order-status compares the status exactly, which is the mistake. The column of the customer is still `mail`.
+ * - 1.2.1: order-status is corrected, with `changed:`, and the repair snippet is added.
+ * - 1.3.0: customer-email renames the column. This is the bookshop as it is.
+ * `after` is done to the working tree after the last commit.
+ */
+function history(after: (repository: TestRepository) => void = () => undefined): TestRepository {
+    const repository = new TestRepository();
+    fs.cpSync(BOOKSHOP, repository.folder, { recursive: true });
+    repository.remove(REPAIR, EMAIL);
+    // As in a real project, what a build writes is not in git.
+    repository.write({ '.gitignore': 'build/\n' });
+    repository.write({ [STATUS]: MISTAKE(bookshop(STATUS)), [TABLES]: bookshop(TABLES).replace('  email         varchar(255),', '  mail          varchar(255),') });
+    expect(fs.readFileSync(path.join(repository.folder, TABLES), 'utf8')).not.toBe(bookshop(TABLES));
+    repository.commit('Release 1.2.0', '1.2.0');
+    repository.write({ [STATUS]: bookshop(STATUS).replace(/^(uid: .*\n)/m, '$1changed: Status values were matched exactly; now case and spaces are ignored\n'), [REPAIR]: bookshop(REPAIR) });
+    repository.commit('Release 1.2.1', '1.2.1');
+    repository.write({ [STATUS]: bookshop(STATUS), [EMAIL]: bookshop(EMAIL), [TABLES]: bookshop(TABLES) });
+    repository.commit('Release 1.3.0', '1.3.0');
+    after(repository);
+    return repository;
+}
+
+/** A line of the report: the label, the text, and the result in its column. */
+const row = (label: string, text: string, result = 'ok') => `${label.padEnd(10)} ${text.padEnd(48)} ${result}`;
+const run = (repository: TestRepository, args: string[]) => mig(args, { cwd: repository.folder, env: repository.env });
+const steps = (stdout: string) => stdout.split('\n').filter(line => /^\S/.test(line));
+const short = (repository: TestRepository, revision: string) => repository.git('rev-parse', revision).trim().slice(0, 7);
+
+/** The answers of a query on the database of a dump. */
+async function inDump(file: string, sql: string): Promise<Array<Record<string, unknown>>> {
+    const database = await PGLITE.create();
+    try {
+        await loadStatements(database, statementsOf(fs.readFileSync(file, 'utf8')).map(each => ({ ...each, file })));
+        return await database.query(sql);
+    } finally {
+        await database.close();
+    }
+}
+
+describe('mig test --path', () => {
+    // M7.2-AC-18, M7.2-AC-19
+    test('replays the path step by step, each with the project of its revision, and ends at the working tree', async () => {
+        const repository = history();
+        const before = repository.state();
+
+        const { code, stdout, stderr } = await run(repository, ['test', '--path', '1.2.0,1.2.1,1.3.0']);
+
+        expect(stderr).not.toContain(': error: ');
+        expect(code).toBe(0);
+        expect(steps(stdout)).toEqual([
+            row('1.0.0', 'loaded from baselines/1.0.0/'),
+            row('1.2.0', `step 1 of 4: 1.2.0 at ${short(repository, '1.2.0')}`),
+            row('1.2.0', 'migrated: 8 snippets, 20 parts'),
+            row('1.2.0', 'test data: customer, order_status, orders, revi…'),
+            row('1.2.0', 'compared: A = B'),
+            row('1.2.1', `step 2 of 4: 1.2.1 at ${short(repository, '1.2.1')}`),
+            row('1.2.1', 'migrated: 1 snippet, 1 part'),
+            row('1.2.1', 'test data: no rows'),
+            row('1.2.1', 'compared: A = B'),
+            row('1.3.0', `step 3 of 4: 1.3.0 at ${short(repository, '1.3.0')}`),
+            row('1.3.0', 'migrated: 1 snippet, 1 part'),
+            row('1.3.0', 'test data: no rows'),
+            row('1.3.0', 'compared: A = B'),
+            row('tree', 'step 4 of 4: the working tree'),
+            row('tree', 'migrated: 0 snippets, 0 parts'),
+            row('tree', 'test data: no rows'),
+            row('tree', 'compared: A = B'),
+            row('tree', 'run again: nothing left to do'),
+            'Proven on the path 1.0.0, 1.2.0, 1.2.1, 1.3.0, working tree.',
+        ]);
+        // M7.2-AC-03
+        expect(repository.state()).toEqual({ ...before, files: { ...before.files, 'build/migace/migration-script-pg.sql': expect.any(String) } });
+    });
+
+    // M7.2-AC-21
+    test('works with one revision, and has no install on an empty database', async () => {
+        const repository = history();
+
+        const { code, stdout } = await run(repository, ['test', '--path', '1.2.1']);
+
+        expect(code).toBe(0);
+        expect(steps(stdout).map(line => line.split(/ {2,}/)[0])).toEqual(['1.0.0', '1.2.1', '1.2.1', '1.2.1', '1.2.1', 'tree', 'tree', 'tree', 'tree', 'tree', 'Proven on the path 1.0.0, 1.2.1, working tree.']);
+        expect(stdout).not.toContain('install');
+    });
+
+    // M7.2-AC-23
+    test('shows the story of Fixing mistakes: on the path, the release with the mistake leaves orders as UNKNOWN, and the repair part of the next release corrects them', async () => {
+        const repository = history();
+        const dumps = temporaryFolder();
+        const repair = "select state from public.mig_part_run where part = 'relink'";
+        const unknown = "select count(*)::integer as orders from public.orders where status_id = (select id from public.order_status where code = 'UNKNOWN') and upper(trim(status)) in (select code from public.order_status)";
+
+        const onPath = await run(repository, ['test', '--path', '1.2.0,1.2.1,1.3.0', '--dump', path.join(dumps, 'path')]);
+        const direct = await run(repository, ['test', '--dump', path.join(dumps, 'direct')]);
+
+        expect([onPath.code, direct.code]).toEqual([0, 0]);
+        // After the release with the mistake, orders with a known status are UNKNOWN, and the repair part is not there yet.
+        expect((await inDump(path.join(dumps, 'path/1-1.2.0.sql'), unknown))[0].orders).toBeGreaterThan(0);
+        // At 1.2.1 the corrected part is skipped, because its old version ran. Only the repair part runs, and it corrects the orders.
+        expect(await inDump(path.join(dumps, 'path/2-1.2.1.sql'), repair)).toEqual([{ state: 'done' }]);
+        expect(await inDump(path.join(dumps, 'path/2-1.2.1.sql'), unknown)).toEqual([{ orders: 0 }]);
+        expect(await inDump(path.join(dumps, 'path/2-1.2.1.sql'), "select count(*)::integer as versions from (select distinct checksum from public.mig_part_run where part = 'link-status') as v")).toEqual([{ versions: 1 }]);
+        // Without the path the corrected part runs, and no order is left for the repair part. Both ways end equal to schema/.
+        expect(await inDump(path.join(dumps, 'direct/1.0.0.sql'), unknown)).toEqual([{ orders: 0 }]);
+        expect(await inDump(path.join(dumps, 'path/4-tree.sql'), unknown)).toEqual([{ orders: 0 }]);
+    });
+
+    // M7.2-AC-22
+    test('with --dump writes the database after every step, with / in a revision replaced', async () => {
+        const repository = history();
+        repository.git('branch', 'release/1.2', '1.2.1');
+        const dumps = temporaryFolder();
+
+        await run(repository, ['test', '--path', '1.2.0,release/1.2', '--dump', dumps]);
+
+        expect(fs.readdirSync(dumps).sort()).toEqual(['1-1.2.0.sql', '2-release-1.2.sql', '3-tree.sql']);
+    });
+
+    // M7.2-AC-13: at a revision a part has the checksum of its text of then
+    test('records at every step the checksum of the text of that revision', async () => {
+        const repository = history();
+        const dumps = temporaryFolder();
+        const checksum = "select checksum from public.mig_part_run where part = 'link-status' and state = 'done'";
+
+        await run(repository, ['test', '--path', '1.2.0', '--dump', path.join(dumps, 'path')]);
+        await run(repository, ['test', '--dump', path.join(dumps, 'direct')]);
+
+        const old = (await inDump(path.join(dumps, 'path/2-tree.sql'), checksum))[0].checksum as string;
+        const now = (await inDump(path.join(dumps, 'direct/1.0.0.sql'), checksum))[0].checksum as string;
+        expect(old).not.toBe(now);
+        expect(fs.readFileSync(path.join(repository.folder, 'releases/1.2.0.yaml'), 'utf8')).toContain(`link-status: ${old.slice(0, 15)},`);
+        expect(fs.readFileSync(path.join(repository.folder, 'releases/1.2.1.yaml'), 'utf8')).toContain(`link-status: ${now.slice(0, 15)},`);
+    });
+
+    // M7.2-AC-19
+    test('ends at the first step that fails, says at which step, and has exit code 1', async () => {
+        const repository = history();
+        // A snippet that cannot run on the database of 1.2.1: the column exists already.
+        repository.git('checkout', '--quiet', '-b', 'broken', '1.2.1');
+        repository.write({ 'migrations/20260701-0900-again.migql.yaml': ['migration: 20260701-0900-again', 'uid: 01JK0000000000000000000002', 'parts:', '  - again:', '      do: alter table orders add column status_id bigint', ''].join('\n') });
+        repository.commit('A snippet that fails');
+        repository.git('checkout', '--quiet', 'main');
+
+        const { code, stdout } = await run(repository, ['test', '--path', '1.2.0,broken,1.3.0']);
+
+        expect(code).toBe(1);
+        expect(steps(stdout).slice(5)).toEqual([
+            row('broken', `step 2 of 4: broken at ${short(repository, 'broken')}`),
+            row('broken', 'migrated: stopped', 'FAILED'),
+            'Not proven: the path failed at step 2 of 4, broken.',
+        ]);
+        expect(stdout).toContain('  ✗ 20260701-0900-again, part again failed on the database of the path\n');
+        expect(stdout).toMatch(/\n {4}ERROR: column "status_id" of relation "orders" already exists\n/);
+    });
+
+    // M7.2-AC-19
+    test('fails at the step whose result differs from the schema of its revision', async () => {
+        const repository = history();
+        repository.git('checkout', '--quiet', '-b', 'differs', '1.2.1');
+        repository.write({ [TABLES]: bookshop(TABLES) });
+        repository.commit('The schema is ahead of the snippets');
+        repository.git('checkout', '--quiet', 'main');
+
+        const { code, stdout } = await run(repository, ['test', '--path', 'differs']);
+
+        expect(code).toBe(1);
+        expect(stdout).toContain('differs    compared: 2 differences                          FAILED\n  ✗ A and B differ\n    expected: schema/ at differs; actual: the database after step 1\n');
+        expect(stdout).toMatch(/\nNot proven: the path failed at step 1 of 2, differs\.\n$/);
+    });
+
+    // M7.2-AC-10, M7.2-AC-20
+    test('refuses a path that goes back in history: a step whose project lacks a snippet that the database has run', async () => {
+        const repository = history();
+
+        const { code, stdout } = await run(repository, ['test', '--path', '1.3.0,1.2.0']);
+
+        expect(code).toBe(1);
+        expect(stdout).toContain([row('1.2.0', 'migrated: stopped', 'FAILED'),
+            '  ✗ the database has run the snippet 20260622-0900-repair-order-status, which the project at 1.2.0 does not have.',
+            '    The database is newer than this revision: a path goes forward in history.', ''].join('\n'));
+        expect(stdout).toMatch(/\nNot proven: the path failed at step 2 of 3, 1\.2\.0\.\n$/);
+    });
+
+    // M7.2-AC-05
+    test('prints a finding of a snippet at a revision with the revision in front of the file, and ends with exit code 1', async () => {
+        const repository = history();
+        repository.git('checkout', '--quiet', '-b', 'wrong', '1.2.1');
+        repository.write({ [REPAIR]: bookshop(REPAIR).replace('      do: |', '      does: |') });
+        repository.commit('A snippet with an error');
+        repository.git('checkout', '--quiet', 'main');
+
+        const { code, stderr, stdout } = await run(repository, ['test', '--path', '1.2.0,wrong']);
+
+        expect(code).toBe(1);
+        expect(stderr).toMatch(/^wrong:migrations\/20260622-0900-repair-order-status\.migql\.yaml:\d+:\d+: error: /m);
+        expect(stdout).toMatch(/\nNot proven: the path failed at step 2 of 3, wrong\.\n$/);
+    });
+
+    // M7.2-AC-06
+    test('does not apply the guard of released snippets to a project at a revision: it is history', async () => {
+        const repository = history();
+
+        const { code, stderr } = await run(repository, ['test', '--path', '1.2.0,1.2.1']);
+
+        // At 1.2.0 the release file 1.2.1 lists a snippet that has no file yet, and at 1.2.1 a snippet has "changed:".
+        expect(code).toBe(0);
+        expect(stderr).not.toMatch(/is gone|changed|released snippet/);
+    });
+
+    // M7.2-AC-06: the working tree is no history
+    test('applies the guard to the working tree, before the first step', async () => {
+        const repository = history(each => each.write({ [STATUS]: bookshop(STATUS).replace('where o.status_id is null', 'where o.status_id is null and o.id > 0') }));
+
+        const { code, stdout, stderr } = await run(repository, ['test', '--path', '1.2.0']);
+
+        expect(code).toBe(1);
+        expect(stdout).toBe('');
+        expect(stderr).toMatch(/^migrations\/20260518-1000-order-status\.migql\.yaml:32:5: error: The part "link-status" of the released snippet /m);
+    });
+
+    // M7.2-AC-01, M7.2-AC-02
+    test('ends with exit code 2 for a revision that git does not know, before any step', async () => {
+        const repository = history();
+
+        expect(await run(repository, ['test', '--path', '1.2.0,9.9.9'])).toEqual({ code: 2, stdout: '', stderr: 'mig test: git knows no revision "9.9.9". A revision is a tag, a branch or a commit id.\n' });
+        expect((await run(repository, ['test', '--path', ''])).stderr).toBe('mig test: --path takes one revision or several with commas between them: --path 1.2.0,1.3.0.\n');
+        expect((await run(repository, ['test', '--path', '1.2.0,,1.3.0'])).code).toBe(2);
+    });
+
+    // M7.2-AC-04
+    test('ends with exit code 2 for a revision at which the project file does not exist', async () => {
+        const repository = new TestRepository();
+        repository.write({ 'README.md': 'no project yet\n' });
+        repository.commit('Before the project', 'empty');
+        fs.cpSync(BOOKSHOP, repository.folder, { recursive: true });
+        repository.commit('The bookshop', '1.3.0');
+
+        const { code, stderr } = await run(repository, ['test', '--path', 'empty']);
+
+        expect(code).toBe(2);
+        expect(stderr).toBe('mig test: the revision empty has no migace.yaml in the project folder: the project did not exist then.\n');
+    });
+
+    // M7.2-AC-04
+    test('reads a project at a revision with the project file and the folders of that revision', async () => {
+        const repository = new TestRepository();
+        fs.cpSync(BOOKSHOP, repository.folder, { recursive: true });
+        repository.remove(EMAIL);
+        fs.renameSync(path.join(repository.folder, 'migrations'), path.join(repository.folder, 'changes'));
+        repository.write({ 'migace.yaml': 'dialects: [postgresql]\nmigrations: changes\n', [TABLES]: bookshop(TABLES).replace('  email         varchar(255),', '  mail          varchar(255),') });
+        repository.commit('The snippets are in changes/', 'old-layout');
+        fs.renameSync(path.join(repository.folder, 'changes'), path.join(repository.folder, 'migrations'));
+        repository.write({ 'migace.yaml': bookshop('migace.yaml'), [EMAIL]: bookshop(EMAIL), [TABLES]: bookshop(TABLES) });
+        repository.commit('The bookshop', '1.3.0');
+
+        const { code, stdout } = await run(repository, ['test', '--path', 'old-layout']);
+
+        expect(code).toBe(0);
+        expect(stdout).toContain('old-layout migrated: 9 snippets, 21 parts                   ok\n');
+    });
+
+    // M7.2-AC-08
+    test('needs --from when the project has more than one baseline, and lists them', async () => {
+        const repository = history(each => fs.cpSync(path.join(each.folder, 'baselines/1.0.0'), path.join(each.folder, 'baselines/copy'), { recursive: true }));
+
+        const without = await run(repository, ['test', '--path', '1.2.0']);
+        const withFrom = await run(repository, ['test', '--path', '1.3.0', '--from', 'copy']);
+
+        expect(without).toEqual({ code: 2, stdout: '', stderr: 'mig test: the project has several baselines: 1.0.0, copy. Name the one to start from: --from <baseline>.\n' });
+        expect(withFrom.code).toBe(0);
+        expect(steps(withFrom.stdout)[0]).toBe(row('copy', 'loaded from baselines/copy/'));
+    });
+
+    // M7.2-AC-07
+    test('takes the baseline of the working tree, never one of a revision', async () => {
+        const repository = history();
+        repository.git('checkout', '--quiet', '-b', 'no-baseline', '1.2.1');
+        repository.remove('baselines');
+        repository.commit('No baseline here');
+        repository.git('checkout', '--quiet', 'main');
+
+        expect((await run(repository, ['test', '--path', 'no-baseline'])).code).toBe(0);
+    });
+});
+
+describe('mig baseline --at', () => {
+    const LEDGER = "select name from public.mig_snippet order by name";
+
+    // M7.2-AC-08, M7.2-AC-09, M7.2-AC-11, M7.2-AC-12, M7.2-AC-16
+    test('moves the baseline: migrates the old one with the script of the revision, proves it, writes the dump and removes the old baseline', async () => {
+        const repository = history();
+
+        const { code, stdout, stderr } = await run(repository, ['baseline', '1.2.1', '--at', '1.2.1']);
+
+        expect(stderr).not.toContain(': error: ');
+        expect(code).toBe(0);
+        expect(stdout.split('\n').slice(0, 8)).toEqual([
+            row('1.0.0', 'loaded from baselines/1.0.0/'),
+            row('1.2.1', `step 1 of 1: 1.2.1 at ${short(repository, '1.2.1')}`),
+            row('1.2.1', 'migrated: 9 snippets, 21 parts'),
+            row('1.2.1', 'test data: customer, order_status, orders, revi…'),
+            '  test data: customer, order_status, orders, review',
+            row('1.2.1', 'compared: A = B'),
+            row('1.2.1', 'run again: nothing left to do'),
+            '',
+        ]);
+        expect(stdout.split('\n').slice(8)).toEqual([
+            'wrote baselines/1.2.1/1.2.1.sql',
+            `  the baseline 1.0.0, migrated to 1.2.1 at ${short(repository, '1.2.1')}`,
+            expect.stringMatching(/^ {2}9 snippets ran: 20260302-0900-customer-loyalty, .*, 20260622-0900-repair-order-status$/),
+            expect.stringMatching(/^ {2}6 tables, \d+ rows: book \d+, customer \d+, order_item \d+, order_status \d+, orders \d+, review \d+$/),
+            'removed baselines/1.0.0/',
+            '',
+        ]);
+        expect(fs.readdirSync(path.join(repository.folder, 'baselines'))).toEqual(['1.2.1']);
+        expect((await inDump(path.join(repository.folder, 'baselines/1.2.1/1.2.1.sql'), LEDGER)).map(row => row.name)).toHaveLength(9);
+    });
+
+    test('gives the same file, byte for byte, every time', async () => {
+        const repository = history();
+        await run(repository, ['baseline', 'one', '--at', '1.2.1', '--keep']);
+        await run(repository, ['baseline', 'two', '--at', '1.2.1', '--keep', '--from', '1.0.0']);
+
+        expect(fs.readFileSync(path.join(repository.folder, 'baselines/two/two.sql'), 'utf8')).toBe(fs.readFileSync(path.join(repository.folder, 'baselines/one/one.sql'), 'utf8'));
+    });
+
+    // M7.2-AC-15
+    test('leaves a baseline from which mig test passes in the working tree, with exactly the snippets that came after the revision', async () => {
+        const repository = history();
+        await run(repository, ['baseline', '1.2.1', '--at', '1.2.1']);
+        const dumps = temporaryFolder();
+
+        const { code, stdout } = await run(repository, ['test', '--dump', dumps]);
+
+        expect(code).toBe(0);
+        expect(steps(stdout).slice(1, 3)).toEqual([
+            row('1.2.1', 'loaded from baselines/1.2.1/'),
+            row('1.2.1', 'migrated: 1 snippet, 1 part'),
+        ]);
+        expect(await inDump(path.join(dumps, '1.2.1.sql'), "select distinct snippet_name from public.mig_part_run where run_id = (select max(run_id) from public.mig_part_run where state = 'done' and part = 'rename-mail')"))
+            .toEqual([{ snippet_name: '20260907-1000-customer-email' }]);
+    });
+
+    // M7.2-AC-13
+    test('records every part with the checksum of its text at the revision, also a part that was changed afterwards with "changed:"', async () => {
+        const repository = history();
+
+        await run(repository, ['baseline', '1.2.0', '--at', '1.2.0']);
+
+        const [{ checksum }] = await inDump(path.join(repository.folder, 'baselines/1.2.0/1.2.0.sql'), "select checksum from public.mig_part_run where part = 'link-status' and state = 'done'");
+        expect(fs.readFileSync(path.join(repository.folder, 'releases/1.2.0.yaml'), 'utf8')).toContain(`link-status: ${(checksum as string).slice(0, 15)},`);
+        expect(fs.readFileSync(path.join(repository.folder, 'releases/1.2.1.yaml'), 'utf8')).not.toContain(`link-status: ${(checksum as string).slice(0, 15)},`);
+        // The repair part of the working tree finds the orders that the old version left as UNKNOWN.
+        expect((await run(repository, ['test'])).code).toBe(0);
+    });
+
+    // M7.2-AC-14
+    test('has the views, functions and triggers of the revision in the dump', async () => {
+        const repository = history();
+        repository.git('checkout', '--quiet', '-b', 'old-view', '1.2.1');
+        repository.write({ 'schema/110-views.sql': `${fs.readFileSync(path.join(repository.folder, 'schema/110-views.sql'), 'utf8')}\ncreate view v_of_then as select id from customer;\n` });
+        repository.commit('A view of then');
+        repository.git('checkout', '--quiet', 'main');
+
+        expect((await run(repository, ['baseline', 'then', '--at', 'old-view'])).code).toBe(0);
+
+        const views = await inDump(path.join(repository.folder, 'baselines/then/then.sql'), "select viewname from pg_views where schemaname = 'public' order by 1");
+        expect(views.map(row => row.viewname)).toContain('v_of_then');
+    });
+
+    // M7.2-AC-12
+    test('keeps the old baseline with --keep, and refuses a name that exists unless --replace is given', async () => {
+        const repository = history();
+
+        const kept = await run(repository, ['baseline', '1.2.1', '--at', '1.2.1', '--keep']);
+        const again = await run(repository, ['baseline', '1.2.1', '--at', '1.2.1', '--from', '1.0.0']);
+        const replaced = await run(repository, ['baseline', '1.2.1', '--at', '1.2.1', '--from', '1.0.0', '--replace', '--keep']);
+
+        expect(kept.code).toBe(0);
+        expect(kept.stdout).not.toContain('removed');
+        expect(fs.readdirSync(path.join(repository.folder, 'baselines')).sort()).toEqual(['1.0.0', '1.2.1']);
+        expect(again).toEqual({ code: 2, stdout: '', stderr: 'mig baseline: the baseline 1.2.1 exists already in baselines/1.2.1/. Give another name, or --replace to make it again.\n' });
+        expect(replaced.code).toBe(0);
+    });
+
+    // M7.2-AC-08
+    test('needs --from with more than one baseline', async () => {
+        const repository = history(each => fs.cpSync(path.join(each.folder, 'baselines/1.0.0'), path.join(each.folder, 'baselines/copy'), { recursive: true }));
+
+        const { code, stderr } = await run(repository, ['baseline', '1.2.1', '--at', '1.2.1']);
+
+        expect(code).toBe(2);
+        expect(stderr).toBe('mig baseline: the project has several baselines: 1.0.0, copy. Name the one to start from: --from <baseline>.\n');
+    });
+
+    test('needs a baseline to move', async () => {
+        const repository = history(each => each.remove('baselines'));
+
+        expect(await run(repository, ['baseline', '1.2.1', '--at', '1.2.1'])).toEqual({ code: 2, stdout: '', stderr: 'mig baseline: there is no baseline to move. Without --at, mig baseline makes one of the schema of now.\n' });
+    });
+
+    // M7.2-AC-10
+    test('ends with exit code 1 when the baseline is newer than the revision, and names the snippet', async () => {
+        const repository = history();
+        await run(repository, ['baseline', '1.2.1', '--at', '1.2.1']);
+        const before = repository.state();
+
+        const { code, stdout } = await run(repository, ['baseline', '1.2.0', '--at', '1.2.0']);
+
+        expect(code).toBe(1);
+        expect(stdout).toContain('  ✗ the database has run the snippet 20260622-0900-repair-order-status, which the project at 1.2.0 does not have.\n');
+        expect(stdout).toMatch(/\nNot written: the baseline 1\.2\.1 could not be migrated to 1\.2\.0\. It stays as it is\.\n$/);
+        expect(repository.state()).toEqual(before);
+    });
+
+    // M7.2-AC-11
+    test('writes nothing and keeps the old baseline when the result differs from the schema of the revision', async () => {
+        const repository = history();
+        repository.git('checkout', '--quiet', '-b', 'differs', '1.2.1');
+        repository.write({ [TABLES]: bookshop(TABLES) });
+        repository.commit('The schema is ahead of the snippets');
+        repository.git('checkout', '--quiet', 'main');
+        const before = repository.state();
+
+        const { code, stdout } = await run(repository, ['baseline', 'ahead', '--at', 'differs']);
+
+        expect(code).toBe(1);
+        expect(stdout).toContain('differs    compared: 2 differences                          FAILED\n');
+        expect(repository.state()).toEqual(before);
+    });
+
+    // M7.2 choice 5
+    test('asks no LLM, also when one is configured', async () => {
+        const repository = history();
+
+        const { code, stdout, stderr } = await mig(['baseline', '1.2.1', '--at', '1.2.1'], { cwd: repository.folder, env: { ...repository.env, MIGACE_LLM_ENDPOINT: 'http://127.0.0.1:9/v1', MIGACE_LLM_MODEL: 'none' } });
+
+        expect(code).toBe(0);
+        expect(stdout + stderr).not.toMatch(/LLM/);
+    });
+
+    test('takes --keep, --from only together with --at', async () => {
+        const repository = history();
+
+        expect((await run(repository, ['baseline', '1.4.0', '--keep'])).stderr).toBe('mig baseline: --keep and --from belong to --at <revision>, which moves the baseline.\n');
+        expect((await run(repository, ['baseline', '1.4.0', '--from', '1.0.0'])).code).toBe(2);
+    });
+
+    // M7.2-AC-17
+    test('is not asked for: mig baseline without --at makes a baseline of the schema of now, as before', async () => {
+        const repository = history();
+
+        const { code, stdout } = await run(repository, ['baseline', '1.3.0']);
+
+        expect(code).toBe(0);
+        expect(stdout).toMatch(/^wrote baselines\/1\.3\.0\/1\.3\.0\.sql\n {2}6 tables, 9 rows: book, customer, order_item, order_status, orders, review\n/);
+        expect(fs.readdirSync(path.join(repository.folder, 'baselines')).sort()).toEqual(['1.0.0', '1.3.0']);
+    });
+
+});

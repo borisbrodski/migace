@@ -100,6 +100,16 @@ A condition always stands on a part and names a part. See [Conditions](/docs/con
 
 The repair is possible because release 1.2.0 kept the old `status` column. Removing an old column one release later is a good habit for exactly this reason.
 
+### Prove the repair on its path
+
+`mig test` starts from the baseline and runs the corrected part, so it never sees a database that ran the old version. To see the repair work, replay the path that Riverside Books took:
+
+```text
+$ mig test --path 1.2.0,1.2.1
+```
+
+At the revision `1.2.0` the old version of `link-status` runs. At `1.2.1` the corrected version is skipped, because the part already ran, and the repair part corrects the orders. See [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path).
+
 ## When a repair cannot be automatic
 
 Sometimes the information needed for a repair is gone. Then say so, and stop.

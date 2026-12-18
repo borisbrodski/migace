@@ -92,19 +92,65 @@ In all three cases the build fails. Nothing has reached a real database.
 
 A baseline is the database of one release, with data and with its ledger. The ledger tells MIG-Ace which snippets that release already contains, so only the missing ones are applied.
 
-MIG-Ace tests every release you still support as a starting point. For the bookshop:
+A project keeps one baseline. It stands at the oldest version that still runs at a customer, so the proof covers every upgrade that can still happen. For the bookshop that is 1.0.0:
 
 ```text
-$ mig test
-
-from 1.1.0   6 snippets to apply    A = B   ok
-from 1.1.1   5 snippets to apply    A = B   ok
-from 1.2.0   2 snippets to apply    A = B   ok
+baselines/1.0.0/1.0.0.sql
 ```
 
-This matters because the three stores are on three different releases. Harbour Books will jump from 1.1.1 straight to 1.3.0, and the proof covers exactly that jump.
+The first baseline of a project is made by `mig baseline <name>`: an install of the schema of now, with rows. Add a real, anonymised dump where the shape of real data matters.
 
-You do not have to store a database dump for every release. MIG-Ace can rebuild a baseline from the release tag in git and fill it with the test data that existed then. Add a real, anonymised dump where the shape of real data matters.
+### Moving the baseline
+
+When no store is on 1.0.0 any more, the baseline moves forward. That happens rarely, perhaps once in two years.
+
+```text
+$ mig baseline 1.2.1 --at 1.2.1
+1.0.0      loaded from baselines/1.0.0/                     ok
+1.2.1      step 1 of 1: 1.2.1 at 4c1d9e2                    ok
+1.2.1      migrated: 9 snippets, 21 parts                   ok
+1.2.1      test data: customer, order_status, orders, revi… ok
+1.2.1      compared: A = B                                  ok
+1.2.1      run again: nothing left to do                    ok
+
+wrote baselines/1.2.1/1.2.1.sql
+  the baseline 1.0.0, migrated to 1.2.1 at 4c1d9e2
+  9 snippets ran: 20260302-0900-customer-loyalty, ...
+  6 tables, 29 rows: book 3, customer 5, order_item 5, order_status 6, orders 8, review 2
+removed baselines/1.0.0/
+```
+
+`--at` names a git revision: a tag, a branch or a commit id. MIG-Ace reads the project as it was then, its snippets in the text of that time and its `schema/` of that time, migrates the old baseline with it, and compares the result with that `schema/`. Only a proven result is written. So the new baseline is what a database of release 1.2.1 really looks like, also for a part that was [changed afterwards](/docs/fixing-mistakes/).
+
+Your working tree is not touched: the files of the revision are read out of git into a temporary folder.
+
+### A concrete upgrade path
+
+Some mistakes show only on one path: a database that ran the first version of a part, then a first correction, then a second. `mig test --path` replays such a path.
+
+```text
+$ mig test --path 1.2.0,1.2.1
+1.0.0      loaded from baselines/1.0.0/                     ok
+1.2.0      step 1 of 3: 1.2.0 at 8a02f6b                    ok
+1.2.0      migrated: 8 snippets, 20 parts                   ok
+1.2.0      test data: customer, order_status, orders, revi… ok
+1.2.0      compared: A = B                                  ok
+1.2.1      step 2 of 3: 1.2.1 at 4c1d9e2                    ok
+1.2.1      migrated: 1 snippet, 1 part                      ok
+1.2.1      test data: no rows                               ok
+1.2.1      compared: A = B                                  ok
+tree       step 3 of 3: the working tree                    ok
+tree       migrated: 1 snippet, 1 part                      ok
+tree       test data: no rows                               ok
+tree       compared: A = B                                  ok
+tree       run again: nothing left to do                    ok
+
+Proven on the path 1.0.0, 1.2.0, 1.2.1, working tree.
+```
+
+One database goes through all steps. At each revision the script of that time runs on it and the result is compared with the `schema/` of that time. The last step is your working tree. With `--dump <folder>` the database is written after every step, so you can look at the rows in between.
+
+Both options need the git history. A pipeline usually runs `mig test` without them.
 
 ## The temporary databases
 
@@ -121,7 +167,7 @@ If your production runs a version that PGlite does not bring, you can point MIG-
 The full loop over all baselines runs in CI. While you work on a snippet, a shorter form is enough:
 
 ```text
-$ mig test --from 1.2.0
+$ mig test --from 1.0.0
 ```
 
 The [editor](/docs/editor-support/) goes further and checks each statement as you type.

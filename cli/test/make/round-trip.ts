@@ -133,8 +133,6 @@ async function roundTrip({ database, folders, expected: expectedModels, before: 
     const start = await kept(befores, before, async () => {
         const model = frozen(await installed(database, folders, before, true));
         const dump = await database.dump();
-        // pg_dump leaves its transaction open, and it only reads.
-        await database.send('rollback');
         return { model, dump };
     });
     await database.send(`drop schema if exists ${SCHEMA} cascade; create schema ${SCHEMA}`);

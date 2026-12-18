@@ -57,10 +57,12 @@ describe('The two stages of the tests', () => {
     test('lose no test: the files that were slow on 18 December are all there, and the round trips among them', () => {
         const slow = inStages.filter(({ file }) => stageOf(file) === 'slow').map(({ name, file }) => `${name}/${file}`).sort();
 
-        expect(slow).toEqual([
+        // Later slow files may join them, such as the tests that build a git repository (M7.2-AC-24).
+        expect(slow).toEqual(expect.arrayContaining([
             'cli/test/llm-baseline.slow.test.ts', 'cli/test/make-bookshop.slow.test.ts', 'cli/test/make-llm.slow.test.ts',
             'cli/test/make/round-trip.slow.test.ts', 'cli/test/testdata-examples.slow.test.ts',
-        ]);
+        ]));
+        expect(slow).toEqual(expect.arrayContaining(['cli/test/revision.slow.test.ts', 'cli/test/revisions.slow.test.ts']));
         const cases = fs.readFileSync(path.join(root, 'cli/test/make/round-trip.slow.test.ts'), 'utf8');
         expect(cases.match(/^ {4}'[^\n]+': \{/gm)?.length).toBeGreaterThanOrEqual(47);
     });

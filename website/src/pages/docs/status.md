@@ -89,6 +89,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | Realistic rows from an [LLM](/docs/configuration/) in a new baseline; only the schema is sent to it | Built |
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |
 | `mig release` | Built |
+| [Moving the baseline](/docs/proof-loop/#moving-the-baseline) with `mig baseline --at <revision>`, and [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path) with `mig test --path` | Built |
 | The other [commands](/docs/commands/): `mig archive`, `mig ls` | Designed |
 
 ## Known defects in what is built

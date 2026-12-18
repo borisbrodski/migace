@@ -65,7 +65,10 @@ function pgliteDatabase(pg: PGlite): Database {
             // A loaded dump leaves its settings in the session, an empty search path among them, which pg_dump cannot work with.
             await pg.exec('reset all');
             // Without owners and privileges, so that the dump loads into a server without the roles of PGlite.
-            return (await pgDump({ pg, args: ['--no-owner', '--no-privileges'] })).text();
+            const dump = await (await pgDump({ pg, args: ['--no-owner', '--no-privileges'] })).text();
+            // pg_dump leaves the session in a transaction that only reads. It ends here, so that the database can go on.
+            await pg.exec('rollback');
+            return dump;
         },
         async close() {
             await pg.close();

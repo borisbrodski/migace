@@ -55,6 +55,7 @@ export const NOT_BY_A_TEST = {
     'M6.4-AC-06': 'the page Statements of the website and the note Functions',
     'M6.4-AC-17': 'MIG-Ace deletes no row that it inserted: every database of a command is thrown away as a whole; see the journal of M6.4',
     'M6.4-AC-21': 'the pages Generated snippets, Test data and status of the website',
+    'M7.2-AC-26': 'the website pages Commands, The proof loop, Fixing mistakes and status, and the README of the bookshop',
 };
 
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;

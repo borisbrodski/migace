@@ -1,0 +1,167 @@
+{
+  "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/revisions.slow.test.ts test/revision.slow.test.ts",
+  "breaks": [
+    {
+      "name": "revision: no hint for a shallow clone",
+      "file": "cli/src/revision.ts",
+      "text": "(shallow ? ' This repository is a shallow clone, which may lack it: fetch the history first.' : '')",
+      "replacement": "''"
+    },
+    {
+      "name": "revision: a tag object is not followed to its commit",
+      "file": "cli/src/revision.ts",
+      "text": "`${name}^{commit}`",
+      "replacement": "name"
+    },
+    {
+      "name": "revision: nothing is left out",
+      "file": "cli/src/revision.ts",
+      "text": " && !without.some(folder => each.file === folder || each.file.startsWith(`${folder}/`))",
+      "replacement": ""
+    },
+    {
+      "name": "revision: the size of a file is one too small",
+      "file": "cli/src/revision.ts",
+      "text": "contents.subarray(end + 1, end + 1 + size)",
+      "replacement": "contents.subarray(end + 1, end + size)"
+    },
+    {
+      "name": "revision: not a repository is not said",
+      "file": "cli/src/revision.ts",
+      "text": "    if (git(projectFolder, env, ['rev-parse', '--git-dir']) === undefined) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "path: a revision without the project is taken",
+      "file": "cli/src/path.ts",
+      "text": "            if (!fs.existsSync(path.join(folder, 'migace.yaml'))) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "path: the folders of the revisions stay",
+      "file": "cli/src/path.ts",
+      "text": "        process.off('SIGINT', stop);\n        remove();",
+      "replacement": "        process.off('SIGINT', stop);"
+    },
+    {
+      "name": "path: several baselines, the first is taken",
+      "file": "cli/src/path.ts",
+      "text": "    if (baselines.length > 1) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "path: --from is not looked at",
+      "file": "cli/src/path.ts",
+      "text": "    if (from !== undefined) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "path: the guard is applied to a revision",
+      "file": "cli/src/path.ts",
+      "text": "planOf(project, at.invocation, paint, true, 'off', revision.name)",
+      "replacement": "planOf(project, at.invocation, paint, true, 'warning', revision.name)"
+    },
+    {
+      "name": "path: a finding has no revision in front",
+      "file": "cli/src/path.ts",
+      "text": "planOf(project, at.invocation, paint, true, 'off', revision.name)",
+      "replacement": "planOf(project, at.invocation, paint, true, 'off')"
+    },
+    {
+      "name": "path: a database that is newer is not refused",
+      "file": "cli/src/path.ts",
+      "text": "    if (lost) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "path: the dump keeps the / of a revision",
+      "file": "cli/src/path.ts",
+      "text": "name.replace(/[^A-Za-z0-9._-]+/g, '-')",
+      "replacement": "name"
+    },
+    {
+      "name": "path: the working tree runs without the guard",
+      "file": "cli/src/test-command.ts",
+      "text": "        const plan = await planOf(project, invocation, paint, true, 'error');\n        if (!plan) {\n            return false;",
+      "replacement": "        const plan = await planOf(project, invocation, paint, true, 'warning');\n        if (!plan) {\n            return false;"
+    },
+    {
+      "name": "path: an empty revision is taken",
+      "file": "cli/src/test-command.ts",
+      "text": "    if (names.some(name => name === '')) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "path: a failed step does not end the path",
+      "file": "cli/src/test-command.ts",
+      "text": "                if (!stepped?.covered) {\n                    return failed(index + 1, at.revision.name);\n                }",
+      "replacement": ""
+    },
+    {
+      "name": "path: the working tree is not run a second time",
+      "file": "cli/src/test-command.ts",
+      "text": "const proven = last && await proof.again(database, 'tree', last.script, last.model) && last.covered;",
+      "replacement": "const proven = last && last.covered;"
+    },
+    {
+      "name": "path: no dump after a step",
+      "file": "cli/src/test-command.ts",
+      "text": "                await proof.dump(database, dumpName(index + 1, at.revision.name));",
+      "replacement": ""
+    },
+    {
+      "name": "baseline --at: written although not proven",
+      "file": "cli/src/baseline-command.ts",
+      "text": "            if (!proven) {\n                stdout.write(`\\n${paint('error', 'Not written')}",
+      "replacement": "            if (false) {\n                stdout.write(`\\n${paint('error', 'Not written')}"
+    },
+    {
+      "name": "baseline --at: the old baseline always goes",
+      "file": "cli/src/baseline-command.ts",
+      "text": "const removed = !invocation.options.has('keep') && path.resolve(oldFolder) !== path.resolve(folder);",
+      "replacement": "const removed = path.resolve(oldFolder) !== path.resolve(folder);"
+    },
+    {
+      "name": "baseline --at: the old baseline always stays",
+      "file": "cli/src/baseline-command.ts",
+      "text": "            if (removed) {\n                fs.rmSync(oldFolder, { recursive: true });\n            }",
+      "replacement": ""
+    },
+    {
+      "name": "baseline --at: the times of the run stay in the ledger",
+      "file": "cli/src/baseline-command.ts",
+      "text": "            await fixedTimes(database, schema, prefix);\n            const ran",
+      "replacement": "            const ran"
+    },
+    {
+      "name": "baseline --at: every snippet of the ledger is said to have run",
+      "file": "cli/src/baseline-command.ts",
+      "text": ".filter(snippet => !before.includes(snippet));",
+      "replacement": ";"
+    },
+    {
+      "name": "baseline: --keep without --at is taken",
+      "file": "cli/src/baseline-command.ts",
+      "text": "            if (invocation.options.has('keep') || invocation.options.has('from')) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "compile: a changed without effect is told for a revision",
+      "file": "cli/src/compile-command.ts",
+      "text": "\n            && !(guard === 'off' && problem.code === CHANGED_WITHOUT_EFFECT)",
+      "replacement": ""
+    },
+    {
+      "name": "compile: the release files are read for a revision",
+      "file": "cli/src/compile-command.ts",
+      "text": "guard === 'off' ? path.join(migrations, '.no-releases') : project.releases",
+      "replacement": "project.releases"
+    },
+    {
+      "name": "dump: the session stays in its transaction",
+      "file": "databases/postgresql/src/pglite-database.ts",
+      "text": "            await pg.exec('rollback');\n            return dump;",
+      "replacement": "            return dump;"
+    }
+  ]
+}

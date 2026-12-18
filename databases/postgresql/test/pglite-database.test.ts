@@ -66,6 +66,17 @@ describe('A database of PGlite', () => {
         expect(await content(target)).toHaveLength(4);
     });
 
+    // M7.2-AC-22: a path writes a dump after every step and goes on with the same database
+    test('can be changed after it was written as a dump', async () => {
+        const target = await database();
+        await target.load(SHOP);
+
+        await target.dump();
+        await target.send('create table shop.after_the_dump (id bigint)');
+
+        expect(await target.query("select count(*)::integer as tables from pg_tables where tablename = 'after_the_dump'")).toEqual([{ tables: 1 }]);
+    });
+
     // M5.1-AC-26
     test('is written as a dump, which loads into a new database and gives the same model and the same rows', async () => {
         const first = await database();

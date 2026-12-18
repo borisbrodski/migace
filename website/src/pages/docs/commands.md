@@ -11,6 +11,7 @@ lead: MIG-Ace has a handful of commands. With the Gradle plugin, each one is als
 |---|---|---|
 | `mig make [name]` | `migMake` | Writes snippets for the difference between the desired schema and your migrations. |
 | `mig test` | `migTest` | Runs the [proof loop](/docs/proof-loop/). |
+| `mig baseline <name>` | `migBaseline` | Makes a baseline, or moves it to a later release. |
 | `mig compile` | `migCompile` | Writes the migration script. |
 | `mig release <version>` | `migRelease` | Writes the release file. |
 | `mig archive` | `migArchive` | Moves old snippets to the archive and moves the starting schema forward. |
@@ -55,14 +56,33 @@ A generated snippet is a starting point. You add what MIG-Ace cannot know: data 
 
 ## `mig test`
 
-Runs the proof loop for every supported release.
+Runs the [proof loop](/docs/proof-loop/): from every baseline, and as an install on an empty database.
 
 | Option | Meaning |
 |---|---|
-| `--from 1.2.0` | Start only from this release. Faster while you work on a snippet. |
-| `--keep` | Keep the temporary database after the run, so you can look into it. |
+| `--from 1.0.0` | Proves this one baseline only. Faster while you work on a snippet. |
+| `--dump <folder>` | Writes every database of the proof as a dump into the folder, so you can look into it. |
+| `--path 1.2.0,1.2.1` | Replays one upgrade path: the project as it was at each git revision, in this order, then the working tree. See [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path). |
 
-The command ends with an error if any step fails, so it fits into CI as it is.
+The command ends with an error if any step fails, so it fits into CI as it is. `--path` reads the git history; a pipeline with a shallow clone runs `mig test` without it.
+
+## `mig baseline`
+
+```text
+$ mig baseline 1.3.0
+wrote baselines/1.3.0/1.3.0.sql
+  6 tables, 9 rows: book, customer, order_item, order_status, orders, review
+```
+
+Makes a [baseline](/docs/proof-loop/#baselines-where-the-migration-starts): a dump of a database with its ledger and with rows. Without `--at` it is an install of the schema of now, the first baseline of a project.
+
+| Option | Meaning |
+|---|---|
+| `--at <revision>` | Moves the baseline. The baseline that exists is migrated with the project as it was at this git revision, a tag, a branch or a commit id, and proven against the `schema/` of that revision. Then the dump is written and the old baseline is removed. |
+| `--from <baseline>` | With `--at`: the baseline to start from, where the project has several. |
+| `--keep` | With `--at`: keeps the old baseline. |
+| `--replace` | Makes a baseline again whose name exists already. |
+| `--no-llm`, `--llm-rows <n>` | Without `--at`: whether an [LLM](/docs/configuration/) adds realistic rows, and how many per table. |
 
 ## `mig compile`
 
