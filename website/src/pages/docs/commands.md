@@ -72,13 +72,25 @@ Writes `build/migace/migration-script-pg.sql`. It fails while any snippet contai
 
 ```text
 $ mig release 1.2.1
-Wrote releases/1.2.1.yaml
+wrote releases/1.2.1.yaml
+  builds on 1.1.1 and 1.2.0
   1 new snippet
-  1 changed snippet: 20260518-1000-order-status
-     reason: Status values were matched exactly; now case and spaces are ignored
+    20260622-0900-repair-order-status, 1 part
+  1 changed snippet
+    20260518-1000-order-status, 7 parts
+      reason: Status values were matched exactly; now case and spaces are ignored
+  removed "changed:" from migrations/20260518-1000-order-status.migql.yaml
 ```
 
-Run it in your release build and commit the file it writes. It also removes the `changed` line from the snippets it recorded. See [Releases and branches](/docs/releases-and-branches/).
+Run it in your release build, after `mig test`, and commit the file it writes. It also removes the `changed` line from the snippets it recorded. See [Releases and branches](/docs/releases-and-branches/).
+
+| Option | Meaning |
+|---|---|
+| `--dry-run` | Does every check and prints what would be written. Writes and changes no file. Run it early in a pipeline, so that a release does not stop half way. |
+
+- A version is any name that can be a file name: `1.10.0`, `2024-Q3`, `r47b`. MIG-Ace does not compare versions.
+- The command compiles the project and does not prove it. The proof is `mig test`.
+- It refuses a project with an error or a `todo`, an edited released snippet without a reason, and a version that has a file already. Then it writes nothing.
 
 ## `mig archive`
 

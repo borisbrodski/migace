@@ -1,0 +1,370 @@
+{
+  "command": "cd migql && npx vitest run test/releases test/lsp/release-guard.test.ts",
+  "breaks": [
+    {
+      "name": "heads: every release is a head",
+      "file": "migql/src/releases/guard.ts",
+      "text": "filter(name => !built.has(name)).sort(byCharacters)",
+      "replacement": "sort(byCharacters)"
+    },
+    {
+      "name": "heads: not sorted",
+      "file": "migql/src/releases/guard.ts",
+      "text": "filter(name => !built.has(name)).sort(byCharacters)",
+      "replacement": "filter(name => !built.has(name))"
+    },
+    {
+      "name": "current: the own record does not win",
+      "file": "migql/src/releases/guard.ts",
+      "text": "            if (own.length > 0) {\n                found.set(name, own[0]);\n            } else {\n                file.basedOn.forEach(look);\n            }",
+      "replacement": "            if (own.length > 0) {\n                found.set(name, own[0]);\n            }\n            file.basedOn.forEach(look);"
+    },
+    {
+      "name": "current: a ring is followed for ever",
+      "file": "migql/src/releases/guard.ts",
+      "text": "if (!file || seen.has(name)) {",
+      "replacement": "if (!file) {"
+    },
+    {
+      "name": "own: a changed entry is no record",
+      "file": "migql/src/releases/guard.ts",
+      "text": "file.snippets.get(uid) ?? file.changed.get(uid)?.parts",
+      "replacement": "file.snippets.get(uid)"
+    },
+    {
+      "name": "guard: an unreleased snippet is guarded",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        if (!released.has(snippet.uid)) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "guard: changed without effect is not found on an unreleased snippet",
+      "file": "migql/src/releases/guard.ts",
+      "text": "findings.push({ kind: 'changed-without-effect', uid: snippet.uid, why: 'not-released' });",
+      "replacement": ""
+    },
+    {
+      "name": "guard: changed without effect is not found on a released snippet",
+      "file": "migql/src/releases/guard.ts",
+      "text": "findings.push({ kind: 'changed-without-effect', uid: snippet.uid, why: 'not-edited' });",
+      "replacement": ""
+    },
+    {
+      "name": "guard: an empty changed excuses",
+      "file": "migql/src/releases/guard.ts",
+      "text": "snippet.changed !== undefined && snippet.changed.trim() !== '';",
+      "replacement": "snippet.changed !== undefined;"
+    },
+    {
+      "name": "guard: a blank changed excuses",
+      "file": "migql/src/releases/guard.ts",
+      "text": "snippet.changed.trim() !== '';",
+      "replacement": "snippet.changed !== '';"
+    },
+    {
+      "name": "guard: the missing reason is not said",
+      "file": "migql/src/releases/guard.ts",
+      "text": "...(snippet.changed !== undefined && !excused ? { reasonMissing: true as const } : {}),",
+      "replacement": ""
+    },
+    {
+      "name": "guard: many is never said",
+      "file": "migql/src/releases/guard.ts",
+      "text": "edited.size >= MANY_SNIPPETS ? { ...each, many: edited.size } : each",
+      "replacement": "false ? { ...each, many: edited.size } : each"
+    },
+    {
+      "name": "guard: many counts the excused",
+      "file": "migql/src/releases/guard.ts",
+      "text": "const edited = new Set(findings.filter(each => each.kind === 'edited' && !each.excused)",
+      "replacement": "const edited = new Set(findings.filter(each => each.kind === 'edited')"
+    },
+    {
+      "name": "guard: a gone snippet is not found",
+      "file": "migql/src/releases/guard.ts",
+      "text": "...[...released].filter(uid => !present.has(uid))",
+      "replacement": "...[...released].filter(() => false)"
+    },
+    {
+      "name": "parts: former names do not count",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        const names = [part.name, ...part.formerNames];\n        const recorded",
+      "replacement": "        const names = [part.name];\n        const recorded"
+    },
+    {
+      "name": "parts: an added part is not found",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        if (recorded.length === 0) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "parts: an edited part is not found",
+      "file": "migql/src/releases/guard.ts",
+      "text": "} else if (!recorded.some(each => sameChecksum(each, part.checksum))) {",
+      "replacement": "} else if (false) {"
+    },
+    {
+      "name": "parts: a missing part is not found",
+      "file": "migql/src/releases/guard.ts",
+      "text": "if (!names.has(name) && current.every(record => record.parts.has(name))) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "parts: missing although a newest record has it not",
+      "file": "migql/src/releases/guard.ts",
+      "text": "if (!names.has(name) && current.every(record => record.parts.has(name))) {",
+      "replacement": "if (!names.has(name)) {"
+    },
+    {
+      "name": "parts: a renamed part is missing",
+      "file": "migql/src/releases/guard.ts",
+      "text": "const names = new Set(snippet.parts.flatMap(part => [part.name, ...part.formerNames]));",
+      "replacement": "const names = new Set(snippet.parts.map(part => part.name));"
+    },
+    {
+      "name": "toRelease: a recorded snippet is listed again",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        if (current.length > 0 && current.every(record => written(record.parts) === written(parts))) {\n            continue;\n        }",
+      "replacement": ""
+    },
+    {
+      "name": "toRelease: a disagreement is not listed",
+      "file": "migql/src/releases/guard.ts",
+      "text": "current.every(record => written(record.parts) === written(parts))",
+      "replacement": "current.some(record => written(record.parts) === written(parts))"
+    },
+    {
+      "name": "toRelease: a changed snippet stands under snippets",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        if (excused.has(snippet.uid)) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "toRelease: the order of the files",
+      "file": "migql/src/releases/guard.ts",
+      "text": "for (const snippet of [...snippets].sort((a, b) => byCharacters(a.name, b.name))) {",
+      "replacement": "for (const snippet of snippets) {"
+    },
+    {
+      "name": "toRelease: the reason with its spaces",
+      "file": "migql/src/releases/guard.ts",
+      "text": "reason: snippet.changed!.trim() });",
+      "replacement": "reason: snippet.changed! });"
+    },
+    {
+      "name": "checksum: 6 digits",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "const DIGITS = 12;",
+      "replacement": "const DIGITS = 6;"
+    },
+    {
+      "name": "sameChecksum: always",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "return checksum.startsWith(recorded);",
+      "replacement": "return true;"
+    },
+    {
+      "name": "version: a slash is allowed",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "/[/\\\\<>:\"|?*]/.exec(version)",
+      "replacement": "/[\\\\<>:\"|?*]/.exec(version)"
+    },
+    {
+      "name": "version: .. is allowed",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "version === '.' || version === '..' ? 'is . or ..'",
+      "replacement": "version === '.' ? 'is . or ..'"
+    },
+    {
+      "name": "write: lines are folded",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "document.toString({ lineWidth: 0, flowCollectionPadding: true })",
+      "replacement": "document.toString({ flowCollectionPadding: true })"
+    },
+    {
+      "name": "read: a version is read as a number",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "parseDocument(text, { lineCounter: counter, schema: 'failsafe' })",
+      "replacement": "parseDocument(text, { lineCounter: counter })"
+    },
+    {
+      "name": "read: an unknown key passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        if (!KEYS.includes(key)) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "read: a missing key passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        if (!values.has(key)) {\n            problems.push({ line: 1, column: 1, message: `The key \"${key}\" is missing.` });",
+      "replacement": "        if (false) {\n            problems.push({ line: 1, column: 1, message: `The key \"${key}\" is missing.` });"
+    },
+    {
+      "name": "read: any checksum passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "name === undefined || checksum === undefined || !CHECKSUM.test(checksum)",
+      "replacement": "name === undefined || checksum === undefined"
+    },
+    {
+      "name": "read: a snippet listed twice passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "            if (snippets.has(uid)) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "releases: release may differ from the file name",
+      "file": "migql/src/releases/releases.ts",
+      "text": "        if (read.file.release !== version) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "releases: an unknown based-on passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "if (!byName.has(other) && !names.includes(other + RELEASE_ENDING)) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "releases: a ring passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "} else if (buildsOn(byName, other, file.release)) {",
+      "replacement": "} else if (false) {"
+    },
+    {
+      "name": "releases: other files are read",
+      "file": "migql/src/releases/releases.ts",
+      "text": "entry.isFile() && entry.name.endsWith(RELEASE_ENDING)",
+      "replacement": "entry.isFile()"
+    },
+    {
+      "name": "project: excused findings are shown",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "each.kind !== 'gone' && !('excused' in each && each.excused)",
+      "replacement": "each.kind !== 'gone'"
+    },
+    {
+      "name": "project: the setting of the project file is not read",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "typeof settings?.releases === 'string' && settings.releases.trim() !== '' ? settings.releases.replace(/[\\\\/]+$/, '') : DEFAULT_FOLDER",
+      "replacement": "DEFAULT_FOLDER"
+    },
+    {
+      "name": "project: no project file is looked for",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "return this.folder ?? this.folderOfProject(path.dirname(file));",
+      "replacement": "return this.folder;"
+    },
+    {
+      "name": "project: one build keeps what the last one read",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "        services.shared.workspace.DocumentBuilder.onBuildPhase(DocumentState.Linked, () => this.forget());",
+      "replacement": ""
+    },
+    {
+      "name": "withoutChanged: the rest of the line stays",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "const newline = text.indexOf('\\n', node.end);",
+      "replacement": "const newline = node.end - 1;"
+    },
+    {
+      "name": "withoutChanged: from the key, not from its line",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "const start = text.lastIndexOf('\\n', node.offset - 1) + 1;",
+      "replacement": "const start = node.offset + 1;"
+    },
+    {
+      "name": "quick fix: not offered",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "        if (diagnostic.code === RELEASED_PART) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "quick fix: offered again when changed is there",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "        if (entries.some(isChangedEntry)) {\n            return undefined;\n        }",
+      "replacement": ""
+    },
+    {
+      "name": "quick fix: before the doc",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "for (const follows of [isUidEntry, isDocEntry]) {",
+      "replacement": "for (const follows of [isUidEntry]) {"
+    },
+    {
+      "name": "release: the guard is a warning",
+      "file": "cli/src/release-command.ts",
+      "text": "compiledOf(project, invocation, painter(project.color), true, 'error')",
+      "replacement": "compiledOf(project, invocation, painter(project.color), true, 'warning')",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "release: an existing version is written again",
+      "file": "cli/src/release-command.ts",
+      "text": "            if (existing.includes(version)) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "release: case does not matter",
+      "file": "cli/src/release-command.ts",
+      "text": "            if (other !== undefined) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "release: the version is not checked",
+      "file": "cli/src/release-command.ts",
+      "text": "            if (refused !== undefined) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "release: a dry run writes",
+      "file": "cli/src/release-command.ts",
+      "text": "            if (!dry) {",
+      "replacement": "            if (true) {",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "release: changed stays in the snippet",
+      "file": "cli/src/release-command.ts",
+      "text": "fs.writeFileSync(snippetFile, withoutChanged(text, each.snippet));",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "release: the day of UTC, one month off",
+      "file": "cli/src/release-command.ts",
+      "text": "two(date.getMonth() + 1)",
+      "replacement": "two(date.getMonth())",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "release: two versions are taken",
+      "file": "cli/src/release-command.ts",
+      "text": "            if (args.length !== 1) {",
+      "replacement": "            if (args.length === 0) {",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "compile: guard errors do not stop",
+      "file": "cli/src/compile-command.ts",
+      "text": "return compiled && guarded.length === 0 ? { plan: compiled.plan, loaded } : undefined;",
+      "replacement": "return compiled ? { plan: compiled.plan, loaded } : undefined;",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "compile: guard errors are also warnings",
+      "file": "cli/src/compile-command.ts",
+      "text": "problem.severity === 'warning' && !(guard === 'error' && problem.code === RELEASED_PART)",
+      "replacement": "problem.severity === 'warning'",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    },
+    {
+      "name": "test: the guard is a warning",
+      "file": "cli/src/test-command.ts",
+      "text": "planOf(project, invocation, paint, true, 'error')",
+      "replacement": "planOf(project, invocation, paint, true, 'warning')",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
+    }
+  ]
+}

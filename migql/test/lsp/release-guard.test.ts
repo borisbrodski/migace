@@ -1,0 +1,123 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { URI } from 'langium';
+import { NodeFileSystem } from 'langium/node';
+import { afterEach, describe, expect, test } from 'vitest';
+import { TextDocument } from 'vscode-languageserver-textdocument';
+import type { CodeAction, Diagnostic } from 'vscode-languageserver';
+import { DiagnosticSeverity } from 'vscode-languageserver';
+import { createMigqlServices } from '../../src/migql-module.js';
+import { loadProject } from '../../src/project.js';
+import { toRelease } from '../../src/releases/guard.js';
+import { guardSnippets, RELEASED_PART } from '../../src/releases/project-guard.js';
+import { writeReleaseFile } from '../../src/releases/release-file.js';
+import { ReleaseSet } from '../../src/releases/guard.js';
+import { lines } from '../support.js';
+
+const folders: string[] = [];
+
+afterEach(() => {
+    for (const folder of folders.splice(0)) {
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
+});
+
+const NAME = '20260518-1000-order-status';
+const FILE = `migrations/${NAME}.migql.yaml`;
+const HEAD = [`migration: ${NAME}`, 'uid: 01JG1D5R8Y3B6F9J2L4N7Q0T3W'];
+const part = (statement: string) => ['parts:', '  - link-status:', `      do: ${statement}`];
+
+/** A project with a project file, whose snippet is released as `before` and then gets the text `after`. */
+async function edited(before: string, after: string): Promise<string> {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-lsp-guard-'));
+    folders.push(folder);
+    fs.mkdirSync(path.join(folder, 'migrations'));
+    fs.mkdirSync(path.join(folder, 'releases'));
+    fs.writeFileSync(path.join(folder, 'migace.yaml'), 'dialects: [postgresql]\n');
+    fs.writeFileSync(path.join(folder, FILE), before);
+    const project = await loadProject(path.join(folder, 'migrations'));
+    fs.writeFileSync(path.join(folder, 'releases/1.2.0.yaml'), writeReleaseFile({ release: '1.2.0', date: '2026-03-20', ...toRelease(guardSnippets(project.snippets), new ReleaseSet([])) }));
+    fs.writeFileSync(path.join(folder, FILE), after);
+    return folder;
+}
+
+/** What a language server shows for the snippet file of the folder, and the quick fixes it offers there. */
+async function inEditor(folder: string): Promise<{ diagnostics: Diagnostic[], actions: CodeAction[], fixed: string }> {
+    const { shared, migql } = createMigqlServices(NodeFileSystem);
+    const document = await shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.join(folder, FILE)));
+    await shared.workspace.DocumentBuilder.build([document], { validation: true });
+    const diagnostics = document.diagnostics ?? [];
+    const actions = diagnostics.length === 0 ? [] : await migql.lsp.CodeActionProvider!.getCodeActions(document, {
+        textDocument: { uri: document.textDocument.uri },
+        range: diagnostics[0].range,
+        context: { diagnostics },
+    }) as CodeAction[];
+    const fixed = TextDocument.applyEdits(document.textDocument, actions[0]?.edit?.changes?.[document.textDocument.uri] ?? []);
+    return { diagnostics, actions, fixed };
+}
+
+describe('The language server and a released snippet', () => {
+    // M7.1-AC-10
+    test('shows an edited part as a warning at the name of the part', async () => {
+        const folder = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, ...part('delete from orders where id > 7')));
+
+        const { diagnostics } = await inEditor(folder);
+
+        expect(diagnostics.map(each => ({ severity: each.severity, code: each.code, range: each.range, start: String(each.message).slice(0, 26) }))).toEqual([{
+            severity: DiagnosticSeverity.Warning, code: RELEASED_PART, start: 'The part "link-status" of ',
+            range: { start: { line: 3, character: 4 }, end: { line: 3, character: 15 } },
+        }]);
+    });
+
+    test('shows nothing for a snippet that is as it was released', async () => {
+        const text = lines(...HEAD, ...part('delete from orders'));
+
+        expect((await inEditor(await edited(text, text))).diagnostics).toEqual([]);
+    });
+
+    // M7.1-AC-18
+    test('offers to add "changed:" without a text, behind the uid, and says where the cursor goes', async () => {
+        const folder = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, '', ...part('delete from orders where id > 7')));
+
+        const { actions, fixed } = await inEditor(folder);
+
+        expect(actions.map(action => action.title)).toEqual(['Add "changed:" to the snippet']);
+        expect(fixed).toBe(lines(...HEAD, 'changed: ', '', ...part('delete from orders where id > 7')));
+        expect(actions[0].command).toEqual({ title: 'Write the reason', command: 'migql.cursorTo', arguments: [URI.file(path.join(folder, FILE)).toString(), { line: 2, character: 9 }] });
+    });
+
+    // M7.1-AC-18
+    test('puts "changed:" behind the doc of the snippet, also when the doc is a block', async () => {
+        const doc = ['doc: |', '  Orders get their status', '  from a table'];
+        const folder = await edited(lines(...HEAD, ...doc, ...part('delete from orders')), lines(...HEAD, ...doc, ...part('delete from orders where id > 7')));
+
+        const { fixed, actions } = await inEditor(folder);
+
+        expect(fixed).toBe(lines(...HEAD, ...doc, 'changed: ', ...part('delete from orders where id > 7')));
+        expect(actions[0].command?.arguments?.[1]).toEqual({ line: 5, character: 9 });
+    });
+
+    // M7.1-AC-18
+    test('puts "changed:" behind the name of a snippet whose uid stands further down', async () => {
+        const folder = await edited(lines(HEAD[0], ...part('delete from orders'), HEAD[1]), lines(HEAD[0], ...part('delete from orders where id > 7'), HEAD[1]));
+
+        expect((await inEditor(folder)).fixed).toBe(lines(HEAD[0], 'changed: ', ...part('delete from orders where id > 7'), HEAD[1]));
+    });
+
+    // M7.1-AC-17, M7.1-AC-18: the key alone is still the finding, and there is nothing more to add
+    test('still shows the warning after the quick fix, with the reason as what is missing, and offers nothing more', async () => {
+        const folder = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, 'changed: ', ...part('delete from orders where id > 7')));
+
+        const { diagnostics, actions } = await inEditor(folder);
+
+        expect(diagnostics.map(each => `${each.severity} ${each.code} ${String(each.message).slice(-68)}`)).toEqual([`${DiagnosticSeverity.Warning} ${RELEASED_PART} The reason is missing: write it behind "changed:", or undo the edit.`]);
+        expect(actions).toEqual([]);
+    });
+
+    test('shows nothing once the reason is written', async () => {
+        const folder = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, 'changed: Old orders stay', ...part('delete from orders where id > 7')));
+
+        expect((await inEditor(folder)).diagnostics).toEqual([]);
+    });
+});

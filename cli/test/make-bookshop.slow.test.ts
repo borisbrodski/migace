@@ -4,7 +4,7 @@ import { PGLITE } from '@migace/postgresql';
 import { describe, expect, test } from 'vitest';
 import { makeCommand } from '../src/make-command.js';
 import { COMMANDS } from '../src/main.js';
-import { bookshopCopy, mig, withoutDocs } from './support.js';
+import { unreleasedBookshop, mig, withoutDocs } from './support.js';
 
 const MAKE = makeCommand(PGLITE, { now: () => new Date(2026, 11, 6, 9, 5), uid: () => '01BOOKSHOPTEST' });
 const WITH_MAKE = [...COMMANDS.filter(command => command.name !== 'make'), MAKE];
@@ -14,7 +14,7 @@ interface SchemaChange { file: string, from: string, to: string }
 
 /** Runs mig make on a copy of the bookshop with the changes, then mig test. The result is the new snippets without docs, by file. */
 async function made(changes: SchemaChange[], answers: string[], args: string[] = []): Promise<Record<string, string>> {
-    const folder = bookshopCopy();
+    const folder = unreleasedBookshop();
     for (const change of changes) {
         const file = path.join(folder, 'schema', change.file);
         const text = fs.readFileSync(file, 'utf8');
@@ -175,7 +175,7 @@ describe('mig make on the bookshop with a new column that has a check on a list 
 
     // M6.4-AC-11
     test('fails without a terminal when the check tells no value, and writes no file', async () => {
-        const folder = bookshopCopy();
+        const folder = unreleasedBookshop();
         const file = path.join(folder, 'schema', '101-generated.sql');
         fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(STOCK, `${STOCK}  code        varchar(10)   constraint ck_book_code check (code = upper(code) and code <> lower(code)),\n`));
 
@@ -191,7 +191,7 @@ describe('mig make on the bookshop with a new column that has a check on a list 
 // M6.1-AC-37
 describe('mig make on the bookshop without the snippet order-status', () => {
     test('writes the snippet; once the author adds the rows of the new table, nothing is left to generate and mig test passes', async () => {
-        const folder = bookshopCopy();
+        const folder = unreleasedBookshop();
         const migrations = path.join(folder, 'migrations');
         // The repair refers to the parts of order-status, so it goes with it.
         fs.rmSync(path.join(migrations, '20260518-1000-order-status.migql.yaml'));
@@ -231,7 +231,7 @@ describe('mig make on the bookshop without the snippet order-status', () => {
 // M6.4-AC-18
 describe('mig make on new tables in a ring in which no row can be the first', () => {
     test('names the tables and the foreign keys, and writes no file', async () => {
-        const folder = bookshopCopy();
+        const folder = unreleasedBookshop();
         fs.writeFileSync(path.join(folder, 'schema/110-shelves.sql'), ['create table shelf (id bigint primary key, top_box_id bigint not null);',
             'create table box (id bigint primary key, shelf_id bigint not null constraint fk_box_shelf references shelf);', 'alter table shelf add constraint fk_shelf_box foreign key (top_box_id) references box;'].join('\n'));
         const before = fs.readdirSync(path.join(folder, 'migrations'));

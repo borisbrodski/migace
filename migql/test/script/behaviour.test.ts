@@ -351,6 +351,29 @@ describe('A changed project', () => {
         expect((await model()).tables.find(table => table.name === 'customer')!.columns.find(column => column.name === 'a')!.type).toBe('integer');
     });
 
+    // M7.1-AC-21
+    test('a part of a snippet that says why it changed is skipped where the old version ran, and the ledger keeps the checksum of that version', async () => {
+        await bookshop();
+        await run(await scriptWith(FIRST));
+        const ran = await rows('select part, checksum from mig_part_run order by id');
+        const corrected = { '20260302-0900-a': ['changed: The column has to hold larger numbers', 'parts:', '  - p:', '      do: alter table customer add column a bigint'] };
+
+        const notices = await run(await scriptWith(corrected));
+
+        expect(notices[0]).toMatch(/^20260302-0900-a, part p: already done, in another version than this script has /);
+        expect(await rows('select part, checksum from mig_part_run order by id')).toEqual(ran);
+        expect((await model()).tables.find(table => table.name === 'customer')!.columns.find(column => column.name === 'a')!.type).toBe('integer');
+    });
+
+    // M7.1-AC-21
+    test('a database that has not run the part runs the corrected version', async () => {
+        await bookshop();
+
+        await run(await scriptWith({ '20260302-0900-a': ['changed: The column has to hold larger numbers', 'parts:', '  - p:', '      do: alter table customer add column a bigint'] }));
+
+        expect((await model()).tables.find(table => table.name === 'customer')!.columns.find(column => column.name === 'a')!.type).toBe('bigint');
+    });
+
     // M5.6-AC-04
     test('a new doc of a part and of its snippet that ran changes nothing: no notice of another version, and no changed key', async () => {
         await bookshop();

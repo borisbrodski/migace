@@ -1,0 +1,319 @@
+import { describe, expect, test } from 'vitest';
+import { guard, type GuardFinding, type GuardSnippet, MANY_SNIPPETS, messageOf, ReleaseSet, toRelease } from '../../src/releases/guard.js';
+import type { ReleaseFile } from '../../src/releases/release-file.js';
+
+const sum = (text: string) => `v1:${text.padEnd(64, '0')}`;
+const short = (text: string) => `v1:${text.padEnd(12, '0')}`;
+
+type Parts = Record<string, string>;
+const partsOf = (parts: Parts) => new Map(Object.entries(parts).map(([name, text]) => [name, short(text)]));
+
+function release(name: string, basedOn: string[], snippets: Record<string, Parts> = {}, changed: Record<string, Parts> = {}): ReleaseFile {
+    return {
+        release: name, date: '2026-03-20', basedOn,
+        snippets: new Map(Object.entries(snippets).map(([uid, parts]) => [uid, partsOf(parts)])),
+        changed: new Map(Object.entries(changed).map(([uid, parts]) => [uid, { parts: partsOf(parts), reason: 'a reason' }])),
+    };
+}
+
+function snippet(uid: string, parts: Parts, more: Partial<GuardSnippet> = {}): GuardSnippet {
+    return { uid, name: `20260302-0900-${uid.toLowerCase()}`, parts: Object.entries(parts).map(([name, text]) => ({ name, formerNames: [], checksum: sum(text) })), ...more };
+}
+
+const kinds = (findings: ReturnType<typeof guard>) => findings.map(each => `${each.kind} ${each.uid}${'part' in each ? `.${each.part}` : ''}${'releases' in each ? ` (${each.releases.join(', ')})` : ''}`);
+
+describe('The releases of a project', () => {
+    // M7.1-AC-05, choice 2
+    test('that no other release builds on are what the next release builds on', () => {
+        expect(new ReleaseSet([]).heads()).toEqual([]);
+        expect(new ReleaseSet([release('1.0.0', [])]).heads()).toEqual(['1.0.0']);
+        expect(new ReleaseSet([release('1.0.0', []), release('1.1.0', ['1.0.0'])]).heads()).toEqual(['1.1.0']);
+    });
+
+    test('can be two after a merge of a release line, in the order of their characters', () => {
+        const set = new ReleaseSet([release('1.2.0', ['1.1.0']), release('1.0.0', []), release('1.1.1', ['1.1.0']), release('1.1.0', ['1.0.0'])]);
+
+        expect(set.heads()).toEqual(['1.1.1', '1.2.0']);
+    });
+
+    test('know every record of a snippet, and the newest ones: those of the releases that nothing builds on', () => {
+        const set = new ReleaseSet([
+            release('1.0.0', [], { A: { p: 'aa' }, B: { p: 'bb' } }),
+            release('1.1.0', ['1.0.0'], {}, { A: { p: 'a2' } }),
+            release('1.1.1', ['1.1.0'], { C: { p: 'cc' } }),
+        ]);
+
+        expect(set.records('A').map(each => each.release)).toEqual(['1.0.0', '1.1.0']);
+        expect(set.current('A').map(each => each.release)).toEqual(['1.1.0']);
+        expect(set.current('B').map(each => each.release)).toEqual(['1.0.0']);
+        expect(set.current('C').map(each => each.release)).toEqual(['1.1.1']);
+        expect(set.current('D')).toEqual([]);
+        expect(set.uids()).toEqual(['A', 'B', 'C']);
+    });
+
+    test('give two newest records where two release lines disagree, and one where they agree', () => {
+        const set = new ReleaseSet([
+            release('1.0.0', [], { A: { p: 'aa' }, B: { p: 'bb' } }),
+            release('1.0.1', ['1.0.0'], {}, { A: { p: 'a2' } }),
+            release('1.1.0', ['1.0.0'], { C: { p: 'cc' } }),
+        ]);
+
+        expect(set.current('A').map(each => each.release)).toEqual(['1.0.1', '1.0.0']);
+        expect(set.current('B').map(each => each.release)).toEqual(['1.0.0']);
+    });
+
+    test('that build on each other in a ring are read without an end that never comes', () => {
+        const set = new ReleaseSet([release('1', ['2'], { A: { p: 'aa' } }), release('2', ['1'])]);
+
+        expect(set.heads()).toEqual([]);
+        expect(set.current('A')).toEqual([]);
+        expect(set.records('A')).toHaveLength(1);
+    });
+
+    test('with a ring below a release that nothing builds on are read to an end, too', () => {
+        const set = new ReleaseSet([release('3', ['1']), release('1', ['2'], { A: { p: 'aa' } }), release('2', ['1'])]);
+
+        expect(set.heads()).toEqual(['3']);
+        expect(set.current('A').map(each => each.release)).toEqual(['1']);
+        expect(set.current('B')).toEqual([]);
+    });
+});
+
+describe('The guard of released snippets', () => {
+    const set = new ReleaseSet([release('1.0.0', [], { A: { one: 'a1', two: 'a2' } })]);
+
+    // M7.1-AC-10
+    test('passes a released snippet that is as it was released', () => {
+        expect(guard([snippet('A', { one: 'a1', two: 'a2' })], set)).toEqual([]);
+    });
+
+    // M7.1-AC-10
+    test('finds a part whose checksum no release records for it, and names the release', () => {
+        expect(kinds(guard([snippet('A', { one: 'a1', two: 'xx' })], set))).toEqual(['edited A.two (1.0.0)']);
+    });
+
+    // The checksum of another part of the same snippet is not the checksum of this part.
+    test('finds a part that took the content of another part', () => {
+        expect(kinds(guard([snippet('A', { one: 'a2', two: 'a2' })], set))).toEqual(['edited A.one (1.0.0)']);
+    });
+
+    // M7.1-AC-11
+    test('finds a part that was added to a released snippet, and one that is missing from it', () => {
+        expect(kinds(guard([snippet('A', { one: 'a1', two: 'a2', three: 'a3' })], set))).toEqual(['added A.three (1.0.0)']);
+        expect(kinds(guard([snippet('A', { one: 'a1' })], set))).toEqual(['missing A.two (1.0.0)']);
+    });
+
+    // M7.1-AC-11
+    test('takes a part that was renamed with former-names as the same part', () => {
+        const renamed: GuardSnippet = { ...snippet('A', { one: 'a1' }), parts: [{ name: 'one', formerNames: [], checksum: sum('a1') }, { name: 'second', formerNames: ['other', 'two'], checksum: sum('a2') }] };
+
+        expect(guard([renamed], set)).toEqual([]);
+        expect(kinds(guard([{ ...renamed, parts: [renamed.parts[0], { ...renamed.parts[1], checksum: sum('xx') }] }], set))).toEqual(['edited A.second (1.0.0)']);
+    });
+
+    // M7.1-AC-14
+    test('leaves a snippet alone that no release lists', () => {
+        expect(guard([snippet('A', { one: 'a1', two: 'a2' }), snippet('B', { any: 'thing' })], set)).toEqual([]);
+    });
+
+    // M7.1-AC-13
+    test('finds a released snippet whose file is gone, at the release that has it', () => {
+        expect(kinds(guard([], set))).toEqual(['gone A (1.0.0)']);
+    });
+
+    // A part passes when at least one release file has its checksum.
+    test('passes the version of any release, also an older one, and both versions of two release lines', () => {
+        const lines = new ReleaseSet([
+            release('1.0.0', [], { A: { one: 'a1', two: 'a2' } }),
+            release('1.0.1', ['1.0.0'], {}, { A: { one: 'a1' } }),
+            release('1.1.0', ['1.0.0'], {}, { A: { one: 'b1', two: 'a2' } }),
+        ]);
+
+        expect(guard([snippet('A', { one: 'a1', two: 'a2' })], lines)).toEqual([]);
+        expect(guard([snippet('A', { one: 'a1' })], lines)).toEqual([]);
+        expect(guard([snippet('A', { one: 'b1', two: 'a2' })], lines)).toEqual([]);
+        expect(kinds(guard([snippet('A', { one: 'c1', two: 'a2' })], lines))).toEqual(['edited A.one (1.0.1, 1.1.0)']);
+    });
+
+    test('takes a part as missing only when every newest record has it', () => {
+        const changed = new ReleaseSet([release('1.0.0', [], { A: { one: 'a1', two: 'a2' } }), release('1.1.0', ['1.0.0'], {}, { A: { one: 'a1' } })]);
+
+        expect(guard([snippet('A', { one: 'a1' })], changed)).toEqual([]);
+    });
+
+    test('does not take a part as missing that one of two newest records has not, whichever comes first', () => {
+        const lines = new ReleaseSet([
+            release('1.0.0', [], { A: { one: 'a1', two: 'a2' } }),
+            release('1.0.1', ['1.0.0'], {}, { A: { one: 'a1', two: 'a3' } }),
+            release('1.1.0', ['1.0.0'], {}, { A: { one: 'a1' } }),
+        ]);
+
+        expect(lines.current('A').map(each => each.release)).toEqual(['1.0.1', '1.1.0']);
+        expect(guard([snippet('A', { one: 'a1' })], lines)).toEqual([]);
+    });
+
+    // M7.1-AC-17
+    test('passes edited, added and missing parts of a snippet that says why it changed', () => {
+        const findings = guard([snippet('A', { one: 'xx', three: 'a3' }, { changed: 'The first part forgot the old rows' })], set);
+
+        expect(kinds(findings)).toEqual(['edited A.one (1.0.0)', 'added A.three (1.0.0)', 'missing A.two (1.0.0)']);
+        expect(findings.every(each => 'excused' in each && each.excused)).toBe(true);
+    });
+
+    // M7.1-AC-17
+    test.each(['', '   ', ' \n '])('does not pass a snippet whose "changed" has no text: "%s"', changed => {
+        const findings = guard([snippet('A', { one: 'xx', two: 'a2' }, { changed })], set);
+
+        expect(findings).toEqual([{ kind: 'edited', uid: 'A', part: 'one', releases: ['1.0.0'], excused: false, reasonMissing: true }]);
+    });
+
+    // M7.1-AC-20
+    test('finds a "changed" that has no effect: on a snippet that is not released, or that has no edited part', () => {
+        expect(guard([snippet('B', { any: 'thing' }, { changed: 'why' })], set).filter(each => each.uid === 'B')).toEqual([{ kind: 'changed-without-effect', uid: 'B', why: 'not-released' }]);
+        expect(guard([snippet('A', { one: 'a1', two: 'a2' }, { changed: 'why' })], set)).toEqual([{ kind: 'changed-without-effect', uid: 'A', why: 'not-edited' }]);
+        expect(guard([snippet('A', { one: 'a1', two: 'a2' }, { changed: '' })], set)).toEqual([{ kind: 'changed-without-effect', uid: 'A', why: 'not-edited' }]);
+    });
+
+    // M7.1-AC-16
+    test('says so when released parts of many snippets differ at once', () => {
+        const uids = Array.from({ length: MANY_SNIPPETS }, (_, index) => `S${index}`);
+        const many = new ReleaseSet([release('1.0.0', [], Object.fromEntries(uids.map(uid => [uid, { p: 'aa' }])))]);
+
+        const all = guard(uids.map(uid => snippet(uid, { p: 'xx' })), many);
+        const fewer = guard(uids.map((uid, index) => snippet(uid, { p: index === 0 ? 'aa' : 'xx' })), many);
+
+        expect(all.map(each => 'many' in each && each.many)).toEqual(uids.map(() => MANY_SNIPPETS));
+        expect(fewer.some(each => 'many' in each && each.many !== undefined)).toBe(false);
+    });
+
+    test('does not count the snippets that say why they changed among the many', () => {
+        const uids = Array.from({ length: MANY_SNIPPETS }, (_, index) => `S${index}`);
+        const many = new ReleaseSet([release('1.0.0', [], Object.fromEntries(uids.map(uid => [uid, { p: 'aa' }])))]);
+
+        const findings = guard(uids.map((uid, index) => snippet(uid, { p: 'xx' }, index === 0 ? { changed: 'why' } : {})), many);
+
+        expect(findings.some(each => 'many' in each && each.many !== undefined)).toBe(false);
+    });
+});
+
+describe('The message of a finding of the guard', () => {
+    const a = snippet('A', { one: 'a1' });
+    const edited: Extract<GuardFinding, { kind: 'edited' }> = { kind: 'edited', uid: 'A', part: 'one', releases: ['1.0.0'], excused: false };
+
+    // M7.1-AC-10
+    test('names the snippet, the part and the release, and gives both ways out', () => {
+        expect(messageOf(edited, a)).toBe('The part "one" of the released snippet 20260302-0900-a differs from what release 1.0.0 shipped. '
+            + 'Undo the edit, or if the change is intended add "changed: <reason>" to the snippet.');
+    });
+
+    test('names two releases', () => {
+        expect(messageOf({ ...edited, releases: ['1.0.1', '1.1.0'] }, a)).toContain('differs from what the releases 1.0.1 and 1.1.0 shipped.');
+    });
+
+    // M7.1-AC-11
+    test('says what happened to a part that was added or is missing', () => {
+        expect(messageOf({ ...edited, kind: 'added' }, a)).toBe('The part "one" was added to the released snippet 20260302-0900-a: release 1.0.0 shipped the snippet without it. '
+            + 'Remove the part, or if the change is intended add "changed: <reason>" to the snippet.');
+        expect(messageOf({ ...edited, kind: 'missing' }, a)).toBe('The part "one" is missing from the released snippet 20260302-0900-a: release 1.0.0 shipped it. '
+            + 'Put the part back, or if the change is intended add "changed: <reason>" to the snippet. A part that got another name keeps the old one in "former-names".');
+    });
+
+    // M7.1-AC-17
+    test('says that the reason is missing when "changed" has no text', () => {
+        expect(messageOf({ ...edited, reasonMissing: true }, a)).toBe('The part "one" of the released snippet 20260302-0900-a differs from what release 1.0.0 shipped. '
+            + 'The reason is missing: write it behind "changed:", or undo the edit.');
+    });
+
+    // M7.1-AC-13
+    test('of a snippet that is gone names the release and says how to stop a snippet', () => {
+        expect(messageOf({ kind: 'gone', uid: 'A', releases: ['1.0.0'] })).toBe('The snippet with the uid A is gone: release 1.0.0 shipped it, and no snippet file has this uid. '
+            + 'Put the file back. A snippet that must never run again stays, with "retired: <reason>".');
+    });
+
+    // M7.1-AC-20
+    test('of a "changed" without effect says why it has none', () => {
+        expect(messageOf({ kind: 'changed-without-effect', uid: 'A', why: 'not-released' }, a)).toBe('"changed" has no effect: no release lists this snippet, so it can be edited freely. Remove the line.');
+        expect(messageOf({ kind: 'changed-without-effect', uid: 'A', why: 'not-edited' }, a)).toBe('"changed" has no effect: no part of the snippet differs from what was released. Remove the line.');
+    });
+
+    // M7.1-AC-16
+    test('says that many differences at once may be a defect of MIG-Ace, and names the rule of the checksums', () => {
+        expect(messageOf({ ...edited, many: 7 }, a)).toBe('The part "one" of the released snippet 20260302-0900-a differs from what release 1.0.0 shipped. '
+            + 'Undo the edit, or if the change is intended add "changed: <reason>" to the snippet. '
+            + 'Released parts of 7 snippets differ at once. If nobody edited them, this may be a defect of MIG-Ace in the rule v1 of the checksums: please report it.');
+    });
+});
+
+describe('What a new release lists', () => {
+    const first = new ReleaseSet([release('1.0.0', [], { A: { one: 'a1', two: 'a2' } })]);
+
+    // M7.1-AC-01, M7.1-AC-03
+    test('is every snippet that no release has yet, with its parts in their order', () => {
+        const listed = toRelease([snippet('A', { one: 'a1', two: 'a2' }), snippet('B', { z: 'b1', a: 'b2' })], first);
+
+        expect(listed.basedOn).toEqual(['1.0.0']);
+        expect([...listed.snippets]).toEqual([['B', new Map([['z', short('b1')], ['a', short('b2')]])]]);
+        expect(listed.changed.size).toBe(0);
+    });
+
+    // M7.1-AC-05
+    test('is everything in a first release, which builds on nothing', () => {
+        const listed = toRelease([snippet('A', { one: 'a1' }), snippet('B', { one: 'b1' })], new ReleaseSet([]));
+
+        expect(listed.basedOn).toEqual([]);
+        expect([...listed.snippets.keys()]).toEqual(['A', 'B']);
+    });
+
+    // M7.1-AC-09
+    test('is nothing when no snippet is new or changed', () => {
+        const listed = toRelease([snippet('A', { one: 'a1', two: 'a2' })], first);
+
+        expect(listed.snippets.size + listed.changed.size).toBe(0);
+    });
+
+    // M7.1-AC-06
+    test('is in the order of the time stamps of the snippets, whatever the order of the files', () => {
+        const older = snippet('Z', { p: 'zz' }, { name: '20260101-0900-older' });
+        const newer = snippet('B', { p: 'bb' }, { name: '20260501-0900-newer' });
+
+        expect([...toRelease([newer, older], new ReleaseSet([])).snippets.keys()]).toEqual(['Z', 'B']);
+    });
+
+    // M7.1-AC-19
+    test('has a snippet that says why it changed under "changed", with all its parts and the reason', () => {
+        const listed = toRelease([snippet('A', { one: 'xx', two: 'a2' }, { changed: '  The first part forgot the old rows  ' })], first);
+
+        expect(listed.snippets.size).toBe(0);
+        expect([...listed.changed]).toEqual([['A', { parts: new Map([['one', short('xx')], ['two', short('a2')]]), reason: 'The first part forgot the old rows' }]]);
+    });
+
+    // M7.1-AC-20
+    test('leaves a "changed" without effect where it is', () => {
+        const listed = toRelease([snippet('A', { one: 'a1', two: 'a2' }, { changed: 'why' }), snippet('B', { p: 'bb' }, { changed: 'why' })], first);
+
+        expect(listed.changed.size).toBe(0);
+        expect([...listed.snippets.keys()]).toEqual(['B']);
+    });
+
+    // M7.1-AC-04
+    test('has a snippet about which two releases disagree that the new one builds on', () => {
+        const lines = new ReleaseSet([
+            release('1.0.0', [], { A: { one: 'a1' }, B: { one: 'b1' } }),
+            release('1.0.1', ['1.0.0'], {}, { A: { one: 'a9' } }),
+            release('1.1.0', ['1.0.0'], { C: { one: 'c1' } }),
+        ]);
+
+        const listed = toRelease([snippet('A', { one: 'a9' }), snippet('B', { one: 'b1' }), snippet('C', { one: 'c1' })], lines);
+
+        expect(listed.basedOn).toEqual(['1.0.1', '1.1.0']);
+        expect([...listed.snippets.keys()]).toEqual(['A']);
+    });
+
+    // M7.1-AC-03: a part that got another name is recorded with the new one
+    test('has a released snippet again when a part got another name or the parts another order', () => {
+        const renamed: GuardSnippet = { ...snippet('A', {}), parts: [{ name: 'one', formerNames: [], checksum: sum('a1') }, { name: 'second', formerNames: ['two'], checksum: sum('a2') }] };
+
+        expect([...toRelease([renamed], first).snippets]).toEqual([['A', new Map([['one', short('a1')], ['second', short('a2')]])]]);
+        expect([...toRelease([snippet('A', { two: 'a2', one: 'a1' })], first).snippets.keys()]).toEqual(['A']);
+    });
+});

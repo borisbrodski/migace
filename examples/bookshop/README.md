@@ -7,6 +7,7 @@ The running example as a real project: an online bookshop built with Jakarta EE 
 | `migace.yaml` | The project file. It names the database of the project and takes every other setting from the defaults. `mig compile` and `mig config` run here. |
 | `schema/` | The schema that the application expects now, after all snippets: tables, the sequence, indexes, an index on `lower(title)`, two views, a trigger with its function, a procedure, and the rows that a new database needs. A new database is installed from it. |
 | `migrations/` | The snippets of the releases after 1.0.0. |
+| `releases/` | The release files 1.1.0, 1.1.1, 1.2.0 and 1.2.1, written by `mig release`. 1.1.1 is the hotfix of the 1.1 line, and 1.2.1 records the correction of `order-status` with its reason. `customer-email` is not released yet. A test makes the files again from the history and compares them. |
 | `baselines/1.0.0/1.0.0.sql` | Release 1.0.0, the baseline: a dump of the database of a shop before any snippet ran, with its ledger, which holds no snippet, and with rows: three customers, three books, four orders with their items, and the untidy status values `'shipped '`, `'Paid'` and `'no idea'`. `mig test` migrates it. |
 
 ## Differences to the website
@@ -15,7 +16,7 @@ The snippets are the ones the website shows. They differ where the tool does not
 
 | Snippet | Difference | Until |
 |---|---|---|
-| `repair-order-status` | `when: ran order-status.link-status`, without `from 1.2.0` | release files exist |
+| `repair-order-status` | `when: ran order-status.link-status`, without `from 1.2.0` | a condition can name a release |
 | `orders-customer-index` | written as `create index concurrently`, as `mig make` writes it | – |
 | `book-price-check` | written with the action `constraint-add-check` | – |
 | `orders-ship-by` | brings an order with the mandatory columns only, which the coverage rule asks after `ship_by` is filled for every order | – |

@@ -58,6 +58,9 @@ describe('YAML schema: what it describes', () => {
         ]);
         // M5.6-AC-01
         expect(partBody.doc).toMatchObject({ type: 'string', description: expect.stringMatching(/^What the snippet or the part is for/) });
+        // M7.1-AC-18: the quick fix writes `changed:` without a text, and the guard asks for the reason.
+        expect(properties.changed).toMatchObject({ type: ['string', 'null'] });
+        expect(properties.retired).toMatchObject({ type: 'string' });
         // M4.5-AC-04: one name or a list of names.
         expect(properties['former-names']).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] });
         expect(partBody['former-names']).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] });

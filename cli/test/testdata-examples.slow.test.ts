@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import type { DatabaseRow } from '@migace/core';
 import { statementsOf } from '@migace/migql';
 import { loadStatements, PGLITE } from '@migace/postgresql';
-import { bookshopCopy, mig, temporaryFolder } from './support.js';
+import { unreleasedBookshop, mig, temporaryFolder } from './support.js';
 
 const edit = (folder: string, file: string, change: (text: string) => string) =>
     fs.writeFileSync(path.join(folder, file), change(fs.readFileSync(path.join(folder, file), 'utf8')));
@@ -31,7 +31,7 @@ const TEST_ROW_STATUS = "select o.status, s.code from public.orders o join publi
 
 /** The bookshop as at release 1.2.0: without the repair, which the page describes as the next step. */
 function releaseOneTwo(): string {
-    const folder = bookshopCopy();
+    const folder = unreleasedBookshop();
     fs.rmSync(path.join(folder, 'migrations/20260622-0900-repair-order-status.migql.yaml'));
     return folder;
 }
@@ -39,14 +39,14 @@ function releaseOneTwo(): string {
 // M5.3-AC-31
 describe('The examples of the page Test data, on the bookshop', () => {
     test('the two rows of review: one with every column, one with the mandatory columns only', async () => {
-        const { code, answers } = await proven(bookshopCopy(), 'select stars, review_text from public.review order by stars');
+        const { code, answers } = await proven(unreleasedBookshop(), 'select stars, review_text from public.review order by stars');
 
         expect(code).toBe(0);
         expect(answers[0]).toEqual([{ stars: 1, review_text: null }, { stars: 5, review_text: 'Could not put it down.' }]);
     });
 
     test('the chain of maria, first_order and the order item', async () => {
-        const folder = bookshopCopy();
+        const folder = unreleasedBookshop();
         fs.writeFileSync(path.join(folder, 'migrations/20261101-0900-loyal-customers.migql.yaml'), [
             'migration: 20261101-0900-loyal-customers', 'uid: 01JG0000000000000000000096', 'parts:', '  - gold:', "      do: update customer set loyalty_level = 'GOLD' where id = 0",
             '', 'testdata:',
@@ -63,7 +63,7 @@ describe('The examples of the page Test data, on the bookshop', () => {
     });
 
     test('the two rows of testdata-before with untidy status values', async () => {
-        const folder = bookshopCopy();
+        const folder = unreleasedBookshop();
         edit(folder, 'migrations/20260518-1000-order-status.migql.yaml', text => text.replace("row: { status: 'no idea' }", "row: { status: 'Paid' }"));
 
         const { code, answers } = await proven(folder, "select o.status, s.code from public.orders o join public.order_status s on s.id = o.status_id where o.status in ('shipped ', 'Paid') order by o.status");
@@ -77,7 +77,7 @@ describe('The examples of the page Test data, on the bookshop', () => {
 describe('A second run and an install', () => {
     test('insert no test row', async () => {
         const dumps = temporaryFolder();
-        await mig(['test', '--dump', dumps], { cwd: bookshopCopy() });
+        await mig(['test', '--dump', dumps], { cwd: unreleasedBookshop() });
         const count = async (dump: string) => {
             const database = await PGLITE.create();
             try {
@@ -127,7 +127,7 @@ describe('The story of the page Fixing mistakes', () => {
 // M5.3-AC-33
 describe('A broken copy of the bookshop without the entry fill: all of review', () => {
     test('fails with the report of the coverage rule', async () => {
-        const folder = bookshopCopy();
+        const folder = unreleasedBookshop();
         edit(folder, 'migrations/20260309-1400-review-table.migql.yaml', text => text.replace(/ {2}- table: review\n {4}fill: all\n {4}row: \{[^}]*\}\n/, ''));
 
         const { code, stdout } = await mig(['test'], { cwd: folder });

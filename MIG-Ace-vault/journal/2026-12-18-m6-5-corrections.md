@@ -33,7 +33,7 @@ The review found `binary_upgrade_set_next_attribute_versions` in the list of 15,
 - The name is in all four servers of the PostgreSQL project: 15.20, 16.16, 17.12 and 18.7. It is in the PGlite of MIG-Ace too, whose list is the list of 18.
 - The review's server was 16.15, one minor release older than 16.16. The function came with a minor release.
 
-So AC-02, "the name is in no list", cannot hold: every list has it, and a test says so. No name left a list. What was built in its place, as the least surprising choice, and asked as [question 91](../questions/open-questions.md):
+So AC-02, "the name is in no list", cannot hold: every list has it, and a test says so. No name left a list. What was built in its place, as the least surprising choice, and asked as [question 94 (first written as 91)](../questions/open-questions.md):
 
 - A list is right for the minor release it was written from, and it says which one.
 - The server test (`migql/test/server/built-in-functions-on-server.test.ts`) fails when the server has a name that the list lacks. It fails too when the list has a name that a server of the same or a newer minor release lacks; the message then says that the server may be a build of a distributor and gives its `version()`. A server of an older minor release may lack names of the list: the review's 16.15 passes.
@@ -104,6 +104,15 @@ Before (run of `e0badd9`), on Linux: `npm test` 10 min, then the coverage run 12
 | `m6-4-rings.json` | 43 |
 
 - **The hook** `tools/git-hooks/pre-commit` refuses a commit while `.break-series-running` exists in the working copy. The tool writes that file into its copy only; who breaks code by hand creates it first. Git ignores the file.
+
+### The four committed files, run again
+
+| File | Breaks | Noticed |
+|---|---|---|
+| `m6-3-llm-test-data.json` | 22 | 22 |
+| `m6-4-check-values.json` | 35 | 35, one of them by the time limit |
+| `m6-4-rings.json` | 43 | 43 |
+| `review-of-mig-make.json` | 50 | see below |
 
 ### A break that never ends
 

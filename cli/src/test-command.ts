@@ -30,7 +30,8 @@ export function testCommand(databases: DatabaseProvider): Command {
         async run(invocation: Invocation) {
             const project = await projectOf(invocation, databases);
             const paint = painter(project.color);
-            const plan = await planOf(project, invocation, paint);
+            // The proof stops at an edit of a released snippet that gives no reason.
+            const plan = await planOf(project, invocation, paint, true, 'error');
             if (!plan) {
                 return EXIT.problem;
             }

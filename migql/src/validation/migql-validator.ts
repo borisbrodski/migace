@@ -23,7 +23,7 @@ import { nameEntry, partsOf, slugOf } from '../model/snippet.js';
 export function registerValidationChecks(services: MigqlServices): void {
     const validator = services.validation.MigqlValidator;
     const checks: ValidationChecks<MigqlAstType> = {
-        Snippet: [validator.checkSnippetHasOneName, validator.checkKeysAppearOnce, validator.checkSnippetHasNoCondition, validator.checkTestData],
+        Snippet: [validator.checkSnippetHasOneName, validator.checkKeysAppearOnce, validator.checkSnippetHasNoCondition, validator.checkTestData, validator.checkReleasedParts],
         RanCondition: validator.checkRanNamesAnEarlierPart,
         NameEntry: [validator.checkFormOfName, validator.checkFileName, validator.checkSlugIsUnique],
         UidEntry: validator.checkUidIsUnique,
@@ -60,9 +60,18 @@ const NAME_FORM = /^\d{8}-\d{4}-[a-z0-9]+(-[a-z0-9]+)*$/;
 export class MigqlValidator {
 
     private readonly index: IndexManager;
+    private readonly services: MigqlServices;
 
     constructor(services: MigqlServices) {
         this.index = services.shared.workspace.IndexManager;
+        this.services = services;
+    }
+
+    /** The guard of released snippets: an edit of a released part is found, unless the snippet says why it changed. */
+    checkReleasedParts(snippet: Snippet, accept: ValidationAcceptor): void {
+        for (const finding of this.services.releases.ReleaseGuard.findingsOf(AstUtils.getDocument(snippet))) {
+            accept(finding.severity, finding.message, { node: finding.node, property: finding.property, code: finding.code });
+        }
     }
 
     checkSlugIsUnique(entry: NameEntry, accept: ValidationAcceptor): void {

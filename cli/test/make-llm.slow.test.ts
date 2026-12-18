@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { makeCommand } from '../src/make-command.js';
 import { COMMANDS } from '../src/main.js';
-import { bookshopCopy, mig, temporaryFolder, withoutDocs } from './support.js';
+import { unreleasedBookshop, mig, temporaryFolder, withoutDocs } from './support.js';
 
 const ANSWERS = fileURLToPath(new URL('./llm/make-answers.yaml', import.meta.url));
 let uids = 0;
@@ -16,7 +16,7 @@ const LOYALTY = '  loyalty_level varchar(10)   not null,\n';
 
 /** A copy of the bookshop with a new column of customer, given as its line in schema/. */
 function withColumn(line: string): string {
-    const folder = bookshopCopy();
+    const folder = unreleasedBookshop();
     const file = path.join(folder, 'schema', '101-generated.sql');
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(LOYALTY, `${LOYALTY}${line}\n`));
     return folder;
@@ -99,7 +99,7 @@ describe('mig make with an LLM that gives values for the test data', () => {
 
     // M6.3-AC-13, M6.3-AC-16, M6.4-AC-09
     test('tries every row: a value that a check refuses is replaced by one that the check allows; a key that is no column is left out and counted', async () => {
-        const folder = bookshopCopy();
+        const folder = unreleasedBookshop();
         const file = path.join(folder, 'schema', '101-generated.sql');
         fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('  review_text varchar(2000),\n', '  review_text varchar(2000),\n  headline    varchar(80),\n'));
         const { code, stdout, stderr } = await make(folder, []);
@@ -124,7 +124,7 @@ describe('mig make with an LLM that gives values for the test data', () => {
 // M6.3-AC-15: the copy of the bookshop of M6.1-AC-37.
 describe('mig make with an LLM on the bookshop without the snippet order-status', () => {
     test('writes realistic rows for the new table and for orders; with the statuses that only the author knows, mig test passes', async () => {
-        const folder = bookshopCopy();
+        const folder = unreleasedBookshop();
         const migrations = path.join(folder, 'migrations');
         fs.rmSync(path.join(migrations, '20260518-1000-order-status.migql.yaml'));
         fs.rmSync(path.join(migrations, '20260622-0900-repair-order-status.migql.yaml'));
@@ -244,7 +244,7 @@ describe('The questions of mig make to an LLM', () => {
     test('are answered with values that PostgreSQL refuses for a reason that is no check: the row loses them, with a warning', async () => {
         const answers = path.join(temporaryFolder(), 'answers.yaml');
         const run = async () => {
-            const folder = bookshopCopy();
+            const folder = unreleasedBookshop();
             fs.appendFileSync(path.join(folder, 'schema', '101-generated.sql'), '\ncreate table shelf (\n  id bigint not null,\n  code varchar(10) not null,\n  primary key (id),\n  constraint uq_shelf_code unique (code)\n);\n');
             return { folder, ...await make(folder, [], { MIGACE_LLM_ENDPOINT: `file:${answers}` }) };
         };
@@ -328,7 +328,7 @@ const WIDE = `\ncreate table survey (\n  id bigint not null,\n${Array.from({ len
 // M6.3-AC-03
 describe('mig make with a context that is longer than llm.context-length', () => {
     test('warns once, and asks all the same: the tables of the question are always in', async () => {
-        const folder = bookshopCopy();
+        const folder = unreleasedBookshop();
         fs.appendFileSync(path.join(folder, 'schema', '101-generated.sql'), WIDE);
         const { stderr, code } = await make(folder, [], { MIGACE_LLM_ENDPOINT: `file:${ANSWERS}`, MIGACE_LLM_CONTEXT_LENGTH: '1000' });
 

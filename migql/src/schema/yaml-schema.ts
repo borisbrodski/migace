@@ -78,7 +78,7 @@ function valueSchema(spec: KeySpec): Schema {
         case 'text': return { type: 'string' };
         case 'boolean': return { type: 'boolean' };
         case 'names': return NAMES;
-        default: return spec.value === 'text' ? { type: 'string' } : SINGLE_VALUE;
+        default: return spec.value === 'text' ? { type: spec.mayBeEmpty ? ['string', 'null'] : 'string' } : SINGLE_VALUE;
     }
 }
 

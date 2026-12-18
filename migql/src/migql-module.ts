@@ -15,10 +15,14 @@ import { MigqlLinker } from './references/migql-linker.js';
 import { MigqlScopeComputation } from './references/migql-scope-computation.js';
 import { MigqlScopeProvider } from './references/migql-scope-provider.js';
 import { MigqlServiceRegistry } from './migql-service-registry.js';
+import { ReleaseGuard } from './releases/project-guard.js';
 
 export type MigqlAddedServices = {
     validation: {
         MigqlValidator: MigqlValidator
+    },
+    releases: {
+        ReleaseGuard: ReleaseGuard
     }
 };
 
@@ -37,6 +41,9 @@ export const MigqlModule: Module<MigqlServices, PartialLangiumServices & MigqlAd
     },
     validation: {
         MigqlValidator: services => new MigqlValidator(services),
+    },
+    releases: {
+        ReleaseGuard: services => new ReleaseGuard(services),
     },
     parser: {
         TokenBuilder: () => new MigqlTokenBuilder(),

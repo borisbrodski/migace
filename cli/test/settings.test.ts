@@ -21,6 +21,7 @@ const DEFAULTS = [
     ['schema', 'schema/', 'default'],
     ['migrations', 'migrations/', 'default'],
     ['baselines', 'baselines/', 'default'],
+    ['releases', 'releases/', 'default'],
     ['ledger.prefix', 'mig_', 'default'],
     ['color', 'auto', 'default'],
     ['llm.endpoint', 'none', 'default'],
@@ -87,7 +88,7 @@ describe('The project file', () => {
         const { code, rows } = await config({
             'migace.yaml': [
                 'dialects: [postgresql]', 'postgresql:', '  version: 16', '  schema: Shop One', 'schema: db/schema', 'migrations: db/migrations',
-                'baselines: db/baselines', 'ledger:', '  prefix: lg_',
+                'baselines: db/baselines', 'releases: db/releases', 'ledger:', '  prefix: lg_',
             ].join('\n'),
         });
 
@@ -99,8 +100,10 @@ describe('The project file', () => {
             ['schema', 'db/schema/', 'migace.yaml'],
             ['migrations', 'db/migrations/', 'migace.yaml'],
             ['baselines', 'db/baselines/', 'migace.yaml'],
+            // M7.1-AC-02
+            ['releases', 'db/releases/', 'migace.yaml'],
             ['ledger.prefix', 'lg_', 'migace.yaml'],
-            ...DEFAULTS.slice(7),
+            ...DEFAULTS.slice(8),
         ]);
     });
 
@@ -119,7 +122,7 @@ describe('A key that this version does not know', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: dialects, postgresql.version, postgresql.schema, ' +
-            'schema, migrations, baselines, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
+            'schema, migrations, baselines, releases, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
     });
 
     test('also below a key', async () => {
@@ -128,7 +131,7 @@ describe('A key that this version does not know', () => {
 
     test.each([
         ['upgrade-from: [1.0.0]', 'upgrade-from'], ['compatible-with: [1.1.0]', 'compatible-with'], ['reference-tables: [order_status]', 'reference-tables'],
-        ['releases: releases/', 'releases'], ['proxy: http://proxy:3128', 'proxy'], ['batch: 10000', 'batch'],
+        ['proxy: http://proxy:3128', 'proxy'], ['batch: 10000', 'batch'],
         ['postgresql:\n  server: localhost', 'postgresql.server'], ['postgresql:\n  binaries: /usr/lib/postgresql/16', 'postgresql.binaries'],
     ])('a setting that the website describes and that is not built is an error that says so: %s', async (content, name) => {
         const { code, stderr } = await config({ 'migace.yaml': `${content}\n` });

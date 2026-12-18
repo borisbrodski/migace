@@ -2,12 +2,12 @@
 layout: ../../layouts/Doc.astro
 title: What exists today
 description: The implementation status of MIG-Ace - which features are built and tested, which are specified and next, and which are designed but not started.
-lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 18 December 2026.
+lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 19 December 2026.
 ---
 
 ## In one paragraph
 
-The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, and `mig make` work in a project; the other `mig` commands are designed and not built yet. Nothing is released: there is no package to install.
+The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, `mig make`, and `mig release` with the guard of released snippets work in a project; `mig archive` and `mig ls` are designed and not built yet. Nothing is released: there is no package to install.
 
 | Status | Meaning |
 |---|---|
@@ -60,7 +60,10 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | [Views, functions and triggers](/docs/views-functions-triggers/) replaced by a run, only where they changed | Built |
 | [Installing](/docs/first-run/) on an empty database | Built |
 | Adopting a database that existed before | Designed, after the first version |
-| [Releases](/docs/releases-and-branches/), hotfix branches, protection of released snippets | Designed |
+| [Release files](/docs/releases-and-branches/): `mig release <version>` writes one per release, `--dry-run` checks without writing | Built |
+| Protection of released snippets: an edit is a warning while you work and an error in `mig test` and `mig release`; [`changed: <reason>`](/docs/fixing-mistakes/) allows it | Built |
+| A release fails when a snippet of an older release is gone | Built for the release files in the tree; a release on a branch that was never merged is not found yet |
+| The order of snippets by release line, and the proof of every upgrade path between releases | Designed |
 | The phases `start` and `finish` for [upgrades without downtime](/docs/zero-downtime/) | Designed |
 
 ## Running it
@@ -76,7 +79,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 
 | Feature | Status |
 |---|---|
-| The language server: explanations on hover, completion, quick fixes | Built |
+| The language server: explanations on hover, completion, quick fixes, the warning at an edited released part | Built |
 | The extension for VS Code | Designed |
 | [The proof loop](/docs/proof-loop/) and `mig test`: baselines, migration, test data, comparison, second run, install | Built |
 | [`mig make`](/docs/generated-snippets/): snippets written from the difference, one per table, with questions or `todo`, checked after writing | Built; with an LLM configured, it groups, names and describes the snippets and parts, and gives their test data realistic values |
@@ -85,7 +88,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | [Test data](/docs/test-data/) in the proof, generated values and the coverage rule; `mig baseline` makes the first baseline | Built |
 | Realistic rows from an [LLM](/docs/configuration/) in a new baseline; only the schema is sent to it | Built |
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |
-| The other [commands](/docs/commands/) | Designed |
+| `mig release` | Built |
+| The other [commands](/docs/commands/): `mig archive`, `mig ls` | Designed |
 
 ## Known defects in what is built
 

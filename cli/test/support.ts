@@ -50,6 +50,17 @@ export function bookshopCopy(): string {
     return folder;
 }
 
+/**
+ * A copy of the bookshop without its release files: the bookshop before anything was released. A test that removes
+ * or rewrites a snippet works there, as an author does before the release; with the release files the guard of
+ * released snippets would stop the proof.
+ */
+export function unreleasedBookshop(): string {
+    const folder = bookshopCopy();
+    fs.rmSync(path.join(folder, 'releases'), { recursive: true });
+    return folder;
+}
+
 export interface RunOptions {
     cwd?: string;
     env?: Record<string, string>;

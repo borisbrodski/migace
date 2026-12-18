@@ -89,6 +89,7 @@ export const DEFINITIONS: Definition[] = [
     folder('schema'),
     folder('migrations'),
     folder('baselines'),
+    folder('releases'),
     {
         name: 'ledger.prefix', kind: 'project', default: 'mig_',
         check: value => {
@@ -172,7 +173,7 @@ export const DEFINITIONS: Definition[] = [
 
 /** Settings that the website describes and that are not built yet. */
 const NOT_BUILT = [
-    'upgrade-from', 'compatible-with', 'reference-tables', 'releases', 'proxy', 'batch', 'postgresql.server', 'postgresql.binaries',
+    'upgrade-from', 'compatible-with', 'reference-tables', 'proxy', 'batch', 'postgresql.server', 'postgresql.binaries',
 ];
 
 /** The keys that group settings below them. */

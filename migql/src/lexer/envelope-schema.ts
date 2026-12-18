@@ -31,6 +31,8 @@ export interface KeySpec {
      * instead of "unknown key". The schema for editors leaves it out.
      */
     removed?: true;
+    /** Set where the key may stand without a value for a moment. */
+    mayBeEmpty?: true;
 }
 
 export interface Context {
@@ -125,7 +127,7 @@ export const snippetContext: Context = {
         'parts': { children: { names: { children: partBody } }, list: true },
         'testdata': { children: testRow, list: true },
         'testdata-before': { children: testRow, list: true },
-        'changed': text,
+        'changed': { value: 'text', mayBeEmpty: true },
         'retired': text,
         'former-names': formerNames,
         'requires-downtime': { value: 'statement', yaml: 'boolean' },

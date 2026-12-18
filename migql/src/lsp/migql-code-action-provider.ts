@@ -1,11 +1,24 @@
 import { AstUtils, CstUtils, type LangiumDocument } from 'langium';
 import { actionForStatement } from '../actions/from-statement.js';
-import { type DoEntry, isDoEntry } from '../generated/ast.js';
+import { type DoEntry, isChangedEntry, isDocEntry, isDoEntry, isNameEntry, isUidEntry, type Snippet } from '../generated/ast.js';
 import type { CodeActionProvider } from 'langium/lsp';
-import type { CodeAction, CodeActionParams, Diagnostic, TextEdit } from 'vscode-languageserver';
+import type { CodeAction, CodeActionParams, Command, Diagnostic, TextEdit } from 'vscode-languageserver';
 import { CodeActionKind } from 'vscode-languageserver';
 import { LITERAL_BLOCK_ADVICE } from '../lexer/migql-lexer.js';
+import { RELEASED_PART } from '../releases/project-guard.js';
 import { IssueCodes } from '../validation/migql-validator.js';
+
+/**
+ * The command of a quick fix that leaves something to write: the editor puts the cursor at the place.
+ * Its arguments are the address of the file and the place, with line and character from 0.
+ */
+export const CURSOR_TO = 'migql.cursorTo';
+
+interface Fix {
+    title: string;
+    edit: TextEdit;
+    command?: Command;
+}
 
 /** Quick fixes for problems whose solution needs no decision of the author. */
 export class MigqlCodeActionProvider implements CodeActionProvider {
@@ -19,6 +32,7 @@ export class MigqlCodeActionProvider implements CodeActionProvider {
                 diagnostics: [diagnostic],
                 isPreferred: true,
                 edit: { changes: { [document.textDocument.uri]: [fix.edit] } },
+                ...(fix.command ? { command: fix.command } : {}),
             }] : [];
         });
     }
@@ -31,11 +45,36 @@ export class MigqlCodeActionProvider implements CodeActionProvider {
         return entry && action?.lines ? { title: `Use the action "${action.action}"`, edit: replaceEntry(entry, action.lines) } : undefined;
     }
 
-    private fixFor(diagnostic: Diagnostic, document: LangiumDocument): { title: string, edit: TextEdit } | undefined {
+    /**
+     * `changed:` for a released snippet that was edited, without a text: the reason is for the author to write.
+     * The key goes behind the head of the snippet: its name, the uid where it follows, and the doc where it follows.
+     */
+    private changedForSnippet(document: LangiumDocument): Fix | undefined {
+        const { entries } = document.parseResult.value as Snippet;
+        if (entries.some(isChangedEntry)) {
+            return undefined;
+        }
+        let last = entries.findIndex(isNameEntry);
+        for (const follows of [isUidEntry, isDocEntry]) {
+            last += last >= 0 && follows(entries[last + 1]) ? 1 : 0;
+        }
+        const line = last < 0 ? 0 : entries[last].$cstNode!.range.end.line + 1;
+        const key = 'changed: ';
+        return {
+            title: 'Add "changed:" to the snippet',
+            edit: { range: { start: { line, character: 0 }, end: { line, character: 0 } }, newText: `${key}\n` },
+            command: { title: 'Write the reason', command: CURSOR_TO, arguments: [document.textDocument.uri, { line, character: key.length }] },
+        };
+    }
+
+    private fixFor(diagnostic: Diagnostic, document: LangiumDocument): Fix | undefined {
         const line = diagnostic.range.start.line;
         const text = document.textDocument.getText({ start: { line, character: 0 }, end: { line: line + 1, character: 0 } }).replace(/\r?\n$/, '');
         if (typeof diagnostic.message === 'string' && diagnostic.message.endsWith(LITERAL_BLOCK_ADVICE)) {
             return { title: 'Move the value into a literal block', edit: intoLiteralBlock(line, text) };
+        }
+        if (diagnostic.code === RELEASED_PART) {
+            return this.changedForSnippet(document);
         }
         if (diagnostic.code === IssueCodes.DoHasAction) {
             return this.actionInPlaceOfDo(diagnostic, document);

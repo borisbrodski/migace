@@ -34,8 +34,11 @@ DocEntry:
     'doc:' text=TEXT EOL;
 
 ChangedEntry:
-    /** The reason for an intended change to a released snippet. Without it the build rejects the change. */
-    'changed:' reason=TEXT EOL;
+    /**
+     * The reason for an intended change to a released snippet. Without it the guard of released snippets reports
+     * the change. The key may stand alone for a moment, as the quick fix writes it; the guard then asks for the reason.
+     */
+    'changed:' reason=TEXT? EOL;
 
 RetiredEntry:
     /** The snippet or the part never runs again. Databases that ran it keep their record, and `ran` stays true there. */

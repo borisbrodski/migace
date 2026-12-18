@@ -5,6 +5,7 @@ import { baselineCommand } from './baseline-command.js';
 import { compileCommand } from './compile-command.js';
 import { configCommand } from './config-command.js';
 import { makeCommand } from './make-command.js';
+import { releaseCommand } from './release-command.js';
 import { testCommand } from './test-command.js';
 import type { Environment } from './environment.js';
 import { UsageError } from './errors.js';
@@ -29,7 +30,7 @@ export const COMMANDS: Command[] = [
     testCommand(PGLITE),
     baselineCommand(PGLITE),
     makeCommand(PGLITE),
-    notBuilt('release', 'Freezes the snippets of a release.'),
+    releaseCommand(PGLITE),
     notBuilt('archive', 'Moves the snippets of old releases out of the way.'),
     notBuilt('ls', 'Lists the snippets and their state.'),
 ];

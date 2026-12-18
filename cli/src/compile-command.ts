@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { type Database, type DatabaseProvider, fingerprint, type Plan, type SchemaModel } from '@migace/core';
-import { compileProject, loadProject, type Message, PlanError, readSchemaFolder } from '@migace/migql';
+import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readSchemaFolder, RELEASED_PART } from '@migace/migql';
 import { buildSchema, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { type Painter, painter } from './paint.js';
@@ -47,34 +47,48 @@ export function compileCommand(databases: DatabaseProvider): Command {
 }
 
 /**
+ * How a command takes the findings of the guard of released snippets: as warnings while the author works, as errors
+ * where the project is proven or released.
+ */
+export type GuardLevel = 'warning' | 'error';
+
+/**
  * The plan of a project, without its fingerprint, or nothing when the project has a problem. Problems and findings
  * are printed to standard error as `file:line:column: error: message`, in the order of the files and places.
  */
-export async function planOf(project: Project, invocation: Invocation, paint: Painter, warnings = true): Promise<Plan | undefined> {
+export async function planOf(project: Project, invocation: Invocation, paint: Painter, warnings = true, guard: GuardLevel = 'warning'): Promise<Plan | undefined> {
+    return (await compiledOf(project, invocation, paint, warnings, guard))?.plan;
+}
+
+/** The plan of a project as `planOf` gives it, with the snippets it was compiled from. */
+export async function compiledOf(project: Project, invocation: Invocation, paint: Painter, warnings = true, guard: GuardLevel = 'warning'):
+    Promise<{ plan: Plan, loaded: LoadedProject } | undefined> {
     const { stderr } = invocation.environment;
     const migrations = project.folder('migrations');
     const schemaFolder = project.folder('schema');
     const relative = (message: Message) => slashes(path.relative(project.settings.folder, path.join(message.folder === 'schema' ? schemaFolder : migrations, message.file)));
     const print = (kind: 'error' | 'warning', message: Message) =>
         stderr.write(`${relative(message)}:${message.line}:${message.column}: ${paint(kind, kind)}: ${message.message}\n`);
-    const loaded = await loadProject(migrations);
+    const loaded = await loadProject(migrations, { releases: project.releases });
+    const inSnippets = (problem: Problem): Message => ({ folder: 'migrations', ...problem, text: problem.message });
+    // The guard stops the proof and the release: there its findings are errors.
+    const guarded = guard === 'error' ? loaded.problems.filter(problem => problem.code === RELEASED_PART).map(inSnippets) : [];
     let compiled;
+    let errors: Message[] = [];
     try {
         compiled = await compileProject(loaded, { schemaFolder, ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version });
     } catch (error) {
         if (!(error instanceof PlanError)) {
             throw error;
         }
-        sorted(error.messages, relative).forEach(message => print('error', message));
-        return undefined;
+        errors = error.messages;
     }
     if (warnings) {
-        for (const warning of loaded.problems.filter(problem => problem.severity === 'warning')) {
-            print('warning', { folder: 'migrations', ...warning, text: warning.message });
-        }
-        sorted(compiled.findings, relative).forEach(message => print('warning', message));
+        const ofSnippets = loaded.problems.filter(problem => problem.severity === 'warning' && !(guard === 'error' && problem.code === RELEASED_PART)).map(inSnippets);
+        sorted([...ofSnippets, ...(compiled?.findings ?? [])], relative).forEach(message => print('warning', message));
     }
-    return compiled.plan;
+    sorted([...errors, ...guarded], relative).forEach(message => print('error', message));
+    return compiled && guarded.length === 0 ? { plan: compiled.plan, loaded } : undefined;
 }
 
 /** A statement of `schema/` that PostgreSQL refused, with its file relative to the project folder. */

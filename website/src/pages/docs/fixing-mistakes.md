@@ -57,15 +57,16 @@ The ledger at Riverside Books keeps the statement that really ran there. Nothing
 
 ## Why `changed` is required
 
-Without the `changed` line, the build fails:
+Without the `changed` line, MIG-Ace reports the edit. While you work it is a warning, in the editor and in `mig compile`. In `mig test` and `mig release` it is an error:
 
 ```text
 $ mig test
-released snippets
-  ✗ 20260518-1000-order-status, part link-status
-    differs from what release 1.2.0 shipped.
-    If this change is intended, add "changed: <reason>" to the snippet.
+migrations/20260518-1000-order-status.migql.yaml:32:5: error: The part "link-status" of the
+released snippet 20260518-1000-order-status differs from what release 1.2.0 shipped. Undo the
+edit, or if the change is intended add "changed: <reason>" to the snippet.
 ```
+
+The editor offers a quick fix that adds `changed:` for you. The reason is yours to write: without a text, the report stays.
 
 This protects you from the opposite mistake: changing an old snippet by accident, for example through search-and-replace. Such a change would otherwise go unnoticed, because databases that ran the part skip it.
 

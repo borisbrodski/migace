@@ -118,7 +118,7 @@ describe('An answer that has no rows', () => {
     test('costs the rows of that table only: the summary says so, and the next table is asked', async () => {
         const customer = { name: 'customer', columns: [{ name: 'id', type: 'bigint', nullable: false }, { name: 'name', type: 'text', nullable: false }], primaryKey: { name: 'customer_pkey', columns: ['id'] },
             uniques: [], foreignKeys: [], checks: [], indexes: [], triggers: [] };
-        const never: RowWriter = { insert: async () => { throw new Error('no row is inserted'); } };
+        const never: RowWriter = { insert: async () => { throw new Error('no row is inserted'); }, complete: async () => undefined };
 
         expect(await llmRowsOf(customer, new Set(), { rows: 3, ask: async () => 'I cannot help with that.' }, never)).toEqual({ inserted: 0, summary: ['customer: no rows of the LLM: The answer has no JSON array.'] });
     });
