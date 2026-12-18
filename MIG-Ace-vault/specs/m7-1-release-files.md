@@ -6,7 +6,7 @@ milestone: M7.1
 
 # M7.1 Release files and the guard of released snippets
 
-Drafted by the implementation session, changed by the review after the owner's answers of 18 December, see [Answers after M6.4](../decisions/answers-after-m6-4.md). Only question 89 is left; the spec is built the same way under each of its answers.
+Drafted by the implementation session, changed by the review after the owner's answers of 18 December, see [Answers after M6.4](../decisions/answers-after-m6-4.md). No question is left.
 
 ## Goal
 
@@ -18,7 +18,7 @@ Drafted by the implementation session, changed by the review after the owner's a
 
 - The phases `start` and `finish`, and `compatible-with`. They are the next part of M7.
 - The order of the snippets by release line. The order stays by the time stamp in the file name **[decided]**: an author changes the time stamp to move a snippet, and the `uid` inside, which never changes, keeps it the same snippet. A wider solution is listed in [After the prototype](../after-the-prototype.md).
-- A baseline for the release. See question 89.
+- A baseline for the release. `mig release` makes none and gives no hint about one **[decided]**: a project keeps a single baseline at the oldest version in production.
 - The chains of the [upgrade-path simulation](../testing/upgrade-path-simulation.md). `mig test` proves every baseline, as today.
 - `mig archive`.
 
@@ -93,6 +93,4 @@ Drafted by the implementation session, changed by the review after the owner's a
 
 ## Open points
 
-The questions are in [Open questions](../questions/open-questions.md):
-
-- **89** Does a release also make a baseline? Until it is answered, `mig release` ends with a hint when no baseline has the name of the release.
+- Question 91: how the single baseline is moved to a later release. It does not touch this spec.

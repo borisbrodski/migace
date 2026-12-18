@@ -37,7 +37,9 @@ Second round, the same day, on the draft [M7.1](../specs/m7-1-release-files.md):
 | `mig release` and the proof | `mig release` compiles and does not prove. `mig release --dry-run` does all checks and writes nothing, so that a release does not stop half way. |
 | The guard of released snippets | A warning during compilation, with a quick fix that adds the key of the reason without a text; without a text it is still a warning. `mig test` turns it into an error. The review added: `mig release` too. The key keeps its decided name `changed`. |
 
-Question 89, a baseline with a release, is not answered yet.
+Third round, the same day:
+
+- **89.** A baseline for every release is too much: large files without a purpose. `mig release` makes no baseline. A project keeps **a single baseline** for now. It stands at the oldest version in production, so that the proof covers every upgrade path that can still happen, and it is moved by hand with `mig baseline`, rarely. In the framework that MIG-Ace replaces it moved about once in two years.
 
 ## Working assumptions of the review
 
