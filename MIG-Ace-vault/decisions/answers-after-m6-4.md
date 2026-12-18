@@ -41,6 +41,8 @@ Third round, the same day:
 
 - **89.** A baseline for every release is too much: large files without a purpose. `mig release` makes no baseline. A project keeps **a single baseline** for now. It stands at the oldest version in production, so that the proof covers every upgrade path that can still happen, and it is moved by hand with `mig baseline`, rarely. In the framework that MIG-Ace replaces it moved about once in two years.
 
+- **91, moving the baseline.** `mig test` always starts from the baseline, applies all snippets, and compares the result with the schema made by the create scripts. `mig baseline` starts the same way, applies only the snippets between the old and the new baseline, with their test data, then stops and saves the dump. Which snippets lie between the two is in the release files of M7.1. The details are in question 91.
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):
