@@ -26,6 +26,19 @@ Decided by the project owner on 18 December 2026:
 - Release branches that are never merged back come later: MIG-Ace could search the git history for the patterns of release branches. So `mig release` works with the release files in the tree (question 87, way b). A snippet that an older release in the tree shipped and that is gone still fails; a hotfix that was never merged is not found yet.
 - "Short" in the answer to 90 means a general description of a few words, such as `Adds the column customer.phone`.
 
+Second round, the same day, on the draft [M7.1](../specs/m7-1-release-files.md):
+
+| Topic | Decision |
+|---|---|
+| 88 The order of snippets | By the time stamp in the file name. To move a snippet, the author changes its time stamp. A snippet is tracked by the `uid` inside, which never changes. A wider solution may come later. |
+| Checksums in the release file | With their rule, shortened to 12 digits: `v1:9f3e21ab77c0`. |
+| `based-on` | Found by the tool: the releases in the tree that no other release builds on. |
+| The form of a version | Not restricted. Projects use many forms. MIG-Ace neither reads nor compares versions; the review added the one limit that a version must be usable as a file name. |
+| `mig release` and the proof | `mig release` compiles and does not prove. `mig release --dry-run` does all checks and writes nothing, so that a release does not stop half way. |
+| The guard of released snippets | A warning during compilation, with a quick fix that adds the key of the reason without a text; without a text it is still a warning. `mig test` turns it into an error. The review added: `mig release` too. The key keeps its decided name `changed`. |
+
+Question 89, a baseline with a release, is not answered yet.
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):
