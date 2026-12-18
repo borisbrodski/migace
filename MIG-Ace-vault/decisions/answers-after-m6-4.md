@@ -61,6 +61,8 @@ Fifth round, 19 December 2026:
 | Where snippets are | One folder for all active snippets. An archive folder for the old ones, sorted by `<year>/<name>`. The folder shows which snippets are in the script; that moved files make the git history harder to read is accepted. The file ending stays `.migql.yaml` for now. Spec: [M7.3](../specs/m7-3-archive.md). |
 | The fingerprint | It is calculated from the migration script, saved and committed, and never calculated again for that script. Each migration script carries its fingerprint. A script that ran without a failure leaves exactly the wanted state, so nothing depends on the version of the database or on the model. The price is known: a change of MIG-Ace that changes the text of the script changes the fingerprint. Spec: [M7.4](../specs/m7-4-fingerprint-of-the-script.md). |
 
+- **The file of the fingerprint** (19 December): not plain text, which nobody knows how to read. A format with a known form: JSON, YAML or `.sha256`. The review chose JSON. Once a commit is final its fingerprint is final, and nobody computes it again.
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):

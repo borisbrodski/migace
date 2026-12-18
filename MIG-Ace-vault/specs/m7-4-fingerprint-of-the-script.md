@@ -30,14 +30,14 @@ Each is **[direction]**.
 
 1. **The digest is SHA-256 over the script as it is written, with the one line that carries the fingerprint left out.** It is written as `s1:<hex>`, so that a later way to compute it can be told apart.
 2. **"Saved and committed" is the release file.** `mig release` writes the fingerprint of the script of the release into `releases/<version>.yaml`. The script itself is a product of the build and is not committed.
-3. **A build gives the fingerprint to the application in a small file** next to the script, `build/migace/fingerprint.txt`, with the fingerprint and a line break.
+3. **A build gives the fingerprint to the application in a small JSON file** next to the script, `build/migace/migration-script-pg.json` **[decided]** that it is a format with a known form, not plain text. It is one object with the keys `fingerprint` (`s1:<hex>`), `script` (the file name of the script) and `format` (the number 1, the form of this file). JSON, because every language of a runner reads it without a library of its own choice.
 4. **`mig compile` no longer builds a database.** It keeps the check that the files of `schema/` can be split into statements. Whether they run is shown by `mig test`.
 
 ## Acceptance criteria
 
 - **M7.4-AC-01** The script has one line `-- @migace fingerprint s1:<hex>` near its start. The value is the digest of choice 1. A test computes it from the file with a few lines of code that do not use MIG-Ace.
 - **M7.4-AC-02** A run without a failure stores this value in the meta table and in the row of the run, as today. A run with a failure does not store it. A run that had nothing to do stores it too, so that a new script with the same content of snippets is accepted by the application after one run.
-- **M7.4-AC-03** `mig compile` prints the fingerprint and writes `build/migace/fingerprint.txt`. The same project gives the same fingerprint on Linux, Windows and macOS.
+- **M7.4-AC-03** `mig compile` prints the fingerprint and writes the JSON file of choice 3 next to the script, also with `--output`: the name of the script with `.json` in place of `.sql`. The file has the three keys in a fixed order, two spaces of indent, `\n` line ends and a line end at its end. A JSON Schema of the file is committed in `clients/contract/`, and a test checks the file against it. The same project gives the same fingerprint on Linux, Windows and macOS.
 - **M7.4-AC-04** The fingerprint changes when a statement of a part changes, when a part or a snippet is added, when a file of `schema/` changes, and when a `doc` changes. A test shows each. It does not change when a snippet file changes only in white space or comments that do not reach the script.
 - **M7.4-AC-05** `mig compile` starts no database. `mig test`, `mig make` and `mig baseline` work as before. The hash of the model stays in `core/` only where a test or the comparison uses it; no command prints it as the fingerprint.
 - **M7.4-AC-06** The runners do not read the fingerprint line; it is a comment for them. The format of the script stays 1, and the client contract gets a case that shows it.
