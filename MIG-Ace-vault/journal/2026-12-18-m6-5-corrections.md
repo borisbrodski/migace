@@ -77,7 +77,17 @@ On the computer of the implementation session, 20 threads:
 | `npm run test:coverage` | about 4 min | 2 min 21 s |
 | CPU time of the tests of the command package | 2,024 s | 762 s before the split |
 
-On the workflow, before (run of `e0badd9`): `npm test` 10 min on Linux, the coverage run 12 min, the job 24 min on Linux, 38 on macOS, 42 on Windows. The times after are added below when the first run with M6.5 is through.
+On the workflow, for `af06f20`, the run started by hand:
+
+| System | Job before | Job after | Coverage run with both stages, after | Tools | Acceptance |
+|---|---|---|---|---|---|
+| Linux | 24 min | 7 min | 4 min 36 s | 1 s | 19 s |
+| macOS | 38 min | 14 min | 8 min 28 s | 4 s | 34 s |
+| Windows | 42 min | 16 min | 7 min 34 s | 3 s | 31 s |
+
+Before (run of `e0badd9`), on Linux: `npm test` 10 min, then the coverage run 12 min. AC-18 is met: the slowest system takes 16 minutes, the limit is 25. For AC-13 the workflow no longer runs `npm test` alone, so its time on the Linux runner is not measured there; it is a part of the 4 min 36 s that both stages take together with the measuring of the coverage, and on the session's computer the fast stage is 60 % of the time of the coverage run. That gives about 2 min 45 s; a measurement of its own is still to do.
+
+**One job hung.** In the run of the push, the coverage step of the macOS job did not end and was stopped after 50 minutes; its log was gone. The same commit passed on macOS in the run started by hand, and again when the job was repeated (15 minutes). The cause is not known. The macOS runner has the least memory, and a database now starts from a copy of 40 MB that the process keeps, so memory is the first suspect if it happens again. The job has a time limit of 40 minutes now, so that a hang fails early and keeps its log.
 
 ## Deliberate breaks (AC-19 to AC-22)
 
