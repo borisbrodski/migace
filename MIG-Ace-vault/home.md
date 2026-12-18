@@ -27,6 +27,7 @@ Read [How to use this vault](how-to-use-this-vault.md) before you change anythin
 - [Upgrade phases](architecture/upgrade-phases.md)
 - [Execution and ledger](architecture/execution-and-ledger.md)
 - [Tooling](architecture/tooling.md)
+- [Editor support](architecture/editor-support.md): schemas in the project, names from the exact state of a part
 - [Configuration](architecture/configuration.md)
 - [Multi-database support](architecture/multi-database.md)
 - [Not planned](architecture/not-planned.md)

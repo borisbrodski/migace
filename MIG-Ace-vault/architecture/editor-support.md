@@ -1,0 +1,30 @@
+---
+type: architecture
+status: mixed
+---
+
+# Editor support
+
+How an editor helps the author of a snippet. The language server of MigQL exists since M1; this note holds what the project owner decided on 19 December 2026 and the working assumptions for M8. See [Answers after M6.4](../decisions/answers-after-m6-4.md).
+
+## Schemas in the project
+
+- Every file of MIG-Ace that is YAML or JSON has a JSON Schema: a snippet, `migace.yaml`, the local and the user file, a release file, and the file of the fingerprint. **[direction]**
+- The schemas are files in one folder of the project, so that an editor validates and completes without a network and without the language server of MigQL. **[decided]**
+- The folder is provisionally `.migace/schemas/`. `mig` writes it and brings it up to date with its own version; it is committed. A file of another version of MIG-Ace than the tool is a warning with the command that writes it again. **[direction]**
+- A folder alone is not enough: an editor finds a schema through a reference. A YAML file carries the line `# yaml-language-server: $schema=<relative path>` at its top, which the YAML servers of VS Code, IntelliJ, Neovim and others read; a JSON file carries the key `$schema`. `mig make`, `mig release` and the build write them. The schema is also proposed to the public catalogue SchemaStore for editors that are online. **[direction]**
+
+## Names of tables and columns
+
+- The language server knows the exact schema that a part meets, and completes and validates names against it: a table that does not exist yet at this part is an error while the author types. **[decided]** as a goal.
+- The state is built as the proof builds it: the baseline, then every earlier snippet and part. **[decided]**
+- The language server always works in PostgreSQL in memory (PGlite), whatever the database of the project is. A server such as Oracle is too slow to ask on every key stroke. **[direction]**, proposed by the owner.
+
+Working assumptions of the review, **[direction]**:
+
+- **No rows.** Names need the structure only. The language server loads the baseline without its rows, so every statement runs on empty tables in milliseconds, and a data part costs nothing.
+- **A neutral statement runs in its PostgreSQL form.** MigQL is neutral, so the PostgreSQL generation of a part gives the same names as the generation for another database. A native part for another database cannot run in PGlite; the state after it is taken as unchanged, and names after it are completed without being validated.
+- **One state per snippet is kept.** The database as it is before the snippet that is edited is built once in the background and kept. Authors edit the newest snippets, so this state rarely changes. It is stored on disk under a key made of the baseline and the checksums of every earlier part, so the next start of the editor finds it.
+- **Inside the snippet, parts are replayed.** The parts of the edited snippet run in one transaction with a savepoint before each part; after each part the names are read. An edit of part 4 goes back to the savepoint of part 4 and runs from there. Statements that cannot run in a transaction, such as an index built concurrently, run in their plain form.
+- **A part that does not parse or fails** leaves the state as it was. The parts after it are completed from that state, and the server says that names there are not checked.
+- **Without a baseline, or while the state is built,** the server works as today: syntax, checks without names, hover.

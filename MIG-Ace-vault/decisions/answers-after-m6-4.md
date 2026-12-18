@@ -63,6 +63,13 @@ Fifth round, 19 December 2026:
 
 - **The file of the fingerprint** (19 December): not plain text, which nobody knows how to read. A format with a known form: JSON, YAML or `.sha256`. The review chose JSON. Once a commit is final its fingerprint is final, and nobody computes it again.
 
+Sixth round, 19 December 2026, on editors:
+
+- The JSON and YAML schemas are put into one folder of the project, so that any editor can pick them up offline and give support and validation.
+- The language server completes and validates the names of tables and columns against the exact state that a part meets: the baseline with every earlier snippet and part applied. Because that is costly, the state per snippet should be cached, so that only parts are replayed. The language server should always use PostgreSQL in memory, also for a project on another database, where the latency would make it impossible.
+
+The design is in [Editor support](../architecture/editor-support.md).
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):
