@@ -37,3 +37,7 @@ From [Stable state and release](../engineering/stable-state-and-release.md).
 | An older ledger still works | the format is still 3 |
 | An older runner still works | the format of the script is still 1; `clients/contract/` got two new cases (33, 34), which both runners pass, as M5.6-AC-06 requires |
 | The banner | right: nothing is released as a package |
+
+## After the push
+
+`main` moved from `61fc4c4` to `6eb5072` without a merge commit. The workflow of the website ended without error. The published pages "What exists today" and "How MIG-Ace is tested" show the state of 17 December. The nightly job starts from the file on `main`.
