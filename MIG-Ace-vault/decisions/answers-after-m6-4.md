@@ -43,6 +43,17 @@ Third round, the same day:
 
 - **91, moving the baseline.** `mig test` always starts from the baseline, applies all snippets, and compares the result with the schema made by the create scripts. `mig baseline` starts the same way, applies only the snippets between the old and the new baseline, with their test data, then stops and saves the dump. Which snippets lie between the two is in the release files of M7.1. The details are in question 91.
 
+Fourth round, the same day:
+
+| Topic | Decision |
+|---|---|
+| The project at a git revision | `mig baseline` and a new test mode use the project as it was at a tag or a commit: its snippets in the text of that time and its `schema/` of that time. So a changed part runs in the version that was released. The git history is needed; a pipeline usually runs only `mig test` and does not need it. |
+| Replaying a path | A test mode replays one concrete path, such as 1.2 to 1.3 to 1.4, or commit by commit. Migration problems are hard to trace, most of all when a first correction failed, and the number of cases grows with every change of a part. |
+| Views, functions and triggers in a baseline | They stay. |
+| The commands | `mig baseline <name> --at <revision>` and `mig test --path <revision>,…`; the names are provisional. |
+| Fingerprints across versions | PostgreSQL changes, and a checksum of a schema may not stay the same from one version to the next. MIG-Ace relies on its own model, always. Even the model can differ after an upgrade of PostgreSQL; such differences are tracked and corrected as new versions of databases appear. |
+| Snippets in folders | Snippets go into `<year>/<time stamp>-<name>.migql.yaml`, so that one folder does not hold too many. For large projects a year may still be too much, so the division can be finer. Spec: [M7.3](../specs/m7-3-snippets-in-folders.md). |
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):
