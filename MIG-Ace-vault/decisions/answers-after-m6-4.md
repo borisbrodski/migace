@@ -52,7 +52,14 @@ Fourth round, the same day:
 | Views, functions and triggers in a baseline | They stay. |
 | The commands | `mig baseline <name> --at <revision>` and `mig test --path <revision>,…`; the names are provisional. |
 | Fingerprints across versions | PostgreSQL changes, and a checksum of a schema may not stay the same from one version to the next. MIG-Ace relies on its own model, always. Even the model can differ after an upgrade of PostgreSQL; such differences are tracked and corrected as new versions of databases appear. |
-| Snippets in folders | Snippets go into `<year>/<time stamp>-<name>.migql.yaml`, so that one folder does not hold too many. For large projects a year may still be too much, so the division can be finer. Spec: [M7.3](../specs/m7-3-snippets-in-folders.md). |
+| Snippets in folders | First: snippets in `<year>/`. Replaced in the fifth round below. |
+
+Fifth round, 19 December 2026:
+
+| Topic | Decision |
+|---|---|
+| Where snippets are | One folder for all active snippets. An archive folder for the old ones, sorted by `<year>/<name>`. The folder shows which snippets are in the script; that moved files make the git history harder to read is accepted. The file ending stays `.migql.yaml` for now. Spec: [M7.3](../specs/m7-3-archive.md). |
+| The fingerprint | It is calculated from the migration script, saved and committed, and never calculated again for that script. Each migration script carries its fingerprint. A script that ran without a failure leaves exactly the wanted state, so nothing depends on the version of the database or on the model. The price is known: a change of MIG-Ace that changes the text of the script changes the fingerprint. Spec: [M7.4](../specs/m7-4-fingerprint-of-the-script.md). |
 
 ## Working assumptions of the review
 
