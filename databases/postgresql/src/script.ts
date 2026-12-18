@@ -94,6 +94,19 @@ function described(what: 'snippet' | 'part', name: string, doc: string | undefin
     return [`-- ${what} ${name}`, ...lines.map(line => (line.length > 0 ? `--   ${line}` : '--'))];
 }
 
+/**
+ * What the script says about a part: its doc, then the text for administrators of its statement. A doc that has
+ * that text already, as a full doc of mig make does, stands alone; line breaks in it do not count.
+ */
+function aboutPart(part: PlanPart): string | undefined {
+    const text = part.administratorText;
+    const words = (each: string) => each.split(/\s+/).join(' ');
+    if (text === undefined || (part.doc !== undefined && words(part.doc).includes(words(text)))) {
+        return part.doc;
+    }
+    return part.doc === undefined ? text : `${part.doc}\n${text}`;
+}
+
 /** The lines of a text, for every kind of line break. */
 function linesOf(text: string | undefined): string[] {
     return text === undefined ? [] : text.split(/\r\n|\r|\n/);
@@ -142,7 +155,7 @@ function snippetStatements(snippet: PlanSnippet): Section[] {
     return [
         // A ledger row of a part that the script does not know, while another part has not run: perhaps a part was renamed.
         statement(`select pg_temp.migace_known(${literal(snippet.uid)}, ${literal(snippet.name)}, ${list(snippet.parts.flatMap(namesOf))}, ${activeParts(snippet)})`),
-        ...snippet.parts.flatMap(part => withComment(partSections(snippet, part), described('part', part.name, part.doc))),
+        ...snippet.parts.flatMap(part => withComment(partSections(snippet, part), described('part', part.name, aboutPart(part)))),
         // A retired part does not count: the snippet is done when the others are.
         statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${activeParts(snippet)}, null)`),
     ];
@@ -211,7 +224,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
     const conditions = (checks: PlanCondition[]) => `${list(checks.map(check => check.sql))}, ${list(checks.map(check => check.text))}`;
     const label = `${snippet.name}, part ${part.name}`;
     const former = list(part.formerNames ?? []);
-    const doc = textOfLines(part.doc);
+    const doc = textOfLines(aboutPart(part));
     // A part that stops the run has no statement. It is one step that fails with the message of the author.
     const steps: Array<PlanStep | undefined> = part.stop === undefined ? part.steps : [undefined];
     return steps.flatMap((step, index): Section[] => {

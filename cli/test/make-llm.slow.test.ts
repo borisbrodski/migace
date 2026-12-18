@@ -58,6 +58,19 @@ describe('mig make with an LLM that answers right', () => {
         expect(statementsOnly(text)).toBe(statementsOnly(written(plain)['20261206-0905-customer.migql.yaml']));
         expect((await mig(['test'], { cwd: folder })).code).toBe(0);
     }, 300_000);
+
+    // M6.5-AC-24
+    test('writes the doc of the LLM as it is, whatever the setting make.doc says', async () => {
+        const short = withColumn('  phone         varchar(30),');
+        const full = withColumn('  phone         varchar(30),');
+
+        await make(short, ['--doc', 'short']);
+        await make(full, ['--doc', 'full']);
+
+        const text = written(full)['20261206-0905-customer-phone.migql.yaml'];
+        expect(text).toContain('  - add-phone:\n      doc: Adds the empty column phone to customer. A short ACCESS EXCLUSIVE lock; the table is not read or rewritten.\n');
+        expect(text.replace(/^uid: .*$/m, '')).toBe(written(short)['20261206-0905-customer-phone.migql.yaml'].replace(/^uid: .*$/m, ''));
+    }, 300_000);
 });
 
 // M6.3-AC-09, M6.3-AC-12, M6.3-AC-15: the question for the test data comes after the question for the names.
@@ -334,7 +347,7 @@ describe('mig make with an answer whose description of a part is too long', () =
 
         expect(stderr).toContain('warning: the LLM gave part add-mobile a description of 617 characters, more than 600; the one of MIG-Ace is used.\n');
         expect(stdout).toContain('migrations/20261206-0905-customer-mobile.migql.yaml\n    "Customers can leave a mobile number"\n    + add-mobile\n');
-        expect(written(folder)['20261206-0905-customer-mobile.migql.yaml']).toContain('  - add-mobile:\n      doc: |\n        Adds the column customer.mobile. Takes an ACCESS EXCLUSIVE lock');
+        expect(written(folder)['20261206-0905-customer-mobile.migql.yaml']).toContain('  - add-mobile:\n      doc: Adds the column customer.mobile.\n      do:');
         // M6.3-AC-14: the answer about the test data has no JSON.
         expect(warnings(stderr)).toContain('\nwarning: the answer of the LLM for the test data of customer-mobile is not used: the answer has no JSON object.');
         expect(testData(written(folder)['20261206-0905-customer-mobile.migql.yaml'])).toBe('testdata:\n  - table: customer\n    fill: all\n  - table: customer\n    fill: required\n');

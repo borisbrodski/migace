@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { compare, type Database, differencesText, referringTables, ringsOf, ringText } from '@migace/core';
+import { compare, type Database, differencesText, referringTables, ringsOf, ringText, type SchemaModel } from '@migace/core';
 import { compileProject, loadProject, PlanError } from '@migace/migql';
 import { PGLITE, readModel, rowWriter, runOn, runWithTestData, writeScript } from '@migace/postgresql';
 import { generatedRows } from '../../src/baseline-command.js';
@@ -44,14 +44,44 @@ export interface RoundTripOptions {
 
 export async function roundTrips(): Promise<{ run(before: string, after: string, options?: RoundTripOptions): Promise<RoundTrip>, close(): Promise<void> }> {
     const database = await PGLITE.create();
-    const folders: string[] = [];
+    const shared: Shared = { database, folders: [], expected: new Map(), before: new Map() };
     return {
-        run: (before, after, options = {}) => roundTrip(database, folders, before, after, { questions: YES, single: false, testData: true, ...options }),
+        run: (before, after, options = {}) => roundTrip(shared, before, after, { questions: YES, single: false, testData: true, ...options }),
         async close() {
             await database.close();
-            folders.forEach(folder => rmSync(folder, { recursive: true, force: true }));
+            shared.folders.forEach(folder => rmSync(folder, { recursive: true, force: true }));
         },
     };
+}
+
+/**
+ * What the round trips of a test file share. Installing a schema by the script takes most of the time of a round trip,
+ * and most cases start from the same schema and several reach the same one. So a schema is installed once:
+ * the model of a schema *after* is kept, and a schema *before* is kept as a dump with its rows and its ledger,
+ * which every case loads into the emptied database. A kept model is frozen, so that no case can change it for the next.
+ */
+interface Shared {
+    database: Database;
+    folders: string[];
+    expected: Map<string, Promise<SchemaModel>>;
+    before: Map<string, Promise<{ model: SchemaModel, dump: string }>>;
+}
+
+function frozen<T>(value: T): T {
+    if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+        Object.freeze(value);
+        Object.values(value).forEach(frozen);
+    }
+    return value;
+}
+
+function kept<T>(cache: Map<string, Promise<T>>, key: string, make: () => Promise<T>): Promise<T> {
+    let found = cache.get(key);
+    if (found === undefined) {
+        found = make();
+        cache.set(key, found);
+    }
+    return found;
 }
 
 /** A project folder with this schema and these snippet files. */
@@ -98,9 +128,20 @@ async function installed(database: Database, folders: string[], sql: string, row
  * rows of a baseline, as PostgreSQL has them; writes the snippets for the changes, compiles them, runs their script on
  * B with their test data, and compares the result with A.
  */
-async function roundTrip(database: Database, folders: string[], before: string, after: string, { questions, single, testData }: Required<RoundTripOptions>): Promise<RoundTrip> {
-    const expected = await installed(database, folders, after);
-    const reached = await installed(database, folders, before, true);
+async function roundTrip({ database, folders, expected: expectedModels, before: befores }: Shared, before: string, after: string, { questions, single, testData }: Required<RoundTripOptions>): Promise<RoundTrip> {
+    const expected = await kept(expectedModels, after, async () => frozen(await installed(database, folders, after)));
+    const start = await kept(befores, before, async () => {
+        const model = frozen(await installed(database, folders, before, true));
+        const dump = await database.dump();
+        // pg_dump leaves its transaction open, and it only reads.
+        await database.send('rollback');
+        return { model, dump };
+    });
+    await database.send(`drop schema if exists ${SCHEMA} cascade; create schema ${SCHEMA}`);
+    await database.load(start.dump);
+    // A loaded dump leaves its settings in the session, an empty search path among them.
+    await database.send('reset all');
+    const reached = start.model;
     const snippets = snippetsOf(await partsOf(await changesBetween(expected, reached, questions.isRename), questions, expected), { single, rings: [expected, reached].flatMap(model => ringsOf(referringTables(model))) });
     const shown = (part: GeneratedPart) => `${part.sign} ${part.name}${'native' in part.body ? ' (native)' : ''}${part.todo !== undefined ? ' (todo)' : ''}`;
     const result = { parts: snippets.flatMap(snippet => snippet.parts.map(shown)), snippets };

@@ -77,6 +77,11 @@ export interface PlanPart {
     name: string;
     /** What the part is for, for the administrator: the script shows it as a comment, and the notice of a failure repeats it. */
     doc?: string;
+    /**
+     * What the statement of the part does to the database, for the administrator: the lock, what is read or written
+     * again, and what a failure leaves behind. The script adds it to the comment of the part, after the doc.
+     */
+    administratorText?: string;
     /** The checksum of the part as the author wrote it, with the version of its rule: `v1:…`. */
     checksum: string;
     /** The names that the part had before. The ledger may hold its rows under one of them. */

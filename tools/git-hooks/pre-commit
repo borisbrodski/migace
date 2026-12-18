@@ -1,9 +1,17 @@
 #!/bin/sh
-# Blocks a commit whose staged changes contain a word from .private-words.
-# The list is one word or phrase per line. It is not in git.
+# Blocks a commit while a series of deliberate breaks runs in the working copy, and a commit whose staged
+# changes contain a word from .private-words. The list is one word or phrase per line. It is not in git.
 # Install once per clone:  git config core.hooksPath tools/git-hooks
 
 root="$(git rev-parse --show-toplevel)"
+
+# Who breaks code by hand, to see a test fail, creates this file first and removes it when the code is whole again.
+# tools/break-series.mjs works in a copy and never writes it here.
+if [ -e "$root/.break-series-running" ]; then
+  echo "Commit blocked: .break-series-running exists. A series of deliberate breaks is running in this working copy, or one ended without cleaning up. Make sure that no break is left in the code, then remove the file." >&2
+  exit 1
+fi
+
 list="$root/.private-words"
 [ -f "$list" ] || exit 0
 

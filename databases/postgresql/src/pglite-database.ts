@@ -11,18 +11,43 @@ import type { Database, DatabaseProvider, DatabaseRow } from '@migace/core';
  */
 export const PGLITE: DatabaseProvider = {
     async create(): Promise<Database> {
-        return pgliteDatabase(await PGlite.create());
-    },
-    async describe() {
-        const pg = await PGlite.create();
-        try {
-            const { rows } = await pg.query<{ version: string }>("select current_setting('server_version') as version");
-            return { text: `PostgreSQL ${rows[0].version} (PGlite ${pgliteVersion()})`, majorVersion: Number(rows[0].version.split('.')[0]) };
-        } finally {
-            await pg.close();
+        if (cluster === undefined) {
+            // The first database is the new cluster itself. Its files are kept before anybody uses it.
+            const first = PGlite.create();
+            const files = first.then(pg => pg.dumpDataDir('none'));
+            cluster = files;
+            files.catch(() => {
+                cluster = undefined;
+            });
+            await files;
+            return pgliteDatabase(await first);
         }
+        return pgliteDatabase(await PGlite.create({ loadDataDir: await cluster }));
+    },
+    describe() {
+        // The version cannot change while the process runs, and asking for it starts a database.
+        described ??= asked();
+        return described;
     },
 };
+
+/**
+ * The files of a new, empty cluster. Every database after the first starts from a copy of them, which takes a
+ * fifth of the time of a new cluster.
+ */
+let cluster: Promise<File | Blob> | undefined;
+
+let described: ReturnType<DatabaseProvider['describe']> | undefined;
+
+async function asked() {
+    const database = await PGLITE.create();
+    try {
+        const [{ version }] = await database.query("select current_setting('server_version') as version") as Array<{ version: string }>;
+        return { text: `PostgreSQL ${version} (PGlite ${pgliteVersion()})`, majorVersion: Number(version.split('.')[0]) };
+    } finally {
+        await database.close();
+    }
+}
 
 function pgliteDatabase(pg: PGlite): Database {
     return {

@@ -1,0 +1,288 @@
+{
+  "command": "cd databases/postgresql && npx vitest run test/test-rows",
+  "breaks": [
+    {
+      "name": "rings 1: key.deferrable !== undefined ||",
+      "file": "core/src/schema/rings.ts",
+      "text": "key.deferrable !== undefined || ",
+      "replacement": "",
+      "command": "cd core && npx vitest run test/rings test/compare"
+    },
+    {
+      "name": "rings 2: canBeEmpty(column, model))",
+      "file": "core/src/schema/rings.ts",
+      "text": "canBeEmpty(column, model))",
+      "replacement": "column.nullable)",
+      "command": "cd core && npx vitest run test/rings test/compare"
+    },
+    {
+      "name": "rings 3: reaches[first].has(index) && reaches[index].has(first)",
+      "file": "core/src/schema/rings.ts",
+      "text": "reaches[first].has(index) && reaches[index].has(first)",
+      "replacement": "reaches[first].has(index)",
+      "command": "cd core && npx vitest run test/rings test/compare"
+    },
+    {
+      "name": "rings 4: needs[each].forEach(further => all.add(further));",
+      "file": "core/src/schema/rings.ts",
+      "text": "needs[each].forEach(further => all.add(further));",
+      "replacement": "",
+      "command": "cd core && npx vitest run test/rings test/compare"
+    },
+    {
+      "name": "rings 5: .filter(place => place >= 0)",
+      "file": "core/src/schema/rings.ts",
+      "text": ".filter(place => place >= 0)",
+      "replacement": "",
+      "command": "cd core && npx vitest run test/rings test/compare"
+    },
+    {
+      "name": "rings 6: more.length > 0 || needs[first].has(first)",
+      "file": "core/src/schema/rings.ts",
+      "text": "more.length > 0 || needs[first].has(first)",
+      "replacement": "more.length > 0",
+      "command": "cd core && npx vitest run test/rings test/compare"
+    },
+    {
+      "name": "rings 7: .filter(reference => closed.includes(reference.target))",
+      "file": "core/src/schema/rings.ts",
+      "text": ".filter(reference => closed.includes(reference.target))",
+      "replacement": "",
+      "command": "cd core && npx vitest run test/rings test/compare"
+    },
+    {
+      "name": "rings 8: isPlaced(needs[member], members)",
+      "file": "core/src/schema/rings.ts",
+      "text": "isPlaced(needs[member], members)",
+      "replacement": "isPlaced(first[member], members)",
+      "command": "cd core && npx vitest run test/rings test/compare"
+    },
+    {
+      "name": "rings 9: isPlaced(first[member], [])",
+      "file": "core/src/schema/rings.ts",
+      "text": "isPlaced(first[member], [])",
+      "replacement": "true",
+      "command": "cd core && npx vitest run test/rings test/compare"
+    },
+    {
+      "name": "test-rows 1: if (found === true) { return false;",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "if (found === true) {\n            return false;",
+      "replacement": "if (false) {\n            return false;"
+    },
+    {
+      "name": "test-rows 2: if (!ring) { return false; }",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "        if (!ring) {\n            return false;\n        }\n",
+      "replacement": "        if (!ring) {\n            return true;\n        }\n"
+    },
+    {
+      "name": "test-rows 3: if ('ring' in order && order.ring",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "if ('ring' in order && order.ring",
+      "replacement": "if (false && 'ring' in order && order.ring"
+    },
+    {
+      "name": "test-rows 4: await database.send('rollback to savepoint migace_row');",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "await database.send('rollback to savepoint migace_row');",
+      "replacement": ""
+    },
+    {
+      "name": "test-rows 5: key.target === row.table ? itself([]) : undefined",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "key.target === row.table ? itself([]) : undefined",
+      "replacement": "undefined"
+    },
+    {
+      "name": "test-rows 6: key.every(column => inserted[column] !== null)",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "key.every(column => inserted[column] !== null)",
+      "replacement": "true"
+    },
+    {
+      "name": "test-rows 7: named.set(row.name, updated);",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "                named.set(row.name, updated);",
+      "replacement": ""
+    },
+    {
+      "name": "test-rows 8: const all = waiting.splice(0);",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "const all = waiting.splice(0);",
+      "replacement": "const all = [...waiting];"
+    },
+    {
+      "name": "test-rows 9: await database.send('commit');",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "await database.send('commit');",
+      "replacement": ""
+    },
+    {
+      "name": "test-rows 10: if (transaction) { await database.send('rollback'); }",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "                if (transaction) {\n                    await database.send('rollback');\n                }\n",
+      "replacement": ""
+    },
+    {
+      "name": "test-rows 11: undefined, current?.row);",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "undefined, current?.row);",
+      "replacement": "undefined);"
+    },
+    {
+      "name": "test-rows 12: transaction = false;",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "                transaction = false;\n",
+      "replacement": ""
+    },
+    {
+      "name": "test-rows 13: key.columns.every(name => !isValue(row.values[name])) &&",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "key.columns.every(name => !isValue(row.values[name])) && ",
+      "replacement": ""
+    },
+    {
+      "name": "test-rows 14: late.set(key, { nth, optional: open.length > 0 });",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "late.set(key, { nth, optional: open.length > 0 });",
+      "replacement": "late.set(key, { nth: 0, optional: open.length > 0 });"
+    },
+    {
+      "name": "test-rows 15: open.includes(column) ? 'null' : plainOf(column)",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "open.includes(column) ? 'null' : plainOf(column)",
+      "replacement": "'null'"
+    },
+    {
+      "name": "test-rows 16: await database.send('set constraints all deferred');",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "await database.send('set constraints all deferred');",
+      "replacement": ""
+    },
+    {
+      "name": "test-rows 17: !optional || row.fill === 'all' || key.columns.some(column => row.valu",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "!optional || row.fill === 'all' || key.columns.some(column => row.values[column] !== undefined)",
+      "replacement": "true"
+    },
+    {
+      "name": "test-rows 18: !optional || row.fill === 'all' || key.columns.some(column => row.valu",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "!optional || row.fill === 'all' || key.columns.some(column => row.values[column] !== undefined)",
+      "replacement": "!optional || row.fill === 'all'"
+    },
+    {
+      "name": "test-data-run 1: current = undefined; await writer.complete();",
+      "file": "databases/postgresql/src/test-data-run.ts",
+      "text": "            current = undefined;\n            await writer.complete();",
+      "replacement": "            await writer.complete();",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run"
+    },
+    {
+      "name": "test-data-run 2: await writer.complete().catch(() => undefined);",
+      "file": "databases/postgresql/src/test-data-run.ts",
+      "text": "            await writer.complete().catch(() => undefined);\n",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run"
+    },
+    {
+      "name": "passing-rows 1: await writer.complete();",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "        await writer.complete();\n",
+      "replacement": "        return writer.complete();\n",
+      "command": "cd cli && npx vitest run test/make/passing-rows"
+    },
+    {
+      "name": "order 1: members.forEach(member => members.forEach(other => needs[member].add(o",
+      "file": "cli/src/make/order.ts",
+      "text": "members.forEach(member => members.forEach(other => needs[member].add(other)));",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/make/order"
+    },
+    {
+      "name": "order 2: position.get(a)! - position.get(b)!",
+      "file": "cli/src/make/order.ts",
+      "text": "position.get(a)! - position.get(b)!",
+      "replacement": "0",
+      "command": "cd cli && npx vitest run test/make/order"
+    },
+    {
+      "name": "order 3: options.rings ?? []",
+      "file": "cli/src/make/order.ts",
+      "text": "options.rings ?? []",
+      "replacement": "[]",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make/round-trip -t ring"
+    },
+    {
+      "name": "files 1: waits: part.pointsTo.waits",
+      "file": "cli/src/make/files.ts",
+      "text": "waits: part.pointsTo.waits",
+      "replacement": "waits: true",
+      "command": "cd cli && npx vitest run test/make/files test/make/parts"
+    },
+    {
+      "name": "parts 1: waits: reference?.waits ?? true",
+      "file": "cli/src/make/parts.ts",
+      "text": "waits: reference?.waits ?? true",
+      "replacement": "waits: true",
+      "command": "cd cli && npx vitest run test/make/files test/make/parts"
+    },
+    {
+      "name": "parts 2: || foreignKey.deferrable ?",
+      "file": "cli/src/make/parts.ts",
+      "text": "|| foreignKey.deferrable ?",
+      "replacement": "?",
+      "command": "cd cli && npx vitest run test/make/files test/make/parts"
+    },
+    {
+      "name": "baseline-command 1: await writer.complete();",
+      "file": "cli/src/baseline-command.ts",
+      "text": "                    await writer.complete();\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/baseline-command"
+    },
+    {
+      "name": "baseline-command 2: (error.row ?? current)?.table",
+      "file": "cli/src/baseline-command.ts",
+      "text": "(error.row ?? current)?.table",
+      "replacement": "current?.table",
+      "command": "cd cli && npx vitest run test/baseline-command"
+    },
+    {
+      "name": "make-command 1: if ('ring' in order && order.ring.tables",
+      "file": "cli/src/make-command.ts",
+      "text": "if ('ring' in order && order.ring.tables",
+      "replacement": "if (false && 'ring' in order && order.ring.tables",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-bookshop -t ring"
+    },
+    {
+      "name": "changes 1: key.target !== table.name && rings.some",
+      "file": "cli/src/make/changes.ts",
+      "text": "key.target !== table.name && rings.some",
+      "replacement": "rings.some",
+      "command": "cd cli && npx vitest run test/make/changes"
+    },
+    {
+      "name": "changes 2: && !inRing(table, key)",
+      "file": "cli/src/make/changes.ts",
+      "text": "&& !inRing(table, key)",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/make/changes"
+    },
+    {
+      "name": "passing-rows 2: if (columns.length === 1 && !read.has(only)) {",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "if (columns.length === 1 && !read.has(only)) {",
+      "replacement": "if (!read.has(only)) {",
+      "command": "cd cli && npx vitest run test/make/passing-rows"
+    },
+    {
+      "name": "passing-rows 3: table.checks.filter(each => columnsOfCheck(each.expression).join('\\n')",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "table.checks.filter(each => columnsOfCheck(each.expression).join('\\n') === only)",
+      "replacement": "[check]",
+      "command": "cd cli && npx vitest run test/make/passing-rows"
+    }
+  ]
+}

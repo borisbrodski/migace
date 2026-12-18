@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { writeScript } from '@migace/postgresql';
+import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { projectWith } from '../plan/project-folder.js';
 import { createScriptDatabase, planOf, scriptOf, scriptWith } from './support.js';
 
@@ -15,6 +16,9 @@ const ledger = async () => ({
 
 /** The script without the comments that describe snippets and parts. */
 const withoutDescriptions = (script: string) => script.split('\n').filter(line => !/^-- (snippet|part) |^--( {3}.*)?$/.test(line)).join('\n');
+
+const ADD_COLUMN = ADMINISTRATOR_TEXTS['alter-table-add-column'];
+const UPDATE = ADMINISTRATOR_TEXTS.update;
 
 const DESCRIBED = {
     '20260302-0900-a': ['doc: |', '  Adds the column a.', '', '  Customers keep their rows.', 'parts:',
@@ -45,15 +49,43 @@ describe('The descriptions in the script', () => {
             '--   Old orders keep no note.',
             expect.stringMatching(/^select pg_temp\.migace_known\('UID1'/),
         ]);
-        expect(linesFrom(script, '-- part add-note', 3)).toEqual([
+        expect(linesFrom(script, '-- part add-note', 4)).toEqual([
             '-- part add-note',
             '--   Adds the column; takes a short lock on orders.',
+            `--   ${ADD_COLUMN}`,
             expect.stringMatching(/^select pg_temp\.migace_begin\('UID1', '20260302-0900-a', 'add-note'/),
         ]);
-        expect(linesFrom(script, '-- part fill', 2)).toEqual([
+        expect(linesFrom(script, '-- part fill', 3)).toEqual([
             '-- part fill',
+            `--   ${UPDATE}`,
             expect.stringMatching(/^select pg_temp\.migace_begin\('UID1', '20260302-0900-a', 'fill'/),
         ]);
+    });
+
+    // M6.5-AC-25
+    test('of a part end with the text for administrators of its construct, unless the doc has that text already, also over several lines', async () => {
+        const [first, ...rest] = ADD_COLUMN.split('. ');
+        const script = await scriptWith({
+            '20260302-0900-a': ['parts:',
+                '  - short:', '      doc: Adds the column a.', '      do: alter table customer add column a integer',
+                '  - full:', '      doc: |', `        Adds the column b. ${ADD_COLUMN}`, '      do: alter table customer add column b integer',
+                '  - wrapped:', '      doc: |', '        Adds the column c.', `        ${first}.`, `        ${rest.join('. ')}`, '      do: alter table customer add column c integer',
+                '  - native:', '      doc: Adds the column d.', '      native:', '        postgresql: alter table customer add column d integer'],
+        });
+
+        expect(linesFrom(script, '-- part short', 4)).toEqual(['-- part short', '--   Adds the column a.', `--   ${ADD_COLUMN}`, expect.stringMatching(/^select pg_temp\.migace_begin/)]);
+        expect(linesFrom(script, '-- part full', 3)).toEqual(['-- part full', `--   Adds the column b. ${ADD_COLUMN}`, expect.stringMatching(/^select pg_temp\.migace_begin/)]);
+        expect(linesFrom(script, '-- part wrapped', 5)).toEqual(['-- part wrapped', '--   Adds the column c.', `--   ${first}.`, `--   ${rest.join('. ')}`, expect.stringMatching(/^select pg_temp\.migace_begin/)]);
+        expect(linesFrom(script, '-- part native', 3)).toEqual(['-- part native', '--   Adds the column d.', expect.stringMatching(/^select pg_temp\.migace_begin/)]);
+    });
+
+    // M6.5-AC-25
+    test('change no checksum and not the format of the script', async () => {
+        const plain = await planOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: alter table customer add column a integer'] }));
+        const described = await planOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      doc: Adds the column a.', '      do: alter table customer add column a integer'] }));
+
+        expect(described.snippets[0].parts[0].checksum).toBe(plain.snippets[0].parts[0].checksum);
+        expect(writeScript(described)).toContain('-- @migace script format=1\n');
     });
 
     test('come once for each snippet and part, right after the marker of its first statement', async () => {
@@ -149,15 +181,24 @@ describe('The notice of a failed part', () => {
             '  - fill:', '      doc: |', '        Fills the column a.', '        Reads the whole table.', '      do: update customer set no_such_column = 1'] }));
 
         expect(notices).toContain('20260302-0900-a, part fill: FAILED: column "no_such_column" of relation "customer" does not exist\n' +
-            'About this part:\nFills the column a.\nReads the whole table.');
+            `About this part:\nFills the column a.\nReads the whole table.\n${UPDATE}`);
     });
 
-    test('of a part without doc is the message alone, also after a part with doc', async () => {
+    // M6.5-AC-25
+    test('of a part without doc has the text for administrators of its construct alone', async () => {
+        await bookshop();
+
+        const { notices } = await runFailing(await scriptWith({ '20260302-0900-a': ['parts:', '  - fill:', '      do: update customer set no_such_column = 1'] }));
+
+        expect(notices).toContain(`20260302-0900-a, part fill: FAILED: column "no_such_column" of relation "customer" does not exist\nAbout this part:\n${UPDATE}`);
+    });
+
+    test('of a native part without doc is the message alone, also after a part with doc', async () => {
         await bookshop();
 
         const { notices } = await runFailing(await scriptWith({ '20260302-0900-a': ['parts:',
             '  - add:', '      doc: Adds a.', '      do: alter table customer add column a integer',
-            '  - fill:', '      do: update customer set no_such_column = 1'] }));
+            '  - fill:', '      native:', '        postgresql: update customer set no_such_column = 1'] }));
 
         expect(notices).toContain('20260302-0900-a, part fill: FAILED: column "no_such_column" of relation "customer" does not exist');
     });

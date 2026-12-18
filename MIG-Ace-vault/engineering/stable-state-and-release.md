@@ -11,7 +11,7 @@ Both lists are a first version. **[direction]** A step that turns out to be miss
 
 ## Why two lists
 
-`npm test` is what a developer runs many times a day. It is fast, needs no network, no database server and no Java. **[decided]** Everything that is slower or needs more is a command of its own, and these lists say when it is run.
+`npm test` is what a developer runs many times a day. It is the fast stage: it takes about two minutes and needs no network, no database server and no Java. **[decided]** Everything that is slower or needs more is a command of its own, and these lists say when it is run. `npm run test:slow` is the slow stage, which runs before every push; see [Coding rules](coding-rules.md).
 
 ## Stable state
 
@@ -25,13 +25,14 @@ Run on a clean working copy of `candidate` that is up to date.
 | Build | `npm run build` | no error |
 | Lint | `npm run lint` | no finding |
 | Fast tests | `npm test` | all pass |
+| Slow tests | `npm run test:slow` | all pass |
 | Generated files | `npm run test:generate` | `git status` shows no change |
 
 ### 2. Slow tests
 
 | Step | Command | Passes when |
 |---|---|---|
-| Coverage | `npm run test:coverage` | no limit is missed |
+| Coverage | `npm run test:coverage`: both stages of the packages in one run | no limit is missed |
 | Real PostgreSQL, newest version | `npm run test:server` | all pass; its first lines name the installation and the version |
 | Real PostgreSQL, oldest supported version | the same with `MIGACE_POSTGRESQL_BINARIES` set to the folder of the other installation | all pass |
 | Java | `npm run test:java` | tests and coverage limits pass |
@@ -44,7 +45,9 @@ Run on a clean working copy of `candidate` that is up to date.
 | Mutation testing, Java | `./gradlew pitest` in `clients/java/` | as above |
 | Breaking the script | `node tools/break-the-script.mjs`, when the SQL of the script changed. It breaks every rule of its list once, in a copy of the repository with the changes that are not committed; the working tree is never touched, so work and commits may go on while it runs. A new rule of the script gets a line in `tools/break-series/break-series.mjs` | a test of behaviour fails for each. A failure of a stored expected file does not count. The series ends with the list of the breaks that no test noticed |
 
-A test that was added after the code it tests is proven once: the code is broken, and the test is seen to fail.
+| Deliberate breaks of new code | `node tools/break-series.mjs <file of breaks>`, for code whose tests were written after it. The series runs in a copy of the repository; its file of breaks is committed in `tools/break-series/breaks/` | every break is noticed, or a test is added that notices it |
+
+A test that was added after the code it tests is proven once: the code is broken, and the test is seen to fail. A break is never made in the working copy; see [Coding rules](coding-rules.md).
 
 ### 4. Other systems
 
@@ -82,7 +85,8 @@ Everything of "Stable state", and:
 | Step | How |
 |---|---|
 | Oldest PostgreSQL on Linux | start the job by hand in the workflow; it must be green |
-| Mutation testing, all packages, a full run | `npm run test:mutation:full`, not the short run that reuses earlier results: every package of `stryker.config.mjs`, `cli/` included, and the Java runner. It takes a day or two at one process and the lowest priority, in a worktree of the commit, so work goes on meanwhile; started again after a stop it goes on with the next chunk. The scores and every survivor are in `reports/mutation/full/summary.md`; the scores go to `docs/quality.md` |
+| Mutation testing, all packages, a full run | `npm run test:mutation:full`, not the short run that reuses earlier results: every package of `stryker.config.mjs`, `cli/` included, and the Java runner. It takes a day or two at one process and the lowest priority, in a worktree of the commit, so work goes on meanwhile; started again after a stop it goes on with the next chunk. The scores and every survivor are in `reports/mutation/full/summary.md`; the scores go to `docs/quality.md`. A note in `journal/` names the commit, the packages, the date, the scores and the time the run took, so that a later reader can tell what a score on the website covers |
+| The lists of the functions of PostgreSQL | start the job `postgresql-functions` of the workflow by hand; it must be green. It writes the lists of 15 to 18 again from the packages of the PostgreSQL project and fails when the committed file differs |
 
 ### 2. What MIG-Ace depends on
 

@@ -86,7 +86,7 @@ const ORDERS = 'create table orders (id bigint primary key, created date not nul
 
 const FILL = 'update orders set ship_by = created + 3, touched = touched + 1 where ship_by is null';
 const fill = (...keys: string[]) => ({ '20260302-0900-a': ['parts:', '  - fill:', `      do: ${FILL}`, ...keys.map(key => `      ${key}`)] });
-const portions = (notices: string[]) => notices.filter(notice => notice.includes('portion'));
+const portions = (notices: string[]) => notices.filter(notice => /: portion \d/.test(notice));
 const batches = () => rows('select last_key, portions, rows_changed::integer as rows, ended_at is not null as ended from mig_batch');
 
 describe('batch', () => {

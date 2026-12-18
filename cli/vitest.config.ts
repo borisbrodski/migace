@@ -14,6 +14,8 @@ export default defineConfig({
     },
     test: {
         include: ['test/**/*.test.ts'],
+        // The slow stage has its own configuration, vitest.slow.config.ts. A real language model is asked by "npm run test:llm".
+        exclude: ['test/**/*.slow.test.ts', 'test/llm-real/**'],
         // A scenario of mig test starts several databases.
         testTimeout: 120_000,
     },

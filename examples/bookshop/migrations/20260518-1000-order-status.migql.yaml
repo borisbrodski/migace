@@ -4,7 +4,7 @@ doc: The order status moves from free text into the table order_status
 
 parts:
   - create-status-table:
-      doc: Creates the empty table order_status. No other table is locked.
+      doc: Creates the empty table order_status.
       do: |
         create table order_status (
           id    bigint      not null,
@@ -26,7 +26,7 @@ parts:
           - { id: 5, code: 'UNKNOWN',   label: 'Unknown' }
 
   - add-status-id:
-      doc: Adds the column status_id to orders, empty. A short lock on orders; the table is not read.
+      doc: Adds the column status_id to orders, empty.
       do: alter table orders add column status_id bigint
 
   - link-status:
@@ -49,11 +49,11 @@ parts:
         - all: orders.status_id is not null
 
   - status-fk:
-      doc: Links every order to its status without blocking orders while its rows are checked. Fails if an order points to no status.
+      doc: Links every order to its status. Fails if an order points to no status.
       constraint-add-foreign-key: { name: fk_orders_status, table: orders, columns: status_id, references: order_status }
 
   - status-mandatory:
-      doc: Makes status_id mandatory without blocking orders while its rows are checked.
+      doc: Makes status_id mandatory.
       column-set-not-null: { table: orders, column: status_id }
 
 testdata-before:

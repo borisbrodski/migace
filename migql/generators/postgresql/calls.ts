@@ -23,11 +23,14 @@ export const DEFAULT_POSTGRESQL_VERSION = 18;
 
 const DYNAMIC = 'executes a text that is built while the do block runs. No parser can check it; write the statement into the part itself.';
 
-/** The functions of the version, or of the next lower version that has a list. Below the lowest list, the lowest. */
-export function builtInFunctions(version: number): { version: number, names: ReadonlySet<string> } {
+/**
+ * The functions of a version of PostgreSQL: those of its list. A version above the highest list takes the highest
+ * list, until MIG-Ace has one for it; a version below the lowest takes the lowest. `list` is the version of the list.
+ */
+export function builtInFunctions(version: number): { version: number, list: number, names: ReadonlySet<string> } {
     const versions = Object.keys(BUILT_IN_FUNCTIONS).map(Number).sort((a, b) => a - b);
-    const chosen = versions.filter(each => each <= version).at(-1) ?? versions[0];
-    return { version: chosen, names: new Set(BUILT_IN_FUNCTIONS[chosen]) };
+    const list = versions.filter(each => each <= version).at(-1) ?? versions[0];
+    return { version, list, names: new Set(BUILT_IN_FUNCTIONS[list]) };
 }
 
 /**

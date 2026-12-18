@@ -5,18 +5,18 @@ description: Test counts, code coverage and mutation testing of MIG-Ace, with th
 lead: A tool that changes production databases has to be tested harder than the applications that use it. This page says how MIG-Ace is tested, how much of its code the tests reach, and how we check that the tests would notice a mistake.
 ---
 
-> MIG-Ace is in early development. The tests and the coverage on this page are from 17 December 2026, the mutation scores from the full run of 8 December 2026. They cover the parts that exist: the language, the PostgreSQL generation, the migration script with its ledger, the Java runner, and the `mig` command.
+> MIG-Ace is in early development. The tests and the coverage on this page are from 18 December 2026, the mutation scores from the full run of 8 December 2026. They cover the parts that exist: the language, the PostgreSQL generation, the migration script with its ledger, the Java runner, and the `mig` command.
 
 ## The numbers
 
 | | Measured | Enforced in every build |
 |---|---|---|
-| **Tests, TypeScript** | 2,794 | all pass |
+| **Tests, TypeScript** | 3,037 | all pass |
 | **Tests, Java runner** | 59 | all pass |
-| **Tests on a real PostgreSQL server** | 40, on versions 15 and 18 | all pass |
+| **Tests on a real PostgreSQL server** | 66, on versions 15 and 18 | all pass |
 | **Line coverage, TypeScript** | 99.2 % | at least 99 % |
-| **Branch coverage, TypeScript** | 95.3 % | at least 94 % |
-| **Function coverage, TypeScript** | 99.5 % | at least 99 % |
+| **Branch coverage, TypeScript** | 95.4 % | at least 94 % |
+| **Function coverage, TypeScript** | 99.4 % | at least 99 % |
 | **Line coverage, Java runner** | 95 % | at least 95 % |
 | **Branch coverage, Java runner** | 94 % | at least 94 % |
 | **Mutation score, Java runner** | 97 % (115 of 119) | reported |
@@ -65,14 +65,17 @@ The series once fooled itself: after an update of the test tool, one of its comm
 
 No test needs Docker. The tests on a real server start the PostgreSQL that is installed on the computer, in a folder of their own, and remove it afterwards. MIG-Ace brings no PostgreSQL of its own; the build servers install it from the sources that the PostgreSQL project names.
 
-Every push is built and tested on **Linux, Windows and macOS**: all tests, the coverage limits, and the tests on a real PostgreSQL 18. PostgreSQL 15, the oldest supported version, runs every night on Linux.
+Every push is built and tested on **Linux, Windows and macOS**: all tests, the coverage limits, and the tests on a real PostgreSQL 18. PostgreSQL 15, the oldest supported version, runs every night on Linux. Every night, too, the lists of the functions that come with PostgreSQL 15, 16, 17 and 18 are written again from the packages of the PostgreSQL project and compared with the committed ones.
+
+The tests are in two stages. The fast stage, `npm test`, takes about two minutes and runs before every commit. The slow stage, `npm run test:slow`, has the round trips of `mig make` and the tests that run whole commands on the example project many times; it runs before every push. A test of the tools fails when a test file is in no stage or in both, so no test can drop out unnoticed. The build runs both stages in one run, together with the coverage limits.
 
 ## Run it yourself
 
 ```sh
-npm test               # all tests of the TypeScript code; no JDK and no network needed
+npm test               # the fast stage of the tests of the TypeScript code; no JDK and no network needed
+npm run test:slow      # the slow stage: the round trips of mig make, whole commands on the example project
 npm run test:java      # the tests of the Java runner
-npm run test:coverage  # coverage of the TypeScript code, with the limits
+npm run test:coverage  # both stages in one run, with the coverage limits
 npm run test:server    # the tests on a real PostgreSQL
 npm run test:mutation  # mutation testing of the TypeScript code; takes long
 ```
@@ -86,5 +89,5 @@ For the Java runner, in `clients/java`:
 
 ## What is not covered yet
 
-- Mutation testing is not part of every build: a full run takes many hours. The `mig` command has no mutation run yet; its newest tests were proven by deliberate breaks, one at a time.
+- Mutation testing is not part of every build: a full run takes many hours. The `mig` command has no mutation score yet: its first full run is under way. Its newest tests were proven by deliberate breaks, one at a time, in a copy of the code; the 150 breaks are kept with the code and can run again.
 - The parts of MIG-Ace that are not built yet have no tests.

@@ -86,13 +86,17 @@ jobs:
       - run: npm run build
       - run: npm run lint
       # The test steps run although an earlier one failed, so that one run shows every problem of a platform.
-      - run: npm test
-        if: ${{ !cancelled() }}
-      - run: npm run test:java
-        if: ${{ !cancelled() }}
-      # Fails when the coverage of the TypeScript sources falls below the limits in vitest.coverage.config.ts.
-      # The limits of the Java runner are part of "npm run test:java": Gradle checks them in clients/java.
+      # The fast and the slow stage of the tests of the packages in one run, each test once. It fails too when the
+      # coverage of the TypeScript sources falls below the limits in vitest.coverage.config.ts.
       - run: npm run test:coverage
+        if: ${{ !cancelled() }}
+      # The rest of "npm test": the tests of the tools, and the scenarios with the built command.
+      - run: npm run test:tools
+        if: ${{ !cancelled() }}
+      - run: npm run test:acceptance
+        if: ${{ !cancelled() }}
+      # The limits of the Java runner are part of "npm run test:java": Gradle checks them in clients/java.
+      - run: npm run test:java
         if: ${{ !cancelled() }}
       # The tests that start a real PostgreSQL server, the one installed above.
       - run: npm run test:server
@@ -137,3 +141,36 @@ jobs:
           echo "MIGACE_POSTGRESQL_BINARIES=/usr/lib/postgresql/$POSTGRESQL_MAJOR" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run test:server
+
+  postgresql-functions:
+    # The lists of the functions that come with PostgreSQL, one for each version from 15 to 18, are written again from
+    # the packages of the PostgreSQL project. The job fails when the committed file is not what the servers give:
+    # then a minor release brought a function, and the file is written again with tools/postgresql-functions.mjs.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: candidate
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+          cache: npm
+      - name: PostgreSQL 15 to 18 from the apt repository of the PostgreSQL project
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-15 postgresql-16 postgresql-17 postgresql-18
+      - run: npm ci
+      - run: npm run build
+      - name: The lists, written again
+        run: node tools/postgresql-functions.mjs /usr/lib/postgresql/15 /usr/lib/postgresql/16 /usr/lib/postgresql/17 /usr/lib/postgresql/18
+      - name: The committed lists are what the servers give
+        run: git diff --exit-code -- migql/generators/postgresql/built-in-functions.ts
+      - name: The server test of the lists, on each version
+        if: ${{ !cancelled() }}
+        working-directory: migql
+        run: |
+          for major in 15 16 17 18; do
+            MIGACE_POSTGRESQL_BINARIES="/usr/lib/postgresql/$major" npx vitest run --config vitest.server.config.ts test/server/built-in-functions-on-server
+          done

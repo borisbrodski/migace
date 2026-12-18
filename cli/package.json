@@ -10,7 +10,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.src.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:slow": "vitest run --config vitest.slow.config.ts"
   },
   "dependencies": {
     "@migace/core": "*",

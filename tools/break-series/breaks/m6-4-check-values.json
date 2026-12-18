@@ -1,0 +1,229 @@
+{
+  "command": "cd migql && npx vitest run test/generator/check-values",
+  "breaks": [
+    {
+      "name": "check-values 1: return [...new Set(names)];",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "return [...new Set(names)];",
+      "replacement": "return names;"
+    },
+    {
+      "name": "check-values 2: (node.TypeCast ? withoutCast(node.TypeCast.arg) : node)",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "(node.TypeCast ? withoutCast(node.TypeCast.arg) : node)",
+      "replacement": "node"
+    },
+    {
+      "name": "check-values 3: ['length', 'char_length', 'character_length'].includes(last(call.funcn",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "['length', 'char_length', 'character_length'].includes(last(call.funcname))",
+      "replacement": "['length'].includes(last(call.funcname))"
+    },
+    {
+      "name": "check-values 4: && call.args?.length === 1 && isColumn(call.args[0], column)",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "&& call.args?.length === 1 && isColumn(call.args[0], column)",
+      "replacement": ""
+    },
+    {
+      "name": "check-values 5: return { number: value.ival.ival ?? 0 };",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "return { number: value.ival.ival ?? 0 };",
+      "replacement": "return { number: value.ival.ival ?? 1 };"
+    },
+    {
+      "name": "check-values 6: /^(int2|int4|int8|numeric|float4|float8)$/.test(type) && /^-?\\d+(\\.\\d+",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "/^(int2|int4|int8|numeric|float4|float8)$/.test(type) && /^-?\\d+(\\.\\d+)?$/.test(text) ? { number: Number(text) } : { text }",
+      "replacement": "{ text }"
+    },
+    {
+      "name": "check-values 7: const low = operator === '>' ? Math.floor(bound) + 1",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "const low = operator === '>' ? Math.floor(bound) + 1",
+      "replacement": "const low = operator === '>' ? Math.floor(bound)"
+    },
+    {
+      "name": "check-values 8: const high = operator === '<' ? Math.ceil(bound) - 1",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "const high = operator === '<' ? Math.ceil(bound) - 1",
+      "replacement": "const high = operator === '<' ? Math.ceil(bound)"
+    },
+    {
+      "name": "check-values 9: bounds.low = Math.max(bounds.low ?? low, low);",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "bounds.low = Math.max(bounds.low ?? low, low);",
+      "replacement": "bounds.low = low;"
+    },
+    {
+      "name": "check-values 10: bounds.high = Math.min(bounds.high ?? high, high);",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "bounds.high = Math.min(bounds.high ?? high, high);",
+      "replacement": "bounds.high = high;"
+    },
+    {
+      "name": "check-values 11: if (node.BoolExpr?.boolop === 'AND_EXPR') {",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "if (node.BoolExpr?.boolop === 'AND_EXPR') {",
+      "replacement": "if (node.BoolExpr) {"
+    },
+    {
+      "name": "check-values 12: if (expression.kind === 'AEXPR_OP_ANY' && operator === '=' && isColumn",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "if (expression.kind === 'AEXPR_OP_ANY' && operator === '=' && isColumn(left, column)) {",
+      "replacement": "if (expression.kind === 'AEXPR_OP_ANY' && isColumn(left, column)) {"
+    },
+    {
+      "name": "check-values 13: [[left, right, operator], [right, left, MIRRORED[operator]]]",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "[[left, right, operator], [right, left, MIRRORED[operator]]]",
+      "replacement": "[[left, right, operator]]"
+    },
+    {
+      "name": "check-values 14: [[left, right, operator], [right, left, MIRRORED[operator]]]",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "[[left, right, operator], [right, left, MIRRORED[operator]]]",
+      "replacement": "[[left, right, operator], [right, left, operator]]"
+    },
+    {
+      "name": "check-values 15: if (written === '=') { facts.lists.push([bound]); } else if",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "            if (written === '=') {\n                facts.lists.push([bound]);\n            } else if",
+      "replacement": "            if (written === '=') {\n            } else if"
+    },
+    {
+      "name": "check-values 16: each => fits(each) && read.lists.every",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "each => fits(each) && read.lists.every",
+      "replacement": "each => read.lists.every"
+    },
+    {
+      "name": "check-values 17: find(each => fits(each) && read.lists.every(list => list.some(other =>",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "find(each => fits(each) && read.lists.every(list => list.some(other => same(each, other))))",
+      "replacement": "find(each => fits(each))"
+    },
+    {
+      "name": "check-values 18: return inside(read.value, number) ? String(number) : undefined;",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "return inside(read.value, number) ? String(number) : undefined;",
+      "replacement": "return String(number);"
+    },
+    {
+      "name": "check-values 19: && length <= longest ?",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "&& length <= longest ?",
+      "replacement": "?"
+    },
+    {
+      "name": "check-values 20: const number = read.value.low ?? read.value.high;",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "const number = read.value.low ?? read.value.high;",
+      "replacement": "const number = read.value.high ?? read.value.low;"
+    },
+    {
+      "name": "check-values 21: quoted(value.text!);",
+      "file": "migql/generators/postgresql/check-values.ts",
+      "text": "quoted(value.text!);",
+      "replacement": "`'${value.text!}'`;"
+    },
+    {
+      "name": "passing-rows 1: fromLlm.forEach(column => values.delete(column));",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "            fromLlm.forEach(column => values.delete(column));\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "passing-rows 2: if (columns.length === 1 && !read.has(only)) {",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "if (columns.length === 1 && !read.has(only)) {",
+      "replacement": "if (columns.length === 1) {",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "passing-rows 3: if (columns.length === 1 && !read.has(only)) {",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "if (columns.length === 1 && !read.has(only)) {",
+      "replacement": "if (!read.has(only)) {",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "passing-rows 4: fromLlm.delete(only);",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "                fromLlm.delete(only);\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "passing-rows 5: table.checks.filter(each => columnsOfCheck(each.expression).join('\\n')",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "table.checks.filter(each => columnsOfCheck(each.expression).join('\\n') === only)",
+      "replacement": "[check]",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "passing-rows 6: throw new NoValueForCheck(row, check, columns);",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "                throw new NoValueForCheck(row, check, columns);",
+      "replacement": "                return { values, kept: fromLlm.size };",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "passing-rows 7: await passing(row, [], row.values, tableOf(row.table), writer, async (",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "await passing(row, [], row.values, tableOf(row.table), writer, async () => undefined);",
+      "replacement": "await refusal(writer, row);",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "passing-rows 8: llm.rows += passed.kept > 0 ? 1 : 0;",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "llm.rows += passed.kept > 0 ? 1 : 0;",
+      "replacement": "llm.rows += 1;",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "passing-rows 9: filter(column => table.columns.some(each => each.name === column))",
+      "file": "cli/src/make/passing-rows.ts",
+      "text": "filter(column => table.columns.some(each => each.name === column))",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "questions 1: ${columns.length > 1 ? `The check is about ${columns.join(', ')}. ` : ",
+      "file": "cli/src/make/questions.ts",
+      "text": "${columns.length > 1 ? `The check is about ${columns.join(', ')}. ` : ''}",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "questions 2: return answer === '' ? undefined : answer; }, };",
+      "file": "cli/src/make/questions.ts",
+      "text": "            return answer === '' ? undefined : answer;\n        },\n    };",
+      "replacement": "            return answer;\n        },\n    };",
+      "command": "cd cli && npx vitest run test/make/passing-rows test/make/questions"
+    },
+    {
+      "name": "make-command 1: if (!entries.some(entry => entry.row !== undefined || checked.has(entr",
+      "file": "cli/src/make-command.ts",
+      "text": "if (!entries.some(entry => entry.row !== undefined || checked.has(entry.table))) {",
+      "replacement": "if (!entries.some(entry => entry.row !== undefined)) {",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-bookshop test/make-llm"
+    },
+    {
+      "name": "make-command 2: if (!entries.some(entry => entry.row !== undefined || checked.has(entr",
+      "file": "cli/src/make-command.ts",
+      "text": "if (!entries.some(entry => entry.row !== undefined || checked.has(entry.table))) {",
+      "replacement": "if (!entries.some(entry => checked.has(entry.table))) {",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-bookshop test/make-llm"
+    },
+    {
+      "name": "make-command 3: result.warnings.forEach(warning => this.invocation.environment.stderr.",
+      "file": "cli/src/make-command.ts",
+      "text": "            result.warnings.forEach(warning => this.invocation.environment.stderr.write(`warning: ${warning}.\\n`));\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-bookshop test/make-llm"
+    }
+  ]
+}

@@ -48,6 +48,17 @@ describe('The plan', () => {
         await expect(first).toMatchFileSnapshot(path.join(HERE, 'bookshop-plan.json'));
     });
 
+    // M6.5-AC-26
+    test('of the bookshop has in no doc the text for administrators of a construct: the script adds it', async () => {
+        const plan = await compilePlan(await loadProject(BOOKSHOP), { schemaFolder: BOOKSHOP_SCHEMA_FOLDER });
+        const parts = plan.snippets.flatMap(snippet => snippet.parts);
+
+        expect(parts.filter(part => part.administratorText !== undefined).length).toBeGreaterThan(15);
+        expect(parts.filter(part => part.administratorText !== undefined && part.doc!.includes(part.administratorText)).map(part => part.name)).toEqual([]);
+        // A sentence for the case is short: the longest doc of a part that has a text of its construct.
+        expect(Math.max(...parts.filter(part => part.administratorText !== undefined).map(part => part.doc!.length))).toBeLessThan(200);
+    });
+
     // M5.6-AC-14
     test('of the bookshop has a doc for every snippet and every part', async () => {
         const plan = await compilePlan(await loadProject(BOOKSHOP), { schemaFolder: BOOKSHOP_SCHEMA_FOLDER });

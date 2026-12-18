@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { fingerprint } from '@migace/core';
 import { LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@migace/postgresql';
+import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { projectWith } from '../plan/project-folder.js';
 import { BOOKSHOP_MIGRATIONS, createScriptDatabase, planOf, scriptOf, scriptWith } from './support.js';
 
@@ -403,7 +404,8 @@ describe('A step that fails', () => {
         expect(error).toBe('20260302-0900-a, part broken: division by zero');
         expect(notices).toEqual([
             '20260302-0900-a, part first: done',
-            '20260302-0900-a, part broken: FAILED: division by zero',
+            // M6.5-AC-25: the notice says what the statement of the part does.
+            `20260302-0900-a, part broken: FAILED: division by zero\nAbout this part:\n${ADMINISTRATOR_TEXTS.update}`,
             'Stopped. Nothing after the failed part was run.',
         ]);
         expect(await states()).toEqual(['first 1/1 done', 'broken 1/1 failed']);
@@ -686,7 +688,7 @@ describe('A statement outside a transaction', () => {
         await bookshop(CUSTOMERS);
         const script = await scriptWith(INDEX);
 
-        expect(script).toContain('-- @migace guard\n-- part index\nselect pg_temp.migace_begin(');
+        expect(script).toContain(`-- @migace guard\n-- part index\n--   ${ADMINISTRATOR_TEXTS['create-index']}\nselect pg_temp.migace_begin(`);
         expect(script).toContain('-- @migace statement outside-transaction label="20260302-0900-a, part index"\ncreate unique index concurrently ux_customer_name on customer (name)\n');
         expect(await run(script)).toEqual(['20260302-0900-a, part index: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.']);
         expect(await states()).toEqual(['index 1/1 done', 'after 1/1 done']);

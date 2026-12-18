@@ -6,3 +6,4 @@ migql/src/generated/
 coverage/
 .stryker-tmp/
 reports/
+.break-series-running

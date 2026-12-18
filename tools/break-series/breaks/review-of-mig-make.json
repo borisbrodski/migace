@@ -1,0 +1,311 @@
+{
+  "command": "npx vitest run --config vitest.coverage.config.ts cli/test/make/ cli/test/llm-context",
+  "breaks": [
+    {
+      "name": "changes 1: if (answer !== false) { renames.push({ kind: 'rename-table'",
+      "file": "cli/src/make/changes.ts",
+      "text": "        if (answer !== false) {\n            renames.push({ kind: 'rename-table'",
+      "replacement": "        if (answer === true) {\n            renames.push({ kind: 'rename-table'"
+    },
+    {
+      "name": "changes 2: renamed = withRenamedTable(renamed, pair.from.name, pair.to.name);",
+      "file": "cli/src/make/changes.ts",
+      "text": "            renamed = withRenamedTable(renamed, pair.from.name, pair.to.name);",
+      "replacement": ""
+    },
+    {
+      "name": "changes 3: renamed = withRenamedColumn(renamed, table.name, pair.from.name, pair.",
+      "file": "cli/src/make/changes.ts",
+      "text": "                renamed = withRenamedColumn(renamed, table.name, pair.from.name, pair.to.name);",
+      "replacement": ""
+    },
+    {
+      "name": "changes 4: foreignKeys: table.foreignKeys.map(foreignKey => (foreignKey.target ==",
+      "file": "cli/src/make/changes.ts",
+      "text": "foreignKeys: table.foreignKeys.map(foreignKey => (foreignKey.target === from ? { ...foreignKey, target: to } : foreignKey)),",
+      "replacement": "foreignKeys: table.foreignKeys,"
+    },
+    {
+      "name": "changes 5: ...(foreignKey.target === owner ? { targetColumns: foreignKey.targetCo",
+      "file": "cli/src/make/changes.ts",
+      "text": "                ...(foreignKey.target === owner ? { targetColumns: foreignKey.targetColumns.map(name) } : {}),",
+      "replacement": ""
+    },
+    {
+      "name": "changes 6: checks: table.checks.map(check => ({ ...check, expression: inText(chec",
+      "file": "cli/src/make/changes.ts",
+      "text": "                checks: table.checks.map(check => ({ ...check, expression: inText(check.expression) })),",
+      "replacement": "                checks: table.checks,"
+    },
+    {
+      "name": "changes 7: ...(index.condition !== undefined ? { condition: inText(index.conditio",
+      "file": "cli/src/make/changes.ts",
+      "text": "                    ...(index.condition !== undefined ? { condition: inText(index.condition) } : {}),",
+      "replacement": ""
+    },
+    {
+      "name": "changes 8: ...[...named].reverse().flatMap(each => each.drops),",
+      "file": "cli/src/make/changes.ts",
+      "text": "        ...[...named].reverse().flatMap(each => each.drops),",
+      "replacement": "        ...named.flatMap(each => each.drops),"
+    },
+    {
+      "name": "changes 9: ...missing(b.columns, a.columns).map(column => ({ kind: 'drop-column' ",
+      "file": "cli/src/make/changes.ts",
+      "text": "        ...missing(b.columns, a.columns).map(column => ({ kind: 'drop-column' as const, table, column: column.name })),\n        ...named.flatMap(each => each.adds),",
+      "replacement": "        ...named.flatMap(each => each.adds),\n        ...missing(b.columns, a.columns).map(column => ({ kind: 'drop-column' as const, table, column: column.name })),"
+    },
+    {
+      "name": "changes 10: ...objects.filter(comesFirst),",
+      "file": "cli/src/make/changes.ts",
+      "text": "        ...objects.filter(comesFirst),\n",
+      "replacement": ""
+    },
+    {
+      "name": "changes 11: ...objects.filter(change => change.kind === 'drop-materialized-view'),",
+      "file": "cli/src/make/changes.ts",
+      "text": "        ...objects.filter(change => change.kind === 'drop-materialized-view'),\n        ...renames,",
+      "replacement": "        ...renames,"
+    },
+    {
+      "name": "changes 12: column.type.replace(/\\[\\]$/, '') === name",
+      "file": "cli/src/make/changes.ts",
+      "text": "column.type.replace(/\\[\\]$/, '') === name",
+      "replacement": "column.type === name"
+    },
+    {
+      "name": "changes 13: ...(a.identity !== b.identity ?",
+      "file": "cli/src/make/changes.ts",
+      "text": "        ...(a.identity !== b.identity ?",
+      "replacement": "        ...(false ?"
+    },
+    {
+      "name": "changes 14: ...(a.generated !== b.generated ?",
+      "file": "cli/src/make/changes.ts",
+      "text": "        ...(a.generated !== b.generated ?",
+      "replacement": "        ...(false ?"
+    },
+    {
+      "name": "parts 1: return more([KEY.TABLES], [KEY.VIEWS_GONE]);",
+      "file": "cli/src/make/parts.ts",
+      "text": "        return more([KEY.TABLES], [KEY.VIEWS_GONE]);",
+      "replacement": "        return more([KEY.TABLES], []);"
+    },
+    {
+      "name": "parts 2: return change.kind === 'create-materialized-view' || change.kind.start",
+      "file": "cli/src/make/parts.ts",
+      "text": "    return change.kind === 'create-materialized-view' || change.kind.startsWith('drop-') ? more([], [KEY.TABLES]) : draft;",
+      "replacement": "    return draft;"
+    },
+    {
+      "name": "parts 3: return migql !== undefined && await statementProblem(migql) === undefi",
+      "file": "cli/src/make/parts.ts",
+      "text": "    return migql !== undefined && await statementProblem(migql) === undefined ? { do: migql } : { native };",
+      "replacement": "    return migql !== undefined ? { do: migql } : { native };"
+    },
+    {
+      "name": "parts 4: const inMigql = computed.length === 0 && (column.default === undefined",
+      "file": "cli/src/make/parts.ts",
+      "text": "    const inMigql = computed.length === 0 && (column.default === undefined || value !== undefined);",
+      "replacement": "    const inMigql = true;"
+    },
+    {
+      "name": "parts 5: ...(hasSqlValueWord(expression) ? {} : { migql:",
+      "file": "cli/src/make/parts.ts",
+      "text": "...(hasSqlValueWord(expression) ? {} : { migql:",
+      "replacement": "...(false ? {} : { migql:"
+    },
+    {
+      "name": "parts 6: (_all, column: string, operator: string, list: string) => `${column} $",
+      "file": "cli/src/make/parts.ts",
+      "text": "(_all, column: string, operator: string, list: string) => `${column} ${operator === '= ANY' ? 'IN' : 'NOT IN'} (${values(list)})`);",
+      "replacement": "(all: string) => all);"
+    },
+    {
+      "name": "parts 7: operator === '= ANY' ? 'IN' : 'NOT IN'",
+      "file": "cli/src/make/parts.ts",
+      "text": "operator === '= ANY' ? 'IN' : 'NOT IN'",
+      "replacement": "'IN'"
+    },
+    {
+      "name": "parts 8: requires: [KEY.free(owner), ...keys.map(key => KEY.free(key.name)), ..",
+      "file": "cli/src/make/parts.ts",
+      "text": "            requires: [KEY.free(owner), ...keys.map(key => KEY.free(key.name)), ...created.columns.flatMap(columnNeeds)],",
+      "replacement": "            requires: [],"
+    },
+    {
+      "name": "parts 9: ...(created.comment !== undefined ? [setComment(owner, undefined, crea",
+      "file": "cli/src/make/parts.ts",
+      "text": "        ...(created.comment !== undefined ? [setComment(owner, undefined, created.comment)] : []),",
+      "replacement": ""
+    },
+    {
+      "name": "parts 10: ...created.columns.filter(column => column.comment !== undefined).map(",
+      "file": "cli/src/make/parts.ts",
+      "text": "        ...created.columns.filter(column => column.comment !== undefined).map(column => setComment(owner, column.name, column.comment)),",
+      "replacement": ""
+    },
+    {
+      "name": "parts 11: ...(toPrimaryKey ? [] : [['referenced-columns', columns(foreignKey.tar",
+      "file": "cli/src/make/parts.ts",
+      "text": "                ...(toPrimaryKey ? [] : [['referenced-columns', columns(foreignKey.targetColumns)] as [string, string]]),",
+      "replacement": ""
+    },
+    {
+      "name": "parts 12: KEY.unique(foreignKey.target, foreignKey.targetColumns)],",
+      "file": "cli/src/make/parts.ts",
+      "text": "KEY.unique(foreignKey.target, foreignKey.targetColumns)],",
+      "replacement": "],"
+    },
+    {
+      "name": "parts 13: const plain = !options.native && index.method === 'btree' && index.con",
+      "file": "cli/src/make/parts.ts",
+      "text": "    const plain = !options.native && index.method === 'btree' && index.condition === undefined && columns.every(column => column !== undefined);",
+      "replacement": "    const plain = !options.native && index.condition === undefined && columns.every(column => column !== undefined);"
+    },
+    {
+      "name": "parts 14: const sql = `${head(false)} using",
+      "file": "cli/src/make/parts.ts",
+      "text": "    const sql = `${head(false)} using",
+      "replacement": "    const sql = `${head(options.concurrently)} using"
+    },
+    {
+      "name": "parts 15: const filledLater = !column.nullable && column.default === undefined &",
+      "file": "cli/src/make/parts.ts",
+      "text": "    const filledLater = !column.nullable && column.default === undefined && column.identity === undefined && column.generated === undefined;",
+      "replacement": "    const filledLater = !column.nullable && column.default === undefined;"
+    },
+    {
+      "name": "parts 16: ...(column.comment !== undefined ? [setComment(owner, column.name, col",
+      "file": "cli/src/make/parts.ts",
+      "text": "        ...(column.comment !== undefined ? [setComment(owner, column.name, column.comment)] : []),\n    ];\n}",
+      "replacement": "    ];\n}"
+    },
+    {
+      "name": "parts 17: requires: [KEY.unreferenced(change.table), KEY.unconstrained(change.ta",
+      "file": "cli/src/make/parts.ts",
+      "text": "            requires: [KEY.unreferenced(change.table), KEY.unconstrained(change.table)],",
+      "replacement": "            requires: [],"
+    },
+    {
+      "name": "parts 18: provides: [KEY.table(change.to), KEY.free(change.from)], requires: [KE",
+      "file": "cli/src/make/parts.ts",
+      "text": "            provides: [KEY.table(change.to), KEY.free(change.from)], requires: [KEY.free(change.to)],",
+      "replacement": "            provides: [KEY.table(change.to)], requires: [],"
+    },
+    {
+      "name": "parts 19: if (!used) {",
+      "file": "cli/src/make/parts.ts",
+      "text": "    if (!used) {",
+      "replacement": "    if (true) {"
+    },
+    {
+      "name": "parts 20: check ${check.expression}`)].join(' ');",
+      "file": "cli/src/make/parts.ts",
+      "text": "check ${check.expression}`)].join(' ');",
+      "replacement": "${check.expression}`)].join(' ');"
+    },
+    {
+      "name": "parts 21: testTable: change.table }]; case 'set-default'",
+      "file": "cli/src/make/parts.ts",
+      "text": "testTable: change.table }];\n        case 'set-default'",
+      "replacement": "}];\n        case 'set-default'"
+    },
+    {
+      "name": "order 1: for (let count = 2; used.has(name); count++) {",
+      "file": "cli/src/make/order.ts",
+      "text": "        for (let count = 2; used.has(name); count++) {",
+      "replacement": "        for (let count = 2; false; count++) {"
+    },
+    {
+      "name": "order 2: .filter(giver => giver !== index)));",
+      "file": "cli/src/make/order.ts",
+      "text": ".filter(giver => giver !== index)));",
+      "replacement": "));"
+    },
+    {
+      "name": "files 1: const FLOW_VALUE = new RegExp(`^([\\\\w.-]+|${QUOTED_NAME}|'(?:[^']|'')*",
+      "file": "cli/src/make/files.ts",
+      "text": "const FLOW_VALUE = new RegExp(`^([\\\\w.-]+|${QUOTED_NAME}|'(?:[^']|'')*')$`);",
+      "replacement": "const FLOW_VALUE = new RegExp(`^(\\\\[.*\\\\]|[\\\\w.-]+|${QUOTED_NAME}|'(?:[^']|'')*')$`);"
+    },
+    {
+      "name": "files 2: if (NAME_OR_LIST.test(value)) { return true; }",
+      "file": "cli/src/make/files.ts",
+      "text": "    if (NAME_OR_LIST.test(value)) {\n        return true;\n    }",
+      "replacement": ""
+    },
+    {
+      "name": "sql 1: return `${time ? `${time[1]}(${column.typeDetails}) ${time[2]}` : `${t",
+      "file": "cli/src/make/sql.ts",
+      "text": "    return `${time ? `${time[1]}(${column.typeDetails}) ${time[2]}` : `${type}(${column.typeDetails})`}${array}`;",
+      "replacement": "    return `${time ? `${time[1]}(${column.typeDetails}) ${time[2]}` : `${type}${array}(${column.typeDetails})`}`;"
+    },
+    {
+      "name": "sql 2: |LOCALTIME|LOCALTIMESTAMP|SESSION_USER|SYSTEM_USER|USER)",
+      "file": "cli/src/make/sql.ts",
+      "text": "|LOCALTIME|LOCALTIMESTAMP|SESSION_USER|SYSTEM_USER|USER)",
+      "replacement": ")"
+    },
+    {
+      "name": "llm-names 1: const named = options.name === undefined;",
+      "file": "cli/src/make/llm-names.ts",
+      "text": "    const named = options.name === undefined;",
+      "replacement": "    const named = options.name === undefined && !options.single;"
+    },
+    {
+      "name": "llm-context 1: ...[...model.enums].sort((a, b) => byName(a.name, b.name)).map(",
+      "file": "cli/src/llm-context.ts",
+      "text": "        ...[...model.enums].sort((a, b) => byName(a.name, b.name)).map(",
+      "replacement": "        ...model.enums.map("
+    },
+    {
+      "name": "llm-context 2: if (context.over && !warned) {",
+      "file": "cli/src/llm-context.ts",
+      "text": "        if (context.over && !warned) {",
+      "replacement": "        if (context.over) {"
+    },
+    {
+      "name": "written-name 1: return written === exact && reservedWords().has(exact) ? `\"${exact}\"` ",
+      "file": "migql/src/written-name.ts",
+      "text": "return written === exact && reservedWords().has(exact) ? `\"${exact}\"` : written;",
+      "replacement": "return written;",
+      "command": "cd migql && npx vitest run test/written-name test/expression-check"
+    },
+    {
+      "name": "written-name 2: .filter(word => !names.has(word))",
+      "file": "migql/src/written-name.ts",
+      "text": ".filter(word => !names.has(word))",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/written-name test/expression-check"
+    },
+    {
+      "name": "test-rows 1: a.attnotnull or (t.typtype = 'd' and t.typnotnull) as mandatory",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "a.attnotnull or (t.typtype = 'd' and t.typnotnull) as mandatory",
+      "replacement": "a.attnotnull as mandatory",
+      "command": "cd databases/postgresql && npx vitest run test/test-rows test/test-data-run test/reader"
+    },
+    {
+      "name": "test-rows 2: kind: column.elementCategory === 'E' ? 'e' : column.kind,",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "kind: column.elementCategory === 'E' ? 'e' : column.kind, ",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/test-rows test/test-data-run test/reader"
+    },
+    {
+      "name": "catalog-queries 1: case when a.attgenerated = '' then pg_get_expr(d.adbin, d.adrelid) end",
+      "file": "databases/postgresql/src/catalog-queries.ts",
+      "text": "case when a.attgenerated = '' then pg_get_expr(d.adbin, d.adrelid) end as \"default\",",
+      "replacement": "pg_get_expr(d.adbin, d.adrelid) as \"default\",",
+      "command": "cd databases/postgresql && npx vitest run test/test-rows test/test-data-run test/reader"
+    },
+    {
+      "name": "objects 1: 'generated': column.generated,",
+      "file": "core/src/schema/objects.ts",
+      "text": "            'generated': column.generated,\n",
+      "replacement": "",
+      "command": "cd core && npx vitest run test/compare"
+    }
+  ]
+}

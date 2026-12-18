@@ -57,9 +57,7 @@ describe('mig make with a new column', () => {
             '',
             'parts:',
             '  - customer-add-column-phone:',
-            // The text for administrators holds ": ", which YAML reads otherwise on the line of the key.
-            '      doc: |',
-            `        Adds the column customer.phone. ${ADMINISTRATOR_TEXTS['alter-table-add-column']}`,
+            '      doc: Adds the column customer.phone.',
             '      do: alter table customer add column phone varchar(30)',
             '',
             'testdata:',
@@ -86,6 +84,43 @@ describe('mig make with a new column', () => {
         expect(code).toBe(0);
         expect((await mig(['test'], { cwd: folder })).code).toBe(0);
     }, 240_000);
+});
+
+// M6.5-AC-23, M6.5-AC-24
+describe('The doc that mig make writes into a part', () => {
+    const PHONE: [string, string] = ['  loyalty_level varchar(10)   not null,\n', '  loyalty_level varchar(10)   not null,\n  phone         varchar(30),\n'];
+    const docLines = (folder: string) => {
+        const lines = fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer.migql.yaml'), 'utf8').split('\n');
+        return lines.slice(lines.findIndex(line => line.startsWith('      doc:')), lines.findIndex(line => line.startsWith('      do:')));
+    };
+    // The text for administrators holds ": ", which YAML reads otherwise on the line of the key.
+    const FULL = ['      doc: |', `        Adds the column customer.phone. ${ADMINISTRATOR_TEXTS['alter-table-add-column']}`];
+    const SHORT = ['      doc: Adds the column customer.phone.'];
+
+    test('is full with --doc full, with the variable, and with the setting of the project; the option wins', async () => {
+        const withOption = changedBookshop(...PHONE);
+        expect((await make(['--doc', 'full'], { cwd: withOption })).code).toBe(0);
+        expect(docLines(withOption)).toEqual(FULL);
+
+        const withVariable = changedBookshop(...PHONE);
+        await make([], { cwd: withVariable, env: { NO_COLOR: '1', MIGACE_MAKE_DOC: 'full' } });
+        expect(docLines(withVariable)).toEqual(FULL);
+
+        const withSetting = changedBookshop(...PHONE);
+        fs.appendFileSync(path.join(withSetting, 'migace.yaml'), '\nmake:\n  doc: full\n');
+        await make(['--doc', 'short'], { cwd: withSetting });
+        expect(docLines(withSetting)).toEqual(SHORT);
+        fs.rmSync(path.join(withSetting, 'migrations', '20261206-0905-customer.migql.yaml'));
+        await make([], { cwd: withSetting });
+        expect(docLines(withSetting)).toEqual(FULL);
+    }, 240_000);
+
+    test('takes no other value', async () => {
+        const { code, stderr } = await make(['--doc', 'long'], { cwd: changedBookshop(...PHONE) });
+
+        expect(stderr).toBe('mig make: option: make.doc takes short or full.\n');
+        expect(code).toBe(2);
+    }, 120_000);
 });
 
 // M6.1-AC-08, M6.1-AC-15, M6.1-AC-21, M6.1-AC-23, M6.1-AC-24

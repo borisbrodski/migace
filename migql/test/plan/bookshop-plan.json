@@ -10,7 +10,8 @@
         {
           "name": "add-column",
           "checksum": "v1:46ef9d6135ed41c4c238eb2a06c0cc0c6536bc5066fac6747273dfeacc803ede",
-          "doc": "Adds the column loyalty_level, empty. A short lock on customer; the table is not read.",
+          "doc": "Adds the column loyalty_level, empty.",
+          "administratorText": "Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -23,7 +24,8 @@
         {
           "name": "fill-existing",
           "checksum": "v1:1c27a3e76c95b432f00ab60011ab94f0cb1aaa69c14bac8f72ff5ae94ac975c3",
-          "doc": "Gives every customer the level BRONZE. Writes every row of customer; reads and writes of other sessions go on.",
+          "doc": "Gives every customer the level BRONZE.",
+          "administratorText": "Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -36,7 +38,8 @@
         {
           "name": "make-mandatory",
           "checksum": "v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38",
-          "doc": "Makes loyalty_level mandatory without blocking customer while its rows are checked. Fails if a customer has no level; then fill the rows and run again.",
+          "doc": "Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.",
+          "administratorText": "Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -97,7 +100,8 @@
         {
           "name": "create-table",
           "checksum": "v1:fcd7c809cf3dbcb166fd96c3e71e858789a4c159f6f7c2d5c1e6be0dfc24a1f1",
-          "doc": "Creates the empty table review. No other table is locked.",
+          "doc": "Creates the empty table review.",
+          "administratorText": "Creates a new, empty table; no existing table is locked or read, except for a short lock on a table that a foreign key refers to. After a failure the transaction is rolled back and the table does not exist.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -110,7 +114,8 @@
         {
           "name": "fk-book",
           "checksum": "v1:426a7335bcdb53e691a14f3286e4d9967b19e18ce0db61ee2aa23065fe90b4cb",
-          "doc": "Links every review to its book. Blocks writes to review and book while review is checked; review is new and has few rows.",
+          "doc": "Links every review to its book. The table review is new and has few rows, so the check is short.",
+          "administratorText": "A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -123,7 +128,8 @@
         {
           "name": "fk-customer",
           "checksum": "v1:1b3fe3a75f4fe3571e96f281094d7941e34a2ce72d354b1bd69164fb7c6d19db",
-          "doc": "Links every review to its customer. Blocks writes to review and customer while review is checked; review is new and has few rows.",
+          "doc": "Links every review to its customer. The table review is new and has few rows, so the check is short.",
+          "administratorText": "A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -136,7 +142,8 @@
         {
           "name": "index-book",
           "checksum": "v1:3e42da17ec5e0197b6dff7e9afed933fbc8347797c6faa71f30bd98066a1f1c2",
-          "doc": "Builds the index of the reviews of a book. Blocks writes to review while it is built.",
+          "doc": "Builds the index of the reviews of a book.",
+          "administratorText": "Without `concurrently`, the index is built under a SHARE lock: the table can be read, but writes wait until the whole table is read and sorted. With `concurrently` writes go on; the table is read twice, and the statement runs outside a transaction. A failed concurrent build leaves an invalid index, which the next run drops before it tries again.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -190,7 +197,8 @@
         {
           "name": "index",
           "checksum": "v1:09382d5a6d84ee88ce142912f0783f6ddbefc650942de79ac8c3f9df919511c9",
-          "doc": "Builds the index of the orders of a customer while orders stays readable and writable. A failed build leaves an invalid index, which the next run drops and builds again.",
+          "doc": "Builds the index of the orders of a customer while orders stays readable and writable.",
+          "administratorText": "Without `concurrently`, the index is built under a SHARE lock: the table can be read, but writes wait until the whole table is read and sorted. With `concurrently` writes go on; the table is read twice, and the statement runs outside a transaction. A failed concurrent build leaves an invalid index, which the next run drops before it tries again.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -216,7 +224,8 @@
         {
           "name": "create-status-table",
           "checksum": "v1:06fe85072a15b7e15bdc4e92adbaa04735da4cc57f3392b69722242f3d18cc36",
-          "doc": "Creates the empty table order_status. No other table is locked.",
+          "doc": "Creates the empty table order_status.",
+          "administratorText": "Creates a new, empty table; no existing table is locked or read, except for a short lock on a table that a foreign key refers to. After a failure the transaction is rolled back and the table does not exist.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -242,7 +251,8 @@
         {
           "name": "add-status-id",
           "checksum": "v1:cf0b54d570650f5262478046c444ab8169c494aba5c99159afa302534f919d9b",
-          "doc": "Adds the column status_id to orders, empty. A short lock on orders; the table is not read.",
+          "doc": "Adds the column status_id to orders, empty.",
+          "administratorText": "Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -256,6 +266,7 @@
           "name": "link-status",
           "checksum": "v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8",
           "doc": "Sets status_id from the old text status, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.",
+          "administratorText": "Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.",
           "verifyBefore": [],
           "verifyAfter": [],
           "batch": {
@@ -277,6 +288,7 @@
           "name": "default-unknown",
           "checksum": "v1:17a5ddc83b5f4318bb8da3e363e83afbee6940222bee8b02fcaaf6149df60a56",
           "doc": "Gives the orders whose status is not known the status UNKNOWN. Fails if more than 1000 orders would change; then look at the old statuses first.",
+          "administratorText": "Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.",
           "verifyBefore": [],
           "verifyAfter": [
             {
@@ -299,7 +311,8 @@
         {
           "name": "status-fk",
           "checksum": "v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f",
-          "doc": "Links every order to its status without blocking orders while its rows are checked. Fails if an order points to no status.",
+          "doc": "Links every order to its status. Fails if an order points to no status.",
+          "administratorText": "Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -316,7 +329,8 @@
         {
           "name": "status-mandatory",
           "checksum": "v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a",
-          "doc": "Makes status_id mandatory without blocking orders while its rows are checked.",
+          "doc": "Makes status_id mandatory.",
+          "administratorText": "Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -409,7 +423,8 @@
         {
           "name": "add-column",
           "checksum": "v1:a2ec6b440775e1a479b8abea2917334b27d88602f6a4f2c3af4963e2a01c03ec",
-          "doc": "Adds the column ship_by to orders, empty. A short lock on orders; the table is not read.",
+          "doc": "Adds the column ship_by to orders, empty.",
+          "administratorText": "Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -423,6 +438,7 @@
           "name": "fill-ship-by",
           "checksum": "v1:2927b2a35c2338d449df4b3190e7d49b315504e9101ce39f35238ac1f677e3b7",
           "doc": "Sets ship_by to three days after the order was created, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.",
+          "administratorText": "Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.",
           "verifyBefore": [],
           "verifyAfter": [
             {
@@ -472,7 +488,8 @@
         {
           "name": "price-not-negative",
           "checksum": "v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63",
-          "doc": "Refuses negative prices from now on. Checks the books without blocking book; fails, naming the books, if a price is negative already.",
+          "doc": "Refuses negative prices from now on. Fails, naming the books, if a price is negative already.",
+          "administratorText": "Adds the constraint as not valid under an ACCESS EXCLUSIVE lock held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row breaks the rule, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.",
           "verifyBefore": [
             {
               "text": "none: book.price_cents < 0",
@@ -533,7 +550,8 @@
         {
           "name": "widen-total",
           "checksum": "v1:4650afd17cd9490add7b0ea5ea8c8c5b5ce14dec3e2e53e67191f581fdaa262d",
-          "doc": "Changes total_cents of orders to bigint. Rewrites orders and its indexes under a lock that blocks reads and writes; the view v_order_totals is dropped before and created again after.",
+          "doc": "Changes total_cents of orders to bigint. The view v_order_totals is dropped before and created again after.",
+          "administratorText": "Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes. A new or dropped default and `drop not null` change only the catalog and hold it for a moment; `set not null` reads every row while it holds it, and a new type rewrites the table and its indexes unless the old values fit as they are, such as a longer `varchar`. After a failure the transaction is rolled back and the column is as before.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [
@@ -562,6 +580,7 @@
           "name": "relink",
           "checksum": "v1:7d3bbcfc038262e6a766eabdf67b5b8b320500358002a1caca9dcbeb91f847cd",
           "doc": "Corrects the orders that release 1.2.0 set to UNKNOWN although their old status is known. Runs only where link-status ran.",
+          "administratorText": "Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.",
           "when": {
             "text": "ran order-status.link-status",
             "sql": "pg_temp.migace_ran('01JG1D5R8Y3B6F9J2L4N7Q0T3W', array['link-status'])"
@@ -592,7 +611,8 @@
         {
           "name": "rename-mail",
           "checksum": "v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83",
-          "doc": "Renames the column mail of customer to email. A short lock on customer; an application that still uses mail fails from then on.",
+          "doc": "Renames the column mail of customer to email.",
+          "administratorText": "Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.",
           "verifyBefore": [],
           "verifyAfter": [],
           "steps": [

@@ -4,7 +4,7 @@ doc: Every order gets a ship-by date, three days after its creation
 
 parts:
   - add-column:
-      doc: Adds the column ship_by to orders, empty. A short lock on orders; the table is not read.
+      doc: Adds the column ship_by to orders, empty.
       do: alter table orders add column ship_by date
 
   - fill-ship-by:

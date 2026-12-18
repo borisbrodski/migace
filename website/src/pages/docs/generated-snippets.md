@@ -32,6 +32,8 @@ Because the expected schema comes from a real PostgreSQL database, `mig make` se
 
 Every generated constraint and index gets a name, so later snippets can refer to it.
 
+Every generated part gets a `doc` of one sentence that says what it changes, such as `Adds the column customer.phone.` What the statement does to the database, its lock and what a failure leaves behind, is not repeated in every part: the [migration script](/docs/running-migrations/#the-migration-script) adds that text for the administrator. If you want it in the snippet, to adapt it, run `mig make --doc full` or set [`make.doc: full`](/docs/configuration/) for the project or for yourself.
+
 ## It asks what it cannot know
 
 Some changes need a decision. `mig make` asks in the terminal.

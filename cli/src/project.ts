@@ -23,11 +23,14 @@ export interface Project {
     folder(name: 'schema' | 'migrations' | 'baselines'): string;
 }
 
-export async function projectOf(invocation: Invocation, databases: DatabaseProvider): Promise<Project> {
+/** `more` names the options of the command that give a machine setting: the option, and the setting it gives. */
+export async function projectOf(invocation: Invocation, databases: DatabaseProvider, more: Record<string, string> = {}): Promise<Project> {
     const { environment, options } = invocation;
     const given = new Map<string, string>();
-    if (typeof options.get('color') === 'string') {
-        given.set('color', options.get('color') as string);
+    for (const [option, setting] of Object.entries({ color: 'color', ...more })) {
+        if (typeof options.get(option) === 'string') {
+            given.set(setting, options.get(option) as string);
+        }
     }
     const engine = await databases.describe();
     const settings = readSettings(environment, options.get('project') as string | undefined, given, { 'postgresql.version': engine.majorVersion });

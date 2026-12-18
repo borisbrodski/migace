@@ -158,6 +158,16 @@ export const DEFINITIONS: Definition[] = [
             return number;
         },
     },
+    {
+        // The doc of a part that mig make writes: the sentence of the change, or the text for administrators of its construct too.
+        name: 'make.doc', kind: 'machine', default: 'short',
+        check: value => {
+            if (value !== 'short' && value !== 'full') {
+                throw new WrongValue('make.doc takes short or full.');
+            }
+            return value;
+        },
+    },
 ];
 
 /** Settings that the website describes and that are not built yet. */

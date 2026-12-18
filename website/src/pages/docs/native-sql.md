@@ -52,7 +52,7 @@ migrations/20260608-1500-book-title-search.migql.yaml, part "title-lower-index":
 
 Your own functions are brought up to date after all snippets, so a part would meet whatever version the database happens to have. See [Views, functions and triggers](/docs/views-functions-triggers/#snippets-do-not-use-them).
 
-- Which functions come with PostgreSQL depends on the version. The build uses the lowest version your project runs on, so a function that is new in PostgreSQL 18 is refused for a project that still runs on 15.
+- Which functions come with PostgreSQL depends on the version. The build uses the lowest version your project runs on, the setting [`postgresql.version`](/docs/configuration/), so a function that is new in PostgreSQL 18 is refused for a project that still runs on 15, 16 or 17. MIG-Ace has the list of the functions of each version from 15 to 18, taken from the packages of the PostgreSQL project.
 - `execute` in a `do` block runs a text. The build accepts it only for a single text in quotes, which it reads like any statement. A text that is put together while the block runs cannot be checked and is refused.
 - A function that runs without being named is not a call of the part: a trigger, the default of a column, a check constraint. A native `insert` into a table with a trigger is fine.
 

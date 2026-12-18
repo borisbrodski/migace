@@ -24,7 +24,7 @@ export interface GeneratedPart {
     objects: string[];
     /** The construct of MigQL whose text for administrators the doc has, such as `create-table`. */
     construct?: string;
-    /** What the part changes, for the administrator: the summary, then the text of its construct. */
+    /** What the part changes, for the administrator: the summary, and in a full doc the text of its construct. */
     doc: string;
     body: PartBody;
     /** What is still to decide. The statement holds `?` where the answer goes. */
@@ -103,9 +103,10 @@ function inPhase(change: Change, draft: Draft): Draft {
 
 /**
  * The parts for the changes, with unique names, in the order of the changes. `schema` is A, the schema that the
- * changes lead to.
+ * changes lead to. A `short` doc is the sentence of the change; a `full` one has the text for administrators of the
+ * construct too, which the script adds to a short one.
  */
-export async function partsOf(changes: Change[], questions: Questions, schema: SchemaModel): Promise<GeneratedPart[]> {
+export async function partsOf(changes: Change[], questions: Questions, schema: SchemaModel, doc: 'short' | 'full' = 'short'): Promise<GeneratedPart[]> {
     const drafts: Draft[] = [];
     for (const change of changes) {
         drafts.push(...(await draftsOf(change, questions, schema)).map(draft => inPhase(change, draft)));
@@ -114,7 +115,7 @@ export async function partsOf(changes: Change[], questions: Questions, schema: S
     return drafts.map(({ sentence, provides, requires, ...draft }) => {
         const count = (used.get(draft.name) ?? 0) + 1;
         used.set(draft.name, count);
-        const text = draft.construct ? ADMINISTRATOR_TEXTS[draft.construct] : undefined;
+        const text = draft.construct && doc === 'full' ? ADMINISTRATOR_TEXTS[draft.construct] : undefined;
         return {
             ...draft,
             name: count === 1 ? draft.name : `${draft.name}-${count}`,

@@ -184,6 +184,7 @@ for (const [name, { tables, change: [from, to] }] of Object.entries(RINGS)) {
     CASES[`a ring of ${name}, dropped`] = { before: shop(['', tables]), after: shop() };
 }
 
+// M6.5-AC-16: the harness installs each schema once, see round-trip.ts.
 describe('The snippets of mig make, run on the schema before, reach the schema after', () => {
     for (const [name, { before, after, ...options }] of Object.entries(CASES)) {
         for (const single of [false, true]) {

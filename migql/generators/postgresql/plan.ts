@@ -6,6 +6,8 @@ import {
     isAlterColumn, isAlterTable, isBatchEntry, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
     isDocEntry, isNativeEntry, isRetiredEntry, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
 } from '../../src/generated/ast.js';
+import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
+import { constructOf } from '../../src/constructs/construct-of.js';
 import { boundsOf } from '../../src/expect-rows.js';
 import { nameEntry, partsOf, slugOf } from '../../src/model/snippet.js';
 import type { Project, ProjectSnippet } from '../../src/project.js';
@@ -205,10 +207,13 @@ function compilePart(part: Part, checksum: string): PlanPart {
     const formerNames = part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names);
     const stop = part.entries.find(isStopEntry);
     const doc = part.entries.find(isDocEntry)?.text.trimEnd();
+    const construct = retired === undefined && stop === undefined ? constructOf(part) : undefined;
+    const administratorText = construct === undefined ? undefined : ADMINISTRATOR_TEXTS[construct];
     return {
         name: part.name,
         checksum,
         ...(doc ? { doc } : {}),
+        ...(administratorText ? { administratorText } : {}),
         ...(formerNames.length > 0 ? { formerNames } : {}),
         ...(retired ? { retired } : {}),
         ...conditionsOf(part),

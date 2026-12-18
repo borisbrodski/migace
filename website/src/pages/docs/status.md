@@ -2,7 +2,7 @@
 layout: ../../layouts/Doc.astro
 title: What exists today
 description: The implementation status of MIG-Ace - which features are built and tested, which are specified and next, and which are designed but not started.
-lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 17 December 2026.
+lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 18 December 2026.
 ---
 
 ## In one paragraph
@@ -32,10 +32,10 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | Conditions that name a release: `ran … from 1.2.0` | Designed |
 | `batch` and `expect-rows` with named bounds for large [data migrations](/docs/data-migrations/) | Built |
 | The [questions about the schema](/docs/conditions/#what-you-can-test): constraints, sequences, whether a column may be empty, its type, whether a table has rows | Built |
-| A [native part](/docs/native-sql/#the-functions-a-native-part-may-call) calls only the functions that come with PostgreSQL, also in a `do` block | Built |
+| A [native part](/docs/native-sql/#the-functions-a-native-part-may-call) calls only the functions that come with PostgreSQL, also in a `do` block | Built; checked against the functions of the version of the project, 15 to 18 |
 | A native part does not [change a view, a function, a procedure or a trigger](/docs/native-sql/#what-a-native-part-may-not-change), nor use `cascade` | Built |
 | A [description](/docs/snippets/#descriptions-for-the-administrator) for every snippet and part, as comments in the script and in the log of a failed part | Built |
-| A text for administrators for every construct: lock, rewrite, what a failure leaves behind | Built; `mig make` writes it into every part |
+| A text for administrators for every construct: lock, rewrite, what a failure leaves behind | Built; the script adds it to the description of every part, and `mig make --doc full` writes it into the snippet |
 
 ## From snippets to SQL
 

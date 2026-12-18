@@ -1,0 +1,143 @@
+{
+  "command": "cd cli && npx vitest run test/make/llm-testdata test/make/files test/make/compiles",
+  "breaks": [
+    {
+      "name": "llm-testdata 1: column.generated !== undefined || column.identity !== undefined",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "column.generated !== undefined || column.identity !== undefined",
+      "replacement": "column.generated !== undefined"
+    },
+    {
+      "name": "llm-testdata 2: column.generated !== undefined || column.identity !== undefined",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "column.generated !== undefined || column.identity !== undefined",
+      "replacement": "column.identity !== undefined"
+    },
+    {
+      "name": "llm-testdata 3: plain.filter(column => !column.nullable && column.default === undefine",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "plain.filter(column => !column.nullable && column.default === undefined)",
+      "replacement": "plain.filter(column => !column.nullable)"
+    },
+    {
+      "name": "llm-testdata 4: plain.filter(column => !column.nullable && column.default === undefine",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "plain.filter(column => !column.nullable && column.default === undefined)",
+      "replacement": "plain.filter(column => column.default === undefined)"
+    },
+    {
+      "name": "llm-testdata 5: const needed = asked.filter(each => each.columns.length > 0);",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "const needed = asked.filter(each => each.columns.length > 0);",
+      "replacement": "const needed = asked;"
+    },
+    {
+      "name": "llm-testdata 6: typeof value === 'number' && /^-?\\d+(\\.\\d+)?$/.test(String(value))",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "typeof value === 'number' && /^-?\\d+(\\.\\d+)?$/.test(String(value))",
+      "replacement": "typeof value === 'number'"
+    },
+    {
+      "name": "llm-testdata 7: return typeof value === 'boolean' ? String(value) : undefined;",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "return typeof value === 'boolean' ? String(value) : undefined;",
+      "replacement": "return String(value);"
+    },
+    {
+      "name": "llm-testdata 8: typeof value === 'string' && !/[\\r\\n]/.test(value)",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "typeof value === 'string' && !/[\\r\\n]/.test(value)",
+      "replacement": "typeof value === 'string'"
+    },
+    {
+      "name": "llm-testdata 9: value.replace(/'/g, \"''\")",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "value.replace(/'/g, \"''\")",
+      "replacement": "value"
+    },
+    {
+      "name": "llm-testdata 10: filter(([id]) => !ids.has(id)).reduce((sum, [, value]) => sum + Object",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "filter(([id]) => !ids.has(id)).reduce((sum, [, value]) => sum + Object.keys(keysOf(value)).length, 0)",
+      "replacement": "filter(([id]) => !ids.has(id)).length"
+    },
+    {
+      "name": "llm-testdata 11: + Object.keys(given).filter(key => !columns.some(column => column.name",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": " + Object.keys(given).filter(key => !columns.some(column => column.name === key)).length",
+      "replacement": ""
+    },
+    {
+      "name": "llm-testdata 12: return row.length > 0 ? { ...entry, row } : entry;",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "return row.length > 0 ? { ...entry, row } : entry;",
+      "replacement": "return { ...entry, row };"
+    },
+    {
+      "name": "llm-testdata 13: && !Array.isArray(value) ? value",
+      "file": "cli/src/make/llm-testdata.ts",
+      "text": "&& !Array.isArray(value) ? value",
+      "replacement": "? value"
+    },
+    {
+      "name": "files 1: const inFlow = row.every(([, literal]) => !/\\s#/.test(literal));",
+      "file": "cli/src/make/files.ts",
+      "text": "const inFlow = row.every(([, literal]) => !/\\s#/.test(literal));",
+      "replacement": "const inFlow = true;"
+    },
+    {
+      "name": "files 2: const entries = snippet.entries ?? testEntries(snippet);",
+      "file": "cli/src/make/files.ts",
+      "text": "const entries = snippet.entries ?? testEntries(snippet);",
+      "replacement": "const entries = testEntries(snippet);"
+    },
+    {
+      "name": "files 3: `${name(column)}: ${literal}`",
+      "file": "cli/src/make/files.ts",
+      "text": "`${name(column)}: ${literal}`",
+      "replacement": "`${column}: ${literal}`"
+    },
+    {
+      "name": "make-command 1: const writing = snippets.flatMap(snippet => (snippet.doc !== undefined",
+      "file": "cli/src/make-command.ts",
+      "text": "const writing = snippets.flatMap(snippet => (snippet.doc !== undefined ? [snippet.doc] : []));",
+      "replacement": "const writing = snippets.map(snippet => snippet.doc ?? snippet.parts.map(part => part.doc).join(' '));",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-llm"
+    },
+    {
+      "name": "make-command 2: const asksValues = llm !== undefined && named !== 'unreachable' && !sn",
+      "file": "cli/src/make-command.ts",
+      "text": "const asksValues = llm !== undefined && named !== 'unreachable' && !snippets.some(snippet => snippet.parts.some(part => part.todo !== undefined));",
+      "replacement": "const asksValues = llm !== undefined && named !== 'unreachable';",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-llm"
+    },
+    {
+      "name": "make-command 3: const asksValues = llm !== undefined && named !== 'unreachable' &&",
+      "file": "cli/src/make-command.ts",
+      "text": "const asksValues = llm !== undefined && named !== 'unreachable' &&",
+      "replacement": "const asksValues = llm !== undefined &&",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-llm"
+    },
+    {
+      "name": "make-command 4: leftOut += result.leftOut;",
+      "file": "cli/src/make-command.ts",
+      "text": "            leftOut += result.leftOut;\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-llm"
+    },
+    {
+      "name": "make-command 5: stderr.write(`warning: the answer of the LLM for the test data of ${sn",
+      "file": "cli/src/make-command.ts",
+      "text": "                stderr.write(`warning: the answer of the LLM for the test data of ${snippet.name} is not used: ${result.wrong}.\\n`);\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-llm"
+    },
+    {
+      "name": "make-command 6: const tables = [...new Set(asked.filter(each => each.columns.length > ",
+      "file": "cli/src/make-command.ts",
+      "text": "const tables = [...new Set(asked.filter(each => each.columns.length > 0).map(each => each.entry.table))];",
+      "replacement": "const tables: string[] = [];",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-llm"
+    }
+  ]
+}

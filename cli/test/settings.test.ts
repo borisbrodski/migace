@@ -28,6 +28,7 @@ const DEFAULTS = [
     ['llm.api-key', 'none', 'default'],
     ['llm.timeout', '300', 'default'],
     ['llm.context-length', '8000', 'default'],
+    ['make.doc', 'short', 'default'],
 ];
 
 // M5.1-AC-09
@@ -118,7 +119,7 @@ describe('A key that this version does not know', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: dialects, postgresql.version, postgresql.schema, ' +
-            'schema, migrations, baselines, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length.\n');
+            'schema, migrations, baselines, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
     });
 
     test('also below a key', async () => {
@@ -147,6 +148,7 @@ describe('A value of the wrong kind', () => {
         ['postgresql:\n  version: "16"', 'migace.yaml:2: postgresql.version takes a whole number, the major version of PostgreSQL in production, such as 16.'],
         ['postgresql:\n  version: sixteen', 'migace.yaml:2: postgresql.version takes a whole number, the major version of PostgreSQL in production, such as 16.'],
         ['postgresql:\n  version: 16.2', 'migace.yaml:2: postgresql.version takes a whole number, the major version of PostgreSQL in production, such as 16.'],
+        // M6.5-AC-05
         ['postgresql:\n  version: 14', 'migace.yaml:2: postgresql.version is 14; MIG-Ace supports PostgreSQL 15 and newer.'],
         ['dialects: [postgresql, oracle]', 'migace.yaml:1: dialects lists the databases of the project; this version knows postgresql only, not oracle.'],
         ['dialects: postgresql', 'migace.yaml:1: dialects takes a list: dialects: [postgresql].'],
@@ -201,7 +203,7 @@ describe('The machine setting color', () => {
 
         expect((await config({}, { home })).stderr).toBe('mig config: ~/.config/migace/config.yaml:1: color takes auto, always or never.\n');
         expect((await config({ 'migace.local.yaml': 'colour: always\n' })).stderr)
-            .toBe('mig config: migace.local.yaml:1: there is no setting "colour". The settings: color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length.\n');
+            .toBe('mig config: migace.local.yaml:1: there is no setting "colour". The settings: color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
         expect((await config({}, { env: { MIGACE_COLOR: 'blue' } })).stderr).toBe('mig config: MIGACE_COLOR: color takes auto, always or never.\n');
     });
 });
@@ -232,7 +234,7 @@ describe('The settings of the LLM', () => {
             { home, env: { MIGACE_LLM_MODEL: 'other' } });
 
         expect(code).toBe(0);
-        expect(rows.slice(-5, -1)).toEqual([
+        expect(rows.slice(-6, -2)).toEqual([
             ['llm.endpoint', 'http://localhost:8080/v1', 'migace.yaml'],
             ['llm.model', 'other', 'MIGACE_LLM_MODEL'],
             ['llm.api-key', '(set)', '~/.config/migace/config.yaml'],
@@ -256,15 +258,35 @@ describe('The settings of the LLM', () => {
 
     test('a time limit is a whole number of seconds above 0', async () => {
         expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '0' } })).stderr).toBe('mig config: MIGACE_LLM_TIMEOUT: llm.timeout takes a whole number of seconds above 0.\n');
-        expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '120' } })).rows.at(-2)).toEqual(['llm.timeout', '120', 'MIGACE_LLM_TIMEOUT']);
+        expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '120' } })).rows.at(-3)).toEqual(['llm.timeout', '120', 'MIGACE_LLM_TIMEOUT']);
         // M6.3-AC-06
         expect((await config({}, { env: { MIGACE_LLM_CONTEXT_LENGTH: '999' } })).stderr)
             .toBe('mig config: MIGACE_LLM_CONTEXT_LENGTH: llm.context-length takes a whole number of tokens, 1000 or more.\n');
-        expect((await config({}, { env: { MIGACE_LLM_CONTEXT_LENGTH: '32000' } })).rows.at(-1)).toEqual(['llm.context-length', '32000', 'MIGACE_LLM_CONTEXT_LENGTH']);
+        expect((await config({}, { env: { MIGACE_LLM_CONTEXT_LENGTH: '32000' } })).rows.at(-2)).toEqual(['llm.context-length', '32000', 'MIGACE_LLM_CONTEXT_LENGTH']);
     });
 
     test('a model and a key are not empty', async () => {
         expect((await config({ 'migace.yaml': "llm:\n  model: ''\n" })).stderr).toBe('mig config: migace.yaml:2: llm.model takes the name of a model of the server.\n');
         expect((await config({}, { env: { MIGACE_LLM_API_KEY: '' } })).stderr).toBe('mig config: MIGACE_LLM_API_KEY: llm.api-key takes the key of the server.\n');
+    });
+});
+
+// M6.5-AC-23
+describe('The machine setting make.doc', () => {
+    const doc = (rows: string[][]) => rows.find(row => row[0] === 'make.doc');
+
+    test('is short or full, and comes from a variable, the local file, the project file or the user file; mig config shows it', async () => {
+        const home = folderWith({ '.config/migace/config.yaml': 'make:\n  doc: full\n' });
+        const files = { 'migace.yaml': 'make:\n  doc: short\n', 'migace.local.yaml': 'make:\n  doc: full\n' };
+
+        expect(doc((await config(files, { home, env: { MIGACE_MAKE_DOC: 'short' } })).rows)).toEqual(['make.doc', 'short', 'MIGACE_MAKE_DOC']);
+        expect(doc((await config(files, { home })).rows)).toEqual(['make.doc', 'full', 'migace.local.yaml']);
+        expect(doc((await config({ 'migace.yaml': 'make:\n  doc: short\n' }, { home })).rows)).toEqual(['make.doc', 'short', 'migace.yaml']);
+        expect(doc((await config({}, { home })).rows)).toEqual(['make.doc', 'full', '~/.config/migace/config.yaml']);
+        expect(doc((await config({})).rows)).toEqual(['make.doc', 'short', 'default']);
+    });
+
+    test('takes no other value', async () => {
+        expect((await config({ 'migace.yaml': 'make:\n  doc: long\n' })).stderr).toBe('mig config: migace.yaml:2: make.doc takes short or full.\n');
     });
 });

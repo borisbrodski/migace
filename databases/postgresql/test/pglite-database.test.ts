@@ -45,6 +45,19 @@ describe('A database of PGlite', () => {
         expect(await target.query('select id from t where id > $1', [1])).toEqual([{ id: 2 }]);
     });
 
+    // M6.5-AC-16
+    test('is a copy of one new cluster that the process keeps, and its own database: a new cluster for each took four times as long', async () => {
+        const [first, second, third] = await Promise.all([database(), database(), database()]);
+        const cluster = (target: typeof first) => target.query('select system_identifier::text as id from pg_control_system()');
+
+        await first.send('create table only_here (id integer)');
+
+        expect(await cluster(second)).toEqual(await cluster(first));
+        expect(await cluster(third)).toEqual(await cluster(first));
+        const tables = "select count(*)::integer as tables from pg_tables where tablename = 'only_here'";
+        expect([await first.query(tables), await second.query(tables), await third.query(tables)]).toEqual([[{ tables: 1 }], [{ tables: 0 }], [{ tables: 0 }]]);
+    });
+
     test('loads a file of SQL', async () => {
         const target = await database();
 
@@ -74,6 +87,11 @@ describe('A database of PGlite', () => {
         const { version } = installedPackage('@electric-sql/pglite');
 
         expect(await PGLITE.describe()).toEqual({ text: `PostgreSQL 18.7 (PGlite ${version})`, majorVersion: 18 });
+    });
+
+    // M6.5-AC-16
+    test('is asked for its version once in a process: the answer is kept, since starting a database takes about a second', async () => {
+        expect(await PGLITE.describe()).toBe(await PGLITE.describe());
     });
 });
 

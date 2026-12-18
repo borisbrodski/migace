@@ -34,7 +34,8 @@ mise install           # the pinned Node and JDK
 npm install            # installs every package; fails on an unsupported Node version
 npm run build          # generates the Langium parser and compiles every package
 npm run lint           # ESLint, including the rule that keeps core/ free of database code
-npm test               # all tests of all packages; needs no database server, no JDK and no network
+npm test               # the fast stage of the tests; needs no database server, no JDK and no network
+npm run test:slow      # the slow stage: the round trips of mig make and whole commands on the bookshop; before a push
 npm run test:java      # the tests of the Java runner, with Gradle; needs a JDK
 npm run test:server    # the tests on a real PostgreSQL that is installed on this computer; no Docker
 npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generated; review the diff
@@ -42,12 +43,12 @@ npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generat
 
 ### Tests, coverage and proof
 
-| | Measured on 2026-12-17; mutation scores from 2026-12-08 | Enforced |
+| | Measured on 2026-12-18; mutation scores from 2026-12-08 | Enforced |
 |---|---|---|
-| Tests, TypeScript | 2,794 | all pass |
+| Tests, TypeScript | 3,037 | all pass |
 | Tests, Java runner | 59 | all pass |
-| Tests on a real PostgreSQL (15 and 18) | 40 | all pass |
-| TypeScript: lines / branches / functions | 99.2 % / 95.1 % / 99.4 % | 99 % / 94 % / 99 % |
+| Tests on a real PostgreSQL (15 and 18) | 66 | all pass |
+| TypeScript: lines / branches / functions | 99.2 % / 95.4 % / 99.4 % | 99 % / 94 % / 99 % |
 | Java runner: lines / branches | 95 % / 94 % | 95 % / 94 % |
 | Mutation score, Java runner | 97 % | reported |
 | Mutation score, `core/` | 95 % | reported |

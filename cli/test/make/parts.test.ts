@@ -412,9 +412,20 @@ describe('The parts of a column that the database fills', () => {
 
 // M6.1-AC-31
 describe('The doc of a part', () => {
-    const docOf = async (change: Change, questions = answers()) => (await partsOf([change], questions, SCHEMA)).map(part => part.doc);
+    const docOf = async (change: Change, questions = answers(), doc: 'short' | 'full' = 'full') => (await partsOf([change], questions, SCHEMA, doc)).map(part => part.doc);
 
-    test('is a sentence with the names of the objects, then the text for administrators of its construct', async () => {
+    // M6.5-AC-24
+    test('is short when nothing else is asked: the sentence of the change alone, and what is still to decide', async () => {
+        expect((await partsOf([{ kind: 'add-column', table: 'customer', column: LEVEL }], answers(), SCHEMA)).map(part => part.doc)).toEqual(['Adds the column customer.loyalty_level.']);
+        expect(await docOf({ kind: 'create-table', table: REVIEW }, answers(), 'short')).toEqual([
+            'Creates the table review.', 'Adds the foreign key fk_review_book from review to book.', 'Adds the index ix_review_book on review.',
+        ]);
+        expect(await docOf({ kind: 'set-not-null', table: 'customer', column: { ...CUSTOMER.columns[2], nullable: false } }, answers(), 'short'))
+            .toEqual(['Fills the empty rows of the column customer.mail. Still to decide: Choose a value for the rows of customer that exist.', 'Makes the column customer.mail mandatory.']);
+    });
+
+    // M6.5-AC-24
+    test('is full when that is asked: a sentence with the names of the objects, then the text for administrators of its construct', async () => {
         expect(await docOf({ kind: 'add-column', table: 'customer', column: LEVEL }))
             .toEqual([`Adds the column customer.loyalty_level. ${ADMINISTRATOR_TEXTS['alter-table-add-column']}`]);
         expect(await docOf({ kind: 'add-column', table: 'customer', column: { ...LEVEL, nullable: false } }, answers({ values: { 'customer.loyalty_level': "'X'" } }))).toEqual([

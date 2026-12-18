@@ -45,6 +45,7 @@ export function makeCommand(databases: DatabaseProvider, sources: MakeSources = 
             { name: 'batch', description: 'Asks nothing: every open decision becomes a todo, and a removal is accepted with a note.' },
             { name: 'empty', description: 'Writes a snippet with the given name and no parts, only a todo, without comparing.' },
             { name: 'no-llm', description: 'Names the snippets and parts without an LLM, also when llm.endpoint is set.' },
+            { name: 'doc', value: 'length', description: 'The doc of a part: short, the sentence of the change, or full, with the text for administrators of its construct. Default: the setting make.doc, short.' },
         ],
         async run(invocation: Invocation) {
             const [name, ...more] = invocation.args;
@@ -54,7 +55,7 @@ export function makeCommand(databases: DatabaseProvider, sources: MakeSources = 
             if (name !== undefined && !isSlug(name)) {
                 throw new UsageError(`"${name}" is not a slug. A name is made of lower-case letters and digits, with single dashes between words: order-status.`);
             }
-            const project = await projectOf(invocation, databases);
+            const project = await projectOf(invocation, databases, { doc: 'make.doc' });
             const taken = name === undefined ? undefined : takenSnippets(project).find(snippet => snippet.name === name);
             if (taken) {
                 throw new UsageError(`a snippet is named ${name} already: ${taken.file}. Slugs are unique in a project; give another name.`);
@@ -136,7 +137,7 @@ class Make {
             stderr.write(`mig make: the new tables cannot have rows: ${ringText(order.ring)}. No file was written.\n`);
             return EXIT.problem;
         }
-        const parts = await (this.sources.parts ?? partsOf)(generated, questions, expected.model);
+        const parts = await (this.sources.parts ?? partsOf)(generated, questions, expected.model, this.project.settings.get<'short' | 'full'>('make.doc'));
         const single = this.invocation.options.has('single-snippet');
         const options = { single, ...(name !== undefined ? { name } : {}) };
         const llm = configuredModel(this.project, this.invocation);

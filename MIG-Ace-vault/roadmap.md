@@ -34,7 +34,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M6.2 LLM names and descriptions | An LLM groups and names the generated snippets and parts and writes their descriptions for administrators; the statements stay the same. | done |
 | M6.3 LLM test data | Realistic values for the test data entries of generated snippets; the whole schema with comments as the context of every question to the LLM. | done |
 | M6.4 Corrections | The answers to the review of `mig make`: `current_date` in MigQL, test rows that pass a check, rings of foreign keys. | done |
-| M6.5 Corrections | The findings of the review of 18 December: lists of built-in functions for PostgreSQL 15 to 18 from the packages of the project, a mutation score for the command package, a fast and a slow stage of tests, deliberate breaks only in a copy. | spec written |
+| M6.5 Corrections | The findings of the review of 18 December: lists of built-in functions for PostgreSQL 15 to 18 from the packages of the project, a mutation score for the command package, a fast and a slow stage of tests, deliberate breaks only in a copy. | in progress: the full mutation run is left |
 | M7 Releases and phases | Release files, the guard against accidental edits, ordering, `start` and `finish`, upgrade-path simulation. The first part, [M7.1](specs/m7-1-release-files.md), is a draft. | |
 | M8 Editor | Schema-aware completion, VS Code extension. | |
 | M9 First release | Gradle plugin, documentation checked against the tool, the website loses its banner. | |

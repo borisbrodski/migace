@@ -75,6 +75,7 @@ The file is optional. Without it, MIG-Ace uses the defaults.
 | `llm.api-key` | The key for that endpoint. | none |
 | `llm.timeout` | How many seconds MIG-Ace waits for one answer of the LLM. | `300` |
 | `llm.context-length` | How many tokens the LLM takes. MIG-Ace sends as much of the schema as fits: first the tables of the question, then their neighbours, then the rest. At least `1000`. | `8000` |
+| `make.doc` | How much `mig make` writes into the `doc` of a part. `short`: one sentence that says what the part changes; the migration script adds what the statement does to the database. `full`: that text is written into the snippet too, where you can adapt it. The option `--doc` of `mig make` sets it for one run. | `short` |
 | `proxy` | The proxy for the LLM. | none |
 | `batch` | `true` means: never ask a question. | `false` |
 | `color` | `auto`, `always` or `never`. | `auto` |

@@ -15,12 +15,13 @@ It is safe to run the script at any time, on any release of your database:
 - Parts that are missing are applied in order.
 - A run that was interrupted continues where it stopped.
 
-Every snippet and every part starts with its name and its [description](/docs/snippets/#descriptions-for-the-administrator) as comments, so that an administrator who reads the script, or looks for a part that failed, sees what it is meant to do:
+Every snippet and every part starts with its name and its [description](/docs/snippets/#descriptions-for-the-administrator) as comments, so that an administrator who reads the script, or looks for a part that failed, sees what it is meant to do. After the description of a part, the script says what its statement does to the database: the lock, what is read or rewritten, and what a failure leaves behind:
 
 ```sql
 -- @migace statement label="20260309-1400-review-table, part fk-book"
 -- part fk-book
---   Links every review to its book. Blocks writes to review and book while review is checked; review is new and has few rows.
+--   Links every review to its book. The table review is new and has few rows, so the check is short.
+--   A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.
 select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-book', …
 ```
 
@@ -125,12 +126,13 @@ The password is read from the environment variable `MIGACE_PASSWORD`. Without it
 Stopped. Nothing after this part was run.
 ```
 
-The log of the run repeats the description of the failed part after the message of PostgreSQL:
+The log of the run repeats the description of the failed part after the message of PostgreSQL, with what its statement does to the database:
 
 ```text
 20260601-0900-book-price-check, part price-not-negative: FAILED: …
 About this part:
-Refuses negative prices from now on. Checks the books without blocking book; fails, naming the books, if a price is negative already.
+Refuses negative prices from now on. Fails, naming the books, if a price is negative already.
+Adds the constraint as not valid under an ACCESS EXCLUSIVE lock held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row breaks the rule, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.
 ```
 
 Fix the cause, here the two prices, and run again. The run continues with the failed part.

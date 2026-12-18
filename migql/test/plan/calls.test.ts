@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { BUILT_IN_FUNCTIONS } from '../../generators/postgresql/built-in-functions.js';
+import { BUILT_IN_FUNCTIONS, WRITTEN_FROM } from '../../generators/postgresql/built-in-functions.js';
 import { builtInFunctions, callsIn, DEFAULT_POSTGRESQL_VERSION } from '../../generators/postgresql/calls.js';
 import { compilePlan, PlanError } from '../../generators/postgresql/plan.js';
 import { loadProject } from '../../src/project.js';
@@ -35,15 +35,26 @@ const PLACE = '20260302-0900-a.migql.yaml, part "p"';
 const ALLOWED = (version: number) => `A part may call only the functions that come with PostgreSQL ${version}.`;
 
 describe('The functions that come with PostgreSQL', () => {
-    // M4.8-AC-11
-    test('are a committed list of names for each of the versions 15 and 18; 18 has functions that 15 has not', () => {
-        expect(Object.keys(BUILT_IN_FUNCTIONS)).toEqual(['15', '18']);
-        expect(BUILT_IN_FUNCTIONS[15]).toContain('upper');
-        expect(BUILT_IN_FUNCTIONS[15]).not.toContain('uuidv7');
-        expect(BUILT_IN_FUNCTIONS[18]).toContain('uuidv7');
+    // M4.8-AC-11, M6.5-AC-01
+    test('are a committed list of names for each version from 15 to 18, each written from a server of that version', () => {
+        expect(Object.keys(BUILT_IN_FUNCTIONS)).toEqual(['15', '16', '17', '18']);
+        expect(Object.keys(WRITTEN_FROM)).toEqual(['15', '16', '17', '18']);
+        for (const version of [15, 16, 17, 18]) {
+            expect(BUILT_IN_FUNCTIONS[version]).toContain('upper');
+            expect(WRITTEN_FROM[version]).toMatch(new RegExp(`^${version}\\.\\d+$`));
+        }
     });
 
-    // M4.8-AC-11
+    // M6.5-AC-06
+    test('grow with the versions: any_value comes with 16, to_bin with 17, uuidv7 with 18', () => {
+        const since = (name: string) => [15, 16, 17, 18].filter(version => BUILT_IN_FUNCTIONS[version].includes(name));
+
+        expect(since('any_value')).toEqual([16, 17, 18]);
+        expect(since('to_bin')).toEqual([17, 18]);
+        expect(since('uuidv7')).toEqual([18]);
+    });
+
+    // M4.8-AC-11, M6.5-AC-07
     test('of PostgreSQL 18 are those of PGlite, in which MIG-Ace proves, and 18 is the version when a project names none', async () => {
         const pglite = new PGlite();
         const { rows } = await pglite.query<{ proname: string }>("select distinct proname from pg_proc where pronamespace = 'pg_catalog'::regnamespace");
@@ -54,13 +65,18 @@ describe('The functions that come with PostgreSQL', () => {
         expect(rows.map(row => row.proname).sort()).toEqual([...BUILT_IN_FUNCTIONS[18]].sort());
     });
 
-    test('of a version are those of the list of that version, or of the next lower version that has a list', () => {
-        expect(builtInFunctions(15).version).toBe(15);
-        expect(builtInFunctions(16).version).toBe(15);
-        expect(builtInFunctions(17).version).toBe(15);
-        expect(builtInFunctions(18).version).toBe(18);
-        expect(builtInFunctions(19).version).toBe(18);
-        expect(builtInFunctions(16).names.has('any_value')).toBe(false);
+    // M6.5-AC-02: the spec expected this name in no list, as a name of a distributor's build. It comes with the minor
+    // releases of the PostgreSQL project since 15.20, 16.16, 17.12 and 18.7, so every list has it; see the journal.
+    test('have the names that a minor release added, as the servers of the PostgreSQL project do', () => {
+        expect([15, 16, 17, 18].filter(version => BUILT_IN_FUNCTIONS[version].includes('binary_upgrade_set_next_attribute_versions'))).toEqual([15, 16, 17, 18]);
+    });
+
+    // M6.5-AC-05
+    test('of a version are those of the list of that version; a version above the highest list takes the highest, one below the lowest the lowest', () => {
+        expect([14, 15, 16, 17, 18, 19, 20].map(version => builtInFunctions(version).list)).toEqual([15, 15, 16, 17, 18, 18, 18]);
+        expect(builtInFunctions(16).names.has('any_value')).toBe(true);
+        expect(builtInFunctions(16).names.has('to_bin')).toBe(false);
+        expect(builtInFunctions(19).names.has('uuidv7')).toBe(true);
     });
 });
 
@@ -149,6 +165,19 @@ describe('A native part', () => {
             `${PLACE}: calls the function uuidv7, which PostgreSQL 15 does not have. ${ALLOWED(15)}`,
         ]);
         expect(await problemsOf(native('update orders set note = uuidv7()::text'), 18)).toEqual([]);
+    });
+
+    // M6.5-AC-05, M6.5-AC-06
+    test('is checked against the list of the version of the project, and the message names that version', async () => {
+        const calls = native("update orders set note = (select any_value(note) from audit) || to_bin(total_cents) || uuidv7()::text");
+        const refused = (name: string, version: number) => `${PLACE}: calls the function ${name}, which PostgreSQL ${version} does not have. ${ALLOWED(version)}`;
+
+        expect(await problemsOf(calls, 15)).toEqual([refused('any_value', 15), refused('to_bin', 15), refused('uuidv7', 15)]);
+        expect(await problemsOf(calls, 16)).toEqual([refused('to_bin', 16), refused('uuidv7', 16)]);
+        expect(await problemsOf(calls, 17)).toEqual([refused('uuidv7', 17)]);
+        expect(await problemsOf(calls, 18)).toEqual([]);
+        // No list of 19 yet: the list of 18 stands in, and the message still names the version of the project.
+        expect(await problemsOf(native('update orders set note = normalize_title(note)'), 19)).toEqual([refused('normalize_title', 19)]);
         expect(await problemsOf(native('update orders set note = normalize_title(note)'))).toEqual([
             `${PLACE}: calls the function normalize_title, which PostgreSQL 18 does not have. ${ALLOWED(18)}`,
         ]);

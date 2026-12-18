@@ -35,7 +35,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M6.2 `mig make` with an LLM: names, grouping and descriptions](m6-2-llm-names.md) | done; see the [journal](../journal/2026-12-06-m6-2-llm-names.md) |
 | [M6.3 Realistic test data in generated snippets, and the context of the LLM](m6-3-llm-test-data.md) | done; see the [journal](../journal/2026-12-17-m6-3-llm-test-data.md) |
 | [M6.4 Corrections after the review of M6.1 to M6.3](m6-4-corrections.md) | done; see the [journal](../journal/2026-12-17-m6-4-corrections.md) |
-| [M6.5 Corrections after the review of M5.5 to M6.4](m6-5-corrections.md) | open; next |
+| [M6.5 Corrections after the review of M5.5 to M6.4](m6-5-corrections.md) | in progress: built, except the full mutation run with the command package (AC-08 to AC-11); see the [journal](../journal/2026-12-18-m6-5-corrections.md) |
 | [M7.1 Release files and the guard of released snippets](m7-1-release-files.md) | draft; waits for questions 88 and 89 |
 
 M3.1 comes first: it changes how every name is generated, and the expected files of the later specs depend on it. M3.2 comes second: it changes what `do` generates. M4.2 and M4.3 do not depend on each other.

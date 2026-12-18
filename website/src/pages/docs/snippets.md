@@ -17,7 +17,7 @@ doc: Customers can review books
 
 parts:
   - create-table:
-      doc: Creates the empty table review. No other table is locked.
+      doc: Creates the empty table review.
       do: |
         create table review (
           id          bigint         not null,
@@ -30,19 +30,19 @@ parts:
         )
 
   - fk-book:
-      doc: Links every review to its book. Blocks writes to review and book while review is checked; review is new and has few rows.
+      doc: Links every review to its book. The table review is new and has few rows, so the check is short.
       do: |
         alter table review
         add constraint fk_review_book foreign key (book_id) references book
 
   - fk-customer:
-      doc: Links every review to its customer. Blocks writes to review and customer while review is checked; review is new and has few rows.
+      doc: Links every review to its customer. The table review is new and has few rows, so the check is short.
       do: |
         alter table review
         add constraint fk_review_customer foreign key (customer_id) references customer
 
   - index-book:
-      doc: Builds the index of the reviews of a book. Blocks writes to review while it is built.
+      doc: Builds the index of the reviews of a book.
       do: create index ix_review_book on review (book_id)
 ```
 
@@ -75,11 +75,13 @@ Parts are small on purpose:
 
 ## Descriptions for the administrator
 
-The administrator who runs the script on production sees statements, not intentions. `doc` says what a snippet or a part is meant to do: what it changes, which lock it takes, and what to do when it fails. Write it for that reader.
+The administrator who runs the script on production sees statements, not intentions. `doc` says what a snippet or a part is meant to do in your project: what it changes, why it is safe here, and what to do when it fails. Write it for that reader.
+
+You do not have to describe what the statement does to the database in general. For every statement of MigQL and every [action](/docs/actions/), the script adds that itself, after your text: which lock the statement takes and for how long, whether the table is read or rewritten, and what a failure leaves behind. For [native SQL](/docs/native-sql/) MIG-Ace has no such text, so say it in the `doc`.
 
 ```yaml
   - index-book:
-      doc: Builds the index of the reviews of a book. Blocks writes to review while it is built.
+      doc: Builds the index of the reviews of a book.
       do: create index ix_review_book on review (book_id)
 ```
 
@@ -92,7 +94,7 @@ A longer text goes into a block, like a statement:
         After a failure the next run continues with the orders that are left.
 ```
 
-The [migration script](/docs/running-migrations/#the-migration-script) shows every description as a comment, and the log of a failed part repeats it. A description is not part of the checksum: you may improve it in a released part without `changed`. `doc` is optional; `mig make` writes one for every part.
+The [migration script](/docs/running-migrations/#the-migration-script) shows every description as a comment, and the log of a failed part repeats it. A description is not part of the checksum: you may improve it in a released part without `changed`. `doc` is optional; `mig make` writes one for every part: one sentence that says what the part changes. With the setting [`make.doc: full`](/docs/configuration/) it also writes the general text of the statement into the snippet, where you can adapt it; the script then does not add it a second time.
 
 ## Operations
 
