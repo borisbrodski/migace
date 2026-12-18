@@ -6,7 +6,7 @@ milestone: M7.1
 
 # M7.1 Release files and the guard of released snippets
 
-This is a draft. It waits for the owner's answers to questions 87 to 89. Only what is marked **[decided]** is decided; everything else is a proposal.
+This is a draft. Question 87 is answered, see [Answers after M6.4](../decisions/answers-after-m6-4.md): the release files in the tree. It waits for the owner's answers to questions 88 and 89. Only what is marked **[decided]** is decided; everything else is a proposal.
 
 ## Goal
 
@@ -72,7 +72,7 @@ Each is **[direction]**.
 
 ### Lost snippets
 
-- **M7.1-AC-21** `mig release` fails when a snippet is missing that an older release shipped, and names the snippet and the release. How it learns of a release on another branch is question 87.
+- **M7.1-AC-21** `mig release` fails when a snippet is missing that an older release shipped, and names the snippet and the release. It looks at the release files in the tree only **[decided]**. A release on a branch that was never merged is not found; that comes later, see [After the prototype](../after-the-prototype.md).
 
 ### The website
 
@@ -83,6 +83,5 @@ Each is **[direction]**.
 
 The questions are in [Open questions](../questions/open-questions.md):
 
-- **87** How does `mig release` learn of a hotfix on another branch?
 - **88** The order of the snippets, derived from the release files or stated in the snippet; and is it part of M7.1?
 - **89** Does a release also make a baseline?
