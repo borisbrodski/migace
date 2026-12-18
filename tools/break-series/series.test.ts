@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 // @ts-expect-error: a module of the tools, written in JavaScript
-import { MARKER, broken, readBreaks, runSeries } from './series.mjs';
+import { MARKER, STOPPED, broken, readBreaks, runCommand, runSeries } from './series.mjs';
 
 const folders: string[] = [];
 const temporary = () => {
@@ -160,11 +160,63 @@ describe('A series of breaks', () => {
         expect(told[0]).toMatch(/^The series works in .+\.$/);
     });
 
+    test('tells when the tests of a break did not end and were stopped', async () => {
+        const told: string[] = [];
+
+        await runSeries({ root: repository(files), breaks: [each('first', 'one', '1')], test: () => STOPPED, tell: (line: string) => told.push(line) });
+
+        expect(told[1]).toBe('NOTICED      first  (the tests did not end and were stopped)');
+    });
+
     test('runs only the breaks that are asked for by name', async () => {
         const results = await runSeries({ root: repository(files), breaks: [each('first', 'one', '1'), each('second', 'two', '2')], only: ['second'], test: () => 1 });
 
         expect(results).toEqual([{ name: 'second', noticed: true }]);
         await expect(runSeries({ root: repository(files), breaks: [each('first', 'one', '1')], only: ['third'], test: () => 1 })).rejects.toThrow('No break has the name "third".');
+    });
+});
+
+describe('A test command of a series', () => {
+    test('gives its exit code', async () => {
+        const folder = temporary();
+
+        expect(await runCommand('node -e "process.exit(0)"', folder, 60_000)).toBe(0);
+        expect(await runCommand('node -e "process.exit(3)"', folder, 60_000)).toBe(3);
+    });
+
+    test('runs in the folder that it is given', async () => {
+        const folder = temporary();
+
+        await runCommand(`node -e "require('fs').writeFileSync('here', '')"`, folder, 60_000);
+
+        expect(fs.existsSync(path.join(folder, 'here'))).toBe(true);
+    });
+
+    // A break can turn a loop into an endless one. No test ends then, so the series ends the command.
+    test('is stopped with all its children when it does not end in its time, and has failed then', async () => {
+        const folder = temporary();
+        fs.writeFileSync(path.join(folder, 'child.cjs'), `require('fs').writeFileSync('child', String(process.pid)); for (;;) {}`);
+        fs.writeFileSync(
+            path.join(folder, 'parent.cjs'),
+            `require('child_process').spawn(process.execPath, ['child.cjs'], { stdio: 'ignore' }); setInterval(() => undefined, 1000);`,
+        );
+        const alive = (pid: number) => {
+            try {
+                process.kill(pid, 0);
+                return true;
+            } catch {
+                return false;
+            }
+        };
+
+        const started = Date.now();
+        const code = await runCommand('node parent.cjs', folder, 2_000);
+
+        expect(code).toBe(STOPPED);
+        expect(code).not.toBe(0);
+        expect(Date.now() - started).toBeLessThan(30_000);
+        const child = Number(fs.readFileSync(path.join(folder, 'child'), 'utf8'));
+        await expect.poll(() => alive(child), { timeout: 10_000 }).toBe(false);
     });
 });
 

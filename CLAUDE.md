@@ -61,7 +61,7 @@ npm run test:coverage  # both stages of the packages in one run; fails below the
 npm run test:server    # builds, then the tests on a real PostgreSQL that the tests start themselves, from the PostgreSQL installed here (15 or newer; MIGACE_POSTGRESQL_BINARIES names another)
 npm run test:generate  # rewrite the expected SQL in migql/constructs/*/generated, then review the diff
 npm run test:mutation:full  # for a release: full mutation runs of every package and the Java runner, in chunks, one process at the lowest priority; started again, it goes on where it stopped
-node tools/break-series.mjs <file of breaks>   # deliberate breaks, one at a time, in a copy of the repository; the files are in tools/break-series/breaks/
+node tools/break-series.mjs <file of breaks>   # deliberate breaks, one at a time, in a copy of the repository; a test command that does not end is stopped after 15 minutes (--limit <minutes>); the files are in tools/break-series/breaks/
 npm run test:llm       # by hand: the questions of mig baseline against a real LLM; needs MIGACE_LLM_ENDPOINT and MIGACE_LLM_MODEL
 ```
 

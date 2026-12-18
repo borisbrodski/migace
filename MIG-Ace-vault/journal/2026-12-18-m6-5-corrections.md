@@ -105,6 +105,12 @@ Before (run of `e0badd9`), on Linux: `npm test` 10 min, then the coverage run 12
 
 - **The hook** `tools/git-hooks/pre-commit` refuses a commit while `.break-series-running` exists in the working copy. The tool writes that file into its copy only; who breaks code by hand creates it first. Git ignores the file.
 
+### A break that never ends
+
+The first run of the four files stood still for three hours. The break `passing-rows 2` of `m6-4-check-values.json` removes the guard `!read.has(only)` and turns a loop into an endless one. The loop does not wait for anything, so the time limit of vitest cannot stop it, and the series waited for a test command that never ended.
+
+The series now gives every test command a time limit, 15 minutes or `--limit <minutes>`. A command that does not end in its time is stopped with all its children, and the break counts as noticed, with the note `(the tests did not end and were stopped)`. `tools/break-the-script.mjs` uses the same limit. With `--limit 2` the break above is reported after two minutes.
+
 ## The `doc` of a generated part (AC-23 to AC-26)
 
 - **`make.doc`** is a machine setting with `short`, the default, and `full`; the option is `mig make --doc`. `short` writes the sentence of the change, and what is still to decide; `full` adds the text for administrators of the construct, as before.

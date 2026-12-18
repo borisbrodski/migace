@@ -4,23 +4,23 @@
 // The series works in a copy of the repository, with the changes that are not committed, so the working tree
 // is never touched. Stored expected texts are rewritten in the copy, so that only tests of behaviour count.
 // Usage: node tools/break-the-script.mjs       (takes some minutes)
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BREAKS, summary } from './break-series/break-series.mjs';
-import { runSeries } from './break-series/series.mjs';
+import { runCommand, runSeries } from './break-series/series.mjs';
 
-const run = (command, cwd) => spawnSync(command, { cwd, shell: true, stdio: 'ignore' }).status;
+// A break that makes an endless loop is stopped after 15 minutes.
+const run = (command, cwd) => runCommand(command, cwd, 15 * 60_000);
 
 /** The tests of one break: the stored expected texts are written again first, then put back, so that only behaviour counts. */
-function test(copy) {
+async function test(copy) {
     const tests = path.join(copy, 'migql/test');
     const expected = path.join(copy, 'expected-tests');
     if (!fs.existsSync(expected)) {
         fs.cpSync(tests, expected, { recursive: true });
     }
-    const status = run('npx vitest run test/script test/plan --update', path.join(copy, 'migql'));
+    const status = await run('npx vitest run test/script test/plan --update', path.join(copy, 'migql'));
     fs.rmSync(tests, { recursive: true });
     fs.cpSync(expected, tests, { recursive: true });
     return status === 0 ? run('npx vitest run --config vitest.server.config.ts', path.join(copy, 'migql')) : status;

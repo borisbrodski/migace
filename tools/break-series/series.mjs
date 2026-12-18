@@ -1,8 +1,10 @@
 // A series of deliberate breaks for any package: proof that the tests notice a broken implementation.
 // The series works in a copy of the repository and never in the working copy. tools/break-series.mjs runs it.
+import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { clearTimeout, setTimeout } from 'node:timers';
 import { copyRepository } from './break-series.mjs';
 
 /**
@@ -53,6 +55,42 @@ export function broken(content, each) {
     return pieces.join(each.replacement);
 }
 
+/** The exit code of a test command that did not end in its time and was stopped. */
+export const STOPPED = 124;
+
+/**
+ * Runs a test command in a folder and gives its exit code. A command that does not end within `limit` milliseconds
+ * is stopped with all its children and gives STOPPED: a break can turn a loop into an endless one.
+ */
+export function runCommand(command, folder, limit) {
+    return new Promise(resolve => {
+        const windows = process.platform === 'win32';
+        // On POSIX the command leads a process group of its own, so that the whole group can be stopped.
+        const child = spawn(command, { cwd: folder, shell: true, stdio: 'ignore', detached: !windows });
+        let stopped = false;
+        const timer = setTimeout(() => {
+            stopped = true;
+            if (windows) {
+                spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+            } else {
+                try {
+                    process.kill(-child.pid, 'SIGKILL');
+                } catch {
+                    // The command ended in this moment.
+                }
+            }
+        }, limit);
+        child.on('error', () => {
+            clearTimeout(timer);
+            resolve(1);
+        });
+        child.on('exit', code => {
+            clearTimeout(timer);
+            resolve(stopped ? STOPPED : (code ?? 1));
+        });
+    });
+}
+
 /**
  * Runs the breaks one at a time in a copy of the repository. `test(copy, break)` gives the exit code of the tests:
  * zero means that no test noticed the break. `only` names the breaks to run, in place of all. `whole` is what the
@@ -92,13 +130,14 @@ export async function runSeries({ root, breaks, test, only, whole = [], tell = (
             const file = path.join(copy, each.file);
             const original = fs.readFileSync(file, 'utf8');
             fs.writeFileSync(file, broken(original, each));
-            let noticed;
+            let code;
             try {
-                noticed = await test(copy, each) !== 0;
+                code = await test(copy, each);
             } finally {
                 fs.writeFileSync(file, original);
             }
-            tell(`${noticed ? 'NOTICED' : 'NOT NOTICED'}`.padEnd(13) + each.name);
+            const noticed = code !== 0;
+            tell(`${noticed ? 'NOTICED' : 'NOT NOTICED'}`.padEnd(13) + each.name + (code === STOPPED ? '  (the tests did not end and were stopped)' : ''));
             results.push({ name: each.name, noticed });
         }
         return results;
