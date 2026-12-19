@@ -83,6 +83,10 @@ The first run had 62 breaks, and 6 were not noticed:
 | A missing part stands at the first part | The condition was not needed: a missing part is never found among the parts. The condition left the code. |
 | `mig compile` does not name the folder of the releases | Equal: without the name, the folder is found from the project file, which has the same setting. The break left the file. |
 
+## Found by the workflow on Windows
+
+The first push of M7.1 failed on Windows, in four tests of a project whose folder of releases is found from the project file. There a path has two spellings: the path of a document has its drive letter in lower case, the path of the folder of the snippets has it in upper case. The guard took them for two projects, so every released snippet was "gone". The guard now brings a path to one spelling before it looks for the project file. Linux and macOS cannot show this; the tests on Windows are its proof.
+
 ## Not part of M7.1
 
 The order of snippets by release line, a release on a branch that was never merged, conditions that name a release (`ran … from 1.2.0`), `mig archive`, and the move of the single baseline (question 91).

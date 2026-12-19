@@ -250,7 +250,7 @@
     {
       "name": "project: no project file is looked for",
       "file": "migql/src/releases/project-guard.ts",
-      "text": "return this.folder ?? this.folderOfProject(path.dirname(file));",
+      "text": "return this.folder ?? this.folderOfProject(path.dirname(URI.file(path.resolve(file)).fsPath));",
       "replacement": "return this.folder;"
     },
     {

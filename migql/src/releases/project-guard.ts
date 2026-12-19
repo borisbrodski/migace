@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { type AstNode, DocumentState, type LangiumDocument, type LangiumDocuments } from 'langium';
+import { type AstNode, DocumentState, type LangiumDocument, type LangiumDocuments, URI } from 'langium';
 import { parse } from 'yaml';
 import { type Checksum, partChecksums } from '../checksum/checksum.js';
 import { isChangedEntry, isFormerNamesEntry, isUidEntry, type Snippet } from '../generated/ast.js';
@@ -84,7 +84,8 @@ export class ReleaseGuard {
 
     /** The folder of the releases for a snippet file, or nothing where no project is found. */
     folderFor(file: string): string | undefined {
-        return this.folder ?? this.folderOfProject(path.dirname(file));
+        // One spelling for a folder: on Windows the path of a document has its drive letter in lower case, another path may not.
+        return this.folder ?? this.folderOfProject(path.dirname(URI.file(path.resolve(file)).fsPath));
     }
 
     /** What the release files of a folder say, and their problems. */
