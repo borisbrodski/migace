@@ -41,6 +41,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.3 `mig archive`: old snippets leave the active folder](m7-3-archive.md) | done; see the [journal](../journal/2026-12-19-m7-3-archive.md) |
 | [M7.4 The fingerprint is the digest of the migration script](m7-4-fingerprint-of-the-script.md) | done; see the [journal](../journal/2026-12-19-m7-4-fingerprint-of-the-script.md) and question 97 |
 | [M7.5 Corrections after the review of M6.5 to M7.3](m7-5-corrections.md) | done; see the [journal](../journal/2026-12-19-m7-5-corrections.md) and question 98 |
+| [M7.6 The fingerprint in the row of a run, and the first check in the launcher](m7-6-fingerprint-in-the-run-and-the-launcher.md) | open; next |
 
 M3.1 comes first: it changes how every name is generated, and the expected files of the later specs depend on it. M3.2 comes second: it changes what `do` generates. M4.2 and M4.3 do not depend on each other.
 

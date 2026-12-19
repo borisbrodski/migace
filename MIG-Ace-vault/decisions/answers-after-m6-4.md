@@ -90,6 +90,12 @@ Ninth round, 19 December 2026, on the fingerprint (question 97):
 - The fingerprint is made as in the framework that MIG-Ace replaces: the script is generated, its digest is calculated, and the statement that stores the new fingerprint is added to the script. That added text is what the digest leaves out.
 - The first check of the fingerprint can be done by the launcher, such as the Java runner: it reads the fingerprint from the file of metadata next to the script and compares it with the one in the database, before the script is sent. The script itself, once started, looks at every snippet and does only what is needed.
 
+Tenth round, 19 December 2026, the rest of question 97:
+
+- **Older runners and formats.** Nothing of MIG-Ace was ever used on real data. Until the first release anything may change as needed.
+- **The row of a run** saves the fingerprint.
+- **A check of the real schema in production** is not part of a run. Later, a special tool could check a database: it would run MIG-Ace with Node on the client's computer and look at the real data.
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):
