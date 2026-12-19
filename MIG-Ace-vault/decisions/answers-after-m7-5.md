@@ -1,0 +1,29 @@
+---
+type: decision
+status: decided
+date: 2026-12-19
+---
+
+# Answers after M7.5: what the prototype still needs
+
+## Context
+
+With the commands of M5 to M7 built, the review listed what is missing before a real project can use MIG-Ace. The project owner chose on 19 December 2026.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Getting the tool | An npm package. |
+| The build of a Java application | A Gradle plugin, written in Kotlin, published as a Maven artifact. |
+| The check at the start of an application | A small Maven artifact in Java. |
+| Upgrades without downtime | The phases `start` and `finish` are part of the prototype. |
+| Editors | Part of the prototype: first VS Code, then IntelliJ IDEA, then Eclipse. |
+| How it is tried | The artifacts are deployed to a local staging repository and tested with simple sample projects, such as a Spring Boot project. |
+| Publishing | From a version such as 0.1.0, MIG-Ace is published as npm package and Maven artifacts, and then tried in a real project. |
+
+Generating the DDL from the entity classes stays with the build of the application for now (question 12). Seed and reference data (question 7) are not part of the prototype.
+
+## What follows
+
+The specs [M9.1](../specs/m9-1-npm-package.md) to [M9.4](../specs/m9-4-staging-and-sample-projects.md) cover the package, the start check, the Gradle plugin and the samples. The phases and the editors get specs of their own, after the questions they raise are answered: 17 and 100 for the phases.

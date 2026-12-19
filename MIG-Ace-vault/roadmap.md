@@ -40,6 +40,13 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.3 Archive | `mig archive` moves the snippets that the baseline records into `archive/<year>/`; the script leaves them out. | done |
 | M7.4 Fingerprint of the script | The fingerprint is the digest of the migration script, written into the script and the release file. | done |
 | M7.5 Corrections | The findings of the review of M6.5 to M7.3 and the answers to questions 94 to 96: a released snippet that is gone, a baseline at a settled state, aliases of functions. | done |
-| M7 Releases and phases | Release files, the guard against accidental edits, ordering, `start` and `finish`, upgrade-path simulation. The first part, [M7.1](specs/m7-1-release-files.md), is built: `mig release`, the release files and the guard. | |
-| M8 Editor | Schema-aware completion, VS Code extension. | |
-| M9 First release | Gradle plugin, documentation checked against the tool, the website loses its banner. | |
+| M7.6 Fingerprint in the run, launcher check | The row of a run saves the fingerprint; a launcher sends the script only when the fingerprints differ. | spec written |
+| M7.7 Names in releases | A released snippet is tracked by its name; plain aliases; a baseline at a release. | spec written |
+| M7.8 Upgrade phases | `phase: finish`, `--phase start` and `finish`, the check for parts that break an older application, compatible fingerprints. | after questions 17 and 100 |
+| M8.1 VS Code | The extension, the schemas in the project, names from the exact state of a part. | after M9.1; spec to write |
+| M8.2 IntelliJ IDEA, M8.3 Eclipse | The language server in the other editors. | after M8.1 |
+| M9.1 npm package | `npm install migace` gives the command `mig`. One version for every artifact. | spec written |
+| M9.2 Start check for Java | A small Maven artifact: an application verifies the fingerprint at its start, or migrates first. | spec written |
+| M9.3 Gradle plugin | In Kotlin: `check` runs `mig test`, the JAR carries the script. | spec written |
+| M9.4 Staging and samples | A local staging repository; a Spring Boot sample and a plain Java sample use MIG-Ace by coordinates. | spec written |
+| M9.5 First release | 0.1.0 on npm and Maven Central, by the owner; the documentation checked against the tool; the website loses its banner; a trial in a real project. | |
