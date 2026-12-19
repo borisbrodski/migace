@@ -38,7 +38,7 @@ Each is **[direction]** unless marked.
 - **M7.7-AC-02** A released snippet whose file name, without the folder, differs from the name in its newest record is a finding at the first line of the snippet: a warning in `mig compile`, `mig make`, `mig baseline` and the language server, an error in `mig test` and `mig release`. The message names both names and the release, says that the time stamp decides the order in which a database runs the snippets, and gives the two ways out.
 - **M7.7-AC-03** With `changed: <reason>` the finding passes. `mig release` then lists the snippet under `changed` with its new name and the reason, also when no part differs.
 - **M7.7-AC-04** A snippet in the archive is compared by its name in the same way; the folder does not count.
-- **M7.7-AC-05** The message for a released snippet that is gone (M7.5-AC-01) names the snippet by the name of its record.
+- **M7.7-AC-05** Every message of the guard names a snippet by its name and its `uid` together, in the form `20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W)` **[decided]**. For a released snippet that is gone (M7.5-AC-01) the name is the one of its record.
 - **M7.7-AC-06** The quick fix of M7.1 is offered for this finding too.
 - **M7.7-AC-07** The test of M7.1 that moves a released snippet without a finding changes: the move is a finding, and passes with a reason.
 
