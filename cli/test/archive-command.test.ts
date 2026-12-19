@@ -101,6 +101,31 @@ describe('mig archive', () => {
         ]);
     });
 
+    // M7.3-AC-01
+    test('stops before it moves anything when a file stands already where a snippet would go', async () => {
+        const folder = await project();
+        // A snippet file there would be a second snippet with the same name, which is an error of its own. A folder is not read.
+        fs.mkdirSync(path.join(folder, 'archive/2026/20260518-1000-order-status.migql.yaml'), { recursive: true });
+
+        const { code, stderr } = await mig(['archive', '--dry-run'], { cwd: folder });
+
+        expect(code).toBe(2);
+        expect(stderr).toBe('mig archive: archive/2026/20260518-1000-order-status.migql.yaml exists already. Nothing was moved.\n');
+        expect(exists(folder, NOTE)).toBe(true);
+        expect(exists(folder, 'archive/2025')).toBe(false);
+    });
+
+    test('ends with exit code 1 when the baseline cannot be loaded', async () => {
+        const folder = await project();
+        write(folder, 'baselines/base/base.sql', `${read(folder, 'baselines/base/base.sql')}\nselect * from no_such_table;\n`);
+
+        const { code, stdout } = await mig(['archive'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stdout).toContain('FAILED');
+        expect(snippets(folder)).toEqual([NOTE, STATUS, PAID]);
+    });
+
     // M7.3-AC-02
     test('with --dry-run prints the same list and moves nothing', async () => {
         const folder = await project();

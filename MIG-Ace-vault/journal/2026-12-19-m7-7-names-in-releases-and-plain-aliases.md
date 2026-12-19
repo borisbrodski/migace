@@ -53,4 +53,4 @@ The first run noticed 37 of the 39 breaks. Not noticed: counting a spelling with
 ## Not done
 
 - A setting that switches the support of releases off as a whole is listed in [After the prototype](../after-the-prototype.md), as the spec says.
-- The coverage run with its limits and the tests on a real PostgreSQL server did not run on the computer of this session; the workflow runs them.
+- The coverage run with its limits and the tests on a real PostgreSQL server did not run on the computer of this session; the workflow runs them. The first push failed there: the statements were covered to 98.98 %, under the limit of 99 %, because M7.7 removed tested code and so every untested line weighed more. Two paths of `mig archive` had no test: a file that stands already where a snippet would go, and a baseline that cannot be loaded. Both have one now.
