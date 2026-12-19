@@ -11,6 +11,13 @@ A call of any other function is an error that names the function and points to t
 
 Names of functions are not case-sensitive.
 
+**[decided]** by the project owner on 19 December 2026, see [Answers after M6.4](../decisions/answers-after-m6-4.md):
+
+- The list of MigQL is its own. It does not follow the functions of PostgreSQL, because more databases come later.
+- It is short. Every function of it can be mapped on every supported database, to a function of that database or to one that MIG-Ace writes.
+- The names are those that are common in SQL.
+- A function has aliases, so that an author who knows another database reads and writes the name they know, for example `len` for `length`, `nvl` and `ifnull` for `coalesce`, `substr` for `substring`. An alias generates the same SQL and gives the same checksum as the main name. Which aliases exist is **[direction]** and waits for a spec.
+
 | Function | Meaning | PostgreSQL |
 |---|---|---|
 | `upper(text)` | the text in upper case | `upper(text)` |

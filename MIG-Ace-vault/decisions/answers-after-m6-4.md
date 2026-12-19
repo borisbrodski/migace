@@ -70,6 +70,11 @@ Sixth round, 19 December 2026, on editors:
 
 The design is in [Editor support](../architecture/editor-support.md).
 
+Seventh round, 19 December 2026:
+
+- **The functions of MigQL.** The list of functions is not aligned with PostgreSQL, since more databases will be added. It is a concise list of functions that can be mapped to functions, native or written, on every supported database. The names follow what is common in SQL. Functions get aliases, to make snippets easier to read for people who know other databases. Recorded in [Functions](../migql/functions.md).
+- This is about the functions of MigQL statements. Question 94 is about the other list: the functions that a *native* PostgreSQL part may call, which must follow PostgreSQL itself.
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):
