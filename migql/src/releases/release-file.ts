@@ -3,7 +3,7 @@ import type { Checksum } from '../checksum/checksum.js';
 
 /**
  * A release file: what one release ships. `mig release <version>` writes one file per release, and nobody edits it.
- * It lists the snippets that are new or changed in the release, by their `uid`, with the checksums of their parts.
+ * It lists the snippets that are new or changed in the release, by their `uid`, with their names and the checksums of their parts.
  * What a release has in all is its own entries and those of every release it builds on.
  */
 export interface ReleaseFile {
@@ -15,10 +15,21 @@ export interface ReleaseFile {
     fingerprint?: string;
     /** The releases that this one builds on. */
     basedOn: string[];
-    /** The new snippets: the checksum of every part, by the name of the part, by the `uid` of the snippet. */
-    snippets: Map<string, Map<string, string>>;
-    /** The released snippets that were changed on purpose, each with all its parts and the reason. */
-    changed: Map<string, { parts: Map<string, string>, reason: string }>;
+    /** The new snippets, by their `uid`. */
+    snippets: Map<string, ReleasedSnippet>;
+    /** The released snippets that were changed on purpose, each with its name, all its parts and the reason. */
+    changed: Map<string, ReleasedSnippet & { reason: string }>;
+}
+
+/**
+ * What a release records of a snippet. The name is recorded too: it carries the time stamp, the time stamp is the
+ * order in which a database runs the snippets, and a change of the order can have effects like a change of the content.
+ */
+export interface ReleasedSnippet {
+    /** The name with its time stamp, as the file of the snippet has it without its folder: `20260518-1000-order-status`. */
+    name: string;
+    /** The checksum of every part, by the name of the part. */
+    parts: Map<string, string>;
 }
 
 /** A problem of a release file. Line and column start at 1. */
@@ -78,11 +89,8 @@ export function versionProblem(version: string): string | undefined {
     return why === undefined ? undefined : `a version is the name of a file, and this one ${why}.`;
 }
 
-/**
- * The text of a release file. The same content gives the same text on every system. Where the slug of a snippet is
- * given, it stands as a comment behind the `uid`, for a person who reads the file; reading ignores it.
- */
-export function writeReleaseFile(file: ReleaseFile, slugs: Map<string, string> = new Map()): string {
+/** The text of a release file. The same content gives the same text on every system. */
+export function writeReleaseFile(file: ReleaseFile): string {
     const document = new Document({});
     const flow = <T extends YAMLMap | YAMLSeq>(node: T): T => {
         node.flow = true;
@@ -98,22 +106,21 @@ export function writeReleaseFile(file: ReleaseFile, slugs: Map<string, string> =
     root.set('based-on', flow(document.createNode(file.basedOn) as YAMLSeq));
     const snippets = document.createNode(new Map()) as YAMLMap;
     snippets.flow = file.snippets.size === 0;
-    const commented = (uid: string) => (slugs.has(uid) ? ` ${slugs.get(uid)}` : undefined);
-    for (const [uid, parts] of file.snippets) {
-        const node = partsOf(parts);
-        node.comment = commented(uid);
-        snippets.set(uid, node);
+    for (const [uid, entry] of file.snippets) {
+        const each = flow(document.createNode(new Map()) as YAMLMap);
+        each.set('name', entry.name);
+        each.set('parts', partsOf(entry.parts));
+        snippets.set(uid, each);
     }
     root.set('snippets', snippets);
     if (file.changed.size > 0) {
         const changed = document.createNode(new Map()) as YAMLMap;
         for (const [uid, entry] of file.changed) {
             const each = document.createNode(new Map()) as YAMLMap;
+            each.set('name', entry.name);
             each.set('parts', partsOf(entry.parts));
             each.set('reason', entry.reason);
-            const key = document.createNode(uid) as Scalar;
-            key.comment = commented(uid);
-            changed.items.push(document.createPair(key, each));
+            changed.set(uid, each);
         }
         root.set('changed', changed);
     }
@@ -196,31 +203,38 @@ export function readReleaseFile(text: string): { file?: ReleaseFile, places?: Re
         problem(basedOnNode, '"based-on" takes a list of releases: [1.0.0].');
     }
     const uids = new Map<string, ReleasePlace>();
-    const snippets = new Map<string, Map<string, string>>();
+    const snippets = new Map<string, ReleasedSnippet>();
     const snippetsNode = values.get('snippets');
     if (!isMap(snippetsNode)) {
-        problem(snippetsNode, '"snippets" takes the uid of every snippet with the checksums of its parts.');
+        problem(snippetsNode, '"snippets" takes the uid of every snippet with its name and the checksums of its parts.');
     } else {
         for (const pair of snippetsNode.items) {
             const uid = textOf(pair.key as Node) ?? '';
-            const parts = partsOf(uid, pair.value as Node);
+            const entry = pair.value as Node | null;
+            const name = isMap(entry) ? textOf(entry.get('name', true) as Node | undefined) : undefined;
+            if (!isMap(entry) || name === undefined || !entry.has('parts') || entry.items.length !== 2) {
+                problem(entry ?? pair.key as Node, `The snippet ${uid} takes its name and its parts: { name: 20260302-0900-customer-loyalty, parts: { part: v1:9f3e21ab77c0 } }.`);
+                continue;
+            }
+            const parts = partsOf(uid, entry.get('parts', true) as Node | undefined);
             if (parts) {
-                snippets.set(uid, parts);
+                snippets.set(uid, { name, parts });
                 uids.set(uid, place((pair.key as Node).range![0]));
             }
         }
     }
-    const changed = new Map<string, { parts: Map<string, string>, reason: string }>();
+    const changed = new Map<string, ReleasedSnippet & { reason: string }>();
     const changedNode = values.get('changed');
     if (changedNode !== undefined && !isMap(changedNode)) {
-        problem(changedNode, '"changed" takes the uid of every changed snippet with its parts and the reason.');
+        problem(changedNode, '"changed" takes the uid of every changed snippet with its name, its parts and the reason.');
     } else if (isMap(changedNode)) {
         for (const pair of changedNode.items) {
             const uid = textOf(pair.key as Node) ?? '';
             const entry = pair.value as Node | null;
             const reason = isMap(entry) ? textOf(entry.get('reason', true) as Node | undefined) : undefined;
-            if (!isMap(entry) || reason === undefined || !entry.has('parts') || entry.items.length !== 2) {
-                problem(entry ?? pair.key as Node, `The changed snippet ${uid} takes "parts" and "reason".`);
+            const name = isMap(entry) ? textOf(entry.get('name', true) as Node | undefined) : undefined;
+            if (!isMap(entry) || reason === undefined || name === undefined || !entry.has('parts') || entry.items.length !== 3) {
+                problem(entry ?? pair.key as Node, `The changed snippet ${uid} takes "name", "parts" and "reason".`);
                 continue;
             }
             if (snippets.has(uid)) {
@@ -228,7 +242,7 @@ export function readReleaseFile(text: string): { file?: ReleaseFile, places?: Re
             }
             const parts = partsOf(uid, entry.get('parts', true) as Node | undefined);
             if (parts) {
-                changed.set(uid, { parts, reason });
+                changed.set(uid, { name, parts, reason });
                 uids.set(uid, place((pair.key as Node).range![0]));
             }
         }

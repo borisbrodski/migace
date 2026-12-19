@@ -8,16 +8,19 @@ const short = (text: string) => `v1:${text.padEnd(12, '0')}`;
 type Parts = Record<string, string>;
 const partsOf = (parts: Parts) => new Map(Object.entries(parts).map(([name, text]) => [name, short(text)]));
 
-function release(name: string, basedOn: string[], snippets: Record<string, Parts> = {}, changed: Record<string, Parts> = {}): ReleaseFile {
+/** The name that a snippet of the tests has, and that a release records for it unless the test gives another. */
+const nameOf = (uid: string) => `20260302-0900-${uid.toLowerCase()}`;
+
+function release(name: string, basedOn: string[], snippets: Record<string, Parts> = {}, changed: Record<string, Parts> = {}, names: Record<string, string> = {}): ReleaseFile {
     return {
         release: name, date: '2026-03-20', basedOn,
-        snippets: new Map(Object.entries(snippets).map(([uid, parts]) => [uid, partsOf(parts)])),
-        changed: new Map(Object.entries(changed).map(([uid, parts]) => [uid, { parts: partsOf(parts), reason: 'a reason' }])),
+        snippets: new Map(Object.entries(snippets).map(([uid, parts]) => [uid, { name: names[uid] ?? nameOf(uid), parts: partsOf(parts) }])),
+        changed: new Map(Object.entries(changed).map(([uid, parts]) => [uid, { name: names[uid] ?? nameOf(uid), parts: partsOf(parts), reason: 'a reason' }])),
     };
 }
 
 function snippet(uid: string, parts: Parts, more: Partial<GuardSnippet> = {}): GuardSnippet {
-    return { uid, name: `20260302-0900-${uid.toLowerCase()}`, parts: Object.entries(parts).map(([name, text]) => ({ name, formerNames: [], checksum: sum(text) })), ...more };
+    return { uid, name: nameOf(uid), parts: Object.entries(parts).map(([name, text]) => ({ name, formerNames: [], checksum: sum(text) })), ...more };
 }
 
 const kinds = (findings: ReturnType<typeof guard>) => findings.map(each => `${each.kind} ${each.uid}${'part' in each ? `.${each.part}` : ''}${'releases' in each ? ` (${each.releases.join(', ')})` : ''}`);
@@ -196,13 +199,64 @@ describe('The guard of released snippets', () => {
     });
 });
 
+// M7.7-AC-02, M7.7-AC-03
+describe('The name of a released snippet', () => {
+    const set = new ReleaseSet([release('1.0.0', [], { A: { one: 'a1' } })]);
+    const moved = (more: Partial<GuardSnippet> = {}) => snippet('A', { one: 'a1' }, { name: '20260101-0900-a', ...more });
+
+    test('that differs from the name of its newest record is a finding, with the released name and the release', () => {
+        expect(guard([moved()], set)).toEqual([{ kind: 'renamed', uid: 'A', released: ['20260302-0900-a'], releases: ['1.0.0'], excused: false }]);
+    });
+
+    test('that is the released one is no finding', () => {
+        expect(guard([snippet('A', { one: 'a1' })], set)).toEqual([]);
+    });
+
+    test('counts with its slug too, not only with its time stamp', () => {
+        expect(kinds(guard([snippet('A', { one: 'a1' }, { name: '20260302-0900-b' })], set))).toEqual(['renamed A (1.0.0)']);
+    });
+
+    test('passes with a reason, and asks for the reason when "changed" has no text', () => {
+        expect(guard([moved({ changed: 'It must run before the snippet B' })], set)).toMatchObject([{ kind: 'renamed', excused: true }]);
+        expect(guard([moved({ changed: ' ' })], set)).toMatchObject([{ kind: 'renamed', excused: false, reasonMissing: true }]);
+    });
+
+    test('a "changed" on a snippet with another name is not without effect', () => {
+        expect(kinds(guard([moved({ changed: 'a reason' })], set))).toEqual(['renamed A (1.0.0)']);
+    });
+
+    test('is compared with the newest record: a release that records the new name makes it the released name', () => {
+        const later = new ReleaseSet([release('1.0.0', [], { A: { one: 'a1' } }), release('1.1.0', ['1.0.0'], {}, { A: { one: 'a1' } }, { A: '20260101-0900-a' })]);
+
+        expect(guard([moved()], later)).toEqual([]);
+        expect(guard([snippet('A', { one: 'a1' })], later)).toEqual([{ kind: 'renamed', uid: 'A', released: ['20260101-0900-a'], releases: ['1.1.0'], excused: false }]);
+    });
+
+    test('passes when one of two release lines has it; with neither, both names are given', () => {
+        const lines = new ReleaseSet([release('1.0.0', [], { A: { one: 'a1' } }), release('1.0.1', ['1.0.0'], {}, { A: { one: 'a1' } }, { A: '20260101-0900-a' }),
+            release('1.1.0', ['1.0.0'], {}, { A: { one: 'a1' } }, { A: '20260201-0900-a' })]);
+
+        expect(guard([moved()], lines)).toEqual([]);
+        expect(guard([snippet('A', { one: 'a1' })], lines)).toEqual([{ kind: 'renamed', uid: 'A', released: ['20260101-0900-a', '20260201-0900-a'], releases: ['1.0.1', '1.1.0'], excused: false }]);
+    });
+
+    test('stands together with the findings of its parts', () => {
+        expect(kinds(guard([snippet('A', { one: 'xx' }, { name: '20260101-0900-a' })], set))).toEqual(['renamed A (1.0.0)', 'edited A.one (1.0.0)']);
+    });
+
+    // M7.7-AC-05
+    test('is the name that a finding of a snippet that is gone carries: the one of its newest record', () => {
+        expect(guard([], set)).toEqual([{ kind: 'gone', uid: 'A', name: '20260302-0900-a', releases: ['1.0.0'] }]);
+    });
+});
+
 describe('The message of a finding of the guard', () => {
     const a = snippet('A', { one: 'a1' });
     const edited: Extract<GuardFinding, { kind: 'edited' }> = { kind: 'edited', uid: 'A', part: 'one', releases: ['1.0.0'], excused: false };
 
     // M7.1-AC-10
     test('names the snippet, the part and the release, and gives both ways out', () => {
-        expect(messageOf(edited, a)).toBe('The part "one" of the released snippet 20260302-0900-a differs from what release 1.0.0 shipped. '
+        expect(messageOf(edited, a)).toBe('The part "one" of the released snippet 20260302-0900-a (A) differs from what release 1.0.0 shipped. '
             + 'Undo the edit, or if the change is intended add "changed: <reason>" to the snippet.');
     });
 
@@ -212,33 +266,47 @@ describe('The message of a finding of the guard', () => {
 
     // M7.1-AC-11
     test('says what happened to a part that was added or is missing', () => {
-        expect(messageOf({ ...edited, kind: 'added' }, a)).toBe('The part "one" was added to the released snippet 20260302-0900-a: release 1.0.0 shipped the snippet without it. '
+        expect(messageOf({ ...edited, kind: 'added' }, a)).toBe('The part "one" was added to the released snippet 20260302-0900-a (A): release 1.0.0 shipped the snippet without it. '
             + 'Remove the part, or if the change is intended add "changed: <reason>" to the snippet.');
-        expect(messageOf({ ...edited, kind: 'missing' }, a)).toBe('The part "one" is missing from the released snippet 20260302-0900-a: release 1.0.0 shipped it. '
+        expect(messageOf({ ...edited, kind: 'missing' }, a)).toBe('The part "one" is missing from the released snippet 20260302-0900-a (A): release 1.0.0 shipped it. '
             + 'Put the part back, or if the change is intended add "changed: <reason>" to the snippet. A part that got another name keeps the old one in "former-names".');
     });
 
     // M7.1-AC-17
     test('says that the reason is missing when "changed" has no text', () => {
-        expect(messageOf({ ...edited, reasonMissing: true }, a)).toBe('The part "one" of the released snippet 20260302-0900-a differs from what release 1.0.0 shipped. '
+        expect(messageOf({ ...edited, reasonMissing: true }, a)).toBe('The part "one" of the released snippet 20260302-0900-a (A) differs from what release 1.0.0 shipped. '
             + 'The reason is missing: write it behind "changed:", or undo the edit.');
     });
 
     // M7.1-AC-13
     test('of a snippet that is gone names the release and says how to stop a snippet', () => {
-        expect(messageOf({ kind: 'gone', uid: 'A', releases: ['1.0.0'] })).toBe('The snippet with the uid A is gone: release 1.0.0 shipped it, and no snippet file has this uid. '
+        expect(messageOf({ kind: 'gone', uid: 'A', name: '20260302-0900-a', releases: ['1.0.0'] })).toBe('The snippet 20260302-0900-a (A) is gone: release 1.0.0 shipped it, and no snippet file has this uid. '
             + 'A released snippet is never deleted. Put the file back, and give it "retired: <reason>" if it must not run any more.');
+    });
+
+    // M7.7-AC-02, M7.7-AC-05
+    test('of a snippet with another name than the released one names both names and the release, says what the time stamp decides, and gives both ways out', () => {
+        const renamed: Extract<GuardFinding, { kind: 'renamed' }> = { kind: 'renamed', uid: 'A', released: ['20260201-0900-a'], releases: ['1.0.0'], excused: false };
+
+        expect(messageOf(renamed, a)).toBe('The released snippet 20260302-0900-a (A) has another name than the one that release 1.0.0 shipped: 20260201-0900-a. '
+            + 'The time stamp in the name decides the order in which a database runs the snippets. '
+            + 'Give the file its released name back, or if the change is intended add "changed: <reason>" to the snippet.');
+        expect(messageOf({ ...renamed, reasonMissing: true }, a)).toBe('The released snippet 20260302-0900-a (A) has another name than the one that release 1.0.0 shipped: 20260201-0900-a. '
+            + 'The time stamp in the name decides the order in which a database runs the snippets. '
+            + 'The reason is missing: write it behind "changed:", or give the file its released name back.');
+        expect(messageOf({ ...renamed, released: ['20260201-0900-a', '20260101-0900-a'], releases: ['1.0.1', '1.1.0'] }, a))
+            .toContain('than the ones that the releases 1.0.1 and 1.1.0 shipped: 20260201-0900-a and 20260101-0900-a. ');
     });
 
     // M7.1-AC-20
     test('of a "changed" without effect says why it has none', () => {
-        expect(messageOf({ kind: 'changed-without-effect', uid: 'A', why: 'not-released' }, a)).toBe('"changed" has no effect: no release lists this snippet, so it can be edited freely. Remove the line.');
-        expect(messageOf({ kind: 'changed-without-effect', uid: 'A', why: 'not-edited' }, a)).toBe('"changed" has no effect: no part of the snippet differs from what was released. Remove the line.');
+        expect(messageOf({ kind: 'changed-without-effect', uid: 'A', why: 'not-released' }, a)).toBe('"changed" has no effect: no release lists the snippet 20260302-0900-a (A), so it can be edited freely. Remove the line.');
+        expect(messageOf({ kind: 'changed-without-effect', uid: 'A', why: 'not-edited' }, a)).toBe('"changed" has no effect: neither a part nor the name of the snippet 20260302-0900-a (A) differs from what was released. Remove the line.');
     });
 
     // M7.1-AC-16
     test('says that many differences at once may be a defect of MIG-Ace, and names the rule of the checksums', () => {
-        expect(messageOf({ ...edited, many: 7 }, a)).toBe('The part "one" of the released snippet 20260302-0900-a differs from what release 1.0.0 shipped. '
+        expect(messageOf({ ...edited, many: 7 }, a)).toBe('The part "one" of the released snippet 20260302-0900-a (A) differs from what release 1.0.0 shipped. '
             + 'Undo the edit, or if the change is intended add "changed: <reason>" to the snippet. '
             + 'Released parts of 7 snippets differ at once. If nobody edited them, this may be a defect of MIG-Ace in the rule v1 of the checksums: please report it.');
     });
@@ -252,7 +320,7 @@ describe('What a new release lists', () => {
         const listed = toRelease([snippet('A', { one: 'a1', two: 'a2' }), snippet('B', { z: 'b1', a: 'b2' })], first);
 
         expect(listed.basedOn).toEqual(['1.0.0']);
-        expect([...listed.snippets]).toEqual([['B', new Map([['z', short('b1')], ['a', short('b2')]])]]);
+        expect([...listed.snippets]).toEqual([['B', { name: '20260302-0900-b', parts: new Map([['z', short('b1')], ['a', short('b2')]]) }]]);
         expect(listed.changed.size).toBe(0);
     });
 
@@ -284,7 +352,15 @@ describe('What a new release lists', () => {
         const listed = toRelease([snippet('A', { one: 'xx', two: 'a2' }, { changed: '  The first part forgot the old rows  ' })], first);
 
         expect(listed.snippets.size).toBe(0);
-        expect([...listed.changed]).toEqual([['A', { parts: new Map([['one', short('xx')], ['two', short('a2')]]), reason: 'The first part forgot the old rows' }]]);
+        expect([...listed.changed]).toEqual([['A', { name: '20260302-0900-a', parts: new Map([['one', short('xx')], ['two', short('a2')]]), reason: 'The first part forgot the old rows' }]]);
+    });
+
+    // M7.7-AC-03
+    test('has a snippet with another name and a reason under "changed", with its new name, also when no part differs', () => {
+        const listed = toRelease([snippet('A', { one: 'a1', two: 'a2' }, { name: '20260101-0900-a', changed: 'It must run before the snippet B' })], first);
+
+        expect(listed.snippets.size).toBe(0);
+        expect([...listed.changed]).toEqual([['A', { name: '20260101-0900-a', parts: new Map([['one', short('a1')], ['two', short('a2')]]), reason: 'It must run before the snippet B' }]]);
     });
 
     // M7.1-AC-20
@@ -313,7 +389,7 @@ describe('What a new release lists', () => {
     test('has a released snippet again when a part got another name or the parts another order', () => {
         const renamed: GuardSnippet = { ...snippet('A', {}), parts: [{ name: 'one', formerNames: [], checksum: sum('a1') }, { name: 'second', formerNames: ['two'], checksum: sum('a2') }] };
 
-        expect([...toRelease([renamed], first).snippets]).toEqual([['A', new Map([['one', short('a1')], ['second', short('a2')]])]]);
+        expect([...toRelease([renamed], first).snippets]).toEqual([['A', { name: '20260302-0900-a', parts: new Map([['one', short('a1')], ['second', short('a2')]]) }]]);
         expect([...toRelease([snippet('A', { two: 'a2', one: 'a1' })], first).snippets.keys()]).toEqual(['A']);
     });
 });

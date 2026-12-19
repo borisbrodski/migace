@@ -149,9 +149,21 @@ export function knownTypeOf(type: TypeSpec): string | undefined {
     return type.quoted ? undefined : knownType(type.name);
 }
 
+/**
+ * The aliases of MigQL that PostgreSQL has as functions of its own. An alias generates, on each database, the function
+ * that is nearest to its name; every other alias generates the function of its main name.
+ */
+const OWN_FUNCTIONS = new Set(['substr', 'char_length']);
+
+/** The function of PostgreSQL that a written name of a MigQL function generates, or nothing for a name that is no function of MigQL. */
+export function generatedFunction(written: string): string | undefined {
+    const name = written.toLowerCase();
+    return OWN_FUNCTIONS.has(name) && mainFunction(name) !== undefined ? name : mainFunction(name);
+}
+
 function functionCall(written: string, args: string[]): string {
-    // An alias is the call of its main function. A name that is no function of MigQL has an error of its own and keeps its name.
-    const called = mainFunction(written) ?? written.toLowerCase();
+    // A name that is no function of MigQL has an error of its own and keeps its name.
+    const called = generatedFunction(written) ?? written.toLowerCase();
     const special = FUNCTIONS[called];
     return special ? special(args) : `${called}(${args.join(', ')})`;
 }

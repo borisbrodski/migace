@@ -203,6 +203,42 @@ describe('The parts of a changed column', () => {
     });
 });
 
+// M7.7-AC-11, M7.7-AC-12, M7.7-AC-13
+describe('Functions in the parts of mig make', () => {
+    const check = (expression: string): Change => ({ kind: 'add-check', table: 'review', check: { name: 'ck', expression } });
+    const written = async (expression: string, spellings?: Map<string, string>) =>
+        (await partsOf([check(expression)], answers(), SCHEMA, 'short', spellings)).map(part => part.body);
+
+    test('a check that calls substr or char_length is written in MigQL, with that name: PostgreSQL gets the same function again', async () => {
+        expect(await written('((char_length(note) > 0) AND (char_length(substr(note, 1, 2)) < 3))')).toEqual([
+            { action: 'constraint-add-check', parameters: [['name', 'ck'], ['table', 'review'], ['check', '((char_length(note) > 0) AND (char_length(substr(note, 1, 2)) < 3))']] }]);
+    });
+
+    test('a call is written in the spelling that the project uses most, where the choice is free', async () => {
+        const spellings = new Map([['coalesce', 'nvl'], ['length', 'len']]);
+
+        expect(await written('((COALESCE(stars, 0) >= 0) AND (length(note) > char_length(note)))', spellings)).toEqual([
+            { action: 'constraint-add-check', parameters: [['name', 'ck'], ['table', 'review'], ['check', '((nvl(stars, 0) >= 0) AND (len(note) > char_length(note)))']] }]);
+        expect(await written('(COALESCE(stars, 0) >= 0)')).toEqual([
+            { action: 'constraint-add-check', parameters: [['name', 'ck'], ['table', 'review'], ['check', '(COALESCE(stars, 0) >= 0)']] }]);
+    });
+
+    test('native SQL keeps the names of PostgreSQL', async () => {
+        const spellings = new Map([['length', 'len']]);
+
+        expect(await written('(length((note)::text) > 0)', spellings)).toEqual([{ native: 'alter table review add constraint ck check (length((note)::text) > 0)' }]);
+    });
+
+    test('a statement under "do" is written in the spelling of the project too', async () => {
+        const item = table('item', [ID, column('note', 'text')], { primaryKey: { name: 'item_pkey', columns: ['id'] }, checks: [{ name: 'ck_item', expression: '(length(note) > 0)' }] });
+
+        const [created] = await partsOf([{ kind: 'create-table', table: item }], answers(), model([item]), 'short', new Map([['length', 'len']]));
+
+        expect(created.body).toHaveProperty('do');
+        expect((created.body as { do: string }).do).toContain('check (len(note) > 0)');
+    });
+});
+
 // M6.1-AC-14, M6.1-AC-20
 describe('The parts of constraints and indexes', () => {
     test('a check and a foreign key are added with their actions, a unique constraint with add constraint', async () => {

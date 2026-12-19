@@ -5,7 +5,7 @@ import { bookshopCopy, mig } from './support.js';
 
 const STATUS = 'migrations/20260518-1000-order-status.migql.yaml';
 const edit = (folder: string, change: (text: string) => string) => fs.writeFileSync(path.join(folder, STATUS), change(fs.readFileSync(path.join(folder, STATUS), 'utf8')));
-const GUARD = /^migrations\/20260518-1000-order-status\.migql\.yaml:32:5: (warning|error): The part "link-status" of the released snippet 20260518-1000-order-status differs from what release 1\.2\.1 shipped\. /m;
+const GUARD = /^migrations\/20260518-1000-order-status\.migql\.yaml:32:5: (warning|error): The part "link-status" of the released snippet 20260518-1000-order-status \(01JG1D5R8Y3B6F9J2L4N7Q0T3W\) differs from what release 1\.2\.1 shipped\. /m;
 
 // M7.1-AC-28
 describe('The guard of released snippets, with mig run as a program in a copy of the bookshop', () => {
@@ -36,7 +36,7 @@ describe('The guard of released snippets, with mig run as a program in a copy of
         expect(dry.code).toBe(0);
         expect(dry.stdout).toContain(`  would remove "changed:" from ${STATUS}\nNothing was written.\n`);
         expect(released.code).toBe(0);
-        expect(fs.readFileSync(path.join(folder, 'releases/1.3.0.yaml'), 'utf8')).toMatch(/\nbased-on: \[ 1\.2\.1 \]\nsnippets:\n {2}\S+: \{ .* \} # customer-email\nchanged:\n {2}01JG1D5R8Y3B6F9J2L4N7Q0T3W: # order-status\n {4}parts: \{ .* \}\n {4}reason: Orders without an id never existed\n$/);
+        expect(fs.readFileSync(path.join(folder, 'releases/1.3.0.yaml'), 'utf8')).toMatch(/\nbased-on: \[ 1\.2\.1 \]\nsnippets:\n {2}\S+: \{ name: 20260907-1000-customer-email, parts: \{ .* \} \}\nchanged:\n {2}01JG1D5R8Y3B6F9J2L4N7Q0T3W:\n {4}name: 20260518-1000-order-status\n {4}parts: \{ .* \}\n {4}reason: Orders without an id never existed\n$/);
         expect(fs.readFileSync(path.join(folder, STATUS), 'utf8')).not.toContain('changed:');
         expect(mig(['compile'], folder).stderr).not.toMatch(/released snippet/);
     });

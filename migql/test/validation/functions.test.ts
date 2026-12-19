@@ -1,6 +1,9 @@
+import * as fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { MigqlGrammar } from '../../src/generated/grammar.js';
 import { ALIASES, aliasesOf, FUNCTIONS, mainFunction } from '../../src/functions.js';
+import { generatedFunction } from '../../generators/postgresql/expressions.js';
 import { QUESTIONS } from '../../src/questions.js';
 import { AstUtils, GrammarAST } from 'langium';
 import { createMigql, error, lines } from '../support.js';
@@ -78,5 +81,22 @@ describe('Aliases of functions', () => {
             expect(questionWords.has(alias), `${alias} is a word of the part API`).toBe(false);
         }
         expect(keywords.has('exists') && keywords.has('cast') && questionWords.has('nullable')).toBe(true);
+    });
+
+    // M7.7-AC-10
+    test('have, for PostgreSQL, the function that they generate: their own name where PostgreSQL has it, else the main function', () => {
+        expect(Object.fromEntries(Object.keys(ALIASES).map(alias => [alias, generatedFunction(alias)]))).toEqual({
+            len: 'length', char_length: 'char_length', substr: 'substr', nvl: 'coalesce', ifnull: 'coalesce', ucase: 'upper', lcase: 'lower' });
+        expect(generatedFunction('LENGTH')).toBe('length');
+        expect(generatedFunction('md5')).toBeUndefined();
+    });
+
+    // M7.7-AC-10
+    test('the note Functions says for every alias what it generates on PostgreSQL', () => {
+        const note = fs.readFileSync(fileURLToPath(new URL('../../../MIG-Ace-vault/migql/functions.md', import.meta.url)), 'utf8');
+
+        for (const alias of Object.keys(ALIASES)) {
+            expect(note, alias).toContain(`| \`${alias}\` | \`${ALIASES[alias]}\` | \`${generatedFunction(alias)}\` |`);
+        }
     });
 });

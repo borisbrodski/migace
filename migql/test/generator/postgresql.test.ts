@@ -119,11 +119,12 @@ describe('PostgreSQL: expressions', () => {
             .toBe('insert into orders (id, created_at, ship_by) values (1, current_timestamp, current_date);');
     });
 
-    // M7.5-AC-09
-    test('a call by an alias is the call of the main function', async () => {
-        expect(await statement("update t set a = NVL(substr(b, 1, len(c)), ifnull(ucase(d), lcase(e))), f = char_length(g)"))
-            .toBe(await statement("update t set a = coalesce(substring(b, 1, length(c)), coalesce(upper(d), lower(e))), f = length(g)"));
-        expect(await statement('update t set a = nvl(b, 0)')).toBe('update t set a = coalesce(b, 0);');
+    // M7.7-AC-10
+    test.each([
+        ['substr(b, 1, 2)', 'substr(b, 1, 2)'], ['char_length(b)', 'char_length(b)'], ['len(b)', 'length(b)'], ['nvl(b, 0)', 'coalesce(b, 0)'], ['ifnull(b, 0)', 'coalesce(b, 0)'],
+        ['ucase(b)', 'upper(b)'], ['lcase(b)', 'lower(b)'], ['SUBSTR(b, 1, 2)', 'substr(b, 1, 2)'], ['Char_Length(b)', 'char_length(b)'], ['NVL(b, 0)', 'coalesce(b, 0)'],
+    ])('an alias generates the function of PostgreSQL that is nearest to its name: %s gives %s', async (written, generated) => {
+        expect(await statement(`update t set a = ${written}`)).toBe(`update t set a = ${generated};`);
     });
 
     test('days is an interval', async () => {

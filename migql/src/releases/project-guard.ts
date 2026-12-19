@@ -133,7 +133,10 @@ export class ReleaseGuard {
             const snippets = this.documents.all.toArray()
                 .filter(document => this.fileOf(document) !== undefined && this.folderFor(this.fileOf(document)!) === folder)
                 .flatMap(document => guardSnippetOf(document.parseResult.value as Snippet, this.checksumsOf(document)) ?? []);
-            guarded = { releases, findings: guard(snippets, releases.set), snippets: new Map(snippets.map(each => [each.uid, each])) };
+            // Two files with one uid have an error of their own. Which of them is the released snippet is not known, so the guard says nothing of them.
+            const twice = new Set(snippets.map(each => each.uid).filter((uid, index, all) => all.indexOf(uid) !== index));
+            const findings = guard(snippets, releases.set).filter(each => !twice.has(each.uid));
+            guarded = { releases, findings, snippets: new Map(snippets.map(each => [each.uid, each])) };
             this.guarded.set(folder, guarded);
         }
         return guarded;

@@ -43,13 +43,13 @@ async function edited(before: string, after: string): Promise<string> {
 }
 
 /** What a language server shows for the snippet file of the folder, and the quick fixes it offers there. */
-async function inEditor(folder: string, snippetEditSupport?: boolean | 'not said'): Promise<{ diagnostics: Diagnostic[], actions: CodeAction[], fixed: string }> {
+async function inEditor(folder: string, snippetEditSupport?: boolean | 'not said', file = FILE): Promise<{ diagnostics: Diagnostic[], actions: CodeAction[], fixed: string }> {
     const { shared, migql } = createMigqlServices(NodeFileSystem);
     if (snippetEditSupport !== undefined) {
         // What an editor announces when it starts the language server.
         await shared.lsp.LanguageServer.initialize({ processId: null, rootUri: null, capabilities: snippetEditSupport === 'not said' ? {} : { workspace: { workspaceEdit: { snippetEditSupport } } } });
     }
-    const document = await shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.join(folder, FILE)));
+    const document = await shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.join(folder, file)));
     await shared.workspace.DocumentBuilder.build([document], { validation: true });
     const diagnostics = document.diagnostics ?? [];
     const actions = diagnostics.length === 0 ? [] : await migql.lsp.CodeActionProvider!.getCodeActions(document, {
@@ -151,5 +151,22 @@ describe('The language server and a released snippet', () => {
         const folder = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, 'changed: Old orders stay', ...part('delete from orders where id > 7')));
 
         expect((await inEditor(folder)).diagnostics).toEqual([]);
+    });
+
+    // M7.7-AC-02, M7.7-AC-06
+    test('shows a released snippet with another name as a warning at its first line, and offers to add "changed:"', async () => {
+        const text = lines(...HEAD, ...part('delete from orders'));
+        const folder = await edited(text, text);
+        const moved = 'migrations/20260101-0900-order-status.migql.yaml';
+        fs.renameSync(path.join(folder, FILE), path.join(folder, moved));
+        fs.writeFileSync(path.join(folder, moved), text.replace('20260518-1000', '20260101-0900'));
+
+        const { diagnostics, actions, fixed } = await inEditor(folder, undefined, moved);
+
+        expect(diagnostics.map(each => ({ severity: each.severity, code: each.code, line: each.range.start.line, start: String(each.message).slice(0, 49) }))).toEqual([{
+            severity: DiagnosticSeverity.Warning, code: RELEASED_PART, line: 0, start: 'The released snippet 20260101-0900-order-status (',
+        }]);
+        expect(actions.map(action => action.title)).toEqual(['Add "changed:" to the snippet']);
+        expect(fixed).toBe(lines('migration: 20260101-0900-order-status', HEAD[1], 'changed: ', ...part('delete from orders')));
     });
 });

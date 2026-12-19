@@ -78,7 +78,7 @@ Makes a [baseline](/docs/proof-loop/#baselines-where-the-migration-starts): a du
 
 | Option | Meaning |
 |---|---|
-| `--at <revision>` | Moves the baseline. The baseline that exists is migrated with the project as it was at this git revision, a tag, a branch or a commit id, and proven against the `schema/` of that revision. Then the dump is written and the old baseline is removed. |
+| `--at <revision>` | Moves the baseline to a release: in a project with release files the revision must be a released state, with every snippet of it in a release file. Moves the baseline. The baseline that exists is migrated with the project as it was at this git revision, a tag, a branch or a commit id, and proven against the `schema/` of that revision. Then the dump is written and the old baseline is removed. |
 | `--from <baseline>` | With `--at`: the baseline to start from, where the project has several. |
 | `--keep` | With `--at`: keeps the old baseline. |
 | `--accept-unsettled` | With `--at`: writes the baseline although it is [not at a settled state](/docs/proof-loop/#a-baseline-is-a-settled-state). |
@@ -131,7 +131,7 @@ Run it in your release build, after `mig test`, and commit the file it writes. I
 $ mig archive
 ```
 
-Moves the snippets that the baseline records as run from `migrations/` into `archive/<year>/`. The migration script leaves them out from then on. A snippet that no release file lists is marked in the list with `not in any release`. See [Archiving old snippets](/docs/releases-and-branches/#archiving-old-snippets).
+Moves the snippets that the baseline records as run from `migrations/` into `archive/<year>/`. The migration script leaves them out from then on. In a project with release files, a snippet that no release lists stays where it is, and the report names it. See [Archiving old snippets](/docs/releases-and-branches/#archiving-old-snippets).
 
 | Option | Meaning |
 |---|---|

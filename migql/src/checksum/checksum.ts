@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { IToken } from 'chevrotain';
 import { MigqlGrammar } from '../generated/grammar.js';
-import { ALIASES } from '../functions.js';
 import { nameKeywords } from '../parser/name-keywords.js';
 
 /**
@@ -26,32 +25,14 @@ export function partChecksums(tokens: IToken[]): Map<string, Checksum> {
  * with its characters wherever it stands, as every name does. Quotes around a name do not count. Everything
  * else counts, also the choice between two spellings of the same thing. Free text and native SQL count as
  * written, without the indentation of their block and without white space at the ends of their lines.
- * A function that is called by an alias counts as called by its main name: see `aliasCalled`.
+ * An alias of a function is a name like any other: `len(x)` and `length(x)` have different checksums.
  */
 export function checksumV1(body: IToken[]): Checksum {
     const hash = createHash('sha256');
-    body.forEach((token, index) => {
-        hash.update(`${typeV1(token)}\u0000${aliasCalled(body, index) ?? textV1(token)}\u0001`);
-    });
-    return `v1:${hash.digest('hex')}`;
-}
-
-/** The words after which a name with a parenthesis behind it is a table, not a function. */
-const BEFORE_A_TABLE = new Set(['into', 'table', 'on', 'references']);
-
-/**
- * The main name of a function that is called by an alias, or nothing. Since M7.5 a function has aliases, and a call
- * by an alias counts as the call by the main name, written in lower case. No checksum that existed changes by this:
- * until then an alias was no function, and a part that called one was an error. A table with the name of an alias
- * keeps its characters. The one case that does change is a data type with the name of an alias and a length.
- */
-function aliasCalled(body: IToken[], index: number): string | undefined {
-    const token = body[index];
-    if (!isName(token) || body[index + 1]?.tokenType.name !== '(' || BEFORE_A_TABLE.has(body[index - 1]?.tokenType.name.toLowerCase())) {
-        return undefined;
+    for (const token of body) {
+        hash.update(`${typeV1(token)}\u0000${textV1(token)}\u0001`);
     }
-    const name = textV1(token).toLowerCase();
-    return Object.hasOwn(ALIASES, name) ? ALIASES[name] : undefined;
+    return `v1:${hash.digest('hex')}`;
 }
 
 /** The keywords that can be names. Rule v1 takes them from the grammar of the first release; the list only grows. */

@@ -197,7 +197,12 @@ A column whose name is a keyword is written in double quotes: `"current_date"` i
 
 ### Other names of functions
 
-If you know another database, you may write the name you know. `nvl(note, '')` and `ifnull(note, '')` are `coalesce(note, '')`; `len` and `char_length` are `length`; `substr` is `substring`; `ucase` and `lcase` are `upper` and `lower`. A call by another name is the same call: it generates the same SQL, and the part has the same checksum, so you can change the spelling in a released snippet without `changed`. The editor offers these names marked as aliases, and `mig make` always writes the main name.
+If you know another database, you may write the name you know. `nvl(note, '')` and `ifnull(note, '')` mean `coalesce(note, '')`; `len` and `char_length` mean `length`; `substr` means `substring`; `ucase` and `lcase` mean `upper` and `lower`.
+
+- A name is written into the database as the function that is nearest to it. PostgreSQL has `substr` and `char_length`, so they stay; the others become the function of their main name.
+- For the [guard of released snippets](/docs/fixing-mistakes/) a name is what you wrote. Changing `coalesce` to `nvl` in a released part is an edit like any other.
+- The editor offers these names marked as aliases.
+- `mig make` writes the spelling that your snippets use most. A project that writes `nvl` gets `nvl` in generated parts.
 
 ## Your snippets keep their meaning
 

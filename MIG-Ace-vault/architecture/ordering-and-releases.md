@@ -57,9 +57,10 @@ date: 2027-03-15
 fingerprint: s1:5d0c9e7ab1f24c3e8a6b7d90f1e2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4
 based-on: [ 4.1.3 ]
 snippets:
-  01JD3K7M2Q8R5T1V4X6Z9B0C3F: { column: v1:3c9e10aa41d2, backfill: v1:a44b07c95e10, default: v1:0d51fe7b2a66, not-null: v1:77a0b4e1c903 } # orders-priority
+  01JD3K7M2Q8R5T1V4X6Z9B0C3F: { name: 20270301-0900-orders-priority, parts: { column: v1:3c9e10aa41d2, backfill: v1:a44b07c95e10, default: v1:0d51fe7b2a66, not-null: v1:77a0b4e1c903 } }
 changed:
-  01JCQ9A0PX3H7K2M8N4R6T1V5W: # orders-status
+  01JCQ9A0PX3H7K2M8N4R6T1V5W:
+    name: 20270110-0900-orders-status
     parts: { add-column: v1:9f3e21ab77c0, backfill: v1:c41d07d2b8f5, not-null: v1:77a0b4e1c903 }
     reason: The backfill overwrote existing statuses. Repaired by 20270115-1200-repair-orders-status
 ```
@@ -67,7 +68,9 @@ changed:
 The file is `releases/4.2.0.yaml`. A checksum stands with its rule and 12 digits. **[decided]**
 
 - `fingerprint` is the fingerprint of the migration script of the release ([M7.4](../specs/m7-4-fingerprint-of-the-script.md)): the value that is saved and committed. A release file written before M7.4 has none. **[direction]**
-- Behind every `uid` stands a YAML comment with the slug of the snippet at that time, for a person who reads the file. Reading ignores it. **[direction]**, [M7.5](../specs/m7-5-corrections.md)
+- A release file records the name of every snippet, `<time stamp>-<slug>`, as data: `<uid>: { name: …, parts: { … } }`. **[decided]** that the name is recorded, [Answers after M6.4](../decisions/answers-after-m6-4.md), 98; the form is **[direction]**, [M7.7](../specs/m7-7-names-in-releases-and-plain-aliases.md). Nothing was released before, so no older form is read.
+- A released snippet whose name differs from the name of every newest record of it is a finding of the guard, with the two levels of an edit and the same way out, `changed: <reason>`. The name carries the time stamp, and the time stamp is the order. So a snippet can still be moved by its time stamp (question 88), a released one only with a reason. A move into the archive changes no name. `mig release` then lists the snippet under `changed` with its new name, also when no part differs.
+- Every message of the guard names a snippet by its name and its `uid` together: `20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W)`. **[decided]**
 - A release file lists only snippets that are new or changed. **[decided]**
 - A snippet is listed when its current part hashes are not already recorded identically in a release file present in the tree. **[direction]**
 - `based-on` names the releases this one builds on. The full content of a release is its own entries plus those of everything it builds on. **[direction]**

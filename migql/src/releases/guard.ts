@@ -1,5 +1,5 @@
 import type { Checksum } from '../checksum/checksum.js';
-import { type ReleaseFile, sameChecksum, shortChecksum } from './release-file.js';
+import { type ReleasedSnippet, type ReleaseFile, sameChecksum, shortChecksum } from './release-file.js';
 
 /**
  * The guard of released snippets. A released snippet may have run at a customer, so an edit of it must not go
@@ -20,6 +20,8 @@ export interface GuardSnippet {
 /** What one release file says about a snippet. */
 export interface ReleasedRecord {
     release: string;
+    /** The name of the snippet at that release. */
+    name: string;
     parts: Map<string, string>;
 }
 
@@ -43,8 +45,10 @@ export type GuardFinding =
     | ({ kind: 'added' } & AtPart)
     /** Every newest record has the part, the snippet has not. */
     | ({ kind: 'missing' } & AtPart)
-    /** A release lists the snippet, and no snippet file has its uid. */
-    | { kind: 'gone', uid: string, releases: string[] }
+    /** The snippet has another name than every newest record of it: the names of those records, and their releases. */
+    | { kind: 'renamed', uid: string, released: string[], releases: string[], excused: boolean, reasonMissing?: true }
+    /** A release lists the snippet, and no snippet file has its uid. `name` is the name of its newest record. */
+    | { kind: 'gone', uid: string, name: string, releases: string[] }
     | { kind: 'changed-without-effect', uid: string, why: 'not-released' | 'not-edited' };
 
 /** From this number of snippets with edited released parts on, the message says that MIG-Ace itself may be wrong. */
@@ -102,8 +106,8 @@ export class ReleaseSet {
     }
 
     private own(file: ReleaseFile, uid: string): ReleasedRecord[] {
-        const parts = file.snippets.get(uid) ?? file.changed.get(uid)?.parts;
-        return parts ? [{ release: file.release, parts }] : [];
+        const entry = file.snippets.get(uid) ?? file.changed.get(uid);
+        return entry ? [{ release: file.release, name: entry.name, parts: entry.parts }] : [];
     }
 }
 
@@ -119,11 +123,15 @@ export function guard(snippets: GuardSnippet[], releases: ReleaseSet): GuardFind
             continue;
         }
         const atParts = partFindings(snippet, releases);
-        if (atParts.length === 0 && snippet.changed !== undefined) {
+        const current = releases.current(snippet.uid);
+        // The name carries the time stamp, and the time stamp is the order: another name is noticed like an edit.
+        const renamed = current.some(record => record.name === snippet.name) ? []
+            : [{ kind: 'renamed' as const, uid: snippet.uid, released: current.map(each => each.name), releases: current.map(each => each.release) }];
+        if (atParts.length + renamed.length === 0 && snippet.changed !== undefined) {
             findings.push({ kind: 'changed-without-effect', uid: snippet.uid, why: 'not-edited' });
         }
         const excused = snippet.changed !== undefined && snippet.changed.trim() !== '';
-        findings.push(...atParts.map(each => ({
+        findings.push(...[...renamed, ...atParts].map(each => ({
             ...each, excused, ...(snippet.changed !== undefined && !excused ? { reasonMissing: true as const } : {}),
         })));
     }
@@ -132,7 +140,7 @@ export function guard(snippets: GuardSnippet[], releases: ReleaseSet): GuardFind
     return [
         ...findings.map(each => (each.kind === 'edited' && !each.excused && edited.size >= MANY_SNIPPETS ? { ...each, many: edited.size } : each)),
         ...[...released].filter(uid => !present.has(uid))
-            .map((uid): GuardFinding => ({ kind: 'gone', uid, releases: releases.current(uid).map(each => each.release) })),
+            .map((uid): GuardFinding => ({ kind: 'gone', uid, name: releases.current(uid)[0].name, releases: releases.current(uid).map(each => each.release) })),
     ];
 }
 
@@ -161,50 +169,62 @@ function partFindings(snippet: GuardSnippet, releases: ReleaseSet): Array<{ kind
     return findings;
 }
 
+/** A snippet in a message: by its name and its `uid` together, so that it is found whichever of the two has changed. */
+function named(name: string, uid: string): string {
+    return `${name} (${uid})`;
+}
+
 /** The message of a finding. `snippet` is the snippet of the finding, where its file is there. */
 export function messageOf(finding: GuardFinding, snippet?: GuardSnippet): string {
-    if (finding.kind === 'changed-without-effect') {
-        return finding.why === 'not-released'
-            ? '"changed" has no effect: no release lists this snippet, so it can be edited freely. Remove the line.'
-            : '"changed" has no effect: no part of the snippet differs from what was released. Remove the line.';
-    }
-    const shipped = (releases: string[]) => (releases.length === 1 ? `release ${releases[0]}` : `the releases ${releases.slice(0, -1).join(', ')} and ${releases.at(-1)}`);
+    const shipped = (releases: string[]) => (releases.length === 1 ? `release ${releases[0]}` : `the releases ${list(releases)}`);
     if (finding.kind === 'gone') {
-        return `The snippet with the uid ${finding.uid} is gone: ${shipped(finding.releases)} shipped it, and no snippet file has this uid. `
+        return `The snippet ${named(finding.name, finding.uid)} is gone: ${shipped(finding.releases)} shipped it, and no snippet file has this uid. `
             + 'A released snippet is never deleted. Put the file back, and give it "retired: <reason>" if it must not run any more.';
     }
-    const name = snippet?.name ?? finding.uid;
+    const name = named(snippet?.name ?? finding.uid, finding.uid);
+    if (finding.kind === 'changed-without-effect') {
+        return finding.why === 'not-released'
+            ? `"changed" has no effect: no release lists the snippet ${name}, so it can be edited freely. Remove the line.`
+            : `"changed" has no effect: neither a part nor the name of the snippet ${name} differs from what was released. Remove the line.`;
+    }
     const intended = 'or if the change is intended add "changed: <reason>" to the snippet.';
-    const [what, undo, more] = finding.kind === 'edited'
-        ? [`The part "${finding.part}" of the released snippet ${name} differs from what ${shipped(finding.releases)} shipped.`, 'Undo the edit', '']
-        : finding.kind === 'added'
-            ? [`The part "${finding.part}" was added to the released snippet ${name}: ${shipped(finding.releases)} shipped the snippet without it.`, 'Remove the part', '']
-            : [`The part "${finding.part}" is missing from the released snippet ${name}: ${shipped(finding.releases)} shipped it.`, 'Put the part back',
-                ' A part that got another name keeps the old one in "former-names".'];
+    const [what, undo, more] = finding.kind === 'renamed'
+        ? [`The released snippet ${name} has another name than the one${finding.released.length === 1 ? '' : 's'} that ${shipped(finding.releases)} shipped: ${list(finding.released)}. `
+            + 'The time stamp in the name decides the order in which a database runs the snippets.', 'Give the file its released name back', '']
+        : finding.kind === 'edited'
+            ? [`The part "${finding.part}" of the released snippet ${name} differs from what ${shipped(finding.releases)} shipped.`, 'Undo the edit', '']
+            : finding.kind === 'added'
+                ? [`The part "${finding.part}" was added to the released snippet ${name}: ${shipped(finding.releases)} shipped the snippet without it.`, 'Remove the part', '']
+                : [`The part "${finding.part}" is missing from the released snippet ${name}: ${shipped(finding.releases)} shipped it.`, 'Put the part back',
+                    ' A part that got another name keeps the old one in "former-names".'];
     const wayOut = finding.reasonMissing
         ? `The reason is missing: write it behind "changed:", or ${undo.charAt(0).toLowerCase()}${undo.slice(1)}.`
         : `${undo}, ${intended}${more}`;
-    const many = finding.many === undefined ? ''
+    const many = finding.kind !== 'edited' || finding.many === undefined ? ''
         : ` Released parts of ${finding.many} snippets differ at once. If nobody edited them, this may be a defect of MIG-Ace in the rule v1 of the checksums: please report it.`;
     return `${what} ${wayOut}${many}`;
 }
 
+function list(names: string[]): string {
+    return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
 /** What a new release lists: the releases it builds on, the snippets that are new, and those that were changed on purpose. */
 export function toRelease(snippets: GuardSnippet[], releases: ReleaseSet): Pick<ReleaseFile, 'basedOn' | 'snippets' | 'changed'> {
-    const listed = { basedOn: releases.heads(), snippets: new Map<string, Map<string, string>>(), changed: new Map<string, { parts: Map<string, string>, reason: string }>() };
+    const listed = { basedOn: releases.heads(), snippets: new Map<string, ReleasedSnippet>(), changed: new Map<string, ReleasedSnippet & { reason: string }>() };
     const excused = new Set(guard(snippets, releases).filter(each => 'excused' in each && each.excused).map(each => each.uid));
     for (const snippet of [...snippets].sort((a, b) => byCharacters(a.name, b.name))) {
         const parts = new Map(snippet.parts.map(part => [part.name, shortChecksum(part.checksum)]));
         const current = releases.current(snippet.uid);
-        // Recorded in the same way: one newest record, with the same parts, checksums and order.
+        // Recorded in the same way: every newest record has the same name, and the same parts, checksums and order.
         const written = (record: Map<string, string>) => [...record].map(([name, checksum]) => `${name} ${checksum}`).join('\n');
-        if (current.length > 0 && current.every(record => written(record.parts) === written(parts))) {
+        if (current.length > 0 && current.every(record => record.name === snippet.name && written(record.parts) === written(parts))) {
             continue;
         }
         if (excused.has(snippet.uid)) {
-            listed.changed.set(snippet.uid, { parts, reason: snippet.changed!.trim() });
+            listed.changed.set(snippet.uid, { name: snippet.name, parts, reason: snippet.changed!.trim() });
         } else {
-            listed.snippets.set(snippet.uid, parts);
+            listed.snippets.set(snippet.uid, { name: snippet.name, parts });
         }
     }
     return listed;

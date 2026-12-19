@@ -59,19 +59,45 @@ describe('mig archive', () => {
         expect(read(folder, 'archive/2025/20250302-0900-order-note.migql.yaml')).toBe(NOTE_TEXT);
     });
 
-    // M7.5-AC-15
-    test('marks the snippets that no release file lists, in a project that has releases', async () => {
+    // M7.7-AC-18
+    test('leaves a snippet that no release file lists where it is, in a project that has releases, and says so', async () => {
         const folder = await project();
         const later = { [STATUS]: read(folder, STATUS), [PAID]: read(folder, PAID) };
         Object.keys(later).forEach(file => fs.rmSync(path.join(folder, file)));
         expect((await mig(['release', '1.0.0'], { cwd: folder })).code).toBe(0);
         Object.entries(later).forEach(([file, text]) => write(folder, file, text));
 
+        const { code, stdout } = await mig(['archive'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(stdout.split('\n').slice(1)).toEqual([
+            '',
+            'moved 1 snippet, which the baseline base records as run',
+            '  migrations/20250302-0900-order-note.migql.yaml -> archive/2025/20250302-0900-order-note.migql.yaml',
+            'left 1 snippet, which the baseline base records as run and no release lists',
+            '  migrations/20260518-1000-order-status.migql.yaml',
+            '',
+        ]);
+        expect(snippets(folder)).toEqual(['archive/2025/20250302-0900-order-note.migql.yaml', STATUS, PAID]);
+    });
+
+    // M7.7-AC-18
+    test('says so also when no other snippet is left to move', async () => {
+        const folder = await project();
+        const later = { [NOTE]: read(folder, NOTE), [STATUS]: read(folder, STATUS) };
+        Object.keys(later).forEach(file => fs.rmSync(path.join(folder, file)));
+        expect((await mig(['release', '1.0.0'], { cwd: folder })).code).toBe(0);
+        Object.entries(later).forEach(([file, text]) => write(folder, file, text));
+
         const { stdout } = await mig(['archive', '--dry-run'], { cwd: folder });
 
-        expect(stdout.split('\n').slice(3, 5)).toEqual([
-            '  migrations/20250302-0900-order-note.migql.yaml -> archive/2025/20250302-0900-order-note.migql.yaml',
-            '  migrations/20260518-1000-order-status.migql.yaml -> archive/2026/20260518-1000-order-status.migql.yaml, not in any release',
+        expect(stdout.split('\n').slice(1)).toEqual([
+            '',
+            'would leave 2 snippets, which the baseline base records as run and no release lists',
+            '  migrations/20250302-0900-order-note.migql.yaml',
+            '  migrations/20260518-1000-order-status.migql.yaml',
+            'No snippet to move.',
+            '',
         ]);
     });
 

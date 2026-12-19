@@ -197,6 +197,18 @@ uid: 01JG0V7C9E1G3J5L7N9Q1S3U5W
 
 Databases that already ran it recognise it by its `uid` and do nothing. Databases that have not run it now run it earlier.
 
+A released snippet is watched by its name too. The time stamp in the name decides the order in which a database runs the snippets, so another name can change a result just as another statement can. MIG-Ace reports the move, as a warning while you work and as an error in `mig test` and `mig release`:
+
+```text
+migrations/20260510-0800-order-status-table.migql.yaml:1:12: warning: The released snippet
+20260510-0800-order-status-table (01JG0V7C9E1G3J5L7N9Q1S3U5W) has another name than the one that
+release 1.2.0 shipped: 20260520-1700-order-status-table. The time stamp in the name decides the
+order in which a database runs the snippets. Give the file its released name back, or if the
+change is intended add "changed: <reason>" to the snippet.
+```
+
+If the move is meant, say why with `changed: <reason>`, as for an edit of a part. The next release records the new name. A move into the archive changes no name.
+
 ## A repair that needs the shop closed
 
 Some repairs cannot be done while the application is running. Mark them:

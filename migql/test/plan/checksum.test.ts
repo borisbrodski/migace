@@ -93,25 +93,20 @@ describe('Checksum of a part, rule v1', () => {
     });
 
     // M4.5-AC-03, M4.7-AC-04, M4.8-AC-29
-    // M7.5-AC-09
+    // M7.7-AC-08, M7.7-AC-09: an alias is nothing special for a checksum.
     test.each([
         ['len(name)', 'length(name)'], ['char_length(name)', 'length(name)'], ['substr(name, 1, 2)', 'substring(name, 1, 2)'], ['nvl(name, 1)', 'coalesce(name, 1)'],
-        ['ifnull(name, 1)', 'coalesce(name, 1)'], ['ucase(name)', 'upper(name)'], ['lcase(name)', 'lower(name)'], ['NVL(name, 1)', 'coalesce(name, 1)'],
-    ])('a call by an alias has the checksum of the call by the main name: %s and %s', (alias, main) => {
-        expect(checksum(`do: update t set a = ${alias}`)).toBe(checksum(`do: update t set a = ${main}`));
-        expect(checksum(`when: ${alias} > 1`, 'do: delete from t')).toBe(checksum(`when: ${main} > 1`, 'do: delete from t'));
+        ['ifnull(name, 1)', 'coalesce(name, 1)'], ['ucase(name)', 'upper(name)'], ['lcase(name)', 'lower(name)'],
+    ])('a call by an alias counts as written: %s and %s have different checksums', (alias, main) => {
+        expect(checksum(`do: update t set a = ${alias}`)).not.toBe(checksum(`do: update t set a = ${main}`));
+        expect(checksum(`when: ${alias} > 1`, 'do: delete from t')).not.toBe(checksum(`when: ${main} > 1`, 'do: delete from t'));
     });
 
-    // M7.5-AC-09: rule v1 never changes for what was valid before; an alias was an error as a function, and valid as a name.
-    test.each([
-        ['a column', 'do: update t set len = 1', 'do: update t set length = 1'],
-        ['a column in parentheses', 'do: update t set a = (len)', 'do: update t set a = (length)'],
-        ['the table of an insert', 'do: insert into nvl (a) values (1)', 'do: insert into coalesce (a) values (1)'],
-        ['a new table', 'do: create table substr (a integer)', 'do: create table substring (a integer)'],
-        ['the table of an index', 'do: create index i on len (a)', 'do: create index i on length (a)'],
-        ['a table that is referred to', 'do: alter table t add constraint c foreign key (a) references nvl (id)', 'do: alter table t add constraint c foreign key (a) references coalesce (id)'],
-    ])('a name that is no function keeps its characters in the checksum: %s', (_what, alias, main) => {
-        expect(checksum(alias)).not.toBe(checksum(main));
+    // M7.7-AC-08
+    test('a column whose data type is named like an alias is a name like any other: nothing special happens', () => {
+        expect(checksum('do: alter table t add column a len(3)')).not.toBe(checksum('do: alter table t add column a length(3)'));
+        expect(checksum('do: alter table t add column a len(3)')).toBe(checksum('do: alter table t add column a "len"(3)'));
+        expect(checksum('do: alter table t add column a len(3)')).not.toBe(checksum('do: alter table t add column a LEN(3)'));
     });
 
     // M5.6-AC-03: with and without doc, and with two texts, the checksum is the same.

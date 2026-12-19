@@ -102,7 +102,7 @@ The first baseline of a project is made by `mig baseline <name>`: an install of 
 
 ### Moving the baseline
 
-When no store is on 1.0.0 any more, the baseline moves forward. That happens rarely, perhaps once in two years.
+When no store is on 1.0.0 any more, the baseline moves forward, to a later release. That happens rarely, perhaps once in two years.
 
 ```text
 $ mig baseline 1.2.1 --at 1.2.1
@@ -114,7 +114,7 @@ $ mig baseline 1.2.1 --at 1.2.1
 1.2.1      run again: nothing left to do                    ok
 
 wrote baselines/1.2.1/1.2.1.sql
-  the baseline 1.0.0, migrated to 1.2.1 at 4c1d9e2
+  the baseline 1.0.0, migrated to 1.2.1 at 4c1d9e2, which is the release 1.2.1
   9 snippets ran: 20260302-0900-customer-loyalty, ...
   6 tables, 29 rows: book 3, customer 5, order_item 5, order_status 6, orders 8, review 2
 removed baselines/1.0.0/
@@ -123,6 +123,8 @@ removed baselines/1.0.0/
 `--at` names a git revision: a tag, a branch or a commit id. MIG-Ace reads the project as it was then, its snippets in the text of that time and its `schema/` of that time, migrates the old baseline with it, and compares the result with that `schema/`. Only a proven result is written. So the new baseline is what a database of release 1.2.1 really looks like, also for a part that was [changed afterwards](/docs/fixing-mistakes/).
 
 Your working tree is not touched: the files of the revision are read out of git into a temporary folder.
+
+A baseline stands at a released state. In a project with release files, `--at` takes a revision at which every snippet is listed in a release file of that revision. For a commit between two releases the command stops and names the snippets that are not released there.
 
 ### A baseline is a settled state
 

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@migace/core';
 import { fingerprintOf, writeScript } from '@migace/postgresql';
-import { guardSnippets, readReleases, RELEASE_ENDING, type ReleaseFile, slugOf, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@migace/migql';
+import { guardSnippets, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@migace/migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { compiledOf, count, shownPath, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
@@ -58,15 +58,10 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             // The snippets that say why they changed: the release records the change, so the line has done its work.
             const changed = compiled.loaded.snippets.filter(each => guardSnippets([each]).some(snippet => listed.changed.has(snippet.uid)))
                 .map(each => path.join(migrations, each.file));
-            const slugs = new Map(compiled.loaded.snippets.flatMap((each): Array<[string, string]> => {
-                const [guarded] = guardSnippets([each]);
-                const slug = slugOf(each.snippet);
-                return guarded && slug ? [[guarded.uid, slug]] : [];
-            }));
             const dry = options.has('dry-run');
             if (!dry) {
                 // The release file first: a run that stops after it leaves a project that the guard still passes.
-                writeFile(file, writeReleaseFile(release, slugs));
+                writeFile(file, writeReleaseFile(release));
                 for (const each of compiled.loaded.snippets) {
                     const snippetFile = path.join(migrations, each.file);
                     if (changed.includes(snippetFile)) {
@@ -75,16 +70,15 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
                     }
                 }
             }
-            const name = new Map(snippets.map(each => [each.uid, each.name]));
-            const line = (uid: string, parts: Map<string, string>) => `    ${name.get(uid)}, ${count(parts.size, 'part')}`;
+            const line = (entry: ReleasedSnippet) => `    ${entry.name}, ${count(entry.parts.size, 'part')}`;
             environment.stdout.write([
                 `${dry ? 'would write' : 'wrote'} ${shown(file)}`,
                 `  fingerprint ${fingerprint}`,
                 `  builds on ${release.basedOn.length === 0 ? 'no release: this is the first one' : list(release.basedOn)}`,
-                ...(release.snippets.size > 0 ? [`  ${count(release.snippets.size, 'new snippet')}`, ...[...release.snippets].map(([uid, parts]) => line(uid, parts))] : []),
+                ...(release.snippets.size > 0 ? [`  ${count(release.snippets.size, 'new snippet')}`, ...[...release.snippets.values()].map(line)] : []),
                 ...(release.changed.size > 0 ? [
                     `  ${count(release.changed.size, 'changed snippet')}`,
-                    ...[...release.changed].flatMap(([uid, entry]) => [line(uid, entry.parts), ...entry.reason.split('\n').map((text, index) => `      ${index === 0 ? 'reason: ' : '        '}${text}`)]),
+                    ...[...release.changed.values()].flatMap(entry => [line(entry), ...entry.reason.split('\n').map((text, index) => `      ${index === 0 ? 'reason: ' : '        '}${text}`)]),
                 ] : []),
                 ...(release.snippets.size + release.changed.size === 0 ? ['  no new or changed snippet'] : []),
                 ...changed.map(each => `  ${dry ? 'would remove' : 'removed'} "changed:" from ${shown(each)}`),

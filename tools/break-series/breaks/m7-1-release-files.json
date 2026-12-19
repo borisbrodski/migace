@@ -28,8 +28,8 @@
     {
       "name": "own: a changed entry is no record",
       "file": "migql/src/releases/guard.ts",
-      "text": "file.snippets.get(uid) ?? file.changed.get(uid)?.parts",
-      "replacement": "file.snippets.get(uid)"
+      "text": "const entry = file.snippets.get(uid) ?? file.changed.get(uid);",
+      "replacement": "const entry = file.snippets.get(uid);"
     },
     {
       "name": "guard: an unreleased snippet is guarded",
@@ -124,14 +124,14 @@
     {
       "name": "toRelease: a recorded snippet is listed again",
       "file": "migql/src/releases/guard.ts",
-      "text": "        if (current.length > 0 && current.every(record => written(record.parts) === written(parts))) {\n            continue;\n        }",
+      "text": "        if (current.length > 0 && current.every(record => record.name === snippet.name && written(record.parts) === written(parts))) {\n            continue;\n        }",
       "replacement": ""
     },
     {
       "name": "toRelease: a disagreement is not listed",
       "file": "migql/src/releases/guard.ts",
-      "text": "current.every(record => written(record.parts) === written(parts))",
-      "replacement": "current.some(record => written(record.parts) === written(parts))"
+      "text": "current.every(record => record.name === snippet.name && written(record.parts) === written(parts))",
+      "replacement": "current.some(record => record.name === snippet.name && written(record.parts) === written(parts))"
     },
     {
       "name": "toRelease: a changed snippet stands under snippets",

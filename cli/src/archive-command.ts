@@ -61,21 +61,19 @@ export function archiveCommand(databases: DatabaseProvider): Command {
                 return EXIT.problem;
             }
             const migrations = project.folder('migrations');
-            // A snippet in the archive that no release lists is unusual; a project without releases has only such snippets.
+            // In a project with releases only a released snippet goes into the archive. A project without release files has no such rule.
             const released = new Set(readReleases(project.releases).set.uids());
-            const moves = compiled.loaded.snippets.filter(each => !each.archived).flatMap(each => {
+            const recorded = compiled.loaded.snippets.filter(each => !each.archived).flatMap(each => {
                 const [snippet] = guardSnippets([each]);
                 const year = /^\d{4}/.exec(snippet?.name ?? '')?.[0];
                 const from = path.join(migrations, each.file);
                 return snippet && year && ran.has(snippet.uid)
                     ? [{ from, to: path.join(project.archive, year, path.basename(from)), unreleased: released.size > 0 && !released.has(snippet.uid) }] : [];
             });
+            const moves = recorded.filter(each => !each.unreleased);
+            const left = recorded.filter(each => each.unreleased);
             const { stdout } = invocation.environment;
             const shown = (file: string) => shownPath(project.settings.folder, file);
-            if (moves.length === 0) {
-                stdout.write(`\n${unsettledNote(baseline.name, signs).join('\n')}${signs.length > 0 ? '\n' : ''}No snippet to move: the baseline ${baseline.name} records none of the snippets of ${project.settings.get<string>('migrations')}/.\n`);
-                return EXIT.done;
-            }
             const taken = moves.find(each => fs.existsSync(each.to));
             if (taken) {
                 throw new UsageError(`${shown(taken.to)} exists already. Nothing was moved.`);
@@ -89,9 +87,16 @@ export function archiveCommand(databases: DatabaseProvider): Command {
             stdout.write([
                 '',
                 ...unsettledNote(baseline.name, signs),
-                `${dry ? 'would move' : 'moved'} ${count(moves.length, 'snippet')}, which the baseline ${baseline.name} records as run`,
-                ...moves.map(each => `  ${shown(each.from)} -> ${shown(each.to)}${each.unreleased ? ', not in any release' : ''}`),
-                ...(dry ? ['Nothing was moved.'] : []),
+                ...(moves.length === 0 ? [] : [
+                    `${dry ? 'would move' : 'moved'} ${count(moves.length, 'snippet')}, which the baseline ${baseline.name} records as run`,
+                    ...moves.map(each => `  ${shown(each.from)} -> ${shown(each.to)}`),
+                ]),
+                ...(left.length === 0 ? [] : [
+                    `${dry ? 'would leave' : 'left'} ${count(left.length, 'snippet')}, which the baseline ${baseline.name} records as run and no release lists`,
+                    ...left.map(each => `  ${shown(each.from)}`),
+                ]),
+                ...(moves.length > 0 ? (dry ? ['Nothing was moved.'] : [])
+                    : [left.length > 0 ? 'No snippet to move.' : `No snippet to move: the baseline ${baseline.name} records none of the snippets of ${project.settings.get<string>('migrations')}/.`]),
                 '',
             ].join('\n'));
             return EXIT.done;

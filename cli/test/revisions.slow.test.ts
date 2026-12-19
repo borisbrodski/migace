@@ -16,8 +16,11 @@ const MISTAKE = (text: string) => text.replace('where s.code = upper(trim(o.stat
 /**
  * The bookshop with a history, the story of the page Fixing mistakes:
  * - 1.2.0: order-status compares the status exactly, which is the mistake. The column of the customer is still `mail`.
- * - 1.2.1: order-status is corrected, with `changed:`, and the repair snippet is added.
- * - 1.3.0: customer-email renames the column. This is the bookshop as it is.
+ *   The release files are those of 1.1.0 and 1.2.0.
+ * - 1.2.1: order-status is corrected, with `changed:`, and the repair snippet is added. The 1.1 line is merged back:
+ *   the release files of 1.1.1 and 1.2.1 come.
+ * - 1.3.0: customer-email renames the column. This is the bookshop as it is: the snippet is not released yet, so the
+ *   tag does not stand at a release.
  * `after` is done to the working tree after the last commit.
  */
 function history(after: (repository: TestRepository) => void = () => undefined): TestRepository {
@@ -27,9 +30,11 @@ function history(after: (repository: TestRepository) => void = () => undefined):
     // As in a real project, what a build writes is not in git.
     repository.write({ '.gitignore': 'build/\n' });
     repository.write({ [STATUS]: MISTAKE(bookshop(STATUS)), [TABLES]: bookshop(TABLES).replace('  email         varchar(255),', '  mail          varchar(255),') });
+    repository.remove('releases/1.1.1.yaml', 'releases/1.2.1.yaml');
     expect(fs.readFileSync(path.join(repository.folder, TABLES), 'utf8')).not.toBe(bookshop(TABLES));
     repository.commit('Release 1.2.0', '1.2.0');
-    repository.write({ [STATUS]: bookshop(STATUS).replace(/^(uid: .*\n)/m, '$1changed: Status values were matched exactly; now case and spaces are ignored\n'), [REPAIR]: bookshop(REPAIR) });
+    repository.write({ [STATUS]: bookshop(STATUS).replace(/^(uid: .*\n)/m, '$1changed: Status values were matched exactly; now case and spaces are ignored\n'), [REPAIR]: bookshop(REPAIR),
+        'releases/1.1.1.yaml': bookshop('releases/1.1.1.yaml'), 'releases/1.2.1.yaml': bookshop('releases/1.2.1.yaml') });
     repository.commit('Release 1.2.1', '1.2.1');
     repository.write({ [STATUS]: bookshop(STATUS), [EMAIL]: bookshop(EMAIL), [TABLES]: bookshop(TABLES) });
     repository.commit('Release 1.3.0', '1.3.0');
@@ -339,7 +344,7 @@ describe('mig baseline --at', () => {
         ]);
         expect(stdout.split('\n').slice(8)).toEqual([
             'wrote baselines/1.2.1/1.2.1.sql',
-            `  the baseline 1.0.0, migrated to 1.2.1 at ${short(repository, '1.2.1')}`,
+            `  the baseline 1.0.0, migrated to 1.2.1 at ${short(repository, '1.2.1')}, which is the release 1.2.1`,
             expect.stringMatching(/^ {2}9 snippets ran: 20260302-0900-customer-loyalty, .*, 20260622-0900-repair-order-status$/),
             expect.stringMatching(/^ {2}6 tables, \d+ rows: book \d+, customer \d+, order_item \d+, order_status \d+, orders \d+, review \d+$/),
             'removed baselines/1.0.0/',
@@ -392,6 +397,73 @@ describe('mig baseline --at', () => {
 
         expect(code).toBe(0);
         expect(stdout + stderr).not.toContain('settled');
+    });
+
+    // M7.7-AC-15
+    test('stops for a revision that is not at a release, names the snippets that no release of the revision lists, and --accept-unsettled does not pass it', async () => {
+        const repository = history();
+        const STOP = [
+            'mig baseline: the revision 1.3.0 is not at a release. No release file of the revision lists:',
+            '  20260907-1000-customer-email',
+            'A baseline stands at a released state. Give the revision of a release.',
+            '',
+        ].join('\n');
+
+        const plain = await run(repository, ['baseline', '1.3.0', '--at', '1.3.0']);
+        const accepted = await run(repository, ['baseline', '1.3.0', '--at', '1.3.0', '--accept-unsettled']);
+
+        expect(plain).toMatchObject({ code: 1, stdout: '', stderr: STOP });
+        expect(accepted).toMatchObject({ code: 1, stdout: '', stderr: STOP });
+        expect(fs.readdirSync(path.join(repository.folder, 'baselines'))).toEqual(['1.0.0']);
+    });
+
+    // M7.7-AC-15
+    test('stops for a revision whose project has no release file yet', async () => {
+        const repository = new TestRepository();
+        fs.cpSync(BOOKSHOP, repository.folder, { recursive: true });
+        const releases = Object.fromEntries(fs.readdirSync(path.join(BOOKSHOP, 'releases')).map(file => [`releases/${file}`, bookshop(`releases/${file}`)]));
+        repository.remove('releases').write({ '.gitignore': 'build/\n' });
+        repository.commit('Before the first release', 'early');
+        repository.write(releases);
+
+        const { code, stderr } = await run(repository, ['baseline', 'early', '--at', 'early']);
+
+        expect(code).toBe(1);
+        expect(stderr).toBe('mig baseline: the revision early is not at a release: the project had no release file then.\nA baseline stands at a released state. Give the revision of a release.\n');
+    });
+
+    // M7.7-AC-16
+    test('takes the release files of the revision as the releases that the baseline has reached: a release that only changes a snippet is no sign at its own revision', async () => {
+        const status = (...head: string[]) => ['migration: 20260518-1000-order-status', 'uid: 01JG0000000000000000000002', ...head, 'parts:', '  - add-status:', '      do: alter table orders add column status_id bigint', ''].join('\n');
+        const repository = new TestRepository().write({
+            'migace.yaml': '', '.gitignore': 'build/\n', 'schema/10-tables.sql': 'create table orders (id bigint primary key, status_id bigint);\n',
+            'migrations/20260518-1000-order-status.migql.yaml': status(),
+        });
+        expect((await run(repository, ['baseline', 'first'])).code).toBe(0);
+        expect((await run(repository, ['release', '1.0.0'])).code).toBe(0);
+        repository.commit('Release 1.0.0', '1.0.0');
+        // Release 1.1.0 has no new snippet: it only records that the snippet got another time stamp, with the reason.
+        repository.remove('migrations/20260518-1000-order-status.migql.yaml');
+        repository.write({ 'migrations/20260401-0900-order-status.migql.yaml': status('changed: It must run before the import').replace('20260518-1000', '20260401-0900') });
+        expect((await run(repository, ['release', '1.1.0'])).code).toBe(0);
+        repository.commit('Release 1.1.0', '1.1.0');
+
+        const { code, stdout, stderr } = await run(repository, ['baseline', 'second', '--at', '1.1.0']);
+
+        expect(stdout + stderr).not.toContain('settled');
+        expect(code).toBe(0);
+        expect(stdout).toContain(', which is the release 1.1.0\n');
+    });
+
+    // M7.7-AC-17
+    test('makes no such check in a project without release files', async () => {
+        const repository = history(each => each.remove('releases'));
+
+        const { code, stdout } = await run(repository, ['baseline', '1.3.0', '--at', '1.3.0']);
+
+        expect(code).toBe(0);
+        expect(stdout).toContain('wrote baselines/1.3.0/1.3.0.sql');
+        expect(stdout).not.toContain('release');
     });
 
     // M7.2-AC-16
@@ -524,7 +596,8 @@ describe('mig baseline --at', () => {
     test('reads the project of a revision with the archive of that revision', async () => {
         const repository = new TestRepository();
         fs.cpSync(BOOKSHOP, repository.folder, { recursive: true });
-        repository.write({ '.gitignore': 'build/\n' });
+        // Without release files: a baseline may then stand at any commit, also at one with snippets that are not released.
+        repository.remove('releases').write({ '.gitignore': 'build/\n' });
         // A baseline of now, and every snippet that it records in the archive.
         expect((await run(repository, ['baseline', 'now'])).code).toBe(0);
         repository.remove('baselines/1.0.0');

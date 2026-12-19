@@ -72,7 +72,7 @@ describe('The guard of released snippets in a project', () => {
 
         const { problems } = await load(folder);
 
-        expect(shown(problems)).toEqual(['20260518-1000-order-status.migql.yaml:6:5: warning: The part "link-status" of the released snippet 20260518-1000-order-status '
+        expect(shown(problems)).toEqual(['20260518-1000-order-status.migql.yaml:6:5: warning: The part "link-status" of the released snippet 20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) '
             + 'differs from what release 1.2.0 shipped. Undo the edit, or if the change is intended add "changed: <reason>" to the snippet.']);
         expect(problems.map(each => each.code)).toEqual([RELEASED_PART]);
     });
@@ -85,8 +85,8 @@ describe('The guard of released snippets in a project', () => {
         const { problems } = await load(folder);
 
         expect(shown(problems)).toEqual([
-            expect.stringMatching(/^20260518-1000-order-status\.migql\.yaml:1:12: warning: The part "link-status" is missing from the released snippet 20260518-1000-order-status: release 1\.2\.0 shipped it\. /),
-            expect.stringMatching(/^20260518-1000-order-status\.migql\.yaml:6:5: warning: The part "more" was added to the released snippet 20260518-1000-order-status: release 1\.2\.0 shipped the snippet without it\. /),
+            expect.stringMatching(/^20260518-1000-order-status\.migql\.yaml:1:12: warning: The part "link-status" is missing from the released snippet 20260518-1000-order-status \(01JG1D5R8Y3B6F9J2L4N7Q0T3W\): release 1\.2\.0 shipped it\. /),
+            expect.stringMatching(/^20260518-1000-order-status\.migql\.yaml:6:5: warning: The part "more" was added to the released snippet 20260518-1000-order-status \(01JG1D5R8Y3B6F9J2L4N7Q0T3W\): release 1\.2\.0 shipped the snippet without it\. /),
         ]);
         expect(problems.map(each => each.code)).toEqual([RELEASED_PART, RELEASED_PART]);
     });
@@ -122,7 +122,7 @@ describe('The guard of released snippets in a project', () => {
 
         const { problems } = await load(folder);
 
-        expect(shown(problems)).toEqual(['../releases/1.2.0.yaml:6:3: error: The snippet with the uid 01JG1D5R8Y3B6F9J2L4N7Q0T3W is gone: release 1.2.0 shipped it, '
+        expect(shown(problems)).toEqual(['../releases/1.2.0.yaml:6:3: error: The snippet 20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) is gone: release 1.2.0 shipped it, '
             + 'and no snippet file has this uid. A released snippet is never deleted. Put the file back, and give it "retired: <reason>" if it must not run any more.']);
         expect(problems[0].code).toBe(RELEASED_SNIPPET_GONE);
     });
@@ -173,7 +173,7 @@ describe('The guard of released snippets in a project', () => {
 
         const { problems } = await load(folder);
 
-        expect(problems.map(each => `${each.severity} ${each.code}: ${each.message}`)).toEqual([`warning ${RELEASED_PART}: The part "link-status" of the released snippet 20260518-1000-order-status `
+        expect(problems.map(each => `${each.severity} ${each.code}: ${each.message}`)).toEqual([`warning ${RELEASED_PART}: The part "link-status" of the released snippet 20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) `
             + 'differs from what release 1.2.0 shipped. The reason is missing: write it behind "changed:", or undo the edit.']);
     });
 
@@ -188,14 +188,14 @@ describe('The guard of released snippets in a project', () => {
         const { problems } = await load(folder);
 
         expect(shown(problems)).toEqual([
-            '20260518-1000-order-status.migql.yaml:3:1: warning: "changed" has no effect: no part of the snippet differs from what was released. Remove the line.',
-            '20260601-0900-more.migql.yaml:3:1: warning: "changed" has no effect: no release lists this snippet, so it can be edited freely. Remove the line.',
+            '20260518-1000-order-status.migql.yaml:3:1: warning: "changed" has no effect: neither a part nor the name of the snippet 20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) differs from what was released. Remove the line.',
+            '20260601-0900-more.migql.yaml:3:1: warning: "changed" has no effect: no release lists the snippet 20260601-0900-more (01JH0000000000000000000000), so it can be edited freely. Remove the line.',
         ]);
         expect(problems.map(each => each.code)).toEqual([CHANGED_WITHOUT_EFFECT, CHANGED_WITHOUT_EFFECT]);
     });
 
     // M7.1-AC-22
-    test('knows a released snippet by its uid: it may get another time stamp and stand before another snippet', async () => {
+    test('knows a released snippet by its uid: with another time stamp it is the same snippet, and the move is a finding at its first line', async () => {
         const first = lines('migration: 20260401-0830-orders-index', 'uid: 01JFM8W1Y3A5C7E9G1J3L5N7Q9', 'parts:', '  - index:', '      do: create index ix_orders on orders (customer_id)');
         const folder = projectWith({ [ORDERS]: orders(...PARTS), 'migrations/20260401-0830-orders-index.migql.yaml': first });
         await release(folder, '1.2.0');
@@ -204,8 +204,49 @@ describe('The guard of released snippets in a project', () => {
         write(folder, { 'migrations/20260301-0900-order-status.migql.yaml': orders(...PARTS).replace('20260518-1000', '20260301-0900') });
         const project = await load(folder);
 
-        expect(project.problems).toEqual([]);
+        // M7.7-AC-02, M7.7-AC-07: the snippet is not gone and not new, and its other name is noticed like an edit.
+        expect(shown(project.problems)).toEqual(['20260301-0900-order-status.migql.yaml:1:12: warning: The released snippet 20260301-0900-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) '
+            + 'has another name than the one that release 1.2.0 shipped: 20260518-1000-order-status. The time stamp in the name decides the order in which a database runs the snippets. '
+            + 'Give the file its released name back, or if the change is intended add "changed: <reason>" to the snippet.']);
+        expect(project.problems[0].code).toBe(RELEASED_PART);
         expect(project.files).toEqual(['20260301-0900-order-status.migql.yaml', '20260401-0830-orders-index.migql.yaml']);
+    });
+
+    // M7.7-AC-03, M7.7-AC-07
+    test('passes a released snippet with another time stamp that says why', async () => {
+        const folder = await released(...PARTS);
+        fs.rmSync(path.join(folder, ORDERS));
+        write(folder, { 'migrations/20260301-0900-order-status.migql.yaml': orders('changed: It must run before the import of the orders', ...PARTS).replace('20260518-1000', '20260301-0900') });
+
+        expect((await load(folder)).problems).toEqual([]);
+    });
+
+    // M7.7-AC-09
+    test('takes a change from a main name of a function to an alias in a released part as an edit, like any other', async () => {
+        const fill = (call: string) => ['parts:', '  - fill:', `      do: update orders set status_id = ${call} where status_id is null`];
+        const folder = await released(...fill('coalesce(status_id, 1)'));
+        write(folder, { [ORDERS]: orders(...fill('nvl(status_id, 1)')) });
+
+        const { problems } = await load(folder);
+
+        expect(problems.map(each => `${each.severity} ${each.code}: ${each.message.slice(0, 44)}`)).toEqual([`warning ${RELEASED_PART}: The part "fill" of the released snippet 2026`]);
+    });
+
+    // M7.7-AC-04
+    test('compares a snippet in the archive by its name in the same way: the folder does not count', async () => {
+        const folder = await released(...PARTS);
+        const text = fs.readFileSync(path.join(folder, ORDERS), 'utf8');
+        fs.rmSync(path.join(folder, ORDERS));
+        write(folder, { 'archive/2026/20260518-1000-order-status.migql.yaml': text });
+        const archive = path.join(folder, 'archive');
+
+        expect((await loadProject(path.join(folder, 'migrations'), { releases: path.join(folder, 'releases'), archive })).problems).toEqual([]);
+
+        fs.renameSync(path.join(archive, '2026/20260518-1000-order-status.migql.yaml'), path.join(archive, '2026/20260301-0900-order-status.migql.yaml'));
+        fs.writeFileSync(path.join(archive, '2026/20260301-0900-order-status.migql.yaml'), text.replace('20260518-1000', '20260301-0900'));
+        const moved = await loadProject(path.join(folder, 'migrations'), { releases: path.join(folder, 'releases'), archive });
+
+        expect(moved.problems.map(each => `${each.severity} ${each.code}: ${each.message.slice(0, 62)}`)).toEqual([`warning ${RELEASED_PART}: The released snippet 20260301-0900-order-status (01JG1D5R8Y3B6`]);
     });
 
     // M7.1-AC-23

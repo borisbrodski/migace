@@ -11,6 +11,8 @@ describe('The archive, with mig run as a program in a copy of the bookshop', () 
         const folder = bookshopCopy();
         const snippets = () => (fs.readdirSync(folder, { recursive: true }) as string[]).map(file => file.split(path.sep).join('/')).filter(file => file.endsWith('.migql.yaml')).sort();
 
+        // The bookshop is released as it is: only a released snippet goes into the archive.
+        expect(mig(['release', '1.3.0'], folder).code).toBe(0);
         // The baseline moves to now: every snippet of the bookshop is in it.
         expect(mig(['baseline', 'now'], folder).code).toBe(0);
         fs.rmSync(path.join(folder, 'baselines/1.0.0'), { recursive: true });
@@ -42,6 +44,6 @@ describe('The archive, with mig run as a program in a copy of the bookshop', () 
         expect(script.match(/^-- snippet /gm)).toHaveLength(1);
         expect(script).toContain('select pg_temp.migace_archived(');
         // The release files still watch the archived snippets.
-        expect(mig(['release', '1.3.0', '--dry-run'], folder).stdout).toContain('  2 new snippets\n');
+        expect(mig(['release', '1.4.0', '--dry-run'], folder).stdout).toContain('  1 new snippet\n');
     });
 });

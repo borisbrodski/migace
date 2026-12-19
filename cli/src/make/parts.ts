@@ -1,8 +1,11 @@
 import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@migace/core';
-import { ADMINISTRATOR_TEXTS, expressionProblem, statementProblem } from '@migace/migql';
+import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } from '@migace/migql';
 import type { Change, RenameQuestion } from './changes.js';
 import type { CheckQuestion } from './passing-rows.js';
 import { hasSqlValueWord, migqlDefault, migqlType, name, postgresqlType, slug } from './sql.js';
+
+/** The spelling that the project uses most for a function, by the main name of the function, where it is not the main name. */
+export type Spellings = Map<string, string>;
 
 /** A statement of MigQL, an action with its parameters in their order, or SQL of PostgreSQL. */
 export type PartBody =
@@ -104,12 +107,12 @@ function inPhase(change: Change, draft: Draft): Draft {
 /**
  * The parts for the changes, with unique names, in the order of the changes. `schema` is A, the schema that the
  * changes lead to. A `short` doc is the sentence of the change; a `full` one has the text for administrators of the
- * construct too, which the script adds to a short one.
+ * construct too, which the script adds to a short one. `spellings` says how the project writes its functions.
  */
-export async function partsOf(changes: Change[], questions: Questions, schema: SchemaModel, doc: 'short' | 'full' = 'short'): Promise<GeneratedPart[]> {
+export async function partsOf(changes: Change[], questions: Questions, schema: SchemaModel, doc: 'short' | 'full' = 'short', spellings: Spellings = new Map()): Promise<GeneratedPart[]> {
     const drafts: Draft[] = [];
     for (const change of changes) {
-        drafts.push(...(await draftsOf(change, questions, schema)).map(draft => inPhase(change, draft)));
+        drafts.push(...(await draftsOf(change, questions, schema, spellings)).map(draft => inPhase(change, draft)));
     }
     const used = new Map<string, number>();
     return drafts.map(({ sentence, provides, requires, ...draft }) => {
@@ -142,17 +145,14 @@ function named(owner: string, what: string, object = '', kind = what.replace(/-/
  * snippet always loads. Without a text in MigQL, because MigQL has no words for it, the statement is SQL.
  */
 async function statement(migql: string | undefined, native: string = migql!): Promise<PartBody> {
-    return migql !== undefined && await statementProblem(migql, GENERATED) === undefined ? { do: migql } : { native };
+    return migql !== undefined && await statementProblem(migql) === undefined ? { do: migql } : { native };
 }
-
-/** A generated part calls a function by its main name: `substr` of PostgreSQL is not `substring`, though MigQL takes it as an alias. */
-const GENERATED = { mainNamesOnly: true };
 
 const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
 
-async function draftsOf(change: Change, questions: Questions, schema: SchemaModel): Promise<Draft[]> {
+async function draftsOf(change: Change, questions: Questions, schema: SchemaModel, spellings: Spellings): Promise<Draft[]> {
     switch (change.kind) {
-        case 'create-table': return createTable(change.table, schema);
+        case 'create-table': return createTable(change.table, schema, spellings);
         case 'drop-table': return removal(questions, `table ${change.table}`, {
             owner: change.table, ...named(change.table, 'drop-table'), sign: '-', sentence: `Removes the table ${change.table} and its rows.`, construct: 'drop-table',
             body: await statement(`drop table ${name(change.table)}`),
@@ -199,11 +199,11 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         case 'add-unique': return [await addKey(change.table, change.constraint, 'unique')];
         case 'add-foreign-key': return [addForeignKey(change.table, change.foreignKey, schema)];
         case 'add-check': {
-            const check = checkForms(change.check.expression);
+            const check = checkForms(change.check.expression, spellings);
             return [{
                 owner: change.table, ...named(change.table, 'add', change.check.name, 'add check'), sign: '+', construct: 'constraint-add-check',
                 sentence: `Adds the check ${change.check.name} to ${change.table}.`,
-                body: check.migql !== undefined && await expressionProblem(check.migql, GENERATED) === undefined
+                body: check.migql !== undefined && await expressionProblem(check.migql) === undefined
                     ? { action: 'constraint-add-check', parameters: [['name', name(change.check.name)], ['table', name(change.table)], ['check', check.migql]] }
                     : { native: `alter table ${name(change.table)} add constraint ${name(change.check.name)} check ${check.native}` },
                 requires: [KEY.table(change.table)],
@@ -288,16 +288,16 @@ function columnForms(column: Column): { migql?: string, native: string } {
  * varchar column is stored as `(c)::text = ANY ((ARRAY['a'::character varying])::text[])`, and only `c IN ('a')` gives
  * that text back. In MigQL the values of the list stand without their type.
  */
-function checkForms(expression: string): { migql?: string, native: string } {
+function checkForms(expression: string, spellings: Spellings): { migql?: string, native: string } {
     const written = (values: (list: string) => string) => expression.replace(/\(([^()]+)\)::text (= ANY|<> ALL) \(\(ARRAY\[(.*?)\]\)::text\[\]\)/g,
         (_all, column: string, operator: string, list: string) => `${column} ${operator === '= ANY' ? 'IN' : 'NOT IN'} (${values(list)})`);
-    return { native: written(list => list), ...(hasSqlValueWord(expression) ? {} : { migql: written(list => list.replace(/('(?:[^']|'')*')::character varying/g, '$1')) }) };
+    return { native: written(list => list), ...(hasSqlValueWord(expression) ? {} : { migql: inSpelling(written(list => list.replace(/('(?:[^']|'')*')::character varying/g, '$1')), spellings) }) };
 }
 
-async function createTable(created: Table, schema: SchemaModel): Promise<Draft[]> {
+async function createTable(created: Table, schema: SchemaModel, spellings: Spellings): Promise<Draft[]> {
     const owner = created.name;
     const keys = [...(created.primaryKey ? [created.primaryKey] : []), ...created.uniques];
-    const checks = created.checks.map(check => ({ name: check.name, ...checkForms(check.expression) }));
+    const checks = created.checks.map(check => ({ name: check.name, ...checkForms(check.expression, spellings) }));
     const columns = created.columns.map(columnForms);
     const inMigql = [...columns, ...checks].every(each => each.migql !== undefined);
     const text = (form: 'migql' | 'native') => `create table ${name(owner)} (\n${[

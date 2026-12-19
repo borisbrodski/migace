@@ -5,6 +5,11 @@ import { lines } from '../support.js';
 
 const FULL = `v1:9f3e21ab77c0${'5'.repeat(52)}`;
 
+const LOYALTY = '20260302-0900-customer-loyalty';
+const STATUS = '20260518-1000-order-status';
+/** What a release file says about a snippet: its name, and the checksum of every part. */
+const entry = (name: string, ...parts: Array<[string, string]>) => ({ name, parts: new Map(parts) });
+
 const release = (more: Partial<ReleaseFile> = {}): ReleaseFile => ({
     release: '1.1.0', date: '2026-03-20', basedOn: ['1.0.0'], snippets: new Map(), changed: new Map(), ...more,
 });
@@ -25,12 +30,12 @@ describe('A checksum in a release file', () => {
 });
 
 describe('The text of a release file', () => {
-    // M7.1-AC-01
-    test('has the release, the date, the releases it builds on, and every new snippet with the checksums of its parts', () => {
+    // M7.1-AC-01, M7.7-AC-01
+    test('has the release, the date, the releases it builds on, and every new snippet with its name and the checksums of its parts', () => {
         const text = writeReleaseFile(release({
             snippets: new Map([
-                ['01JF2A6QW3ZK8M4T7R9B5X0C1D', new Map([['add-column', 'v1:9f3e21ab77c0'], ['fill-existing', 'v1:ab12cd34ef56']])],
-                ['01JF4C9S2M7H5K3P8V6N1Y0E4R', new Map([['create-table', 'v1:3c9e10aa00bb']])],
+                ['01JF2A6QW3ZK8M4T7R9B5X0C1D', entry(LOYALTY, ['add-column', 'v1:9f3e21ab77c0'], ['fill-existing', 'v1:ab12cd34ef56'])],
+                ['01JF4C9S2M7H5K3P8V6N1Y0E4R', entry('20260309-1400-review-table', ['create-table', 'v1:3c9e10aa00bb'])],
             ]),
         }));
 
@@ -40,32 +45,11 @@ describe('The text of a release file', () => {
             'date: 2026-03-20',
             'based-on: [ 1.0.0 ]',
             'snippets:',
-            '  01JF2A6QW3ZK8M4T7R9B5X0C1D: { add-column: v1:9f3e21ab77c0, fill-existing: v1:ab12cd34ef56 }',
-            '  01JF4C9S2M7H5K3P8V6N1Y0E4R: { create-table: v1:3c9e10aa00bb }',
+            '  01JF2A6QW3ZK8M4T7R9B5X0C1D: { name: 20260302-0900-customer-loyalty, parts: { add-column: v1:9f3e21ab77c0, fill-existing: v1:ab12cd34ef56 } }',
+            '  01JF4C9S2M7H5K3P8V6N1Y0E4R: { name: 20260309-1400-review-table, parts: { create-table: v1:3c9e10aa00bb } }',
         ));
-    });
-
-    // M7.5-AC-14
-    test('has the slug of a snippet as a comment behind its uid, where the slug is given, and reading ignores it', () => {
-        const written = release({
-            snippets: new Map([['01JF2A6QW3ZK8M4T7R9B5X0C1D', new Map([['add-column', 'v1:9f3e21ab77c0']])], ['01JF4C9S2M7H5K3P8V6N1Y0E4R', new Map([['create-table', 'v1:3c9e10aa00bb']])]]),
-            changed: new Map([['01JCQ9A0PX3H7K2M8N4R6T1V5W', { parts: new Map([['backfill', 'v1:c41d07000000']]), reason: 'A reason' }]]),
-        });
-
-        const text = writeReleaseFile(written, new Map([['01JF2A6QW3ZK8M4T7R9B5X0C1D', 'customer-loyalty'], ['01JCQ9A0PX3H7K2M8N4R6T1V5W', 'order-status']]));
-
-        expect(text.split('\n').slice(4)).toEqual([
-            'snippets:',
-            '  01JF2A6QW3ZK8M4T7R9B5X0C1D: { add-column: v1:9f3e21ab77c0 } # customer-loyalty',
-            '  01JF4C9S2M7H5K3P8V6N1Y0E4R: { create-table: v1:3c9e10aa00bb }',
-            'changed:',
-            '  01JCQ9A0PX3H7K2M8N4R6T1V5W: # order-status',
-            '    parts: { backfill: v1:c41d07000000 }',
-            '    reason: A reason',
-            '',
-        ]);
-        expect(readReleaseFile(text)).toMatchObject({ file: written, problems: [] });
-        expect(readReleaseFile(text).places?.uids).toEqual(readReleaseFile(writeReleaseFile(written)).places?.uids);
+        // M7.7-AC-01: the name is data; the comment of M7.5 is gone.
+        expect(text.split('\n').slice(1).join('\n')).not.toContain('#');
     });
 
     // M7.1-AC-05, M7.1-AC-09
@@ -79,10 +63,10 @@ describe('The text of a release file', () => {
         ));
     });
 
-    // M7.1-AC-19
-    test('lists a snippet that was changed on purpose under "changed", with all its parts and the reason', () => {
+    // M7.1-AC-19, M7.7-AC-01
+    test('lists a snippet that was changed on purpose under "changed", with its name, all its parts and the reason', () => {
         const text = writeReleaseFile(release({
-            changed: new Map([['01JCQ9A0PX3H7K2M8N4R6T1V5W', { parts: new Map([['add-column', 'v1:9f3e21ab77c0'], ['backfill', 'v1:c41d07000000']]), reason: 'The backfill overwrote statuses: now it keeps them' }]]),
+            changed: new Map([['01JCQ9A0PX3H7K2M8N4R6T1V5W', { ...entry(STATUS, ['add-column', 'v1:9f3e21ab77c0'], ['backfill', 'v1:c41d07000000']), reason: 'The backfill overwrote statuses: now it keeps them' }]]),
         }));
 
         expect(text).toBe(lines(
@@ -93,15 +77,16 @@ describe('The text of a release file', () => {
             'snippets: {}',
             'changed:',
             '  01JCQ9A0PX3H7K2M8N4R6T1V5W:',
+            '    name: 20260518-1000-order-status',
             '    parts: { add-column: v1:9f3e21ab77c0, backfill: v1:c41d07000000 }',
             '    reason: "The backfill overwrote statuses: now it keeps them"',
         ));
     });
 
     test('is on one line per snippet, however many parts the snippet has', () => {
-        const parts = new Map(Array.from({ length: 40 }, (_, index) => [`part-number-${index}`, 'v1:9f3e21ab77c0']));
+        const parts = Array.from({ length: 40 }, (_, index): [string, string] => [`part-number-${index}`, 'v1:9f3e21ab77c0']);
 
-        const text = writeReleaseFile(release({ snippets: new Map([['01JF2A6QW3ZK8M4T7R9B5X0C1D', parts]]) }));
+        const text = writeReleaseFile(release({ snippets: new Map([['01JF2A6QW3ZK8M4T7R9B5X0C1D', entry(LOYALTY, ...parts)]]) }));
 
         expect(text.split('\n')).toHaveLength(7);
     });
@@ -116,7 +101,7 @@ describe('The text of a release file', () => {
 
     test('keeps a reason of several lines, and one with signs of YAML', () => {
         for (const reason of ['first line\nsecond line', '{ not: a map }', '# no comment', '  spaces  ', 'a: b']) {
-            const text = writeReleaseFile(release({ changed: new Map([['01JCQ9A0PX3H7K2M8N4R6T1V5W', { parts: new Map([['a', 'v1:9f3e21ab77c0']]), reason }]]) }));
+            const text = writeReleaseFile(release({ changed: new Map([['01JCQ9A0PX3H7K2M8N4R6T1V5W', { ...entry(STATUS, ['a', 'v1:9f3e21ab77c0']), reason }]]) }));
 
             expect(readReleaseFile(text).file?.changed.get('01JCQ9A0PX3H7K2M8N4R6T1V5W')?.reason).toBe(reason);
         }
@@ -127,8 +112,8 @@ describe('Reading a release file', () => {
     test('gives what was written', () => {
         const written = release({
             basedOn: ['1.0.0', '1.0.1'],
-            snippets: new Map([['01JF2A6QW3ZK8M4T7R9B5X0C1D', new Map([['add-column', 'v1:9f3e21ab77c0'], ['fill-existing', 'v1:ab12cd34ef56']])]]),
-            changed: new Map([['01JCQ9A0PX3H7K2M8N4R6T1V5W', { parts: new Map([['backfill', 'v1:c41d07000000']]), reason: 'A reason' }]]),
+            snippets: new Map([['01JF2A6QW3ZK8M4T7R9B5X0C1D', entry(LOYALTY, ['add-column', 'v1:9f3e21ab77c0'], ['fill-existing', 'v1:ab12cd34ef56'])]]),
+            changed: new Map([['01JCQ9A0PX3H7K2M8N4R6T1V5W', { ...entry(STATUS, ['backfill', 'v1:c41d07000000']), reason: 'A reason' }]]),
         });
 
         expect(readReleaseFile(writeReleaseFile(written))).toMatchObject({ file: written, problems: [] });
@@ -161,7 +146,8 @@ describe('Reading a release file', () => {
 
     // The places serve the messages about a release file: M7.1-AC-13, M7.1-AC-15
     test('gives the places of the release, of the releases it builds on and of every snippet', () => {
-        const text = lines('# a comment', 'release: 1.1.0', 'date: 2026-03-20', 'based-on: [ 1.0.0, 1.0.1 ]', 'snippets:', '  A: { p: v1:9f3e21ab77c0 }', 'changed:', '  B:', '    parts: { p: v1:9f3e21ab77c0 }', '    reason: r');
+        const text = lines('# a comment', 'release: 1.1.0', 'date: 2026-03-20', 'based-on: [ 1.0.0, 1.0.1 ]', 'snippets:', `  A: { name: ${LOYALTY}, parts: { p: v1:9f3e21ab77c0 } }`, 'changed:', '  B:',
+            `    name: ${STATUS}`, '    parts: { p: v1:9f3e21ab77c0 }', '    reason: r');
 
         const { places } = readReleaseFile(text);
 
@@ -173,34 +159,44 @@ describe('Reading a release file', () => {
     });
 
     test('keeps the order of the snippets and of their parts', () => {
-        const text = lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets:', '  B: { z: v1:9f3e21ab77c0, a: v1:9f3e21ab77c0 }', '  A: { m: v1:9f3e21ab77c0 }');
+        const text = lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets:', `  B: { name: ${STATUS}, parts: { z: v1:9f3e21ab77c0, a: v1:9f3e21ab77c0 } }`, `  A: { name: ${LOYALTY}, parts: { m: v1:9f3e21ab77c0 } }`);
 
         const { file } = readReleaseFile(text);
 
         expect([...file!.snippets.keys()]).toEqual(['B', 'A']);
-        expect([...file!.snippets.get('B')!.keys()]).toEqual(['z', 'a']);
+        expect([...file!.snippets.get('B')!.parts.keys()]).toEqual(['z', 'a']);
+        expect(file!.snippets.get('B')!.name).toBe(STATUS);
         expect(file!.release).toBe('1');
     });
 
-    // M7.1-AC-15
+    const HEAD = ['release: 1', 'date: 2026-03-20', 'based-on: []'];
+    const A = `  A: { name: ${LOYALTY}, parts: { p: v1:9f3e21ab77c0 } }`;
+
+    // M7.1-AC-15, M7.7-AC-01
     test.each([
         ['what is no YAML', lines('release: [1', 'date: 2026-03-20'), /^2:\d+: /],
         ['a list in place of the file', lines('- release'), /^1:1: A release file has the keys release, date, fingerprint, based-on, snippets and changed\.$/],
         ['an empty file', '', /^1:1: A release file has the keys release, date, fingerprint, based-on, snippets and changed\.$/],
         ['a missing key', lines('release: 1', 'date: 2026-03-20', 'snippets: {}'), /^1:1: The key "based-on" is missing\.$/],
-        ['an unknown key', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: {}', 'more: 1'), /^5:1: A release file has no key "more"\. Its keys: release, date, fingerprint, based-on, snippets, changed\.$/],
+        ['an unknown key', lines(...HEAD, 'snippets: {}', 'more: 1'), /^5:1: A release file has no key "more"\. Its keys: release, date, fingerprint, based-on, snippets, changed\.$/],
         ['a date that is none', lines('release: 1', 'date: yesterday', 'based-on: []', 'snippets: {}'), /^2:7: The date is written as 2026-03-20\.$/],
         ['a release that is a list', lines('release: [1]', 'date: 2026-03-20', 'based-on: []', 'snippets: {}'), /^1:10: "release" takes the name of the release\.$/],
         ['based-on that is no list', lines('release: 1', 'date: 2026-03-20', 'based-on: 0.9', 'snippets: {}'), /^3:11: "based-on" takes a list of releases: \[1\.0\.0\]\.$/],
-        ['snippets that are a list', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: [a]'), /^4:11: "snippets" takes the uid of every snippet with the checksums of its parts\.$/],
-        ['a snippet without parts', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets:', '  A: none'), /^5:6: The snippet A takes its parts with their checksums: \{ part: v1:9f3e21ab77c0 \}\.$/],
-        ['a checksum without its rule', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets:', '  A: { p: 9f3e21 }'), /^5:11: The checksum of the part p is written with its rule and at least 12 digits: v1:9f3e21ab77c0\.$/],
-        ['a changed snippet without a reason', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: {}', 'changed:', '  A:', '    parts: { p: v1:9f3e21ab77c0 }'), /^7:5: The changed snippet A takes "parts" and "reason"\.$/],
-        ['changed that is a list', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: {}', 'changed: [A]'), /^5:10: "changed" takes the uid of every changed snippet with its parts and the reason\.$/],
-        ['a changed snippet with more than its two keys', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: {}', 'changed:', '  A:', '    parts: { p: v1:9f3e21ab77c0 }', '    reason: r', '    more: 1'), /^7:5: The changed snippet A takes "parts" and "reason"\.$/],
-        ['a changed snippet whose parts are no map', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: {}', 'changed:', '  A:', '    parts: none', '    reason: r'), /^7:12: The snippet A takes its parts with their checksums: /],
+        ['snippets that are a list', lines(...HEAD, 'snippets: [a]'), /^4:11: "snippets" takes the uid of every snippet with its name and the checksums of its parts\.$/],
+        ['a snippet that is no map', lines(...HEAD, 'snippets:', '  A: none'), /^5:6: The snippet A takes its name and its parts: \{ name: 20260302-0900-customer-loyalty, parts: \{ part: v1:9f3e21ab77c0 \} \}\.$/],
+        ['a snippet without a name', lines(...HEAD, 'snippets:', '  A: { parts: { p: v1:9f3e21ab77c0 } }'), /^5:6: The snippet A takes its name and its parts: /],
+        ['a snippet in the form without a name', lines(...HEAD, 'snippets:', '  A: { p: v1:9f3e21ab77c0 }'), /^5:6: The snippet A takes its name and its parts: /],
+        ['a snippet whose name is a list', lines(...HEAD, 'snippets:', '  A: { name: [a], parts: { p: v1:9f3e21ab77c0 } }'), /^5:6: The snippet A takes its name and its parts: /],
+        ['a snippet with more than its two keys', lines(...HEAD, 'snippets:', `  A: { name: ${LOYALTY}, parts: { p: v1:9f3e21ab77c0 }, more: 1 }`), /^5:6: The snippet A takes its name and its parts: /],
+        ['a snippet whose parts are no map', lines(...HEAD, 'snippets:', `  A: { name: ${LOYALTY}, parts: none }`), /^5:\d+: The snippet A takes its parts with their checksums: \{ part: v1:9f3e21ab77c0 \}\.$/],
+        ['a checksum without its rule', lines(...HEAD, 'snippets:', `  A: { name: ${LOYALTY}, parts: { p: 9f3e21 } }`), /^5:\d+: The checksum of the part p is written with its rule and at least 12 digits: v1:9f3e21ab77c0\.$/],
+        ['a changed snippet without a reason', lines(...HEAD, 'snippets: {}', 'changed:', '  A:', `    name: ${STATUS}`, '    parts: { p: v1:9f3e21ab77c0 }'), /^7:5: The changed snippet A takes "name", "parts" and "reason"\.$/],
+        ['a changed snippet without a name', lines(...HEAD, 'snippets: {}', 'changed:', '  A:', '    parts: { p: v1:9f3e21ab77c0 }', '    reason: r'), /^7:5: The changed snippet A takes "name", "parts" and "reason"\.$/],
+        ['changed that is a list', lines(...HEAD, 'snippets: {}', 'changed: [A]'), /^5:10: "changed" takes the uid of every changed snippet with its name, its parts and the reason\.$/],
+        ['a changed snippet with more than its three keys', lines(...HEAD, 'snippets: {}', 'changed:', '  A:', `    name: ${STATUS}`, '    parts: { p: v1:9f3e21ab77c0 }', '    reason: r', '    more: 1'), /^7:5: The changed snippet A takes "name", "parts" and "reason"\.$/],
+        ['a changed snippet whose parts are no map', lines(...HEAD, 'snippets: {}', 'changed:', '  A:', `    name: ${STATUS}`, '    parts: none', '    reason: r'), /^8:12: The snippet A takes its parts with their checksums: /],
         ['based-on with a list inside', lines('release: 1', 'date: 2026-03-20', 'based-on: [[1]]', 'snippets: {}'), /^3:11: "based-on" takes a list of releases: \[1\.0\.0\]\.$/],
-        ['a snippet that is listed twice', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets:', '  A: { p: v1:9f3e21ab77c0 }', 'changed:', '  A:', '    parts: { p: v1:9f3e21ab77c0 }', '    reason: r'), /^7:3: The snippet A is listed under "snippets" and under "changed"\.$/],
+        ['a snippet that is listed twice', lines(...HEAD, 'snippets:', A, 'changed:', '  A:', `    name: ${STATUS}`, '    parts: { p: v1:9f3e21ab77c0 }', '    reason: r'), /^7:3: The snippet A is listed under "snippets" and under "changed"\.$/],
     ])('refuses %s, with the place', (_, text, message) => {
         const { file, problems } = readReleaseFile(text);
 

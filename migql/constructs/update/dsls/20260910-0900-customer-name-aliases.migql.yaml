@@ -1,0 +1,9 @@
+migration: 20260910-0900-customer-name-aliases
+doc: Functions by the names that other databases have for them
+
+parts:
+  - tidy-names:
+      do: |
+        update customer c
+        set name = nvl(ucase(substr(c.name, 1, 1)), '') || ifnull(lcase(substr(c.name, 2, len(c.name))), '')
+        where char_length(c.name) > 0

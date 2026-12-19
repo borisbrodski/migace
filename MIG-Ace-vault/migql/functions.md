@@ -32,13 +32,23 @@ Names of functions are not case-sensitive.
 | `min(value)` | | the smallest value of a subquery | `min(value)` |
 | `sum(value)` | | the sum of the values of a subquery | `sum(value)` |
 
-The aliases are **[direction]**, built with [M7.5](../specs/m7-5-corrections.md):
+The aliases are **[direction]**, built with [M7.5](../specs/m7-5-corrections.md) and changed with [M7.7](../specs/m7-7-names-in-releases-and-plain-aliases.md):
 
-- A call by an alias is the call of the main function: the generator writes the main function, and the checksum of the part is that of the call by the main name, written in lower case. So an author may change `nvl` to `coalesce` in a released part without `changed`.
-- Rule v1 of the checksums got this as an addition, not as a new rule. No checksum that existed changes: until M7.5 an alias was no function, and a part that called one did not compile. A table with the name of an alias keeps its characters in the checksum; a name counts as a function when a parenthesis follows it and it does not stand behind `into`, `table`, `on` or `references`. The one case that does change is a column whose data type has the name of an alias and a length, such as `len(3)`; no such type is known.
+| Alias | Main name | Generates on PostgreSQL |
+|---|---|---|
+| `ucase` | `upper` | `upper` |
+| `lcase` | `lower` | `lower` |
+| `substr` | `substring` | `substr` |
+| `len` | `length` | `length` |
+| `char_length` | `length` | `char_length` |
+| `nvl` | `coalesce` | `coalesce` |
+| `ifnull` | `coalesce` | `coalesce` |
+
+- An alias has the meaning of its main name. On each database it generates the function that is nearest to its name: PostgreSQL has `substr` and `char_length`, so they generate themselves; the others generate the function of their main name. A call by an alias and a call by the main name may be different SQL with the same meaning.
+- An alias is nothing special for a checksum. **[decided]** It counts as it is written: `len(x)` and `length(x)` have different checksums, and a change from one to the other in a released part is an edit for the guard, like any other. The addition to rule `v1` that M7.5 made is gone.
 - An alias is never a function of the list, a key word, or a word of the part API. A test checks the whole list.
 - The editor offers the main names and, after them, the aliases, each marked with `Alias of …`. Hover on an alias names the main function.
-- `mig make` writes main names only. It reads the SQL of a database, where `substr` and `char_length` are functions of their own: a check or a default that calls one of them is written as native SQL, so that the database gets the same function again.
+- `mig make` writes the spelling that the project uses most, where it has a free choice: see [M7.7](../specs/m7-7-names-in-releases-and-plain-aliases.md).
 
 These are written with their own syntax and are not functions of this list:
 

@@ -1,0 +1,41 @@
+{
+  "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/revisions.slow.test.ts -t \"mig baseline --at\"",
+  "breaks": [
+    {
+      "name": "baseline: a revision that is not at a release is taken",
+      "file": "cli/src/baseline-command.ts",
+      "text": "        if (refused) {",
+      "replacement": "        if (refused && false) {"
+    },
+    {
+      "name": "baseline: the check also without release files",
+      "file": "cli/src/baseline-command.ts",
+      "text": "readReleases(project.releases).files.length > 0 ? await atRelease(then.project) : undefined;",
+      "replacement": "await atRelease(then.project);"
+    },
+    {
+      "name": "baseline: the report names no release",
+      "file": "cli/src/baseline-command.ts",
+      "text": "${released ? `, which is the release ${list(released.heads)}` : ''}",
+      "replacement": ""
+    },
+    {
+      "name": "baseline: the reached releases are not given",
+      "file": "cli/src/baseline-command.ts",
+      "text": "await signsOf(project, database, released?.reached);",
+      "replacement": "await signsOf(project, database);"
+    },
+    {
+      "name": "at release: every snippet counts as released",
+      "file": "cli/src/settled.ts",
+      "text": "guardSnippets(loaded.snippets).filter(each => !listed.has(each.uid))",
+      "replacement": "guardSnippets(loaded.snippets).filter(() => false)"
+    },
+    {
+      "name": "at release: a project without a release file is at a release",
+      "file": "cli/src/settled.ts",
+      "text": "    if (at.reached.length === 0) {",
+      "replacement": "    if (at.reached.length < 0) {"
+    }
+  ]
+}

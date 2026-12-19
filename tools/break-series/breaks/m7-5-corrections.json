@@ -58,7 +58,7 @@
     {
       "name": "settled: a reached release changes",
       "file": "migql/src/settled.ts",
-      "text": "releases.filter(release => !reached(release.release)).flatMap(",
+      "text": "releases.filter(release => !isReached(release.release)).flatMap(",
       "replacement": "releases.flatMap("
     },
     {
@@ -146,34 +146,10 @@
       "replacement": "unreleased: !released.has(snippet.uid)"
     },
     {
-      "name": "archive: no snippet is marked",
-      "file": "cli/src/archive-command.ts",
-      "text": "${each.unreleased ? ', not in any release' : ''}",
-      "replacement": ""
-    },
-    {
       "name": "project: a gone snippet is a warning",
       "file": "migql/src/project.ts",
       "text": "severity: 'error', code: RELEASED_SNIPPET_GONE",
       "replacement": "severity: 'warning', code: RELEASED_SNIPPET_GONE"
-    },
-    {
-      "name": "release file: no slug behind a new snippet",
-      "file": "migql/src/releases/release-file.ts",
-      "text": "        node.comment = commented(uid);\n",
-      "replacement": ""
-    },
-    {
-      "name": "release file: no slug behind a changed snippet",
-      "file": "migql/src/releases/release-file.ts",
-      "text": "            key.comment = commented(uid);\n",
-      "replacement": ""
-    },
-    {
-      "name": "release: the slugs are not given",
-      "file": "cli/src/release-command.ts",
-      "text": "writeReleaseFile(release, slugs)",
-      "replacement": "writeReleaseFile(release)"
     },
     {
       "name": "functions: an alias is no function",
@@ -196,62 +172,8 @@
     {
       "name": "generator: an alias keeps its name",
       "file": "migql/generators/postgresql/expressions.ts",
-      "text": "const called = mainFunction(written) ?? written.toLowerCase();",
+      "text": "const called = generatedFunction(written) ?? written.toLowerCase();",
       "replacement": "const called = written.toLowerCase();"
-    },
-    {
-      "name": "checksum: an alias counts as written",
-      "file": "migql/src/checksum/checksum.ts",
-      "text": "${aliasCalled(body, index) ?? textV1(token)}",
-      "replacement": "${textV1(token)}"
-    },
-    {
-      "name": "checksum: a name without a parenthesis is an alias",
-      "file": "migql/src/checksum/checksum.ts",
-      "text": "!isName(token) || body[index + 1]?.tokenType.name !== '(' || BEFORE_A_TABLE",
-      "replacement": "!isName(token) || BEFORE_A_TABLE"
-    },
-    {
-      "name": "checksum: a table behind into is a function",
-      "file": "migql/src/checksum/checksum.ts",
-      "text": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on', 'references']);",
-      "replacement": "const BEFORE_A_TABLE = new Set(['table', 'on', 'references']);"
-    },
-    {
-      "name": "checksum: a new table is a function",
-      "file": "migql/src/checksum/checksum.ts",
-      "text": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on', 'references']);",
-      "replacement": "const BEFORE_A_TABLE = new Set(['into', 'on', 'references']);"
-    },
-    {
-      "name": "checksum: the table of an index is a function",
-      "file": "migql/src/checksum/checksum.ts",
-      "text": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on', 'references']);",
-      "replacement": "const BEFORE_A_TABLE = new Set(['into', 'table', 'references']);"
-    },
-    {
-      "name": "checksum: a table that is referred to is a function",
-      "file": "migql/src/checksum/checksum.ts",
-      "text": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on', 'references']);",
-      "replacement": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on']);"
-    },
-    {
-      "name": "checksum: the case of an alias counts",
-      "file": "migql/src/checksum/checksum.ts",
-      "text": "const name = textV1(token).toLowerCase();",
-      "replacement": "const name = textV1(token);"
-    },
-    {
-      "name": "check: an alias passes in a generated part",
-      "file": "migql/src/expression-check.ts",
-      "text": "const alias = options.mainNamesOnly\n",
-      "replacement": "const alias = false\n"
-    },
-    {
-      "name": "check: an alias never passes",
-      "file": "migql/src/expression-check.ts",
-      "text": "const alias = options.mainNamesOnly\n",
-      "replacement": "const alias = true\n"
     },
     {
       "name": "completion: no alias is offered",

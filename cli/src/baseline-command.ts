@@ -11,7 +11,8 @@ import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
 import { contextBuilder, earlierDescriptions } from './llm-context.js';
 import { plainColumns, questionFor, rowsOf, SYSTEM } from './llm-rows.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
-import { ACCEPT_UNSETTLED, signsOf, unsettledNote, unsettledStop } from './settled.js';
+import { readReleases } from '@migace/migql';
+import { ACCEPT_UNSETTLED, atRelease, notAtRelease, signsOf, unsettledNote, unsettledStop } from './settled.js';
 import { Proof } from './test-command.js';
 
 /**
@@ -159,6 +160,13 @@ async function moved(name: string, at: string, project: Project, databases: Data
     const proof = new Proof(project, databases, invocation, paint, undefined);
     const shown = (file: string) => slashes(path.relative(project.settings.folder, file));
     return await withProjectsAt([at], project, invocation, databases, async ([then]) => {
+        // In a project with releases a baseline stands at a release. A project without release files has no such rule.
+        const released = readReleases(project.releases).files.length > 0 ? await atRelease(then.project) : undefined;
+        const refused = released && notAtRelease(then.revision.name, released);
+        if (refused) {
+            invocation.environment.stderr.write(`mig baseline: ${refused}`);
+            return EXIT.problem;
+        }
         const schema = then.project.settings.get<string>('postgresql.schema');
         const prefix = then.project.settings.get<string>('ledger.prefix');
         const snippets = async (database: Database) => (await database.query(`select name from ${quoted(schema)}.${quoted(`${prefix}snippet`)} order by name`)).map(row => String(row.name));
@@ -174,7 +182,7 @@ async function moved(name: string, at: string, project: Project, databases: Data
                 return EXIT.problem;
             }
             // Seen from the working tree: what came after the revision says whether the history has come to rest there.
-            const signs = await signsOf(project, database);
+            const signs = await signsOf(project, database, released?.reached);
             if (signs.length > 0 && !invocation.options.has(ACCEPT_UNSETTLED.name)) {
                 invocation.environment.stderr.write(`\n${unsettledStop(name, signs)}`);
                 stdout.write(`\n${paint('error', 'Not written')}: the baseline ${old.name} stays as it is.\n`);
@@ -203,7 +211,7 @@ async function moved(name: string, at: string, project: Project, databases: Data
                 '',
                 ...unsettledNote(name, signs),
                 `wrote ${shown(file)}`,
-                `  the baseline ${old.name}, migrated to ${then.revision.name} at ${then.revision.short}`,
+                `  the baseline ${old.name}, migrated to ${then.revision.name} at ${then.revision.short}${released ? `, which is the release ${list(released.heads)}` : ''}`,
                 `  ${count(ran.length, 'snippet')} ran${ran.length > 0 ? `: ${ran.join(', ')}` : ''}`,
                 `  ${count(rows.length, 'table')}, ${count(total, 'row')}: ${rows.join(', ')}`,
                 ...(removed ? [`removed ${shown(oldFolder)}/`] : []),
@@ -214,6 +222,10 @@ async function moved(name: string, at: string, project: Project, databases: Data
             await database.close();
         }
     });
+}
+
+function list(names: string[]): string {
+    return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 function quoted(name: string): string {

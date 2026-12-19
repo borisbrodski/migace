@@ -322,3 +322,31 @@ describe('mig make, the remaining paths', () => {
         expect(fs.readFileSync(path.join(folder, 'migrations', file), 'utf8')).toMatch(/^uid: [0-9A-HJKMNP-TV-Z]{26}$/m);
     }, 120_000);
 });
+
+// M7.7-AC-12, M7.7-AC-14
+describe('mig make and the spelling of a function', () => {
+    const CHECK = ['  constraint ck_book_price check (price_cents >= 0)\n', '  constraint ck_book_price check (price_cents >= 0),\n  constraint ck_book_stock check (coalesce(stock, 0) >= 0)\n'] as const;
+    const uses = (...calls: string[]) => ['migration: 20260910-0900-book-stock', 'uid: 01JH0000000000000000000099', 'parts:',
+        ...calls.flatMap((call, index) => [`  - p${index}:`, `      do: update book set stock = ${call} where stock < 0`]), ''].join('\n');
+    const written = (folder: string) => fs.readFileSync(path.join(folder, 'migrations', newFiles(folder)[0]), 'utf8');
+
+    test('writes the alias that the snippets of the project use most', async () => {
+        const folder = changedBookshop(...CHECK);
+        fs.writeFileSync(path.join(folder, 'migrations/20260910-0900-book-stock.migql.yaml'), uses('nvl(stock, 0)', 'nvl(stock, 1)', 'nvl(stock, 2)', 'coalesce(stock, 3)'));
+
+        const { code, stderr } = await make([], { cwd: folder });
+
+        expect(stderr).not.toContain(': error: ');
+        expect(code).toBe(0);
+        expect(written(folder)).toContain('\n        check: (nvl(stock, 0) >= 0)\n');
+    });
+
+    test('writes the main name in a project that uses it most', async () => {
+        const folder = changedBookshop(...CHECK);
+        fs.writeFileSync(path.join(folder, 'migrations/20260910-0900-book-stock.migql.yaml'), uses('nvl(stock, 0)', 'coalesce(stock, 1)', 'coalesce(stock, 2)'));
+
+        await make([], { cwd: folder });
+
+        expect(written(folder)).toMatch(/\n {8}check: \(coalesce\(stock, 0\) >= 0\)\n/i);
+    });
+});

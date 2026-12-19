@@ -27,8 +27,12 @@ export type UnsettledSign =
 /** The states of a snippet in a ledger that say: this database has run it, or was installed with it. */
 const RUN_STATES = new Set(['done', 'included', 'skipped']);
 
-/** The signs for a baseline with this ledger, in a project with these snippets and release files. */
-export function unsettledSigns(snippets: ProjectSnippet[], releases: ReleaseFile[], ledger: Ledger): UnsettledSign[] {
+/**
+ * The signs for a baseline with this ledger, in a project with these snippets and release files. `reached` names the
+ * releases that the baseline has reached, where that is known: a baseline that was moved to a revision stands at the
+ * releases of that revision. Without it, a baseline has reached a release when it has run every snippet that is new in it.
+ */
+export function unsettledSigns(snippets: ProjectSnippet[], releases: ReleaseFile[], ledger: Ledger, reached?: string[]): UnsettledSign[] {
     const ran = new Set(ledger.snippets.filter(each => RUN_STATES.has(each.state)).map(each => each.uid));
     const included = new Set(ledger.snippets.filter(each => each.state === 'included').map(each => each.uid));
     const byUid = new Map(snippets.flatMap((each): Array<[string, Snippet]> => {
@@ -59,8 +63,8 @@ export function unsettledSigns(snippets: ProjectSnippet[], releases: ReleaseFile
         return [...new Set(repaired)].map(each => ({ kind: 'repair-after', snippet: nameOf(uid), repairs: each }));
     });
 
-    const reached = reachedBy(releases, ran);
-    const changed = releases.filter(release => !reached(release.release)).flatMap(release =>
+    const isReached = reached === undefined ? reachedBy(releases, ran) : (release: string) => reached.includes(release);
+    const changed = releases.filter(release => !isReached(release.release)).flatMap(release =>
         [...release.changed.keys()].filter(uid => ran.has(uid)).map((uid): UnsettledSign => ({ kind: 'changed-later', snippet: nameOf(uid), release: release.release })));
 
     const unfinished = ledger.parts.flatMap((each): UnsettledSign[] => {

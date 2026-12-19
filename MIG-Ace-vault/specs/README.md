@@ -42,7 +42,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.4 The fingerprint is the digest of the migration script](m7-4-fingerprint-of-the-script.md) | done; see the [journal](../journal/2026-12-19-m7-4-fingerprint-of-the-script.md) and question 97 |
 | [M7.5 Corrections after the review of M6.5 to M7.3](m7-5-corrections.md) | done; see the [journal](../journal/2026-12-19-m7-5-corrections.md) and question 98 |
 | [M7.6 The fingerprint in the row of a run, and the first check in the launcher](m7-6-fingerprint-in-the-run-and-the-launcher.md) | done; see the [journal](../journal/2026-12-19-m7-6-fingerprint-in-the-run-and-the-launcher.md) |
-| [M7.7 Names in release files, plain aliases, and a baseline at a release](m7-7-names-in-releases-and-plain-aliases.md) | open |
+| [M7.7 Names in release files, plain aliases, and a baseline at a release](m7-7-names-in-releases-and-plain-aliases.md) | done; see the [journal](../journal/2026-12-19-m7-7-names-in-releases-and-plain-aliases.md) |
 | [M9.1 The npm package](m9-1-npm-package.md) | open. First: [reserve the npm name](../engineering/reserving-names.md), a task with the owner |
 | [M9.2 The start check for Java applications](m9-2-start-check-for-java.md) | open; after M7.6 |
 | [M9.3 The Gradle plugin](m9-3-gradle-plugin.md) | open; after M9.1 and M9.2 |
@@ -50,6 +50,6 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 
 M3.1 comes first: it changes how every name is generated, and the expected files of the later specs depend on it. M3.2 comes second: it changes what `do` generates. M4.2 and M4.3 do not depend on each other.
 
-M6.5 waits for its full mutation run only. M7.1 to M7.6 are built. M7.7 is next. Work that comes after the first release is in [After the prototype](../after-the-prototype.md).
+M6.5 waits for its full mutation run only. M7.1 to M7.7 are built. Work that comes after the first release is in [After the prototype](../after-the-prototype.md).
 
 What was found and what was chosen on the way is in the [journal](../journal/README.md): the [session note](../journal/2026-11-21-workspace-and-migql-parser.md), the [review](../journal/2026-11-21-review-of-m0-and-m1.md) the [note on M1.1, M2 and M3](../journal/2026-11-21-m1-1-m2-m3.md) the [second review](../journal/2026-11-22-review-and-next-specs.md) the [note on M3.1, M3.2 and M4.1](../journal/2026-11-22-m3-1-m3-2-m4-1.md) the [review of M3.1 to M4.3](../journal/2026-11-22-review-of-m3-1-to-m4-3.md), whose findings M4.4 corrects, the [note on the specs of 27 November](../journal/2026-11-27-specs-m4-5-and-m4-6.md), the [note on M4.4](../journal/2026-11-28-m4-4-corrections.md), the [note on M4.5](../journal/2026-11-28-m4-5-former-names.md), the [note on M4.6](../journal/2026-11-29-m4-6-install-and-replaceable-objects.md), the [note on mise, portable examples and mutation testing](../journal/2026-11-29-mise-portable-examples-and-mutation-testing.md), the [note on M4.7](../journal/2026-11-29-m4-7-data-parts.md), and the [review of M4.4 to M4.7](../journal/2026-11-29-review-of-m4-4-to-m4-7.md), with which the specs M4.8 to M5.3 were written.

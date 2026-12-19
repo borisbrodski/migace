@@ -1,0 +1,203 @@
+{
+  "command": "cd migql && npx vitest run test/settled test/releases test/generator test/lsp/release-guard.test.ts && cd ../cli && npx vitest run test/archive-command.test.ts test/release-command.test.ts test/make/parts.test.ts test/make-command.test.ts",
+  "breaks": [
+    {
+      "name": "guard: another name is never a finding",
+      "file": "migql/src/releases/guard.ts",
+      "text": "const renamed = current.some(record => record.name === snippet.name) ? []",
+      "replacement": "const renamed = current.length >= 0 ? []"
+    },
+    {
+      "name": "guard: every newest record must have the name",
+      "file": "migql/src/releases/guard.ts",
+      "text": "const renamed = current.some(record => record.name === snippet.name) ? []",
+      "replacement": "const renamed = current.every(record => record.name === snippet.name) ? []"
+    },
+    {
+      "name": "guard: only the time stamp counts",
+      "file": "migql/src/releases/guard.ts",
+      "text": "const renamed = current.some(record => record.name === snippet.name) ? []",
+      "replacement": "const renamed = current.some(record => record.name.slice(0, 13) === snippet.name.slice(0, 13)) ? []"
+    },
+    {
+      "name": "guard: a changed on a renamed snippet has no effect",
+      "file": "migql/src/releases/guard.ts",
+      "text": "if (atParts.length + renamed.length === 0 && snippet.changed !== undefined) {",
+      "replacement": "if (atParts.length === 0 && snippet.changed !== undefined) {"
+    },
+    {
+      "name": "guard: the rename is not excused",
+      "file": "migql/src/releases/guard.ts",
+      "text": "findings.push(...[...renamed, ...atParts].map(each => ({",
+      "replacement": "findings.push(...renamed.map(each => ({ ...each, excused: false })), ...atParts.map(each => ({"
+    },
+    {
+      "name": "guard: the releases of the rename are missing",
+      "file": "migql/src/releases/guard.ts",
+      "text": "released: current.map(each => each.name), releases: current.map(each => each.release) }];",
+      "replacement": "released: current.map(each => each.name), releases: [] }];"
+    },
+    {
+      "name": "guard: a gone snippet has its uid as name",
+      "file": "migql/src/releases/guard.ts",
+      "text": "kind: 'gone', uid, name: releases.current(uid)[0].name,",
+      "replacement": "kind: 'gone', uid, name: uid,"
+    },
+    {
+      "name": "guard: a changed record has no name",
+      "file": "migql/src/releases/guard.ts",
+      "text": "return entry ? [{ release: file.release, name: entry.name, parts: entry.parts }] : [];",
+      "replacement": "return entry ? [{ release: file.release, name: '', parts: entry.parts }] : [];"
+    },
+    {
+      "name": "message: without the uid",
+      "file": "migql/src/releases/guard.ts",
+      "text": "    return `${name} (${uid})`;",
+      "replacement": "    return name;"
+    },
+    {
+      "name": "message: the rename has no way out with a reason",
+      "file": "migql/src/releases/guard.ts",
+      "text": "'Give the file its released name back', '']",
+      "replacement": "'Give the file its released name back, or do nothing', '']"
+    },
+    {
+      "name": "toRelease: a snippet with another name is not listed again",
+      "file": "migql/src/releases/guard.ts",
+      "text": "current.every(record => record.name === snippet.name && written(record.parts) === written(parts))",
+      "replacement": "current.every(record => written(record.parts) === written(parts))"
+    },
+    {
+      "name": "toRelease: the old name is recorded",
+      "file": "migql/src/releases/guard.ts",
+      "text": "listed.changed.set(snippet.uid, { name: snippet.name, parts, reason: snippet.changed!.trim() });",
+      "replacement": "listed.changed.set(snippet.uid, { name: current[0]?.name ?? snippet.name, parts, reason: snippet.changed!.trim() });"
+    },
+    {
+      "name": "release file: no name under snippets",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        each.set('name', entry.name);\n        each.set('parts', partsOf(entry.parts));\n        snippets.set(uid, each);",
+      "replacement": "        each.set('parts', partsOf(entry.parts));\n        snippets.set(uid, each);"
+    },
+    {
+      "name": "release file: no name under changed",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "            each.set('name', entry.name);\n            each.set('parts', partsOf(entry.parts));\n            each.set('reason', entry.reason);",
+      "replacement": "            each.set('parts', partsOf(entry.parts));\n            each.set('reason', entry.reason);"
+    },
+    {
+      "name": "release file: a snippet without a name is read",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "if (!isMap(entry) || name === undefined || !entry.has('parts') || entry.items.length !== 2) {",
+      "replacement": "if (!isMap(entry) || !entry.has('parts')) {"
+    },
+    {
+      "name": "release file: a changed snippet without a name is read",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "if (!isMap(entry) || reason === undefined || name === undefined || !entry.has('parts') || entry.items.length !== 3) {",
+      "replacement": "if (!isMap(entry) || reason === undefined || !entry.has('parts')) {"
+    },
+    {
+      "name": "project guard: two files with one uid are guarded",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "const findings = guard(snippets, releases.set).filter(each => !twice.has(each.uid));",
+      "replacement": "const findings = guard(snippets, releases.set);"
+    },
+    {
+      "name": "generator: substr is substring",
+      "file": "migql/generators/postgresql/expressions.ts",
+      "text": "const OWN_FUNCTIONS = new Set(['substr', 'char_length']);",
+      "replacement": "const OWN_FUNCTIONS = new Set(['char_length']);"
+    },
+    {
+      "name": "generator: char_length is length",
+      "file": "migql/generators/postgresql/expressions.ts",
+      "text": "const OWN_FUNCTIONS = new Set(['substr', 'char_length']);",
+      "replacement": "const OWN_FUNCTIONS = new Set(['substr']);"
+    },
+    {
+      "name": "generator: every alias generates itself",
+      "file": "migql/generators/postgresql/expressions.ts",
+      "text": "return OWN_FUNCTIONS.has(name) && mainFunction(name) !== undefined ? name : mainFunction(name);",
+      "replacement": "return mainFunction(name) !== undefined ? name : undefined;"
+    },
+    {
+      "name": "spellings: every alias is a free choice",
+      "file": "migql/generators/postgresql/spellings.ts",
+      "text": "return [main, ...aliasesOf(main).filter(alias => generatedFunction(alias) === generatedFunction(main))];",
+      "replacement": "return [main, ...aliasesOf(main)];"
+    },
+    {
+      "name": "spellings: the case of letters counts",
+      "file": "migql/generators/postgresql/spellings.ts",
+      "text": "const name = call.name.toLowerCase();\n            uses.set(",
+      "replacement": "const name = call.name;\n            uses.set("
+    },
+    {
+      "name": "spellings: a tie takes the alias",
+      "file": "migql/generators/postgresql/spellings.ts",
+      "text": "counted[0].uses > counted[1].uses && counted[0].spelling !== main",
+      "replacement": "counted[0].uses >= counted[1].uses && counted[0].spelling !== main && counted[0].uses > 0"
+    },
+    {
+      "name": "spellings: the least used wins",
+      "file": "migql/generators/postgresql/spellings.ts",
+      "text": ".sort((a, b) => b.uses - a.uses);",
+      "replacement": ".sort((a, b) => a.uses - b.uses);"
+    },
+    {
+      "name": "spellings: a text in quotes is rewritten",
+      "file": "migql/generators/postgresql/spellings.ts",
+      "text": "/'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|\\b([A-Za-z_][A-Za-z_0-9]*)(?=\\s*\\()/g",
+      "replacement": "/\\b([A-Za-z_][A-Za-z_0-9]*)(?=\\s*\\()/g"
+    },
+    {
+      "name": "spellings: a name without a parenthesis is rewritten",
+      "file": "migql/generators/postgresql/spellings.ts",
+      "text": "\\b([A-Za-z_][A-Za-z_0-9]*)(?=\\s*\\()/g",
+      "replacement": "\\b([A-Za-z_][A-Za-z_0-9]*)/g"
+    },
+    {
+      "name": "spellings: only lower case is rewritten",
+      "file": "migql/generators/postgresql/spellings.ts",
+      "text": "spellingOf.get(name.toLowerCase()) ?? found",
+      "replacement": "spellingOf.get(name) ?? found"
+    },
+    {
+      "name": "make: the spellings are not used in a check",
+      "file": "cli/src/make/parts.ts",
+      "text": "{ migql: inSpelling(written(list => list.replace(/('(?:[^']|'')*')::character varying/g, '$1')), spellings) }",
+      "replacement": "{ migql: written(list => list.replace(/('(?:[^']|'')*')::character varying/g, '$1')) }"
+    },
+    {
+      "name": "make: the project is not counted",
+      "file": "cli/src/make-command.ts",
+      "text": "chosenSpellings(compiled!.loaded.snippets));",
+      "replacement": "new Map());"
+    },
+    {
+      "name": "settled: the reached releases are not asked",
+      "file": "migql/src/settled.ts",
+      "text": "const isReached = reached === undefined ? reachedBy(releases, ran) : (release: string) => reached.includes(release);",
+      "replacement": "const isReached = reachedBy(releases, ran);"
+    },
+    {
+      "name": "archive: an unreleased snippet moves",
+      "file": "cli/src/archive-command.ts",
+      "text": "const moves = recorded.filter(each => !each.unreleased);",
+      "replacement": "const moves = recorded;"
+    },
+    {
+      "name": "archive: nothing is said of what is left",
+      "file": "cli/src/archive-command.ts",
+      "text": "                ...(left.length === 0 ? [] : [\n",
+      "replacement": "                ...(left.length >= 0 ? [] : [\n"
+    },
+    {
+      "name": "archive: every snippet is left in a project without releases",
+      "file": "cli/src/archive-command.ts",
+      "text": "unreleased: released.size > 0 && !released.has(snippet.uid)",
+      "replacement": "unreleased: !released.has(snippet.uid)"
+    }
+  ]
+}

@@ -2,9 +2,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type DatabaseProvider, differencesText, insertOrder, type Plan, referringTables, ringsOf, ringText, type SchemaModel } from '@migace/core';
 import { rowWriter, writeScript } from '@migace/postgresql';
+import { chosenSpellings } from '@migace/migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { generatedRows } from './baseline-command.js';
-import { count, expectedSchema, planOf, slashes } from './compile-command.js';
+import { compiledOf, count, expectedSchema, planOf, slashes } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { type Change, changesBetween } from './make/changes.js';
 import { fileName, newUid, snippetText, stampsFor, testEntries } from './make/files.js';
@@ -108,7 +109,8 @@ class Make {
 
     async run(name: string | undefined): Promise<number> {
         const { stdout, stderr, stdin } = this.invocation.environment;
-        const plan = await planOf(this.project, this.invocation, this.paint);
+        const compiled = await compiledOf(this.project, this.invocation, this.paint);
+        const plan = compiled?.plan;
         if (!plan) {
             return EXIT.problem;
         }
@@ -139,7 +141,9 @@ class Make {
             stderr.write(`mig make: the new tables cannot have rows: ${ringText(order.ring)}. No file was written.\n`);
             return EXIT.problem;
         }
-        const parts = await (this.sources.parts ?? partsOf)(generated, questions, expected.model, this.project.settings.get<'short' | 'full'>('make.doc'));
+        const parts = await (this.sources.parts ?? partsOf)(generated, questions, expected.model, this.project.settings.get<'short' | 'full'>('make.doc'),
+            // While all snippets are read, the spellings of the functions are counted: a generated part is written as the project writes.
+            chosenSpellings(compiled!.loaded.snippets));
         const single = this.invocation.options.has('single-snippet');
         const options = { single, ...(name !== undefined ? { name } : {}) };
         const llm = configuredModel(this.project, this.invocation);

@@ -41,7 +41,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.4 Fingerprint of the script | The fingerprint is the digest of the migration script, written into the script and the release file. | done |
 | M7.5 Corrections | The findings of the review of M6.5 to M7.3 and the answers to questions 94 to 96: a released snippet that is gone, a baseline at a settled state, aliases of functions. | done |
 | M7.6 Fingerprint in the run, launcher check | The row of a run saves the fingerprint; a launcher sends the script only when the fingerprints differ. | done |
-| M7.7 Names in releases | A released snippet is tracked by its name; plain aliases; a baseline at a release. | spec written |
+| M7.7 Names in releases | A released snippet is tracked by its name; plain aliases; a baseline at a release. | done |
 | M7.8 Upgrade phases | `phase: finish`, `--phase start` and `finish`, the check for parts that break an older application, compatible fingerprints. | after questions 17 and 100 |
 | M8.1 VS Code | The extension, the schemas in the project, names from the exact state of a part. | after M9.1; spec to write |
 | M8.2 IntelliJ IDEA, M8.3 Eclipse | The language server in the other editors. | after M8.1 |

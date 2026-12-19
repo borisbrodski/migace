@@ -32,7 +32,7 @@ describe('The release files of a folder', () => {
     test('are its files that end in .yaml, in the order of their characters', () => {
         const releases = readReleases(folderWith({
             '1.1.0.yaml': release('1.1.0', ['1.0.0']),
-            '1.0.0.yaml': release('1.0.0', [], 'A: { p: v1:9f3e21ab77c0 }'),
+            '1.0.0.yaml': release('1.0.0', [], 'A: { name: 20260302-0900-a, parts: { p: v1:9f3e21ab77c0 } }'),
             'README.md': 'no release',
             'older/0.9.yaml': release('0.9', []),
         }));
