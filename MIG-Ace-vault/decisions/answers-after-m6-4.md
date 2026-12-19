@@ -79,7 +79,7 @@ Eighth round, 19 December 2026:
 
 | Topic | Decision |
 |---|---|
-| 94 The lowest version | A project names in its configuration the lowest version of PostgreSQL that it supports, and MIG-Ace should use that version for its checks. The setting is `postgresql.version`. In the prototype MIG-Ace has one PostgreSQL, that of PGlite, so the committed lists of functions stand in for the lowest version, and the proof runs on the version of PGlite with a warning. Reading the list from a server of the lowest version, and proving on it, come with a database outside the process. |
+| 94 The lowest version | A project names in its configuration the lowest version of PostgreSQL that it supports, and MIG-Ace should use that version for its checks. The setting is `postgresql.version`. In the prototype MIG-Ace has one PostgreSQL, that of PGlite, so the committed lists of functions stand in for the lowest version, and the proof runs on the version of PGlite with a warning. Proving on a server of the lowest version comes with a database outside the process. The lists of functions stay static for good: a release of MIG-Ace supports a fixed range of lowest versions and ships one list for each (decided the same day). |
 | 95a The quick fix | It adds the line `changed: `. The cursor stands behind it where that is possible. |
 | 95b A released snippet that is gone | It fails the build of the migration script. A snippet is marked as retired, never deleted. |
 | 95c | Five snippets, agreed. |
