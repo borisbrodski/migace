@@ -43,7 +43,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.5 Corrections after the review of M6.5 to M7.3](m7-5-corrections.md) | done; see the [journal](../journal/2026-12-19-m7-5-corrections.md) and question 98 |
 | [M7.6 The fingerprint in the row of a run, and the first check in the launcher](m7-6-fingerprint-in-the-run-and-the-launcher.md) | done; see the [journal](../journal/2026-12-19-m7-6-fingerprint-in-the-run-and-the-launcher.md) |
 | [M7.7 Names in release files, plain aliases, and a baseline at a release](m7-7-names-in-releases-and-plain-aliases.md) | open |
-| [M9.1 The npm package](m9-1-npm-package.md) | open |
+| [M9.1 The npm package](m9-1-npm-package.md) | open. First: [reserve the npm name](../engineering/reserving-names.md), a task with the owner |
 | [M9.2 The start check for Java applications](m9-2-start-check-for-java.md) | open; after M7.6 |
 | [M9.3 The Gradle plugin](m9-3-gradle-plugin.md) | open; after M9.1 and M9.2 |
 | [M9.4 A staging repository and sample projects](m9-4-staging-and-sample-projects.md) | open; after M9.3 |

@@ -21,6 +21,10 @@ milestone: M9.1
 - [Answers after M7.5](../decisions/answers-after-m7-5.md): an npm package; versions from 0.1.0 are published. **[decided]**
 - [M5.1](m5-1-mig-command-and-project-file.md): the command.
 
+## Before this spec is done
+
+The name `migace` is reserved on npm as [Reserving the public names](../engineering/reserving-names.md) says. This is a task of the implementation session together with the owner.
+
 ## Choices of this spec
 
 Each is **[direction]**.
