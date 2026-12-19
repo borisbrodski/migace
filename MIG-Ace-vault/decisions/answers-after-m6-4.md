@@ -96,6 +96,16 @@ Tenth round, 19 December 2026, the rest of question 97:
 - **The row of a run** saves the fingerprint.
 - **A check of the real schema in production** is not part of a run. Later, a special tool could check a database: it would run MIG-Ace with Node on the client's computer and look at the real data.
 
+Eleventh round, 19 December 2026, question 98:
+
+| Topic | Decision |
+|---|---|
+| The checksum of an alias | The addition to rule `v1` is too much trouble and could bring more defects than good. It goes. An alias is written as it is and counts as written. |
+| `mig make` and aliases | While all snippets are read, MIG-Ace counts which spelling of each function the project uses, and `mig make` writes the most common one. |
+| Where a baseline stands | There is one baseline, one or two years old. When it moves, it moves to a later released state, never to a commit that is not released. The one exception, a project with the support of releases switched off as a whole, is for after the prototype. |
+| The name of a released snippet | A released snippet is tracked by its name too: a change of the name changes the order, and can have effects like a change of the content. The name stands in the release file, which also gives better messages. This narrows the answer to question 88: a snippet may still be moved by its time stamp, but a released one only with a reason. |
+| `not in any release` | Agreed. |
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):

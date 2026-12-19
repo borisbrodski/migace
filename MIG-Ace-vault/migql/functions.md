@@ -16,7 +16,7 @@ Names of functions are not case-sensitive.
 - The list of MigQL is its own. It does not follow the functions of PostgreSQL, because more databases come later.
 - It is short. Every function of it can be mapped on every supported database, to a function of that database or to one that MIG-Ace writes.
 - The names are those that are common in SQL.
-- A function has aliases, so that an author who knows another database reads and writes the name they know, for example `len` for `length`, `nvl` and `ifnull` for `coalesce`, `substr` for `substring`. An alias generates the same SQL and gives the same checksum as the main name. Which aliases exist is **[direction]** and waits for a spec.
+- A function has aliases, so that an author who knows another database reads and writes the name they know, for example `len` for `length`, `nvl` and `ifnull` for `coalesce`, `substr` for `substring`. An alias has the meaning of the main name. It counts for a checksum as it is written, and on each database it generates the function that is nearest to its name, see [M7.7](../specs/m7-7-names-in-releases-and-plain-aliases.md). Which aliases exist is **[direction]** and waits for a spec.
 
 | Function | Aliases | Meaning | PostgreSQL |
 |---|---|---|---|
