@@ -44,7 +44,7 @@ The spec [M7.4](../specs/m7-4-fingerprint-of-the-script.md) is built: the script
 
 The tests of the fingerprint line, of the run, of `mig compile` and of the contract case 35 were written before their code and seen to fail. Written together with their code: the tests of `fingerprint` in the release file and in `mig release`. The file `tools/break-series/breaks/m7-4-fingerprint.json` has 35 deliberate breaks of the new code.
 
-The result of the series is added below when it has ended.
+All 35 breaks were noticed.
 
 The tests on a real PostgreSQL server (`npm run test:server`) did not run on the computer of this session, which has PostgreSQL 14 only; the workflow runs them.
 
