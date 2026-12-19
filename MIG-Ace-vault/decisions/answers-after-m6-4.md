@@ -85,6 +85,11 @@ Eighth round, 19 December 2026:
 | 95c | Five snippets, agreed. |
 | 96 A settled baseline | A baseline is a stable state. It does not lie in the middle of a series of corrections; it is one or two years back, when the problems are solved. MIG-Ace checks this where it can and warns, asks or stops, with an option to confirm. |
 
+Ninth round, 19 December 2026, on the fingerprint (question 97):
+
+- The fingerprint is made as in the framework that MIG-Ace replaces: the script is generated, its digest is calculated, and the statement that stores the new fingerprint is added to the script. That added text is what the digest leaves out.
+- The first check of the fingerprint can be done by the launcher, such as the Java runner: it reads the fingerprint from the file of metadata next to the script and compares it with the one in the database, before the script is sent. The script itself, once started, looks at every snippet and does only what is needed.
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):
