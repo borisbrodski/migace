@@ -132,6 +132,29 @@ The series now gives every test command a time limit, 15 minutes or `--limit <mi
 
 Most tests of this milestone were written before their code and seen to fail. Written together with their code: the tests of `make.doc` in the settings and in `partsOf`. The four files of breaks ran again on the code of M6.5; the result is added below.
 
+## The full mutation run, state of 19 December, 10:00
+
+The run of commit `af06f20` has finished 5 of its 23 steps in 13.5 hours: the core and the first six files of the PostgreSQL generator. Other work ran on the same machine, so the times say little. These numbers are not final and are not on the website yet.
+
+| File | Detected | Of | Score |
+| --- | ---: | ---: | ---: |
+| `core/src/schema/canonical.ts` | 18 | 18 | 100.0 % |
+| `core/src/schema/compare.ts` | 189 | 203 | 93.1 % |
+| `core/src/schema/objects.ts` | 117 | 119 | 98.3 % |
+| `core/src/schema/rings.ts` | 130 | 136 | 95.6 % |
+| `migql/generators/postgresql/actions.ts` | 146 | 160 | 91.2 % |
+| `migql/generators/postgresql/calls.ts` | 179 | 203 | 88.2 % |
+| `migql/generators/postgresql/check-values.ts` | 245 | 296 | 82.8 % |
+| `migql/generators/postgresql/conditions.ts` | 57 | 62 | 91.9 % |
+| `migql/generators/postgresql/expressions.ts` | 181 | 195 | 92.8 % |
+| `migql/generators/postgresql/index.ts` | 125 | 129 | 96.9 % |
+| `migql/generators/postgresql/names.ts` | 10 | 10 | 100.0 % |
+| `migql/generators/postgresql/native-statements.ts` | 153 | 157 | 97.5 % |
+| `migql/generators/postgresql/plan.ts` | 253 | 287 | 88.2 % |
+| `migql/generators/postgresql/schema-folder.ts` | 299 | 331 | 90.3 % |
+
+Together: the core 454 of 476 (95.4 %), these generator files 1,648 of 1,830 (90.1 %). The survivors are not looked through yet; `check-values.ts` has the most (47, and 4 that no test reaches).
+
 ## Not done yet
 
 - AC-08 to AC-11: the full mutation run with the command package, its survivors, the score on the website and in the README.
