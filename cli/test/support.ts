@@ -67,6 +67,8 @@ export interface RunOptions {
     /** The home folder of the user; by default an empty folder, never the real one. */
     home?: string;
     platform?: NodeJS.Platform;
+    /** The folder for the temporary files of the command; by default an empty folder of the test. */
+    temporary?: string;
     terminal?: boolean;
     /** Answers typed in a terminal: standard input is then a terminal too. */
     answers?: string[];
@@ -82,6 +84,7 @@ export async function mig(args: string[], options: RunOptions = {}): Promise<Res
         env: options.env ?? {},
         home: options.home ?? temporaryFolder(),
         platform: options.platform ?? 'linux',
+        temporary: options.temporary ?? temporaryFolder(),
         stdout: { write: text => { stdout += text; }, isTTY: options.terminal ?? options.answers !== undefined },
         stderr: { write: text => { stderr += text; }, isTTY: options.terminal ?? false },
         stdin: {

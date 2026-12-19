@@ -51,4 +51,12 @@ Each is a choice of the implementation. Say so if one should be different.
 
 ## Proof of the tests
 
-The tests were written before the code. `tools/break-series/breaks/m7-2-revisions.json` has the breaks; the result is below.
+The tests were written before the code. `tools/break-series/breaks/m7-2-revisions.json` has 27 breaks of the reading of a revision, of the path and of the move of a baseline. All 27 are noticed.
+
+The first run left 3 unnoticed. Each showed a missing test, which was added:
+
+| Break | The test that was missing |
+|---|---|
+| A tag with a message is not followed to its commit | The tests had tags without a message only. |
+| The folders with the files of the revisions stay | A command now takes its temporary folder from its environment, so a test gives its own and finds it empty after a proof, a failed step, a usage error and a move. |
+| Every snippet of the ledger is said to have run | A move from a baseline that has run snippets before: the report names the snippets of this move only. |

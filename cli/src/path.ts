@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Database, DatabaseProvider, Plan, SchemaModel } from '@migace/core';
 import { writeScript } from '@migace/postgresql';
@@ -47,7 +46,7 @@ export async function withProjectsAt<T>(names: string[], working: Project, invoc
         const revisions = names.map(name => resolveRevision(working.settings.folder, name, env));
         const projects: ProjectAt[] = [];
         for (const revision of revisions) {
-            const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-revision-'));
+            const folder = fs.mkdtempSync(path.join(invocation.environment.temporary, 'migace-revision-'));
             folders.push(folder);
             filesAt(working.settings.folder, revision, folder, env, [working.settings.get<string>('baselines')]);
             if (!fs.existsSync(path.join(folder, 'migace.yaml'))) {

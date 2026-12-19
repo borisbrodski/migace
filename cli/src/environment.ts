@@ -25,6 +25,8 @@ export interface Environment {
     readonly env: Readonly<Record<string, string | undefined>>;
     readonly home: string;
     readonly platform: NodeJS.Platform;
+    /** The folder for the temporary files of a command, which the command removes again. */
+    readonly temporary: string;
     readonly stdout: Output;
     readonly stderr: Output;
     /** Standard input; without it nobody can be asked. */
@@ -37,6 +39,7 @@ export function processEnvironment(): Environment {
         env: process.env,
         home: os.homedir(),
         platform: process.platform,
+        temporary: os.tmpdir(),
         stdout: { write: text => process.stdout.write(text), isTTY: process.stdout.isTTY === true },
         stderr: { write: text => process.stderr.write(text), isTTY: process.stderr.isTTY === true },
         stdin: {

@@ -89,6 +89,22 @@ describe('mig test --path', () => {
         expect(repository.state()).toEqual({ ...before, files: { ...before.files, 'build/migace/migration-script-pg.sql': expect.any(String) } });
     });
 
+    // M7.2-AC-03, choice 1
+    test('removes the folders with the files of the revisions, after a proof, after a failed step and after a usage error', async () => {
+        const repository = history();
+        const temporary = temporaryFolder();
+        const runIn = (args: string[]) => mig(args, { cwd: repository.folder, env: repository.env, temporary });
+
+        expect((await runIn(['test', '--path', '1.2.0,1.2.1'])).code).toBe(0);
+        expect(fs.readdirSync(temporary)).toEqual([]);
+        expect((await runIn(['test', '--path', '1.3.0,1.2.0'])).code).toBe(1);
+        expect(fs.readdirSync(temporary)).toEqual([]);
+        expect((await runIn(['test', '--path', '1.2.0,9.9.9'])).code).toBe(2);
+        expect(fs.readdirSync(temporary)).toEqual([]);
+        expect((await runIn(['baseline', 'moved', '--at', '1.2.1'])).code).toBe(0);
+        expect(fs.readdirSync(temporary)).toEqual([]);
+    });
+
     // M7.2-AC-21
     test('works with one revision, and has no install on an empty database', async () => {
         const repository = history();
@@ -331,6 +347,19 @@ describe('mig baseline --at', () => {
         ]);
         expect(fs.readdirSync(path.join(repository.folder, 'baselines'))).toEqual(['1.2.1']);
         expect((await inDump(path.join(repository.folder, 'baselines/1.2.1/1.2.1.sql'), LEDGER)).map(row => row.name)).toHaveLength(9);
+    });
+
+    // M7.2-AC-16
+    test('names the snippets that ran in this move only, when the old baseline has run others before', async () => {
+        const repository = history();
+        await run(repository, ['baseline', '1.2.0', '--at', '1.2.0']);
+
+        const { code, stdout } = await run(repository, ['baseline', '1.2.1', '--at', '1.2.1']);
+
+        expect(code).toBe(0);
+        expect(stdout).toContain('  the baseline 1.2.0, migrated to 1.2.1 at ');
+        expect(stdout).toContain('\n  1 snippet ran: 20260622-0900-repair-order-status\n');
+        expect(stdout).toContain('\nremoved baselines/1.2.0/\n');
     });
 
     test('gives the same file, byte for byte, every time', async () => {
