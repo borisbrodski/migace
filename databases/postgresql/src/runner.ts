@@ -27,7 +27,8 @@ export class ScriptFailed extends Error {
 export class ScriptRefused extends Error { }
 
 const SCRIPT_FORMAT = 1;
-const MARKER = /^-- @migace (\S+)(.*)$/;
+/** A marker line. The line with the fingerprint of the script is none: a runner does not read it. */
+const MARKER = /^-- @migace (?!fingerprint )(\S+)(.*)$/;
 
 interface Statement {
     sql: string;

@@ -222,8 +222,11 @@ describe('A test command of a series', () => {
 
 describe('The pre-commit hook', () => {
     const hooks = fileURLToPath(new URL('../git-hooks', import.meta.url));
+    // None of the settings of the developer's git: a computer that signs its commits would fail the commit of the test.
+    const kept = Object.fromEntries(Object.entries(process.env).filter(([name]) => ['PATH', 'Path', 'SYSTEMROOT', 'SystemRoot', 'COMSPEC', 'PATHEXT'].includes(name)));
+    const env = (folder: string) => ({ ...kept, HOME: folder, USERPROFILE: folder, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(folder, 'no-gitconfig') });
     const git = (folder: string, ...args: string[]) =>
-        spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', `core.hooksPath=${hooks}`, ...args], { cwd: folder, encoding: 'utf8' });
+        spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', `core.hooksPath=${hooks}`, ...args], { cwd: folder, encoding: 'utf8', env: env(folder) });
 
     // M6.5-AC-22
     test('refuses a commit while the marker of a running series is in the working copy', () => {

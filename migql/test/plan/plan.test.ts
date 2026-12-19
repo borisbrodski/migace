@@ -208,12 +208,12 @@ describe('The plan', () => {
         expect(plan.snippets[0].parts.map(part => [part.name, part.retired, part.steps.length])).toEqual([['p', 'The application fills it now.', 1], ['q', undefined, 1]]);
     });
 
-    test('a retired snippet is marked, and the fingerprint and the prefix of the ledger are options', async () => {
+    test('a retired snippet is marked, and the prefix of the ledger is an option', async () => {
         const project = await loadProject(projectWith({ '20260302-0900-a': ['retired: The index slowed down the import.', ...DELETE] }));
 
-        const plan = await compilePlan(project, { ledgerPrefix: 'lg_', fingerprint: 'abc' });
+        const plan = await compilePlan(project, { ledgerPrefix: 'lg_' });
 
-        expect(plan).toMatchObject({ ledgerPrefix: 'lg_', fingerprint: 'abc', snippets: [{ retired: 'The index slowed down the import.' }] });
+        expect(plan).toMatchObject({ ledgerPrefix: 'lg_', snippets: [{ retired: 'The index slowed down the import.' }] });
         expect((await compilePlan(project)).ledgerPrefix).toBe('mig_');
     });
 });

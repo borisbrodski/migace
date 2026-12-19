@@ -193,7 +193,7 @@ describe('mig test before any database', () => {
     });
 });
 
-// M5.2-AC-03
+// M5.2-AC-03, and M5.1-AC-29: since M7.4 mig compile builds no database, and the proof shows a statement that fails
 describe('An expected schema that cannot be built', () => {
     test('ends the proof with exit code 1; no baseline is tried', async () => {
         const folder = bookshopCopy();

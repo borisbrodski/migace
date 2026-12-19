@@ -1,0 +1,5 @@
+{
+  "fingerprint": "s1:af79138cf9e4d62009614d656a8a2eb3eccb99d9213f8799e56660a582551776",
+  "script": "migration-script-pg.sql",
+  "format": 1
+}

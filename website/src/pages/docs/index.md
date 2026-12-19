@@ -35,7 +35,7 @@ The same comparison also works the other way round. When the two differ because 
 | Proof loop | The build step that migrates an older database and compares the result. | [The proof loop](/docs/proof-loop/) |
 | Migration script | One SQL file, produced by the build, that contains all snippets. This is what you run in production. | [Running migrations](/docs/running-migrations/) |
 | Ledger | Tables in your database that record every part that ran, when, and with what result. | [Running migrations](/docs/running-migrations/) |
-| Fingerprint | A hash of the schema. The application checks it at start-up. | [The desired schema](/docs/desired-schema/) |
+| Fingerprint | The digest of the migration script. The application checks it at start-up. | [The desired schema](/docs/desired-schema/) |
 | Release files | A small file per release that remembers what was shipped. | [Releases and branches](/docs/releases-and-branches/) |
 
 ## What a snippet looks like
@@ -65,7 +65,7 @@ The script that MIG-Ace builds from your snippets can be run again and again. Pa
 
 1. The build produces `migration-script-pg.sql` and puts it into your JAR.
 2. Your application runs it at start-up with one line of Java, or you run it as a separate step before deployment.
-3. At the end, the script replaces the views, functions and triggers that changed, and records the fingerprint of the schema it produces. Your build has proven that it does produce it.
+3. At the end, the script replaces the views, functions and triggers that changed, and records its fingerprint. Your build has proven that the script produces the schema of your application.
 4. An application that finds the wrong schema refuses to start.
 
 All migration logic is in the script. The Java library only sends it to the database.

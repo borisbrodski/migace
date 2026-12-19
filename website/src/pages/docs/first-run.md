@@ -29,7 +29,7 @@ Empty database. Installing release 1.4.0.
   tables, indexes, sequences      created
   views, functions and triggers   created
   14 snippets                     recorded as included
-Schema fingerprint 4be1…07c2 recorded.
+Fingerprint s1:4be1…07c2 recorded.
 ```
 
 Three things happened:
@@ -86,7 +86,7 @@ $ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main \
     --adopt 1.0.0 migration-script-pg.sql
 
 Adopting this database as release 1.0.0.
-  schema fingerprint    9a40…e1d3 matches release 1.0.0
+  schema                matches release 1.0.0
   ledger tables         created
 Continuing with the migration.
 ```
@@ -99,7 +99,7 @@ MigAce.fromJar(BookshopApp.class, "/migace/migration-script-pg.sql")
       .exec(dataSource);
 ```
 
-MIG-Ace does not simply believe you. It reads the real schema and compares its [fingerprint](/docs/desired-schema/) with the one of the release you named. If they differ, nothing is changed:
+MIG-Ace does not simply believe you. It reads the real schema and compares it with the schema of the release you named. If they differ, nothing is changed:
 
 ```text
 Cannot adopt this database as release 1.0.0. The schema differs:

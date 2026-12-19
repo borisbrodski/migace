@@ -104,7 +104,7 @@ const compiled = async (folder: string) => (await compileProject(await loadProje
  */
 async function installed(database: Database, folders: string[], sql: string, rows = false) {
     await database.send(`drop schema if exists ${SCHEMA} cascade; create schema ${SCHEMA}`);
-    const install = await runOn(database, writeScript({ ...await compiled(projectFolder(folders, sql)), fingerprint: '' }), SCHEMA, PREFIX);
+    const install = await runOn(database, writeScript(await compiled(projectFolder(folders, sql))), SCHEMA, PREFIX);
     if (install.failure) {
         throw new Error(`The schema of the test cannot be installed: ${install.failure.message}`);
     }
@@ -156,7 +156,7 @@ async function roundTrip({ database, folders, expected: expectedModels, before: 
         }
         return { ...result, failure: error.messages.map(message => message.text.replace(/^.*[\\/]/, '')).join('\n'), differences: [], uncovered: [] };
     }
-    const script = writeScript({ ...plan, fingerprint: '' });
+    const script = writeScript(plan);
     const run = testData ? await runWithTestData(database, script, plan, SCHEMA, PREFIX) : { ...await runOn(database, script, SCHEMA, PREFIX), coverage: [] };
     if (run.failure) {
         return { ...result, failure: `${run.failure.label}: ${run.failure.message}${run.failure.statement ? `\n${run.failure.statement}` : ''}`, differences: [], uncovered: [] };

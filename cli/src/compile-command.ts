@@ -1,9 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { type Database, type DatabaseProvider, fingerprint, type Plan, type SchemaModel } from '@migace/core';
+import type { Database, DatabaseProvider, Plan, SchemaModel } from '@migace/core';
 import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readSchemaFolder, RELEASED_PART } from '@migace/migql';
 import { CHANGED_WITHOUT_EFFECT } from '@migace/migql';
-import { buildSchema, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@migace/postgresql';
+import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@migace/postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { type Painter, painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
@@ -20,31 +20,39 @@ export function compileCommand(databases: DatabaseProvider): Command {
         async run(invocation: Invocation) {
             const project = await projectOf(invocation, databases);
             const paint = painter(project.color);
-            const planned = await planOf(project, invocation, paint);
-            if (!planned) {
+            const plan = await planOf(project, invocation, paint);
+            if (!plan) {
                 return EXIT.problem;
             }
-            const expected = await expectedSchema(project, databases);
-            await expected.database?.close();
-            if (expected.failure) {
-                invocation.environment.stderr.write(failureText(expected.failure, paint));
-                return EXIT.problem;
-            }
-            const plan = { ...planned, fingerprint: expected.fingerprint };
             const output = invocation.options.get('output') as string | undefined;
             const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);
-            writeFile(file, writeScript(plan));
+            const script = writeScript(plan);
+            const fingerprint = fingerprintOf(script)!;
+            writeFile(file, script);
+            writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file)));
             const parts = plan.snippets.reduce((sum, snippet) => sum + snippet.parts.length, 0);
             invocation.environment.stdout.write([
                 `wrote ${shownPath(output ? invocation.environment.cwd : project.settings.folder, file)}`,
                 `  ${count(plan.snippets.length, 'snippet')}, ${count(parts, 'part')}, ${count(plan.objects.length, 'replaceable object')}`,
-                `  fingerprint ${plan.fingerprint}`,
-                ...notComparedLines(expected.notCompared).map(line => `  ${line}`),
+                `  fingerprint ${fingerprint}`,
                 '',
             ].join('\n'));
             return EXIT.done;
         },
     };
+}
+
+/** The version of the form of the fingerprint file. */
+const FINGERPRINT_FILE_FORMAT = 1;
+
+/** The file that gives the fingerprint of a script to an application: the name of the script with `.json` in place of `.sql`. */
+export function fingerprintFileOf(script: string): string {
+    return `${script.endsWith('.sql') ? script.slice(0, -'.sql'.length) : script}.json`;
+}
+
+/** The text of the fingerprint file: its keys in a fixed order, as `clients/contract/fingerprint-file.schema.json` says. */
+export function fingerprintFile(fingerprint: string, script: string): string {
+    return `${JSON.stringify({ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}\n`;
 }
 
 /**
@@ -54,7 +62,7 @@ export function compileCommand(databases: DatabaseProvider): Command {
 export type GuardLevel = 'warning' | 'error' | 'off';
 
 /**
- * The plan of a project, without its fingerprint, or nothing when the project has a problem. Problems and findings
+ * The plan of a project, or nothing when the project has a problem. Problems and findings
  * are printed to standard error as `file:line:column: error: message`, in the order of the files and places.
  */
 export async function planOf(project: Project, invocation: Invocation, paint: Painter, warnings = true, guard: GuardLevel = 'warning', revision?: string): Promise<Plan | undefined> {
@@ -107,8 +115,8 @@ export interface SchemaFailure {
  * comments and grants. The caller closes the database.
  */
 export async function expectedSchema(project: Project, databases: DatabaseProvider):
-    Promise<{ database: Database, model: SchemaModel, fingerprint: string, notCompared: NotCompared[], failure?: undefined }
-        | { database: Database, failure: SchemaFailure, model?: undefined, fingerprint?: undefined, notCompared?: undefined }> {
+    Promise<{ database: Database, model: SchemaModel, notCompared: NotCompared[], failure?: undefined }
+        | { database: Database, failure: SchemaFailure, model?: undefined, notCompared?: undefined }> {
     const schema = project.settings.get<string>('postgresql.schema');
     const schemaFolder = project.folder('schema');
     const folder = readSchemaFolder(schemaFolder);
@@ -126,7 +134,7 @@ export async function expectedSchema(project: Project, databases: DatabaseProvid
     }
     const prefix = project.settings.get<string>('ledger.prefix');
     const model = await readModel(database, schema, prefix);
-    return { database, model, fingerprint: fingerprint(model), notCompared: await readNotCompared(database, schema, prefix) };
+    return { database, model, notCompared: await readNotCompared(database, schema, prefix) };
 }
 
 /** The message of a statement of `schema/` that failed. */

@@ -86,13 +86,25 @@ Makes a [baseline](/docs/proof-loop/#baselines-where-the-migration-starts): a du
 
 ## `mig compile`
 
-Writes `build/migace/migration-script-pg.sql`. It fails while any snippet contains a `todo`. See [Running migrations](/docs/running-migrations/).
+```text
+$ mig compile
+wrote build/migace/migration-script-pg.sql
+  10 snippets, 22 parts, 5 replaceable objects
+  fingerprint s1:af79138cf9e4d62009614d656a8a2eb3eccb99d9213f8799e56660a582551776
+```
+
+Writes the migration script and, next to it, `migration-script-pg.json` with the [fingerprint](/docs/desired-schema/#the-fingerprint) of the script for your application. It fails while any snippet contains a `todo`. It starts no database: whether the files of `schema/` run is shown by `mig test`. See [Running migrations](/docs/running-migrations/).
+
+| Option | Meaning |
+|---|---|
+| `--output <file>` | The file of the script. The fingerprint file gets the same name with `.json` in place of `.sql`. |
 
 ## `mig release`
 
 ```text
 $ mig release 1.2.1
 wrote releases/1.2.1.yaml
+  fingerprint s1:c43b6fb431db0f347e97311cdb34ec98ca8a484ca7df2a358988dbb4b20497b1
   builds on 1.1.1 and 1.2.0
   1 new snippet
     20260622-0900-repair-order-status, 1 part
@@ -106,7 +118,7 @@ Run it in your release build, after `mig test`, and commit the file it writes. I
 
 | Option | Meaning |
 |---|---|
-| `--dry-run` | Does every check and prints what would be written. Writes and changes no file. Run it early in a pipeline, so that a release does not stop half way. |
+| `--dry-run` | Does every check and prints what would be written, with the fingerprint. Writes and changes no file. Run it early in a pipeline, so that a release does not stop half way. |
 
 - A version is any name that can be a file name: `1.10.0`, `2024-Q3`, `r47b`. MIG-Ace does not compare versions.
 - The command compiles the project and does not prove it. The proof is `mig test`.

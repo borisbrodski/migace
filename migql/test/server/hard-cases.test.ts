@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@migace/core';
-import { runScript } from '@migace/postgresql';
+import { fingerprintOf, runScript } from '@migace/postgresql';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, emptyLedgerScript, scriptOf, scriptWith } from '../script/support.js';
 import { executeOn, RUN_PARAMETERS, useServer } from './support.js';
 
@@ -336,7 +336,7 @@ describe('Roles', () => {
         const script = await scriptWith({ '20260302-0900-a': [
             'parts:', '  - mandatory:', '      column-set-not-null: { table: customer, column: name }',
             '  - index:', '      do: create index concurrently ix_customer_name on customer (name)',
-        ] }, { fingerprint: 'abc123' });
+        ] });
 
         const notices: string[] = [];
         await runScript(script, executeOn(owner), { parameters: { schema: 'shop' }, onNotice: notice => notices.push(notice) });
@@ -348,7 +348,7 @@ describe('Roles', () => {
         const application = await connect(database, `app_${suffix}`);
         await expect(application.query("select value from shop.mig_meta where key = 'fingerprint'")).rejects.toThrow('permission denied for schema shop');
         await owner.query(`grant usage on schema shop to app_${suffix}; grant select on shop.mig_meta to app_${suffix}`);
-        expect((await application.query("select value from shop.mig_meta where key = 'fingerprint'")).rows).toEqual([{ value: 'abc123' }]);
+        expect((await application.query("select value from shop.mig_meta where key = 'fingerprint'")).rows).toEqual([{ value: fingerprintOf(script) }]);
         await expect(application.query('select * from shop.mig_part_run')).rejects.toThrow('permission denied for table mig_part_run');
         await expect(application.query('select * from shop.customer')).rejects.toThrow('permission denied for table customer');
         expect(server().host).toBe('127.0.0.1');

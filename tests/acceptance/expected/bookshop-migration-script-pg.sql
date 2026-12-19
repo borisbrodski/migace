@@ -1,5 +1,9 @@
 -- @migace script format=1
 -- @migace statement
+select set_config('migace.fingerprint', $migace_fingerprint$
+-- @migace fingerprint s1:af79138cf9e4d62009614d656a8a2eb3eccb99d9213f8799e56660a582551776
+$migace_fingerprint$, false)
+-- @migace statement
 select set_config('migace.session_search_path', current_setting('search_path'), false),
     set_config('migace.session_lock_timeout', current_setting('lock_timeout'), false),
     set_config('migace.session_statement_timeout', current_setting('statement_timeout'), false),
@@ -1021,7 +1025,7 @@ $migace_in_schema$
 -- @migace statement
 do $migace_in_schema$
 begin
-    execute replace($migace_body$create or replace function pg_temp.migace_finish(p_fingerprint text) returns void language plpgsql as $migace$
+    execute replace($migace_body$create or replace function pg_temp.migace_finish() returns void language plpgsql as $migace$
 declare
     v_run bigint := nullif(current_setting('migace.run'), '')::bigint;
     v_failed boolean := current_setting('migace.failed') <> '';
@@ -1038,10 +1042,8 @@ begin
         raise notice 'Stopped. Nothing after the failed part was run.';
         return;
     end if;
-    if p_fingerprint is not null then
-        insert into @migace_schema@.mig_meta (key, value) values ('fingerprint', p_fingerprint)
-        on conflict (key) do update set value = excluded.value;
-    end if;
+    insert into @migace_schema@.mig_meta (key, value) values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)'))
+    on conflict (key) do update set value = excluded.value;
     if current_setting('migace.mode') = 'install' then
         update @migace_schema@.mig_meta set value = 'done' where key = 'install';
         raise notice 'Installed. Every snippet is recorded as included.';
@@ -1842,7 +1844,7 @@ end',
 -- @migace statement
 select pg_temp.migace_objects_end(array['view v_order_totals', 'view v_top_customers', 'function refresh_order_total()', 'trigger trg_order_item_total on order_item', 'procedure cancel_open_orders(interval)']::text[])
 -- @migace statement
-select pg_temp.migace_finish('9b995d6b8b0bf9460cd58905f82d2600c3030392c073f8c16e2f3d4f60f5a729')
+select pg_temp.migace_finish()
 -- @migace statement
 do $migace$
 begin
@@ -1879,4 +1881,4 @@ begin
 end
 $migace$
 -- @migace statement
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint']::text[]) as name

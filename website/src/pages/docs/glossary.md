@@ -17,7 +17,7 @@ lead: The terms used on this site, in alphabetical order.
 | **DDL** | Data definition language: the SQL statements that change structure, such as `create table` and `alter table`. Most parts of a snippet contain DDL. |
 | **Desired schema** | The schema your application expects, created by the files in the [schema folder](/docs/desired-schema/). |
 | **DML** | Data manipulation language: the SQL statements that change rows, such as `insert`, `update` and `delete`. A data part contains DML. |
-| **Fingerprint** | A hash of the schema. Equal fingerprints mean equal schemas. It is computed in your build, for the major version of PostgreSQL you use. |
+| **Fingerprint** | The digest of the migration script. A database on which the script ran without a failure has the schema your application expects. It is computed in your build and never on the server. |
 | **Former name** | A name that a part or a snippet had before it was renamed. Listed under `former-names`, so that the ledger and conditions still find it. |
 | **Hotfix** | A small release for an older version, usually for one customer. See [Releases and branches](/docs/releases-and-branches/). |
 | **Included** | The ledger state of a snippet that never ran because the database was installed or adopted with its changes already in place. |

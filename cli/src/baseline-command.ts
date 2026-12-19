@@ -66,7 +66,7 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             const database = await databases.create();
             try {
                 await database.send(`create schema if not exists ${quoted(schema)}`);
-                const install = await runOn(database, writeScript({ ...plan, fingerprint: expected.fingerprint }), schema, prefix);
+                const install = await runOn(database, writeScript(plan), schema, prefix);
                 if (install.failure) {
                     invocation.environment.stderr.write(`mig baseline: the install failed: ${install.failure.label}: ${install.failure.message}\n`);
                     return EXIT.problem;

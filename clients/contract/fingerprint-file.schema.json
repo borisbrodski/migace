@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The fingerprint file of a migration script of MIG-Ace",
+  "description": "A build writes this file next to the migration script. An application reads the fingerprint from it and compares it with the one that the last run without a failure stored in the database.",
+  "type": "object",
+  "required": [
+    "fingerprint",
+    "script",
+    "format"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^s1:[0-9a-f]{64}$",
+      "description": "The fingerprint of the script: \"s1:\" and the SHA-256 digest, in hexadecimal digits, of the script without its line \"-- @migace fingerprint …\"."
+    },
+    "script": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The file name of the script, without a folder. The script is in the folder of this file."
+    },
+    "format": {
+      "const": 1,
+      "description": "The version of the form of this file."
+    }
+  }
+}

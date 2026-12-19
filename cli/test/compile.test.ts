@@ -1,9 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { fingerprint } from '@migace/core';
+import { fileURLToPath } from 'node:url';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import type { DatabaseProvider } from '@migace/core';
 import { compilePlan, loadProject } from '@migace/migql';
-import { PGLITE, PostgresqlSchemaReader, writeScript } from '@migace/postgresql';
+import { fingerprintOf, PGLITE, writeScript } from '@migace/postgresql';
+import { compileCommand } from '../src/compile-command.js';
 import { bookshopCopy, folderWith, mig } from './support.js';
 
 const SNIPPET = (name: string, uid: string, ...part: string[]) => [`migration: ${name}`, `uid: ${uid}`, 'parts:', ...part].join('\n') + '\n';
@@ -16,6 +19,7 @@ function project(files: Record<string, string> = {}): string {
 }
 
 const SCRIPT = 'build/migace/migration-script-pg.sql';
+const FINGERPRINT_SCHEMA = fileURLToPath(new URL('../../clients/contract/fingerprint-file.schema.json', import.meta.url));
 const exists = (folder: string, file: string) => fs.existsSync(path.join(folder, file));
 
 // M5.1-AC-08, M5.1-AC-28, M5.1-AC-33
@@ -87,56 +91,96 @@ describe('mig compile with a problem in a snippet', () => {
     });
 });
 
-// M5.1-AC-29
-describe('mig compile with a file of schema/ that fails', () => {
-    test('ends with exit code 1 with the file, the line, the statement and the message of PostgreSQL, and writes nothing', async () => {
-        const folder = project({ 'schema/20-views.sql': '-- the totals\ncreate view v_totals as\n  select sum(amount) from orders;\n' });
+// M7.4-AC-05
+describe('mig compile starts no database', () => {
+    const NO_DATABASE: DatabaseProvider = { create: () => Promise.reject(new Error('mig compile asked for a database')), describe: () => PGLITE.describe() };
 
-        const { code, stderr } = await mig(['compile'], { cwd: folder });
+    test('a file of schema/ that PostgreSQL would refuse is not run: mig test shows that', async () => {
+        const folder = project({ 'schema/20-views.sql': 'create view v_totals as\n  select sum(amount) from orders;\n' });
+
+        const { code, stderr } = await mig(['compile'], { cwd: folder, commands: [compileCommand(NO_DATABASE)] });
+
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
+        expect(exists(folder, SCRIPT)).toBe(true);
+    });
+
+    test('a file of schema/ that cannot be split into statements is still a problem', async () => {
+        const folder = project({ 'schema/20-views.sql': "create view v_totals as select 'open from orders;\n" });
+
+        const { code, stderr } = await mig(['compile'], { cwd: folder, commands: [compileCommand(NO_DATABASE)] });
 
         expect(code).toBe(1);
-        expect(stderr).toBe([
-            'schema/20-views.sql:1: error: PostgreSQL refused this statement: column "amount" does not exist',
-            '  -- the totals',
-            '  create view v_totals as',
-            '    select sum(amount) from orders',
-            '',
-        ].join('\n'));
+        expect(stderr).toMatch(/^schema\/20-views\.sql:1:\d+: error: /);
         expect(exists(folder, SCRIPT)).toBe(false);
     });
 });
 
 // M5.1-AC-30, M5.1-AC-31
 describe('mig compile', () => {
-    test('writes the script that the functions of the library give, with the fingerprint and the prefix of the ledger', async () => {
+    test('writes the script that the functions of the library give, with the prefix of the ledger, and prints its fingerprint', async () => {
         const folder = project({ 'migace.yaml': 'postgresql:\n  schema: shop\nledger:\n  prefix: lg_\n' });
 
         const { code, stdout, stderr } = await mig(['compile'], { cwd: folder });
 
         expect(stderr).toBe('');
         expect(code).toBe(0);
-        const expected = await libraryScript(folder, 'shop', 'lg_');
-        expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8')).toBe(expected.script);
+        const script = await libraryScript(folder, 'lg_');
+        expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8')).toBe(script);
         expect(stdout).toBe([
             `wrote ${SCRIPT}`,
             '  1 snippet, 1 part, 0 replaceable objects',
-            `  fingerprint ${expected.fingerprint}`,
+            `  fingerprint ${fingerprintOf(script)}`,
             '',
         ].join('\n'));
+        expect(fingerprintOf(script)).toMatch(/^s1:[0-9a-f]{64}$/);
     });
 
-    // M5.5-AC-13
-    test('notes the objects of schema/ that the proof does not compare, one line for every kind, and succeeds', async () => {
-        const folder = project({ 'schema/20-types.sql': 'create type address_type as (street text, city text);\ncreate type money_pair as (a integer, b integer);\n' +
-            'create type price_range as range (subtype = integer);\n' });
+    // M7.4-AC-03
+    test('writes the fingerprint file next to the script: three keys in a fixed order, as the committed JSON Schema says', async () => {
+        const folder = project();
 
-        const { code, stdout } = await mig(['compile'], { cwd: folder });
+        await mig(['compile'], { cwd: folder });
 
-        expect(code).toBe(0);
-        expect(stdout.split('\n').filter(line => line.includes('not compared'))).toEqual([
-            '  not compared: composite types address_type, money_pair',
-            '  not compared: range type price_range',
-        ]);
+        const script = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        const text = fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8');
+        expect(text).toBe(`{\n  "fingerprint": "${fingerprintOf(script)}",\n  "script": "migration-script-pg.sql",\n  "format": 1\n}\n`);
+        const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
+        expect(valid(JSON.parse(text)), JSON.stringify(valid.errors)).toBe(true);
+        expect(valid({ fingerprint: 'abc', script: 'a.sql', format: 1 })).toBe(false);
+        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql' })).toBe(false);
+    });
+
+    // M7.4-AC-03
+    test('with --output the fingerprint file has the name of the script with .json in place of .sql', async () => {
+        const folder = project();
+
+        await mig(['compile', '--output=out/script.sql'], { cwd: folder });
+        await mig(['compile', '--output=out/no-ending'], { cwd: folder });
+
+        expect(JSON.parse(fs.readFileSync(path.join(folder, 'out/script.json'), 'utf8')).script).toBe('script.sql');
+        expect(JSON.parse(fs.readFileSync(path.join(folder, 'out/no-ending.json'), 'utf8')).script).toBe('no-ending');
+        expect(exists(folder, 'build/migace/migration-script-pg.json')).toBe(false);
+    });
+
+    // M7.4-AC-04
+    test.each([
+        ['a statement of a part changes', { 'migrations/20260302-0900-order-note.migql.yaml': ADD_NOTE.replace('varchar(200)', 'varchar(300)') }, true],
+        ['a part is added', { 'migrations/20260302-0900-order-note.migql.yaml': `${ADD_NOTE}  - second:\n      do: alter table orders add column more integer\n` }, true],
+        ['a snippet is added', { 'migrations/20260303-0900-b.migql.yaml': SNIPPET('20260303-0900-b', '01JG0000000000000000000002', '  - p:', '      do: delete from orders') }, true],
+        ['a file of schema/ changes', { 'schema/10-tables.sql': TABLES.replace('integer', 'bigint') }, true],
+        ['a doc changes', { 'migrations/20260302-0900-order-note.migql.yaml': ADD_NOTE.replace('  - add-note:\n', '  - add-note:\n      doc: A note of the customer.\n') }, true],
+        ['a snippet changes only in white space and comments', { 'migrations/20260302-0900-order-note.migql.yaml': `# The note of an order.\n${ADD_NOTE.replace('do: alter', 'do:   alter')}\n` }, false],
+    ])('the fingerprint when %s', async (_name, files, changes) => {
+        const fingerprintIn = async (folder: string) => {
+            await mig(['compile'], { cwd: folder });
+            return JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8')).fingerprint;
+        };
+
+        const before = await fingerprintIn(project());
+        const after = await fingerprintIn(project(files));
+
+        expect(after !== before).toBe(changes);
     });
 
     test('writes to the file of --output', async () => {
@@ -220,15 +264,7 @@ describe('The bookshop', () => {
     });
 });
 
-/** The script and the fingerprint as the functions of the library make them. */
-async function libraryScript(folder: string, schema: string, ledgerPrefix: string): Promise<{ script: string, fingerprint: string }> {
-    const database = await PGLITE.create();
-    try {
-        await database.send(`create schema ${schema}; set search_path to ${schema}; ${TABLES}`);
-        const model = await new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema }).read();
-        const plan = await compilePlan(await loadProject(path.join(folder, 'migrations')), { schemaFolder: path.join(folder, 'schema'), ledgerPrefix, fingerprint: fingerprint(model) });
-        return { script: writeScript(plan), fingerprint: fingerprint(model) };
-    } finally {
-        await database.close();
-    }
+/** The script as the functions of the library make it. */
+async function libraryScript(folder: string, ledgerPrefix: string): Promise<string> {
+    return writeScript(await compilePlan(await loadProject(path.join(folder, 'migrations')), { schemaFolder: path.join(folder, 'schema'), ledgerPrefix }));
 }

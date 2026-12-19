@@ -15,7 +15,7 @@ status: mixed
 | Baseline | An older database state with data and ledger, used as the start of the proof loop |
 | Proof loop | The test that migrates a baseline and compares it with the desired state |
 | Ledger | The tables that record every run, snippet and part attempt |
-| Fingerprint | Hash of the canonical meta-model of a schema |
+| Fingerprint | Digest of the migration script: `s1:` and SHA-256 over the script without its fingerprint line. The application checks it at its start |
 | Release file | The file written per release with the part hashes of new and changed snippets |
 | Compatibility floor | The oldest application version that must work on the current schema |
 | Adapter | A thin program that sends the migration script to the database |

@@ -38,7 +38,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.1 Release files | `mig release` with `--dry-run`, the guard of released snippets as warning and error. | done |
 | M7.2 Baselines and paths from git | `mig baseline --at <revision>` moves the baseline; `mig test --path` replays an upgrade path with the snippets as they were. | done |
 | M7.3 Archive | `mig archive` moves the snippets that the baseline records into `archive/<year>/`; the script leaves them out. | done |
-| M7.4 Fingerprint of the script | The fingerprint is the digest of the migration script, written into the script and the release file. | spec written |
+| M7.4 Fingerprint of the script | The fingerprint is the digest of the migration script, written into the script and the release file. | done |
 | M7 Releases and phases | Release files, the guard against accidental edits, ordering, `start` and `finish`, upgrade-path simulation. The first part, [M7.1](specs/m7-1-release-files.md), is built: `mig release`, the release files and the guard. | |
 | M8 Editor | Schema-aware completion, VS Code extension. | |
 | M9 First release | Gradle plugin, documentation checked against the tool, the website loses its banner. | |

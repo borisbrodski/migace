@@ -31,7 +31,7 @@ All logic of a migration is in the script: what runs, what is skipped, what is w
 
 ## The script
 
-A script is a text file. Its line endings are LF or CRLF; a runner reads both. Lines that start with `-- @migace ` are marker lines.
+A script is a text file. Its line endings are LF or CRLF; a runner reads both. Lines that start with `-- @migace ` are marker lines, with one exception: the line `-- @migace fingerprint <value>` is no marker line.
 
 | Line | Meaning |
 |---|---|
@@ -44,7 +44,20 @@ A script is a text file. Its line endings are LF or CRLF; a runner reads both. L
 
 - A statement is everything between its marker line and the next one: semicolons, blocks in dollar quotes, empty lines and comment lines are part of it. Empty lines before the first and after the last line of the statement are not sent. Line breaks inside a statement are sent as LF.
 - The first line must be the line with the format. After it, a line that is no marker line and stands before the first marker is an error, unless it is empty. An unknown marker is an error. A second `-- @migace finally` is an error. A guard that is followed by a marker other than `-- @migace statement` is an error. Each of them names the line, and nothing is sent.
+- The line `-- @migace fingerprint <value>` carries the fingerprint of the script. A runner does not read it. It is a line of its statement like any comment line and is sent with it: the script keeps it inside a text in dollar quotes and stores the value at the end of a run. Before the first marker it is text outside a statement, and an error like any other line there.
 - The script contains nothing that only one client understands.
+
+## The fingerprint file
+
+A build writes a JSON file next to the script, with the name of the script and `.json` in place of `.sql`. An application reads the fingerprint that it expects from this file and compares it with the value of the key `fingerprint` in the meta table of the ledger. `fingerprint-file.schema.json` is the schema of the file.
+
+| Key | Meaning |
+|---|---|
+| `fingerprint` | `s1:` and the SHA-256 digest, in hexadecimal digits, of the script without its fingerprint line and the line end of that line. |
+| `script` | The file name of the script, without a folder. |
+| `format` | The version of the form of this file: `1`. |
+
+The keys stand in this order, with two spaces of indent, LF line ends and a line end at the end of the file.
 
 ## The cases
 

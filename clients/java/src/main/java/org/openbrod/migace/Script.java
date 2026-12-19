@@ -11,7 +11,7 @@ final class Script {
     static final int FORMAT = 1;
 
     private static final Pattern FIRST_LINE = Pattern.compile("^-- @migace script format=(\\d+)$");
-    private static final Pattern MARKER = Pattern.compile("^-- @migace (\\S+)(.*)$");
+    private static final Pattern MARKER = Pattern.compile("^-- @migace (?!fingerprint )(\\S+)(.*)$");
     private static final Pattern LABEL = Pattern.compile("label=\"([^\"]*)\"");
 
     /** One statement of a script, with the guard query that decides whether it is sent. */

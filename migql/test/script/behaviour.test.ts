@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { fingerprint } from '@migace/core';
-import { LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@migace/postgresql';
+import { fingerprintOf, LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@migace/postgresql';
 import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { projectWith } from '../plan/project-folder.js';
 import { BOOKSHOP_MIGRATIONS, createScriptDatabase, planOf, scriptOf, scriptWith } from './support.js';
@@ -24,7 +24,7 @@ describe('The ledger', () => {
 
         expect((await model({ ledgerPrefix: 'none_' })).tables.map(table => table.name).filter(name => name.startsWith('mig_')))
             .toEqual(['mig_batch', 'mig_log', 'mig_meta', 'mig_object', 'mig_part_run', 'mig_run', 'mig_snippet']);
-        expect(await rows("select key, value from mig_meta order by key")).toEqual([{ key: 'format', value: '3' }, { key: 'install', value: 'done' }]);
+        expect(await rows("select key, value from mig_meta where key <> 'fingerprint' order by key")).toEqual([{ key: 'format', value: '3' }, { key: 'install', value: 'done' }]);
     });
 
     test('its prefix is a parameter of the compiler', async () => {
@@ -68,7 +68,7 @@ describe('The ledger', () => {
         expect(await locks()).toEqual([{ held: 0 }]);
 
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from customer', '  - q:', '      do: delete from no_such_table'] });
-        const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace .*$/m).slice(1).map(text => text.trim()));
+        const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace (?!fingerprint ).*$/m).slice(1).map(text => text.trim()));
         await session(`select set_config('migace.schema', '${schema()}', false), set_config('migace.extra_schemas', '', false)`);
         for (const statement of main.slice(0, -1)) {
             await session(statement);
@@ -396,21 +396,6 @@ describe('A changed project', () => {
     });
 });
 
-// M4.1-AC-25
-describe('The fingerprint of the desired schema', () => {
-    test('is stored after a run without a failure, and not after a failed one', async () => {
-        await bookshop();
-        const failing = { '20260302-0900-a': ['parts:', '  - p:', '      do: delete from no_such_table'] };
-
-        await runFailing(await scriptWith(failing, { fingerprint: 'abc123' }));
-        expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([]);
-
-        await exec('create table no_such_table (id bigint)');
-        await run(await scriptWith(failing, { fingerprint: 'abc123' }));
-        expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: 'abc123' }]);
-    });
-});
-
 // M4.1-AC-26, M4.1-AC-27, M4.1-AC-28
 describe('A step that fails', () => {
     const PROJECT = {
@@ -524,14 +509,14 @@ describe('Conditions on parts', () => {
     });
 
     // M4.4-AC-25
-    test('a run in which every part is done or skipped has nothing pending and stores the expected fingerprint', async () => {
+    test('a run in which every part is done or skipped has nothing pending and stores the fingerprint of the script', async () => {
         await bookshop(CUSTOMERS);
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - done:', '      do: alter table customer add column a integer',
-            '  - skipped:', '      when: column customer.no_such_column exists', '      do: delete from customer'] }, { fingerprint: 'abc123' });
+            '  - skipped:', '      when: column customer.no_such_column exists', '      do: delete from customer'] });
 
         await run(script);
 
-        expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: 'abc123' }]);
+        expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: fingerprintOf(script) }]);
         expect(await rows('select outcome from mig_run')).toEqual([{ outcome: 'done' }]);
         expect(await rows("select count(*)::integer as pending from mig_snippet where state = 'pending'")).toEqual([{ pending: 0 }]);
     });
@@ -542,7 +527,7 @@ describe('Conditions on parts', () => {
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - mandatory:', '      when: not exists (select 1 from customer where id = 99)',
             '      column-set-not-null: { table: customer, column: mail }'] });
         // The first step is done, then the session ends; as a lost connection leaves it.
-        const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace .*$/m).slice(1).map(text => text.trim()));
+        const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace (?!fingerprint ).*$/m).slice(1).map(text => text.trim()));
         await session(`select set_config('migace.schema', '${schema()}', false)`);
         const secondStep = main.findIndex(text => text.startsWith('select pg_temp.migace_begin(') && /, 2, 4,/.test(text));
         for (const statement of [...main.slice(0, secondStep), ...last]) {
@@ -617,7 +602,7 @@ describe('Conditions', () => {
         await bookshop(CUSTOMERS);
         // "ran" names only parts that run before, so the script never asks this during a run. The function of the script is asked directly.
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - mandatory:', '      column-set-not-null: { table: customer, column: mail }'] });
-        const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace .*$/m).slice(1).map(text => text.trim()));
+        const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace (?!fingerprint ).*$/m).slice(1).map(text => text.trim()));
         await session(`select set_config('migace.schema', '${schema()}', false)`);
         for (const statement of main.slice(0, main.findIndex(text => text.startsWith('select pg_temp.migace_begin(')))) {
             await session(statement);

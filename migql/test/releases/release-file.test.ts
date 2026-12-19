@@ -111,6 +111,31 @@ describe('Reading a release file', () => {
         expect(readReleaseFile(writeReleaseFile(written))).toMatchObject({ file: written, problems: [] });
     });
 
+    // M7.4-AC-07
+    test('gives the fingerprint of the script of the release, which stands after the date', () => {
+        const written = release({ fingerprint: `s1:${'ab12'.repeat(16)}` });
+        const text = writeReleaseFile(written);
+
+        expect(text.split('\n').slice(1, 5)).toEqual(['release: 1.1.0', 'date: 2026-03-20', `fingerprint: s1:${'ab12'.repeat(16)}`, 'based-on: [ 1.0.0 ]']);
+        expect(readReleaseFile(text)).toMatchObject({ file: written, problems: [] });
+    });
+
+    // M7.4-AC-07
+    test('reads a file without a fingerprint, as the releases before the fingerprint of the script have it', () => {
+        const { file, problems } = readReleaseFile(writeReleaseFile(release()));
+
+        expect(problems).toEqual([]);
+        expect(file).not.toHaveProperty('fingerprint');
+    });
+
+    // M7.4-AC-07
+    test.each(['abc', 's1:ab12', '[ s1 ]'])('refuses the fingerprint %s', value => {
+        const { file, problems } = readReleaseFile(lines('release: 1', 'date: 2026-03-20', `fingerprint: ${value}`, 'based-on: []', 'snippets: {}'));
+
+        expect(file).toBeUndefined();
+        expect(problems).toEqual([{ line: 3, column: 14, message: 'The fingerprint is written with its rule and 64 digits: s1:9f3e21ab77c0….' }]);
+    });
+
     // The places serve the messages about a release file: M7.1-AC-13, M7.1-AC-15
     test('gives the places of the release, of the releases it builds on and of every snippet', () => {
         const text = lines('# a comment', 'release: 1.1.0', 'date: 2026-03-20', 'based-on: [ 1.0.0, 1.0.1 ]', 'snippets:', '  A: { p: v1:9f3e21ab77c0 }', 'changed:', '  B:', '    parts: { p: v1:9f3e21ab77c0 }', '    reason: r');
@@ -137,10 +162,10 @@ describe('Reading a release file', () => {
     // M7.1-AC-15
     test.each([
         ['what is no YAML', lines('release: [1', 'date: 2026-03-20'), /^2:\d+: /],
-        ['a list in place of the file', lines('- release'), /^1:1: A release file has the keys release, date, based-on, snippets and changed\.$/],
-        ['an empty file', '', /^1:1: A release file has the keys release, date, based-on, snippets and changed\.$/],
+        ['a list in place of the file', lines('- release'), /^1:1: A release file has the keys release, date, fingerprint, based-on, snippets and changed\.$/],
+        ['an empty file', '', /^1:1: A release file has the keys release, date, fingerprint, based-on, snippets and changed\.$/],
         ['a missing key', lines('release: 1', 'date: 2026-03-20', 'snippets: {}'), /^1:1: The key "based-on" is missing\.$/],
-        ['an unknown key', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: {}', 'more: 1'), /^5:1: A release file has no key "more"\. Its keys: release, date, based-on, snippets, changed\.$/],
+        ['an unknown key', lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: {}', 'more: 1'), /^5:1: A release file has no key "more"\. Its keys: release, date, fingerprint, based-on, snippets, changed\.$/],
         ['a date that is none', lines('release: 1', 'date: yesterday', 'based-on: []', 'snippets: {}'), /^2:7: The date is written as 2026-03-20\.$/],
         ['a release that is a list', lines('release: [1]', 'date: 2026-03-20', 'based-on: []', 'snippets: {}'), /^1:10: "release" takes the name of the release\.$/],
         ['based-on that is no list', lines('release: 1', 'date: 2026-03-20', 'based-on: 0.9', 'snippets: {}'), /^3:11: "based-on" takes a list of releases: \[1\.0\.0\]\.$/],

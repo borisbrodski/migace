@@ -1,0 +1,13 @@
+{
+  "description": "A fingerprint line before the first marker is text outside a statement, as any other line there: an error that names the line. Nothing is sent.",
+  "script": "-- @migace script format=1\n-- @migace fingerprint s1:0123abcd\n-- @migace statement\nselect 1\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "2"
+      ]
+    }
+  }
+}

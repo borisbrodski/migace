@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@migace/core';
+import { fingerprintOf, writeScript } from '@migace/postgresql';
 import { guardSnippets, readReleases, RELEASE_ENDING, type ReleaseFile, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@migace/migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { compiledOf, count, shownPath, writeFile } from './compile-command.js';
@@ -15,7 +16,7 @@ export interface ReleaseSources {
 
 /**
  * `mig release <version>`: writes the file of the release, which lists the snippets that are new or changed with the
- * checksums of their parts. It compiles the project and does not prove it; the proof is `mig test`, which the release
+ * checksums of their parts, and the fingerprint of the script of the release. It compiles the project and does not prove it; the proof is `mig test`, which the release
  * build runs before. The findings of the guard of released snippets are errors here.
  */
 export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSources = { now: () => new Date() }): Command {
@@ -51,7 +52,8 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             }
             const snippets = guardSnippets(compiled.loaded.snippets);
             const listed = toRelease(snippets, readReleases(project.releases).set);
-            const release: ReleaseFile = { release: version, date: dayOf(sources.now()), ...listed };
+            const fingerprint = fingerprintOf(writeScript(compiled.plan))!;
+            const release: ReleaseFile = { release: version, date: dayOf(sources.now()), fingerprint, ...listed };
             const migrations = project.folder('migrations');
             // The snippets that say why they changed: the release records the change, so the line has done its work.
             const changed = compiled.loaded.snippets.filter(each => guardSnippets([each]).some(snippet => listed.changed.has(snippet.uid)))
@@ -72,6 +74,7 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             const line = (uid: string, parts: Map<string, string>) => `    ${name.get(uid)}, ${count(parts.size, 'part')}`;
             environment.stdout.write([
                 `${dry ? 'would write' : 'wrote'} ${shown(file)}`,
+                `  fingerprint ${fingerprint}`,
                 `  builds on ${release.basedOn.length === 0 ? 'no release: this is the first one' : list(release.basedOn)}`,
                 ...(release.snippets.size > 0 ? [`  ${count(release.snippets.size, 'new snippet')}`, ...[...release.snippets].map(([uid, parts]) => line(uid, parts))] : []),
                 ...(release.changed.size > 0 ? [

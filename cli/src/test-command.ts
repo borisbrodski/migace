@@ -62,7 +62,7 @@ export function testCommand(databases: DatabaseProvider): Command {
                 proof.end(baselines.length);
                 return EXIT.problem;
             }
-            const script = writeScript({ ...plan, fingerprint: expected.fingerprint });
+            const script = writeScript(plan);
             writeFile(path.join(project.settings.folder, DEFAULT_SCRIPT), script);
             for (const baseline of baselines) {
                 await proof.baseline(baseline, script, plan, expected.model);
@@ -186,7 +186,7 @@ export class Proof {
      * The expected schema A: `schema/` of a project, built on an empty database. `step` is the label and the text of
      * its line, for a project at a revision; without it the line is that of the working tree.
      */
-    async expected(project: Project = this.project, step?: { label: string, text: string }, dump = 'expected'): Promise<{ model: SchemaModel, fingerprint: string } | undefined> {
+    async expected(project: Project = this.project, step?: { label: string, text: string }, dump = 'expected'): Promise<{ model: SchemaModel } | undefined> {
         const built = await expectedSchema(project, this.databases);
         const label = step?.label ?? 'schema A';
         const text = step?.text ?? `built from ${project.settings.get<string>('schema')}/`;

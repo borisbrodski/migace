@@ -89,6 +89,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | Realistic rows from an [LLM](/docs/configuration/) in a new baseline; only the schema is sent to it | Built |
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |
 | `mig release` | Built |
+| The [fingerprint](/docs/desired-schema/#the-fingerprint) as the digest of the migration script: in the script, in the fingerprint file of `mig compile`, in the release file, and stored by a run | Built |
+| The check of the fingerprint at the start of an application | Designed |
 | [Moving the baseline](/docs/proof-loop/#moving-the-baseline) with `mig baseline --at <revision>`, and [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path) with `mig test --path` | Built |
 | [`mig archive`](/docs/releases-and-branches/#archiving-old-snippets): the snippets that the baseline records move to `archive/<year>/`, and the script leaves them out | Built |
 | The other [commands](/docs/commands/): `mig ls` | Designed |

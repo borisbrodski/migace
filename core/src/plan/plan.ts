@@ -6,8 +6,6 @@
 export interface Plan {
     /** The prefix of the names of the ledger tables. */
     ledgerPrefix: string;
-    /** The fingerprint of the schema that the application expects. Stored in the ledger after a complete run. */
-    fingerprint?: string;
     /** In the order in which they run. */
     snippets: PlanSnippet[];
     /** The archived snippets, in the order of their names. Not there in a project without an archive. */

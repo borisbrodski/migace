@@ -48,7 +48,7 @@ In production, the next run replaces the view:
 ```text
 Views, functions and triggers
   v_order_totals        replaced
-Schema fingerprint 77c0…a91e recorded.
+Fingerprint s1:77c0…a91e recorded.
 ```
 
 ## A function and a trigger

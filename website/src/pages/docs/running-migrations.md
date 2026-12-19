@@ -112,7 +112,7 @@ $ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main \
   fill-ship-by          done   1,203,455 rows in 61 batches
 Views, functions and triggers
   v_order_totals        replaced
-Schema fingerprint 4be1…07c2 recorded.
+Fingerprint s1:4be1…07c2 recorded.
 ```
 
 The password is read from the environment variable `MIGACE_PASSWORD`. Without it, the program asks. There is no option for a password, and no output ever shows one. The JDBC driver of your database is not part of the runner; put it on the class path as shown.
@@ -198,7 +198,7 @@ MIG-Ace keeps its records in a few tables in your database. Their names start wi
 | `mig_part_run` | Every attempt of every statement of every part: the SQL that ran, the duration, the full error, and for an attempt that got no lock, who held it. |
 | `mig_object` | The views, functions and triggers that MIG-Ace installed, to see which of them changed. |
 | `mig_log` | One line for every event of a run: started, done, failed, skipped, abandoned, waiting for a lock, trying again. |
-| `mig_meta` | The current fingerprint and the fingerprints this database is compatible with. |
+| `mig_meta` | The fingerprint of the script that ran last without a failure, and the fingerprints this database is compatible with. |
 
 You can query them like any table:
 
@@ -219,9 +219,31 @@ After the last snippet, the script replaces the views, functions and triggers th
 
 ## The fingerprint at the end
 
-When a run ends with nothing left to do, the script records the [fingerprint](/docs/desired-schema/) of the schema that this script produces. The [proof loop](/docs/proof-loop/) has shown in your build that it does produce it.
+When a run ends without a failure, the script records its own [fingerprint](/docs/desired-schema/): the digest of the script file. The [proof loop](/docs/proof-loop/) has shown in your build that a database on which this script ran has the schema of `schema/`.
 
-The script does not read your schema again to compute a fingerprint in production. PostgreSQL describes some objects differently from version to version, for example the text of a view. A fingerprint computed on the server would differ for reasons that are no mistake, and your application would refuse to start.
+The script carries the fingerprint in its fourth line, `-- @migace fingerprint s1:…`. You can check it with any tool that computes SHA-256: leave that line out and hash the rest of the file.
+
+```sh
+grep -v '^-- @migace fingerprint ' migration-script-pg.sql | sha256sum
+```
+
+The script does not read your schema to compute anything in production. PostgreSQL describes some objects differently from version to version, for example the text of a view. A value computed on the server would differ for reasons that are no mistake, and your application would refuse to start.
+
+A run that had nothing to do records the fingerprint too. That matters after an upgrade of MIG-Ace alone: the new version may write the script differently, so the script of your unchanged project gets a new fingerprint. Your application of the new build then refuses to start until the new script ran once, though the run changes nothing. This is the usual order of a deployment: first the migration, then the application.
+
+### The fingerprint file
+
+`mig compile` writes a small file next to the script, with the name of the script and `.json` in place of `.sql`. Your build packs both into the application.
+
+```json
+{
+  "fingerprint": "s1:af79138cf9e4d62009614d656a8a2eb3eccb99d9213f8799e56660a582551776",
+  "script": "migration-script-pg.sql",
+  "format": 1
+}
+```
+
+`mig release` writes the same fingerprint into the [release file](/docs/releases-and-branches/), so it is committed with the release.
 
 A part that was skipped because its condition was false is not missing work. It had nothing to do on this database, so the run is complete.
 

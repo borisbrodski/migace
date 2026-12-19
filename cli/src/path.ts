@@ -112,7 +112,7 @@ export async function stepAt(proof: Proof, database: Database, at: ProjectAt, pa
 }
 
 /** The run and the comparison of a step, for a project at a revision and for the working tree. */
-export async function stepWith(proof: Proof, database: Database, label: string, plan: Plan, expected: { model: SchemaModel, fingerprint: string }, project: Project,
+export async function stepWith(proof: Proof, database: Database, label: string, plan: Plan, expected: { model: SchemaModel }, project: Project,
     texts: { expected: string, step: number, project: string, newer: string }): Promise<Stepped | undefined> {
     const schema = project.settings.get<string>('postgresql.schema');
     const prefix = project.settings.get<string>('ledger.prefix');
@@ -128,7 +128,7 @@ export async function stepWith(proof: Proof, database: Database, label: string, 
         ]);
         return undefined;
     }
-    const script = writeScript({ ...plan, fingerprint: expected.fingerprint });
+    const script = writeScript(plan);
     const advanced = await proof.advance(database, label, script, expected.model, plan,
         { verb: 'migrated', side: 'B', actual: `the database after step ${texts.step}`, expected: texts.expected, where: 'on the database of the path' }, project);
     return advanced ? { label, script, ...advanced } : undefined;

@@ -1,0 +1,11 @@
+{
+  "description": "The line \"-- @migace fingerprint <value>\" is no marker line. A runner does not read it: it is a line of its statement, like any comment line, and is sent with it. The script keeps its fingerprint in such a line inside a text in dollar quotes.",
+  "script": "-- @migace script format=1\n-- @migace statement\nselect set_config('migace.fingerprint', $migace_fingerprint$\n-- @migace fingerprint s1:0123abcd\n$migace_fingerprint$, false)\n-- @migace statement\nselect 2\n",
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select set_config('migace.fingerprint', $migace_fingerprint$\n-- @migace fingerprint s1:0123abcd\n$migace_fingerprint$, false)",
+      "select 2"
+    ]
+  }
+}

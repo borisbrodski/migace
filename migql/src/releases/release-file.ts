@@ -11,6 +11,8 @@ export interface ReleaseFile {
     release: string;
     /** The day of the release: `2026-03-20`. */
     date: string;
+    /** The fingerprint of the migration script of the release. The releases before M7.4 have none. */
+    fingerprint?: string;
     /** The releases that this one builds on. */
     basedOn: string[];
     /** The new snippets: the checksum of every part, by the name of the part, by the `uid` of the snippet. */
@@ -43,7 +45,9 @@ export interface ReleasePlaces {
 
 const DIGITS = 12;
 const CHECKSUM = /^v\d+:[0-9a-f]{12,64}$/;
-const KEYS = ['release', 'date', 'based-on', 'snippets', 'changed'];
+const FINGERPRINT = /^s\d+:[0-9a-f]{64}$/;
+const KEYS = ['release', 'date', 'fingerprint', 'based-on', 'snippets', 'changed'];
+const OPTIONAL = ['fingerprint', 'changed'];
 
 /** A checksum as a release file has it: with its rule, so that a later rule can be told apart, and 12 digits. */
 export function shortChecksum(checksum: Checksum): string {
@@ -85,6 +89,9 @@ export function writeReleaseFile(file: ReleaseFile): string {
     const root = document.contents as YAMLMap;
     root.set('release', file.release);
     root.set('date', file.date);
+    if (file.fingerprint !== undefined) {
+        root.set('fingerprint', file.fingerprint);
+    }
     root.set('based-on', flow(document.createNode(file.basedOn) as YAMLSeq));
     const snippets = document.createNode(new Map()) as YAMLMap;
     snippets.flow = file.snippets.size === 0;
@@ -136,7 +143,7 @@ export function readReleaseFile(text: string): { file?: ReleaseFile, places?: Re
         }
         values.set(key, pair.value as Node | null);
     }
-    for (const key of KEYS.slice(0, -1)) {
+    for (const key of KEYS.filter(each => !OPTIONAL.includes(each))) {
         if (!values.has(key)) {
             problems.push({ line: 1, column: 1, message: `The key "${key}" is missing.` });
         }
@@ -170,6 +177,10 @@ export function readReleaseFile(text: string): { file?: ReleaseFile, places?: Re
     const date = textOf(values.get('date'));
     if (date === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
         problem(values.get('date'), 'The date is written as 2026-03-20.');
+    }
+    const fingerprint = textOf(values.get('fingerprint'));
+    if (values.has('fingerprint') && (fingerprint === undefined || !FINGERPRINT.test(fingerprint))) {
+        problem(values.get('fingerprint'), 'The fingerprint is written with its rule and 64 digits: s1:9f3e21ab77c0….');
     }
     const basedOnNode = values.get('based-on');
     const basedOn = isSeq(basedOnNode) ? basedOnNode.items.map(each => textOf(each as Node)) : [undefined];
@@ -222,5 +233,5 @@ export function readReleaseFile(text: string): { file?: ReleaseFile, places?: Re
         basedOn: (basedOnNode as YAMLSeq).items.map(each => place((each as Node).range![0])),
         uids,
     };
-    return { file: { release: release!, date: date!, basedOn: basedOn as string[], snippets, changed }, places, problems: [] };
+    return { file: { release: release!, date: date!, ...(fingerprint === undefined ? {} : { fingerprint }), basedOn: basedOn as string[], snippets, changed }, places, problems: [] };
 }

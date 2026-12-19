@@ -43,6 +43,18 @@ describe('mig in a copy of the bookshop', () => {
         expect(script).toBe(fs.readFileSync(EXPECTED, 'utf8'));
     });
 
+    // M7.4-AC-03
+    test('mig compile gives the fingerprint that the committed expected script carries, on every system', () => {
+        const folder = bookshopCopy();
+
+        const run = mig(['compile'], folder);
+
+        const carried = /^-- @migace fingerprint (s1:[0-9a-f]{64})$/m.exec(fs.readFileSync(EXPECTED, 'utf8'))?.[1];
+        expect(carried).toBeDefined();
+        expect(JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8'))).toEqual({ fingerprint: carried, script: 'migration-script-pg.sql', format: 1 });
+        expect(run.stdout).toContain(`\n  fingerprint ${carried}\n`);
+    });
+
     // M5.1-AC-24
     test('leaves nothing behind: no file outside the script, nothing in the folder of temporary files, also after Ctrl+C', async () => {
         const folder = bookshopCopy();

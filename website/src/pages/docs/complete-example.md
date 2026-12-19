@@ -116,7 +116,7 @@ from 1.1.1   2 snippets to apply    A = B   ok
   default-unknown   1 row set to UNKNOWN, expect-rows allows at-least 0, at-most 1000
   verify-after      all orders have a status_id
 
-Proven. Fingerprint 4be1…07c2
+Proven. Fingerprint s1:4be1…07c2
 ```
 
 The test row `'shipped '` was matched, because the statement ignores case and spaces. The row `'no idea'` became `UNKNOWN`, which is the intended result.

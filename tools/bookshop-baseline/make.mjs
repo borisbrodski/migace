@@ -19,8 +19,8 @@ export async function bookshopBaseline() {
         if (failure) {
             throw new Error(`The empty ledger could not be made: ${failure.message}`);
         }
-        // The ledger of a shop of 1.0.0 has no run: MIG-Ace did not exist yet.
-        await database.send('delete from mig_run; delete from mig_log');
+        // The ledger of a shop of 1.0.0 has no run and no fingerprint of a script: MIG-Ace did not exist yet.
+        await database.send("delete from mig_run; delete from mig_log; delete from mig_meta where key = 'fingerprint'");
         const schema = fs.readdirSync(path.join(here, '1.0.0')).filter(file => file.endsWith('.sql')).sort();
         for (const file of schema) {
             await database.load(fs.readFileSync(path.join(here, '1.0.0', file), 'utf8'));

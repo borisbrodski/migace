@@ -2,9 +2,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { compare, differencesText, fingerprint } from '@migace/core';
+import { compare, differencesText } from '@migace/core';
 import { folderWith } from '../plan/project-folder.js';
-import { readModel, runOn } from '@migace/postgresql';
+import { fingerprintOf, readModel, runOn } from '@migace/postgresql';
 import { bookshopBaseline, emptyDatabase } from './proof-support.js';
 import { baseline, BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf, scriptWith } from './support.js';
 
@@ -76,7 +76,7 @@ describe('An extension that the schema needs', () => {
 describe('An install', () => {
     test('runs every statement of the schema folder as a step, records every snippet as included and every object, and stores the fingerprint', async () => {
         await bare();
-        const script = await scriptWith(SNIPPET, { schemaFolder: folderWith({ '10-tables.sql': TABLES, '20-objects.sql': OBJECTS }), fingerprint: 'abc123' });
+        const script = await scriptWith(SNIPPET, { schemaFolder: folderWith({ '10-tables.sql': TABLES, '20-objects.sql': OBJECTS }) });
 
         const notices = await run(script);
 
@@ -97,7 +97,7 @@ describe('An install', () => {
             { kind: 'function', identity: 'f()', known: true }, { kind: 'function', identity: 'tf()', known: true }, { kind: 'procedure', identity: 'p()', known: true },
             { kind: 'trigger', identity: 'trg on order_item', known: true }, { kind: 'view', identity: 'v_a', known: true }, { kind: 'view', identity: 'v_b', known: true },
         ]);
-        expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: 'abc123' }]);
+        expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: fingerprintOf(script) }]);
         expect(await rows('select distinct o.run_id = r.id as by_this_run, o.installed_at between r.started_at and r.ended_at as during_it from mig_object o, mig_run r'))
             .toEqual([{ by_this_run: true, during_it: true }]);
         expect(await rows("select obj_description('v_b'::regclass, 'pg_class') as comment")).toEqual([{ comment: 'Built on v_a' }]);
@@ -191,16 +191,15 @@ describe('The bookshop', () => {
         const empty = await emptyDatabase();
         const install = await runOn(empty, await scriptOf(BOOKSHOP_MIGRATIONS, options), 'public');
         const installed = await readModel(empty, 'public', 'mig_');
-        const expected = fingerprint(installed);
-        const script = await scriptOf(BOOKSHOP_MIGRATIONS, { ...options, fingerprint: expected });
+        const script = await scriptOf(BOOKSHOP_MIGRATIONS, options);
         const baseline = await bookshopBaseline();
 
         const migrate = await runOn(baseline, script, 'public');
         const migrated = await readModel(baseline, 'public', 'mig_');
 
         expect(differencesText(compare(installed, migrated))).toBe('');
-        expect(fingerprint(migrated)).toBe(expected);
-        expect(await baseline.query("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: expected }]);
+        expect(await baseline.query("select value from mig_meta where key = 'fingerprint'")).toEqual(await empty.query("select value from mig_meta where key = 'fingerprint'"));
+        expect(await baseline.query("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: fingerprintOf(script) }]);
         await expect(install.notices.join('\n') + '\n').toMatchFileSnapshot(path.join(HERE, 'bookshop-install.txt'));
         // The notices of a migration are the committed files of the test in bookshop-run.test.ts.
         expect(migrate.notices.filter(notice => notice.startsWith('Views, functions'))).toEqual(['Views, functions, procedures and triggers: 3 created, 2 replaced, 0 dropped, 0 left alone.']);

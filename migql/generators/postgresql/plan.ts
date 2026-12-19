@@ -69,8 +69,6 @@ function placeOf(source: ProjectSnippet, node: AstNode, label: string): Place {
 export interface CompileOptions {
     /** The prefix of the names of the ledger tables. Default: `mig_`. */
     ledgerPrefix?: string;
-    /** The fingerprint of the schema that the application expects. */
-    fingerprint?: string;
     /** The folder with the schema that the application expects: `schema/` of the project. Without it, a plan installs nothing and has no objects. */
     schemaFolder?: string;
     /** The lowest major version of PostgreSQL that the project runs on. A part may call only its functions. Default: the version of PGlite. */
@@ -119,7 +117,6 @@ export async function compileProject(project: Project, options: CompileOptions =
     };
     const plan: Plan = {
         ledgerPrefix: options.ledgerPrefix ?? 'mig_',
-        ...(options.fingerprint ? { fingerprint: options.fingerprint } : {}),
         snippets: snippets.filter((snippet): snippet is PlanSnippet => snippet !== undefined),
         ...(archived.length > 0 ? { archived } : {}),
         install: schema.install.map(plain),

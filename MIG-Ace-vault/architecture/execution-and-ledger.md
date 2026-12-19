@@ -7,7 +7,7 @@ status: mixed
 
 ## Migration script
 
-- The build produces one static script per dialect, for example `migration-script-pg.sql`. The script contains all logic: ledger, conditions, retries, batching and the fingerprint check. **[direction]**
+- The build produces one static script per dialect, for example `migration-script-pg.sql`. The script contains all logic: ledger, conditions, retries, batching, and the fingerprint that it stores at its end. **[direction]**
 - The script can be run repeatedly. Only missing steps are executed. **[decided]**
 - Supporting another database means writing another compiler target. **[direction]**
 - The compiler first produces an intermediate plan (statements plus control data). The script is one rendering of that plan. **[direction]**
@@ -147,11 +147,11 @@ The ledger is a set of detailed protocol tables. **[decided]** Table names are p
 
 | Table | Content |
 |---|---|
-| run | one row per invocation: time, outcome, fingerprint before and after |
+| run | one row per invocation: time and outcome |
 | snippet | state per snippet: pending, running, done, failed, skipped, retired, included |
 | part run | every attempt of every part: executed SQL, checksum, timing, full error |
 | batch | progress of batched data statements, so an interrupted run resumes: the last key, the portions and the rows so far (since format 3) |
-| meta | format of the ledger, state of an install, current fingerprint, compatible fingerprints |
+| meta | format of the ledger, state of an install, the fingerprint of the script that ran last without a failure; later the compatible fingerprints |
 | log | event log, correlated by run |
 | object | the views, functions, procedures and triggers that MIG-Ace installed: kind, identity, checksum, when and by which run (since format 2) |
 
@@ -160,6 +160,8 @@ The ledger lives in the migrated schema, so a dump of the schema carries its his
 ## Application start
 
 The application compares its expected fingerprint with the one stored by the last successful migration and refuses to start on a mismatch that is not in the compatible set. **[decided]**
+
+The fingerprint is the digest of the migration script ([Desired schema and model](desired-schema-and-model.md#fingerprint)). The application reads the expected one from the JSON file that the build writes next to the script. A run without a failure stores the fingerprint of its script in the meta table, also a run that had nothing to do: after an upgrade of MIG-Ace alone the new script has another fingerprint, and one run of it is enough. A run with a failure leaves the stored one as it was.
 
 ## Initialisation: the start of every run
 

@@ -1,9 +1,12 @@
+import { createHash } from 'node:crypto';
 import type { Plan, PlanCondition, PlanObject, PlanPart, PlanSnippet, PlanStep } from '@migace/core';
 
 /** The version of the format of the script: its marker lines and what a runner has to do with them. */
 export const SCRIPT_FORMAT = 1;
 /** The version of the format of the ledger tables. */
 export const LEDGER_FORMAT = 3;
+/** The way the fingerprint of a script is computed: SHA-256 over the script without its fingerprint line. */
+const FINGERPRINT_RULE = 's1';
 
 const MARKER = '-- @migace';
 
@@ -33,7 +36,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout',
-    'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc',
+    'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint',
 ] as const;
 
 /** The snippet under which the statements of an install are recorded in the ledger. */
@@ -70,9 +73,24 @@ export function writeScript(plan: Plan): string {
         ...installSections(plan),
         ...plan.snippets.flatMap(snippet => snippetSections(snippet)),
         ...objectSections(plan),
-        ...finish(plan),
+        ...finish(),
     ];
-    return [`${MARKER} script format=${SCRIPT_FORMAT}`, ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp().map(sectionText), ''].join('\n');
+    // The fingerprint line stands inside a text in dollar quotes: a comment for a reader and a runner, a value for the run.
+    const before = [`${MARKER} script format=${SCRIPT_FORMAT}`, `${MARKER} statement`, "select set_config('migace.fingerprint', $migace_fingerprint$", ''].join('\n');
+    const after = ['$migace_fingerprint$, false)', ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp().map(sectionText), ''].join('\n');
+    return `${before}${FINGERPRINT_LINE}${digestOf(before + after)}\n${after}`;
+}
+
+/** The line of a script that carries its fingerprint. Without it the script is what the fingerprint is the digest of. */
+const FINGERPRINT_LINE = `${MARKER} fingerprint `;
+
+/** The fingerprint that a script carries: the state that a run of it without a failure leaves. Nothing for a text without one. */
+export function fingerprintOf(script: string): string | undefined {
+    return script.split('\n').find(line => line.startsWith(FINGERPRINT_LINE))?.slice(FINGERPRINT_LINE.length).trim();
+}
+
+function digestOf(text: string): string {
+    return `${FINGERPRINT_RULE}:${createHash('sha256').update(text).digest('hex')}`;
 }
 
 function sectionText(section: Section): string {
@@ -1271,7 +1289,7 @@ begin
         v_counts.created, v_counts.replaced, v_counts.dropped, cardinality(p_script) - v_counts.created - v_counts.replaced;
 end
 $migace$`,
-        `create or replace function pg_temp.migace_finish(p_fingerprint text) returns void language plpgsql as $migace$
+        `create or replace function pg_temp.migace_finish() returns void language plpgsql as $migace$
 declare
     v_run bigint := nullif(current_setting('migace.run'), '')::bigint;
     v_failed boolean := current_setting('migace.failed') <> '';
@@ -1288,10 +1306,8 @@ begin
         raise notice 'Stopped. Nothing after the failed part was run.';
         return;
     end if;
-    if p_fingerprint is not null then
-        insert into ${t('meta')} (key, value) values ('fingerprint', p_fingerprint)
-        on conflict (key) do update set value = excluded.value;
-    end if;
+    insert into ${t('meta')} (key, value) values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\\S+)'))
+    on conflict (key) do update set value = excluded.value;
     if current_setting('migace.mode') = 'install' then
         update ${t('meta')} set value = 'done' where key = 'install';
         raise notice 'Installed. Every snippet is recorded as included.';
@@ -1307,9 +1323,9 @@ $migace$`,
 }
 
 /** What every run does at its end: the row of the run, the fingerprint, and the error if a part failed. */
-function finish(plan: Plan): Section[] {
+function finish(): Section[] {
     return [
-        statement(`select pg_temp.migace_finish(${literal(plan.fingerprint)})`),
+        statement('select pg_temp.migace_finish()'),
         statement(`do $migace$
 begin
     if current_setting('migace.failed') <> '' then

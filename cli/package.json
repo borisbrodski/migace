@@ -18,5 +18,8 @@
     "@migace/migql": "*",
     "@migace/postgresql": "*",
     "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0"
   }
 }

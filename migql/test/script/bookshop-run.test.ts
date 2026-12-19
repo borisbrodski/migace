@@ -26,7 +26,7 @@ describe('The script of the bookshop', () => {
 
     test('every statement is accepted by PostgreSQL\'s own parser, and nothing is a command of one client', async () => {
         const script = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
-        const statements = script.split(/^-- @migace .*$/m).slice(1).map(text => text.trim()).filter(text => text.length > 0);
+        const statements = script.split(/^-- @migace (?!fingerprint ).*$/m).slice(1).map(text => text.trim()).filter(text => text.length > 0);
 
         expect(statements.length).toBeGreaterThan(40);
         for (const statement of statements) {

@@ -121,7 +121,7 @@ class Make {
         if (!expected) {
             return EXIT.problem;
         }
-        const reached = await this.proof.reached(baseline, writeScript({ ...plan, fingerprint: expected.fingerprint }));
+        const reached = await this.proof.reached(baseline, writeScript(plan));
         if (!reached) {
             return EXIT.problem;
         }
@@ -317,7 +317,7 @@ class Make {
             this.proof.step('check', 'the new snippets compile', false, ['the written snippets do not compile; this is a defect of MIG-Ace. Please report it.']);
             return 'different';
         }
-        const reached = await this.proof.reached(baseline, writeScript({ ...plan, fingerprint: '' }), 'check');
+        const reached = await this.proof.reached(baseline, writeScript(plan), 'check');
         if (!reached) {
             return 'failed';
         }

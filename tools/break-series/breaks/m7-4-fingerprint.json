@@ -1,0 +1,215 @@
+{
+  "command": "cd migql && npx vitest run test/script/fingerprint.test.ts test/script/behaviour.test.ts test/script/objects.test.ts test/releases && cd ../databases/postgresql && npx vitest run test/contract.test.ts && cd ../../cli && npx vitest run test/compile.test.ts test/release-command.test.ts",
+  "breaks": [
+    {
+      "name": "script: the digest is over the script with its fingerprint line",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "${digestOf(before + after)}",
+      "replacement": "${digestOf(before + FINGERPRINT_LINE + after)}"
+    },
+    {
+      "name": "script: the digest leaves out the end of the script",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "${digestOf(before + after)}",
+      "replacement": "${digestOf(before)}"
+    },
+    {
+      "name": "script: the digest leaves out the start of the script",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "${digestOf(before + after)}",
+      "replacement": "${digestOf(after)}"
+    },
+    {
+      "name": "script: another rule name",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "const FINGERPRINT_RULE = 's1';",
+      "replacement": "const FINGERPRINT_RULE = 's2';"
+    },
+    {
+      "name": "script: another hash",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "createHash('sha256').update(text).digest('hex')}`;",
+      "replacement": "createHash('sha512').update(text).digest('hex').slice(0, 64)}`;"
+    },
+    {
+      "name": "script: the digest in base64",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "createHash('sha256').update(text).digest('hex')}`;",
+      "replacement": "createHash('sha256').update(text).digest('base64')}`;"
+    },
+    {
+      "name": "script: the fingerprint line stands twice",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "return `${before}${FINGERPRINT_LINE}${digestOf(before + after)}\\n${after}`;",
+      "replacement": "return `${before}${FINGERPRINT_LINE}${digestOf(before + after)}\\n${FINGERPRINT_LINE}${digestOf(before + after)}\\n${after}`;"
+    },
+    {
+      "name": "script: fingerprintOf reads the whole line",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "?.slice(FINGERPRINT_LINE.length).trim();",
+      "replacement": "?.trim();"
+    },
+    {
+      "name": "script: fingerprintOf finds any marker line",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "find(line => line.startsWith(FINGERPRINT_LINE))",
+      "replacement": "find(line => line.startsWith(MARKER))"
+    },
+    {
+      "name": "script: a failed run stores the fingerprint",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        raise notice 'Stopped. Nothing after the failed part was run.';\n        return;",
+      "replacement": "        raise notice 'Stopped. Nothing after the failed part was run.';"
+    },
+    {
+      "name": "script: a run stores no fingerprint",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\\\\S+)'))\n    on conflict (key) do update set value = excluded.value;",
+      "replacement": "values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\\\\S+)'))\n    on conflict (key) do nothing;"
+    },
+    {
+      "name": "script: a run stores the whole setting",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "substring(current_setting('migace.fingerprint') from 'fingerprint (\\\\S+)')",
+      "replacement": "current_setting('migace.fingerprint')"
+    },
+    {
+      "name": "script: the setting of the fingerprint stays in the session",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint',",
+      "replacement": "'replace_objects', 'mode', 'views', 'part_doc',"
+    },
+    {
+      "name": "runner: the fingerprint line is a marker",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "const MARKER = /^-- @migace (?!fingerprint )(\\S+)(.*)$/;",
+      "replacement": "const MARKER = /^-- @migace (\\S+)(.*)$/;"
+    },
+    {
+      "name": "runner: every line that starts with fingerprint is no marker",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "const MARKER = /^-- @migace (?!fingerprint )(\\S+)(.*)$/;",
+      "replacement": "const MARKER = /^-- @migace (?!f)(\\S+)(.*)$/;"
+    },
+    {
+      "name": "compile: builds a database",
+      "file": "cli/src/compile-command.ts",
+      "text": "            const output = invocation.options.get('output') as string | undefined;",
+      "replacement": "            await (await databases.create()).close();\n            const output = invocation.options.get('output') as string | undefined;"
+    },
+    {
+      "name": "compile: no fingerprint file",
+      "file": "cli/src/compile-command.ts",
+      "text": "            writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file)));",
+      "replacement": ""
+    },
+    {
+      "name": "compile: the fingerprint file names the path of the script",
+      "file": "cli/src/compile-command.ts",
+      "text": "fingerprintFile(fingerprint, path.basename(file))",
+      "replacement": "fingerprintFile(fingerprint, file)"
+    },
+    {
+      "name": "compile: the fingerprint file is always in build/",
+      "file": "cli/src/compile-command.ts",
+      "text": "writeFile(fingerprintFileOf(file),",
+      "replacement": "writeFile(fingerprintFileOf(path.join(project.settings.folder, DEFAULT_SCRIPT)),"
+    },
+    {
+      "name": "compile: prints no fingerprint",
+      "file": "cli/src/compile-command.ts",
+      "text": "                `  fingerprint ${fingerprint}`,\n",
+      "replacement": ""
+    },
+    {
+      "name": "fingerprint file: .json is added to the whole name",
+      "file": "cli/src/compile-command.ts",
+      "text": "return `${script.endsWith('.sql') ? script.slice(0, -'.sql'.length) : script}.json`;",
+      "replacement": "return `${script}.json`;"
+    },
+    {
+      "name": "fingerprint file: the last four characters always go",
+      "file": "cli/src/compile-command.ts",
+      "text": "return `${script.endsWith('.sql') ? script.slice(0, -'.sql'.length) : script}.json`;",
+      "replacement": "return `${script.slice(0, -'.sql'.length)}.json`;"
+    },
+    {
+      "name": "fingerprint file: another order of the keys",
+      "file": "cli/src/compile-command.ts",
+      "text": "JSON.stringify({ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)",
+      "replacement": "JSON.stringify({ script, fingerprint, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)"
+    },
+    {
+      "name": "fingerprint file: four spaces",
+      "file": "cli/src/compile-command.ts",
+      "text": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)",
+      "replacement": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 4)"
+    },
+    {
+      "name": "fingerprint file: no line end at its end",
+      "file": "cli/src/compile-command.ts",
+      "text": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}\\n`;",
+      "replacement": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}`;"
+    },
+    {
+      "name": "fingerprint file: format 2",
+      "file": "cli/src/compile-command.ts",
+      "text": "const FINGERPRINT_FILE_FORMAT = 1;",
+      "replacement": "const FINGERPRINT_FILE_FORMAT = 2;"
+    },
+    {
+      "name": "release: no fingerprint in the file",
+      "file": "cli/src/release-command.ts",
+      "text": "date: dayOf(sources.now()), fingerprint, ...listed };",
+      "replacement": "date: dayOf(sources.now()), ...listed };"
+    },
+    {
+      "name": "release: prints no fingerprint",
+      "file": "cli/src/release-command.ts",
+      "text": "                `  fingerprint ${fingerprint}`,\n",
+      "replacement": ""
+    },
+    {
+      "name": "release file: the fingerprint is not written",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "    if (file.fingerprint !== undefined) {\n        root.set('fingerprint', file.fingerprint);\n    }\n",
+      "replacement": ""
+    },
+    {
+      "name": "release file: a missing fingerprint is written",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "    if (file.fingerprint !== undefined) {\n        root.set('fingerprint', file.fingerprint);\n    }\n",
+      "replacement": "    root.set('fingerprint', file.fingerprint ?? '');\n"
+    },
+    {
+      "name": "release file: the fingerprint is not read",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "...(fingerprint === undefined ? {} : { fingerprint }), basedOn:",
+      "replacement": "basedOn:"
+    },
+    {
+      "name": "release file: the fingerprint must be there",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "const OPTIONAL = ['fingerprint', 'changed'];",
+      "replacement": "const OPTIONAL = ['changed'];"
+    },
+    {
+      "name": "release file: any fingerprint is read",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "(fingerprint === undefined || !FINGERPRINT.test(fingerprint))",
+      "replacement": "(fingerprint === undefined)"
+    },
+    {
+      "name": "release file: a list as fingerprint is read",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "(fingerprint === undefined || !FINGERPRINT.test(fingerprint))",
+      "replacement": "(fingerprint !== undefined && !FINGERPRINT.test(fingerprint))"
+    },
+    {
+      "name": "release file: a short fingerprint is read",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "const FINGERPRINT = /^s\\d+:[0-9a-f]{64}$/;",
+      "replacement": "const FINGERPRINT = /^s\\d+:[0-9a-f]+$/;"
+    }
+  ]
+}

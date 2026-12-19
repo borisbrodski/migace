@@ -20,7 +20,7 @@
     "test": "npm run test --workspaces --if-present && npm run test:tools && npm run test:acceptance",
     "test:slow": "npm run test:slow --workspaces --if-present",
     "test:all": "npm test && npm run test:slow",
-    "test:tools": "vitest run --dir tools",
+    "test:tools": "vitest run --config tools/vitest.config.ts",
     "test:acceptance": "vitest run --config tests/acceptance/vitest.config.ts",
     "test:java": "node tools/java.mjs check",
     "test:coverage": "vitest run --config vitest.coverage.config.ts --coverage",

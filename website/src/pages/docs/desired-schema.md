@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/Doc.astro
 title: The desired schema
-description: The schema folder, what MIG-Ace compares, and the schema fingerprint.
+description: The schema folder, what MIG-Ace compares, and the fingerprint.
 lead: The desired schema is what your database should look like. You describe it with ordinary SQL files, and Hibernate writes one of them for you.
 ---
 
@@ -113,14 +113,14 @@ This applies to the generated file and to hand-written files alike. In a code re
 
 ## The fingerprint
 
-The fingerprint is a hash of the schema model. Two databases with the same fingerprint have the same schema.
+The fingerprint is the digest of the migration script: `s1:` and the SHA-256 digest of the file, without the one line that carries the fingerprint. A database on which this script ran without a failure is in the state that your application expects.
 
-- The build computes the fingerprint of the desired schema.
-- The [proof loop](/docs/proof-loop/) shows, in the same build, that the migration script produces exactly this schema.
-- A migration run that ends with nothing left to do records that fingerprint in the database.
+- `mig compile` computes it, prints it, writes it into the script, and writes it into a small JSON file next to the script for your application.
+- The [proof loop](/docs/proof-loop/) shows, in the same build, that the script produces exactly the schema of `schema/`.
+- A migration run without a failure records the fingerprint in the database.
 - The application checks it at start-up. See [Running migrations](/docs/running-migrations/).
 
-The fingerprint is computed in your build, not on the production server. PostgreSQL describes some objects differently from version to version, so a fingerprint computed on the server could differ without anything being wrong. Build on the major version that production runs.
+Nothing is computed on the production server, and nothing depends on its version of PostgreSQL. The fingerprint changes when a snippet, a file of `schema/` or a `doc` changes, because each of them changes the script. It also changes when a new version of MIG-Ace writes the script differently; the release notes of MIG-Ace say when that happens.
 
 ## Objects your administrators add
 

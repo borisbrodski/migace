@@ -53,7 +53,7 @@ async function history(): Promise<string> {
     fs.writeFileSync(path.join(migrations, STATUS), corrected.replace(/^(uid: .*\n)/m, `$1changed: ${REASON}\n`));
     add('repair-order-status');
     const last = await release('1.2.1', new Date(2026, 5, 25));
-    expect(last).toBe([
+    expect(last.replace(/^ {2}fingerprint \S+\n/m, '')).toBe([
         'wrote releases/1.2.1.yaml',
         '  builds on 1.1.1 and 1.2.0',
         '  1 new snippet',
@@ -109,6 +109,6 @@ describe('The release files of the bookshop', () => {
         expect(compiled.code).toBe(0);
         const dry = await mig(['release', '1.3.0', '--dry-run'], { cwd: folder });
 
-        expect(dry.stdout).toBe('would write releases/1.3.0.yaml\n  builds on 1.2.1\n  1 new snippet\n    20260907-1000-customer-email, 1 part\nNothing was written.\n');
+        expect(dry.stdout.replace(/^ {2}fingerprint \S+\n/m, '')).toBe('would write releases/1.3.0.yaml\n  builds on 1.2.1\n  1 new snippet\n    20260907-1000-customer-email, 1 part\nNothing was written.\n');
     });
 });

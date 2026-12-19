@@ -136,7 +136,7 @@ test data   customer rows present            ok
 compare     A = B, no differences            ok
 run again   nothing left to do               ok
 
-Proven. Fingerprint 9f3c…e1a7
+Proven. Fingerprint s1:9f3c…e1a7
 ```
 
 Had the `fill-existing` part been missing, the same command would have failed:
