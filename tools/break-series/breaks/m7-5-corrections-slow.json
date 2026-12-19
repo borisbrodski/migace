@@ -1,0 +1,41 @@
+{
+  "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/revisions.slow.test.ts test/make/round-trip.slow.test.ts -t \"mig baseline --at|aliases in MigQL\"",
+  "breaks": [
+    {
+      "name": "signs: without the release files",
+      "file": "cli/src/settled.ts",
+      "text": "readReleases(project.releases).files.map(each => each.file)",
+      "replacement": "[]"
+    },
+    {
+      "name": "baseline: never stops for a sign",
+      "file": "cli/src/baseline-command.ts",
+      "text": "if (signs.length > 0 && !invocation.options.has(ACCEPT_UNSETTLED.name)) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "baseline: --accept-unsettled does not help",
+      "file": "cli/src/baseline-command.ts",
+      "text": "if (signs.length > 0 && !invocation.options.has(ACCEPT_UNSETTLED.name)) {",
+      "replacement": "if (signs.length > 0) {"
+    },
+    {
+      "name": "baseline: no note",
+      "file": "cli/src/baseline-command.ts",
+      "text": "                ...unsettledNote(name, signs),\n",
+      "replacement": ""
+    },
+    {
+      "name": "make: a statement with an alias is written",
+      "file": "cli/src/make/parts.ts",
+      "text": "await statementProblem(migql, GENERATED) === undefined",
+      "replacement": "await statementProblem(migql) === undefined"
+    },
+    {
+      "name": "make: a check with an alias is written",
+      "file": "cli/src/make/parts.ts",
+      "text": "await expressionProblem(check.migql, GENERATED) === undefined",
+      "replacement": "await expressionProblem(check.migql) === undefined"
+    }
+  ]
+}

@@ -43,8 +43,12 @@ async function edited(before: string, after: string): Promise<string> {
 }
 
 /** What a language server shows for the snippet file of the folder, and the quick fixes it offers there. */
-async function inEditor(folder: string): Promise<{ diagnostics: Diagnostic[], actions: CodeAction[], fixed: string }> {
+async function inEditor(folder: string, snippetEditSupport?: boolean | 'not said'): Promise<{ diagnostics: Diagnostic[], actions: CodeAction[], fixed: string }> {
     const { shared, migql } = createMigqlServices(NodeFileSystem);
+    if (snippetEditSupport !== undefined) {
+        // What an editor announces when it starts the language server.
+        await shared.lsp.LanguageServer.initialize({ processId: null, rootUri: null, capabilities: snippetEditSupport === 'not said' ? {} : { workspace: { workspaceEdit: { snippetEditSupport } } } });
+    }
     const document = await shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.join(folder, FILE)));
     await shared.workspace.DocumentBuilder.build([document], { validation: true });
     const diagnostics = document.diagnostics ?? [];
@@ -85,6 +89,34 @@ describe('The language server and a released snippet', () => {
         expect(actions.map(action => action.title)).toEqual(['Add "changed:" to the snippet']);
         expect(fixed).toBe(lines(...HEAD, 'changed: ', '', ...part('delete from orders where id > 7')));
         expect(actions[0].command).toEqual({ title: 'Write the reason', command: 'migql.cursorTo', arguments: [URI.file(path.join(folder, FILE)).toString(), { line: 2, character: 9 }] });
+    });
+
+    // M7.5-AC-08
+    test('puts the cursor behind "changed: " with the edit itself, for an editor that has announced edits with a place for the cursor', async () => {
+        const folder = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, '', ...part('delete from orders where id > 7')));
+
+        const { actions } = await inEditor(folder, true);
+
+        expect(actions.map(action => action.title)).toEqual(['Add "changed:" to the snippet']);
+        expect(actions[0].command).toBeUndefined();
+        expect(actions[0].edit).toEqual({ documentChanges: [{
+            textDocument: { uri: URI.file(path.join(folder, FILE)).toString(), version: null },
+            edits: [{ range: { start: { line: 2, character: 0 }, end: { line: 2, character: 0 } }, snippet: { kind: 'snippet', value: 'changed: $0\n' } }],
+        }] });
+    });
+
+    // M7.5-AC-08
+    test('gives the plain edit and the command to an editor that has said it cannot, or has said nothing', async () => {
+        const folder = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, '', ...part('delete from orders where id > 7')));
+
+        const { actions, fixed } = await inEditor(folder, false);
+        const silent = await inEditor(folder, 'not said');
+
+        expect(fixed).toBe(lines(...HEAD, 'changed: ', '', ...part('delete from orders where id > 7')));
+        expect(actions[0].command?.command).toBe('migql.cursorTo');
+        // An editor that says nothing about such edits is taken as one that cannot.
+        expect(silent.actions[0].command?.command).toBe('migql.cursorTo');
+        expect(silent.fixed).toBe(fixed);
     });
 
     // M7.1-AC-18

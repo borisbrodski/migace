@@ -17,3 +17,30 @@ export const FUNCTIONS: Record<string, string> = {
     min: 'min(value): the smallest value of a subquery.',
     sum: 'sum(value): the sum of the values of a subquery.',
 };
+
+/**
+ * Other names of a function, for an author who knows them from another database. A call by an alias is the call
+ * of the main function: the same generated SQL and the same checksum.
+ *
+ * An alias is never a function of the list, a key word, or a word of the part API.
+ */
+export const ALIASES: Record<string, string> = {
+    len: 'length',
+    char_length: 'length',
+    substr: 'substring',
+    nvl: 'coalesce',
+    ifnull: 'coalesce',
+    ucase: 'upper',
+    lcase: 'lower',
+};
+
+/** The function that a written name calls, by its main name, or nothing for a name that is no function of MigQL. */
+export function mainFunction(written: string): string | undefined {
+    const name = written.toLowerCase();
+    return Object.hasOwn(FUNCTIONS, name) ? name : Object.hasOwn(ALIASES, name) ? ALIASES[name] : undefined;
+}
+
+/** The aliases of a function, in the order of the list. */
+export function aliasesOf(main: string): string[] {
+    return Object.keys(ALIASES).filter(alias => ALIASES[alias] === main);
+}

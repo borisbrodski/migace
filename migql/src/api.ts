@@ -8,5 +8,7 @@ export { expressionProblem, statementProblem } from './expression-check.js';
 export { writtenName } from './written-name.js';
 export { guard, type GuardFinding, type GuardSnippet, messageOf, ReleaseSet, toRelease } from './releases/guard.js';
 export { CHANGED_WITHOUT_EFFECT, guardSnippets, RELEASED_PART, withoutChanged } from './releases/project-guard.js';
+export { slugOf } from './model/snippet.js';
 export { readReleaseFile, type ReleaseFile, shortChecksum, versionProblem, writeReleaseFile } from './releases/release-file.js';
 export { readReleases, RELEASE_ENDING, type ReleaseProblem, type Releases } from './releases/releases.js';
+export { type Ledger, signText, type UnsettledSign, unsettledSigns } from './settled.js';

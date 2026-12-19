@@ -11,6 +11,8 @@ import { readReleases, type Releases } from './releases.js';
 
 /** The code of a finding of the guard: a warning while the author works, an error in the proof and in a release. */
 export const RELEASED_PART = 'migql.released-part';
+/** The code of the error about a released snippet that has no file any more. */
+export const RELEASED_SNIPPET_GONE = 'migql.released-snippet-gone';
 /** The code of the warning about a `changed` that excuses nothing. */
 export const CHANGED_WITHOUT_EFFECT = 'migql.changed-without-effect';
 

@@ -39,6 +39,7 @@ Recommended process: write a hotfix on the newest line first and port it back. T
 - At run time, a part that already ran is always skipped, whatever its current text says. There is no switch for this. **[decided]**
 - The ledger keeps the checksum of the version that really ran, so a repair snippet can target it. **[direction]**
 - Formatting never changes a checksum, and an upgrade of MIG-Ace never changes one. The rule and its version are in [Execution and ledger](execution-and-ledger.md). **[decided]**
+- **A released snippet is never deleted.** A snippet that a release file lists and that is neither in `migrations/` nor in the archive is an error in every command that compiles, `mig compile` included, and no script is written. A snippet that must not run any more gets `retired`. **[decided]**, [Answers after M6.4](../decisions/answers-after-m6-4.md), 95b.
 - **Build guard against accidental edits:** every part of a released snippet must match its hash in at least one release file. Otherwise the part is reported: as a warning while the author works (`mig compile`, `mig make`, `mig baseline`, the language server), as an error in `mig test` and `mig release`. **[decided]**, the two levels on 18 December 2026, see [Answers after M6.4](../decisions/answers-after-m6-4.md). Built with [M7.1](../specs/m7-1-release-files.md).
 - **Intentional change:** the author adds `changed: <reason>` to the snippet. The next release records the new hashes, stores the reason and removes the marker, so the guard is active again. **[decided]**
 - **Repair snippets** run only where a condition holds, for example where a specific faulty version ran. **[decided]**
@@ -56,9 +57,9 @@ date: 2027-03-15
 fingerprint: s1:5d0c9e7ab1f24c3e8a6b7d90f1e2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4
 based-on: [ 4.1.3 ]
 snippets:
-  01JD3K7M2Q8R5T1V4X6Z9B0C3F: { column: v1:3c9e10aa41d2, backfill: v1:a44b07c95e10, default: v1:0d51fe7b2a66, not-null: v1:77a0b4e1c903 }
+  01JD3K7M2Q8R5T1V4X6Z9B0C3F: { column: v1:3c9e10aa41d2, backfill: v1:a44b07c95e10, default: v1:0d51fe7b2a66, not-null: v1:77a0b4e1c903 } # orders-priority
 changed:
-  01JCQ9A0PX3H7K2M8N4R6T1V5W:
+  01JCQ9A0PX3H7K2M8N4R6T1V5W: # orders-status
     parts: { add-column: v1:9f3e21ab77c0, backfill: v1:c41d07d2b8f5, not-null: v1:77a0b4e1c903 }
     reason: The backfill overwrote existing statuses. Repaired by 20270115-1200-repair-orders-status
 ```
@@ -66,6 +67,7 @@ changed:
 The file is `releases/4.2.0.yaml`. A checksum stands with its rule and 12 digits. **[decided]**
 
 - `fingerprint` is the fingerprint of the migration script of the release ([M7.4](../specs/m7-4-fingerprint-of-the-script.md)): the value that is saved and committed. A release file written before M7.4 has none. **[direction]**
+- Behind every `uid` stands a YAML comment with the slug of the snippet at that time, for a person who reads the file. Reading ignores it. **[direction]**, [M7.5](../specs/m7-5-corrections.md)
 - A release file lists only snippets that are new or changed. **[decided]**
 - A snippet is listed when its current part hashes are not already recorded identically in a release file present in the tree. **[direction]**
 - `based-on` names the releases this one builds on. The full content of a release is its own entries plus those of everything it builds on. **[direction]**

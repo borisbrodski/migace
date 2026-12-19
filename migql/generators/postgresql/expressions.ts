@@ -5,6 +5,7 @@ import { isArchived } from '../../src/model/snippet.js';
 import { isConditionName } from '../../src/references/names.js';
 import { type TypeSpec, typeSpecOf } from '../../src/actions/parameters.js';
 import { knownStandardName, knownType } from '../../src/types.js';
+import { mainFunction } from '../../src/functions.js';
 import { name, text } from './names.js';
 
 /** Functions of the statement language that PostgreSQL spells differently. All others keep their name. */
@@ -149,6 +150,8 @@ export function knownTypeOf(type: TypeSpec): string | undefined {
 }
 
 function functionCall(written: string, args: string[]): string {
-    const special = FUNCTIONS[written.toLowerCase()];
-    return special ? special(args) : `${written.toLowerCase()}(${args.join(', ')})`;
+    // An alias is the call of its main function. A name that is no function of MigQL has an error of its own and keeps its name.
+    const called = mainFunction(written) ?? written.toLowerCase();
+    const special = FUNCTIONS[called];
+    return special ? special(args) : `${called}(${args.join(', ')})`;
 }

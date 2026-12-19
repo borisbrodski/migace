@@ -1,20 +1,11 @@
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { gitEnvironment as sharedEnvironment, runGit } from '../../tools/testing/git.js';
 import { temporaryFolder } from './support.js';
 
-/**
- * The environment of git in a test: a user of its own and none of the settings of the developer's git. A command
- * of the test gets the same environment, so that it finds git.
- */
+/** The environment of git in a test, with a home folder of its own. */
 export function gitEnvironment(): Record<string, string> {
-    const home = temporaryFolder();
-    const kept = Object.fromEntries(Object.entries(process.env).filter(([name]) => ['PATH', 'Path', 'SYSTEMROOT', 'SystemRoot', 'COMSPEC', 'PATHEXT'].includes(name))) as Record<string, string>;
-    return {
-        ...kept, HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'no-gitconfig'),
-        GIT_AUTHOR_NAME: 'A Test', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'A Test', GIT_COMMITTER_EMAIL: 'test@example.org',
-        GIT_AUTHOR_DATE: '2026-03-20T12:00:00Z', GIT_COMMITTER_DATE: '2026-03-20T12:00:00Z',
-    };
+    return sharedEnvironment(temporaryFolder());
 }
 
 /** A git repository in a temporary folder, for the tests of the commands that read a revision. */
@@ -27,11 +18,7 @@ export class TestRepository {
     }
 
     git(...args: string[]): string {
-        const run = spawnSync('git', args, { cwd: this.folder, env: this.env, encoding: 'utf8' });
-        if (run.status !== 0) {
-            throw new Error(`git ${args.join(' ')} failed: ${run.stderr}`);
-        }
-        return run.stdout;
+        return runGit(this.folder, this.env, ...args);
     }
 
     write(files: Record<string, string>): this {

@@ -1,13 +1,15 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@migace/core';
-import { guardSnippets } from '@migace/migql';
+import { guardSnippets, readReleases } from '@migace/migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { compiledOf, count, shownPath } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { painter } from './paint.js';
+import type { UnsettledSign } from '@migace/migql';
 import { startOf } from './path.js';
 import { PROJECT_OPTIONS, projectOf } from './project.js';
+import { ACCEPT_UNSETTLED, signsOf, unsettledNote, unsettledStop } from './settled.js';
 import { ledgerSnippets, Proof, RUN_STATES } from './test-command.js';
 
 /**
@@ -24,11 +26,12 @@ export function archiveCommand(databases: DatabaseProvider): Command {
         options: [
             ...PROJECT_OPTIONS,
             { name: 'from', value: 'baseline', description: 'The baseline that says which snippets are old, where the project has several.' },
-            { name: 'dry-run', description: 'Prints the snippets that would be moved. Moves nothing.' },
+            { name: 'dry-run', description: 'Prints the snippets that would be moved, and the signs that the baseline is not at a settled state. Moves nothing.' },
+            ACCEPT_UNSETTLED,
         ],
         async run(invocation: Invocation) {
             if (invocation.args.length > 0) {
-                throw new UsageError('the command takes no argument: the baseline says which snippets are old. The options: --from <baseline>, --dry-run.');
+                throw new UsageError('the command takes no argument: the baseline says which snippets are old. The options: --from <baseline>, --dry-run, --accept-unsettled.');
             }
             const project = await projectOf(invocation, databases);
             const baseline = startOf(project, invocation.options.get('from') as string | undefined,
@@ -40,33 +43,43 @@ export function archiveCommand(databases: DatabaseProvider): Command {
             }
             const database = await databases.create();
             let ran: Set<string>;
+            let signs: UnsettledSign[];
             try {
                 if (!await new Proof(project, databases, invocation, paint, undefined).load(database, baseline)) {
                     return EXIT.problem;
                 }
                 ran = new Set((await ledgerSnippets(database, project.settings.get('postgresql.schema'), project.settings.get('ledger.prefix')))
                     .filter(each => RUN_STATES.includes(each.state)).map(each => each.uid));
+                signs = await signsOf(project, database);
             } finally {
                 await database.close();
             }
+            const dry = invocation.options.has('dry-run');
+            // The snippets that leave the script are those of the baseline: a baseline in the middle of a series of corrections is the wrong line.
+            if (signs.length > 0 && !dry && !invocation.options.has(ACCEPT_UNSETTLED.name)) {
+                invocation.environment.stderr.write(unsettledStop(baseline.name, signs));
+                return EXIT.problem;
+            }
             const migrations = project.folder('migrations');
+            // A snippet in the archive that no release lists is unusual; a project without releases has only such snippets.
+            const released = new Set(readReleases(project.releases).set.uids());
             const moves = compiled.loaded.snippets.filter(each => !each.archived).flatMap(each => {
                 const [snippet] = guardSnippets([each]);
                 const year = /^\d{4}/.exec(snippet?.name ?? '')?.[0];
                 const from = path.join(migrations, each.file);
-                return snippet && year && ran.has(snippet.uid) ? [{ from, to: path.join(project.archive, year, path.basename(from)) }] : [];
+                return snippet && year && ran.has(snippet.uid)
+                    ? [{ from, to: path.join(project.archive, year, path.basename(from)), unreleased: released.size > 0 && !released.has(snippet.uid) }] : [];
             });
             const { stdout } = invocation.environment;
             const shown = (file: string) => shownPath(project.settings.folder, file);
             if (moves.length === 0) {
-                stdout.write(`\nNo snippet to move: the baseline ${baseline.name} records none of the snippets of ${project.settings.get<string>('migrations')}/.\n`);
+                stdout.write(`\n${unsettledNote(baseline.name, signs).join('\n')}${signs.length > 0 ? '\n' : ''}No snippet to move: the baseline ${baseline.name} records none of the snippets of ${project.settings.get<string>('migrations')}/.\n`);
                 return EXIT.done;
             }
             const taken = moves.find(each => fs.existsSync(each.to));
             if (taken) {
                 throw new UsageError(`${shown(taken.to)} exists already. Nothing was moved.`);
             }
-            const dry = invocation.options.has('dry-run');
             if (!dry) {
                 for (const each of moves) {
                     fs.mkdirSync(path.dirname(each.to), { recursive: true });
@@ -75,8 +88,9 @@ export function archiveCommand(databases: DatabaseProvider): Command {
             }
             stdout.write([
                 '',
+                ...unsettledNote(baseline.name, signs),
                 `${dry ? 'would move' : 'moved'} ${count(moves.length, 'snippet')}, which the baseline ${baseline.name} records as run`,
-                ...moves.map(each => `  ${shown(each.from)} -> ${shown(each.to)}`),
+                ...moves.map(each => `  ${shown(each.from)} -> ${shown(each.to)}${each.unreleased ? ', not in any release' : ''}`),
                 ...(dry ? ['Nothing was moved.'] : []),
                 '',
             ].join('\n'));

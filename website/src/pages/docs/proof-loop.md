@@ -124,6 +124,28 @@ removed baselines/1.0.0/
 
 Your working tree is not touched: the files of the revision are read out of git into a temporary folder.
 
+### A baseline is a settled state
+
+A baseline should stand where the history has come to rest: a year or two back, when the problems of that time are solved. It should not stand in the middle of a series of corrections. So `mig baseline --at` and [`mig archive`](/docs/releases-and-branches/#archiving-old-snippets) look at what came after the baseline, and stop when they find a sign that it is not settled:
+
+- a part that the baseline skipped because its `when` was false, unless the condition is `ran …`. The part still runs on a database where the condition becomes true;
+- a snippet that came after the baseline and asks, with `ran …`, about a part that the baseline has run. That is a repair which is still to come;
+- a snippet that the baseline has run and that a later release lists under `changed`, where the baseline has not reached that release;
+- a part that failed or is not finished in the ledger of the baseline.
+
+```text
+$ mig baseline 1.2.0 --at 1.2.0
+...
+The baseline 1.2.0 is not at a settled state:
+  20260622-0900-repair-order-status: it comes after the baseline and asks whether 20260518-1000-order-status, part link-status ran, which the baseline has run. A repair is still to come.
+  20260518-1000-order-status: the baseline has run it, and release 1.2.1, which the baseline has not reached, changes it.
+A baseline should be a settled state, with its corrections behind it. Choose an older or a later revision for it, or confirm with --accept-unsettled.
+
+Not written: the baseline 1.0.0 stays as it is.
+```
+
+Release 1.2.0 of the bookshop is such a place: it has the [mistake of `order-status`](/docs/fixing-mistakes/), and the repair comes with 1.2.1. A baseline at 1.2.1 has no sign. If you know that the state is right, `--accept-unsettled` goes on and prints the signs as a note. `mig archive --dry-run` prints them and never stops. A first baseline, made without `--at`, is an install of the schema of now and is not checked.
+
 ### A concrete upgrade path
 
 Some mistakes show only on one path: a database that ran the first version of a part, then a first correction, then a second. `mig test --path` replays such a path.

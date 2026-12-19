@@ -180,3 +180,43 @@ describe('Completion: parameters of an action', () => {
         expect(await offered(lines(NAME, 'parts:', '  - p:', '      constraint-add-foreign-key:', '        name: fk', '        re<|>'))).toEqual(['references', 'referenced-columns']);
     });
 });
+
+// M7.5-AC-11
+describe('Completion: functions', () => {
+    /** The items that are offered at the place marked with <|>, by their label. */
+    async function items(text: string): Promise<Map<string, { detail?: string, sortText?: string }>> {
+        const found = new Map<string, { detail?: string, sortText?: string }>();
+        await completion({
+            text,
+            index: 0,
+            parseOptions: { documentUri: `file:///completion-${Math.random()}/20260302-0900-x.migql.yaml` },
+            assert: completions => completions.items.forEach(item => found.set(item.label, { detail: item.detail, sortText: item.sortText })),
+        });
+        return found;
+    }
+
+    test('where a value starts, the functions are offered with what they do', async () => {
+        const offered = await items(lines(NAME, 'parts:', '  - p:', '      do: update t set a = <|>'));
+
+        expect(offered.get('length')?.detail).toBe('length(text): the number of characters.');
+        expect([...offered.keys()]).toEqual(expect.arrayContaining(['upper', 'lower', 'trim', 'substring', 'length', 'coalesce', 'days', 'count', 'max', 'min', 'sum']));
+    });
+
+    test('the aliases are offered too, marked as aliases, after the main names', async () => {
+        const offered = await items(lines(NAME, 'parts:', '  - p:', '      do: update t set a = <|>'));
+
+        expect(offered.get('len')?.detail).toBe('Alias of length. length(text): the number of characters.');
+        expect(offered.get('nvl')?.detail).toBe('Alias of coalesce. coalesce(value, …): the first value that is not null.');
+        expect([...offered.keys()]).toEqual(expect.arrayContaining(['len', 'char_length', 'substr', 'nvl', 'ifnull', 'ucase', 'lcase']));
+        expect(offered.get('nvl')!.sortText! > offered.get('upper')!.sortText!).toBe(true);
+    });
+
+    test('no function is offered behind "exists" or "cast", where only the parenthesis can follow', async () => {
+        expect(await offered(lines(NAME, 'parts:', '  - p:', '      when: exists <|>', '      do: delete from t'))).not.toContain('coalesce');
+        expect(await offered(lines(NAME, 'parts:', '  - p:', '      do: update t set a = cast <|>'))).not.toContain('coalesce');
+    });
+
+    test('no function is offered where a key of a part stands', async () => {
+        expect(await offered(lines(NAME, 'parts:', '  - p:', '      <|>'))).not.toContain('coalesce');
+    });
+});

@@ -5,8 +5,9 @@ import { generatePart, NotGeneratedYet } from '../../generators/postgresql/index
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { actionName } from '../actions/parameters.js';
 import { BOUNDS } from '../expect-rows.js';
+import { aliasesOf, FUNCTIONS, mainFunction } from '../functions.js';
 import { QUESTIONS } from '../questions.js';
-import { type ActionEntry, type ExpectRowsEntry, isActionEntry, isColumnValue, isExpectRowsEntry, isFlowMap, isLetDefinition, isPart, type Part } from '../generated/ast.js';
+import { type ActionEntry, type ExpectRowsEntry, isActionEntry, isColumnValue, isExpectRowsEntry, isFlowMap, isFunctionCall, isLetDefinition, isPart, type Part } from '../generated/ast.js';
 
 /**
  * What the editor shows for the thing under the mouse.
@@ -27,6 +28,9 @@ export class MigqlHoverProvider extends AstNodeHoverProvider {
         if (isActionEntry(node) && leaf?.text === node.action) {
             const name = actionName(node);
             return `**${name}**\n\n${ACTION_DESCRIPTIONS[name].description}`;
+        }
+        if (isFunctionCall(node) && leaf && leaf.offset === node.$cstNode?.offset) {
+            return functionHover(node.name);
         }
         const question = QUESTIONS.find(each => each.type === node?.$type);
         if (question && leaf?.grammarSource && GrammarAST.isKeyword(leaf.grammarSource)) {
@@ -53,6 +57,18 @@ export class MigqlHoverProvider extends AstNodeHoverProvider {
         }
         return undefined;
     }
+}
+
+/** What a function does. An alias names its main function; a main function lists its aliases. */
+function functionHover(written: string): string | undefined {
+    const main = mainFunction(written);
+    if (main === undefined) {
+        return undefined;
+    }
+    const name = written.toLowerCase();
+    const aliases = aliasesOf(main);
+    return name !== main ? `**${name}** is an alias of **${main}**\n\n${FUNCTIONS[main]}`
+        : `**${main}**\n\n${FUNCTIONS[main]}${aliases.length > 0 ? `\n\nAliases: ${aliases.join(', ')}` : ''}`;
 }
 
 function expectRowsOf(holder: AstNode | undefined): ExpectRowsEntry | undefined {

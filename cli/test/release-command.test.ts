@@ -85,8 +85,8 @@ describe('mig release', () => {
             'fingerprint: s1:[0-9a-f]{64}',
             'based-on: \\[\\]',
             'snippets:',
-            `  ${NOTE_UID}: \\{ add-note: ${CHECKSUM} \\}`,
-            `  ${STATUS_UID}: \\{ add-column: ${CHECKSUM}, link-status: ${CHECKSUM} \\}`,
+            `  ${NOTE_UID}: \\{ add-note: ${CHECKSUM} \\} # order-note`,
+            `  ${STATUS_UID}: \\{ add-column: ${CHECKSUM}, link-status: ${CHECKSUM} \\} # order-status`,
             '$',
         ].join('\n')));
         expect(plain(stdout)).toBe([
@@ -126,7 +126,7 @@ describe('mig release', () => {
 
         const { stdout } = await run(['release', '1.1.0'], folder);
 
-        expect(read(folder, 'releases/1.1.0.yaml')).toMatch(new RegExp(`\nbased-on: \\[ 1\\.0\\.0 \\]\nsnippets:\n  01JH0000000000000000000000: \\{ p: ${CHECKSUM} \\}\n$`));
+        expect(read(folder, 'releases/1.1.0.yaml')).toMatch(new RegExp(`\nbased-on: \\[ 1\\.0\\.0 \\]\nsnippets:\n  01JH0000000000000000000000: \\{ p: ${CHECKSUM} \\} # more\n$`));
         expect(plain(stdout)).toBe('wrote releases/1.1.0.yaml\n  builds on 1.0.0\n  1 new snippet\n    20260601-0900-more, 1 part\n');
     });
 
@@ -169,6 +169,19 @@ describe('mig release', () => {
         expect(text).not.toContain('\r');
         expect(text.split('\n').slice(6, 9).map(line => line.trim().split(':')[0])).toEqual(['01JZ0000000000000000000000', NOTE_UID, STATUS_UID]);
         expect(text).toMatch(/01JZ0000000000000000000000: \{ z: \S+, a: \S+ \}/);
+    });
+});
+
+// M7.5-AC-14
+describe('The slug of a snippet in a release file', () => {
+    test('stands as a comment behind the uid of every new and every changed snippet', async () => {
+        const folder = await released();
+        write(folder, STATUS, status('changed: Old orders get status 2', 'parts:', ...ADD_STATUS, ...LINK_2));
+        await run(['release', '1.0.1'], folder);
+
+        expect(read(folder, 'releases/1.0.0.yaml').split('\n').slice(6, 8).map(line => line.replace(/\{.*\}/, '{}'))).toEqual([`  ${NOTE_UID}: {} # order-note`, `  ${STATUS_UID}: {} # order-status`]);
+        expect(read(folder, 'releases/1.0.1.yaml')).toContain(`\nchanged:\n  ${STATUS_UID}: # order-status\n`);
+        expect((await run(['compile'], folder)).stderr).toBe('');
     });
 });
 
@@ -345,7 +358,7 @@ describe('The guard of released snippets in the commands', () => {
         expect(stderr).toMatch(/^releases\/1\.0\.0\.yaml:7:3: error: The snippet with the uid 01JG0000000000000000000001 is gone: /);
     });
 
-    // M7.1-AC-11
+    // M7.1-AC-11, M7.5-AC-02
     test('reports an added and a missing part of a released snippet with the same two levels', async () => {
         const folder = await released();
         write(folder, STATUS, status('parts:', ...ADD_STATUS, '  - more:', '      do: delete from orders where id < 0'));
@@ -363,19 +376,32 @@ describe('The guard of released snippets in the commands', () => {
         expect(release.stderr).toBe(compiled.stderr.replace(/: warning: /g, ': error: '));
     });
 
-    // M7.1-AC-13, M7.1-AC-26
-    test('reports a released snippet whose file is gone at the release file: a warning in mig compile, an error in mig release', async () => {
+    // M7.5-AC-01, M7.1-AC-13, M7.1-AC-26
+    test.each([['compile'], ['release', '1.0.1'], ['release', '1.0.1', '--dry-run'], ['test'], ['make']])(
+        'a released snippet whose file is gone is an error at the release file in mig %s, and nothing is written', async (...command) => {
+            const folder = await released();
+            fs.rmSync(path.join(folder, NOTE));
+            const before = contentOf(folder);
+
+            const { code, stdout, stderr } = await run(command, folder);
+
+            expect(stderr).toBe(`releases/1.0.0.yaml:7:3: error: The snippet with the uid ${NOTE_UID} is gone: release 1.0.0 shipped it, and no snippet file has this uid. `
+                + 'A released snippet is never deleted. Put the file back, and give it "retired: <reason>" if it must not run any more.\n');
+            expect(code).toBe(1);
+            expect(stdout).toBe('');
+            expect(contentOf(folder)).toEqual(before);
+        });
+
+    // M7.5-AC-01
+    test('a released snippet that stands in the archive is not gone', async () => {
         const folder = await released();
+        write(folder, 'archive/2026/20260302-0900-order-note.migql.yaml', read(folder, NOTE));
         fs.rmSync(path.join(folder, NOTE));
-        const GONE = `releases/1.0.0.yaml:7:3: LEVEL: The snippet with the uid ${NOTE_UID} is gone: release 1.0.0 shipped it, and no snippet file has this uid. `
-            + 'Put the file back. A snippet that must never run again stays, with "retired: <reason>".\n';
 
-        const compiled = await run(['compile'], folder);
-        const release = await run(['release', '1.0.1'], folder);
+        const { code, stderr } = await run(['compile'], folder);
 
-        expect(compiled).toMatchObject({ code: 0, stderr: GONE.replace('LEVEL', 'warning') });
-        expect(release).toMatchObject({ code: 1, stdout: '', stderr: GONE.replace('LEVEL', 'error') });
-        expect(exists(folder, 'releases/1.0.1.yaml')).toBe(false);
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
     });
 
     // M7.1-AC-15
@@ -452,7 +478,7 @@ describe('mig release and an intended change', () => {
             'based-on: \\[ 1\\.0\\.0 \\]',
             'snippets: \\{\\}',
             'changed:',
-            `  ${STATUS_UID}:`,
+            `  ${STATUS_UID}: # order-status`,
             `    parts: \\{ add-column: ${CHECKSUM}, link-status: ${CHECKSUM}, more: ${CHECKSUM} \\}`,
             `    reason: ${REASON}`,
             '$',

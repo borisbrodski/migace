@@ -4,4 +4,4 @@ date: 2026-04-02
 fingerprint: s1:c2179b10e368bb9539dc3f59c43fb5ccafb94cb4d49ed3fc2a366082749dc2e6
 based-on: [ 1.1.0 ]
 snippets:
-  01JFM8W1Y3A5C7E9G1J3L5N7Q9: { index: v1:09382d5a6d84 }
+  01JFM8W1Y3A5C7E9G1J3L5N7Q9: { index: v1:09382d5a6d84 } # orders-customer-index

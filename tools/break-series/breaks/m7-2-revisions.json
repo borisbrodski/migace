@@ -142,7 +142,7 @@
     {
       "name": "baseline: --keep without --at is taken",
       "file": "cli/src/baseline-command.ts",
-      "text": "            if (invocation.options.has('keep') || invocation.options.has('from')) {",
+      "text": "            if (invocation.options.has('keep') || invocation.options.has('from') || invocation.options.has(ACCEPT_UNSETTLED.name)) {",
       "replacement": "            if (false) {"
     },
     {

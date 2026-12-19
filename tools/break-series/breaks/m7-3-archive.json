@@ -107,15 +107,15 @@
     {
       "name": "archive: every snippet moves",
       "file": "cli/src/archive-command.ts",
-      "text": "snippet && year && ran.has(snippet.uid) ?",
-      "replacement": "snippet && year ?",
+      "text": "return snippet && year && ran.has(snippet.uid)\n",
+      "replacement": "return snippet && year\n",
       "command": "cd cli && npx vitest run test/archive-command.test.ts"
     },
     {
       "name": "archive: a failed snippet counts as run",
       "file": "cli/src/archive-command.ts",
-      "text": ".filter(each => RUN_STATES.includes(each.state)).map(each => each.uid));\n            } finally",
-      "replacement": "\n                    .map(each => each.uid));\n            } finally",
+      "text": ".filter(each => RUN_STATES.includes(each.state)).map(each => each.uid));\n                signs = await signsOf(project, database);",
+      "replacement": "\n                    .map(each => each.uid));\n                signs = await signsOf(project, database);",
       "command": "cd cli && npx vitest run test/archive-command.test.ts"
     },
     {

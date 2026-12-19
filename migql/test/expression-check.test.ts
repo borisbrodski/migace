@@ -47,3 +47,21 @@ describe('The check of a statement', () => {
         expect(problem).toContain(part);
     });
 });
+
+// M7.5-AC-12: mig make writes main names only, and takes no function of PostgreSQL for an alias of MigQL.
+describe('The check for a generated part', () => {
+    test.each([['update t set a = nvl(b, 1)', 'nvl'], ["alter table t add column a varchar(3) default SUBSTR('abc', 1, 2)", 'SUBSTR']])('%s calls an alias, which a generated part does not', async (text, alias) => {
+        expect(await statementProblem(text)).toBeUndefined();
+        expect(await statementProblem(text, { mainNamesOnly: true })).toBe(`"${alias}" is an alias. A generated part calls a function by its main name.`);
+    });
+
+    test('an expression with an alias is refused in the same way', async () => {
+        expect(await expressionProblem('char_length(name) > 0')).toBeUndefined();
+        expect(await expressionProblem('char_length(name) > 0', { mainNamesOnly: true })).toBe('"char_length" is an alias. A generated part calls a function by its main name.');
+    });
+
+    test('main names pass, and another error keeps its message', async () => {
+        expect(await statementProblem('update t set a = coalesce(length(b), 1)', { mainNamesOnly: true })).toBeUndefined();
+        expect(await statementProblem('update t set a = now()', { mainNamesOnly: true })).toContain('Unknown function "now"');
+    });
+});

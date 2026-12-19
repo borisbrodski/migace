@@ -142,8 +142,11 @@ function named(owner: string, what: string, object = '', kind = what.replace(/-/
  * snippet always loads. Without a text in MigQL, because MigQL has no words for it, the statement is SQL.
  */
 async function statement(migql: string | undefined, native: string = migql!): Promise<PartBody> {
-    return migql !== undefined && await statementProblem(migql) === undefined ? { do: migql } : { native };
+    return migql !== undefined && await statementProblem(migql, GENERATED) === undefined ? { do: migql } : { native };
 }
+
+/** A generated part calls a function by its main name: `substr` of PostgreSQL is not `substring`, though MigQL takes it as an alias. */
+const GENERATED = { mainNamesOnly: true };
 
 const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
 
@@ -200,7 +203,7 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
             return [{
                 owner: change.table, ...named(change.table, 'add', change.check.name, 'add check'), sign: '+', construct: 'constraint-add-check',
                 sentence: `Adds the check ${change.check.name} to ${change.table}.`,
-                body: check.migql !== undefined && await expressionProblem(check.migql) === undefined
+                body: check.migql !== undefined && await expressionProblem(check.migql, GENERATED) === undefined
                     ? { action: 'constraint-add-check', parameters: [['name', name(change.check.name)], ['table', name(change.table)], ['check', check.migql]] }
                     : { native: `alter table ${name(change.table)} add constraint ${name(change.check.name)} check ${check.native}` },
                 requires: [KEY.table(change.table)],

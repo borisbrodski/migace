@@ -119,6 +119,13 @@ describe('PostgreSQL: expressions', () => {
             .toBe('insert into orders (id, created_at, ship_by) values (1, current_timestamp, current_date);');
     });
 
+    // M7.5-AC-09
+    test('a call by an alias is the call of the main function', async () => {
+        expect(await statement("update t set a = NVL(substr(b, 1, len(c)), ifnull(ucase(d), lcase(e))), f = char_length(g)"))
+            .toBe(await statement("update t set a = coalesce(substring(b, 1, length(c)), coalesce(upper(d), lower(e))), f = length(g)"));
+        expect(await statement('update t set a = nvl(b, 0)')).toBe('update t set a = coalesce(b, 0);');
+    });
+
     test('days is an interval', async () => {
         expect(await statement('update t set c = cast(created_at as date) + days(3)'))
             .toBe('update t set c = cast(created_at as date) + make_interval(days => 3);');

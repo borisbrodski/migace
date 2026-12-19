@@ -11,6 +11,7 @@ import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
 import { contextBuilder, earlierDescriptions } from './llm-context.js';
 import { plainColumns, questionFor, rowsOf, SYSTEM } from './llm-rows.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
+import { ACCEPT_UNSETTLED, signsOf, unsettledNote, unsettledStop } from './settled.js';
 import { Proof } from './test-command.js';
 
 /**
@@ -30,6 +31,7 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             { name: 'at', value: 'revision', description: 'Moves the baseline: migrates the baseline that exists with the project as it was at this git revision, proves it, and saves the dump.' },
             { name: 'from', value: 'baseline', description: 'With --at: the baseline to start from, where the project has several.' },
             { name: 'keep', description: 'With --at: keeps the old baseline.' },
+            { ...ACCEPT_UNSETTLED, description: `With --at: ${ACCEPT_UNSETTLED.description.charAt(0).toLowerCase()}${ACCEPT_UNSETTLED.description.slice(1)}` },
         ],
         async run(invocation: Invocation) {
             const [name] = invocation.args;
@@ -47,8 +49,8 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             if (at !== undefined) {
                 return await moved(name, at, project, databases, invocation, paint);
             }
-            if (invocation.options.has('keep') || invocation.options.has('from')) {
-                throw new UsageError('--keep and --from belong to --at <revision>, which moves the baseline.');
+            if (invocation.options.has('keep') || invocation.options.has('from') || invocation.options.has(ACCEPT_UNSETTLED.name)) {
+                throw new UsageError(`--keep, --from and --${ACCEPT_UNSETTLED.name} belong to --at <revision>, which moves the baseline.`);
             }
             const llm = languageModel(project, invocation);
             const plan = await planOf(project, invocation, paint);
@@ -171,6 +173,13 @@ async function moved(name: string, at: string, project: Project, databases: Data
                 stdout.write(`\n${paint('error', 'Not written')}: the baseline ${old.name} could not be migrated to ${then.revision.name}. It stays as it is.\n`);
                 return EXIT.problem;
             }
+            // Seen from the working tree: what came after the revision says whether the history has come to rest there.
+            const signs = await signsOf(project, database);
+            if (signs.length > 0 && !invocation.options.has(ACCEPT_UNSETTLED.name)) {
+                invocation.environment.stderr.write(`\n${unsettledStop(name, signs)}`);
+                stdout.write(`\n${paint('error', 'Not written')}: the baseline ${old.name} stays as it is.\n`);
+                return EXIT.problem;
+            }
             await fixedTimes(database, schema, prefix);
             const ran = (await snippets(database)).filter(snippet => !before.includes(snippet));
             const rows: string[] = [];
@@ -192,6 +201,7 @@ async function moved(name: string, at: string, project: Project, databases: Data
             }
             stdout.write([
                 '',
+                ...unsettledNote(name, signs),
                 `wrote ${shown(file)}`,
                 `  the baseline ${old.name}, migrated to ${then.revision.name} at ${then.revision.short}`,
                 `  ${count(ran.length, 'snippet')} ran${ran.length > 0 ? `: ${ran.join(', ')}` : ''}`,

@@ -45,6 +45,29 @@ describe('The text of a release file', () => {
         ));
     });
 
+    // M7.5-AC-14
+    test('has the slug of a snippet as a comment behind its uid, where the slug is given, and reading ignores it', () => {
+        const written = release({
+            snippets: new Map([['01JF2A6QW3ZK8M4T7R9B5X0C1D', new Map([['add-column', 'v1:9f3e21ab77c0']])], ['01JF4C9S2M7H5K3P8V6N1Y0E4R', new Map([['create-table', 'v1:3c9e10aa00bb']])]]),
+            changed: new Map([['01JCQ9A0PX3H7K2M8N4R6T1V5W', { parts: new Map([['backfill', 'v1:c41d07000000']]), reason: 'A reason' }]]),
+        });
+
+        const text = writeReleaseFile(written, new Map([['01JF2A6QW3ZK8M4T7R9B5X0C1D', 'customer-loyalty'], ['01JCQ9A0PX3H7K2M8N4R6T1V5W', 'order-status']]));
+
+        expect(text.split('\n').slice(4)).toEqual([
+            'snippets:',
+            '  01JF2A6QW3ZK8M4T7R9B5X0C1D: { add-column: v1:9f3e21ab77c0 } # customer-loyalty',
+            '  01JF4C9S2M7H5K3P8V6N1Y0E4R: { create-table: v1:3c9e10aa00bb }',
+            'changed:',
+            '  01JCQ9A0PX3H7K2M8N4R6T1V5W: # order-status',
+            '    parts: { backfill: v1:c41d07000000 }',
+            '    reason: A reason',
+            '',
+        ]);
+        expect(readReleaseFile(text)).toMatchObject({ file: written, problems: [] });
+        expect(readReleaseFile(text).places?.uids).toEqual(readReleaseFile(writeReleaseFile(written)).places?.uids);
+    });
+
     // M7.1-AC-05, M7.1-AC-09
     test('of a first release without a snippet has two empty lists', () => {
         expect(writeReleaseFile(release({ basedOn: [] }))).toBe(lines(

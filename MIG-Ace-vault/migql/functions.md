@@ -18,19 +18,27 @@ Names of functions are not case-sensitive.
 - The names are those that are common in SQL.
 - A function has aliases, so that an author who knows another database reads and writes the name they know, for example `len` for `length`, `nvl` and `ifnull` for `coalesce`, `substr` for `substring`. An alias generates the same SQL and gives the same checksum as the main name. Which aliases exist is **[direction]** and waits for a spec.
 
-| Function | Meaning | PostgreSQL |
-|---|---|---|
-| `upper(text)` | the text in upper case | `upper(text)` |
-| `lower(text)` | the text in lower case | `lower(text)` |
-| `trim(text)` | the text without spaces at its start and its end | `trim(text)` |
-| `substring(text, start, length)` | a piece of the text; the first character has the position 1 | `substring(text, start, length)` |
-| `length(text)` | the number of characters | `length(text)` |
-| `coalesce(value, …)` | the first value that is not null | `coalesce(value, …)` |
-| `days(number)` | a number of days, to add to a date or to subtract from it | `make_interval(days => number)` |
-| `count(*)` | the number of rows of a subquery | `count(*)` |
-| `max(value)` | the largest value of a subquery | `max(value)` |
-| `min(value)` | the smallest value of a subquery | `min(value)` |
-| `sum(value)` | the sum of the values of a subquery | `sum(value)` |
+| Function | Aliases | Meaning | PostgreSQL |
+|---|---|---|---|
+| `upper(text)` | `ucase` | the text in upper case | `upper(text)` |
+| `lower(text)` | `lcase` | the text in lower case | `lower(text)` |
+| `trim(text)` | | the text without spaces at its start and its end | `trim(text)` |
+| `substring(text, start, length)` | `substr` | a piece of the text; the first character has the position 1 | `substring(text, start, length)` |
+| `length(text)` | `len`, `char_length` | the number of characters | `length(text)` |
+| `coalesce(value, …)` | `nvl`, `ifnull` | the first value that is not null | `coalesce(value, …)` |
+| `days(number)` | | a number of days, to add to a date or to subtract from it | `make_interval(days => number)` |
+| `count(*)` | | the number of rows of a subquery | `count(*)` |
+| `max(value)` | | the largest value of a subquery | `max(value)` |
+| `min(value)` | | the smallest value of a subquery | `min(value)` |
+| `sum(value)` | | the sum of the values of a subquery | `sum(value)` |
+
+The aliases are **[direction]**, built with [M7.5](../specs/m7-5-corrections.md):
+
+- A call by an alias is the call of the main function: the generator writes the main function, and the checksum of the part is that of the call by the main name, written in lower case. So an author may change `nvl` to `coalesce` in a released part without `changed`.
+- Rule v1 of the checksums got this as an addition, not as a new rule. No checksum that existed changes: until M7.5 an alias was no function, and a part that called one did not compile. A table with the name of an alias keeps its characters in the checksum; a name counts as a function when a parenthesis follows it and it does not stand behind `into`, `table`, `on` or `references`. The one case that does change is a column whose data type has the name of an alias and a length, such as `len(3)`; no such type is known.
+- An alias is never a function of the list, a key word, or a word of the part API. A test checks the whole list.
+- The editor offers the main names and, after them, the aliases, each marked with `Alias of …`. Hover on an alias names the main function.
+- `mig make` writes main names only. It reads the SQL of a database, where `substr` and `char_length` are functions of their own: a check or a default that calls one of them is written as native SQL, so that the database gets the same function again.
 
 These are written with their own syntax and are not functions of this list:
 
@@ -71,6 +79,6 @@ A function that runs without being named, such as a trigger, a default or a chec
 
 ## In the code
 
-- The names and their descriptions are in `migql/src/functions.ts`. The check uses that list.
+- The names, their descriptions and the aliases are in `migql/src/functions.ts`. The check uses that list.
 - The PostgreSQL form of a function that is spelled differently is in `migql/generators/postgresql/expressions.ts`.
 - A new function is added in both places and in this note, with a test for each.

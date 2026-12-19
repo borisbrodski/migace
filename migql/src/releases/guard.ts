@@ -171,7 +171,7 @@ export function messageOf(finding: GuardFinding, snippet?: GuardSnippet): string
     const shipped = (releases: string[]) => (releases.length === 1 ? `release ${releases[0]}` : `the releases ${releases.slice(0, -1).join(', ')} and ${releases.at(-1)}`);
     if (finding.kind === 'gone') {
         return `The snippet with the uid ${finding.uid} is gone: ${shipped(finding.releases)} shipped it, and no snippet file has this uid. `
-            + 'Put the file back. A snippet that must never run again stays, with "retired: <reason>".';
+            + 'A released snippet is never deleted. Put the file back, and give it "retired: <reason>" if it must not run any more.';
     }
     const name = snippet?.name ?? finding.uid;
     const intended = 'or if the change is intended add "changed: <reason>" to the snippet.';

@@ -227,7 +227,7 @@ describe('The message of a finding of the guard', () => {
     // M7.1-AC-13
     test('of a snippet that is gone names the release and says how to stop a snippet', () => {
         expect(messageOf({ kind: 'gone', uid: 'A', releases: ['1.0.0'] })).toBe('The snippet with the uid A is gone: release 1.0.0 shipped it, and no snippet file has this uid. '
-            + 'Put the file back. A snippet that must never run again stays, with "retired: <reason>".');
+            + 'A released snippet is never deleted. Put the file back, and give it "retired: <reason>" if it must not run any more.');
     });
 
     // M7.1-AC-20

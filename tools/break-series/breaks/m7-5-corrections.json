@@ -1,0 +1,335 @@
+{
+  "command": "cd migql && npx vitest run test/settled test/releases test/validation/functions.test.ts test/generator/postgresql.test.ts test/expression-check.test.ts test/lsp/completion.test.ts test/lsp/hover.test.ts test/lsp/release-guard.test.ts && npx vitest run test/plan/checksum.test.ts -t \"alias|keeps its characters\" && cd ../cli && npx vitest run test/archive-command.test.ts test/release-command.test.ts && cd .. && npx vitest run --config tools/vitest.config.ts testing",
+  "breaks": [
+    {
+      "name": "settled: a skipped snippet has not run",
+      "file": "migql/src/settled.ts",
+      "text": "const RUN_STATES = new Set(['done', 'included', 'skipped']);",
+      "replacement": "const RUN_STATES = new Set(['done', 'included']);"
+    },
+    {
+      "name": "settled: an installed snippet has no parts that ran",
+      "file": "migql/src/settled.ts",
+      "text": "const ranPart = (uid: string, part: Part) => included.has(uid)\n        || ",
+      "replacement": "const ranPart = (uid: string, part: Part) => "
+    },
+    {
+      "name": "settled: a part that stopped before its last step has run",
+      "file": "migql/src/settled.ts",
+      "text": "each.state === 'done' && each.step === each.steps);",
+      "replacement": "each.state === 'done');"
+    },
+    {
+      "name": "settled: every skipped part is a sign",
+      "file": "migql/src/settled.ts",
+      "text": "return part && !asksForHistory ?",
+      "replacement": "return part ?"
+    },
+    {
+      "name": "settled: no skipped part is a sign",
+      "file": "migql/src/settled.ts",
+      "text": "return part && !asksForHistory ?",
+      "replacement": "return part && asksForHistory ?"
+    },
+    {
+      "name": "settled: a name of let is not followed",
+      "file": "migql/src/settled.ts",
+      "text": "isRanCondition(node) || (isNameRef(node) && isLetDefinition(node.target.ref) && mentionsRan(node.target.ref.condition))",
+      "replacement": "isRanCondition(node)"
+    },
+    {
+      "name": "settled: a repair that the baseline has run is a sign",
+      "file": "migql/src/settled.ts",
+      "text": "[...byUid].filter(([uid]) => !ran.has(uid)).flatMap(",
+      "replacement": "[...byUid].flatMap("
+    },
+    {
+      "name": "settled: a repair of a part that did not run is a sign",
+      "file": "migql/src/settled.ts",
+      "text": "return part && owner !== undefined && ranPart(owner, part) ?",
+      "replacement": "return part && owner !== undefined ?"
+    },
+    {
+      "name": "settled: a repaired part is named every time",
+      "file": "migql/src/settled.ts",
+      "text": "return [...new Set(repaired)].map(",
+      "replacement": "return repaired.map("
+    },
+    {
+      "name": "settled: a reached release changes",
+      "file": "migql/src/settled.ts",
+      "text": "releases.filter(release => !reached(release.release)).flatMap(",
+      "replacement": "releases.flatMap("
+    },
+    {
+      "name": "settled: a changed snippet that did not run is a sign",
+      "file": "migql/src/settled.ts",
+      "text": "[...release.changed.keys()].filter(uid => ran.has(uid)).map(",
+      "replacement": "[...release.changed.keys()].map("
+    },
+    {
+      "name": "settled: one new snippet is enough to reach a release",
+      "file": "migql/src/settled.ts",
+      "text": "news.every(uid => ran.has(uid))",
+      "replacement": "news.some(uid => ran.has(uid))"
+    },
+    {
+      "name": "settled: a release without a new snippet is always reached",
+      "file": "migql/src/settled.ts",
+      "text": "releases.some(each => each.basedOn.includes(name) && reached(each.release))",
+      "replacement": "true"
+    },
+    {
+      "name": "settled: a release without a new snippet is never reached",
+      "file": "migql/src/settled.ts",
+      "text": "releases.some(each => each.basedOn.includes(name) && reached(each.release))",
+      "replacement": "false"
+    },
+    {
+      "name": "settled: a failed part is no sign",
+      "file": "migql/src/settled.ts",
+      "text": "each.state === 'failed' || each.state === 'running' ? each.state : undefined",
+      "replacement": "each.state === 'running' ? each.state : undefined"
+    },
+    {
+      "name": "settled: a stopped part is no sign",
+      "file": "migql/src/settled.ts",
+      "text": "each.state === 'done' && each.step < each.steps ? `stopped at step ${each.step} of ${each.steps}` : ",
+      "replacement": ""
+    },
+    {
+      "name": "settled: a renamed part is not found",
+      "file": "migql/src/settled.ts",
+      "text": "return [part.name, ...part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names)];",
+      "replacement": "return [part.name];"
+    },
+    {
+      "name": "ledger: the first record of a part counts",
+      "file": "cli/src/settled.ts",
+      "text": "'order by snippet_uid, part, id desc'",
+      "replacement": "'order by snippet_uid, part, id'"
+    },
+    {
+      "name": "signs: without the archive",
+      "file": "cli/src/settled.ts",
+      "text": "{ releases: project.releases, archive: project.archive }",
+      "replacement": "{ releases: project.releases }"
+    },
+    {
+      "name": "archive: never stops for a sign",
+      "file": "cli/src/archive-command.ts",
+      "text": "if (signs.length > 0 && !dry && !invocation.options.has(ACCEPT_UNSETTLED.name)) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "archive: --dry-run stops for a sign",
+      "file": "cli/src/archive-command.ts",
+      "text": "if (signs.length > 0 && !dry && !invocation.options.has(ACCEPT_UNSETTLED.name)) {",
+      "replacement": "if (signs.length > 0 && !invocation.options.has(ACCEPT_UNSETTLED.name)) {"
+    },
+    {
+      "name": "archive: --accept-unsettled does not help",
+      "file": "cli/src/archive-command.ts",
+      "text": "if (signs.length > 0 && !dry && !invocation.options.has(ACCEPT_UNSETTLED.name)) {",
+      "replacement": "if (signs.length > 0 && !dry) {"
+    },
+    {
+      "name": "archive: no note",
+      "file": "cli/src/archive-command.ts",
+      "text": "                ...unsettledNote(baseline.name, signs),\n",
+      "replacement": ""
+    },
+    {
+      "name": "archive: every snippet is not in any release",
+      "file": "cli/src/archive-command.ts",
+      "text": "unreleased: released.size > 0 && !released.has(snippet.uid)",
+      "replacement": "unreleased: !released.has(snippet.uid)"
+    },
+    {
+      "name": "archive: no snippet is marked",
+      "file": "cli/src/archive-command.ts",
+      "text": "${each.unreleased ? ', not in any release' : ''}",
+      "replacement": ""
+    },
+    {
+      "name": "project: a gone snippet is a warning",
+      "file": "migql/src/project.ts",
+      "text": "severity: 'error', code: RELEASED_SNIPPET_GONE",
+      "replacement": "severity: 'warning', code: RELEASED_SNIPPET_GONE"
+    },
+    {
+      "name": "release file: no slug behind a new snippet",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        node.comment = commented(uid);\n",
+      "replacement": ""
+    },
+    {
+      "name": "release file: no slug behind a changed snippet",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "            key.comment = commented(uid);\n",
+      "replacement": ""
+    },
+    {
+      "name": "release: the slugs are not given",
+      "file": "cli/src/release-command.ts",
+      "text": "writeReleaseFile(release, slugs)",
+      "replacement": "writeReleaseFile(release)"
+    },
+    {
+      "name": "functions: an alias is no function",
+      "file": "migql/src/functions.ts",
+      "text": "Object.hasOwn(FUNCTIONS, name) ? name : Object.hasOwn(ALIASES, name) ? ALIASES[name] : undefined",
+      "replacement": "Object.hasOwn(FUNCTIONS, name) ? name : undefined"
+    },
+    {
+      "name": "functions: a name of every object is a function",
+      "file": "migql/src/functions.ts",
+      "text": "Object.hasOwn(FUNCTIONS, name) ? name : Object.hasOwn(ALIASES, name) ? ALIASES[name] : undefined",
+      "replacement": "name in FUNCTIONS ? name : name in ALIASES ? ALIASES[name] : undefined"
+    },
+    {
+      "name": "functions: the case of letters counts",
+      "file": "migql/src/functions.ts",
+      "text": "const name = written.toLowerCase();\n    return Object.hasOwn(FUNCTIONS",
+      "replacement": "const name = written;\n    return Object.hasOwn(FUNCTIONS"
+    },
+    {
+      "name": "generator: an alias keeps its name",
+      "file": "migql/generators/postgresql/expressions.ts",
+      "text": "const called = mainFunction(written) ?? written.toLowerCase();",
+      "replacement": "const called = written.toLowerCase();"
+    },
+    {
+      "name": "checksum: an alias counts as written",
+      "file": "migql/src/checksum/checksum.ts",
+      "text": "${aliasCalled(body, index) ?? textV1(token)}",
+      "replacement": "${textV1(token)}"
+    },
+    {
+      "name": "checksum: a name without a parenthesis is an alias",
+      "file": "migql/src/checksum/checksum.ts",
+      "text": "!isName(token) || body[index + 1]?.tokenType.name !== '(' || BEFORE_A_TABLE",
+      "replacement": "!isName(token) || BEFORE_A_TABLE"
+    },
+    {
+      "name": "checksum: a table behind into is a function",
+      "file": "migql/src/checksum/checksum.ts",
+      "text": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on', 'references']);",
+      "replacement": "const BEFORE_A_TABLE = new Set(['table', 'on', 'references']);"
+    },
+    {
+      "name": "checksum: a new table is a function",
+      "file": "migql/src/checksum/checksum.ts",
+      "text": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on', 'references']);",
+      "replacement": "const BEFORE_A_TABLE = new Set(['into', 'on', 'references']);"
+    },
+    {
+      "name": "checksum: the table of an index is a function",
+      "file": "migql/src/checksum/checksum.ts",
+      "text": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on', 'references']);",
+      "replacement": "const BEFORE_A_TABLE = new Set(['into', 'table', 'references']);"
+    },
+    {
+      "name": "checksum: a table that is referred to is a function",
+      "file": "migql/src/checksum/checksum.ts",
+      "text": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on', 'references']);",
+      "replacement": "const BEFORE_A_TABLE = new Set(['into', 'table', 'on']);"
+    },
+    {
+      "name": "checksum: the case of an alias counts",
+      "file": "migql/src/checksum/checksum.ts",
+      "text": "const name = textV1(token).toLowerCase();",
+      "replacement": "const name = textV1(token);"
+    },
+    {
+      "name": "check: an alias passes in a generated part",
+      "file": "migql/src/expression-check.ts",
+      "text": "const alias = options.mainNamesOnly\n",
+      "replacement": "const alias = false\n"
+    },
+    {
+      "name": "check: an alias never passes",
+      "file": "migql/src/expression-check.ts",
+      "text": "const alias = options.mainNamesOnly\n",
+      "replacement": "const alias = true\n"
+    },
+    {
+      "name": "completion: no alias is offered",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "        for (const [alias, main] of Object.entries(ALIASES)) {\n            acceptor(context, { label: alias, kind: CompletionItemKind.Function, detail: `Alias of ${main}. ${FUNCTIONS[main]}`, sortText: `3${alias}` });\n        }\n",
+      "replacement": ""
+    },
+    {
+      "name": "completion: an alias is not marked",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "detail: `Alias of ${main}. ${FUNCTIONS[main]}`",
+      "replacement": "detail: FUNCTIONS[main]"
+    },
+    {
+      "name": "completion: the aliases come first",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "sortText: `3${alias}`",
+      "replacement": "sortText: `1${alias}`"
+    },
+    {
+      "name": "completion: functions behind exists and cast",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "feature.value === '(' && first === feature && ",
+      "replacement": "feature.value === '(' && "
+    },
+    {
+      "name": "hover: an alias is shown as a main function",
+      "file": "migql/src/lsp/migql-hover-provider.ts",
+      "text": "return name !== main ? `**${name}** is an alias of **${main}**\\n\\n${FUNCTIONS[main]}`\n        : ",
+      "replacement": "return "
+    },
+    {
+      "name": "hover: no aliases of a main function",
+      "file": "migql/src/lsp/migql-hover-provider.ts",
+      "text": "${aliases.length > 0 ? `\\n\\nAliases: ${aliases.join(', ')}` : ''}",
+      "replacement": ""
+    },
+    {
+      "name": "quick fix: always the edit with a cursor",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "if (fix.withCursor !== undefined && this.cursorInEdits) {",
+      "replacement": "if (fix.withCursor !== undefined) {"
+    },
+    {
+      "name": "quick fix: never the edit with a cursor",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "if (fix.withCursor !== undefined && this.cursorInEdits) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "quick fix: the cursor before the key",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "withCursor: `${key}$0\\n`,",
+      "replacement": "withCursor: `$0${key}\\n`,"
+    },
+    {
+      "name": "quick fix: an editor that says nothing can",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "params.capabilities.workspace?.workspaceEdit?.snippetEditSupport === true;",
+      "replacement": "params.capabilities.workspace?.workspaceEdit?.snippetEditSupport !== false;"
+    },
+    {
+      "name": "git: the settings of the system are read",
+      "file": "tools/testing/git.ts",
+      "text": " GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'no-gitconfig'),",
+      "replacement": ""
+    },
+    {
+      "name": "git: the settings of the process are kept",
+      "file": "tools/testing/git.ts",
+      "text": "Object.entries(process.env).filter(([name]) => KEPT.includes(name))",
+      "replacement": "Object.entries(process.env)"
+    },
+    {
+      "name": "git: no call of git is found",
+      "file": "tools/testing/git.ts",
+      "text": "return /\\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\\(\\s*['\"`]git(?:['\"`\\s])/.test(source);",
+      "replacement": "return false;"
+    }
+  ]
+}

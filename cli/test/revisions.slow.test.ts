@@ -349,10 +349,55 @@ describe('mig baseline --at', () => {
         expect((await inDump(path.join(repository.folder, 'baselines/1.2.1/1.2.1.sql'), LEDGER)).map(row => row.name)).toHaveLength(9);
     });
 
+    // M7.5-AC-07, M7.5-AC-04
+    test('stops for the bookshop at 1.2.0, between the mistake of order-status and its repair, and writes nothing', async () => {
+        const repository = history();
+
+        const { code, stdout, stderr } = await run(repository, ['baseline', '1.2.0', '--at', '1.2.0']);
+
+        expect(code).toBe(1);
+        expect(stderr.split('\n').filter(line => !line.includes(': warning: '))).toEqual([
+            '',
+            'The baseline 1.2.0 is not at a settled state:',
+            '  20260622-0900-repair-order-status: it comes after the baseline and asks whether 20260518-1000-order-status, part link-status ran, which the baseline has run. A repair is still to come.',
+            '  20260518-1000-order-status: the baseline has run it, and release 1.2.1, which the baseline has not reached, changes it.',
+            'A baseline should be a settled state, with its corrections behind it. Choose an older or a later revision for it, or confirm with --accept-unsettled.',
+            '',
+        ]);
+        expect(stdout).toContain(row('1.2.0', 'run again: nothing left to do'));
+        expect(stdout.endsWith('\nNot written: the baseline 1.0.0 stays as it is.\n')).toBe(true);
+        expect(fs.readdirSync(path.join(repository.folder, 'baselines'))).toEqual(['1.0.0']);
+        expect(repository.git('status', '--porcelain')).toBe('');
+    });
+
+    // M7.5-AC-04
+    test('goes on at 1.2.0 with --accept-unsettled, and prints the signs as a note', async () => {
+        const repository = history();
+
+        const { code, stdout } = await run(repository, ['baseline', '1.2.0', '--at', '1.2.0', '--accept-unsettled']);
+
+        expect(code).toBe(0);
+        const written = stdout.split('\n');
+        const note = written.indexOf('note: the baseline 1.2.0 is not at a settled state:');
+        expect(written.slice(note + 1, note + 5)).toEqual([
+            expect.stringMatching(/^ {2}20260622-0900-repair-order-status: /), expect.stringMatching(/^ {2}20260518-1000-order-status: /), '', 'wrote baselines/1.2.0/1.2.0.sql']);
+        expect(fs.readdirSync(path.join(repository.folder, 'baselines'))).toEqual(['1.2.0']);
+    });
+
+    // M7.5-AC-07
+    test('has no sign for the bookshop at 1.2.1, where the repair is in', async () => {
+        const repository = history();
+
+        const { code, stdout, stderr } = await run(repository, ['baseline', '1.2.1', '--at', '1.2.1']);
+
+        expect(code).toBe(0);
+        expect(stdout + stderr).not.toContain('settled');
+    });
+
     // M7.2-AC-16
     test('names the snippets that ran in this move only, when the old baseline has run others before', async () => {
         const repository = history();
-        await run(repository, ['baseline', '1.2.0', '--at', '1.2.0']);
+        await run(repository, ['baseline', '1.2.0', '--at', '1.2.0', '--accept-unsettled']);
 
         const { code, stdout } = await run(repository, ['baseline', '1.2.1', '--at', '1.2.1']);
 
@@ -391,7 +436,7 @@ describe('mig baseline --at', () => {
     test('records every part with the checksum of its text at the revision, also a part that was changed afterwards with "changed:"', async () => {
         const repository = history();
 
-        await run(repository, ['baseline', '1.2.0', '--at', '1.2.0']);
+        await run(repository, ['baseline', '1.2.0', '--at', '1.2.0', '--accept-unsettled']);
 
         const [{ checksum }] = await inDump(path.join(repository.folder, 'baselines/1.2.0/1.2.0.sql'), "select checksum from public.mig_part_run where part = 'link-status' and state = 'done'");
         expect(fs.readFileSync(path.join(repository.folder, 'releases/1.2.0.yaml'), 'utf8')).toContain(`link-status: ${(checksum as string).slice(0, 15)},`);
@@ -515,7 +560,7 @@ describe('mig baseline --at', () => {
     test('takes --keep, --from only together with --at', async () => {
         const repository = history();
 
-        expect((await run(repository, ['baseline', '1.4.0', '--keep'])).stderr).toBe('mig baseline: --keep and --from belong to --at <revision>, which moves the baseline.\n');
+        expect((await run(repository, ['baseline', '1.4.0', '--keep'])).stderr).toBe('mig baseline: --keep, --from and --accept-unsettled belong to --at <revision>, which moves the baseline.\n');
         expect((await run(repository, ['baseline', '1.4.0', '--from', '1.0.0'])).code).toBe(2);
     });
 

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@migace/core';
 import { fingerprintOf, writeScript } from '@migace/postgresql';
-import { guardSnippets, readReleases, RELEASE_ENDING, type ReleaseFile, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@migace/migql';
+import { guardSnippets, readReleases, RELEASE_ENDING, type ReleaseFile, slugOf, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@migace/migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { compiledOf, count, shownPath, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
@@ -58,10 +58,15 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             // The snippets that say why they changed: the release records the change, so the line has done its work.
             const changed = compiled.loaded.snippets.filter(each => guardSnippets([each]).some(snippet => listed.changed.has(snippet.uid)))
                 .map(each => path.join(migrations, each.file));
+            const slugs = new Map(compiled.loaded.snippets.flatMap((each): Array<[string, string]> => {
+                const [guarded] = guardSnippets([each]);
+                const slug = slugOf(each.snippet);
+                return guarded && slug ? [[guarded.uid, slug]] : [];
+            }));
             const dry = options.has('dry-run');
             if (!dry) {
                 // The release file first: a run that stops after it leaves a project that the guard still passes.
-                writeFile(file, writeReleaseFile(release));
+                writeFile(file, writeReleaseFile(release, slugs));
                 for (const each of compiled.loaded.snippets) {
                     const snippetFile = path.join(migrations, each.file);
                     if (changed.includes(snippetFile)) {

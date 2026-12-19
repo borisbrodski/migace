@@ -78,8 +78,11 @@ export function versionProblem(version: string): string | undefined {
     return why === undefined ? undefined : `a version is the name of a file, and this one ${why}.`;
 }
 
-/** The text of a release file. The same content gives the same text on every system. */
-export function writeReleaseFile(file: ReleaseFile): string {
+/**
+ * The text of a release file. The same content gives the same text on every system. Where the slug of a snippet is
+ * given, it stands as a comment behind the `uid`, for a person who reads the file; reading ignores it.
+ */
+export function writeReleaseFile(file: ReleaseFile, slugs: Map<string, string> = new Map()): string {
     const document = new Document({});
     const flow = <T extends YAMLMap | YAMLSeq>(node: T): T => {
         node.flow = true;
@@ -95,8 +98,11 @@ export function writeReleaseFile(file: ReleaseFile): string {
     root.set('based-on', flow(document.createNode(file.basedOn) as YAMLSeq));
     const snippets = document.createNode(new Map()) as YAMLMap;
     snippets.flow = file.snippets.size === 0;
+    const commented = (uid: string) => (slugs.has(uid) ? ` ${slugs.get(uid)}` : undefined);
     for (const [uid, parts] of file.snippets) {
-        snippets.set(uid, partsOf(parts));
+        const node = partsOf(parts);
+        node.comment = commented(uid);
+        snippets.set(uid, node);
     }
     root.set('snippets', snippets);
     if (file.changed.size > 0) {
@@ -105,7 +111,9 @@ export function writeReleaseFile(file: ReleaseFile): string {
             const each = document.createNode(new Map()) as YAMLMap;
             each.set('parts', partsOf(entry.parts));
             each.set('reason', entry.reason);
-            changed.set(uid, each);
+            const key = document.createNode(uid) as Scalar;
+            key.comment = commented(uid);
+            changed.items.push(document.createPair(key, each));
         }
         root.set('changed', changed);
     }

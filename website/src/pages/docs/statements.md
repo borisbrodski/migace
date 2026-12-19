@@ -185,6 +185,7 @@ If your application sends names without quotes, write them in lower case for Pos
 | Logic | `and`, `or`, `not` |
 | Choices | `case when stock = 0 then 'OUT' else 'OK' end` |
 | Functions | `upper`, `lower`, `trim`, `substring`, `length`, `coalesce`, `cast(x as date)`, `days(3)` |
+| Other names of these functions | `ucase`, `lcase`, `substr`, `len`, `char_length`, `nvl`, `ifnull` |
 | A value from another table | `(select max(id) from order_status)` |
 | A check against another table | `exists (select 1 from orders o where o.customer_id = c.id)` |
 | The next id | `next value for bookshop_seq` |
@@ -193,6 +194,10 @@ If your application sends names without quotes, write them in lower case for Pos
 Text needs single quotes. A word without quotes is a column name, so `code: OPEN` is reported as an unknown column.
 
 A column whose name is a keyword is written in double quotes: `"current_date"` is a column, `current_date` is today.
+
+### Other names of functions
+
+If you know another database, you may write the name you know. `nvl(note, '')` and `ifnull(note, '')` are `coalesce(note, '')`; `len` and `char_length` are `length`; `substr` is `substring`; `ucase` and `lcase` are `upper` and `lower`. A call by another name is the same call: it generates the same SQL, and the part has the same checksum, so you can change the spelling in a released snippet without `changed`. The editor offers these names marked as aliases, and `mig make` always writes the main name.
 
 ## Your snippets keep their meaning
 

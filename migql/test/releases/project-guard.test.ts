@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { loadProject, type Problem } from '../../src/project.js';
 import { toRelease } from '../../src/releases/guard.js';
-import { CHANGED_WITHOUT_EFFECT, guardSnippets, RELEASED_PART } from '../../src/releases/project-guard.js';
+import { CHANGED_WITHOUT_EFFECT, guardSnippets, RELEASED_PART, RELEASED_SNIPPET_GONE } from '../../src/releases/project-guard.js';
 import { writeReleaseFile } from '../../src/releases/release-file.js';
 import { readReleases } from '../../src/releases/releases.js';
 import { lines } from '../support.js';
@@ -122,9 +122,9 @@ describe('The guard of released snippets in a project', () => {
 
         const { problems } = await load(folder);
 
-        expect(shown(problems)).toEqual(['../releases/1.2.0.yaml:6:3: warning: The snippet with the uid 01JG1D5R8Y3B6F9J2L4N7Q0T3W is gone: release 1.2.0 shipped it, '
-            + 'and no snippet file has this uid. Put the file back. A snippet that must never run again stays, with "retired: <reason>".']);
-        expect(problems[0].code).toBe(RELEASED_PART);
+        expect(shown(problems)).toEqual(['../releases/1.2.0.yaml:6:3: error: The snippet with the uid 01JG1D5R8Y3B6F9J2L4N7Q0T3W is gone: release 1.2.0 shipped it, '
+            + 'and no snippet file has this uid. A released snippet is never deleted. Put the file back, and give it "retired: <reason>" if it must not run any more.']);
+        expect(problems[0].code).toBe(RELEASED_SNIPPET_GONE);
     });
 
     // M7.1-AC-14

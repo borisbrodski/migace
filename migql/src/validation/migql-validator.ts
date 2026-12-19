@@ -13,7 +13,7 @@ import { type ParameterKind, parameterList } from '../actions/catalogue.js';
 import { actionForStatement } from '../actions/from-statement.js';
 import { actionName, actionOf, asBoolean, asName, asNames, asType, parametersOf, typeSpecOf } from '../actions/parameters.js';
 import { knownType } from '../types.js';
-import { FUNCTIONS } from '../functions.js';
+import { FUNCTIONS, mainFunction } from '../functions.js';
 import type { MigqlServices } from '../migql-module.js';
 import { sameName } from '../model/names.js';
 import { isConditionName } from '../references/names.js';
@@ -336,7 +336,7 @@ export class MigqlValidator {
         if (isTypeOfAnAction(call)) {
             return;
         }
-        if (!(call.name.toLowerCase() in FUNCTIONS)) {
+        if (mainFunction(call.name) === undefined) {
             accept('error', `Unknown function "${call.name}". A snippet may call: ${Object.keys(FUNCTIONS).sort().join(', ')}. ` +
                 'They are described in the MigQL notes, migql/functions.md. Anything else belongs in a native part.',
             { node: call, property: 'name' });

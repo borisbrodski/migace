@@ -70,6 +70,9 @@ const CASES: Record<string, Case> = {
     'a new column of a new enum': { after: shop(['create table customer', "create type customer_kind as enum ('private', 'company');\ncreate table customer"], [EMAIL, `${EMAIL}  kind customer_kind,\n`]) },
     // M6.4-AC-04
     'the date and the time of now, as defaults and in a check': { after: shop([STOCK, `${STOCK}  listed_on date not null default current_date constraint ck_book_listed check (listed_on <= current_date),\n  changed_at timestamp default current_timestamp,\n  seen_at timestamp default now(),\n`]) },
+    // M7.5-AC-12: substr and char_length are functions of PostgreSQL and aliases in MigQL. A part that called them by the alias would create length and substring.
+    'functions of PostgreSQL that are aliases in MigQL, as a default and in a check': { after: shop([EMAIL, `${EMAIL}  short_name text default substr('unknown', 1, 3) constraint ck_customer_short check (char_length(short_name) > 0 and char_length(substr(short_name, 1, 2)) < 3),\n`]) },
+    'a new table with a check that calls functions of PostgreSQL that are aliases in MigQL': { after: shop(['', "create table label (id bigint not null, name text, primary key (id), constraint ck_label_name check (char_length(name) > 0 and char_length(substr(name, 1, 2)) < 3));"]) },
     'a new column of a new domain': { after: shop(['create table customer', 'create domain positive as integer not null default 1 check (value > 0);\ncreate table customer'], [EMAIL, `${EMAIL}  points positive,\n`]) },
     'a new column with a default from a new sequence': { after: shop(['create table customer', 'create sequence customer_no_seq;\ncreate table customer'], [EMAIL, `${EMAIL}  no bigint default nextval('customer_no_seq'),\n`]) },
     // No generated value is in the list: the author writes the test rows of such a column.

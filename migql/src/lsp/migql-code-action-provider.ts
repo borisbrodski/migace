@@ -2,7 +2,8 @@ import { AstUtils, CstUtils, type LangiumDocument } from 'langium';
 import { actionForStatement } from '../actions/from-statement.js';
 import { type DoEntry, isChangedEntry, isDocEntry, isDoEntry, isNameEntry, isUidEntry, type Snippet } from '../generated/ast.js';
 import type { CodeActionProvider } from 'langium/lsp';
-import type { CodeAction, CodeActionParams, Command, Diagnostic, TextEdit } from 'vscode-languageserver';
+import type { CodeAction, CodeActionParams, Command, Diagnostic, SnippetTextEdit, TextEdit } from 'vscode-languageserver';
+import type { MigqlServices } from '../migql-module.js';
 import { CodeActionKind } from 'vscode-languageserver';
 import { LITERAL_BLOCK_ADVICE } from '../lexer/migql-lexer.js';
 import { RELEASED_PART } from '../releases/project-guard.js';
@@ -18,10 +19,21 @@ interface Fix {
     title: string;
     edit: TextEdit;
     command?: Command;
+    /** The same edit with the place of the cursor in it, as a snippet of the protocol, for an editor that takes such edits. */
+    withCursor?: string;
 }
 
 /** Quick fixes for problems whose solution needs no decision of the author. */
 export class MigqlCodeActionProvider implements CodeActionProvider {
+
+    /** Whether the editor has announced that an edit can say where the cursor goes (`snippetEditSupport`, protocol 3.18). */
+    private cursorInEdits = false;
+
+    constructor(services: MigqlServices) {
+        services.shared.lsp.LanguageServer.onInitialize(params => {
+            this.cursorInEdits = params.capabilities.workspace?.workspaceEdit?.snippetEditSupport === true;
+        });
+    }
 
     getCodeActions(document: LangiumDocument, params: CodeActionParams): CodeAction[] {
         return params.context.diagnostics.flatMap(diagnostic => {
@@ -31,10 +43,19 @@ export class MigqlCodeActionProvider implements CodeActionProvider {
                 kind: CodeActionKind.QuickFix,
                 diagnostics: [diagnostic],
                 isPreferred: true,
-                edit: { changes: { [document.textDocument.uri]: [fix.edit] } },
-                ...(fix.command ? { command: fix.command } : {}),
+                ...this.editOf(fix, document),
             }] : [];
         });
+    }
+
+    /** The edit of a fix: with the place of the cursor where the editor can take it, else plain, with the command that names the place. */
+    private editOf(fix: Fix, document: LangiumDocument): Pick<CodeAction, 'edit' | 'command'> {
+        const { uri } = document.textDocument;
+        if (fix.withCursor !== undefined && this.cursorInEdits) {
+            const edit: SnippetTextEdit = { range: fix.edit.range, snippet: { kind: 'snippet', value: fix.withCursor } };
+            return { edit: { documentChanges: [{ textDocument: { uri, version: null }, edits: [edit] }] } };
+        }
+        return { edit: { changes: { [uri]: [fix.edit] } }, ...(fix.command ? { command: fix.command } : {}) };
     }
 
     private actionInPlaceOfDo(diagnostic: Diagnostic, document: LangiumDocument): { title: string, edit: TextEdit } | undefined {
@@ -64,6 +85,7 @@ export class MigqlCodeActionProvider implements CodeActionProvider {
             title: 'Add "changed:" to the snippet',
             edit: { range: { start: { line, character: 0 }, end: { line, character: 0 } }, newText: `${key}\n` },
             command: { title: 'Write the reason', command: CURSOR_TO, arguments: [document.textDocument.uri, { line, character: key.length }] },
+            withCursor: `${key}$0\n`,
         };
     }
 

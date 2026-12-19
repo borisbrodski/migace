@@ -7,7 +7,7 @@ import { type Checksum, partChecksums } from './checksum/checksum.js';
 import type { Snippet } from './generated/ast.js';
 import { createMigqlServices } from './migql-module.js';
 import { markArchived, nameEntry } from './model/snippet.js';
-import { RELEASED_PART, type ReleaseGuard } from './releases/project-guard.js';
+import { RELEASED_SNIPPET_GONE, type ReleaseGuard } from './releases/project-guard.js';
 
 const FILE_ENDING = '.migql.yaml';
 
@@ -136,7 +136,8 @@ function releaseProblems(guard: ReleaseGuard, root: string): Problem[] {
     const file = (name: string) => path.relative(root, path.join(folder, name)).split(path.sep).join('/');
     return [
         ...guard.releasesOf(folder).problems.map((each): Problem => ({ ...each, file: file(each.file), severity: 'error' })),
-        ...guard.goneOf(folder).map((each): Problem => ({ ...each, file: file(each.file), severity: 'warning', code: RELEASED_PART })),
+        // A released snippet is never deleted: without its file no script is written.
+        ...guard.goneOf(folder).map((each): Problem => ({ ...each, file: file(each.file), severity: 'error', code: RELEASED_SNIPPET_GONE })),
     ].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line || a.column - b.column));
 }
 

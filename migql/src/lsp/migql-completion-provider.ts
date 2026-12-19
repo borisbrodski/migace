@@ -7,6 +7,7 @@ import { commentOf } from '../grammar-comments.js';
 import { actionOf, parametersOf } from '../actions/parameters.js';
 import { type ActionEntry, type ExpectRowsEntry, isActionEntry, isExpectRowsEntry, isLetDefinition, isPart, isVerifyEntry, isWhenEntry } from '../generated/ast.js';
 import { BOUNDS, boundEntries } from '../expect-rows.js';
+import { ALIASES, FUNCTIONS } from '../functions.js';
 import { QUESTION_WORDS, QUESTIONS } from '../questions.js';
 
 /**
@@ -25,8 +26,28 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
         if (bounds) {
             return this.completionForBounds(context, bounds, acceptor);
         }
+        if (startsAValue(next.feature)) {
+            this.completionForFunctions(context, acceptor);
+        }
         return super.completionFor(context, next, acceptor);
     }
+
+    /** The functions of MigQL, each with what it does, and after them their aliases, marked as such. */
+    private completionForFunctions(context: CompletionContext, acceptor: CompletionAcceptor): void {
+        const offered = this.functionsOffered.get(context) ?? false;
+        this.functionsOffered.set(context, true);
+        if (offered) {
+            return;
+        }
+        for (const [name, description] of Object.entries(FUNCTIONS)) {
+            acceptor(context, { label: name, kind: CompletionItemKind.Function, detail: description, sortText: `2${name}` });
+        }
+        for (const [alias, main] of Object.entries(ALIASES)) {
+            acceptor(context, { label: alias, kind: CompletionItemKind.Function, detail: `Alias of ${main}. ${FUNCTIONS[main]}`, sortText: `3${alias}` });
+        }
+    }
+
+    private readonly functionsOffered = new WeakMap<CompletionContext, boolean>();
 
     private completionForBounds(context: CompletionContext, entry: ExpectRowsEntry, acceptor: CompletionAcceptor): void {
         const given = new Set(boundEntries(entry).map(bound => bound.column));
@@ -132,6 +153,16 @@ function summaryOf(keyword: GrammarAST.Keyword): string | undefined {
 }
 
 /** Says whether the next thing to write is the name in `name: value`. */
+/**
+ * Whether a value can start with the feature. The name of a function stands where a value in parentheses can stand,
+ * and the parenthesis is the one feature of such a place that no other place has.
+ */
+function startsAValue(feature: GrammarAST.AbstractElement): boolean {
+    const first = GrammarAST.isGroup(feature.$container) ? feature.$container.elements.find(element => !GrammarAST.isAction(element)) : undefined;
+    // The parenthesis behind "exists" and "cast" starts no value.
+    return GrammarAST.isKeyword(feature) && feature.value === '(' && first === feature && AstUtils.getContainerOfType(feature, GrammarAST.isParserRule)?.name === 'Primary';
+}
+
 function isNameOfColumnValue(feature: GrammarAST.AbstractElement): boolean {
     const assignment = AstUtils.getContainerOfType(feature, GrammarAST.isAssignment);
     const rule = AstUtils.getContainerOfType(feature, GrammarAST.isParserRule);

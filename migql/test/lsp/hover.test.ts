@@ -70,3 +70,18 @@ describe('Hover', () => {
             '**columns** of constraint-add-foreign-key\n\nThe column that points to the other table, or a list of columns: `[book_id, currency]`.');
     });
 });
+
+// M7.5-AC-11
+describe('Hover on a function', () => {
+    test('shows what the function does', async () => {
+        await at(lines(NAME, 'parts:', '  - p:', '      do: update t set a = coal<|>esce(b, 1)'), '**coalesce**\n\ncoalesce(value, …): the first value that is not null.\n\nAliases: nvl, ifnull');
+    });
+
+    test('on an alias names the main function', async () => {
+        await at(lines(NAME, 'parts:', '  - p:', '      do: update t set a = N<|>VL(b, 1)'), '**nvl** is an alias of **coalesce**\n\ncoalesce(value, …): the first value that is not null.');
+    });
+
+    test('on a function without an alias has no line of aliases', async () => {
+        await at(lines(NAME, 'parts:', '  - p:', '      do: update t set a = tr<|>im(b)'), '**trim**\n\ntrim(text): the text without spaces at its start and its end.');
+    });
+});

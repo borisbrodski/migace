@@ -91,6 +91,9 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | `mig release` | Built |
 | The [fingerprint](/docs/desired-schema/#the-fingerprint) as the digest of the migration script: in the script, in the fingerprint file of `mig compile`, in the release file, and stored by a run | Built |
 | The check of the fingerprint at the start of an application | Designed |
+| A released snippet whose file is gone stops every command that builds the script | Built |
+| The check that a [baseline is a settled state](/docs/proof-loop/#a-baseline-is-a-settled-state), in `mig baseline --at` and `mig archive`, with `--accept-unsettled` | Built |
+| Other names of functions in [statements](/docs/statements/#values-and-expressions): `len`, `char_length`, `substr`, `nvl`, `ifnull`, `ucase`, `lcase` | Built |
 | [Moving the baseline](/docs/proof-loop/#moving-the-baseline) with `mig baseline --at <revision>`, and [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path) with `mig test --path` | Built |
 | [`mig archive`](/docs/releases-and-branches/#archiving-old-snippets): the snippets that the baseline records move to `archive/<year>/`, and the script leaves them out | Built |
 | The other [commands](/docs/commands/): `mig ls` | Designed |

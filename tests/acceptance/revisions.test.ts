@@ -1,22 +1,15 @@
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { gitEnvironment, runGit } from '../../tools/testing/git.js';
 import { bookshopCopy, cleanEnvironment, interrupted, mig } from './support.js';
 
 /** The bookshop as a git repository with one commit and the tag 1.3.0, with a git that knows nothing of the developer. */
 function repository(): { folder: string, env: Record<string, string>, git(...args: string[]): string } {
     const folder = bookshopCopy();
-    const env = {
-        ...cleanEnvironment(), GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'A Test', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'A Test', GIT_COMMITTER_EMAIL: 'test@example.org',
-    };
-    const git = (...args: string[]) => {
-        const run = spawnSync('git', args, { cwd: folder, env, encoding: 'utf8' });
-        if (run.status !== 0) {
-            throw new Error(`git ${args.join(' ')} failed: ${run.stderr}`);
-        }
-        return run.stdout;
-    };
+    const clean = cleanEnvironment();
+    const env = { ...clean, ...gitEnvironment(clean.HOME) };
+    const git = (...args: string[]) => runGit(folder, env, ...args);
     fs.writeFileSync(path.join(folder, '.gitignore'), 'build/\n');
     git('init', '--quiet');
     git('config', 'core.autocrlf', 'false');

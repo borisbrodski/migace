@@ -318,7 +318,9 @@ describe('A baseline with a ledger that holds snippets', () => {
         for (const file of fs.readdirSync(path.join(early, 'migrations')).sort().slice(3)) {
             fs.rmSync(path.join(early, 'migrations', file));
         }
-        await mig(['compile'], { cwd: early });
+        // The early bookshop has no release yet: a release that lists a snippet which is gone would stop the build of the script.
+        fs.rmSync(path.join(early, 'releases'), { recursive: true });
+        expect((await mig(['compile'], { cwd: early })).code).toBe(0);
         const database = await PGLITE.create();
         try {
             await loadStatements(database, statementsOf(fs.readFileSync(path.join(folder, BASELINE), 'utf8')).map(each => ({ ...each, file: '1.0.0.sql' })));

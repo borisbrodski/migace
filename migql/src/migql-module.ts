@@ -32,7 +32,7 @@ export const MigqlModule: Module<MigqlServices, PartialLangiumServices & MigqlAd
     lsp: {
         HoverProvider: services => new MigqlHoverProvider(services),
         CompletionProvider: services => new MigqlCompletionProvider(services),
-        CodeActionProvider: () => new MigqlCodeActionProvider(),
+        CodeActionProvider: services => new MigqlCodeActionProvider(services),
     },
     references: {
         Linker: services => new MigqlLinker(services),

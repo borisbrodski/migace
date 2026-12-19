@@ -59,6 +59,22 @@ describe('mig archive', () => {
         expect(read(folder, 'archive/2025/20250302-0900-order-note.migql.yaml')).toBe(NOTE_TEXT);
     });
 
+    // M7.5-AC-15
+    test('marks the snippets that no release file lists, in a project that has releases', async () => {
+        const folder = await project();
+        const later = { [STATUS]: read(folder, STATUS), [PAID]: read(folder, PAID) };
+        Object.keys(later).forEach(file => fs.rmSync(path.join(folder, file)));
+        expect((await mig(['release', '1.0.0'], { cwd: folder })).code).toBe(0);
+        Object.entries(later).forEach(([file, text]) => write(folder, file, text));
+
+        const { stdout } = await mig(['archive', '--dry-run'], { cwd: folder });
+
+        expect(stdout.split('\n').slice(3, 5)).toEqual([
+            '  migrations/20250302-0900-order-note.migql.yaml -> archive/2025/20250302-0900-order-note.migql.yaml',
+            '  migrations/20260518-1000-order-status.migql.yaml -> archive/2026/20260518-1000-order-status.migql.yaml, not in any release',
+        ]);
+    });
+
     // M7.3-AC-02
     test('with --dry-run prints the same list and moves nothing', async () => {
         const folder = await project();
@@ -192,7 +208,7 @@ describe('mig archive', () => {
     });
 
     test('takes no argument', async () => {
-        expect((await mig(['archive', '1.0.0'], { cwd: await project() })).stderr).toBe('mig archive: the command takes no argument: the baseline says which snippets are old. The options: --from <baseline>, --dry-run.\n');
+        expect((await mig(['archive', '1.0.0'], { cwd: await project() })).stderr).toBe('mig archive: the command takes no argument: the baseline says which snippets are old. The options: --from <baseline>, --dry-run, --accept-unsettled.\n');
     });
 });
 
@@ -256,5 +272,103 @@ describe('A project with an archive', () => {
         expect(code).toBe(0);
         expect(snippets(folder).filter(file => file.startsWith('migrations/'))).toEqual([PAID, expect.stringMatching(/^migrations\/20270101-1001-.*\.migql\.yaml$/)]);
         expect(snippets(folder).filter(file => file.startsWith('archive/'))).toHaveLength(2);
+    });
+});
+
+// M7.5-AC-04, M7.5-AC-05, M7.5-AC-06
+describe('mig archive and a baseline that is not at a settled state', () => {
+    const REPAIR = 'migrations/20260701-0900-repair-order-status.migql.yaml';
+    const REPAIR_TEXT = snippet('20260701-0900-repair-order-status', '01JG0000000000000000000004', '  - refill:', '      when: ran order-status.fill', '      do: update orders set status_id = 2 where status_id = 1');
+    const SIGN = '  20260701-0900-repair-order-status: it comes after the baseline and asks whether 20260518-1000-order-status, part fill ran, which the baseline has run. A repair is still to come.';
+
+    /** The baseline has run order-status, and a repair of it came afterwards. */
+    async function unsettled(): Promise<string> {
+        const folder = await project();
+        write(folder, REPAIR, REPAIR_TEXT);
+        return folder;
+    }
+
+    test('stops with exit code 1 before it moves anything, lists the signs, and says how to go on', async () => {
+        const folder = await unsettled();
+
+        const { code, stdout, stderr } = await mig(['archive'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(stderr).toBe([
+            'The baseline base is not at a settled state:',
+            SIGN,
+            'A baseline should be a settled state, with its corrections behind it. Choose an older or a later revision for it, or confirm with --accept-unsettled.',
+            '',
+        ].join('\n'));
+        expect(stdout).not.toContain('moved');
+        expect(snippets(folder)).toEqual([NOTE, STATUS, PAID, REPAIR]);
+        expect(exists(folder, 'archive')).toBe(false);
+    });
+
+    test('goes on with --accept-unsettled, and prints the signs as a note', async () => {
+        const folder = await unsettled();
+
+        const { code, stdout, stderr } = await mig(['archive', '--accept-unsettled'], { cwd: folder });
+
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
+        expect(stdout.split('\n').slice(1, 5)).toEqual(['', 'note: the baseline base is not at a settled state:', SIGN, '']);
+        expect(stdout).toContain('moved 2 snippets, which the baseline base records as run');
+        expect(snippets(folder)).toEqual(['archive/2025/20250302-0900-order-note.migql.yaml', 'archive/2026/20260518-1000-order-status.migql.yaml', PAID, REPAIR]);
+    });
+
+    test('--dry-run prints the signs and never stops for them', async () => {
+        const folder = await unsettled();
+
+        const { code, stdout, stderr } = await mig(['archive', '--dry-run'], { cwd: folder });
+
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
+        expect(stdout.split('\n').slice(1, 5)).toEqual(['', 'note: the baseline base is not at a settled state:', SIGN, '']);
+        expect(stdout).toContain('would move 2 snippets');
+        expect(snippets(folder)).toEqual([NOTE, STATUS, PAID, REPAIR]);
+    });
+
+    test('still finds the sign when the repaired snippet is in the archive', async () => {
+        const folder = await unsettled();
+        await mig(['archive', '--accept-unsettled'], { cwd: folder });
+
+        const { stdout } = await mig(['archive', '--dry-run'], { cwd: folder });
+
+        expect(stdout).toContain(`note: the baseline base is not at a settled state:\n${SIGN}\n`);
+    });
+
+    test('reads for every part the last record of the ledger: a part that ran after it was skipped is no sign', async () => {
+        const folder = await project();
+        const dump = 'baselines/base/base.sql';
+        const record = (id: number, state: string) => `insert into public.mig_part_run (id, run_id, snippet_uid, snippet_name, part, step, steps, state, checksum, started_at) overriding system value `
+            + `values (${id}, 1, '01JG0000000000000000000002', '20260518-1000-order-status', 'fill', 1, 1, '${state}', 'v1:0', now());\n`;
+        write(folder, STATUS, STATUS_TEXT.replace('  - fill:\n', '  - fill:\n      when: table orders has rows\n'));
+        const before = read(folder, dump);
+
+        write(folder, dump, before + record(9001, 'skipped') + record(9002, 'done'));
+        const ran = await mig(['archive', '--dry-run'], { cwd: folder });
+        write(folder, dump, before + record(9001, 'done') + record(9002, 'skipped'));
+        const skipped = await mig(['archive', '--dry-run'], { cwd: folder });
+
+        expect(ran.stdout).not.toContain('settled');
+        expect(skipped.stdout).toContain('  20260518-1000-order-status, part fill: the baseline skipped it, because its "when" was false.');
+    });
+
+    test('a settled baseline has no note', async () => {
+        const { stdout } = await mig(['archive', '--dry-run'], { cwd: await project() });
+
+        expect(stdout).not.toContain('settled');
+    });
+
+    test('mig baseline without --at, the install of now, is not checked', async () => {
+        const folder = await unsettled();
+        write(folder, 'schema/10-tables.sql', TABLES.replace('status_id bigint)', 'status_id bigint, paid boolean)'));
+
+        const { code, stdout, stderr } = await mig(['baseline', 'now'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(stdout + stderr).not.toContain('settled');
+        expect((await mig(['baseline', 'other', '--accept-unsettled'], { cwd: folder }))).toMatchObject({ code: 2, stderr: 'mig baseline: --keep, --from and --accept-unsettled belong to --at <revision>, which moves the baseline.\n' });
     });
 });

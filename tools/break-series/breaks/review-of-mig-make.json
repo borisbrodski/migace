@@ -100,7 +100,7 @@
     {
       "name": "parts 3: return migql !== undefined && await statementProblem(migql) === undefi",
       "file": "cli/src/make/parts.ts",
-      "text": "    return migql !== undefined && await statementProblem(migql) === undefined ? { do: migql } : { native };",
+      "text": "    return migql !== undefined && await statementProblem(migql, GENERATED) === undefined ? { do: migql } : { native };",
       "replacement": "    return migql !== undefined ? { do: migql } : { native };"
     },
     {
