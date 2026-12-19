@@ -29,7 +29,7 @@ The name `migace` is reserved on npm as [Reserving the public names](../engineer
 
 Each is **[direction]**.
 
-1. **One package, named `migace`**, with the command `mig`. The packages of the workspace (`core`, `migql`, `postgresql`, `cli`) are bundled into it; they are not published one by one. The name `migace` is free on npm today; the owner reserves it.
+1. **One package, named `migace`**, with the command `mig`. The packages of the workspace are bundled into it; they are not published one by one. **[decided]** by the owner on 19 December 2026: one real package for 0.1.0, no umbrella package without code. The packages of the workspace keep names in the scope `@openbrod`, which the owner holds, so that they can be published later without a change for users.
 2. **The dependencies that carry WebAssembly stay dependencies**: PGlite, its tools and PostgreSQL's parser are installed by npm, not bundled, with exact versions.
 3. **One version for everything.** The file `version.txt` at the root of the repository holds it. The npm package, the Java artifacts and the Gradle plugin take it from there. Between releases it ends in `-SNAPSHOT` for Maven and `-dev` for npm.
 4. **Node 22 or newer**, as the repository.

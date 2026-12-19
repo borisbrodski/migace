@@ -29,6 +29,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 - The Maven namespace `org.openbrod` belongs to the owner. **[decided]**
 - The npm name `migace` is reserved by the owner with the package in `tools/npm-placeholder/`, version 0.0.1, which has no code. The npm scope of the owner is `@openbrod`, created on 19 December 2026; `@migace` was not available. The packages inside the workspace move to that scope. **[decided]**
 
+- **One package on npm.** For 0.1.0 only `migace` is published, with the packages of the workspace bundled inside. The parts are not published, and there is no umbrella package without code. They can be published under `@openbrod` later, when somebody needs a part alone. **[decided]**
+
 ## What follows
 
 The specs [M9.1](../specs/m9-1-npm-package.md) to [M9.4](../specs/m9-4-staging-and-sample-projects.md) cover the package, the start check, the Gradle plugin and the samples. The phases and the editors get specs of their own, after the questions they raise are answered: 17 and 100 for the phases.
