@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import type { Plan, SchemaModel } from '@migace/core';
-import { PostgresqlSchemaReader, RUN_SETTINGS, runScript, writeScript } from '@migace/postgresql';
+import { fingerprintOf, PostgresqlSchemaReader, RUN_SETTINGS, type RunOptions, runScript, writeScript } from '@migace/postgresql';
 import { type CompileOptions, compilePlan } from '../../generators/postgresql/plan.js';
 import { loadProject } from '../../src/project.js';
 import { projectWith } from '../plan/project-folder.js';
@@ -61,11 +61,11 @@ export function createScriptDatabase() {
      * Runs a script and checks that the session is as it was before: the tests share one session, as the connections of a pool do.
      * A run that leaves something behind fails, and the session is cleaned for the next test.
      */
-    const runChecked = async (script: string, parameters: Record<string, string>, notices: string[]): Promise<void> => {
+    const runChecked = async (script: string, parameters: Record<string, string>, notices: string[], options: RunOptions = {}): Promise<void> => {
         const before = await sessionState();
         let failure: unknown;
         try {
-            await runScript(script, send, { parameters, onNotice: notice => notices.push(notice) });
+            await runScript(script, send, { ...options, parameters, onNotice: notice => notices.push(notice) });
         } catch (error) {
             failure = error;
         }
@@ -116,6 +116,22 @@ export function createScriptDatabase() {
         },
         /** Sends a script through the reference runner and returns the notices of the server. */
         run,
+        /**
+         * Sends a script as a launcher does that has the fingerprint file of the script: it asks the database first.
+         * Returns the notices and the statements that the script got; the parameters and the question are not among them.
+         */
+        launch: async (script: string, parameters: Record<string, string> = { schema }, options: RunOptions = {}): Promise<{ notices: string[], statements: number }> => {
+            const notices: string[] = [];
+            let statements = 0;
+            await runChecked(script, parameters, notices, {
+                fingerprintFile: { text: JSON.stringify({ fingerprint: fingerprintOf(script), script: 'migration-script-pg.sql', format: 1 }), script: 'migration-script-pg.sql' },
+                ...options,
+                beforeStatement: async () => {
+                    statements++;
+                },
+            });
+            return { notices, statements };
+        },
         /** Runs a script that must fail. Returns the message of the error and the notices before it. */
         runFailing: async (script: string, parameters: Record<string, string> = { schema }): Promise<{ error: string, notices: string[] }> => {
             const notices: string[] = [];

@@ -193,7 +193,7 @@ MIG-Ace keeps its records in a few tables in your database. Their names start wi
 
 | Table | What it holds |
 |---|---|
-| `mig_run` | One row per run: when, by whom, with what result. |
+| `mig_run` | One row per run: when, with what result, and the fingerprint of the script that ran. |
 | `mig_snippet` | The state of every snippet: done, failed, skipped, retired or included. |
 | `mig_part_run` | Every attempt of every statement of every part: the SQL that ran, the duration, the full error, and for an attempt that got no lock, who held it. |
 | `mig_object` | The views, functions and triggers that MIG-Ace installed, to see which of them changed. |
@@ -237,13 +237,29 @@ A run that had nothing to do records the fingerprint too. That matters after an 
 
 ```json
 {
-  "fingerprint": "s1:af79138cf9e4d62009614d656a8a2eb3eccb99d9213f8799e56660a582551776",
+  "fingerprint": "s1:4dcc0a8f33a1a2519335397c1b88fbf1d2e78fb193ae2aee5226bb33f7e073ef",
   "script": "migration-script-pg.sql",
   "format": 1
 }
 ```
 
 `mig release` writes the same fingerprint into the [release file](/docs/releases-and-branches/), so it is committed with the release.
+
+### The first check
+
+The runner uses the fingerprint before it sends the script. It reads the fingerprint file next to the script and asks the database, with one query, which fingerprint it holds. If they are equal, this script has run here without a failure. The runner then sends no statement of the script:
+
+```text
+The database is up to date: s1:4dcc0a8f…f7e073ef.
+```
+
+- The question only reads. It takes no lock and writes no row, so an application that starts many instances at once does not queue behind a migration that has nothing to do.
+- It looks at the ledger of the schema of the run only.
+- In every other case the script is sent as always: another fingerprint, no ledger yet, a user who may not read the ledger, or no fingerprint file. The script then looks at every snippet and does only what is needed.
+- A fingerprint file that cannot be read, or that belongs to another script, is an error. Nothing is sent.
+- `--always` on the command line, `.always()` in Java, and the parameter `replace_objects=all` send the script in any case.
+
+The proof loop does not use this check. Its second run really sends the script, so that "a second run changes nothing" stays a statement about the script.
 
 A part that was skipped because its condition was false is not missing work. It had nothing to do on this database, so the run is complete.
 

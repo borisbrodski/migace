@@ -31,6 +31,9 @@ public final class MigAce {
     private final String script;
     private final Map<String, String> parameters = new LinkedHashMap<>();
     private NoticeListener listener = LOG::info;
+    private String fingerprintFile;
+    private String scriptName;
+    private boolean always;
 
     private MigAce(String script) {
         this.script = script;
@@ -52,12 +55,25 @@ public final class MigAce {
             if (input == null) {
                 throw new MigrationFailedException("No migration script at the resource \"" + resource + "\" of the JAR of " + classOfTheJar.getName() + ".", null, true, null);
             }
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            input.transferTo(bytes);
-            return new MigAce(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+            MigAce migration = new MigAce(textOf(input));
+            // The build puts the fingerprint file next to the script. With it the database is asked first.
+            try (InputStream file = classOfTheJar.getResourceAsStream(fingerprintFileOf(resource))) {
+                return file == null ? migration : migration.fingerprintFile(textOf(file), resource.substring(resource.lastIndexOf('/') + 1));
+            }
         } catch (IOException e) {
             throw new MigrationFailedException("The migration script at the resource \"" + resource + "\" cannot be read: " + e.getMessage(), null, true, e);
         }
+    }
+
+    /** The fingerprint file of a script: the name of the script with {@code .json} in place of {@code .sql}. */
+    static String fingerprintFileOf(String script) {
+        return (script.endsWith(".sql") ? script.substring(0, script.length() - ".sql".length()) : script) + ".json";
+    }
+
+    private static String textOf(InputStream input) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        input.transferTo(bytes);
+        return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
     }
 
     /** A script that is given as text. */
@@ -71,6 +87,22 @@ public final class MigAce {
             throw new MigrationFailedException("The name of a parameter is made of letters, digits and underscores: \"" + name + "\".", null, true, null);
         }
         parameters.put(name, value);
+        return this;
+    }
+
+    /**
+     * The fingerprint file that the build wrote next to the script, and the file name of the script. With it the
+     * database is asked first: a database that has run this script gets no statement of it.
+     */
+    public MigAce fingerprintFile(String text, String nameOfTheScript) {
+        this.fingerprintFile = text;
+        this.scriptName = nameOfTheScript;
+        return this;
+    }
+
+    /** Sends the script also to a database that has run it. */
+    public MigAce always() {
+        this.always = true;
         return this;
     }
 
@@ -92,6 +124,7 @@ public final class MigAce {
     /** Runs the script on the connection. The connection stays open and gets back the autocommit setting it had. */
     public void exec(Connection connection) {
         Script.Parts parts = Script.read(script);
+        String expected = fingerprintFile == null ? null : FingerprintFile.fingerprintOf(fingerprintFile, scriptName);
         try {
             boolean autoCommit = connection.getAutoCommit();
             // Every statement of the script is a transaction of its own.
@@ -106,8 +139,14 @@ public final class MigAce {
                     if (!parameters.isEmpty()) {
                         send(connection, "select set_config('migace.parameters', '" + String.join(",", parameters.keySet()) + "', false)", null);
                     }
-                    for (Script.Statement statement : parts.main) {
-                        sendStatement(connection, statement);
+                    // The first check: a database that holds the fingerprint of this script has run it, and gets no statement of it.
+                    boolean asks = expected != null && parts.storedFingerprint != null && !always && !"all".equals(parameters.get("replace_objects"));
+                    if (asks && expected.equals(stored(connection, parts.storedFingerprint))) {
+                        listener.notice("The database is up to date: " + expected + ".");
+                    } else {
+                        for (Script.Statement statement : parts.main) {
+                            sendStatement(connection, statement);
+                        }
                     }
                 } catch (MigrationFailedException e) {
                     first = e;
@@ -132,6 +171,19 @@ public final class MigAce {
             }
         } catch (SQLException e) {
             throw new MigrationFailedException(e.getMessage(), e.getSQLState(), false, e);
+        }
+    }
+
+    /**
+     * The fingerprint that the database holds, as the query of the script reads it. No row, several rows, no value,
+     * and a query that the database refuses are all no fingerprint: then the script is sent, and it says what is wrong.
+     */
+    private Object stored(Connection connection, String query) {
+        try {
+            Object[] values = send(connection, query, null);
+            return values.length == 1 ? values[0] : null;
+        } catch (MigrationFailedException e) {
+            return null;
         }
     }
 

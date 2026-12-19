@@ -15,6 +15,13 @@ export interface RunOptions {
     beforeStatement?: (label: string | undefined) => Promise<void>;
     /** Called after the last statement, before the statements after "-- @migace finally", unless a statement failed. */
     afterStatements?: () => Promise<void>;
+    /**
+     * The fingerprint file next to the script: its text, and the file name of the script that was given. With it the
+     * runner asks the database first and sends nothing to a database that has run this script. See `fingerprintFileOf`.
+     */
+    fingerprintFile?: { text: string, script: string };
+    /** Sends the script also to a database that has run it. */
+    always?: boolean;
 }
 
 /** The script stopped at a statement that the database refused, or at a guard that gave no clear answer. */
@@ -41,7 +48,8 @@ interface Statement {
 }
 
 export async function runScript(script: string, execute: Execute, options: RunOptions = {}): Promise<void> {
-    const { statements, finallyStatements } = readScript(script);
+    const { statements, finallyStatements, storedFingerprint } = readScript(script);
+    const expected = options.fingerprintFile === undefined ? undefined : fingerprintOfFile(options.fingerprintFile.text, options.fingerprintFile.script);
     const parameters = Object.entries(options.parameters ?? {});
     const badName = parameters.find(([name]) => !/^\w+$/.test(name));
     if (badName) {
@@ -72,11 +80,17 @@ export async function runScript(script: string, execute: Execute, options: RunOp
         if (parameters.length > 0) {
             await send(`select set_config('migace.parameters', '${parameters.map(([name]) => name).join(',')}', false)`);
         }
-        for (const statement of statements) {
-            await options.beforeStatement?.(statement.label);
-            await sendStatement(statement);
+        // The first check: a database that holds the fingerprint of this script has run it, and gets no statement of it.
+        const asks = expected !== undefined && storedFingerprint !== undefined && options.always !== true && options.parameters?.replace_objects !== 'all';
+        if (asks && await stored(storedFingerprint, execute, onNotice) === expected) {
+            onNotice(`The database is up to date: ${expected}.`);
+        } else {
+            for (const statement of statements) {
+                await options.beforeStatement?.(statement.label);
+                await sendStatement(statement);
+            }
+            await options.afterStatements?.();
         }
-        await options.afterStatements?.();
     } catch (error) {
         firstError = error;
     }
@@ -93,6 +107,47 @@ export async function runScript(script: string, execute: Execute, options: RunOp
     }
 }
 
+/**
+ * The fingerprint that the database holds, as the query of the script reads it. No row, several rows, no value, and
+ * a query that the database refuses are all no fingerprint: then the script is sent, and it says what is wrong.
+ */
+async function stored(query: string, execute: Execute, onNotice: (message: string) => void): Promise<unknown> {
+    try {
+        const rows = await execute(query, onNotice);
+        return rows.length === 1 ? Object.values(rows[0])[0] : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+const FINGERPRINT_FILE_FORMAT = 1;
+
+/**
+ * The fingerprint of a fingerprint file. A file that cannot be read, that has another form, or that names another
+ * script than the one given is refused: it does not belong to this script.
+ */
+function fingerprintOfFile(text: string, script: string): string {
+    let file: { fingerprint?: unknown, script?: unknown, format?: unknown } | null;
+    try {
+        file = JSON.parse(text) as typeof file;
+    } catch {
+        file = null;
+    }
+    if (file === null || typeof file !== 'object') {
+        throw new ScriptRefused('The fingerprint file next to the script cannot be read: it is no JSON object.');
+    }
+    if (file.format !== FINGERPRINT_FILE_FORMAT) {
+        throw new ScriptRefused(`The fingerprint file next to the script has the format ${String(file.format)}. This runner reads the format ${FINGERPRINT_FILE_FORMAT}.`);
+    }
+    if (typeof file.fingerprint !== 'string' || !/^s\d+:[0-9a-f]{64}$/.test(file.fingerprint)) {
+        throw new ScriptRefused('The fingerprint file next to the script has no fingerprint in the form s1:<64 digits>.');
+    }
+    if (file.script !== script) {
+        throw new ScriptRefused(`The fingerprint file next to the script belongs to the script ${String(file.script)}, not to ${script}.`);
+    }
+    return file.fingerprint;
+}
+
 /** A guard answers with one row that holds true or false. Any other answer is an error: the runner does not guess. */
 function guardSays(rows: Array<Record<string, unknown>>, statement: Statement): boolean {
     const value = rows.length === 1 ? Object.values(rows[0])[0] : undefined;
@@ -106,7 +161,7 @@ function guardSays(rows: Array<Record<string, unknown>>, statement: Statement): 
 const guardWithoutStatement = (line: number) => new ScriptRefused(`Line ${line}: this guard is not followed by a statement.`);
 
 /** Reads the statements of a script. Nothing is sent before the whole script was read without a problem. */
-function readScript(script: string): { statements: Statement[], finallyStatements: Statement[] } {
+function readScript(script: string): { statements: Statement[], finallyStatements: Statement[], storedFingerprint?: string } {
     const lines = script.replace(/\r\n/g, '\n').split('\n');
     const format = /^-- @migace script format=(\d+)$/.exec(lines[0] ?? '');
     if (!format) {
@@ -117,12 +172,15 @@ function readScript(script: string): { statements: Statement[], finallyStatement
     }
     const statements: Statement[] = [];
     let finallyAt: number | undefined;
-    let current: { kind: 'statement' | 'guard', label?: string, line: number, lines: string[] } | undefined;
+    let current: { kind: 'statement' | 'guard' | 'stored-fingerprint', label?: string, line: number, lines: string[] } | undefined;
     let guard: string | undefined;
+    let storedFingerprint: string | undefined;
     const close = () => {
         const sql = current?.lines.join('\n').trim() ?? '';
         if (current?.kind === 'guard') {
             guard = sql;
+        } else if (current?.kind === 'stored-fingerprint') {
+            storedFingerprint = sql;
         } else if (current) {
             statements.push({ sql, line: current.line, ...(guard !== undefined ? { guard } : {}), ...(current.label ? { label: current.label } : {}) });
             guard = undefined;
@@ -140,13 +198,16 @@ function readScript(script: string): { statements: Statement[], finallyStatement
             return;
         }
         const kind = marker[1];
-        if (kind !== 'statement' && kind !== 'guard' && kind !== 'finally') {
+        if (kind !== 'statement' && kind !== 'guard' && kind !== 'finally' && kind !== 'stored-fingerprint') {
             throw new ScriptRefused(`Line ${lineNumber}: unknown marker "${kind}".`);
         }
         if (current?.kind === 'guard' && kind !== 'statement') {
             throw guardWithoutStatement(current.line);
         }
         close();
+        if (kind === 'stored-fingerprint' && storedFingerprint !== undefined) {
+            throw new ScriptRefused(`Line ${lineNumber}: a second "-- @migace stored-fingerprint". A script has it at most once.`);
+        }
         if (kind === 'finally') {
             if (finallyAt !== undefined) {
                 throw new ScriptRefused(`Line ${lineNumber}: a second "-- @migace finally". A script has it at most once.`);
@@ -161,5 +222,5 @@ function readScript(script: string): { statements: Statement[], finallyStatement
         throw guardWithoutStatement(current.line);
     }
     close();
-    return { statements: statements.slice(0, finallyAt), finallyStatements: finallyAt === undefined ? [] : statements.slice(finallyAt) };
+    return { statements: statements.slice(0, finallyAt), finallyStatements: finallyAt === undefined ? [] : statements.slice(finallyAt), ...(storedFingerprint !== undefined ? { storedFingerprint } : {}) };
 }

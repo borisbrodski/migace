@@ -356,7 +356,7 @@ async function changedBaseline(sql: string): Promise<string> {
 // M5.2-AC-11
 describe('A baseline with a ledger of an older format', () => {
     test('is brought to the current format by the script, and passes', async () => {
-        const folder = await changedBaseline("alter table mig_part_run drop column rows_changed; drop table mig_batch; update mig_meta set value = '2' where key = 'format'");
+        const folder = await changedBaseline("alter table mig_part_run drop column rows_changed; drop table mig_batch; alter table mig_run drop column fingerprint; update mig_meta set value = '2' where key = 'format'");
 
         const { code, stdout } = await mig(['test'], { cwd: folder });
 

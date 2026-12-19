@@ -24,7 +24,7 @@ describe('The ledger', () => {
 
         expect((await model({ ledgerPrefix: 'none_' })).tables.map(table => table.name).filter(name => name.startsWith('mig_')))
             .toEqual(['mig_batch', 'mig_log', 'mig_meta', 'mig_object', 'mig_part_run', 'mig_run', 'mig_snippet']);
-        expect(await rows("select key, value from mig_meta where key <> 'fingerprint' order by key")).toEqual([{ key: 'format', value: '3' }, { key: 'install', value: 'done' }]);
+        expect(await rows("select key, value from mig_meta where key <> 'fingerprint' order by key")).toEqual([{ key: 'format', value: '4' }, { key: 'install', value: 'done' }]);
     });
 
     test('its prefix is a parameter of the compiler', async () => {

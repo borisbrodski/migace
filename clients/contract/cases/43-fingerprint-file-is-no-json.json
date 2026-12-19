@@ -1,0 +1,14 @@
+{
+  "description": "A fingerprint file that is there and cannot be read is an error. Nothing is sent.",
+  "script": "-- @migace script format=1\n-- @migace stored-fingerprint\nselect value from mig_meta where key = 'fingerprint'\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
+  "fingerprintFile": "fingerprint: s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "fingerprint file"
+      ]
+    }
+  }
+}

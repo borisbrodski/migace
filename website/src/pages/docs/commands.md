@@ -91,7 +91,7 @@ Makes a [baseline](/docs/proof-loop/#baselines-where-the-migration-starts): a du
 $ mig compile
 wrote build/migace/migration-script-pg.sql
   10 snippets, 22 parts, 5 replaceable objects
-  fingerprint s1:af79138cf9e4d62009614d656a8a2eb3eccb99d9213f8799e56660a582551776
+  fingerprint s1:4dcc0a8f33a1a2519335397c1b88fbf1d2e78fb193ae2aee5226bb33f7e073ef
 ```
 
 Writes the migration script and, next to it, `migration-script-pg.json` with the [fingerprint](/docs/desired-schema/#the-fingerprint) of the script for your application. It fails while any snippet contains a `todo`. It starts no database: whether the files of `schema/` run is shown by `mig test`. See [Running migrations](/docs/running-migrations/).
@@ -105,7 +105,7 @@ Writes the migration script and, next to it, `migration-script-pg.json` with the
 ```text
 $ mig release 1.2.1
 wrote releases/1.2.1.yaml
-  fingerprint s1:c43b6fb431db0f347e97311cdb34ec98ca8a484ca7df2a358988dbb4b20497b1
+  fingerprint s1:0ea3383762bb8b9d6b7933fc89a0035e7889810f937f5a9f32dd8c8c4c9ca26d
   builds on 1.1.1 and 1.2.0
   1 new snippet
     20260622-0900-repair-order-status, 1 part
@@ -157,6 +157,7 @@ The JDBC driver of your database is not part of the runner. The password is read
 | Option | Meaning |
 |---|---|
 | `--schema <schema>` | The schema to migrate. A run never touches another one. |
+| `--always` | Sends the script also when the database holds its fingerprint already. Without it, the runner asks first and sends nothing to a database that is up to date. See [Running migrations](/docs/running-migrations/#the-first-check). |
 | `--param <name>=<value>` | A parameter of the run, such as `lock_timeout=2min` or `extra_schemas=reference`. See [Running migrations](/docs/running-migrations/#limits). |
 | `--phase start` or `--phase finish` | Run one phase of an upgrade without downtime. Without the option the script does everything. See [Zero-downtime changes](/docs/zero-downtime/). |
 | `--adopt <release>` | Put a database that existed before MIG-Ace under its control. See [New and existing databases](/docs/first-run/). |

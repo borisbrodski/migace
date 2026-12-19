@@ -1,8 +1,12 @@
 -- @migace script format=1
 -- @migace statement
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:af79138cf9e4d62009614d656a8a2eb3eccb99d9213f8799e56660a582551776
+-- @migace fingerprint s1:4dcc0a8f33a1a2519335397c1b88fbf1d2e78fb193ae2aee5226bb33f7e073ef
 $migace_fingerprint$, false)
+-- @migace stored-fingerprint
+select (xpath('/table/row/value/text()', query_to_xml(format('select value from %I.%I where key = %L', run_schema, 'mig_meta', 'fingerprint'), false, false, '')))[1]::text as fingerprint
+from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run
+where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
 -- @migace statement
 select set_config('migace.session_search_path', current_setting('search_path'), false),
     set_config('migace.session_lock_timeout', current_setting('lock_timeout'), false),
@@ -71,8 +75,8 @@ begin
     end if;
     if to_regclass(quote_ident(current_setting('migace.run_schema')) || '.mig_meta') is not null then
         select value::integer into v_format from @migace_schema@.mig_meta where key = 'format';
-        if v_format > 3 then
-            perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, 3), false);
+        if v_format > 4 then
+            perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, 4), false);
             return;
         end if;
         -- Format 2 adds the table of the replaceable objects.
@@ -89,6 +93,11 @@ begin
                 snippet_uid text not null, part text not null, last_key text, portions integer not null, rows_changed bigint not null,
                 started_at timestamptz not null, ended_at timestamptz, primary key (snippet_uid, part));
             update @migace_schema@.mig_meta set value = '3' where key = 'format';
+        end if;
+        -- Format 4 records for every run which script it was.
+        if v_format < 4 then
+            alter table @migace_schema@.mig_run add column fingerprint text;
+            update @migace_schema@.mig_meta set value = '4' where key = 'format';
         end if;
         if exists (select 1 from @migace_schema@.mig_meta where key = 'install' and value = 'started') then
             v_mode := 'install';
@@ -121,7 +130,7 @@ begin
         create table @migace_schema@.mig_meta (key text primary key, value text not null);
         create table @migace_schema@.mig_run (
             id bigint generated always as identity primary key,
-            started_at timestamptz not null, ended_at timestamptz, outcome text not null);
+            started_at timestamptz not null, ended_at timestamptz, outcome text not null, fingerprint text);
         create table @migace_schema@.mig_snippet (uid text primary key, name text not null, state text not null, updated_at timestamptz not null);
         create table @migace_schema@.mig_part_run (
             id bigint generated always as identity primary key,
@@ -141,10 +150,10 @@ begin
             started_at timestamptz not null, ended_at timestamptz, primary key (snippet_uid, part));
         insert into @migace_schema@.mig_meta (key, value) values ('install', 'started');
     end if;
-    insert into @migace_schema@.mig_meta (key, value) values ('format', '3') on conflict (key) do nothing;
+    insert into @migace_schema@.mig_meta (key, value) values ('format', '4') on conflict (key) do nothing;
     perform set_config('migace.mode', v_mode, false);
     update @migace_schema@.mig_run set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
-    insert into @migace_schema@.mig_run (started_at, outcome) values (clock_timestamp(), 'running') returning id into v_run;
+    insert into @migace_schema@.mig_run (started_at, outcome, fingerprint) values (clock_timestamp(), 'running', substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)')) returning id into v_run;
     perform set_config('migace.run', v_run::text, false);
     insert into @migace_schema@.mig_log (run_id, at, event) values (v_run, clock_timestamp(), 'run started');
     if current_setting('migace.waited_since') <> '' then

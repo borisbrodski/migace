@@ -1,0 +1,14 @@
+{
+  "description": "A second \"-- @migace stored-fingerprint\" is an error that names the line. Nothing is sent.",
+  "script": "-- @migace script format=1\n-- @migace stored-fingerprint\nselect 'a'\n-- @migace stored-fingerprint\nselect 'b'\n-- @migace statement\nselect 1\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "4",
+        "stored-fingerprint"
+      ]
+    }
+  }
+}

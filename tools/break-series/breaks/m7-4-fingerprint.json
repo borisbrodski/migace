@@ -64,8 +64,8 @@
     {
       "name": "script: a run stores no fingerprint",
       "file": "databases/postgresql/src/script.ts",
-      "text": "values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\\\\S+)'))\n    on conflict (key) do update set value = excluded.value;",
-      "replacement": "values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\\\\S+)'))\n    on conflict (key) do nothing;"
+      "text": "values ('fingerprint', ${FINGERPRINT_OF_RUN})\n    on conflict (key) do update set value = excluded.value;",
+      "replacement": "values ('fingerprint', ${FINGERPRINT_OF_RUN})\n    on conflict (key) do nothing;"
     },
     {
       "name": "script: a run stores the whole setting",

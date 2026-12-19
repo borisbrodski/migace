@@ -98,6 +98,71 @@ class MainTest {
         assertTrue(output().contains("20260302-0900-a, part p: done"));
     }
 
+    private void checkedScript(String fingerprintFile) throws IOException {
+        Files.write(script, "-- @migace script format=1\n-- @migace stored-fingerprint\nselect 'stored'\n-- @migace statement\nselect 1\n".getBytes(StandardCharsets.UTF_8));
+        if (fingerprintFile != null) {
+            Files.write(folder.resolve("migration-script-pg.json"), fingerprintFile.getBytes(StandardCharsets.UTF_8));
+        }
+        ScriptedDatabase.Answer stored = new ScriptedDatabase.Answer();
+        stored.rows.add(Arrays.<Object>asList(FINGERPRINT));
+        driver.database.answers.add(stored);
+    }
+
+    private static final String FINGERPRINT = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
+    private static final String FILE = "{\n  \"fingerprint\": \"" + FINGERPRINT + "\",\n  \"script\": \"migration-script-pg.sql\",\n  \"format\": 1\n}\n";
+
+    // M7.6-AC-05
+    @Test
+    void withTheFingerprintFileNextToTheScriptADatabaseThatIsUpToDateGetsNoStatementAndTheProgramSaysSo() throws IOException {
+        checkedScript(FILE);
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", script.toString());
+
+        assertEquals(0, code);
+        assertEquals(Arrays.asList("select 'stored'"), driver.database.sent);
+        assertTrue(output().contains("The database is up to date: " + FINGERPRINT + "."));
+    }
+
+    // M7.6-AC-06
+    @Test
+    void withoutTheFingerprintFileTheScriptIsSent() throws IOException {
+        checkedScript(null);
+
+        assertEquals(0, run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", script.toString()));
+        assertEquals(Arrays.asList("select 1"), driver.database.sent);
+    }
+
+    // M7.6-AC-06
+    @Test
+    void aFingerprintFileThatCannotBeReadEndsWithTheCodeOneAndNothingIsSent() throws IOException {
+        checkedScript("no json");
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", script.toString());
+
+        assertEquals(1, code);
+        assertEquals(Collections.emptyList(), driver.database.sent);
+        assertTrue(output().contains("The fingerprint file next to the script cannot be read"));
+    }
+
+    // M7.6-AC-07
+    @Test
+    void theOptionAlwaysSendsTheScriptAlsoToADatabaseThatIsUpToDate() throws IOException {
+        checkedScript(FILE);
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", "--always", script.toString());
+
+        assertEquals(0, code);
+        assertEquals(Arrays.asList("select 1"), driver.database.sent);
+    }
+
+    // M7.6-AC-07
+    @Test
+    void theUsageNamesTheOptionAlways() {
+        run(Collections.emptyMap());
+
+        assertTrue(output().contains("  --always                sends the script also when the database holds its fingerprint already"));
+    }
+
     @Test
     void otherParametersOfTheRunAreOptions() {
         run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", "--param", "lock_timeout=2s", "--param", "lock_attempts=5", script.toString());

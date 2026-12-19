@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 final class Script {
 
     static final int FORMAT = 1;
+    private static final String STORED_FINGERPRINT = "stored-fingerprint";
 
     private static final Pattern FIRST_LINE = Pattern.compile("^-- @migace script format=(\\d+)$");
     private static final Pattern MARKER = Pattern.compile("^-- @migace (?!fingerprint )(\\S+)(.*)$");
@@ -33,10 +34,13 @@ final class Script {
     static final class Parts {
         final List<Statement> main;
         final List<Statement> always;
+        /** The query of the line "-- @migace stored-fingerprint", or null: what a runner asks before it sends the script. */
+        final String storedFingerprint;
 
-        Parts(List<Statement> main, List<Statement> always) {
+        Parts(List<Statement> main, List<Statement> always, String storedFingerprint) {
             this.main = main;
             this.always = always;
+            this.storedFingerprint = storedFingerprint;
         }
     }
 
@@ -58,6 +62,7 @@ final class Script {
         String kind = null;
         String label = null;
         String guard = null;
+        String storedFingerprint = null;
         int markerLine = 0;
         StringBuilder body = new StringBuilder();
         for (int index = 1; index <= lines.length; index++) {
@@ -73,7 +78,7 @@ final class Script {
                 continue;
             }
             String nextKind = isMarker ? marker.group(1) : null;
-            if (isMarker && !nextKind.equals("statement") && !nextKind.equals("guard") && !nextKind.equals("finally")) {
+            if (isMarker && !nextKind.equals("statement") && !nextKind.equals("guard") && !nextKind.equals("finally") && !nextKind.equals(STORED_FINGERPRINT)) {
                 throw refused("Line " + (index + 1) + ": unknown marker \"" + nextKind + "\".");
             }
             if ("guard".equals(kind) && !"statement".equals(nextKind)) {
@@ -81,9 +86,14 @@ final class Script {
             }
             if ("guard".equals(kind)) {
                 guard = body.toString().trim();
+            } else if (STORED_FINGERPRINT.equals(kind)) {
+                storedFingerprint = body.toString().trim();
             } else if ("statement".equals(kind)) {
                 statements.add(new Statement(body.toString().trim(), guard, label, markerLine));
                 guard = null;
+            }
+            if (STORED_FINGERPRINT.equals(nextKind) && storedFingerprint != null) {
+                throw refused("Line " + (index + 1) + ": a second \"-- @migace stored-fingerprint\". A script has it at most once.");
             }
             if ("finally".equals(nextKind)) {
                 if (finallyAt >= 0) {
@@ -100,9 +110,9 @@ final class Script {
             }
         }
         if (finallyAt < 0) {
-            return new Parts(statements, new ArrayList<>());
+            return new Parts(statements, new ArrayList<>(), storedFingerprint);
         }
-        return new Parts(statements.subList(0, finallyAt), statements.subList(finallyAt, statements.size()));
+        return new Parts(statements.subList(0, finallyAt), statements.subList(finallyAt, statements.size()), storedFingerprint);
     }
 
     private static MigrationFailedException refused(String message) {

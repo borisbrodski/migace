@@ -23,11 +23,12 @@ All logic of a migration is in the script: what runs, what is skipped, what is w
    ```
 
    The database cannot list the settings of a session that were set this way, so the script learns from this list which parameters were given, and refuses a name it does not know. Without parameters, this statement is not sent.
-4. It sends the **statements** of the script, one at a time and in order.
-5. Before a statement with a **guard** it sends the guard query. The query returns one row with one value. `true`: the statement is sent. `false`: the statement is not sent, and the runner goes on with the next one. No row, more than one row, or a value that is neither: an error, as if a statement had failed.
-6. At the **first error** it stops sending the statements before the line `-- @migace finally`. It reports the error with the message and the code of the database. If the statement has a label, the label and `: ` stand in front of the message. A failed guard is such an error, and so is a failed parameter.
-7. It then sends the statements after the line **`-- @migace finally`**, in order, whether an error came or not. They put the session back as it was before the run. An error among them does not stop them: the runner sends the next one. It never hides the first error: the runner reports the first error of the whole run.
-8. It passes the **notices** of the database to its caller, in the order in which they arrive.
+4. With the **fingerprint file** of the script, it asks the database first: see [The first check](#the-first-check). Without the file this step is left out.
+5. It sends the **statements** of the script, one at a time and in order.
+6. Before a statement with a **guard** it sends the guard query. The query returns one row with one value. `true`: the statement is sent. `false`: the statement is not sent, and the runner goes on with the next one. No row, more than one row, or a value that is neither: an error, as if a statement had failed.
+7. At the **first error** it stops sending the statements before the line `-- @migace finally`. It reports the error with the message and the code of the database. If the statement has a label, the label and `: ` stand in front of the message. A failed guard is such an error, and so is a failed parameter.
+8. It then sends the statements after the line **`-- @migace finally`**, in order, whether an error came or not. They put the session back as it was before the run. An error among them does not stop them: the runner sends the next one. It never hides the first error: the runner reports the first error of the whole run.
+9. It passes the **notices** of the database to its caller, in the order in which they arrive.
 
 ## The script
 
@@ -39,13 +40,24 @@ A script is a text file. Its line endings are LF or CRLF; a runner reads both. L
 | `-- @migace statement` | The lines up to the next marker line are one statement. |
 | `-- @migace guard` | The lines up to the next marker line are a guard query. It belongs to the statement that follows. A guard is always followed by a statement. |
 | `-- @migace finally` | The statements after this line are sent also after an error. A script has this line at most once. The line itself is no statement. |
+| `-- @migace stored-fingerprint` | The lines up to the next marker line are a query that reads the fingerprint which the database holds. It is no statement of the script: a runner sends it only for [the first check](#the-first-check). A script has this line at most once. |
 | `outside-transaction` | An attribute of a statement: the database refuses it inside a transaction. A runner with autocommit sends it like any other. |
 | `label="<text>"` | An attribute of a statement: what it belongs to. The text has no double quote. |
 
 - A statement is everything between its marker line and the next one: semicolons, blocks in dollar quotes, empty lines and comment lines are part of it. Empty lines before the first and after the last line of the statement are not sent. Line breaks inside a statement are sent as LF.
-- The first line must be the line with the format. After it, a line that is no marker line and stands before the first marker is an error, unless it is empty. An unknown marker is an error. A second `-- @migace finally` is an error. A guard that is followed by a marker other than `-- @migace statement` is an error. Each of them names the line, and nothing is sent.
+- The first line must be the line with the format. After it, a line that is no marker line and stands before the first marker is an error, unless it is empty. An unknown marker is an error. A second `-- @migace finally` is an error, and so is a second `-- @migace stored-fingerprint`. A guard that is followed by a marker other than `-- @migace statement` is an error. Each of them names the line, and nothing is sent.
 - The line `-- @migace fingerprint <value>` carries the fingerprint of the script. A runner does not read it. It is a line of its statement like any comment line and is sent with it: the script keeps it inside a text in dollar quotes and stores the value at the end of a run. Before the first marker it is text outside a statement, and an error like any other line there.
 - The script contains nothing that only one client understands.
+
+## The first check
+
+A database that holds the fingerprint of a script has run that script without a failure, and the script would find nothing to do. A runner that has the [fingerprint file](#the-fingerprint-file) of the script finds that out with one query and sends no statement of the script.
+
+1. The runner reads the fingerprint file before it sends anything. A file that is there and cannot be read, that has another `format` than `1`, that has no fingerprint in the known form, or whose `script` is not the file name of the script that was given, is an error: the runner refuses, and nothing is sent. A file that is missing is no error: the runner sends the script as without this check.
+2. After the parameters, and before the first statement, the runner sends the query of the line `-- @migace stored-fingerprint`. The script wrote it: it reads the meta table of the ledger in the schema of the run, with the prefix of the script, and nothing else. It takes no lock and writes nothing.
+3. If the answer is one row whose one value is the fingerprint of the file, the database is up to date. The runner passes the notice `The database is up to date: <fingerprint>.` to its caller, sends the statements after `-- @migace finally`, which put the session back, and ends with success.
+4. In every other case the runner sends the script as always: another value, no row, more than one row, a row without a value, or a query that the database refuses. A refused query is not reported: the script says what is wrong when it runs.
+5. The runner does not ask, and sends the script, when the parameter `replace_objects` is `all`, when its caller told it to send the script always, and when the script has no line `-- @migace stored-fingerprint`.
 
 ## The fingerprint file
 
@@ -67,6 +79,9 @@ The keys stand in this order, with two spaces of indent, LF line ends and a line
 |---|---|
 | `description` | What the case shows. |
 | `script` | The text of the script file, with its line endings. |
+| `scriptName` | The file name of the script, without a folder. Without it: `migration-script-pg.sql`. |
+| `fingerprintFile` | The text of the fingerprint file next to the script. Without this key there is no such file. |
+| `always` | The caller told the runner to send the script always. |
 | `parameters` | The parameters of the run, in the order in which they are sent. |
 | `answers` | What the scripted database answers. The first entry answers the first statement that is sent, parameters included. A statement without an entry succeeds. |
 | `answers[].rows` | The rows of the result. Each row is a list of values. Only a guard query has rows. |

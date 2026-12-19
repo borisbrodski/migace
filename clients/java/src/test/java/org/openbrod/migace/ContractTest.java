@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Plays every case of the client contract in clients/contract/cases against a scripted database. M4.3-AC-07 */
+/** Plays every case of the client contract in clients/contract/cases against a scripted database. M4.3-AC-07, M7.6-AC-10 */
 class ContractTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -65,6 +65,12 @@ class ContractTest {
             while (parameters.hasNext()) {
                 Map.Entry<String, JsonNode> parameter = parameters.next();
                 migration.parameter(parameter.getKey(), parameter.getValue().asText());
+            }
+            if (given.has("fingerprintFile")) {
+                migration.fingerprintFile(given.path("fingerprintFile").asText(), given.path("scriptName").asText("migration-script-pg.sql"));
+            }
+            if (given.path("always").asBoolean(false)) {
+                migration.always();
             }
             migration.exec(database.connection());
         } catch (MigrationFailedException e) {

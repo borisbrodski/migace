@@ -10,6 +10,9 @@ const CONTRACT = fileURLToPath(new URL('../../../clients/contract', import.meta.
 interface Case {
     description: string;
     script: string;
+    scriptName?: string;
+    fingerprintFile?: string;
+    always?: boolean;
     parameters?: Record<string, string>;
     answers?: Array<{ rows?: unknown[][], notices?: string[], error?: { code: string, message: string } }>;
     expected: { outcome: 'success' | 'failure' | 'refused', sent: string[], notices?: string[], error?: { message?: string, code?: string, mentions?: string[] } };
@@ -33,7 +36,10 @@ async function play(given: Case) {
                 throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
             }
             return (answer.rows ?? []).map(row => Object.fromEntries(row.map((value, index) => [`column${index}`, value])));
-        }, { parameters: given.parameters, onNotice: notice => notices.push(notice) });
+        }, {
+            parameters: given.parameters, onNotice: notice => notices.push(notice), always: given.always,
+            ...(given.fingerprintFile === undefined ? {} : { fingerprintFile: { text: given.fingerprintFile, script: given.scriptName ?? 'migration-script-pg.sql' } }),
+        });
     } catch (thrown) {
         outcome = thrown instanceof ScriptRefused ? 'refused' : thrown instanceof ScriptFailed ? 'failure' : 'unexpected error';
         error = { message: (thrown as Error).message, code: (thrown as ScriptFailed).code };
@@ -61,13 +67,14 @@ describe('The cases of the client contract', () => {
         const readme = fs.readFileSync(path.join(CONTRACT, 'README.md'), 'utf8');
 
         for (const word of ['script', 'parameters', 'answers', 'rows', 'notices', 'error', 'expected', 'outcome', 'sent', 'mentions',
+            'scriptName', 'fingerprintFile', 'always', '-- @migace stored-fingerprint',
             '-- @migace script format=1', '-- @migace statement', '-- @migace guard', '-- @migace finally', 'outside-transaction', 'label=']) {
             expect(readme, word).toContain(word);
         }
     });
 });
 
-// M4.3-AC-05
+// M4.3-AC-05, M7.6-AC-10
 describe('The reference runner passes the client contract', () => {
     test.each(cases)('$file: $description', async given => {
         const played = await play(given);

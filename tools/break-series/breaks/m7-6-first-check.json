@@ -1,0 +1,137 @@
+{
+  "command": "cd migql && npx vitest run test/script/fingerprint.test.ts && cd ../databases/postgresql && npx vitest run test/contract.test.ts",
+  "breaks": [
+    {
+      "name": "ledger: format 3 is not brought up",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if v_format < 4 then\n            alter table ${t('run')} add column fingerprint text;",
+      "replacement": "        if v_format < 3 then\n            alter table ${t('run')} add column fingerprint text;"
+    },
+    {
+      "name": "ledger: the format stays 3 after the upgrade",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "            update ${t('meta')} set value = '4' where key = 'format';\n",
+      "replacement": ""
+    },
+    {
+      "name": "run: the row has no fingerprint",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "values (clock_timestamp(), 'running', ${FINGERPRINT_OF_RUN}) returning id into v_run;",
+      "replacement": "values (clock_timestamp(), 'running', null) returning id into v_run;"
+    },
+    {
+      "name": "script: no query for the launcher",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "`${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix), ",
+      "replacement": ""
+    },
+    {
+      "name": "query: the prefix mig_ always",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "const meta = `'${prefix}meta'`;",
+      "replacement": "const meta = `'mig_meta'`;"
+    },
+    {
+      "name": "query: the schema of the session always",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run",
+      "replacement": "from (select current_schema() as run_schema) as run"
+    },
+    {
+      "name": "query: never the schema of the session",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run",
+      "replacement": "from (select current_setting('migace.schema', true) as run_schema) as run"
+    },
+    {
+      "name": "query: another key of the meta table",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "where key = %L', run_schema, ${meta}, 'fingerprint')",
+      "replacement": "where key = %L', run_schema, ${meta}, 'format')"
+    },
+    {
+      "name": "query: fails without a ledger",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "\nwhere to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;",
+      "replacement": "`;"
+    },
+    {
+      "name": "runner: never asks",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "const asks = expected !== undefined && storedFingerprint !== undefined && options.always !== true && options.parameters?.replace_objects !== 'all';",
+      "replacement": "const asks = false;"
+    },
+    {
+      "name": "runner: asks also with always",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": " && options.always !== true && options.parameters?.replace_objects !== 'all';",
+      "replacement": " && options.parameters?.replace_objects !== 'all';"
+    },
+    {
+      "name": "runner: asks also with replace_objects=all",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": " && options.always !== true && options.parameters?.replace_objects !== 'all';",
+      "replacement": " && options.always !== true;"
+    },
+    {
+      "name": "runner: up to date whatever the answer",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "if (asks && await stored(storedFingerprint, execute, onNotice) === expected) {",
+      "replacement": "if (asks && await stored(storedFingerprint, execute, onNotice) !== null) {"
+    },
+    {
+      "name": "runner: no notice",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "            onNotice(`The database is up to date: ${expected}.`);\n",
+      "replacement": "            void expected;\n"
+    },
+    {
+      "name": "runner: the first of several rows counts",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "return rows.length === 1 ? Object.values(rows[0])[0] : undefined;",
+      "replacement": "return rows.length >= 1 ? Object.values(rows[0])[0] : undefined;"
+    },
+    {
+      "name": "runner: a refused question is an error",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    } catch {\n        return undefined;\n    }\n}\n\nconst FINGERPRINT_FILE_FORMAT",
+      "replacement": "    } catch (error) {\n        throw error;\n    }\n}\n\nconst FINGERPRINT_FILE_FORMAT"
+    },
+    {
+      "name": "runner: the question is a statement of the script",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        } else if (current?.kind === 'stored-fingerprint') {\n            storedFingerprint = sql;\n        } else if (current) {",
+      "replacement": "        } else if (current) {\n            storedFingerprint = current.kind === 'stored-fingerprint' ? sql : storedFingerprint;"
+    },
+    {
+      "name": "runner: a second question is taken",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "if (kind === 'stored-fingerprint' && storedFingerprint !== undefined) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "file: any format",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    if (file.format !== FINGERPRINT_FILE_FORMAT) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "file: any fingerprint",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "if (typeof file.fingerprint !== 'string' || !/^s\\d+:[0-9a-f]{64}$/.test(file.fingerprint)) {",
+      "replacement": "if (typeof file.fingerprint !== 'string') {"
+    },
+    {
+      "name": "file: of any script",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    if (file.script !== script) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "file: a text that is no JSON is no file",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    if (file === null || typeof file !== 'object') {\n        throw new ScriptRefused('The fingerprint file next to the script cannot be read: it is no JSON object.');\n    }",
+      "replacement": "    if (file === null || typeof file !== 'object') {\n        return '';\n    }"
+    }
+  ]
+}

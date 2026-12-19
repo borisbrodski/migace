@@ -1,0 +1,18 @@
+{
+  "description": "With the parameter replace_objects=all the caller wants the script to run: nothing is asked, and the script is sent, also to a database that is up to date.",
+  "script": "-- @migace script format=1\n-- @migace stored-fingerprint\nselect value from mig_meta where key = 'fingerprint'\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
+  "fingerprintFile": "{\n  \"fingerprint\": \"s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\n  \"script\": \"migration-script-pg.sql\",\n  \"format\": 1\n}\n",
+  "parameters": {
+    "replace_objects": "all"
+  },
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select set_config('migace.replace_objects', 'all', false)",
+      "select set_config('migace.parameters', 'replace_objects', false)",
+      "select 1",
+      "select 2",
+      "select 'cleaned up'"
+    ]
+  }
+}

@@ -23,9 +23,14 @@ export async function emptyDatabase(): Promise<Database> {
 }
 
 /** A database with the baseline 1.0.0 of the bookshop, loaded as the proof loop loads it. */
-export async function bookshopBaseline(): Promise<Database> {
+export function bookshopBaseline(): Promise<Database> {
+    return fromDump(BOOKSHOP_DUMP);
+}
+
+/** A database with a dump loaded, as the proof loop loads a baseline. */
+export async function fromDump(file: string): Promise<Database> {
     const database = await emptyDatabase();
     await loadModule();
-    await loadStatements(database, statementsOf(fs.readFileSync(BOOKSHOP_DUMP, 'utf8')).map(statement => ({ ...statement, file: '1.0.0.sql' })));
+    await loadStatements(database, statementsOf(fs.readFileSync(file, 'utf8')).map(statement => ({ ...statement, file })));
     return database;
 }

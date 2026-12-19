@@ -47,6 +47,41 @@ class MigAceTest {
         assertEquals(Arrays.asList("select 1"), database.sent);
     }
 
+    // M7.6-AC-05
+    @Test
+    void aScriptFromAJarIsCheckedWithTheFingerprintFileThatStandsNextToItInTheJar() {
+        ScriptedDatabase database = new ScriptedDatabase();
+        ScriptedDatabase.Answer stored = new ScriptedDatabase.Answer();
+        stored.rows.add(Arrays.<Object>asList("s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"));
+        database.answers.add(stored);
+        List<String> notices = new ArrayList<>();
+
+        MigAce.fromJar(MigAceTest.class, "/migace/checked-script.sql").onNotice(notices::add).exec(database.connection());
+
+        assertEquals(Arrays.asList("select 'stored'"), database.sent);
+        assertEquals(Arrays.asList("The database is up to date: s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12."), notices);
+    }
+
+    // M7.6-AC-06
+    @Test
+    void aScriptFromAJarWithoutAFingerprintFileIsSentAsBefore() {
+        ScriptedDatabase database = new ScriptedDatabase();
+
+        MigAce.fromJar(MigAceTest.class, "/migace/test-script.sql").exec(database.connection());
+
+        assertEquals(Arrays.asList("select 1"), database.sent);
+    }
+
+    // M7.6-AC-07
+    @Test
+    void alwaysSendsAScriptFromAJarAlsoToADatabaseThatIsUpToDate() {
+        ScriptedDatabase database = new ScriptedDatabase();
+
+        MigAce.fromJar(MigAceTest.class, "/migace/checked-script.sql").always().exec(database.connection());
+
+        assertEquals(Arrays.asList("select 1"), database.sent);
+    }
+
     @Test
     void oneCallReadsTheScriptFromAResourceOfTheJarAndRunsItOnAConnection() {
         ScriptedDatabase database = new ScriptedDatabase();

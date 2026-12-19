@@ -29,6 +29,7 @@ public final class Main {
         "  --user <user>           the user that runs the migration",
         "  --schema <schema>       the schema of the migration; default: the schema of the session",
         "  --param <name>=<value>  another parameter of the run; may be given several times",
+        "  --always                sends the script also when the database holds its fingerprint already",
         "",
         "The password is read from the environment variable " + PASSWORD_VARIABLE + ". Without it the program asks for it.",
         "Exit code: 0 after success, 1 after a failure of the migration, 2 if the call is wrong.");
@@ -52,6 +53,7 @@ public final class Main {
         String user = null;
         String scriptFile = null;
         Map<String, String> parameters = new LinkedHashMap<>();
+        boolean always = false;
         for (int index = 0; index < args.length; index++) {
             String argument = args[index];
             String value = index + 1 < args.length ? args[index + 1] : null;
@@ -67,6 +69,8 @@ public final class Main {
             } else if (argument.equals("--param") && value != null && value.contains("=")) {
                 parameters.put(value.substring(0, value.indexOf('=')), value.substring(value.indexOf('=') + 1));
                 index++;
+            } else if (argument.equals("--always")) {
+                always = true;
             } else if (!argument.startsWith("--") && scriptFile == null) {
                 scriptFile = argument;
             } else {
@@ -87,6 +91,14 @@ public final class Main {
         try {
             MigAce migration = MigAce.script(new String(Files.readAllBytes(Paths.get(scriptFile)), StandardCharsets.UTF_8)).onNotice(out::println);
             parameters.forEach(migration::parameter);
+            // The build writes the fingerprint file next to the script. With it the database is asked first.
+            java.nio.file.Path fingerprintFile = Paths.get(MigAce.fingerprintFileOf(scriptFile));
+            if (Files.exists(fingerprintFile)) {
+                migration.fingerprintFile(new String(Files.readAllBytes(fingerprintFile), StandardCharsets.UTF_8), Paths.get(scriptFile).getFileName().toString());
+            }
+            if (always) {
+                migration.always();
+            }
             Properties properties = new Properties();
             properties.setProperty("user", user);
             if (password != null) {

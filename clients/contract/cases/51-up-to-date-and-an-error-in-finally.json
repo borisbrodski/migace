@@ -1,0 +1,34 @@
+{
+  "description": "A database that is up to date gets the statements after \"-- @migace finally\". An error among them is reported, as after a run.",
+  "script": "-- @migace script format=1\n-- @migace stored-fingerprint\nselect value from mig_meta where key = 'fingerprint'\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
+  "fingerprintFile": "{\n  \"fingerprint\": \"s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\n  \"script\": \"migration-script-pg.sql\",\n  \"format\": 1\n}\n",
+  "answers": [
+    {
+      "rows": [
+        [
+          "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
+        ]
+      ]
+    },
+    {
+      "error": {
+        "code": "XX000",
+        "message": "cannot clean up"
+      }
+    }
+  ],
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select value from mig_meta where key = 'fingerprint'",
+      "select 'cleaned up'"
+    ],
+    "notices": [
+      "The database is up to date: s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12."
+    ],
+    "error": {
+      "message": "cannot clean up",
+      "code": "XX000"
+    }
+  }
+}

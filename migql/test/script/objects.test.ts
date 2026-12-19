@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@migace/core';
 import { folderWith } from '../plan/project-folder.js';
-import { fingerprintOf, readModel, runOn } from '@migace/postgresql';
+import { fingerprintOf, LEDGER_FORMAT, readModel, runOn } from '@migace/postgresql';
 import { bookshopBaseline, emptyDatabase } from './proof-support.js';
 import { baseline, BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf, scriptWith } from './support.js';
 
@@ -219,7 +219,7 @@ describe('A ledger of format 1', () => {
 
         const notices = await run(await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA }));
 
-        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '3' }]);
+        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: String(LEDGER_FORMAT) }]);
         expect(notices.filter(notice => notice.includes('part') && !notice.includes('already done'))).toEqual([
             '20260615-0900-order-total-bigint, part widen-total: the views v_order_totals go for a time. Those of schema/ are created again at the end of the run.',
             '20260615-0900-order-total-bigint, part widen-total: done',

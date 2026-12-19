@@ -17,6 +17,18 @@
       "type": "string",
       "description": "The text of the script file, with its line endings."
     },
+    "scriptName": {
+      "type": "string",
+      "description": "The file name of the script, without a folder. Default: migration-script-pg.sql."
+    },
+    "fingerprintFile": {
+      "type": "string",
+      "description": "The text of the fingerprint file next to the script. Without this key there is no such file."
+    },
+    "always": {
+      "type": "boolean",
+      "description": "The caller told the runner to send the script always."
+    },
     "parameters": {
       "type": "object",
       "additionalProperties": {

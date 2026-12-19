@@ -90,6 +90,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |
 | `mig release` | Built |
 | The [fingerprint](/docs/desired-schema/#the-fingerprint) as the digest of the migration script: in the script, in the fingerprint file of `mig compile`, in the release file, and stored by a run | Built |
+| [The first check](/docs/running-migrations/#the-first-check) of the runner: a database that holds the fingerprint of the script gets no statement; `--always` | Built |
+| The fingerprint of the script in the row of every run | Built |
 | The check of the fingerprint at the start of an application | Designed |
 | A released snippet whose file is gone stops every command that builds the script | Built |
 | The check that a [baseline is a settled state](/docs/proof-loop/#a-baseline-is-a-settled-state), in `mig baseline --at` and `mig archive`, with `--accept-unsettled` | Built |

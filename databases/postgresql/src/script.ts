@@ -4,7 +4,7 @@ import type { Plan, PlanCondition, PlanObject, PlanPart, PlanSnippet, PlanStep }
 /** The version of the format of the script: its marker lines and what a runner has to do with them. */
 export const SCRIPT_FORMAT = 1;
 /** The version of the format of the ledger tables. */
-export const LEDGER_FORMAT = 3;
+export const LEDGER_FORMAT = 4;
 /** The way the fingerprint of a script is computed: SHA-256 over the script without its fingerprint line. */
 const FINGERPRINT_RULE = 's1';
 
@@ -77,8 +77,24 @@ export function writeScript(plan: Plan): string {
     ];
     // The fingerprint line stands inside a text in dollar quotes: a comment for a reader and a runner, a value for the run.
     const before = [`${MARKER} script format=${SCRIPT_FORMAT}`, `${MARKER} statement`, "select set_config('migace.fingerprint', $migace_fingerprint$", ''].join('\n');
-    const after = ['$migace_fingerprint$, false)', ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp().map(sectionText), ''].join('\n');
+    const after = ['$migace_fingerprint$, false)', `${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix), ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp().map(sectionText), ''].join('\n');
     return `${before}${FINGERPRINT_LINE}${digestOf(before + after)}\n${after}`;
+}
+
+/** The fingerprint of the script that runs, as its first statement has set it: the word behind `fingerprint` in the fingerprint line. */
+const FINGERPRINT_OF_RUN = "substring(current_setting('migace.fingerprint') from 'fingerprint (\\S+)')";
+
+/**
+ * The query with which a launcher asks, before it sends the script, which fingerprint the database holds: the one in
+ * the meta table of the ledger, in the schema of the run. It is one plain query that only reads. A schema without a
+ * ledger gives no row, and a ledger without a fingerprint gives a row without a value; neither is an error.
+ * The table is named at run time, because a statement that names a table which does not exist is refused as a whole.
+ */
+function storedFingerprint(prefix: string): string {
+    const meta = `'${prefix}meta'`;
+    return `select (xpath('/table/row/value/text()', query_to_xml(format('select value from %I.%I where key = %L', run_schema, ${meta}, 'fingerprint'), false, false, '')))[1]::text as fingerprint
+from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run
+where to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;
 }
 
 /** The line of a script that carries its fingerprint. Without it the script is what the fingerprint is the digest of. */
@@ -433,6 +449,11 @@ begin
                 started_at timestamptz not null, ended_at timestamptz, primary key (snippet_uid, part));
             update ${t('meta')} set value = '3' where key = 'format';
         end if;
+        -- Format 4 records for every run which script it was.
+        if v_format < 4 then
+            alter table ${t('run')} add column fingerprint text;
+            update ${t('meta')} set value = '4' where key = 'format';
+        end if;
         if exists (select 1 from ${t('meta')} where key = 'install' and value = 'started') then
             v_mode := 'install';
         end if;
@@ -464,7 +485,7 @@ begin
         create table ${t('meta')} (key text primary key, value text not null);
         create table ${t('run')} (
             id bigint generated always as identity primary key,
-            started_at timestamptz not null, ended_at timestamptz, outcome text not null);
+            started_at timestamptz not null, ended_at timestamptz, outcome text not null, fingerprint text);
         create table ${t('snippet')} (uid text primary key, name text not null, state text not null, updated_at timestamptz not null);
         create table ${t('part_run')} (
             id bigint generated always as identity primary key,
@@ -487,7 +508,7 @@ begin
     insert into ${t('meta')} (key, value) values ('format', '${LEDGER_FORMAT}') on conflict (key) do nothing;
     perform set_config('migace.mode', v_mode, false);
     update ${t('run')} set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
-    insert into ${t('run')} (started_at, outcome) values (clock_timestamp(), 'running') returning id into v_run;
+    insert into ${t('run')} (started_at, outcome, fingerprint) values (clock_timestamp(), 'running', ${FINGERPRINT_OF_RUN}) returning id into v_run;
     perform set_config('migace.run', v_run::text, false);
     insert into ${t('log')} (run_id, at, event) values (v_run, clock_timestamp(), 'run started');
     if current_setting('migace.waited_since') <> '' then
@@ -1306,7 +1327,7 @@ begin
         raise notice 'Stopped. Nothing after the failed part was run.';
         return;
     end if;
-    insert into ${t('meta')} (key, value) values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\\S+)'))
+    insert into ${t('meta')} (key, value) values ('fingerprint', ${FINGERPRINT_OF_RUN})
     on conflict (key) do update set value = excluded.value;
     if current_setting('migace.mode') = 'install' then
         update ${t('meta')} set value = 'done' where key = 'install';

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { LEDGER_FORMAT } from '@migace/postgresql';
 import { createScriptDatabase, scriptWith } from './support.js';
 
 const { empty, exec, rows, run, runFailing } = createScriptDatabase();
@@ -70,11 +71,11 @@ describe('expect-rows', () => {
 // M4.7-AC-09
 describe('A ledger of format 2', () => {
     test('gets the number of changed rows in the table of the tries and the table of batches at the start of the next run', async () => {
-        await empty(ITEMS, 'alter table mig_part_run drop column rows_changed', 'drop table mig_batch', "update mig_meta set value = '2' where key = 'format'");
+        await empty(ITEMS, 'alter table mig_part_run drop column rows_changed', 'drop table mig_batch', 'alter table mig_run drop column fingerprint', "update mig_meta set value = '2' where key = 'format'");
 
         await run(await scriptWith(removeEmptyItems('{ at-least: 0, at-most: 50 }')));
 
-        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '3' }]);
+        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: String(LEDGER_FORMAT) }]);
         expect(await tries()).toEqual([{ state: 'done', rows: 3, error_message: null }]);
         expect(await rows('select count(*)::integer as batches from mig_batch')).toEqual([{ batches: 0 }]);
     });

@@ -147,7 +147,7 @@ The ledger is a set of detailed protocol tables. **[decided]** Table names are p
 
 | Table | Content |
 |---|---|
-| run | one row per invocation: time and outcome |
+| run | one row per invocation: time, outcome, and the fingerprint of the script that ran, from the start of the run, also when it fails (since format 4) |
 | snippet | state per snippet: pending, running, done, failed, skipped, retired, included |
 | part run | every attempt of every part: executed SQL, checksum, timing, full error |
 | batch | progress of batched data statements, so an interrupted run resumes: the last key, the portions and the rows so far (since format 3) |
@@ -158,6 +158,8 @@ The ledger is a set of detailed protocol tables. **[decided]** Table names are p
 The ledger lives in the migrated schema, so a dump of the schema carries its history. **[direction]**
 
 ## Application start
+
+**The first check of a launcher** ([M7.6](../specs/m7-6-fingerprint-in-the-run-and-the-launcher.md)). A runner that has the fingerprint file of the script asks the database before it sends the script, with the query that the script carries behind the line `-- @migace stored-fingerprint`. When the database holds the fingerprint of the script, no statement of the script is sent. The query reads the meta table of the ledger in the schema of the run, takes no lock and writes nothing. The rules are part of the [client contract](../../clients/contract/README.md). The proof never uses the check. **[decided]** that a launcher may do the first check; the rules are **[direction]**.
 
 The application compares its expected fingerprint with the one stored by the last successful migration and refuses to start on a mismatch that is not in the compatible set. **[decided]**
 
@@ -199,6 +201,7 @@ Every run starts the same way: **[direction]**
 **Ledger tables** **[direction]**
 
 - The ledger has a format number, stored in the meta table. The script upgrades an older format. It stops on a format that is newer than the one it knows.
+- Format 4 (M7.6) adds the fingerprint of the script to the row of a run. Runs from before have no value. Tested with a committed dump of a ledger of format 3.
 - Format 3 (M4.7) adds the table of the batches and, to every try, the number of rows that a data part changed.
 - Format 2 (M4.6) adds the table of the objects. A ledger of format 1 gets it at the start of the next run; this was the first real upgrade, tested with a database that the script of M4.5 left.
 - Ledger tables live in the application's schema. They are excluded from comparison and fingerprint. Their name prefix is a project setting.
