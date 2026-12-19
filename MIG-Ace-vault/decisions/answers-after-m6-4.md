@@ -75,6 +75,16 @@ Seventh round, 19 December 2026:
 - **The functions of MigQL.** The list of functions is not aligned with PostgreSQL, since more databases will be added. It is a concise list of functions that can be mapped to functions, native or written, on every supported database. The names follow what is common in SQL. Functions get aliases, to make snippets easier to read for people who know other databases. Recorded in [Functions](../migql/functions.md).
 - This is about the functions of MigQL statements. Question 94 is about the other list: the functions that a *native* PostgreSQL part may call, which must follow PostgreSQL itself.
 
+Eighth round, 19 December 2026:
+
+| Topic | Decision |
+|---|---|
+| 94 The lowest version | A project names in its configuration the lowest version of PostgreSQL that it supports, and MIG-Ace should use that version for its checks. The setting is `postgresql.version`. In the prototype MIG-Ace has one PostgreSQL, that of PGlite, so the committed lists of functions stand in for the lowest version, and the proof runs on the version of PGlite with a warning. Reading the list from a server of the lowest version, and proving on it, come with a database outside the process. |
+| 95a The quick fix | It adds the line `changed: `. The cursor stands behind it where that is possible. |
+| 95b A released snippet that is gone | It fails the build of the migration script. A snippet is marked as retired, never deleted. |
+| 95c | Five snippets, agreed. |
+| 96 A settled baseline | A baseline is a stable state. It does not lie in the middle of a series of corrections; it is one or two years back, when the problems are solved. MIG-Ace checks this where it can and warns, asks or stops, with an option to confirm. |
+
 ## Working assumptions of the review
 
 **[direction]**, specified in [M6.5](../specs/m6-5-corrections.md):
