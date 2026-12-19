@@ -10,6 +10,8 @@ export interface Plan {
     fingerprint?: string;
     /** In the order in which they run. */
     snippets: PlanSnippet[];
+    /** The archived snippets, in the order of their names. Not there in a project without an archive. */
+    archived?: PlanArchived[];
     /** What a new database gets: the statements of the schema folder that are no replaceable object, in order. */
     install: PlanStatement[];
     /** Views, functions, procedures and triggers, in the order of the files. Every run brings them up to date after the snippets. */
@@ -18,6 +20,15 @@ export interface Plan {
     extensions: string[];
     /** What the build reports without stopping: limits of this version and findings for upgrades without downtime. */
     findings: string[];
+}
+
+/**
+ * A snippet that left the script: its file is in the archive. Every database that the project supports has run it,
+ * so a run refuses a database whose ledger lacks it, and an install records it as included.
+ */
+export interface PlanArchived {
+    uid: string;
+    name: string;
 }
 
 /** A statement of the schema folder, with its file and line for messages, and its checksum. */

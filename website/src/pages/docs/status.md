@@ -7,7 +7,7 @@ lead: This site describes MIG-Ace as it will work. This page says how much of it
 
 ## In one paragraph
 
-The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, `mig make`, and `mig release` with the guard of released snippets work in a project; `mig archive` and `mig ls` are designed and not built yet. Nothing is released: there is no package to install.
+The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, `mig make`, and `mig release` with the guard of released snippets, and `mig archive` work in a project; `mig ls` is designed and not built yet. Nothing is released: there is no package to install.
 
 | Status | Meaning |
 |---|---|
@@ -90,7 +90,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |
 | `mig release` | Built |
 | [Moving the baseline](/docs/proof-loop/#moving-the-baseline) with `mig baseline --at <revision>`, and [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path) with `mig test --path` | Built |
-| The other [commands](/docs/commands/): `mig archive`, `mig ls` | Designed |
+| [`mig archive`](/docs/releases-and-branches/#archiving-old-snippets): the snippets that the baseline records move to `archive/<year>/`, and the script leaves them out | Built |
+| The other [commands](/docs/commands/): `mig ls` | Designed |
 
 ## Known defects in what is built
 

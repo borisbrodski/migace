@@ -129,6 +129,16 @@ async function replay(written: string, project: Project, proof: Proof, databases
     });
 }
 
+/** The states of a snippet in a ledger that say: this database has run it, or was installed with it. */
+export const RUN_STATES = ['done', 'included', 'skipped'];
+
+/** The snippets that the ledger of a database records, with their state. */
+export async function ledgerSnippets(database: Database, schema: string, prefix: string): Promise<Array<{ uid: string, name: string, state: string }>> {
+    const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
+    return (await database.query(`select uid, name, state from ${quoted(schema)}.${quoted(`${prefix}snippet`)} order by name`))
+        .map(row => ({ uid: String(row.uid), name: String(row.name), state: String(row.state) }));
+}
+
 export interface Baseline {
     name: string;
     /** The .sql files of the baseline, in the order of their names. */
@@ -201,6 +211,7 @@ export class Proof {
         const database = await this.databases.create();
         try {
             const proven = await this.load(database, baseline)
+                && await this.archiveIsRun(database, baseline, plan)
                 && await this.migrate(database, baseline.name, script, expected, 'migrated', 'B', `baseline ${baseline.name} after the migration`, plan);
             await this.dump(database, baseline.name);
             this.failedBaselines += proven ? 0 : 1;
@@ -275,6 +286,19 @@ export class Proof {
     }
 
     private passedExpected = true;
+
+    /**
+     * An archived snippet is no longer in the script, so the proof cannot run it: the baseline must record it as run.
+     * A snippet in the archive that the baseline has not run is a failure, with the two ways out.
+     */
+    private async archiveIsRun(database: Database, baseline: Baseline, plan: Plan): Promise<boolean> {
+        const ran = new Set((await ledgerSnippets(database, this.schema, this.prefix)).filter(each => RUN_STATES.includes(each.state)).map(each => each.uid));
+        const missing = (plan.archived ?? []).filter(each => !ran.has(each.uid));
+        return missing.length === 0 || this.line(baseline.name, `archive: ${count(missing.length, 'snippet')} that the baseline has not run`, false, missing.flatMap(each => [
+            `✗ the archived snippet ${each.name} is not recorded as run by the baseline ${baseline.name}.`,
+            `  The proof cannot run it, and no database is known to have it. Move it back to ${this.project.settings.get<string>('migrations')}/, or move the baseline.`,
+        ]));
+    }
 
     /** Loads the files of a baseline into a database, and reports it. */
     async load(database: Database, baseline: Baseline): Promise<boolean> {

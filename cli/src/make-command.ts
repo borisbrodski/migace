@@ -83,7 +83,9 @@ interface Written {
 function write(project: Project, snippets: GeneratedSnippet[], sources: MakeSources): Written[] {
     const folder = project.folder('migrations');
     fs.mkdirSync(folder, { recursive: true });
-    const existing = fs.readdirSync(folder, { recursive: true, encoding: 'utf8' }).map(file => /(\d{8}-\d{4})-[^/\\]*\.migql\.yaml$/.exec(file)?.[1]).filter(stamp => stamp !== undefined);
+    // A new snippet comes after every snippet, also after the archived ones.
+    const existing = [folder, ...(fs.existsSync(project.archive) ? [project.archive] : [])].flatMap(each => fs.readdirSync(each, { recursive: true, encoding: 'utf8' }))
+        .map(file => /(\d{8}-\d{4})-[^/\\]*\.migql\.yaml$/.exec(file)?.[1]).filter(stamp => stamp !== undefined);
     const stamps = stampsFor(sources.now(), existing, snippets.length);
     return snippets.map((snippet, index) => {
         const file = path.join(folder, fileName(stamps[index], snippet.name));

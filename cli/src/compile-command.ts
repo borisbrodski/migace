@@ -71,7 +71,7 @@ export async function compiledOf(project: Project, invocation: Invocation, paint
     const print = (kind: 'error' | 'warning', message: Message) =>
         stderr.write(`${revision === undefined ? '' : `${revision}:`}${relative(message)}:${message.line}:${message.column}: ${paint(kind, kind)}: ${message.message}\n`);
     // Without the guard no release file is read: the folder that is named does not exist.
-    const loaded = await loadProject(migrations, { releases: guard === 'off' ? path.join(migrations, '.no-releases') : project.releases });
+    const loaded = await loadProject(migrations, { releases: guard === 'off' ? path.join(migrations, '.no-releases') : project.releases, archive: project.archive });
     const inSnippets = (problem: Problem): Message => ({ folder: 'migrations', ...problem, text: problem.message });
     // The guard stops the proof and the release: there its findings are errors.
     const guarded = guard === 'error' ? loaded.problems.filter(problem => problem.code === RELEASED_PART).map(inSnippets) : [];

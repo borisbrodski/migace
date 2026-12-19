@@ -1,0 +1,171 @@
+{
+  "command": "cd migql && npx vitest run test/archive test/script/archive.test.ts",
+  "breaks": [
+    {
+      "name": "project: no snippet is archived",
+      "file": "migql/src/project.ts",
+      "text": "                archived: inArchive(document),",
+      "replacement": "                archived: false,"
+    },
+    {
+      "name": "project: every snippet is archived",
+      "file": "migql/src/project.ts",
+      "text": "                archived: inArchive(document),",
+      "replacement": "                archived: true,"
+    },
+    {
+      "name": "project: the archive is not read",
+      "file": "migql/src/project.ts",
+      "text": "const archived = archive !== undefined && fs.existsSync(archive) ? snippetFiles(archive) : [];",
+      "replacement": "const archived: string[] = [];"
+    },
+    {
+      "name": "project: an archive that does not exist is read",
+      "file": "migql/src/project.ts",
+      "text": "archive !== undefined && fs.existsSync(archive) ? snippetFiles(archive) : []",
+      "replacement": "archive !== undefined ? snippetFiles(archive) : []"
+    },
+    {
+      "name": "project: no warning for the wrong year",
+      "file": "migql/src/project.ts",
+      "text": "path.relative(archive, path.dirname(document.uri.fsPath)) === year) {",
+      "replacement": "true) {"
+    },
+    {
+      "name": "project: the warning names the year of the folder",
+      "file": "migql/src/project.ts",
+      "text": "const year = /^\\d{4}/.exec(entry?.name ?? '')?.[0];",
+      "replacement": "const year = /^\\d{4}/.exec(path.relative(archive, path.dirname(document.uri.fsPath)) || '2025')?.[0];"
+    },
+    {
+      "name": "plan: archived snippets stay in the plan",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    const snippets = project.snippets.filter(each => !each.archived)",
+      "replacement": "    const snippets = project.snippets"
+    },
+    {
+      "name": "plan: archived snippets are not named",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        ...(archived.length > 0 ? { archived } : {}),",
+      "replacement": ""
+    },
+    {
+      "name": "plan: an empty list of archived snippets",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        ...(archived.length > 0 ? { archived } : {}),",
+      "replacement": "        archived,"
+    },
+    {
+      "name": "ran: an archived part is asked from the ledger",
+      "file": "migql/generators/postgresql/expressions.ts",
+      "text": "    if (isArchived(AstUtils.getContainerOfType(part, isSnippet))) {\n        return 'true';\n    }",
+      "replacement": ""
+    },
+    {
+      "name": "script: no section for archived snippets",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if (archived.length === 0) {\n        return [];\n    }\n    const t = ",
+      "replacement": "    if (archived.length >= 0) {\n        return [];\n    }\n    const t = "
+    },
+    {
+      "name": "script: an install does not record the archived",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        on conflict (uid) do nothing;\n        return;",
+      "replacement": "        on conflict (uid) do nothing where false;\n        return;"
+    },
+    {
+      "name": "script: a failed snippet counts as run",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "s.state in ('done', 'included', 'skipped', 'retired'))\n    order by archived.position limit 1;",
+      "replacement": "true)\n    order by archived.position limit 1;"
+    },
+    {
+      "name": "script: the last missing snippet is named",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    order by archived.position limit 1;",
+      "replacement": "    order by archived.position desc limit 1;"
+    },
+    {
+      "name": "script: a missing archived snippet does not stop the run",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    perform set_config('migace.failed', v_message, false);\n    perform pg_temp.migace_log('failed', null, null, null, v_message);\n    raise notice 'FAILED: %', v_message;",
+      "replacement": "    raise notice 'FAILED: %', v_message;"
+    },
+    {
+      "name": "script: the failure is not in the log",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    perform pg_temp.migace_log('failed', null, null, null, v_message);\n    raise notice 'FAILED: %', v_message;",
+      "replacement": "    raise notice 'FAILED: %', v_message;"
+    },
+    {
+      "name": "archive: a dry run moves",
+      "file": "cli/src/archive-command.ts",
+      "text": "            if (!dry) {",
+      "replacement": "            if (true) {",
+      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+    },
+    {
+      "name": "archive: every snippet moves",
+      "file": "cli/src/archive-command.ts",
+      "text": "snippet && year && ran.has(snippet.uid) ?",
+      "replacement": "snippet && year ?",
+      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+    },
+    {
+      "name": "archive: a failed snippet counts as run",
+      "file": "cli/src/archive-command.ts",
+      "text": ".filter(each => RUN_STATES.includes(each.state)).map(each => each.uid));\n            } finally",
+      "replacement": "\n                    .map(each => each.uid));\n            } finally",
+      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+    },
+    {
+      "name": "archive: all into one folder",
+      "file": "cli/src/archive-command.ts",
+      "text": "path.join(project.archive, year, path.basename(from))",
+      "replacement": "path.join(project.archive, path.basename(from))",
+      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+    },
+    {
+      "name": "archive: an argument is taken",
+      "file": "cli/src/archive-command.ts",
+      "text": "            if (invocation.args.length > 0) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+    },
+    {
+      "name": "archive: a project with an error is archived",
+      "file": "cli/src/archive-command.ts",
+      "text": "            if (!compiled) {\n                return EXIT.problem;\n            }",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+    },
+    {
+      "name": "test: an archived snippet that the baseline has not run passes",
+      "file": "cli/src/test-command.ts",
+      "text": "                && await this.archiveIsRun(database, baseline, plan)\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+    },
+    {
+      "name": "compile: the archive is not read",
+      "file": "cli/src/compile-command.ts",
+      "text": ", archive: project.archive });",
+      "replacement": " });",
+      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+    },
+    {
+      "name": "make: the time stamps of the archive do not count",
+      "file": "cli/src/make-command.ts",
+      "text": "[folder, ...(fs.existsSync(project.archive) ? [project.archive] : [])]",
+      "replacement": "[folder]",
+      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+    },
+    {
+      "name": "path: an archived snippet is not known to its project",
+      "file": "cli/src/path.ts",
+      "text": "new Set([...plan.snippets, ...(plan.archived ?? [])].map(snippet => snippet.uid));",
+      "replacement": "new Set(plan.snippets.map(snippet => snippet.uid));",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/revisions.slow.test.ts -t archive"
+    }
+  ]
+}

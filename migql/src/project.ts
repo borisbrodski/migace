@@ -1,11 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { type LangiumDocument, URI } from 'langium';
+import { GrammarUtils, type LangiumDocument, URI } from 'langium';
 import { NodeFileSystem } from 'langium/node';
 import { DiagnosticSeverity } from 'vscode-languageserver-types';
 import { type Checksum, partChecksums } from './checksum/checksum.js';
 import type { Snippet } from './generated/ast.js';
 import { createMigqlServices } from './migql-module.js';
+import { markArchived, nameEntry } from './model/snippet.js';
 import { RELEASED_PART, type ReleaseGuard } from './releases/project-guard.js';
 
 const FILE_ENDING = '.migql.yaml';
@@ -29,6 +30,8 @@ export interface ProjectSnippet {
     snippet: Snippet;
     /** The checksum of every part, by the name of the part. */
     checksums: Map<string, Checksum>;
+    /** The file is in the archive folder: the snippet is read, and is no longer in the script. */
+    archived: boolean;
 }
 
 export interface Project {
@@ -47,14 +50,18 @@ export interface Project {
  * A file with problems does not stop the others: the problems of all files are collected.
  * `releases` is the folder of the release files; without it, the project file above the folder says where it is.
  * The problems of the release files stand after those of the snippets, each file relative to the folder.
+ * `archive` is the folder of the archived snippets. They are read with the others, so that their slugs stay taken
+ * and references to them are checked; each is marked as archived.
  */
-export async function loadProject(folder: string, options: { releases?: string } = {}): Promise<Project> {
+export async function loadProject(folder: string, options: { releases?: string, archive?: string } = {}): Promise<Project> {
     const { shared, migql } = createMigqlServices(NodeFileSystem);
     const documents = shared.workspace.LangiumDocuments;
     const builder = shared.workspace.DocumentBuilder;
     const root = path.resolve(folder);
     const guard = migql.releases.ReleaseGuard;
     guard.folder = options.releases === undefined ? undefined : path.resolve(options.releases);
+    const archive = options.archive === undefined ? undefined : path.resolve(options.archive);
+    const inArchive = (document: LangiumDocument) => archive !== undefined && !path.relative(archive, document.uri.fsPath).startsWith('..');
     const relative = (document: LangiumDocument) => path.relative(root, document.uri.fsPath).split(path.sep).join('/');
 
     const project = {
@@ -62,7 +69,8 @@ export async function loadProject(folder: string, options: { releases?: string }
         snippets: [] as ProjectSnippet[],
         problems: [] as Problem[],
         async refresh(): Promise<void> {
-            const onDisk = new Map(snippetFiles(root).map(file => [URI.file(file).toString(), file]));
+            const archived = archive !== undefined && fs.existsSync(archive) ? snippetFiles(archive) : [];
+            const onDisk = new Map([...snippetFiles(root), ...archived].map(file => [URI.file(file).toString(), file]));
             const deleted = documents.all.filter(document => !onDisk.has(document.uri.toString())).map(document => document.uri).toArray();
             const changed = [...onDisk].filter(([uri, file]) => {
                 const loaded = documents.getDocument(URI.parse(uri));
@@ -77,8 +85,14 @@ export async function loadProject(folder: string, options: { releases?: string }
                 file: relative(document),
                 snippet: document.parseResult.value as Snippet,
                 checksums: partChecksums(migql.parser.Lexer.tokenize(document.textDocument.getText()).tokens),
+                archived: inArchive(document),
             }));
-            project.problems = [...loaded.flatMap(document => problemsOf(document, relative(document))), ...releaseProblems(guard, root)];
+            project.snippets.filter(each => each.archived).forEach(each => markArchived(each.snippet));
+            project.problems = [
+                ...loaded.flatMap(document => [...problemsOf(document, relative(document)), ...(inArchive(document) ? misplaced(document, relative(document), archive!) : [])]
+                    .sort((a, b) => a.line - b.line || a.column - b.column)),
+                ...releaseProblems(guard, root),
+            ];
         },
     };
     await project.refresh();
@@ -101,6 +115,17 @@ const SEVERITY = {
     [DiagnosticSeverity.Information]: 'info',
     [DiagnosticSeverity.Hint]: 'hint',
 } as const;
+
+/** An archived snippet stands in the folder of the year of its time stamp. Another place is a warning with the folder where it belongs. */
+function misplaced(document: LangiumDocument, file: string, archive: string): Problem[] {
+    const entry = nameEntry(document.parseResult.value as Snippet);
+    const year = /^\d{4}/.exec(entry?.name ?? '')?.[0];
+    if (!entry || year === undefined || path.relative(archive, path.dirname(document.uri.fsPath)) === year) {
+        return [];
+    }
+    const { start } = (GrammarUtils.findNodeForProperty(entry.$cstNode, 'name') ?? entry.$cstNode!).range;
+    return [{ file, line: start.line + 1, column: start.character + 1, severity: 'warning', message: `An archived snippet stands in the folder of its year. This one belongs in ${year}/ of the archive.` }];
+}
 
 /** The problems of the release files, and the released snippets that are gone, each at its release file. */
 function releaseProblems(guard: ReleaseGuard, root: string): Problem[] {

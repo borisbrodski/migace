@@ -41,6 +41,14 @@ describe('A git revision', () => {
         expect(resolveRevision(project, 'HEAD~1', git.env).commit).toBe(first);
     });
 
+    test('that is a tag with a message is resolved to the commit that the tag points to', () => {
+        const git = repository();
+        git.git('tag', '--annotate', '--message', 'Release 1.1', 'v1.1');
+
+        expect(resolveRevision(path.join(git.folder, 'shop'), 'v1.1', git.env).commit).toBe(git.git('rev-parse', 'HEAD').trim());
+        expect(git.git('rev-parse', 'v1.1').trim()).not.toBe(git.git('rev-parse', 'HEAD').trim());
+    });
+
     test('that does not resolve is a usage error that names it', () => {
         const git = repository();
 

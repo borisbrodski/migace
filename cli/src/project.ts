@@ -21,6 +21,8 @@ export interface Project {
     color: boolean;
     /** The folder of the release files, as an absolute path. A project without a release has none. */
     releases: string;
+    /** The folder of the archived snippets, as an absolute path. A project that never archived has none. */
+    archive: string;
     /** A folder of a setting, as an absolute path. A command that needs it fails when it does not exist. */
     folder(name: 'schema' | 'migrations' | 'baselines'): string;
 }
@@ -46,6 +48,7 @@ export async function projectOf(invocation: Invocation, databases: DatabaseProvi
         engine,
         version: production,
         releases: path.join(settings.folder, settings.get<string>('releases')),
+        archive: path.join(settings.folder, settings.get<string>('archive')),
         color: color === 'always' || (color === 'auto' && environment.stdout.isTTY && environment.env.NO_COLOR === undefined),
         folder(name) {
             const folder = path.join(settings.folder, settings.get<string>(name));

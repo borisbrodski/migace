@@ -108,35 +108,37 @@ A database always applies every snippet it has not run yet, in name order. That 
 
 Harbour Books jumps from 1.1.1 to 1.3.0. There is no special path for this. The script applies everything that database is missing.
 
-The proof loop tests this jump in every build, because 1.1.1 is one of the releases it starts from.
+The [proof loop](/docs/proof-loop/) starts from the baseline, the oldest version that still runs at a store, so every build proves the longest jump. One special path can be replayed with [`mig test --path`](/docs/proof-loop/#a-concrete-upgrade-path).
 
 One more check runs at release time: a snippet that an older release shipped must still exist. If its file is gone, `mig release` fails and names the snippet and the release. The check reads the release files in your tree. A release on a branch that was never merged back is not seen yet.
 
-## Which releases are tested
+## The oldest version you support
 
-`migace.yaml` says which is the oldest release a database may still be on.
+A project keeps one [baseline](/docs/proof-loop/#baselines-where-the-migration-starts): a dump of the oldest version that still runs at a store. Every proof starts there.
 
-```yaml
-# migace.yaml
-upgrade-from: 1.1.0
+When no store is on that version any more, [move the baseline](/docs/proof-loop/#moving-the-baseline) to a later release:
+
+```text
+$ mig baseline 1.2.1 --at 1.2.1
 ```
-
-Every release from this one on is a starting point of the proof loop. When no store is on 1.1.0 any more, raise the value.
 
 ## Archiving old snippets
 
-After some years a project has hundreds of snippets that every store ran long ago.
+After some years a project has hundreds of snippets that every store ran long ago. They are the snippets that the baseline records as run. `mig archive` moves them out of the way:
 
 ```text
-$ mig archive --up-to 1.1.0
-Moved 2 snippets to migrations/archive/
-The starting schema is now release 1.1.0.
-Set upgrade-from: 1.1.0 in migace.yaml.
+$ mig archive
+1.2.1      loaded from baselines/1.2.1/                     ok
+
+moved 9 snippets, which the baseline 1.2.1 records as run
+  migrations/20260302-0900-customer-loyalty.migql.yaml -> archive/2026/20260302-0900-customer-loyalty.migql.yaml
+  ...
 ```
 
-- The old snippets move to a backup folder and leave the migration script.
-- The starting point of all migrations moves forward to that release.
-- `upgrade-from` in the [project file](/docs/configuration/) is set to that release, because older databases can no longer be upgraded in one step.
-- MIG-Ace still knows the archived snippets by their `uid`, so the records in older databases stay meaningful.
+- All active snippets are in one folder, `migrations/`. The archived ones are in `archive/`, in a folder per year. Where a file is says whether it is in the script.
+- You do not choose the snippets. The baseline does: it stands at the oldest version in production, so every database has run what it records.
+- The migration script no longer carries the archived snippets. It still knows them by their `uid`: a database that has not run one of them is older than the oldest version the script supports, and the run stops before it changes anything.
+- A new database is installed from the [schema folder](/docs/desired-schema/), and its ledger records the archived snippets like all others.
+- Archived snippets are still read. Their names stay taken, other snippets may refer to them, and a released one is still [protected](/docs/fixing-mistakes/).
 
-A database that is older than the new starting point is told which release to install first.
+`mig archive --dry-run` prints the list and moves nothing.

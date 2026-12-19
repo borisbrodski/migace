@@ -66,6 +66,7 @@ export function writeScript(plan: Plan): string {
     }
     const sections: Section[] = [
         ...start(plan),
+        ...archivedSections(plan),
         ...installSections(plan),
         ...plan.snippets.flatMap(snippet => snippetSections(snippet)),
         ...objectSections(plan),
@@ -158,6 +159,50 @@ function snippetStatements(snippet: PlanSnippet): Section[] {
         ...snippet.parts.flatMap(part => withComment(partSections(snippet, part), described('part', part.name, aboutPart(part)))),
         // A retired part does not count: the snippet is done when the others are.
         statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${activeParts(snippet)}, null)`),
+    ];
+}
+
+/**
+ * The snippets that left the script, because their files are in the archive. Every database that the project supports
+ * has run them. So a run refuses a database whose ledger lacks one of them, before the first part and without a
+ * change: that database is older than the oldest version that this script supports. An install records them as
+ * included, like the snippets of the script. A plan without archived snippets has no such section.
+ */
+function archivedSections(plan: Plan): Section[] {
+    const archived = plan.archived ?? [];
+    if (archived.length === 0) {
+        return [];
+    }
+    const t = (name: string) => `${SCHEMA}.${plan.ledgerPrefix}${name}`;
+    return [
+        inSchema(`create or replace function pg_temp.migace_archived(p_uids text[], p_names text[]) returns void language plpgsql as $migace$
+declare
+    v_missing text;
+    v_message text;
+begin
+    if current_setting('migace.failed') <> '' or nullif(current_setting('migace.run'), '') is null then
+        return;
+    end if;
+    if current_setting('migace.mode') = 'install' then
+        insert into ${t('snippet')} (uid, name, state, updated_at)
+        select uid, name, 'included', clock_timestamp() from unnest(p_uids, p_names) as archived (uid, name)
+        on conflict (uid) do nothing;
+        return;
+    end if;
+    select archived.name into v_missing from unnest(p_uids, p_names) with ordinality as archived (uid, name, position)
+    where not exists (select 1 from ${t('snippet')} s where s.uid = archived.uid and s.state in ('done', 'included', 'skipped', 'retired'))
+    order by archived.position limit 1;
+    if v_missing is null then
+        return;
+    end if;
+    v_message := format('This database is older than the oldest version that this script supports: its ledger does not have the snippet %s, which is archived. '
+        || 'Upgrade the database first with a release that still has this snippet.', v_missing);
+    perform set_config('migace.failed', v_message, false);
+    perform pg_temp.migace_log('failed', null, null, null, v_message);
+    raise notice 'FAILED: %', v_message;
+end
+$migace$`),
+        statement(`select pg_temp.migace_archived(${list(archived.map(each => each.uid))}, ${list(archived.map(each => each.name))})`),
     ];
 }
 

@@ -117,7 +117,8 @@ export async function stepWith(proof: Proof, database: Database, label: string, 
     texts: { expected: string, step: number, project: string, newer: string }): Promise<Stepped | undefined> {
     const schema = project.settings.get<string>('postgresql.schema');
     const prefix = project.settings.get<string>('ledger.prefix');
-    const known = new Set(plan.snippets.map(snippet => snippet.uid));
+    // An archived snippet is a snippet of the project, though the script has left it out.
+    const known = new Set([...plan.snippets, ...(plan.archived ?? [])].map(snippet => snippet.uid));
     const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
     const ran = await database.query(`select uid, name from ${quoted(schema)}.${quoted(`${prefix}snippet`)} order by name`);
     const lost = ran.find(row => !known.has(String(row.uid)));

@@ -27,6 +27,7 @@ postgresql:
 schema: schema/
 migrations: migrations/
 releases: releases/
+archive: archive/
 
 upgrade-from: 1.1.0
 compatible-with: 1.2.0
@@ -42,6 +43,7 @@ reference-tables:
 | `schema` | The folder with the [desired schema](/docs/desired-schema/). | `schema/` |
 | `migrations` | The folder with the snippets. | `migrations/` |
 | `releases` | The folder with the [release files](/docs/releases-and-branches/). | `releases/` |
+| `archive` | The folder with the [archived snippets](/docs/releases-and-branches/#archiving-old-snippets), one folder per year. | `archive/` |
 | `baselines` | A folder with database dumps you add yourself, for the [proof loop](/docs/proof-loop/). | none |
 | `upgrade-from` | The oldest release a database may still be on. Every release from here on is tested as a starting point. | the first release |
 | `compatible-with` | The oldest application version that may run during an upgrade. See [Zero-downtime changes](/docs/zero-downtime/). | the current release |

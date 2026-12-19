@@ -1,6 +1,7 @@
 import { AstUtils } from 'langium';
 import type { DataType, Expression, RanCondition, Select } from '../../src/generated/ast.js';
 import { isFormerNamesEntry, isSnippet, isUidEntry } from '../../src/generated/ast.js';
+import { isArchived } from '../../src/model/snippet.js';
 import { isConditionName } from '../../src/references/names.js';
 import { type TypeSpec, typeSpecOf } from '../../src/actions/parameters.js';
 import { knownStandardName, knownType } from '../../src/types.js';
@@ -105,7 +106,11 @@ function ranCondition(node: RanCondition): string {
         throw new Error(`The part "${node.part.$refText}" of a "ran" condition is not known, or its snippet has no uid.`);
     }
     if (node.release) {
-        throw new NeedsReleaseFiles(`"ran ${node.part.$refText} from ${node.release}" needs the checksums of a release file. Release files are not built yet; write the condition without "from".`);
+        throw new NeedsReleaseFiles(`"ran ${node.part.$refText} from ${node.release}" needs the checksums of a release file. A condition cannot read them yet; write the condition without "from".`);
+    }
+    // Every database that the project supports has run an archived snippet: the answer is known without the ledger.
+    if (isArchived(AstUtils.getContainerOfType(part, isSnippet))) {
+        return 'true';
     }
     // The ledger may hold the rows of the part under a name it had before.
     const names = [part.name, ...part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names)];

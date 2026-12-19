@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import { PGLITE } from '@migace/postgresql';
 import { type Command, EXIT, type Option } from './command.js';
+import { archiveCommand } from './archive-command.js';
 import { baselineCommand } from './baseline-command.js';
 import { compileCommand } from './compile-command.js';
 import { configCommand } from './config-command.js';
@@ -31,7 +32,7 @@ export const COMMANDS: Command[] = [
     baselineCommand(PGLITE),
     makeCommand(PGLITE),
     releaseCommand(PGLITE),
-    notBuilt('archive', 'Moves the snippets of old releases out of the way.'),
+    archiveCommand(PGLITE),
     notBuilt('ls', 'Lists the snippets and their state.'),
 ];
 

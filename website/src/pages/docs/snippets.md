@@ -58,6 +58,12 @@ uid: 01JF4C9S2M7H5K3P8V6N1Y0E4R
 
 Because identity and position are separate, you can rename a snippet to move it, even after it was released. Databases that already ran it still recognise it. See [Fixing mistakes](/docs/fixing-mistakes/).
 
+## Where snippets are
+
+All active snippets are in one folder, `migrations/`. They run in the order of their names, so the time stamp decides.
+
+Snippets that every database has run long ago can leave that folder: [`mig archive`](/docs/releases-and-branches/#archiving-old-snippets) moves them into `archive/`, one folder per year. An archived snippet is no longer in the migration script. Its name stays taken, and other snippets may still refer to it.
+
 ## Parts
 
 Each entry under `parts` has a name and one operation.

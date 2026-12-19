@@ -14,7 +14,7 @@ lead: MIG-Ace has a handful of commands. With the Gradle plugin, each one is als
 | `mig baseline <name>` | `migBaseline` | Makes a baseline, or moves it to a later release. |
 | `mig compile` | `migCompile` | Writes the migration script. |
 | `mig release <version>` | `migRelease` | Writes the release file. |
-| `mig archive` | `migArchive` | Moves old snippets to the archive and moves the starting schema forward. |
+| `mig archive` | `migArchive` | Moves the snippets that every database has run into the archive. |
 | `mig config` | | Shows the settings in use and where each one comes from. |
 | `mig ls` | | Starts the language server for editors. |
 
@@ -115,12 +115,15 @@ Run it in your release build, after `mig test`, and commit the file it writes. I
 ## `mig archive`
 
 ```text
-$ mig archive --up-to 1.1.0
+$ mig archive
 ```
 
-Moves old snippets to the archive, moves the starting schema forward and sets `upgrade-from` in `migace.yaml`.
+Moves the snippets that the baseline records as run from `migrations/` into `archive/<year>/`. The migration script leaves them out from then on. See [Archiving old snippets](/docs/releases-and-branches/#archiving-old-snippets).
 
-See [Releases and branches](/docs/releases-and-branches/).
+| Option | Meaning |
+|---|---|
+| `--from <baseline>` | The baseline that says which snippets are old, where the project has several. |
+| `--dry-run` | Prints the snippets that would be moved. Moves nothing. |
 
 ## `mig config`
 

@@ -99,8 +99,14 @@ export async function compileProject(project: Project, options: CompileOptions =
     const schema = options.schemaFolder ? readSchemaFolder(options.schemaFolder) : { install: [], objects: [], extensions: [], problems: [] };
     problems.push(...schema.problems.map(inSchema));
     const findings = limits(schema).map(finding => inSchema(finding.slice('schema/'.length)));
-    const snippets = [...project.snippets]
-        .sort((a, b) => compareNames(nameEntry(a.snippet)?.name ?? '', nameEntry(b.snippet)?.name ?? ''))
+    const byName = (a: ProjectSnippet, b: ProjectSnippet) => compareNames(nameEntry(a.snippet)?.name ?? '', nameEntry(b.snippet)?.name ?? '');
+    // An archived snippet is read and checked, and is no part of the script.
+    const archived = project.snippets.filter(each => each.archived).sort(byName).flatMap(each => {
+        const uid = each.snippet.entries.find(isUidEntry)?.value;
+        return uid ? [{ uid, name: nameEntry(each.snippet)!.name }] : [];
+    });
+    const snippets = project.snippets.filter(each => !each.archived)
+        .sort(byName)
         .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION));
     if (problems.length > 0) {
         throw new PlanError(problems);
@@ -115,6 +121,7 @@ export async function compileProject(project: Project, options: CompileOptions =
         ledgerPrefix: options.ledgerPrefix ?? 'mig_',
         ...(options.fingerprint ? { fingerprint: options.fingerprint } : {}),
         snippets: snippets.filter((snippet): snippet is PlanSnippet => snippet !== undefined),
+        ...(archived.length > 0 ? { archived } : {}),
         install: schema.install.map(plain),
         objects: schema.objects.map(plain),
         extensions: schema.extensions,

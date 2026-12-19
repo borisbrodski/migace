@@ -15,3 +15,17 @@ export function partsOf(snippet: Snippet): Part[] {
 export function slugOf(snippet: Snippet): string | undefined {
     return nameEntry(snippet)?.name.replace(/^\d{8}-\d{4}-/, '');
 }
+
+const ARCHIVED = new WeakSet<Snippet>();
+
+/**
+ * Marks a snippet as archived: its file is in the archive folder, so it is no longer in the script. Every database
+ * that the project supports has run it.
+ */
+export function markArchived(snippet: Snippet): void {
+    ARCHIVED.add(snippet);
+}
+
+export function isArchived(snippet: Snippet | undefined): boolean {
+    return snippet !== undefined && ARCHIVED.has(snippet);
+}

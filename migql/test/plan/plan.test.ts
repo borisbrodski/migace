@@ -280,7 +280,7 @@ describe('What cannot be compiled', () => {
             '20260302-0900-first': ['parts:', '  - link:', '      do: delete from t'],
             '20260303-0900-repair': ['parts:', '  - p:', '      when: ran first.link from 1.2.0', '      do: delete from t'],
         }))).toEqual([
-            '20260303-0900-repair.migql.yaml, part "p": "ran first.link from 1.2.0" needs the checksums of a release file. Release files are not built yet; write the condition without "from".',
+            '20260303-0900-repair.migql.yaml, part "p": "ran first.link from 1.2.0" needs the checksums of a release file. A condition cannot read them yet; write the condition without "from".',
         ]);
     });
 

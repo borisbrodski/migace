@@ -90,6 +90,7 @@ export const DEFINITIONS: Definition[] = [
     folder('migrations'),
     folder('baselines'),
     folder('releases'),
+    folder('archive'),
     {
         name: 'ledger.prefix', kind: 'project', default: 'mig_',
         check: value => {

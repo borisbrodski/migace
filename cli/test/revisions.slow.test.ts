@@ -446,6 +446,33 @@ describe('mig baseline --at', () => {
         expect(repository.state()).toEqual(before);
     });
 
+    // M7.3-AC-13
+    test('reads the project of a revision with the archive of that revision', async () => {
+        const repository = new TestRepository();
+        fs.cpSync(BOOKSHOP, repository.folder, { recursive: true });
+        repository.write({ '.gitignore': 'build/\n' });
+        // A baseline of now, and every snippet that it records in the archive.
+        expect((await run(repository, ['baseline', 'now'])).code).toBe(0);
+        repository.remove('baselines/1.0.0');
+        expect((await run(repository, ['archive'])).stdout).toContain('moved 10 snippets, which the baseline now records as run\n');
+        repository.write({
+            'migrations/20261001-0900-order-note.migql.yaml': ['migration: 20261001-0900-order-note', 'uid: 01JK0000000000000000000001', 'parts:', '  - add-note:', '      do: alter table orders add column note varchar(200)',
+                'testdata:', '  - table: orders', '    fill: all', "    row: { note: 'a note' }", ''].join('\n'),
+            [TABLES]: bookshop(TABLES).replace('  status_id   bigint        not null,', '  status_id   bigint        not null,\n  note        varchar(200),'),
+        });
+        expect(fs.readFileSync(path.join(repository.folder, TABLES), 'utf8')).toContain('note        varchar(200)');
+        repository.commit('Archived, and one more snippet', 'archived');
+        // The working tree goes on: the archive is emptied again there.
+        repository.remove('archive');
+        repository.commit('The archive is gone here');
+
+        const { code, stdout } = await run(repository, ['baseline', 'later', '--at', 'archived']);
+
+        expect(stdout).toContain(row('archived', 'migrated: 1 snippet, 1 part'));
+        expect(stdout).toContain('  1 snippet ran: 20261001-0900-order-note\n');
+        expect(code).toBe(0);
+    });
+
     // M7.2 choice 5
     test('asks no LLM, also when one is configured', async () => {
         const repository = history();

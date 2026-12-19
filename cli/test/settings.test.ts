@@ -22,6 +22,7 @@ const DEFAULTS = [
     ['migrations', 'migrations/', 'default'],
     ['baselines', 'baselines/', 'default'],
     ['releases', 'releases/', 'default'],
+    ['archive', 'archive/', 'default'],
     ['ledger.prefix', 'mig_', 'default'],
     ['color', 'auto', 'default'],
     ['llm.endpoint', 'none', 'default'],
@@ -88,7 +89,7 @@ describe('The project file', () => {
         const { code, rows } = await config({
             'migace.yaml': [
                 'dialects: [postgresql]', 'postgresql:', '  version: 16', '  schema: Shop One', 'schema: db/schema', 'migrations: db/migrations',
-                'baselines: db/baselines', 'releases: db/releases', 'ledger:', '  prefix: lg_',
+                'baselines: db/baselines', 'releases: db/releases', 'archive: db/archive', 'ledger:', '  prefix: lg_',
             ].join('\n'),
         });
 
@@ -102,8 +103,10 @@ describe('The project file', () => {
             ['baselines', 'db/baselines/', 'migace.yaml'],
             // M7.1-AC-02
             ['releases', 'db/releases/', 'migace.yaml'],
+            // M7.3 choice 1
+            ['archive', 'db/archive/', 'migace.yaml'],
             ['ledger.prefix', 'lg_', 'migace.yaml'],
-            ...DEFAULTS.slice(8),
+            ...DEFAULTS.slice(9),
         ]);
     });
 
@@ -122,7 +125,7 @@ describe('A key that this version does not know', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: dialects, postgresql.version, postgresql.schema, ' +
-            'schema, migrations, baselines, releases, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
+            'schema, migrations, baselines, releases, archive, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
     });
 
     test('also below a key', async () => {
