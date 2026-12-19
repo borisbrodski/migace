@@ -12,7 +12,7 @@ A task for the implementation session, on the owner's computer. Decided by the o
 | Name | Where | State |
 |---|---|---|
 | `org.openbrod` | Maven Central namespace | belongs to the owner; nothing to do |
-| `migace` | npm package | to reserve, with the placeholder package |
+| `migace` | npm package | reserved on 19 December 2026 with version 0.0.1, owned by the npm user `boris.brodski`; see the [journal](../journal/2026-12-19-npm-name-reserved.md) |
 | `@openbrod` | npm organisation (scope) | created by the owner on 19 December 2026 |
 | `@migace` | npm organisation (scope) | not available: the name is taken as a user or an organisation on npm |
 
