@@ -112,7 +112,7 @@ Before (run of `e0badd9`), on Linux: `npm test` 10 min, then the coverage run 12
 | `m6-3-llm-test-data.json` | 22 | 22 |
 | `m6-4-check-values.json` | 35 | 35, one of them by the time limit |
 | `m6-4-rings.json` | 43 | 43 |
-| `review-of-mig-make.json` | 50 | see below |
+| `review-of-mig-make.json` | 50 | 50 |
 
 ### A break that never ends
 
