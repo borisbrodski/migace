@@ -27,7 +27,7 @@ Generating the DDL from the entity classes stays with the build of the applicati
 ## Names
 
 - The Maven namespace `org.openbrod` belongs to the owner. **[decided]**
-- The npm name `migace` is reserved by the owner with the package in `tools/npm-placeholder/`, version 0.0.1, which has no code. The npm scope `@migace`, the name of the packages inside the workspace, should be reserved as an organisation too, so that nobody else can publish under it.
+- The npm name `migace` is reserved by the owner with the package in `tools/npm-placeholder/`, version 0.0.1, which has no code. The npm scope of the owner is `@openbrod`, created on 19 December 2026; `@migace` was not available. The packages inside the workspace move to that scope. **[decided]**
 
 ## What follows
 

@@ -13,7 +13,8 @@ A task for the implementation session, on the owner's computer. Decided by the o
 |---|---|---|
 | `org.openbrod` | Maven Central namespace | belongs to the owner; nothing to do |
 | `migace` | npm package | to reserve, with the placeholder package |
-| `@migace` | npm organisation (scope) | to reserve on npmjs.com, by the owner |
+| `@openbrod` | npm organisation (scope) | created by the owner on 19 December 2026 |
+| `@migace` | npm organisation (scope) | not available: the name is taken as a user or an organisation on npm |
 
 ## The npm package `migace`
 
@@ -28,9 +29,14 @@ The placeholder is in `tools/npm-placeholder/`: version 0.0.1, a README, no code
 
 Publishing cannot be undone after 72 hours, and a version number can never be used again. That is why the placeholder is 0.0.1 and the first real version is 0.1.0.
 
-## The npm organisation `@migace`
+## The npm scope `@openbrod`
 
-The packages of the workspace are named `@migace/core`, `@migace/cli` and so on. They are never published. If a stranger owned the scope, they could publish packages with these names. The owner creates the organisation `migace` on npmjs.com ("Add Organization", free for public packages). The session cannot do this; it reminds the owner and notes in the journal when it is done.
+The owner created the organisation `openbrod` on npm. It matches the Maven namespace `org.openbrod` and can hold the other projects of the owner too. The name `migace` was not available as an organisation, so somebody holds it as a user or an organisation; no package is published under it.
+
+What follows for the repository, as a task of [M9.1](../specs/m9-1-npm-package.md):
+
+- The packages of the workspace are renamed from `@migace/…` to `@openbrod/migace-…`: `@openbrod/migace-core`, `@openbrod/migace-migql`, `@openbrod/migace-postgresql`, `@openbrod/migace-cli`. They are still never published. No name with the scope `@migace` stays in the repository, because a stranger could publish under that scope.
+- The package that users install stays the unscoped `migace`. Because another account has the name `migace`, the placeholder is published soon.
 
 ## The npm account
 

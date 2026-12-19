@@ -45,4 +45,5 @@ Each is **[direction]**.
 - **M9.1-AC-07** With Node older than 22 the command ends with one sentence that names the version it needs.
 - **M9.1-AC-08** The time from the start of `mig --version` to its end is at most half a second on the Linux runner, and `mig compile` of the bookshop at most two seconds; the journal has the numbers. A command loads only what it needs.
 - **M9.1-AC-09** `npm publish --dry-run` of the package passes in the workflow. Nothing is published.
+- **M9.1-AC-11** The packages of the workspace have the scope `@openbrod` and the names `@openbrod/migace-core`, `@openbrod/migace-migql`, `@openbrod/migace-postgresql` and `@openbrod/migace-cli`. A test of `tools/` fails when a file of the repository, the vault and the website included, names a package with the scope `@migace`. See [Reserving the public names](../engineering/reserving-names.md).
 - **M9.1-AC-10** The README of the repository and the page Getting started say how to install; the status page says what is built.
