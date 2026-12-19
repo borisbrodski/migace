@@ -1,0 +1,10 @@
+{
+  "name": "migace",
+  "version": "0.0.1",
+  "description": "MIG-Ace: schema migrations for PostgreSQL and Hibernate, proven on a database with data. This version only reserves the name; the first usable version is 0.1.0.",
+  "license": "Apache-2.0",
+  "homepage": "https://migace.openbrod.org",
+  "repository": { "type": "git", "url": "git+https://github.com/borisbrodski/migace.git" },
+  "keywords": ["migration", "schema", "postgresql", "hibernate"],
+  "files": ["README.md"]
+}
