@@ -84,6 +84,7 @@ A build writes a JSON file next to the script, with the name of the script and `
 | `fingerprint` | `s1:` and the SHA-256 digest, in hexadecimal digits, of the script without its fingerprint line and the line end of that line. |
 | `script` | The file name of the script, without a folder. |
 | `ledger-prefix` | The start of the names of the tables of the ledger: small letters, digits and `_`. The meta table is `<ledger-prefix>meta`. |
+| `name` | Only for a project that names its setup: the `name` of `migace.yaml`. In a cluster, every pod that uses the schema carries it as the value of the label `migace.openbrod.org/setup`. |
 | `compatible` | Only for a script with phases: a list of the fingerprints of the releases from which its phase `start` may run. A reader that does not need it reads over it. |
 | `format` | The version of the form of this file: `2`. |
 

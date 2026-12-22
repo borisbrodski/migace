@@ -67,6 +67,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | The phases `start` and `finish` for [upgrades without downtime](/docs/zero-downtime/): `phase: finish` on a part, `--phase`, `migrateStart()` and `migrateFinish()`, the state of an upgrade in the database, and the start-up check of both versions during it | Built for a project with `ha.enabled` |
 | The proof of a rolling upgrade: for every release that can be running, `mig test` runs the start phase and checks after every part that the release still works, then the finish phase, which must give `schema/`; views and functions of a release must stay as they were; `mig ha-baseline`, `mig release --ha-relevant`, and the settings for triggers | Built. The proof does not check that the new version works between the two phases, and the walks run without the test data of the snippets |
 | A rename that MIG-Ace splits over the two phases, and `phase: finish` written by `mig make` | Designed |
+| [Rolling upgrades in Kubernetes](/docs/kubernetes/): in a cluster the runner asks the API before `finish` goes on, and stops while a pod of the setup carries another fingerprint; `start` looks at the setup; an application proves the marks of its own pod; `--namespaces`, `--no-cluster-check`, `--strict-setup` | Built, with recorded answers of the API in the tests |
+| The Helm chart with the Jobs of `start` and `finish`, the rights in the namespace and the helpers for a pod template, and the same as plain YAML; under the level `restricted` of pod security | Built and rendered in the tests. The tests on a real cluster, `npm run test:cluster`, are written and were not yet run on a cluster; nothing was tested on [OpenShift](/docs/openshift/) |
 
 ## Running it
 

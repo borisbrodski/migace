@@ -165,6 +165,7 @@ $ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main --phase fin
 - `finish` is the point of no return. Run it when you are sure that no old instance is left.
 - An application that runs the script itself when it starts must pass the phase too, because several versions start during a rolling upgrade: `MigAce.forSchema(dataSource, "public").migrateStart()`. `finish` is never the job of an application at its start; a step of your deployment calls it, with `--phase finish` or `migrateFinish()`.
 - Without a phase the script does everything in one run, as for an upgrade with the application stopped.
+- In a cluster, `finish` first asks Kubernetes whether a pod of an older release is left, and stops if one is. See [Rolling upgrades in Kubernetes](/docs/kubernetes/).
 
 The database knows how far an upgrade is, and the script refuses a step that is out of order:
 

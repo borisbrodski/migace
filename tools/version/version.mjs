@@ -18,7 +18,7 @@ export function mavenVersion(version) {
     return version.replace(/-dev$/, '-SNAPSHOT');
 }
 
-/** Writes another version into version.txt, every package of the workspace and the lock of the dependencies. */
+/** Writes another version into version.txt, every package of the workspace, the lock of the dependencies, and the chart for Kubernetes. */
 export function writeVersion(root, version) {
     if (!VERSION.test(version)) {
         throw new Error(`"${version}" is no version of MIG-Ace. Write three numbers, such as 0.1.0, or 0.2.0-dev between two releases.`);
@@ -35,5 +35,12 @@ export function writeVersion(root, version) {
         lock.packages[folder].version = version;
     }
     fs.writeFileSync(lockFile, `${JSON.stringify(lock, undefined, 2)}\n`);
+    // The chart for Kubernetes is an artifact of MIG-Ace, and the example chart names it as a dependency.
+    const inChart = (file, line) => {
+        const chart = path.join(root, 'clients/kubernetes', file);
+        fs.writeFileSync(chart, fs.readFileSync(chart, 'utf8').replace(line, `$1${version}`));
+    };
+    inChart('chart/migace/Chart.yaml', /^(version: ).*$/m);
+    inChart('example/bookshop/Chart.yaml', /^( {2}- name: migace\n {4}version: ).*$/m);
     fs.writeFileSync(path.join(root, 'version.txt'), `${version}\n`);
 }

@@ -81,6 +81,9 @@ On Windows the separator of the class path is `;`. The JDBC driver is not part o
 | `--phase <phase>` | `start` or `finish`, for an upgrade while older instances of the application run. Without it, or with `all`, the run does everything. Only a script with phases knows it. |
 | `--check` | Sends nothing: compares the fingerprint file next to the script with the fingerprint that the database holds, as `MigAceCheck` does. Exit code 1 when the schema is not at the state of the script. |
 | `--packed` | In place of the script file: takes the script and its fingerprint file from the class path, at `META-INF/migace/`, as `migrateIfRequired()` does. |
+| `--namespaces <a,b>` | With `--phase` in a cluster: more namespaces whose pods use the schema, beside the one of the run. |
+| `--no-cluster-check` | With `--phase finish` in a cluster: does not ask the cluster whether older instances of the application still run. The run says so in its first line. |
+| `--strict-setup` | With `--phase start` in a cluster: fails when the setup is not ready for the phase `finish`, where it warns otherwise. |
 
 - **Password.** It is read from the environment variable `MIGACE_PASSWORD`. Without the variable the program asks for it. There is no option for it.
 - **Output.** The notices go to the standard output, one per line. An error goes to the standard error. A password is never printed, also not one that stands inside the address.

@@ -1,0 +1,264 @@
+{
+  "command": "npx vitest run --config tools/vitest.config.ts kubernetes",
+  "breaks": [
+    {
+      "name": "chart: the Job of start runs only before an upgrade",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "helm.sh/hook: pre-install,pre-upgrade\nhelm.sh/hook-weight: {{ . | quote }}",
+      "replacement": "helm.sh/hook: pre-upgrade\nhelm.sh/hook-weight: {{ . | quote }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the service account comes after the Job of start",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "kind: ServiceAccount\nmetadata:\n  name: {{ include \"migace.name\" . }}\n  namespace: {{ .Release.Namespace }}\n  annotations:\n    {{- include \"migace.beforeTheRelease\" \"-10\"",
+      "replacement": "kind: ServiceAccount\nmetadata:\n  name: {{ include \"migace.name\" . }}\n  namespace: {{ .Release.Namespace }}\n  annotations:\n    {{- include \"migace.beforeTheRelease\" \"10\"",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the Role may delete pods",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "    resources: [\"pods\"]\n    verbs: [\"get\", \"list\"]",
+      "replacement": "    resources: [\"pods\"]\n    verbs: [\"get\", \"list\", \"delete\"]",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the Role does not name the stateful sets",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "    resources: [\"deployments\", \"statefulsets\"]",
+      "replacement": "    resources: [\"deployments\"]",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the Role is one of the whole cluster",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:",
+      "replacement": "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the rights are in the namespace of the release only",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- range prepend (.Values.migace.namespaces | default list) .Release.Namespace | uniq }}",
+      "replacement": "{{- range list .Release.Namespace }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the binding names an account of the other namespace",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "    namespace: {{ $.Release.Namespace }}",
+      "replacement": "    namespace: {{ . }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the Job of finish runs after every upgrade",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if (.Values.migace.finish | default dict).run }}",
+      "replacement": "{{- if true }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the value does not start the Job of finish",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if (.Values.migace.finish | default dict).run }}",
+      "replacement": "{{- if false }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the CronJob of finish is not suspended",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "  suspend: true",
+      "replacement": "  suspend: false",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: a pod may run as root",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "  securityContext:\n    runAsNonRoot: true\n",
+      "replacement": "  securityContext:\n",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: no seccomp profile",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "    seccompProfile:\n      type: RuntimeDefault\n",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the root file system can be written",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "        readOnlyRootFilesystem: true",
+      "replacement": "        readOnlyRootFilesystem: false",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the capabilities stay",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "          drop: [\"ALL\"]",
+      "replacement": "          drop: []",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: privilege escalation is allowed",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "        allowPrivilegeEscalation: false",
+      "replacement": "        allowPrivilegeEscalation: true",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: a fixed user id",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "  securityContext:\n    runAsNonRoot: true\n",
+      "replacement": "  securityContext:\n    runAsUser: 1000\n    runAsNonRoot: true\n",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: no /tmp",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "      volumeMounts:\n        - name: tmp\n          mountPath: /tmp\n",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the script is not the packed one",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "        - --packed\n",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the phase start is told not to check the cluster",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "        {{- if and (eq .phase \"finish\") (eq (toString $migace.clusterCheck) \"false\") }}",
+      "replacement": "        {{- if (eq (toString $migace.clusterCheck) \"false\") }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the cluster is never checked",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "        {{- if and (eq .phase \"finish\") (eq (toString $migace.clusterCheck) \"false\") }}",
+      "replacement": "        {{- if (eq .phase \"finish\") }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the phase finish gets the strict setup",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "        {{- if and (eq .phase \"start\") $migace.strictSetup }}",
+      "replacement": "        {{- if $migace.strictSetup }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the namespaces with a space between them",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "        - {{ join \",\" . | quote }}",
+      "replacement": "        - {{ join \" \" . | quote }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the Jobs run with the default service account",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "  serviceAccountName: {{ include \"migace.name\" .root }}",
+      "replacement": "  serviceAccountName: default",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the password of another key",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "| default \"password\" | quote }}",
+      "replacement": "| default \"secret\" | quote }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the label of the setup has another name",
+      "file": "clients/kubernetes/chart/migace/templates/_marks.tpl",
+      "text": "migace.openbrod.org/setup: {{ required",
+      "replacement": "migace.openbrod.org/name: {{ required",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the fingerprint is a label",
+      "file": "clients/kubernetes/chart/migace/templates/_marks.tpl",
+      "text": "      fieldPath: metadata.annotations['migace.openbrod.org/fingerprint']",
+      "replacement": "      fieldPath: metadata.labels['migace.openbrod.org/fingerprint']",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the variable of the setup has another name",
+      "file": "clients/kubernetes/chart/migace/templates/_marks.tpl",
+      "text": "- name: MIGACE_SETUP",
+      "replacement": "- name: MIGACE_NAME",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "plain YAML: keeps what only Helm reads",
+      "file": "tools/kubernetes/render.mjs",
+      "text": ".filter(([name]) => !name.startsWith('helm.sh/'))",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "check: the marks are asked for outside a cluster",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (!file.rolling || environment.apply(\"KUBERNETES_SERVICE_HOST\") == null) {",
+      "replacement": "        if (!file.rolling) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: the marks are asked for without rolling upgrades",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (!file.rolling || environment.apply(\"KUBERNETES_SERVICE_HOST\") == null) {",
+      "replacement": "        if (environment.apply(\"KUBERNETES_SERVICE_HOST\") == null) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "runner: the veto also outside a cluster",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "            if (\"finish\".equals(phase) && !inCluster) {",
+      "replacement": "            if (false) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "runner: --no-cluster-check is ignored",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "            } else if (\"finish\".equals(phase) && !clusterCheck) {",
+      "replacement": "            } else if (false) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "runner: the phase start looks at the setup outside a cluster",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "            } else if (\"start\".equals(phase) && inCluster) {",
+      "replacement": "            } else if (\"start\".equals(phase)) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "runner: a strict setup only warns",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                if (strictSetup && !problems.isEmpty()) {",
+      "replacement": "                if (false) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "runner: a namespace is asked twice",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                    if (!namespaces.contains(namespace)) {",
+      "replacement": "                    if (true) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "fingerprint file: no name of the setup",
+      "file": "cli/src/compile-command.ts",
+      "text": "...(name === undefined ? {} : { name }), ",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/compile.test.ts test/settings.test.ts"
+    },
+    {
+      "name": "settings: any text is a name of a setup",
+      "file": "cli/src/settings.ts",
+      "text": "            if (typeof value !== 'string' || !/^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$/.test(value)) {",
+      "replacement": "            if (typeof value !== 'string') {",
+      "command": "cd cli && npx vitest run test/compile.test.ts test/settings.test.ts"
+    }
+  ]
+}

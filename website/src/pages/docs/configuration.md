@@ -37,6 +37,7 @@ reference-tables:
 
 | Setting | Meaning | Default |
 |---|---|---|
+| `name` | The name of the setup, such as `bookshop`. In a cluster, every pod that uses the schema carries it as a label; see [Rolling upgrades in Kubernetes](/docs/kubernetes/). At most 63 letters, digits, `-`, `_` and `.`. | none |
 | `dialects` | The databases the project supports. See [Native SQL](/docs/native-sql/). | `postgresql` |
 | `postgresql.version` | The major PostgreSQL version of the temporary database. Use the version you run in production. | required |
 | `schema` | The folder with the [desired schema](/docs/desired-schema/). | `schema/` |

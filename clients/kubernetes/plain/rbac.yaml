@@ -1,0 +1,43 @@
+# The rights of the two Jobs: a service account that may list the pods, deployments and stateful sets of the namespace.
+# Written by "node tools/kubernetes/render.mjs" from the chart of MIG-Ace. Change the chart, not this file.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bookshop-migace
+  namespace: shop
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bookshop-migace
+  namespace: shop
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - get
+      - list
+  - apiGroups:
+      - apps
+    resources:
+      - deployments
+      - statefulsets
+    verbs:
+      - get
+      - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bookshop-migace
+  namespace: shop
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bookshop-migace
+subjects:
+  - kind: ServiceAccount
+    name: bookshop-migace
+    namespace: shop

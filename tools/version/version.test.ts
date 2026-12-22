@@ -72,8 +72,29 @@ describe('Setting another version', () => {
             (lock.packages as Record<string, unknown>)[each] = { name: 'x', version: '0.1.0-dev', license: 'Apache-2.0' };
         }
         fs.writeFileSync(path.join(folder, 'package-lock.json'), `${JSON.stringify(lock, undefined, 2)}\n`);
+        for (const [file, text] of Object.entries(CHARTS)) {
+            fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+            fs.writeFileSync(path.join(folder, file), text('0.1.0-dev'));
+        }
         return folder;
     }
+
+    /** The chart of MIG-Ace, and the example chart that names it as a dependency and has a version of its own. */
+    const CHARTS: Record<string, (version: string) => string> = {
+        'clients/kubernetes/chart/migace/Chart.yaml': version => `apiVersion: v2\nname: migace\ntype: library\nversion: ${version}\nhome: https://example.org\n`,
+        'clients/kubernetes/example/bookshop/Chart.yaml': version => `apiVersion: v2\nname: bookshop\nversion: 1.3.0\ndependencies:\n  - name: migace\n    version: ${version}\n    repository: file://x\n`,
+    };
+
+    // M7.10-AC-09: the chart is an artifact of MIG-Ace and has its version.
+    test('writes it into the chart for Kubernetes, and into the example that depends on that chart', () => {
+        const folder = repository();
+
+        writeVersion(folder, '0.2.0');
+
+        for (const [file, text] of Object.entries(CHARTS)) {
+            expect(fs.readFileSync(path.join(folder, file), 'utf8'), file).toBe(text('0.2.0'));
+        }
+    });
 
     test('writes it into version.txt, every package of the workspace and the lock, and changes nothing else', () => {
         const folder = repository();

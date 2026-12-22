@@ -1,0 +1,59 @@
+# The phase start. Create this Job before you roll out the new version, and wait for its end.
+# Written by "node tools/kubernetes/render.mjs" from the chart of MIG-Ace. Change the chart, not this file.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bookshop-migace-start
+  namespace: shop
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: migace
+        app.kubernetes.io/instance: bookshop
+        app.kubernetes.io/component: start
+    spec:
+      serviceAccountName: bookshop-migace
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migace
+          image: registry.example.org/bookshop:1.3.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - java
+            - -cp
+            - /app/lib/*
+            - org.openbrod.migace.Main
+          args:
+            - --url
+            - jdbc:postgresql://postgresql:5432/bookshop
+            - --user
+            - bookshop
+            - --schema
+            - public
+            - --phase
+            - start
+            - --packed
+          env:
+            - name: MIGACE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bookshop-database
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

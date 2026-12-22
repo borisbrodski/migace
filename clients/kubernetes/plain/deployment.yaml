@@ -1,0 +1,70 @@
+# The application. What MIG-Ace needs of it is the label, the annotation and the two variables of its pod template.
+# Written by "node tools/kubernetes/render.mjs" from the chart of MIG-Ace. Change the chart, not this file.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bookshop
+  namespace: shop
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bookshop
+      app.kubernetes.io/instance: bookshop
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bookshop
+        app.kubernetes.io/instance: bookshop
+        migace.openbrod.org/setup: bookshop
+      annotations:
+        migace.openbrod.org/fingerprint: s1:0000000000000000000000000000000000000000000000000000000000000000
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bookshop
+          image: registry.example.org/bookshop:1.3.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: MIGACE_SETUP
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['migace.openbrod.org/setup']
+            - name: MIGACE_FINGERPRINT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['migace.openbrod.org/fingerprint']
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgresql:5432/bookshop
+            - name: SPRING_DATASOURCE_USERNAME
+              value: bookshop
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bookshop-database
+                  key: password
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

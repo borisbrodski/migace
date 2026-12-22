@@ -1,0 +1,64 @@
+# The phase finish. This CronJob never runs by itself; start the phase with: kubectl create job bookshop-finish-1 --from=cronjob/bookshop-migace-finish
+# Written by "node tools/kubernetes/render.mjs" from the chart of MIG-Ace. Change the chart, not this file.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bookshop-migace-finish
+  namespace: shop
+spec:
+  schedule: 0 0 31 2 *
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: migace
+            app.kubernetes.io/instance: bookshop
+            app.kubernetes.io/component: finish
+        spec:
+          serviceAccountName: bookshop-migace
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: migace
+              image: registry.example.org/bookshop:1.3.0
+              imagePullPolicy: IfNotPresent
+              command:
+                - java
+                - -cp
+                - /app/lib/*
+                - org.openbrod.migace.Main
+              args:
+                - --url
+                - jdbc:postgresql://postgresql:5432/bookshop
+                - --user
+                - bookshop
+                - --schema
+                - public
+                - --phase
+                - finish
+                - --packed
+              env:
+                - name: MIGACE_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: bookshop-database
+                      key: password
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}

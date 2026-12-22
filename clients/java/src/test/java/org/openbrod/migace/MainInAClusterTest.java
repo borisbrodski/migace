@@ -134,6 +134,8 @@ class MainInAClusterTest {
         run(pod(), "--phase", "finish", "--namespaces", "reports, tools,shop");
 
         assertEquals(Arrays.asList("shop", "reports", "tools"), namespacesAsked());
+        // The namespace of the pod is named again in the option: it is asked once, with its three lists.
+        assertEquals(9, api.asked.size(), api.asked.toString());
     }
 
     private List<String> namespacesAsked() {

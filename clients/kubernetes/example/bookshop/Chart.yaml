@@ -1,0 +1,10 @@
+apiVersion: v2
+name: bookshop
+description: The bookshop as an application with rolling upgrades of its schema. The example of the chart of MIG-Ace.
+type: application
+version: 1.3.0
+appVersion: "1.3.0"
+dependencies:
+  - name: migace
+    version: 0.1.0-dev
+    repository: file://../../chart/migace
