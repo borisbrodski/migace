@@ -50,6 +50,11 @@ Each is **[direction]** unless marked.
 - **M7.8-AC-14** During a `start` run on a real PostgreSQL, a second session reads and writes a table that the run does not touch, and one that it adds a column to, without an error and without waiting longer than the lock limit of a part.
 - **M7.8-AC-15** The script of the bookshop without `ha.enabled` is byte for byte what it was; its committed fingerprint does not change.
 
+From the [review of M9.2 and M9.3](../journal/2026-12-22-review-of-m9-2-and-m9-3.md):
+
+- **M7.8-AC-16** With `ha.enabled`, a run in the phase `start` never shows the check of an older release a state that stops it: while `start` of N runs, and after a part of it failed, the start check with the code of M9.2 and the fingerprint of R passes. The state of such a run is kept where that check does not read it. The check of N reads it and refuses while `start` of N has not ended, with the snippet and the part. A run without a phase behaves as today.
+- **M7.8-AC-17** `MigAceCheck` on a connection that is in a transaction and refuses a savepoint (it throws on `setSavepoint`) reads without one and judges as usual. A test plays such a connection.
+
 ## What to write down
 
 The format of the ledger and of the JSON file when they change, in [Execution and ledger](../architecture/execution-and-ledger.md). The website page on upgrades without downtime follows the tool.
