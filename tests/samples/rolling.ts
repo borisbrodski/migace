@@ -25,7 +25,8 @@ export function first(): string {
             // The release file of the sample holds the fingerprint of a script without phases. The release is written again.
             fs.rmSync(path.join(copy, PROJECT, 'releases/1.0.0.yaml'));
         });
-        const released = gradle(folder, 'migRelease', '--args=1.0.0 --ha-relevant');
+        // On Windows the wrapper of Gradle is started by a shell, where an argument with a space needs quotes.
+        const released = gradle(folder, 'migRelease', process.platform === 'win32' ? '--args="1.0.0 --ha-relevant"' : '--args=1.0.0 --ha-relevant');
         if (released.code !== 0) {
             failed('The release of the first state', released.output);
         }
