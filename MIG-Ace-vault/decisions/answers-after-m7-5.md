@@ -70,6 +70,10 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 107 The HA baseline | A setting, moved with a command `mig ha-baseline <release>`, like `mig baseline`. It is neither always the last release nor always the oldest. A warning when too many releases are in the range of the HA baseline; the limit is a setting with the default 7. |
 
+| Savepoints | MIG-Ace does not rely on savepoints. |
+| 108 The proof in the Gradle build | `mig test` is part of `check`, and that is enough. A `jar` alone does not run the proof. |
+| 109 Checksum of Node | Yes to both: a project can pin the checksum of the Node it downloads, and a download of another version from a mirror needs it. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

@@ -27,6 +27,14 @@ Each is **[direction]**; the names of keys, options and settings are provisional
 4. **The compatible list** of the script (M7.8) is the fingerprints of the releases of the range, from their release files.
 5. **Digests of views and functions** are new in the release file. A release file without them is read; its views and functions are not checked, and `mig test` says so once.
 
+## Corrections first
+
+From the owner's answers of 22 December, see [Answers after M7.5](../decisions/answers-after-m7-5.md). **[decided]**
+
+- **M7.9-AC-C1** The start check sets no savepoint at all; this replaces the way of M7.8-AC-17. It first asks the catalog whether the meta table is there, with a statement that does not fail when it is not, and reads the table only then. So a missing ledger leaves a transaction of the caller usable without a savepoint. A test proves it on a real server inside an open transaction, and a connection that throws on every savepoint call passes all tests of the check. The runner and the launcher are looked through for savepoints as well; one that is found is reported in the journal with its reason.
+- **M7.9-AC-C2** The Gradle plugin takes `nodeChecksum = "<sha256>"`. When it is set, the archive must have it, whatever the version and the address.
+- **M7.9-AC-C3** `nodeDistUrl` together with a `nodeVersion` that is not the default of the plugin needs `nodeChecksum`: without it the build stops before any download and names the setting. The default version from a mirror is checked against the checksums of the plugin, as today.
+
 ## Acceptance criteria
 
 Settings and commands:
