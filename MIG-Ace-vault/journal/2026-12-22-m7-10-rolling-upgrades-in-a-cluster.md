@@ -61,7 +61,7 @@ What the runs found, in their order:
 1. **A full disk.** Kubernetes counts free disk in percent and starts no pod below 10 %. The disk of the computer was 98 % full with 41 GB free. The cluster of the tests is started with limits of 1 %.
 2. **`runAsNonRoot` and an image without a user.** Plain Kubernetes refuses the pod; OpenShift would give it a user id. The chart names no user id, on purpose. So the image must name one by its number, and the page for Kubernetes says so. The image of the tests has `USER 10001`.
 3. **The Job of `start` failed its own closing check.** It migrated, and then the runner verified the schema as an application does, and that check asked for the marks of a pod, which a Job does not carry. The marks are a matter of an instance of the application. The runner as a program, with `--packed` and with `--check`, now says that it is none (`asAJob`), and an application that calls `migrateStart()` at its own start still proves its marks. Only a cluster could show this: no unit test had the program, a script with phases and the variables of a pod together.
-4. **Writes of the old pods failed in the second after `start`** with HTTP 500 and `cached plan must not change result type`: question 120. The example chart has `autosave=conservative` in the address of the database, and the website explains it. This is the one finding that is about rolling upgrades themselves, and no comparison of schemas shows it.
+4. **Writes of the old pods failed in the second after `start`** with HTTP 500 and `cached plan must not change result type`: question 121. The example chart has `autosave=conservative` in the address of the database, and the website explains it. This is the one finding that is about rolling upgrades themselves, and no comparison of schemas shows it.
 
 After these, every case passed at once: `finish` refused for a pod of the first release and for a pod of the setup without a fingerprint, each named in the log of the Job; the mark taken back, so that a pod of the first release that restarts still gets ready; a pod of another setup that does not count; the Job without its RoleBinding, with the rules of the Role in its log; `finish` after the rollout; a pod of the first release after `finish`, which never gets ready and names both fingerprints; and a pod without the two variables.
 
@@ -72,7 +72,7 @@ Two things to know about the tests:
 
 ## What differs from the spec, and what is open
 
-Questions [117, 118 and 120](../questions/open-questions.md) are for the owner; 116, the cluster of the tests, is answered.
+Questions [117, 118 and 121](../questions/open-questions.md) are for the owner; 116, the cluster of the tests, is answered.
 
 - **Who asks for `start`** (117). AC-13 says that three pods ask. In the chart the Job asks, once.
 
