@@ -83,6 +83,15 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | Switching HA on and off | There must be a clear way to activate HA in an existing project and to deactivate it, and documentation that describes both. |
 | Test data, restated | Every snippet adds or fixes test data. After every snippet MIG-Ace makes sure that the minimal rule holds: every mandatory column has at least one row with a value, every column that accepts empty has at least two rows, one empty and one with a value. |
 
+| Activating HA | Not as easy as one command: every release file needs its status. It is tried on a project that exists, what goes wrong is written down, and a manual is made from it. |
+| Test data in a walk | Since `start` creates everything new, the test data of the later snippets should be insertable after `start`: a rename has copied the data, and a new column can take values. |
+| A rename of a mandatory column | The owner's worry: with `name` and `name_v2` both mandatory, neither version can insert. Either a trigger fills the other column, or the mandatory rule is lifted and a constraint or trigger enforces a value in at least one of the two. What other databases allow matters. |
+| 110 | Fine as built: the times of the walks are in the report of the terminal. |
+| 6 Native SQL in files | Not needed. Native SQL is an item in the YAML of the snippet. |
+| 112 A release is not rebuilt | A release is the tagged state of the project and is never built again. If a database is at a state that the script does not name as compatible, the migration without HA is the answer. |
+| Migration without HA | Always possible. An installation outside a cluster migrates from any commit from the baseline on. |
+| A database older than the baseline | The message explains the situation and advises: get an older version, upgrade to it, then try the newest again. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
