@@ -15,6 +15,8 @@ function settingRows(stdout: string): string[][] {
 }
 
 const DEFAULTS = [
+    // M7.10 choice 3
+    ['name', 'none', 'default'],
     ['dialects', 'postgresql', 'default'],
     ['postgresql.version', '18', 'default'],
     ['postgresql.schema', 'public', 'default'],
@@ -96,13 +98,14 @@ describe('The project file', () => {
     test('knows the settings of the table, and mig config shows each with its value and its source', async () => {
         const { code, rows } = await config({
             'migace.yaml': [
-                'dialects: [postgresql]', 'postgresql:', '  version: 16', '  schema: Shop One', 'schema: db/schema', 'migrations: db/migrations',
+                'name: bookshop', 'dialects: [postgresql]', 'postgresql:', '  version: 16', '  schema: Shop One', 'schema: db/schema', 'migrations: db/migrations',
                 'baselines: db/baselines', 'releases: db/releases', 'archive: db/archive', 'ledger:', '  prefix: lg_',
             ].join('\n'),
         });
 
         expect(code).toBe(0);
         expect(rows).toEqual([
+            ['name', 'bookshop', 'migace.yaml'],
             ['dialects', 'postgresql', 'migace.yaml'],
             ['postgresql.version', '16', 'migace.yaml'],
             ['postgresql.schema', 'Shop One', 'migace.yaml'],
@@ -114,7 +117,7 @@ describe('The project file', () => {
             // M7.3 choice 1
             ['archive', 'db/archive/', 'migace.yaml'],
             ['ledger.prefix', 'lg_', 'migace.yaml'],
-            ...DEFAULTS.slice(9),
+            ...DEFAULTS.slice(10),
         ]);
     });
 
@@ -132,7 +135,7 @@ describe('A key that this version does not know', () => {
         const { code, stderr } = await config({ 'migace.yaml': 'dialects: [postgresql]\nmigration: db/migrations\n' });
 
         expect(code).toBe(2);
-        expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: dialects, postgresql.version, postgresql.schema, ' +
+        expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: name, dialects, postgresql.version, postgresql.schema, ' +
             'schema, migrations, baselines, releases, archive, ledger.prefix, ha.enabled, ha.baseline, ha.max-releases, ha.triggers.track, ha.triggers.allowed, ha.triggers.unknown, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
     });
 
@@ -146,6 +149,16 @@ describe('A key that this version does not know', () => {
             'ha.enabled': 'true', 'ha.baseline': '1.2.0', 'ha.max-releases': '3',
             'ha.triggers.track': 'false', 'ha.triggers.allowed': 'audit_book, audit_orders', 'ha.triggers.unknown': 'error',
         });
+    });
+
+    // M7.10 choice 3
+    test('the name of the setup is read and shown', async () => {
+        for (const name of ['bookshop', 'Book_Shop.2', 'b', 'b'.repeat(63)]) {
+            const { code, stdout } = await config({ 'migace.yaml': `name: ${name}\n` });
+
+            expect(code).toBe(0);
+            expect(stdout.split('\n')[0].trim().split(/\s{2,}/)).toEqual(['name', name, 'migace.yaml']);
+        }
     });
 
     test('also below a key', async () => {
@@ -181,6 +194,11 @@ describe('A value of the wrong kind', () => {
         ['ledger:\n  prefix: 1mig_', 'migace.yaml:2: ledger.prefix takes the start of a name: small letters, digits and _, and no digit first.'],
         ['postgresql:\n  schema: [a, b]', 'migace.yaml:2: postgresql.schema takes a name.'],
         ['ha:\n  enabled: sometimes', 'migace.yaml:2: ha.enabled takes true or false.'],
+        // M7.10 choice 3: the name of the setup is the value of a label of Kubernetes.
+        ['name: [bookshop]', 'migace.yaml:1: name takes the name of the setup, such as bookshop: at most 63 letters, digits, "-", "_" and ".", with a letter or a digit at both ends.'],
+        ['name: book shop', 'migace.yaml:1: name takes the name of the setup, such as bookshop: at most 63 letters, digits, "-", "_" and ".", with a letter or a digit at both ends.'],
+        ['name: -bookshop', 'migace.yaml:1: name takes the name of the setup, such as bookshop: at most 63 letters, digits, "-", "_" and ".", with a letter or a digit at both ends.'],
+        [`name: ${'b'.repeat(64)}`, 'migace.yaml:1: name takes the name of the setup, such as bookshop: at most 63 letters, digits, "-", "_" and ".", with a letter or a digit at both ends.'],
         // M7.9-AC-01
         ['ha:\n  baseline: [1.2.0]', 'migace.yaml:2: ha.baseline takes the name of a release, such as 1.2.0. mig ha-baseline <release> sets it.'],
         ['ha:\n  baseline: 1.10', 'migace.yaml:2: ha.baseline takes the name of a release as a text. Write a release that looks like a number in quotes: "1.10". mig ha-baseline <release> sets it.'],

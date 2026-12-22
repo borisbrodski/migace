@@ -100,7 +100,7 @@
     {
       "name": "compile: no fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible));",
+      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name')));",
       "replacement": ""
     },
     {

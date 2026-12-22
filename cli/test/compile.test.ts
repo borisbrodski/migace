@@ -204,6 +204,27 @@ describe('mig compile', () => {
         expect(JSON.parse(fs.readFileSync(path.join(without, 'build/migace/migration-script-pg.json'), 'utf8'))).not.toHaveProperty('compatible');
     });
 
+    // M7.10 choice 3
+    test('the fingerprint file names the setup of a project that has a name, before the list of compatible releases; the script does not', async () => {
+        const named = project({ 'migace.yaml': 'name: bookshop\nha:\n  enabled: true\n' });
+        const plain = project({ 'migace.yaml': 'ha:\n  enabled: true\n' });
+        await mig(['compile'], { cwd: named });
+        await mig(['compile'], { cwd: plain });
+
+        const file = JSON.parse(fs.readFileSync(path.join(named, 'build/migace/migration-script-pg.json'), 'utf8')) as Record<string, unknown>;
+        expect(Object.keys(file)).toEqual(['fingerprint', 'script', 'ledger-prefix', 'name', 'compatible', 'format']);
+        expect(file.name).toBe('bookshop');
+        const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
+        expect(valid(file), JSON.stringify(valid.errors)).toBe(true);
+        expect(valid({ ...file, name: 'book shop' })).toBe(false);
+        // The name is a mark of the deployment, not of the schema: the script and its fingerprint are those of the project without it.
+        expect(fs.readFileSync(path.join(named, SCRIPT), 'utf8')).toBe(fs.readFileSync(path.join(plain, SCRIPT), 'utf8'));
+
+        const withoutPhases = project({ 'migace.yaml': 'name: bookshop\n' });
+        await mig(['compile'], { cwd: withoutPhases });
+        expect(Object.keys(JSON.parse(fs.readFileSync(path.join(withoutPhases, 'build/migace/migration-script-pg.json'), 'utf8')) as object)).toEqual(['fingerprint', 'script', 'ledger-prefix', 'name', 'format']);
+    });
+
     // The database keeps a name without quotes in small letters. A prefix with a capital letter would name tables that a reader does not find.
     test('a prefix of the ledger with a capital letter is a wrong setting, not an error of MIG-Ace', async () => {
         const folder = project({ 'migace.yaml': 'ledger:\n  prefix: Shop_\n' });

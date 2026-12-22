@@ -31,6 +31,11 @@ public final class MigAceCheck {
     /** Where the build of an application puts the fingerprint file of its migration script. */
     public static final String RESOURCE = "META-INF/migace/migration-script-pg.json";
 
+    /** The variable through which a pod template hands the label of its setup to the container. */
+    static final String SETUP = "MIGACE_SETUP";
+    /** The variable through which a pod template hands the fingerprint of its annotation to the container. */
+    static final String FINGERPRINT = "MIGACE_FINGERPRINT";
+
     private static final System.Logger LOG = System.getLogger(MigAceCheck.class.getName());
 
     /** The keys of the meta table that the check reads. */
@@ -42,6 +47,7 @@ public final class MigAceCheck {
     private ClassLoader loader;
     private String resource = RESOURCE;
     private String fingerprintFile;
+    private java.util.function.Function<String, String> environment = System::getenv;
 
     private MigAceCheck(DataSource dataSource, Connection connection, String schema) {
         this.dataSource = dataSource;
@@ -85,6 +91,12 @@ public final class MigAceCheck {
         return this;
     }
 
+    /** The variables of the environment, for a test that plays a pod. */
+    MigAceCheck environment(java.util.function.Function<String, String> variables) {
+        this.environment = variables;
+        return this;
+    }
+
     /**
      * Compares the fingerprint of the build with the one that the database holds, and returns when they are equal.
      *
@@ -100,9 +112,42 @@ public final class MigAceCheck {
         } catch (FingerprintFile.Unreadable e) {
             throw new SchemaCheckException("The fingerprint file of this build " + e.getMessage(), null);
         }
+        proveTheMarks(file);
         String[] held = held(table);
         judge(file.fingerprint, held);
         LOG.log(System.Logger.Level.INFO, "The schema " + name() + " is up to date: " + file.fingerprint + ".");
+    }
+
+    /**
+     * In a cluster, an application with rolling upgrades proves the marks of its own pod. The phase finish of an
+     * upgrade asks the cluster which pods of the setup still run an older script, and it can only trust marks that
+     * say the truth. The pod template hands its label and its annotation to the container as two variables; a pod
+     * without them, of another setup, or with the fingerprint of another build does not start.
+     */
+    private void proveTheMarks(FingerprintFile file) {
+        if (!file.rolling || environment.apply("KUBERNETES_SERVICE_HOST") == null) {
+            return;
+        }
+        String helpers = " The helpers of the chart of MIG-Ace write the marks into a pod template: migace.podLabels, migace.podAnnotations and migace.env.";
+        if (file.name == null) {
+            throw new SchemaCheckException("The fingerprint file of this build names no setup. A project with rolling upgrades that runs in a cluster "
+                + "sets \"name\" in migace.yaml: the pods of the setup carry it as a label.", null);
+        }
+        String setup = environment.apply(SETUP);
+        String fingerprint = environment.apply(FINGERPRINT);
+        if (setup == null || setup.isEmpty()) {
+            throw new SchemaCheckException("The variable " + SETUP + " is not set: the pod does not say which setup it belongs to." + helpers, null);
+        }
+        if (fingerprint == null || fingerprint.isEmpty()) {
+            throw new SchemaCheckException("The variable " + FINGERPRINT + " is not set: the pod does not say which migration script its image holds." + helpers, null);
+        }
+        if (!setup.equals(file.name)) {
+            throw new SchemaCheckException("The variable " + SETUP + " names the setup \"" + setup + "\", and this build is of the setup \"" + file.name + "\"." + helpers, null);
+        }
+        if (!fingerprint.equals(file.fingerprint)) {
+            throw new SchemaCheckException("The variable " + FINGERPRINT + " names " + fingerprint + ", and the migration script of this build has " + file.fingerprint
+                + ": the pod template carries the fingerprint of another build." + helpers, null);
+        }
     }
 
     /** The schema, as the messages name it. */

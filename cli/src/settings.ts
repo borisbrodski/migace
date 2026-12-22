@@ -52,6 +52,17 @@ const folder = (name: string): Definition => ({
 
 export const DEFINITIONS: Definition[] = [
     {
+        // The name of the setup: every workload of a cluster that uses the schema carries it as the value of a label.
+        name: 'name', kind: 'project', default: undefined,
+        check: value => {
+            if (typeof value !== 'string' || !/^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$/.test(value)) {
+                throw new WrongValue('name takes the name of the setup, such as bookshop: at most 63 letters, digits, "-", "_" and ".", with a letter or a digit at both ends.');
+            }
+            return value;
+        },
+        show: value => (value === undefined ? 'none' : String(value)),
+    },
+    {
         name: 'dialects', kind: 'project', default: ['postgresql'],
         check: value => {
             if (!Array.isArray(value)) {

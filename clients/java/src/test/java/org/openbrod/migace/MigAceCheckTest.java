@@ -410,4 +410,92 @@ class MigAceCheckTest {
 
         assertEquals(Arrays.asList("INFO The schema \"shop\" is up to date: " + BUILT + "."), lines);
     }
+
+    // M7.10-AC-01: in a cluster, an application with rolling upgrades proves the marks of its pod.
+
+    static final String ROLLING = FILE.replace("\"format\"", "\"name\": \"bookshop\",\n  \"compatible\": [\"" + OTHER + "\"],\n  \"format\"");
+    static final String HELPERS = " The helpers of the chart of MIG-Ace write the marks into a pod template: migace.podLabels, migace.podAnnotations and migace.env.";
+
+    /** The variables of a pod in a cluster; a value that is null leaves its variable out. */
+    static java.util.Map<String, String> pod(String setup, String fingerprint) {
+        java.util.Map<String, String> variables = new java.util.HashMap<>();
+        variables.put("KUBERNETES_SERVICE_HOST", "10.96.0.1");
+        if (setup != null) {
+            variables.put("MIGACE_SETUP", setup);
+        }
+        if (fingerprint != null) {
+            variables.put("MIGACE_FINGERPRINT", fingerprint);
+        }
+        return variables;
+    }
+
+    private static String refusedIn(java.util.Map<String, String> variables, String file) {
+        ScriptedDatabase database = holding(BUILT, "done");
+        SchemaCheckException failure = assertThrows(SchemaCheckException.class,
+            () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(file).environment(variables::get).verify());
+        assertFalse(failure instanceof SchemaOutOfDateException);
+        // The marks are looked at first: a pod without them asks the database nothing.
+        assertEquals(new ArrayList<String>(), database.asked);
+        assertEquals(new ArrayList<String>(), database.sent);
+        return failure.getMessage();
+    }
+
+    @Test
+    void inAClusterAPodWithTheSetupAndTheFingerprintOfItsBuildPassesAndReadsTheDatabaseAsAlways() {
+        ScriptedDatabase database = holding(BUILT, "done");
+
+        MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(ROLLING).environment(pod("bookshop", BUILT)::get).verify();
+
+        assertEquals(1, database.sent.size());
+    }
+
+    @Test
+    void inAClusterAPodWithoutOneOfItsTwoVariablesDoesNotStartAndTheMessageNamesTheVariableAndTheHelpers() {
+        assertEquals("The variable MIGACE_SETUP is not set: the pod does not say which setup it belongs to." + HELPERS, refusedIn(pod(null, BUILT), ROLLING));
+        assertEquals("The variable MIGACE_FINGERPRINT is not set: the pod does not say which migration script its image holds." + HELPERS, refusedIn(pod("bookshop", null), ROLLING));
+        assertEquals("The variable MIGACE_SETUP is not set: the pod does not say which setup it belongs to." + HELPERS, refusedIn(pod("", BUILT), ROLLING));
+        assertEquals("The variable MIGACE_FINGERPRINT is not set: the pod does not say which migration script its image holds." + HELPERS, refusedIn(pod("bookshop", ""), ROLLING));
+    }
+
+    @Test
+    void inAClusterAPodOfAnotherSetupOrWithAnotherFingerprintDoesNotStart() {
+        assertEquals("The variable MIGACE_SETUP names the setup \"reports\", and this build is of the setup \"bookshop\"." + HELPERS, refusedIn(pod("reports", BUILT), ROLLING));
+        assertEquals("The variable MIGACE_FINGERPRINT names " + OTHER + ", and the migration script of this build has " + BUILT
+            + ": the pod template carries the fingerprint of another build." + HELPERS, refusedIn(pod("bookshop", OTHER), ROLLING));
+    }
+
+    @Test
+    void inAClusterABuildWithRollingUpgradesThatNamesNoSetupDoesNotStart() {
+        assertEquals("The fingerprint file of this build names no setup. A project with rolling upgrades that runs in a cluster sets \"name\" in migace.yaml: "
+            + "the pods of the setup carry it as a label.", refusedIn(pod("bookshop", BUILT), ROLLING.replace("\"name\": \"bookshop\",\n  ", "")));
+    }
+
+    // M7.10 choice 3: the fingerprint file of a script with phases names its setup and the older releases, the oldest first.
+    @Test
+    void theFingerprintFileGivesTheNameOfTheSetupAndTheListOfTheCompatibleReleases() throws Exception {
+        String two = ROLLING.replace("[\"" + OTHER + "\"]", "[\"" + OTHER + "\", \"" + BUILT + "\"]");
+
+        assertEquals("bookshop", FingerprintFile.read(ROLLING, "A test").name);
+        assertEquals(Arrays.asList(OTHER), FingerprintFile.read(ROLLING, "A test").compatible);
+        assertEquals(Arrays.asList(OTHER, BUILT), FingerprintFile.read(two, "A test").compatible);
+        assertTrue(FingerprintFile.read(ROLLING.replace("[\"" + OTHER + "\"]", "[]"), "A test").rolling);
+        assertEquals(new ArrayList<String>(), FingerprintFile.read(ROLLING.replace("[\"" + OTHER + "\"]", "[]"), "A test").compatible);
+        // A file without phases has neither, and a list under another key is not the list of the releases.
+        assertFalse(FingerprintFile.read(FILE, "A test").rolling);
+        assertEquals(null, FingerprintFile.read(FILE, "A test").name);
+        assertEquals(new ArrayList<String>(), FingerprintFile.read(FILE.replace("\"format\"", "\"more\": [\"" + OTHER + "\"],\n  \"format\""), "A test").compatible);
+        assertEquals(new ArrayList<String>(), FingerprintFile.read(FILE.replace("\"format\"", "\"compatible\": \"" + OTHER + "\",\n  \"format\""), "A test").compatible);
+    }
+
+    @Test
+    void outsideAClusterAndWithoutRollingUpgradesNothingIsAskedOfThePod() {
+        ScriptedDatabase outside = holding(BUILT, "done");
+        ScriptedDatabase plain = holding(BUILT, "done");
+
+        MigAceCheck.forSchema(outside.connection(), "shop").fingerprintFile(ROLLING).environment(new java.util.HashMap<String, String>()::get).verify();
+        MigAceCheck.forSchema(plain.connection(), "shop").fingerprintFile(FILE).environment(pod(null, null)::get).verify();
+
+        assertEquals(1, outside.sent.size());
+        assertEquals(1, plain.sent.size());
+    }
 }

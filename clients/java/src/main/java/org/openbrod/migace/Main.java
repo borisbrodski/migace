@@ -9,7 +9,9 @@ import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Handler;
@@ -37,6 +39,9 @@ public final class Main {
         "  --phase <phase>         start or finish, for an upgrade while older instances of the application run; without it the run does everything",
         "  --check                 sends nothing: compares the fingerprint file of the script with the fingerprint that the database holds",
         "  --packed                takes the script and its fingerprint file from the class path, at META-INF/migace/, as an application does at its start",
+        "  --namespaces <a,b>      with --phase in a cluster: more namespaces whose pods use the schema, beside the one of this run",
+        "  --no-cluster-check      with --phase finish in a cluster: does not ask the cluster whether older instances of the application still run",
+        "  --strict-setup          with --phase start in a cluster: fails when the setup is not ready for the phase finish, where it warns otherwise",
         "",
         "The password is read from the environment variable " + PASSWORD_VARIABLE + ". Without it the program asks for it.",
         "Exit code: 0 after success, 1 after a failure of the migration, 2 if the call is wrong.");
@@ -56,6 +61,11 @@ public final class Main {
     }
 
     static int run(String[] args, Map<String, String> environment, PrintStream out, PrintStream err, PasswordPrompt prompt) {
+        return run(args, environment, out, err, prompt, variables -> ClusterAccess.ofThePod(variables, ClusterAccess.SERVICE_ACCOUNT));
+    }
+
+    /** `cluster` opens the API of the cluster for a run in a pod. A test gives recorded answers. */
+    static int run(String[] args, Map<String, String> environment, PrintStream out, PrintStream err, PasswordPrompt prompt, ClusterApi.OfThePod cluster) {
         String url = null;
         String user = null;
         String scriptFile = null;
@@ -63,6 +73,9 @@ public final class Main {
         boolean always = false;
         boolean check = false;
         boolean packed = false;
+        boolean clusterCheck = true;
+        boolean strictSetup = false;
+        List<String> namespaces = new ArrayList<>();
         for (int index = 0; index < args.length; index++) {
             String argument = args[index];
             String value = index + 1 < args.length ? args[index + 1] : null;
@@ -86,6 +99,15 @@ public final class Main {
                 }
                 parameters.put("phase", value);
                 index++;
+            } else if (argument.equals("--namespaces") && value != null) {
+                for (String namespace : value.split(",")) {
+                    namespaces.add(namespace.trim());
+                }
+                index++;
+            } else if (argument.equals("--no-cluster-check")) {
+                clusterCheck = false;
+            } else if (argument.equals("--strict-setup")) {
+                strictSetup = true;
             } else if (argument.equals("--always")) {
                 always = true;
             } else if (argument.equals("--check")) {
@@ -148,9 +170,37 @@ public final class Main {
                 }
                 return 0;
             }
+            // In a cluster, a run of one phase looks at the pods of its setup. The setup and the fingerprint are those of the fingerprint file.
+            String phase = parameters.get("phase");
+            boolean inCluster = environment.get("KUBERNETES_SERVICE_HOST") != null;
+            java.nio.file.Path besideTheScript = packed ? null : Paths.get(MigAce.fingerprintFileOf(scriptFile));
+            Cluster asked = new Cluster(environment, cluster, namespaces,
+                packed ? MigAceCheck.textOf(Thread.currentThread().getContextClassLoader(), MigAceCheck.RESOURCE)
+                    : Files.exists(besideTheScript) ? new String(Files.readAllBytes(besideTheScript), StandardCharsets.UTF_8) : null);
+            MigAce.Veto veto = null;
+            if ("finish".equals(phase) && !inCluster) {
+                out.println("Nobody checks whether older instances of the application still run: this run is not in a cluster.");
+            } else if ("finish".equals(phase) && !clusterCheck) {
+                out.println("The cluster is not asked whether older instances of the application still run: --no-cluster-check.");
+            } else if ("finish".equals(phase)) {
+                veto = () -> {
+                    String refusal = asked.look().refusal();
+                    return refusal == null ? null : ("The phase finish does not go on, and its mark is taken back: "
+                        + "the cluster does not show that every instance of the application runs this release.\n" + refusal).replace("\n", System.lineSeparator());
+                };
+            } else if ("start".equals(phase) && inCluster) {
+                // A mistake of the setup shows here, before the phase finish needs the answer of the cluster.
+                List<String> problems = asked.look().setup;
+                for (String problem : problems) {
+                    err.println(((strictSetup ? "The setup is not ready for the phase finish: " : "warning: the phase finish would stop for this: ") + problem).replace("\n", System.lineSeparator()));
+                }
+                if (strictSetup && !problems.isEmpty()) {
+                    return 1;
+                }
+            }
             if (packed) {
                 try (Connection connection = DriverManager.getConnection(url, properties)) {
-                    StartMigration start = MigAce.forSchema(connection, schema).onNotice(out::println);
+                    StartMigration start = MigAce.forSchema(connection, schema).onNotice(out::println).veto(veto);
                     parameters.forEach((name, value) -> {
                         if (!name.equals("schema")) {
                             start.parameter(name, value);
@@ -170,6 +220,7 @@ public final class Main {
             if (always) {
                 migration.always();
             }
+            migration.veto(veto);
             try (Connection connection = DriverManager.getConnection(url, properties)) {
                 migration.exec(connection);
             }
@@ -186,6 +237,52 @@ public final class Main {
         } finally {
             log.removeHandler(toOutput);
             log.setUseParentHandlers(toParents);
+        }
+    }
+
+    /** What a run in a pod asks its cluster: the pods of its setup, in its namespace and in those it was given. */
+    private static final class Cluster {
+        private final Map<String, String> environment;
+        private final ClusterApi.OfThePod cluster;
+        private final List<String> more;
+        private final String fingerprintFile;
+
+        Cluster(Map<String, String> environment, ClusterApi.OfThePod cluster, List<String> more, String fingerprintFile) {
+            this.environment = environment;
+            this.cluster = cluster;
+            this.more = more;
+            this.fingerprintFile = fingerprintFile;
+        }
+
+        /** Never an exception: what keeps the run from asking is a finding of the setup, and no information means no finish. */
+        ClusterCheck.Findings look() {
+            ClusterCheck.Findings none = new ClusterCheck.Findings();
+            String unknown = ", so the run cannot tell which pods use the schema. ";
+            try {
+                if (fingerprintFile == null) {
+                    none.setup.add("The script has no fingerprint file next to it" + unknown + "mig compile writes the file.");
+                    return none;
+                }
+                FingerprintFile file = FingerprintFile.read(fingerprintFile, "This runner");
+                if (file.name == null) {
+                    none.setup.add("The fingerprint file of the script names no setup" + unknown + "Set \"name\" in migace.yaml.");
+                    return none;
+                }
+                ClusterApi api = cluster.open(environment);
+                List<String> namespaces = new ArrayList<>();
+                namespaces.add(api.namespace());
+                for (String namespace : more) {
+                    if (!namespaces.contains(namespace)) {
+                        namespaces.add(namespace);
+                    }
+                }
+                return new ClusterCheck(api, namespaces, file.name, file.fingerprint, file.compatible).look();
+            } catch (FingerprintFile.Unreadable e) {
+                none.setup.add("The fingerprint file of the script " + e.getMessage());
+            } catch (IOException e) {
+                none.setup.add("The API of the cluster cannot be reached: " + e.getMessage().replaceAll("\\.$", "") + ".");
+            }
+            return none;
         }
     }
 

@@ -26,6 +26,11 @@
       "pattern": "^[a-z_][a-z0-9_]*$",
       "description": "The start of the names of the tables of the ledger, as the database holds them. The meta table, which holds the fingerprint under the key \"fingerprint\" and the state of the last run under the key \"run\", has this prefix and the name \"meta\"."
     },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$",
+      "description": "Only in the file of a project that names its setup: the name of the setup. In a cluster, every pod that uses the schema carries it as the value of the label \"migace.openbrod.org/setup\"."
+    },
     "compatible": {
       "type": "array",
       "items": {

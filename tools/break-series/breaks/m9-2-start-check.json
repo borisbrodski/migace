@@ -64,14 +64,14 @@
     {
       "name": "fingerprint file: the prefix of the default",
       "file": "cli/src/compile-command.ts",
-      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible)",
-      "replacement": "fingerprintFile(fingerprint, path.basename(file), 'mig_', ha?.compatible)"
+      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name'))",
+      "replacement": "fingerprintFile(fingerprint, path.basename(file), 'mig_', ha?.compatible, project.settings.get<string | undefined>('name'))"
     },
     {
       "name": "fingerprint file: no prefix of the ledger",
       "file": "cli/src/compile-command.ts",
-      "text": "const file = { fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(compatible",
-      "replacement": "const file = { fingerprint, script, ...(compatible"
+      "text": "const file = { fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(name === undefined ? {} : { name }), ...(compatible",
+      "replacement": "const file = { fingerprint, script, ...(name === undefined ? {} : { name }), ...(compatible"
     },
     {
       "name": "settings: a prefix with a capital letter is taken",
