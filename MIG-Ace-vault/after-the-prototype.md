@@ -26,3 +26,8 @@ Add an entry when a decision says "later" or "not in the first version". Remove 
 | The lowest supported version of PostgreSQL as the place of every check | With a database outside the process: prove on a server of `postgresql.version`. The lists of the functions that a native part may call stay static: a release of MIG-Ace ships one list per version of PostgreSQL that it supports as the lowest version. | [Answers after M6.4](decisions/answers-after-m6-4.md), 94 |
 | A tool that checks a real database | A run does not look at the real schema. A tool of its own, MIG-Ace with Node on the computer of the client, could read a production database, compare it with what the project expects, and report differences, with a way to leave out objects of local administrators. | [Answers after M6.4](decisions/answers-after-m6-4.md), 97 |
 | A project without the support of releases | A setting that switches release files and the guard off as a whole. Then a baseline may stand at any commit. | [Answers after M6.4](decisions/answers-after-m6-4.md), 98 |
+
+## Wider types in a rolling upgrade
+
+In the prototype every change of a type fails the proof of a rolling upgrade, also `varchar(100)` to `varchar(200)` and `integer` to `bigint`; the author makes a new column. Decided on 22 December 2026, see [Answers after M7.5](decisions/answers-after-m7-5.md). To look at again when all the relevant databases are supported: which wider types pass, on which database. With it, what the proof does not look at yet: `on delete` and `on update` of a foreign key, an identity that changes from `by default` to `always`, the increment of a sequence against the allocation size of Hibernate, domains and materialized views (question 113).
+

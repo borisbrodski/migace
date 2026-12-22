@@ -74,6 +74,11 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 108 The proof in the Gradle build | `mig test` is part of `check`, and that is enough. A `jar` alone does not run the proof. |
 | 109 Checksum of Node | Yes to both: a project can pin the checksum of the Node it downloads, and a download of another version from a mirror needs it. |
 
+| 116 Cluster tests | With Docker on the computer of the coder; the coder is informed. |
+| 113 A wider type | No risk is taken: `integer` to `bigint` fails the proof, and other databases may not like such a change either. A new column is made in such cases. `varchar(100)` to `varchar(200)` is less critical, but the new column is enforced for now too. The question comes back when all the relevant databases are supported. |
+| 114 The new version before `finish` | A rename in the DSL results in several actions when HA is enabled: at `start` the new column is created, the data is copied and a synchronizing trigger is set up; at `finish` it is cleaned up. `<=` proves that the old release still works, `==` after `finish` that the new one works. The owner asks whether `>=` should check the new release before `finish`; the review says yes, see [Upgrade phases](../architecture/upgrade-phases.md). |
+| 115a Test data in a walk | The dump of the baseline holds the DDL and the test data of the earlier, retired snippets, or rows made by hand. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

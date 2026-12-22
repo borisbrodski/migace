@@ -45,6 +45,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.8 Phases in the script | `phase: finish`, `--phase start` and `finish`, the state of the phases in the database, the rules of order. | done |
 | M7.9 Proof of rolling upgrades | The HA baseline and `mig ha-baseline`, `ha-relevant` in release files, the two passes with `<=` and `==`, digests of views and functions, the settings for triggers. | done, with the corrections C1 to C3; questions 110 to 115 |
 | M7.10 Rolling upgrades in a cluster | The chart, the veto of `finish` from the pods of the cluster, the marks of a pod, OpenShift, `npm run test:cluster`. | the runner, the marks and the chart are built; the tests on a cluster are written and wait for a cluster, question 116 |
+| M7.11 The new version before `finish` | The comparison `schema/ <= started` at the end of `start`, and the rename of a column as several actions over the two phases, with a trigger of MIG-Ace that keeps both columns the same. | to be specified |
 | M8.1 VS Code | The extension, the schemas in the project, names from the exact state of a part. | after M9.1; spec to write |
 | M8.2 IntelliJ IDEA, M8.3 Eclipse | The language server in the other editors. | after M8.1 |
 | M9.1 npm package | `npm install migace` gives the command `mig`. One version for every artifact. | done |
