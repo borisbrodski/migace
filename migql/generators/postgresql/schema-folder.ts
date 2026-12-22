@@ -69,7 +69,14 @@ export function readSchemaFolder(folder: string): SchemaFolder {
         for (const { line, sql: written, stmt } of statements) {
             const sql = written.replace(PHASE_FINISH, '');
             const statement: SchemaStatement = { file, line, order: order++, sql, checksum: objectChecksum(sql), ...(sql === written ? {} : { phase: 'finish' as const }) };
+            const objects = result.objects.length;
             classify(statement, stmt, result);
+            const object = result.objects.length > objects ? result.objects[objects] : undefined;
+            if (statement.phase !== undefined && object?.kind !== 'trigger') {
+                result.problems.push(`${file}:${line}: the comment "-- @migace phase finish" stands above ${object ? `the ${object.kind} ${object.identity}` : 'a statement that is no trigger'}. `
+                    + 'Only a trigger takes it: a rolling upgrade replaces the trigger in its phase finish.');
+                delete object?.phase;
+            }
         }
     }
     return result;

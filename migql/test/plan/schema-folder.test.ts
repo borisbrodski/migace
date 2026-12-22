@@ -116,6 +116,27 @@ describe('Replaceable objects and install statements', () => {
         expect(marked.checksum).toBe(plain.checksum);
     });
 
+    // M7.9-AC-17
+    test('the comment "-- @migace phase finish" above a statement that is no trigger is a problem, with the file and the line where the statement starts', () => {
+        const schema = readSchemaFolder(folderWith({
+            '10.sql': [
+                '-- @migace phase finish', 'create table t (id bigint primary key);',
+                '-- The totals.', '-- @migace phase finish', 'create view v as select count(*) from t;',
+                '-- @migace phase finish', 'create function f() returns trigger language plpgsql as $$ begin return new; end $$;',
+                '-- @migace phase finish', 'create trigger trg before insert on t for each row execute function f();',
+                '',
+            ].join('\n'),
+        }));
+
+        const only = 'Only a trigger takes it: a rolling upgrade replaces the trigger in its phase finish.';
+        expect(schema.problems).toEqual([
+            `10.sql:1: the comment "-- @migace phase finish" stands above a statement that is no trigger. ${only}`,
+            `10.sql:3: the comment "-- @migace phase finish" stands above the view v. ${only}`,
+            `10.sql:6: the comment "-- @migace phase finish" stands above the function f(). ${only}`,
+        ]);
+        expect(schema.objects.filter(object => object.phase === 'finish').map(object => object.identity)).toEqual(['trg on t']);
+    });
+
     test('a comment and a grant on an object belong to it; every other statement is an install statement, a materialized view as well', () => {
         const schema = readSchemaFolder(folder());
 

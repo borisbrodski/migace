@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { COMMANDS, type Command } from '../src/main.js';
 import { mig } from './support.js';
 
-const NAMES = ['compile', 'config', 'test', 'baseline', 'make', 'release', 'archive', 'ls'];
+const NAMES = ['compile', 'config', 'test', 'baseline', 'make', 'release', 'archive', 'ha-baseline', 'ls'];
 
 // M5.1-AC-02
 describe('mig without a command and mig --help', () => {

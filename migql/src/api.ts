@@ -10,5 +10,6 @@ export { guard, type GuardFinding, type GuardSnippet, messageOf, ReleaseSet, toR
 export { CHANGED_WITHOUT_EFFECT, guardSnippets, RELEASED_PART, withoutChanged } from './releases/project-guard.js';
 export { readReleaseFile, type ReleasedSnippet, type ReleaseFile, shortChecksum, versionProblem, writeReleaseFile } from './releases/release-file.js';
 export { readReleases, RELEASE_ENDING, type ReleaseProblem, type Releases } from './releases/releases.js';
+export { haRange, type HaRange, snippetsUpTo } from './releases/ha-range.js';
 export { type Ledger, signText, type UnsettledSign, unsettledSigns } from './settled.js';
 export { chosenSpellings, inSpelling } from '../generators/postgresql/spellings.js';

@@ -77,7 +77,23 @@ export interface CompileOptions {
     ha?: boolean;
     /** With `ha`: the fingerprints of the releases from which the phase `start` of the script may run. Default: none. */
     compatible?: string[];
+    /**
+     * With `ha`: how the triggers of `schema/` are looked at. No comparison shows that a trigger is right for the old
+     * and the new instances of a rolling upgrade, so every trigger that the project has not accepted is reported.
+     * Default: none is.
+     */
+    triggers?: {
+        /** Whether the triggers are looked at. */
+        track: boolean;
+        /** The names of the triggers that the project has looked at and accepts. */
+        allowed: string[];
+        /** How a trigger that is not on the list is reported. */
+        unknown: 'ignore' | 'warning' | 'error';
+    };
 }
+
+/** Where the documentation says why a trigger can break a rolling upgrade. */
+export const TRIGGERS_PAGE = 'https://migace.openbrod.org/docs/zero-downtime#triggers';
 
 /**
  * Compiles the snippets of a project to the plan for PostgreSQL: the snippets in the order of their names,
@@ -101,6 +117,14 @@ export async function compileProject(project: Project, options: CompileOptions =
     const schema = options.schemaFolder ? readSchemaFolder(options.schemaFolder) : { install: [], objects: [], extensions: [], problems: [] };
     problems.push(...schema.problems.map(inSchema));
     const findings = limits(schema).map(finding => inSchema(finding.slice('schema/'.length)));
+    const triggers = options.ha ? options.triggers : undefined;
+    if (triggers?.track && triggers.unknown !== 'ignore') {
+        (triggers.unknown === 'error' ? problems : findings).push(...schema.objects
+            .filter(object => object.kind === 'trigger' && !triggers.allowed.includes(object.name))
+            .map(object => inSchema(`${object.file}:${object.line}: the trigger ${object.name} on ${object.table!} is not on the list ha.triggers.allowed. `
+                + 'A trigger exists once and fires for the writes of the old and of the new instances alike, so no proof shows that it is right for both during a rolling upgrade. '
+                + `See ${TRIGGERS_PAGE}`)));
+    }
     const byName = (a: ProjectSnippet, b: ProjectSnippet) => compareNames(nameEntry(a.snippet)?.name ?? '', nameEntry(b.snippet)?.name ?? '');
     // An archived snippet is read and checked, and is no part of the script.
     const archived = project.snippets.filter(each => each.archived).sort(byName).flatMap(each => {

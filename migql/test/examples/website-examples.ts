@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const PAGES = fileURLToPath(new URL('../../../website/src/pages', import.meta.url));
 
 /** Top-level keys of the settings and release files. An example with one of them is no snippet. */
-const SETTINGS_KEYS = /^(dialects|postgresql|schema|migrations|releases|baselines|upgrade-from|compatible-with|reference-tables|ledger|llm|proxy|batch|color|release):/m;
+const SETTINGS_KEYS = /^(dialects|postgresql|schema|migrations|releases|baselines|upgrade-from|ha|reference-tables|ledger|llm|proxy|batch|color|release):/m;
 
 export type ExampleKind = 'snippet' | 'parts' | 'keys' | 'settings';
 

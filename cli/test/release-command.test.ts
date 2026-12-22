@@ -652,3 +652,107 @@ describe('mig release --dry-run', () => {
         expect(exists(folder, 'releases')).toBe(false);
     });
 });
+
+// M7.9-AC-02, M7.9-AC-12
+describe('mig release in a project with rolling upgrades', () => {
+    const HA = 'ha:\n  enabled: true\n';
+    const OBJECTS = 'create view v_totals as select sum(total) as total from orders;\ncreate function f_total(p_order bigint) returns integer language sql as $$ select 1 $$;\n' +
+        'create function check_row() returns trigger language plpgsql as $$ begin return new; end $$;\ncreate trigger trg before insert on orders for each row execute function check_row();\n';
+    const ha = (more: Record<string, string> = {}) => project({ 'migace.yaml': HA, ...more });
+    const runWith = (args: string[], folder: string, answers?: string[]) => mig(args, { cwd: folder, commands: commandsOn(DAY), ...(answers ? { answers } : {}) });
+
+    test('needs to know whether instances of the release can be running at the next upgrade: without a terminal it stops and names the two options', async () => {
+        const folder = ha();
+
+        const { code, stderr } = await run(['release', '1.0.0'], folder);
+
+        expect(code).toBe(2);
+        expect(stderr).toContain('with ha.enabled a release says whether its instances can be running when the next upgrade starts. Give --ha-relevant or --not-ha-relevant.');
+        expect(exists(folder, 'releases')).toBe(false);
+    });
+
+    test('--ha-relevant and --not-ha-relevant write the key into the release file', async () => {
+        const relevant = ha();
+        const not = ha();
+
+        expect((await run(['release', '1.0.0', '--ha-relevant'], relevant)).code).toBe(0);
+        expect((await run(['release', '1.0.0', '--not-ha-relevant'], not)).code).toBe(0);
+
+        expect(read(relevant, 'releases/1.0.0.yaml')).toContain('\nha-relevant: true\n');
+        expect(read(not, 'releases/1.0.0.yaml')).toContain('\nha-relevant: false\n');
+        expect((await run(['release', '1.0.1', '--ha-relevant', '--not-ha-relevant'], relevant)).stderr).toContain('give one of --ha-relevant and --not-ha-relevant, not both.');
+    });
+
+    test('in a terminal it asks, and takes yes and no', async () => {
+        const folder = ha();
+
+        const yes = await runWith(['release', '1.0.0'], folder, ['maybe', 'yes']);
+        fs.writeFileSync(path.join(folder, 'migace.yaml'), `${HA}  baseline: 1.0.0\n`);
+        const no = await runWith(['release', '1.0.1'], folder, ['n']);
+
+        expect(yes.code).toBe(0);
+        expect(yes.stdout).toContain('Can instances of the release 1.0.0 be running when the next upgrade starts? (yes/no) maybe\nAnswer yes or no. ');
+        expect(read(folder, 'releases/1.0.0.yaml')).toContain('\nha-relevant: true\n');
+        expect(no.code).toBe(0);
+        expect(read(folder, 'releases/1.0.1.yaml')).toContain('\nha-relevant: false\n');
+    });
+
+    // M7.9-AC-01
+    test('the first release that is relevant says how to name it as the HA baseline; a release after that does not', async () => {
+        const folder = ha();
+
+        const first = await run(['release', '1.0.0', '--ha-relevant'], folder);
+        fs.writeFileSync(path.join(folder, 'migace.yaml'), `${HA}  baseline: 1.0.0\n`);
+        const second = await run(['release', '1.0.1', '--ha-relevant'], folder);
+
+        expect(first.stdout.trimEnd().split('\n').at(-1)).toBe('  note: the project has no HA baseline yet. Set it with: mig ha-baseline 1.0.0');
+        expect(second.stdout).not.toContain('HA baseline');
+        expect((await run(['release', '1.0.0', '--not-ha-relevant'], ha())).stdout).not.toContain('HA baseline');
+    });
+
+    test('on a release that has its file, the option changes the key and nothing else', async () => {
+        const folder = ha();
+        await run(['release', '1.0.0', '--not-ha-relevant'], folder);
+        const before = read(folder, 'releases/1.0.0.yaml');
+
+        const changed = await run(['release', '1.0.0', '--ha-relevant'], folder, new Date(2026, 5, 1, 12));
+
+        expect(changed.code).toBe(0);
+        expect(changed.stdout).toBe('changed releases/1.0.0.yaml\n  ha-relevant: true\n');
+        expect(read(folder, 'releases/1.0.0.yaml')).toBe(before.replace('ha-relevant: false', 'ha-relevant: true'));
+        // Without one of the two options a release is written once, as before.
+        expect((await run(['release', '1.0.0'], folder)).stderr).toContain('the release 1.0.0 has its file already');
+        expect((await run(['release', '1.0.0', '--ha-relevant'], folder)).stdout).toBe('releases/1.0.0.yaml has ha-relevant: true already.\n');
+    });
+
+    test('the release file records every view, function and procedure of schema/ with the digest of its definition; a trigger is none of them', async () => {
+        // The trigger is one that the project accepts: without that, the release would warn about it.
+        const ha = (more: Record<string, string>) => project({ 'migace.yaml': `${HA}  triggers:\n    allowed: [trg]\n`, ...more });
+        const folder = ha({ 'schema/20-objects.sql': OBJECTS });
+        const spaced = ha({ 'schema/20-objects.sql': OBJECTS.replace('select sum(total) as total from orders', '-- the sum\n  select   sum(total)   as total\n  from orders') });
+        const changed = ha({ 'schema/20-objects.sql': OBJECTS.replace('select 1', 'select 2') });
+        for (const each of [folder, spaced, changed]) {
+            const released = await run(['release', '1.0.0', '--ha-relevant'], each);
+            expect(released.stderr).toBe('');
+            expect(released.code).toBe(0);
+        }
+        const definitions = (each: string) => read(each, 'releases/1.0.0.yaml').split('definitions:\n')[1].trimEnd().split('\n');
+
+        expect(definitions(folder).map(line => line.replace(/v1:[0-9a-f]{12}$/, 'v1:…'))).toEqual(['  view v_totals: v1:…', '  function f_total(bigint): v1:…', '  function check_row(): v1:…']);
+        // White space and comments do not change a digest; another body does.
+        expect(definitions(spaced)).toEqual(definitions(folder));
+        expect(definitions(changed)[0]).toBe(definitions(folder)[0]);
+        expect(definitions(changed)[1]).not.toBe(definitions(folder)[1]);
+    });
+
+    // M7.9-AC-18
+    test('without ha.enabled a release file has no new key, and the two options are a wrong call', async () => {
+        const folder = project({ 'schema/20-objects.sql': OBJECTS });
+
+        expect((await run(['release', '1.0.0'], folder)).code).toBe(0);
+        expect(read(folder, 'releases/1.0.0.yaml')).not.toMatch(/ha-relevant|definitions/);
+        const refused = await run(['release', '1.0.1', '--ha-relevant'], folder);
+        expect(refused.code).toBe(2);
+        expect(refused.stderr).toContain('--ha-relevant is for a project with ha.enabled: true in migace.yaml.');
+    });
+});

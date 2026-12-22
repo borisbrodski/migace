@@ -112,6 +112,60 @@ export const DEFINITIONS: Definition[] = [
         },
     },
     {
+        // The oldest release from which a rolling upgrade is proven. mig ha-baseline moves it.
+        name: 'ha.baseline', kind: 'project', default: undefined,
+        check: value => {
+            if (typeof value === 'number') {
+                // YAML reads 1.10 as the number 1.1: the release that was meant is lost.
+                throw new WrongValue('ha.baseline takes the name of a release as a text. Write a release that looks like a number in quotes: "1.10". mig ha-baseline <release> sets it.');
+            }
+            if (typeof value !== 'string') {
+                throw new WrongValue('ha.baseline takes the name of a release, such as 1.2.0. mig ha-baseline <release> sets it.');
+            }
+            return value;
+        },
+        show: value => (value === undefined ? 'none' : String(value)),
+    },
+    {
+        // More releases than this between the HA baseline and the newest one are a warning: each is a walk of the proof.
+        name: 'ha.max-releases', kind: 'project', default: 7,
+        check: value => {
+            if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+                throw new WrongValue('ha.max-releases takes a whole number above 0.');
+            }
+            return value;
+        },
+    },
+    {
+        name: 'ha.triggers.track', kind: 'project', default: true,
+        check: value => {
+            if (typeof value !== 'boolean') {
+                throw new WrongValue('ha.triggers.track takes true or false.');
+            }
+            return value;
+        },
+    },
+    {
+        // The triggers that the project has looked at and accepts in a rolling upgrade.
+        name: 'ha.triggers.allowed', kind: 'project', default: [],
+        check: value => {
+            if (!Array.isArray(value) || value.some(each => typeof each !== 'string')) {
+                throw new WrongValue('ha.triggers.allowed takes a list of names of triggers: ha.triggers.allowed: [audit_book].');
+            }
+            return value;
+        },
+        show: value => ((value as string[]).length === 0 ? 'none' : (value as string[]).join(', ')),
+    },
+    {
+        name: 'ha.triggers.unknown', kind: 'project', default: 'warning',
+        check: value => {
+            if (value !== 'ignore' && value !== 'warning' && value !== 'error') {
+                throw new WrongValue('ha.triggers.unknown takes ignore, warning or error.');
+            }
+            return value;
+        },
+    },
+    {
         name: 'color', kind: 'machine', default: 'auto',
         check: value => {
             if (value !== 'auto' && value !== 'always' && value !== 'never') {
@@ -185,11 +239,13 @@ export const DEFINITIONS: Definition[] = [
 
 /** Settings that the website describes and that are not built yet. */
 const NOT_BUILT = [
-    'upgrade-from', 'compatible-with', 'reference-tables', 'proxy', 'batch', 'postgresql.server', 'postgresql.binaries',
+    'upgrade-from', 'reference-tables', 'proxy', 'batch', 'postgresql.server', 'postgresql.binaries',
 ];
 
 /** The keys that group settings below them. */
-const GROUPS = new Set([...DEFINITIONS.map(each => each.name), ...NOT_BUILT].filter(name => name.includes('.')).map(name => name.split('.')[0]));
+/** The keys that hold settings below them, at every depth: `postgresql`, `ha`, `ha.triggers`. */
+const GROUPS = new Set([...DEFINITIONS.map(each => each.name), ...NOT_BUILT]
+    .flatMap(name => name.split('.').slice(0, -1).map((_, depth, parts) => parts.slice(0, depth + 1).join('.'))));
 
 export const PROJECT_FILE = 'migace.yaml';
 export const LOCAL_FILE = 'migace.local.yaml';
@@ -252,6 +308,14 @@ export function readSettings(environment: Environment, project: string | undefin
         get: <T>(name: string) => byName.get(name)!.value as T,
         where: name => byName.get(name)!.at ?? byName.get(name)!.source,
     };
+}
+
+/** Writes one setting into the project file. The rest of the file stays as it is, with its comments. */
+export function writeProjectSetting(folder: string, name: string, value: string): void {
+    const file = path.join(folder, PROJECT_FILE);
+    const document = parseDocument(fs.readFileSync(file, 'utf8'));
+    document.setIn(name.split('.'), value);
+    fs.writeFileSync(file, document.toString({ lineWidth: 0 }));
 }
 
 /** How `mig config` shows a value. */
@@ -333,7 +397,7 @@ function readFile(file: string, shown: string, kind: Kind): Map<string, Written>
             const key = pair.key as YamlNode;
             const name = `${prefix}${String(key)}`;
             const at = `${shown}:${line(key)}`;
-            if (!prefix && GROUPS.has(name)) {
+            if (GROUPS.has(name)) {
                 const below = isScalar(pair.value) && pair.value.value === null ? null : pair.value as YamlNode | null;
                 if (below !== null && !isMap(below)) {
                     const names = [...DEFINITIONS.map(each => each.name), ...NOT_BUILT].filter(each => each.startsWith(`${name}.`));

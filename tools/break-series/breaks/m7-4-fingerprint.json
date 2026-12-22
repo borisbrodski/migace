@@ -160,8 +160,8 @@
     {
       "name": "release: no fingerprint in the file",
       "file": "cli/src/release-command.ts",
-      "text": "date: dayOf(sources.now()), fingerprint, ...listed };",
-      "replacement": "date: dayOf(sources.now()), ...listed };"
+      "text": "release: version, date: dayOf(sources.now()), fingerprint, ...listed,",
+      "replacement": "release: version, date: dayOf(sources.now()), ...listed,"
     },
     {
       "name": "release: prints no fingerprint",
@@ -190,8 +190,8 @@
     {
       "name": "release file: the fingerprint must be there",
       "file": "migql/src/releases/release-file.ts",
-      "text": "const OPTIONAL = ['fingerprint', 'changed'];",
-      "replacement": "const OPTIONAL = ['changed'];"
+      "text": "const OPTIONAL = ['fingerprint', 'ha-relevant', 'changed', 'definitions'];",
+      "replacement": "const OPTIONAL = ['ha-relevant', 'changed', 'definitions'];"
     },
     {
       "name": "release file: any fingerprint is read",

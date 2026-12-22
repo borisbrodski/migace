@@ -18,43 +18,99 @@ If you stop the application for every upgrade, you can skip this page. Started w
 
 ## Which changes are safe
 
-| Change | Old version keeps working? |
+| Change in the start phase | Old version keeps working? |
 |---|---|
 | Add a table | yes |
 | Add an optional column | yes |
 | Add a mandatory column with a default value | yes |
-| Add an index | yes |
-| Make a column longer | yes |
+| Add an index that is not unique | yes |
+| Remove a constraint | yes |
+| Make a mandatory column optional | yes |
+| Add a value to an enum | yes |
 | Add a mandatory column without a default | **no**, the old version cannot insert rows |
+| Make an optional column mandatory | **no**, the old version may write an empty value |
+| Take the default from a mandatory column | **no**, an insert of the old version may rely on it |
+| Add a check, a unique constraint, a unique index or a foreign key to an existing table | **no**, a write of the old version may break it |
 | Rename a column or a table | **no**, the old version uses the old name |
-| Remove a column or a table | **no** |
-| Make a column shorter or change its type | **no** |
+| Remove a column, a table, a sequence or a value of an enum | **no** |
+| Change the type or the length of a column | **no** |
 
-## MIG-Ace checks this for you
+A change with **no** is still possible. It belongs in the finish phase, when the old version is gone.
 
-Tell MIG-Ace the oldest application version that may still be running during an upgrade.
+## MIG-Ace proves this for you
+
+Three things in the project say which versions can be running during an upgrade.
 
 ```yaml
 # migace.yaml
-compatible-with: 1.2.0
+ha:
+  enabled: true
+  baseline: 1.2.1
 ```
 
-The build compares the schema of that release with the current one and reports every change the older version cannot live with.
+- `ha.enabled` turns the phases on.
+- `ha.baseline` is the **HA baseline**: the oldest release from which a rolling upgrade is proven. `mig ha-baseline 1.2.1` writes it; `mig ha-baseline` alone shows it with the releases after it.
+- Every release file says whether instances of the release can be running when the next upgrade starts: `ha-relevant: true` or `false`. `mig release 1.3.0 --ha-relevant` writes the key, and `--not-ha-relevant` is for a release that only reached a test environment. In a terminal `mig release` asks. On a release that exists, the same options change the key.
 
-This setting is separate from `upgrade-from`, the oldest release a database may be upgraded from. Harbour Books jumps from 1.1.1 to 1.3.0. That upgrade is proven, but version 1.1.1 is older than `compatible-with`, so Harbour Books stops the application while the script runs.
+MIG-Ace assumes nothing here. With `ha.enabled`, a release without the key and a project without an HA baseline stop the build, with the command that sets what is missing.
+
+The releases with `ha-relevant: true` from the HA baseline on are the **range**. A database can be at any of them when the upgrade starts, so `mig test` makes one **walk** for each:
+
+1. It brings the baseline to the release, and remembers the schema of that state.
+2. It runs the start phase of the script. After every part it compares: does an application that was written for the remembered schema still work? The table above is what it checks.
+3. It runs the finish phase and compares the result with `schema/`, which must be equal.
+
+The comparison looks at the schema that the script really leaves. So it holds for native SQL too, and nothing has to guess what a statement does.
 
 ```text
 $ mig test
-compatibility with 1.2.0
-  ✗ 20260907-1000-customer-email, part drop-fax
-    "alter table customer drop column fax"
-    Application 1.2.0 reads and writes customer.fax.
+schema A   built from schema/                               ok
+1.0.0      loaded from baselines/1.0.0/                     ok
+1.0.0      migrated: 10 snippets, 22 parts                  ok
+1.0.0      compared: A = B                                  ok
+1.0.0      run again: nothing left to do                    ok
+ha 1.2.1   at 1.2.1: baseline 1.0.0, 9 snippets, 21 parts   ok
+ha 1.2.1   start: 1.2.1 no longer works                     FAILED
+  ✗ 20260907-1000-customer-email, part rename-mail: an application of the release 1.2.1 no longer works after this part
+      column-gone: The column customer.mail is gone.
+    Instances of the release 1.2.1 run during the phase start. A part that takes from them
+    what they use belongs in the phase finish: add "phase: finish" to it.
 
-  Mark the part with "phase: finish",
-  or raise compatible-with in migace.yaml.
+Not proven: 1 of 1 walk of a rolling upgrade failed.
 ```
 
-You then choose: move the part to the finish phase, or decide that the old version no longer needs to work and raise the value.
+With the part in the finish phase, the walk passes and says how long it took:
+
+```text
+ha 1.2.1   at 1.2.1: baseline 1.0.0, 9 snippets, 21 parts   ok
+ha 1.2.1   start: 0 snippets, 0 parts; 1.2.1 still works    ok
+ha 1.2.1   finish: 1 snippet, 1 part; A = finished          ok
+ha 1.2.1   proven from 1.2.1 in 0.8 s                       ok
+```
+
+- The comparison is made after every part, not only at the end. A part that drops a column fails the proof even when a later part brings the column back: old instances run the whole time.
+- The proof without phases still runs once, before the walks. It is the upgrade with the application stopped.
+- The script names the releases of the range. Its start phase refuses a database that is at another release, see [Running the two phases](#running-the-two-phases).
+- Every walk costs time. With more releases in the range than `ha.max-releases`, 7 unless you set it, `mig test` warns and tells you to move the HA baseline.
+- The baseline of the dumps cannot be newer than the HA baseline, because every walk starts there. `mig baseline` and `mig ha-baseline` refuse a move that would break this.
+- The proof shows that the structure fits. It does not show that the data fits: when the new version writes `email` and the old one reads `mail`, the two columns must be kept equal between start and finish.
+
+### Views and functions
+
+An existing view or function is never changed in a project with rolling upgrades. It exists once, and the old version uses it while the upgrade runs. A change is a new view or function under a new name; the old one goes when no release uses it any more.
+
+`mig release` records the name and a digest of the definition of every view and function in the release file. White space and comments do not change the digest. In the walk of a release, `mig test` checks that each of them is still as the release recorded it:
+
+```text
+ha 1.2.1   views and functions of 1.2.1: 1 changed           FAILED
+  ✗ view v_order_totals has another definition than in the release 1.2.1
+    In a project with rolling upgrades an existing view or function is not changed:
+    instances of the release 1.2.1 use it while the upgrade runs.
+    The change needs a new name: a new view or function next to the old one,
+    which goes when no release uses it any more.
+```
+
+A release file from before records none. Its views and functions are not checked, and `mig test` says so.
 
 ## Parts for the finish phase
 
@@ -145,6 +201,45 @@ The database records how far the upgrade is, and the [start-up check](/docs/runn
 | finished at 1.3.0 | does not start | starts |
 
 So an instance of the old version that restarts during the rollout still comes up, and none can come up behind the back of `finish`.
+
+## Triggers
+
+MIG-Ace cannot prove that a changed trigger is compatible. It relies on you, and it recommends to have no triggers. A changed trigger is replaced in the start phase; with the comment `-- @migace phase finish` above it, in the finish phase. The comment above anything that is no trigger is an error.
+
+With `ha.enabled`, MIG-Ace looks at every trigger in `schema/` and reports each one that you have not accepted:
+
+```text
+$ mig compile
+schema/120-functions.sql:12:1: warning: the trigger trg_order_item_total on order_item is not on the list
+ha.triggers.allowed. A trigger exists once and fires for the writes of the old and of the new instances alike,
+so no proof shows that it is right for both during a rolling upgrade.
+```
+
+| Setting | Type | Default | Meaning |
+|---|---|---|---|
+| `ha.triggers.track` | `true` or `false` | `true` | MIG-Ace looks at every trigger in `schema/`. |
+| `ha.triggers.allowed` | list of names | empty | The triggers you have looked at and accept. They are not reported. |
+| `ha.triggers.unknown` | `ignore`, `warning`, `error` | `warning` | How a trigger that is not on the list is reported by `mig compile` and `mig test`. `error` fails them. |
+
+A name on the list that no trigger has is a warning: perhaps the trigger was renamed, and the new one has not been looked at.
+
+**Why a trigger can break a rolling upgrade.**
+
+- A trigger exists once. It fires for the writes of the old and of the new instances alike, and cannot exist in two versions side by side as a view or function can.
+- Its change takes effect at one moment for all instances, not with the version of the application that expects it.
+- Replaced in the start phase, the new logic meets rows written by old instances that know nothing of new columns. Replaced in the finish phase, the old logic meets the writes of new instances until then.
+- No comparison of schemas shows whether its body is right for both. Only you know.
+
+**Other reasons against triggers and business logic in the database.**
+
+- The effect is hidden: nothing in the code of the application shows that a write does more than it says.
+- The logic lives in two places and two languages, and the tests of the application do not cover the half in the database.
+- Hibernate does not see what a trigger changed. An entity in memory is stale until it is read again.
+- Data migrations and bulk writes fire triggers row by row: slow, and with effects the migration did not ask for.
+- Triggers that fire other triggers, and their order, are hard to follow and to debug.
+- The code is bound to one database product and is released apart from the application.
+
+A trigger can still be the right tool, for example an audit record that must not depend on the application, or a rule for several applications on one schema. The list of allowed triggers is for these.
 
 ## Locks: the second thing that stops a shop
 

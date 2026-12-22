@@ -5,6 +5,7 @@ import { computedColumns, readModel, rowWriter, RowRefused, type RowRequest, typ
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
+import { notNewerThanHaBaseline } from './ha.js';
 import { type Painter, painter } from './paint.js';
 import { startOf, stepAt, withProjectsAt } from './path.js';
 import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
@@ -58,6 +59,8 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             if (!plan) {
                 return EXIT.problem;
             }
+            // A baseline of the schema of now records every snippet of the project as run.
+            notNewerThanHaBaseline(project, [...plan.snippets, ...(plan.archived ?? [])]);
             const expected = await expectedSchema(project, databases);
             await expected.database.close();
             if (expected.failure) {
@@ -167,6 +170,9 @@ async function moved(name: string, at: string, project: Project, databases: Data
             invocation.environment.stderr.write(`mig baseline: ${refused}`);
             return EXIT.problem;
         }
+        // A baseline at the revision has run every snippet that a release of the revision lists.
+        const atRevision = readReleases(then.project.releases).set;
+        notNewerThanHaBaseline(project, atRevision.uids().map(uid => ({ uid, name: atRevision.records(uid).at(-1)!.name })));
         const schema = then.project.settings.get<string>('postgresql.schema');
         const prefix = then.project.settings.get<string>('ledger.prefix');
         const snippets = async (database: Database) => (await database.query(`select name from ${quoted(schema)}.${quoted(`${prefix}snippet`)} order by name`)).map(row => String(row.name));

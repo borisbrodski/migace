@@ -144,6 +144,60 @@ describe('Reading a release file', () => {
         expect(problems).toEqual([{ line: 3, column: 14, message: 'The fingerprint is written with its rule and 64 digits: s1:9f3e21ab77c0….' }]);
     });
 
+    // M7.9-AC-02
+    test('says whether instances of the release can be running when the next upgrade starts: ha-relevant, after the fingerprint', () => {
+        const written = release({ fingerprint: `s1:${'ab12'.repeat(16)}`, haRelevant: true });
+        const text = writeReleaseFile(written);
+
+        expect(text.split('\n').slice(1, 6)).toEqual(['release: 1.1.0', 'date: 2026-03-20', `fingerprint: s1:${'ab12'.repeat(16)}`, 'ha-relevant: true', 'based-on: [ 1.0.0 ]']);
+        expect(readReleaseFile(text)).toMatchObject({ file: written, problems: [] });
+        expect(readReleaseFile(writeReleaseFile(release({ haRelevant: false }))).file?.haRelevant).toBe(false);
+    });
+
+    // M7.9-AC-03, M7.9-AC-18
+    test('a release file of a project without rolling upgrades has no such key, and is read without it', () => {
+        const text = writeReleaseFile(release());
+        const { file, problems } = readReleaseFile(text);
+
+        expect(text).not.toContain('ha-relevant');
+        expect(text).not.toContain('definitions');
+        expect(problems).toEqual([]);
+        expect(file).not.toHaveProperty('haRelevant');
+        expect(file).not.toHaveProperty('definitions');
+    });
+
+    // M7.9-AC-02
+    test.each(['maybe', '1', '[ true ]'])('refuses ha-relevant: %s', value => {
+        const { file, problems } = readReleaseFile(lines('release: 1', 'date: 2026-03-20', `ha-relevant: ${value}`, 'based-on: []', 'snippets: {}'));
+
+        expect(file).toBeUndefined();
+        expect(problems).toEqual([{ line: 3, column: 14, message: '"ha-relevant" takes true or false.' }]);
+    });
+
+    // M7.9-AC-12
+    test('records the name and the digest of the definition of every view and function, at its end, one per line', () => {
+        const definitions = new Map([['view v_order_totals', 'v1:9f3e21ab77c0'], ['function refresh_order_total()', 'v1:ab12cd34ef56']]);
+        const written = release({ haRelevant: true, definitions });
+        const text = writeReleaseFile(written);
+
+        expect(text.trimEnd().split('\n').slice(-3)).toEqual(['definitions:', '  view v_order_totals: v1:9f3e21ab77c0', '  function refresh_order_total(): v1:ab12cd34ef56']);
+        expect(readReleaseFile(text)).toMatchObject({ file: written, problems: [] });
+        expect([...readReleaseFile(text).file!.definitions!.keys()]).toEqual(['view v_order_totals', 'function refresh_order_total()']);
+        // A release of a schema without a view and without a function says so with an empty list: the digests were recorded.
+        expect(writeReleaseFile(release({ definitions: new Map() })).trimEnd().split('\n').slice(-1)).toEqual(['definitions: {}']);
+        expect(readReleaseFile(writeReleaseFile(release({ definitions: new Map() }))).file?.definitions?.size).toBe(0);
+    });
+
+    // M7.9-AC-12
+    test('refuses a digest that is no checksum, and a list in place of the names', () => {
+        const head = ['release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: {}'];
+
+        expect(readReleaseFile(lines(...head, 'definitions:', '  view v: abc')).problems)
+            .toEqual([{ line: 6, column: 11, message: 'The digest of view v is written with its rule and at least 12 digits: v1:9f3e21ab77c0.' }]);
+        expect(readReleaseFile(lines(...head, 'definitions: [ view v ]')).problems)
+            .toEqual([{ line: 5, column: 14, message: '"definitions" takes every view and function with the digest of its definition: { view v_order_totals: v1:9f3e21ab77c0 }.' }]);
+    });
+
     // The places serve the messages about a release file: M7.1-AC-13, M7.1-AC-15
     test('gives the places of the release, of the releases it builds on and of every snippet', () => {
         const text = lines('# a comment', 'release: 1.1.0', 'date: 2026-03-20', 'based-on: [ 1.0.0, 1.0.1 ]', 'snippets:', `  A: { name: ${LOYALTY}, parts: { p: v1:9f3e21ab77c0 } }`, 'changed:', '  B:',
@@ -175,10 +229,10 @@ describe('Reading a release file', () => {
     // M7.1-AC-15, M7.7-AC-01
     test.each([
         ['what is no YAML', lines('release: [1', 'date: 2026-03-20'), /^2:\d+: /],
-        ['a list in place of the file', lines('- release'), /^1:1: A release file has the keys release, date, fingerprint, based-on, snippets and changed\.$/],
-        ['an empty file', '', /^1:1: A release file has the keys release, date, fingerprint, based-on, snippets and changed\.$/],
+        ['a list in place of the file', lines('- release'), /^1:1: A release file has the keys release, date, fingerprint, ha-relevant, based-on, snippets, changed and definitions\.$/],
+        ['an empty file', '', /^1:1: A release file has the keys release, date, fingerprint, ha-relevant, based-on, snippets, changed and definitions\.$/],
         ['a missing key', lines('release: 1', 'date: 2026-03-20', 'snippets: {}'), /^1:1: The key "based-on" is missing\.$/],
-        ['an unknown key', lines(...HEAD, 'snippets: {}', 'more: 1'), /^5:1: A release file has no key "more"\. Its keys: release, date, fingerprint, based-on, snippets, changed\.$/],
+        ['an unknown key', lines(...HEAD, 'snippets: {}', 'more: 1'), /^5:1: A release file has no key "more"\. Its keys: release, date, fingerprint, ha-relevant, based-on, snippets, changed, definitions\.$/],
         ['a date that is none', lines('release: 1', 'date: yesterday', 'based-on: []', 'snippets: {}'), /^2:7: The date is written as 2026-03-20\.$/],
         ['a release that is a list', lines('release: [1]', 'date: 2026-03-20', 'based-on: []', 'snippets: {}'), /^1:10: "release" takes the name of the release\.$/],
         ['based-on that is no list', lines('release: 1', 'date: 2026-03-20', 'based-on: 0.9', 'snippets: {}'), /^3:11: "based-on" takes a list of releases: \[1\.0\.0\]\.$/],

@@ -43,6 +43,7 @@ Commit this file. You never edit it by hand.
 - **`based-on`** names the releases this one builds on. MIG-Ace finds them: the releases in your tree that no other release builds on.
 - **A version is any name** that can be a file name: `1.10.0`, `2024-Q3`, `r47b`. MIG-Ace does not read or compare versions. Which release came before which is in `based-on`.
 - **`mig release 1.1.0 --dry-run`** does every check and prints what would be written, without writing. Run it early in your pipeline.
+- **With rolling upgrades** (`ha.enabled`) the file has two more keys: `ha-relevant`, which says whether instances of the release can be running when the next upgrade starts, and `definitions`, the views and functions of the release with a digest of each. See [Zero-downtime changes](/docs/zero-downtime/#mig-ace-proves-this-for-you).
 
 ## Branches merge without ceremony
 

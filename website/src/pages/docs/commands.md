@@ -15,6 +15,7 @@ lead: MIG-Ace has a handful of commands. With the Gradle plugin, most of them ar
 | `mig compile` | `migCompile` | Writes the migration script. |
 | `mig release <version>` | `migRelease` | Writes the release file. |
 | `mig archive` | | Moves the snippets that every database has run into the archive. |
+| `mig ha-baseline [release]` | | Names the oldest release from which a rolling upgrade is proven, or shows it. |
 | `mig config` | `migConfig` | Shows the settings in use and where each one comes from. |
 | `mig ls` | | Starts the language server for editors. |
 
@@ -123,10 +124,33 @@ Run it in your release build, after `mig test`, and commit the file it writes. I
 | Option | Meaning |
 |---|---|
 | `--dry-run` | Does every check and prints what would be written, with the fingerprint. Writes and changes no file. Run it early in a pipeline, so that a release does not stop half way. |
+| `--ha-relevant` | With `ha.enabled`: instances of this release can be running when the next upgrade starts. The release file gets `ha-relevant: true`. On a release that has its file, the option changes the key and nothing else. |
+| `--not-ha-relevant` | With `ha.enabled`: no instance of this release runs when the next upgrade starts, for example a release that only reached a test environment. |
 
 - A version is any name that can be a file name: `1.10.0`, `2024-Q3`, `r47b`. MIG-Ace does not compare versions.
 - The command compiles the project and does not prove it. The proof is `mig test`.
 - It refuses a project with an error or a `todo`, an edited released snippet without a reason, and a version that has a file already. Then it writes nothing.
+- With `ha.enabled` it needs one of the two options above. In a terminal it asks; without one it stops. It also records every view and function with a digest of its definition. See [Zero-downtime changes](/docs/zero-downtime/#mig-ace-proves-this-for-you).
+
+## `mig ha-baseline`
+
+```text
+$ mig ha-baseline 1.2.1
+wrote migace.yaml
+  ha.baseline: 1.2.1
+  a rolling upgrade is proven from: 1.2.1
+
+$ mig ha-baseline
+HA baseline: 1.2.1
+A rolling upgrade is proven from each of these releases:
+  1.2.1
+```
+
+For a project with `ha.enabled`. The HA baseline is the oldest release from which `mig test` proves a rolling upgrade; see [Zero-downtime changes](/docs/zero-downtime/#mig-ace-proves-this-for-you).
+
+- With a release, the command writes `ha.baseline` into `migace.yaml` and leaves the rest of the file as it is.
+- It stops when the release has no file, when its file does not say `ha-relevant: true`, and when the release is older than the baseline of the dumps.
+- Without a release it prints the HA baseline and the releases after it, and names a release file that does not say `ha-relevant` yet.
 
 ## `mig archive`
 

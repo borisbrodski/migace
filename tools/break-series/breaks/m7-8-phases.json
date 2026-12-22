@@ -272,18 +272,6 @@
       "replacement": "    return 'start';"
     },
     {
-      "name": "cli: --compatible without ha.enabled is taken",
-      "file": "cli/src/compile-command.ts",
-      "text": "    if (!project.settings.get<boolean>('ha.enabled')) {\n        throw new UsageError('--compatible is for",
-      "replacement": "    if (false) {\n        throw new UsageError('--compatible is for"
-    },
-    {
-      "name": "cli: anything is a fingerprint",
-      "file": "cli/src/compile-command.ts",
-      "text": "    if (wrong !== undefined) {",
-      "replacement": "    if (false) {"
-    },
-    {
       "name": "cli: the fingerprint file has no list",
       "file": "cli/src/compile-command.ts",
       "text": "...(compatible ? { compatible } : {}), format:",

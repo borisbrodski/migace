@@ -101,6 +101,48 @@ export async function runOn(database: Database, script: string, schema: string, 
     }
 }
 
+/**
+ * Runs one phase of a script with phases on a database that has its ledger. `afterPart` is called whenever the run
+ * leaves statements with one label and the ledger has recorded something since the call before, with that label:
+ * the proof of a rolling upgrade looks at the schema there, as an instance of the release before would find it.
+ * The last statements of a script belong to no part, so every part is left before the run ends.
+ */
+export async function runPhase(database: Database, script: string, schema: string, prefix: string, phase: 'start' | 'finish',
+    afterPart?: (label: string) => Promise<void>): Promise<RunResult> {
+    const notices: string[] = [];
+    const records = async () => Number((await database.query(`select coalesce(max(id), 0) as last from ${quoted(schema)}.${quoted(`${prefix}part_run`)}`))[0].last);
+    let current: string | undefined;
+    let recorded = afterPart ? await records() : 0;
+    const leave = async () => {
+        if (current === undefined || !afterPart) {
+            return;
+        }
+        const now = await records();
+        if (now !== recorded) {
+            recorded = now;
+            await afterPart(current);
+        }
+    };
+    try {
+        await runScript(script, (sql, onNotice) => database.send(sql, onNotice), {
+            parameters: { schema, phase },
+            onNotice: notice => notices.push(notice),
+            beforeStatement: async label => {
+                if (label !== current) {
+                    await leave();
+                    current = label;
+                }
+            },
+        });
+        return { notices };
+    } catch (error) {
+        if (!(error instanceof ScriptFailed)) {
+            throw error;
+        }
+        return { notices, failure: await failureOf(database, schema, prefix, error) };
+    }
+}
+
 /** The failed try of the run, which the ledger records with its statement; a failure outside a part as the runner saw it. */
 export async function failureOf(database: Database, schema: string, prefix: string, error: ScriptFailed): Promise<NonNullable<RunResult['failure']>> {
     if (await hasLedger(database, schema, prefix)) {

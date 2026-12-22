@@ -1,0 +1,245 @@
+{
+  "command": "cd core && npx vitest run test/still-works.test.ts && cd ../migql && npx vitest run test/releases/ha-range.test.ts test/releases/release-file.test.ts test/plan/ha-triggers.test.ts test/plan/schema-folder.test.ts",
+  "breaks": [
+    {
+      "name": "still works: a table that is gone is not missed",
+      "file": "core/src/schema/still-works.ts",
+      "text": "    const tables = new Map(now.tables.map(table => [table.name, table]));",
+      "replacement": "    const tables = new Map([...old.tables, ...now.tables].map(table => [table.name, table]));"
+    },
+    {
+      "name": "still works: another type is fine",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...(typeOf(other) === typeOf(column) ? [] :",
+      "replacement": "...(other.type === column.type || typeOf(other) === typeOf(column) || true ? [] :"
+    },
+    {
+      "name": "still works: the length of a type does not count",
+      "file": "core/src/schema/still-works.ts",
+      "text": "const typeOf = (column: Column) => `${column.type}${column.typeDetails === undefined ? '' : `(${column.typeDetails})`}`;",
+      "replacement": "const typeOf = (column: Column) => `${column.type}`;"
+    },
+    {
+      "name": "still works: a column may become mandatory",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...(column.nullable && !other.nullable ? [finding('no-longer-empty'",
+      "replacement": "...(column.nullable && !other.nullable && false ? [finding('no-longer-empty'"
+    },
+    {
+      "name": "still works: a default may go",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...(!column.nullable && hasValue(column) && needsValue(other)\n",
+      "replacement": "...(!column.nullable && hasValue(column) && needsValue(other) && false\n"
+    },
+    {
+      "name": "still works: every new column is a finding",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...now.columns.filter(column => !known.has(column.name) && needsValue(column))",
+      "replacement": "...now.columns.filter(column => !known.has(column.name))"
+    },
+    {
+      "name": "still works: a new mandatory column is fine",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...now.columns.filter(column => !known.has(column.name) && needsValue(column))",
+      "replacement": "...now.columns.filter(column => !known.has(column.name) && false)"
+    },
+    {
+      "name": "still works: an identity is no value from the database",
+      "file": "core/src/schema/still-works.ts",
+      "text": "const hasValue = (column: Column) => column.default !== undefined || column.identity !== undefined || column.generated !== undefined;",
+      "replacement": "const hasValue = (column: Column) => column.default !== undefined || column.generated !== undefined;"
+    },
+    {
+      "name": "still works: a generated column is no value from the database",
+      "file": "core/src/schema/still-works.ts",
+      "text": "const hasValue = (column: Column) => column.default !== undefined || column.identity !== undefined || column.generated !== undefined;",
+      "replacement": "const hasValue = (column: Column) => column.default !== undefined || column.identity !== undefined;"
+    },
+    {
+      "name": "still works: a check constraint is known by its name",
+      "file": "core/src/schema/still-works.ts",
+      "text": "    const checks = new Set(old.checks.map(each => each.expression));",
+      "replacement": "    const checks = new Set(old.checks.map(each => each.name));"
+    },
+    {
+      "name": "still works: a new check constraint is fine",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...now.checks.filter(each => !checks.has(each.expression))",
+      "replacement": "...now.checks.filter(each => !checks.has(each.expression) && false)"
+    },
+    {
+      "name": "still works: a new foreign key is fine",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...now.foreignKeys.filter(each => !foreign.has(JSON.stringify([each.columns, each.target, each.targetColumns])))",
+      "replacement": "...now.foreignKeys.filter(() => false)"
+    },
+    {
+      "name": "still works: a new unique constraint is fine",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...now.uniques.filter(each => !unique.has(key(each.columns)))",
+      "replacement": "...now.uniques.filter(() => false)"
+    },
+    {
+      "name": "still works: a new unique index is fine",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...now.indexes.filter(index => index.unique && !unique.has(key(index.columns, index.condition)))",
+      "replacement": "...now.indexes.filter(() => false)"
+    },
+    {
+      "name": "still works: every new index is a finding",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...now.indexes.filter(index => index.unique && !unique.has(key(index.columns, index.condition)))",
+      "replacement": "...now.indexes.filter(index => !unique.has(key(index.columns, index.condition)))"
+    },
+    {
+      "name": "still works: a new primary key is fine",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...(now.primaryKey && key(now.primaryKey.columns) !== primary ?",
+      "replacement": "...(now.primaryKey && key(now.primaryKey.columns) !== primary && false ?"
+    },
+    {
+      "name": "still works: a value of an enum may go",
+      "file": "core/src/schema/still-works.ts",
+      "text": "? each.labels.filter(label => !other.labels.includes(label))",
+      "replacement": "? each.labels.filter(() => false)"
+    },
+    {
+      "name": "still works: a sequence may go",
+      "file": "core/src/schema/still-works.ts",
+      "text": "...old.sequences.filter(each => !sequences.has(each.name))",
+      "replacement": "...old.sequences.filter(() => false)"
+    },
+    {
+      "name": "range: every release from the baseline on is relevant",
+      "file": "migql/src/releases/ha-range.ts",
+      "text": "        releases: from.filter(file => file.haRelevant === true),",
+      "replacement": "        releases: from.filter(file => file.haRelevant !== false),"
+    },
+    {
+      "name": "range: no release is undecided",
+      "file": "migql/src/releases/ha-range.ts",
+      "text": "        undecided: from.filter(file => file.haRelevant === undefined).map(file => file.release),",
+      "replacement": "        undecided: [],"
+    },
+    {
+      "name": "range: the releases before the baseline are in it",
+      "file": "migql/src/releases/ha-range.ts",
+      "text": "            after.set(name, name === release || (byName.get(name)?.basedOn ?? []).some(isAfter));",
+      "replacement": "            after.set(name, true);"
+    },
+    {
+      "name": "range: only the baseline is in it",
+      "file": "migql/src/releases/ha-range.ts",
+      "text": "            after.set(name, name === release || (byName.get(name)?.basedOn ?? []).some(isAfter));",
+      "replacement": "            after.set(name, name === release);"
+    },
+    {
+      "name": "range: the order of the names",
+      "file": "migql/src/releases/ha-range.ts",
+      "text": "        const index = Math.max(0, waiting.findIndex(file => file.basedOn.every(name => placed.has(name) || !left.has(name))));",
+      "replacement": "        const index = 0;"
+    },
+    {
+      "name": "snippets up to a release: only its own",
+      "file": "migql/src/releases/ha-range.ts",
+      "text": "        file.basedOn.forEach(look);\n    };\n    look(release);",
+      "replacement": "    };\n    look(release);"
+    },
+    {
+      "name": "release file: ha-relevant is not written",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        root.set('ha-relevant', file.haRelevant);",
+      "replacement": ""
+    },
+    {
+      "name": "release file: any value of ha-relevant",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "    if (values.has('ha-relevant') && relevant !== 'true' && relevant !== 'false') {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "release file: ha-relevant is not read",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        ...(relevant === undefined ? {} : { haRelevant: relevant === 'true' }),",
+      "replacement": ""
+    },
+    {
+      "name": "release file: every ha-relevant is true",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        ...(relevant === undefined ? {} : { haRelevant: relevant === 'true' }),",
+      "replacement": "        ...(relevant === undefined ? {} : { haRelevant: true }),"
+    },
+    {
+      "name": "release file: the definitions are not written",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        root.set('definitions', document.createNode(file.definitions));",
+      "replacement": ""
+    },
+    {
+      "name": "release file: any digest",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "            if (digest === undefined || !CHECKSUM.test(digest)) {\n                problem((pair.value ?? pair.key) as Node, `The digest of",
+      "replacement": "            if (digest === undefined) {\n                problem((pair.value ?? pair.key) as Node, `The digest of"
+    },
+    {
+      "name": "release file: a list as definitions",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "    if (definitionsNode !== undefined && !isMap(definitionsNode)) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "triggers: one on the list is reported",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "            .filter(object => object.kind === 'trigger' && !triggers.allowed.includes(object.name))",
+      "replacement": "            .filter(object => object.kind === 'trigger')"
+    },
+    {
+      "name": "triggers: a function is reported as one",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "            .filter(object => object.kind === 'trigger' && !triggers.allowed.includes(object.name))",
+      "replacement": "            .filter(object => !triggers.allowed.includes(object.name))"
+    },
+    {
+      "name": "triggers: reported without tracking",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    if (triggers?.track && triggers.unknown !== 'ignore') {",
+      "replacement": "    if (triggers && triggers.unknown !== 'ignore') {"
+    },
+    {
+      "name": "triggers: reported with ignore",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    if (triggers?.track && triggers.unknown !== 'ignore') {",
+      "replacement": "    if (triggers?.track) {"
+    },
+    {
+      "name": "triggers: reported without rolling upgrades",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    const triggers = options.ha ? options.triggers : undefined;",
+      "replacement": "    const triggers = options.triggers;"
+    },
+    {
+      "name": "triggers: an error is a warning",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        (triggers.unknown === 'error' ? problems : findings).push(",
+      "replacement": "        findings.push("
+    },
+    {
+      "name": "phase marker: above anything",
+      "file": "migql/generators/postgresql/schema-folder.ts",
+      "text": "            if (statement.phase !== undefined && object?.kind !== 'trigger') {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "phase marker: a problem above a trigger too",
+      "file": "migql/generators/postgresql/schema-folder.ts",
+      "text": "            if (statement.phase !== undefined && object?.kind !== 'trigger') {",
+      "replacement": "            if (statement.phase !== undefined) {"
+    },
+    {
+      "name": "phase marker: the object keeps the phase",
+      "file": "migql/generators/postgresql/schema-folder.ts",
+      "text": "                delete object?.phase;\n",
+      "replacement": ""
+    }
+  ]
+}

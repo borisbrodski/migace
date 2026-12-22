@@ -26,6 +26,12 @@ const DEFAULTS = [
     ['ledger.prefix', 'mig_', 'default'],
     // M7.8, choice 1
     ['ha.enabled', 'false', 'default'],
+    // M7.9-AC-01, M7.9-AC-15
+    ['ha.baseline', 'none', 'default'],
+    ['ha.max-releases', '7', 'default'],
+    ['ha.triggers.track', 'true', 'default'],
+    ['ha.triggers.allowed', 'none', 'default'],
+    ['ha.triggers.unknown', 'warning', 'default'],
     ['color', 'auto', 'default'],
     ['llm.endpoint', 'none', 'default'],
     ['llm.model', 'none', 'default'],
@@ -127,7 +133,19 @@ describe('A key that this version does not know', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: dialects, postgresql.version, postgresql.schema, ' +
-            'schema, migrations, baselines, releases, archive, ledger.prefix, ha.enabled, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
+            'schema, migrations, baselines, releases, archive, ledger.prefix, ha.enabled, ha.baseline, ha.max-releases, ha.triggers.track, ha.triggers.allowed, ha.triggers.unknown, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
+    });
+
+    // M7.9-AC-01, M7.9-AC-15
+    test('the settings of rolling upgrades are read from the project file, three levels deep, and mig config shows them', async () => {
+        const { code, stdout } = await config({ 'migace.yaml': 'ha:\n  enabled: true\n  baseline: 1.2.0\n  max-releases: 3\n  triggers:\n    track: false\n    allowed: [audit_book, audit_orders]\n    unknown: error\n' });
+
+        expect(code).toBe(0);
+        const shown = Object.fromEntries(stdout.split('\n').map(line => line.trim().split(/\s{2,}/)).filter(cells => cells[0]?.startsWith('ha.')).map(cells => [cells[0], cells[1]]));
+        expect(shown).toEqual({
+            'ha.enabled': 'true', 'ha.baseline': '1.2.0', 'ha.max-releases': '3',
+            'ha.triggers.track': 'false', 'ha.triggers.allowed': 'audit_book, audit_orders', 'ha.triggers.unknown': 'error',
+        });
     });
 
     test('also below a key', async () => {
@@ -135,7 +153,7 @@ describe('A key that this version does not know', () => {
     });
 
     test.each([
-        ['upgrade-from: [1.0.0]', 'upgrade-from'], ['compatible-with: [1.1.0]', 'compatible-with'], ['reference-tables: [order_status]', 'reference-tables'],
+        ['upgrade-from: [1.0.0]', 'upgrade-from'], ['reference-tables: [order_status]', 'reference-tables'],
         ['proxy: http://proxy:3128', 'proxy'], ['batch: 10000', 'batch'],
         ['postgresql:\n  server: localhost', 'postgresql.server'], ['postgresql:\n  binaries: /usr/lib/postgresql/16', 'postgresql.binaries'],
     ])('a setting that the website describes and that is not built is an error that says so: %s', async (content, name) => {
@@ -163,6 +181,17 @@ describe('A value of the wrong kind', () => {
         ['ledger:\n  prefix: 1mig_', 'migace.yaml:2: ledger.prefix takes the start of a name: small letters, digits and _, and no digit first.'],
         ['postgresql:\n  schema: [a, b]', 'migace.yaml:2: postgresql.schema takes a name.'],
         ['ha:\n  enabled: sometimes', 'migace.yaml:2: ha.enabled takes true or false.'],
+        // M7.9-AC-01
+        ['ha:\n  baseline: [1.2.0]', 'migace.yaml:2: ha.baseline takes the name of a release, such as 1.2.0. mig ha-baseline <release> sets it.'],
+        ['ha:\n  baseline: 1.10', 'migace.yaml:2: ha.baseline takes the name of a release as a text. Write a release that looks like a number in quotes: "1.10". mig ha-baseline <release> sets it.'],
+        ['ha:\n  max-releases: 0', 'migace.yaml:2: ha.max-releases takes a whole number above 0.'],
+        ['ha:\n  max-releases: many', 'migace.yaml:2: ha.max-releases takes a whole number above 0.'],
+        ['ha:\n  max-releases: 2.5', 'migace.yaml:2: ha.max-releases takes a whole number above 0.'],
+        // M7.9-AC-15
+        ['ha:\n  triggers:\n    track: sometimes', 'migace.yaml:3: ha.triggers.track takes true or false.'],
+        ['ha:\n  triggers:\n    allowed: audit_book', 'migace.yaml:3: ha.triggers.allowed takes a list of names of triggers: ha.triggers.allowed: [audit_book].'],
+        ['ha:\n  triggers:\n    allowed: [audit_book, 12]', 'migace.yaml:3: ha.triggers.allowed takes a list of names of triggers: ha.triggers.allowed: [audit_book].'],
+        ['ha:\n  triggers:\n    unknown: loud', 'migace.yaml:3: ha.triggers.unknown takes ignore, warning or error.'],
         ['ha:\n  enabled: "true"', 'migace.yaml:2: ha.enabled takes true or false.'],
         ['schema: 12', 'migace.yaml:1: schema takes a folder, relative to the project folder.'],
         ['color: sometimes', 'migace.yaml:1: color takes auto, always or never.'],

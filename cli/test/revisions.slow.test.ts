@@ -652,4 +652,28 @@ describe('mig baseline --at', () => {
         expect(fs.readdirSync(path.join(repository.folder, 'baselines')).sort()).toEqual(['1.0.0', '1.3.0']);
     });
 
+    // M7.9-AC-05
+    test('stops when it would move the baseline of the dumps behind the HA baseline, and moves it up to there', async () => {
+        const repository = history(each => {
+            for (const release of ['1.1.0', '1.1.1', '1.2.0', '1.2.1']) {
+                each.write({ [`releases/${release}.yaml`]: bookshop(`releases/${release}.yaml`).replace('based-on:', 'ha-relevant: true\nbased-on:') });
+            }
+            each.write({ 'migace.yaml': `${bookshop('migace.yaml')}ha:\n  enabled: true\n  baseline: 1.2.0\n` });
+        });
+        const before = repository.state();
+
+        const { code, stdout, stderr } = await run(repository, ['baseline', '1.2.1', '--at', '1.2.1']);
+
+        expect(code).toBe(2);
+        expect(stdout).toBe('');
+        expect(stderr).toBe('mig baseline: the baseline would be newer than the HA baseline 1.2.0: it has run 20260622-0900-repair-order-status, which the release 1.2.0 does not have. '
+            + 'The proof starts every walk at the baseline of the dumps. Move the HA baseline first: mig ha-baseline <release>.\n');
+        expect(repository.state()).toEqual(before);
+
+        // The release 1.2.0 itself has the mistake that 1.2.1 repairs, so the baseline there is not at a settled state.
+        const upTo = await run(repository, ['baseline', '1.2.0', '--at', '1.2.0', '--accept-unsettled']);
+        expect(upTo.stderr).not.toContain('HA baseline');
+        expect(upTo.code).toBe(0);
+    });
+
 });

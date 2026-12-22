@@ -64,7 +64,9 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | Protection of released snippets: an edit is a warning while you work and an error in `mig test` and `mig release`; [`changed: <reason>`](/docs/fixing-mistakes/) allows it | Built |
 | A release fails when a snippet of an older release is gone | Built for the release files in the tree; a release on a branch that was never merged is not found yet |
 | The order of snippets by release line, and the proof of every upgrade path between releases | Designed |
-| The phases `start` and `finish` for [upgrades without downtime](/docs/zero-downtime/): `phase: finish` on a part, `--phase`, `migrateStart()` and `migrateFinish()`, the state of an upgrade in the database, and the start-up check of both versions during it | Built for a project with `ha.enabled`; the proof that `start` breaks no older version is specified and not built |
+| The phases `start` and `finish` for [upgrades without downtime](/docs/zero-downtime/): `phase: finish` on a part, `--phase`, `migrateStart()` and `migrateFinish()`, the state of an upgrade in the database, and the start-up check of both versions during it | Built for a project with `ha.enabled` |
+| The proof of a rolling upgrade: for every release that can be running, `mig test` runs the start phase and checks after every part that the release still works, then the finish phase, which must give `schema/`; views and functions of a release must stay as they were; `mig ha-baseline`, `mig release --ha-relevant`, and the settings for triggers | Built. The proof does not check that the new version works between the two phases, and the walks run without the test data of the snippets |
+| A rename that MIG-Ace splits over the two phases, and `phase: finish` written by `mig make` | Designed |
 
 ## Running it
 

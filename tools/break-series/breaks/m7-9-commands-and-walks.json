@@ -1,0 +1,509 @@
+{
+  "command": "cd cli && npx vitest run test/ha.test.ts test/ha-proof.test.ts test/release-command.test.ts test/settings.test.ts",
+  "breaks": [
+    {
+      "name": "ha: no stop without an HA baseline",
+      "file": "cli/src/ha.ts",
+      "text": "        if (relevant.length > 0 && !history) {",
+      "replacement": "        if (false) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: a stop without an HA baseline also when no release is relevant",
+      "file": "cli/src/ha.ts",
+      "text": "        if (relevant.length > 0 && !history) {",
+      "replacement": "        if (!history) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: history stops like the working tree",
+      "file": "cli/src/ha.ts",
+      "text": "    if (history) {\n        return { baseline, files, range: range.releases.filter(file => file.fingerprint !== undefined) };\n    }",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: history without an HA baseline stops",
+      "file": "cli/src/ha.ts",
+      "text": "        if (relevant.length > 0 && !history) {",
+      "replacement": "        if (relevant.length > 0) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: history keeps a release without a fingerprint",
+      "file": "cli/src/ha.ts",
+      "text": "        return { baseline, files, range: range.releases.filter(file => file.fingerprint !== undefined) };",
+      "replacement": "        return { baseline, files, range: range.releases };",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: an HA baseline that is not relevant",
+      "file": "cli/src/ha.ts",
+      "text": "    if (named.haRelevant !== true) {\n        throw new UsageError(`${where}: ha.baseline",
+      "replacement": "    if (false) {\n        throw new UsageError(`${where}: ha.baseline",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: a release that does not say whether it is relevant",
+      "file": "cli/src/ha.ts",
+      "text": "    if (range.undecided.length > 0) {",
+      "replacement": "    if (false) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: a release of the range without a fingerprint",
+      "file": "cli/src/ha.ts",
+      "text": "    if (without) {",
+      "replacement": "    if (false) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: a fingerprint twice in the list",
+      "file": "cli/src/ha.ts",
+      "text": "    return [...new Set(ha.range.map(file => file.fingerprint!))];",
+      "replacement": "    return ha.range.map(file => file.fingerprint!);",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: a release is compatible with itself",
+      "file": "cli/src/ha.ts",
+      "text": "        if (fingerprintOf(writeScript(trial)) === head.fingerprint) {\n            return trial;",
+      "replacement": "        if (fingerprintOf(writeScript(trial)) === head.fingerprint) {\n            return plan;",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: the newest release is never in the list",
+      "file": "cli/src/ha.ts",
+      "text": "        if (fingerprintOf(writeScript(trial)) === head.fingerprint) {",
+      "replacement": "        if (true) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: a warning at the limit",
+      "file": "cli/src/ha.ts",
+      "text": "    if (!ha || ha.range.length <= limit) {",
+      "replacement": "    if (!ha || ha.range.length < limit) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: no warning above the limit",
+      "file": "cli/src/ha.ts",
+      "text": "    if (!ha || ha.range.length <= limit) {",
+      "replacement": "    if (!ha || true) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: a baseline may be newer than the HA baseline",
+      "file": "cli/src/ha.ts",
+      "text": "    if (beyond.length > 0) {\n        throw new UsageError(`the baseline would be newer",
+      "replacement": "    if (false) {\n        throw new UsageError(`the baseline would be newer",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha: the HA baseline holds a baseline back without ha.enabled",
+      "file": "cli/src/ha.ts",
+      "text": "    const baseline = project.settings.get<boolean>('ha.enabled') ? project.settings.get<string | undefined>('ha.baseline') : undefined;",
+      "replacement": "    const baseline = project.settings.get<string | undefined>('ha.baseline');",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: works without ha.enabled",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "            if (!project.settings.get<boolean>('ha.enabled')) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: takes several releases",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "            if (args.length > 1) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: a release that is not relevant",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "            if (named.haRelevant !== true) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: older than the baseline of the dumps",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "                if (beyond.length > 0) {",
+      "replacement": "                if (false) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: writes nothing",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "            writeProjectSetting(project.settings.folder, 'ha.baseline', release);",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: no warning",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "    if (warning) {\n        invocation.environment.stderr.write(warning);",
+      "replacement": "    if (false) {\n        invocation.environment.stderr.write(warning);",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: a dump that cannot be loaded is an internal error",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "    } catch (error) {\n        throw new UsageError(`the baseline ${baseline.name} of the dumps cannot be loaded",
+      "replacement": "    } catch (error) {\n        throw new Error(`the baseline ${baseline.name} of the dumps cannot be loaded",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "settings: a release that looks like a number",
+      "file": "cli/src/settings.ts",
+      "text": "            if (typeof value === 'number') {\n                // YAML reads 1.10",
+      "replacement": "            if (false) {\n                // YAML reads 1.10",
+      "command": "cd cli && npx vitest run test/settings.test.ts"
+    },
+    {
+      "name": "compile: no warning for a name without a trigger",
+      "file": "cli/src/compile-command.ts",
+      "text": "        if (gone.length > 0) {",
+      "replacement": "        if (false) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "compile: the list of triggers is looked at without ha.enabled",
+      "file": "cli/src/compile-command.ts",
+      "text": "    if (warnings && ha && compiled) {",
+      "replacement": "    if (warnings && compiled) {",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "compile: the trigger settings are not passed on",
+      "file": "cli/src/compile-command.ts",
+      "text": "            triggers: { track: project.settings.get('ha.triggers.track'), allowed: project.settings.get('ha.triggers.allowed'), unknown: project.settings.get('ha.triggers.unknown') },\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "compile: the list is not that of the release files",
+      "file": "cli/src/compile-command.ts",
+      "text": "            compatible: ha && compatibleOf(ha),",
+      "replacement": "            compatible: ha && [],",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "release: goes on without knowing whether the release is relevant",
+      "file": "cli/src/release-command.ts",
+      "text": "            const haRelevant = ha ? given ?? await askRelevance(environment, version) : undefined;",
+      "replacement": "            const haRelevant = ha ? given ?? false : undefined;",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: an existing release is not changed",
+      "file": "cli/src/release-command.ts",
+      "text": "            if (existing.includes(version) && given !== undefined) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: the key is written again although it is the same",
+      "file": "cli/src/release-command.ts",
+      "text": "    if (read.file.haRelevant === relevant) {",
+      "replacement": "    if (false) {",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: a trigger among the definitions",
+      "file": "cli/src/release-command.ts",
+      "text": "            const definitions = new Map(compiled.plan.objects.filter(object => object.kind !== 'trigger')",
+      "replacement": "            const definitions = new Map(compiled.plan.objects",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: the full checksum as the digest",
+      "file": "cli/src/release-command.ts",
+      "text": ".map(object => [`${object.kind} ${object.identity}`, shortChecksum(object.checksum)]));",
+      "replacement": ".map(object => [`${object.kind} ${object.identity}`, object.checksum]));",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: the two options without ha.enabled",
+      "file": "cli/src/release-command.ts",
+      "text": "    if (!ha) {\n        throw new UsageError(`--${relevant ? HA_RELEVANT : NOT_HA_RELEVANT} is for",
+      "replacement": "    if (false) {\n        throw new UsageError(`--${relevant ? HA_RELEVANT : NOT_HA_RELEVANT} is for",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: both options at once",
+      "file": "cli/src/release-command.ts",
+      "text": "    if (relevant && not) {",
+      "replacement": "    if (false) {",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: any answer is a yes",
+      "file": "cli/src/release-command.ts",
+      "text": "    return answer.startsWith('y');",
+      "replacement": "    return true;",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: the note of the HA baseline for every release",
+      "file": "cli/src/release-command.ts",
+      "text": "                ...(haRelevant === true && project.settings.get<string | undefined>('ha.baseline') === undefined",
+      "replacement": "                ...(haRelevant !== undefined && project.settings.get<string | undefined>('ha.baseline') === undefined",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: the note of the HA baseline although there is one",
+      "file": "cli/src/release-command.ts",
+      "text": "                ...(haRelevant === true && project.settings.get<string | undefined>('ha.baseline') === undefined",
+      "replacement": "                ...(haRelevant === true",
+      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+    },
+    {
+      "name": "release: no warning above the limit",
+      "file": "cli/src/release-command.ts",
+      "text": "            environment.stderr.write(rangeWarning(project, haOf(project)) ?? '');\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "release: the key is put at the end of a file from before",
+      "file": "cli/src/release-command.ts",
+      "text": "text.replace(/^based-on:/m, `${line}\\nbased-on:`)",
+      "replacement": "`${text}${line}\\n`",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "test: no warning above the limit",
+      "file": "cli/src/test-command.ts",
+      "text": "            invocation.environment.stderr.write(rangeWarning(project, ha) ?? '');\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "test: no walks",
+      "file": "cli/src/test-command.ts",
+      "text": "            if (ha) {\n                await proveRollingUpgrades(",
+      "replacement": "            if (false) {\n                await proveRollingUpgrades(",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "test: a line for the load of every walk",
+      "file": "cli/src/test-command.ts",
+      "text": "(passed && label !== undefined) || this.line(label ?? baseline.name, text, passed, details);",
+      "replacement": "this.line(label ?? baseline.name, text, passed, details);",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "test: a failed walk does not fail the proof",
+      "file": "cli/src/test-command.ts",
+      "text": "            ...(this.failedWalks > 0 ? [`${this.failedWalks} of ${walksText(this.walks)} failed`] : []),",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "test: the last line does not name the walks",
+      "file": "cli/src/test-command.ts",
+      "text": "${this.walks > 0 ? ` and ${walksText(this.walks)}` : ''}",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: every walk is made",
+      "file": "cli/src/ha-proof.ts",
+      "text": "            if (same) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the walk of another baseline counts as the same",
+      "file": "cli/src/ha-proof.ts",
+      "text": "            const key = JSON.stringify([baseline.name, state.snippets.map(snippet => snippet.uid),",
+      "replacement": "            const key = JSON.stringify([state.snippets.map(snippet => snippet.uid),",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the same walk for every release",
+      "file": "cli/src/ha-proof.ts",
+      "text": "            const key = JSON.stringify([baseline.name, state.snippets.map(snippet => snippet.uid), state.objects.map(object => [object.kind, object.identity, object.checksum])]);",
+      "replacement": "            const key = JSON.stringify([baseline.name]);",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the state of a release has every snippet",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        snippets: plan.snippets.filter(snippet => upTo.has(snippet.uid)),",
+      "replacement": "        snippets: plan.snippets,",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the state of a release has no view and no function",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        objects: plan.objects.filter(object => release.definitions?.get(nameOf(object)) === shortChecksum(object.checksum)),",
+      "replacement": "        objects: [],",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the state of a release has every view and function of now",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        objects: plan.objects.filter(object => release.definitions?.get(nameOf(object)) === shortChecksum(object.checksum)),",
+      "replacement": "        objects: plan.objects,",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: a baseline that is newer than the release",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        if (beyond.length > 0) {\n            return proof.step(label, `at ${name}: the baseline",
+      "replacement": "        if (false) {\n            return proof.step(label, `at ${name}: the baseline",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the database is not made one of the release",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        await finishedAt(database, schema, prefix, release.fingerprint!);\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: no comparison after a part",
+      "file": "cli/src/ha-proof.ts",
+      "text": "            const findings = stillWorks(kept, await readModel(database, schema, prefix)).filter(finding => !known.has(JSON.stringify(finding)));",
+      "replacement": "            const findings: Incompatibility[] = [];",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: a finding is named again after every later part",
+      "file": "cli/src/ha-proof.ts",
+      "text": ".filter(finding => !known.has(JSON.stringify(finding)));",
+      "replacement": ";",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the comparison is with the schema before the part",
+      "file": "cli/src/ha-proof.ts",
+      "text": "            findings.forEach(finding => known.add(JSON.stringify(finding)));\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: a part that fails in the phase start",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        if (start.failure) {",
+      "replacement": "        if (false) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: a broken release does not fail the walk",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        if (broken.length > 0) {",
+      "replacement": "        if (false) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: changed views and functions do not fail the walk",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        if (!objectsKept(input, release, label)) {\n            return false;\n        }",
+      "replacement": "        objectsKept(input, release, label);",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the phase start runs everything",
+      "file": "cli/src/ha-proof.ts",
+      "text": "const start = await runPhase(database, script, schema, prefix, 'start', async part => {",
+      "replacement": "const start = await runOn(database, script, schema, prefix); await runPhase(database, script, schema, prefix, 'start', async part => {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: a part that fails in the phase finish",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        if (finish.failure) {",
+      "replacement": "        if (false) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: no comparison with schema/ at the end",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        if (differences.length > 0) {",
+      "replacement": "        if (false) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the comparison at the end is with the kept schema",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        const differences = compare(input.expected, await readModel(database, schema, prefix));",
+      "replacement": "        const differences = compare(input.expected, input.expected);",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: no time",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        return proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);",
+      "replacement": "        return proof.step(label, `proven from ${name}`, true);",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: no dump",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        await proof.dump(database, `ha-${name}-from-${baseline.name}`);\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: a view that is gone from schema/ counts as changed",
+      "file": "cli/src/ha-proof.ts",
+      "text": ".filter(([name, digest]) => now.has(name) && now.get(name) !== digest)",
+      "replacement": ".filter(([name, digest]) => now.get(name) !== digest)",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: a changed view is fine",
+      "file": "cli/src/ha-proof.ts",
+      "text": ".filter(([name, digest]) => now.has(name) && now.get(name) !== digest)",
+      "replacement": ".filter(() => false)",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: a line for a release without views and functions",
+      "file": "cli/src/ha-proof.ts",
+      "text": "    if (release.definitions === undefined || release.definitions.size === 0) {",
+      "replacement": "    if (release.definitions === undefined) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: no note for a release file without definitions",
+      "file": "cli/src/ha-proof.ts",
+      "text": "    if (without.length > 0) {",
+      "replacement": "    if (false) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the phase is not given to the script",
+      "file": "databases/postgresql/src/proof.ts",
+      "text": "            parameters: { schema, phase },",
+      "replacement": "            parameters: { schema },",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the look after a part comes after every statement",
+      "file": "databases/postgresql/src/proof.ts",
+      "text": "                if (label !== current) {\n                    await leave();",
+      "replacement": "                if (true) {\n                    await leave();",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "baseline: a new baseline may be newer than the HA baseline",
+      "file": "cli/src/baseline-command.ts",
+      "text": "            notNewerThanHaBaseline(project, [...plan.snippets, ...(plan.archived ?? [])]);\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "baseline: a moved baseline may be newer than the HA baseline",
+      "file": "cli/src/baseline-command.ts",
+      "text": "        notNewerThanHaBaseline(project, atRevision.uids().map(uid => ({ uid, name: atRevision.records(uid).at(-1)!.name })));\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/revisions.slow.test.ts -t \"HA baseline\""
+    }
+  ]
+}

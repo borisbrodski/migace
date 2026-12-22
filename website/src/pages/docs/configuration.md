@@ -30,7 +30,6 @@ releases: releases/
 archive: archive/
 
 upgrade-from: 1.1.0
-compatible-with: 1.2.0
 
 reference-tables:
   - order_status
@@ -46,10 +45,14 @@ reference-tables:
 | `archive` | The folder with the [archived snippets](/docs/releases-and-branches/#archiving-old-snippets), one folder per year. | `archive/` |
 | `baselines` | A folder with database dumps you add yourself, for the [proof loop](/docs/proof-loop/). | none |
 | `upgrade-from` | The oldest release a database may still be on. Every release from here on is tested as a starting point. | the first release |
-| `compatible-with` | The oldest application version that may run during an upgrade. See [Zero-downtime changes](/docs/zero-downtime/). | the current release |
 | `reference-tables` | Tables whose rows are compared too. See [New and existing databases](/docs/first-run/). | none |
 | `ledger.prefix` | The name prefix of the ledger tables. | `mig_` |
-| `ha.enabled` | The project upgrades while older instances of the application still run: a part can be of the phase `finish`. See [Zero-downtime changes](/docs/zero-downtime/). | `false` |
+| `ha.enabled` | The project upgrades while older instances of the application still run: a part can be of the phase `finish`, and `mig test` proves the rolling upgrade. See [Zero-downtime changes](/docs/zero-downtime/). | `false` |
+| `ha.baseline` | The HA baseline: the oldest release from which a rolling upgrade is proven. `mig ha-baseline <release>` writes it. Write a release that looks like a number in quotes: `"1.10"`. | none |
+| `ha.max-releases` | From this number of releases between the HA baseline and the newest one on, `mig test` warns: each is a walk of the proof. | `7` |
+| `ha.triggers.track` | With `ha.enabled`, MIG-Ace looks at every trigger in `schema/`. See [Triggers](/docs/zero-downtime/#triggers). | `true` |
+| `ha.triggers.allowed` | The names of the triggers you have looked at and accept. | none |
+| `ha.triggers.unknown` | How a trigger that is not on the list is reported: `ignore`, `warning` or `error`. | `warning` |
 
 ## The user file
 
@@ -143,7 +146,6 @@ When a machine setting is given in several places, the first of these wins:
 $ mig config
 postgresql.version     17                                  migace.yaml
 upgrade-from           1.1.0                               migace.yaml
-compatible-with        1.2.0                               migace.yaml
 color                  never                               ~/.config/migace/config.yaml
 llm.endpoint           https://llm.example.internal/v1     migace.yaml
 llm.api-key            (set)                               MIGACE_LLM_API_KEY

@@ -6,6 +6,8 @@ import { applied, copyLine, hasLedger, loadStatements, mergeNotCompared, psqlCom
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, expectedSchema, failureText, notComparedLines, OUTPUT, planOf, slashes, writeFile, writeScriptFiles } from './compile-command.js';
 import { UsageError } from './errors.js';
+import { haOf, rangeWarning } from './ha.js';
+import { proveRollingUpgrades } from './ha-proof.js';
 import { type Painter, painter } from './paint.js';
 import { dumpName, startOf, stepAt, stepWith, withProjectsAt } from './path.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
@@ -44,6 +46,8 @@ export function testCommand(databases: DatabaseProvider): Command {
             if (!plan) {
                 return EXIT.problem;
             }
+            const ha = haOf(project);
+            invocation.environment.stderr.write(rangeWarning(project, ha) ?? '');
             let baselines = findBaselines(project);
             if (plan.snippets.length > 0 && baselines.length === 0) {
                 invocation.environment.stderr.write(`mig test: the migrations are not proven: there is no baseline. A baseline is a dump of a database of an earlier release, ` +
@@ -67,6 +71,9 @@ export function testCommand(databases: DatabaseProvider): Command {
             writeScriptFiles(script, project, invocation, plan.ha);
             for (const baseline of baselines) {
                 await proof.baseline(baseline, script, plan, expected.model);
+            }
+            if (ha) {
+                await proveRollingUpgrades({ proof, project, databases, ha, baselines, plan, script, expected: expected.model });
             }
             await proof.install(script, expected.model);
             return proof.end(baselines.length) ? EXIT.done : EXIT.problem;
@@ -165,6 +172,8 @@ export function findBaselines(project: Project): Baseline[] {
     });
 }
 
+const walksText = (walks: number) => (walks === 1 ? '1 walk of a rolling upgrade' : `${walks} walks of rolling upgrades`);
+
 /** The width of the text of a step in the report, so that the results stand in one column. */
 const TEXT_WIDTH = 48;
 
@@ -172,6 +181,8 @@ const TEXT_WIDTH = 48;
 export class Proof {
     private failedBaselines = 0;
     private installFailed = false;
+    private walks = 0;
+    private failedWalks = 0;
     /** The objects of every schema that was read, of a kind that the comparison does not see. */
     private notCompared: NotCompared[] = [];
     private readonly schema: string;
@@ -259,8 +270,19 @@ export class Proof {
     }
 
     /** Writes the line of a step that passed or failed, for a command that reports its own steps. */
-    step(label: string, text: string, passed: boolean, details: string[] = []): boolean {
-        return this.line(label, text, passed, details);
+    step(label: string, text: string, passed: boolean, details: string[] = [], notes: string[] = []): boolean {
+        return this.line(label, text, passed, details, notes);
+    }
+
+    /** A note of the report that belongs to no step. */
+    note(text: string): void {
+        this.invocation.environment.stdout.write(`${text}\n`);
+    }
+
+    /** Counts a walk of the proof of a rolling upgrade, which has reported its own steps. */
+    walked(passed: boolean): void {
+        this.walks += 1;
+        this.failedWalks += passed ? 0 : 1;
     }
 
     /** The last line. True when every step passed. */
@@ -268,11 +290,12 @@ export class Proof {
         const { stdout } = this.invocation.environment;
         const reasons = [
             ...(this.failedBaselines > 0 ? [`${this.failedBaselines} of ${count(baselines, 'baseline')} failed`] : []),
+            ...(this.failedWalks > 0 ? [`${this.failedWalks} of ${walksText(this.walks)} failed`] : []),
             ...(this.installFailed ? ['the install failed'] : []),
         ];
         this.notes();
         if (reasons.length === 0 && this.passedExpected) {
-            stdout.write(`\n${this.paint('ok', 'Proven')} with ${count(baselines, 'baseline')}.\n`);
+            stdout.write(`\n${this.paint('ok', 'Proven')} with ${count(baselines, 'baseline')}${this.walks > 0 ? ` and ${walksText(this.walks)}` : ''}.\n`);
             return true;
         }
         stdout.write(`\n${this.paint('error', 'Not proven')}: ${reasons.length > 0 ? reasons.join(', and ') : 'the expected schema could not be built'}.\n`);
@@ -301,35 +324,36 @@ export class Proof {
         ]));
     }
 
-    /** Loads the files of a baseline into a database, and reports it. */
-    async load(database: Database, baseline: Baseline): Promise<boolean> {
+    /** Loads the files of a baseline into a database, and reports it. With a label of its own, a load that passed has no line: it is a step of something larger. */
+    async load(database: Database, baseline: Baseline, label?: string): Promise<boolean> {
         const folder = `${slashes(path.relative(this.project.settings.folder, path.dirname(baseline.files[0])))}/`;
+        const report = (text: string, passed: boolean, details: string[] = []) => (passed && label !== undefined) || this.line(label ?? baseline.name, text, passed, details);
         for (const file of baseline.files) {
             const text = withoutRestrict(fs.readFileSync(file, 'utf8'));
             const shown = slashes(path.relative(this.project.settings.folder, file));
             const copy = copyLine(text);
             if (copy !== undefined) {
-                return this.line(baseline.name, `loaded from ${folder}`, false, [`${shown}:${copy}: COPY … FROM stdin cannot be loaded. ${DUMP_HINT}`]);
+                return report(`loaded from ${folder}`, false, [`${shown}:${copy}: COPY … FROM stdin cannot be loaded. ${DUMP_HINT}`]);
             }
             const command = psqlCommand(text);
             if (command) {
-                return this.line(baseline.name, `loaded from ${folder}`, false, [`${shown}:${command.line}: ${command.command} is a command of psql, which cannot be loaded. ${DUMP_HINT}`]);
+                return report(`loaded from ${folder}`, false, [`${shown}:${command.line}: ${command.command} is a command of psql, which cannot be loaded. ${DUMP_HINT}`]);
             }
             try {
                 await loadStatements(database, statementsOf(text).map(statement => ({ ...statement, file: shown })));
             } catch (error) {
                 if (error instanceof StatementFailed) {
                     const role = /role ".*" does not exist/.test(error.message) ? [`  ${DUMP_HINT}`] : [];
-                    return this.line(baseline.name, `loaded from ${folder}`, false, [`${shown}:${error.statement.line}: ${error.message}`, ...role]);
+                    return report(`loaded from ${folder}`, false, [`${shown}:${error.statement.line}: ${error.message}`, ...role]);
                 }
-                return this.line(baseline.name, `loaded from ${folder}`, false, [`${shown}:${(error as Error).message.replace(/^(\d+): /, '$1: PostgreSQL cannot read this file: ')}`]);
+                return report(`loaded from ${folder}`, false, [`${shown}:${(error as Error).message.replace(/^(\d+): /, '$1: PostgreSQL cannot read this file: ')}`]);
             }
         }
         if (!await hasLedger(database, this.schema, this.prefix)) {
-            return this.line(baseline.name, `loaded from ${folder}`, false,
+            return report(`loaded from ${folder}`, false,
                 [`baseline ${baseline.name} has no ledger in the schema ${this.schema} with the prefix ${this.prefix}. A baseline must have its ledger; mig baseline makes one.`]);
         }
-        return this.line(baseline.name, `loaded from ${folder}`, true);
+        return report(`loaded from ${folder}`, true);
     }
 
     /** Runs the script, with the test data of the plan on a baseline, compares the result with A, and runs the script a second time. */
@@ -392,7 +416,7 @@ export class Proof {
     }
 
     /** The report of a part that failed: the part, its statement, and the error of PostgreSQL. */
-    private stopped(label: string, verb: string, failure: RunFailure, baseline = label, place?: string): false {
+    stopped(label: string, verb: string, failure: RunFailure, baseline = label, place?: string): false {
         const where = place ?? (label === 'install' ? 'on an empty database' : `on baseline ${baseline}`);
         return this.line(label, `${verb}: stopped`, false, [
             `${failure.label} failed ${where}`,

@@ -2,10 +2,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@openbrod/migace-core';
 import { fingerprintOf, writeScript } from '@openbrod/migace-postgresql';
-import { guardSnippets, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@openbrod/migace-migql';
+import { guardSnippets, readReleaseFile, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, shortChecksum, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@openbrod/migace-migql';
 import { type Command, EXIT, type Invocation } from './command.js';
+import type { Environment } from './environment.js';
 import { compiledOf, count, shownPath, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
+import { haOf, rangeWarning } from './ha.js';
 import { painter } from './paint.js';
 import { PROJECT_OPTIONS, projectOf } from './project.js';
 
@@ -24,7 +26,12 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
         name: 'release',
         summary: 'Writes the file of a release: its new and changed snippets with the checksums of their parts.',
         usage: 'mig release <version>',
-        options: [...PROJECT_OPTIONS, { name: 'dry-run', description: 'Does every check and prints what would be written. Writes and changes no file.' }],
+        options: [
+            ...PROJECT_OPTIONS,
+            { name: 'dry-run', description: 'Does every check and prints what would be written. Writes and changes no file.' },
+            { name: HA_RELEVANT, description: 'With ha.enabled: instances of this release can be running when the next upgrade starts. On a release that has its file, changes the key.' },
+            { name: NOT_HA_RELEVANT, description: 'With ha.enabled: no instance of this release runs when the next upgrade starts, such as a release for a test environment only.' },
+        ],
         async run(invocation: Invocation) {
             const { args, environment, options } = invocation;
             if (args.length !== 1) {
@@ -39,6 +46,12 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             const shown = (file: string) => shownPath(project.settings.folder, file);
             const file = path.join(project.releases, version + RELEASE_ENDING);
             const existing = fs.existsSync(project.releases) ? fs.readdirSync(project.releases).filter(name => name.endsWith(RELEASE_ENDING)).map(name => name.slice(0, -RELEASE_ENDING.length)) : [];
+            const ha = project.settings.get<boolean>('ha.enabled');
+            const given = givenRelevance(options, ha);
+            if (existing.includes(version) && given !== undefined) {
+                environment.stdout.write(changeRelevance(file, shown(file), given));
+                return EXIT.done;
+            }
             if (existing.includes(version)) {
                 throw new UsageError(`the release ${version} has its file already: ${shown(file)}. A release is written once.`);
             }
@@ -46,14 +59,26 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             if (other !== undefined) {
                 throw new UsageError(`the release ${version} differs from the release ${other} only in upper and lower case. Some file systems cannot hold both files.`);
             }
+            if (ha && given === undefined && !environment.stdin?.isTTY) {
+                throw new UsageError(`with ha.enabled a release says whether its instances can be running when the next upgrade starts. Give --${HA_RELEVANT} or --${NOT_HA_RELEVANT}.`);
+            }
             const compiled = await compiledOf(project, invocation, painter(project.color), true, 'error');
             if (!compiled) {
                 return EXIT.problem;
             }
+            environment.stderr.write(rangeWarning(project, haOf(project)) ?? '');
+            const haRelevant = ha ? given ?? await askRelevance(environment, version) : undefined;
             const snippets = guardSnippets(compiled.loaded.snippets);
             const listed = toRelease(snippets, readReleases(project.releases).set);
             const fingerprint = fingerprintOf(writeScript(compiled.plan))!;
-            const release: ReleaseFile = { release: version, date: dayOf(sources.now()), fingerprint, ...listed };
+            // With rolling upgrades the release keeps the digest of every view, function and procedure: a later upgrade
+            // must leave each as it is while instances of this release run.
+            const definitions = new Map(compiled.plan.objects.filter(object => object.kind !== 'trigger')
+                .map(object => [`${object.kind} ${object.identity}`, shortChecksum(object.checksum)]));
+            const release: ReleaseFile = {
+                release: version, date: dayOf(sources.now()), fingerprint, ...listed,
+                ...(haRelevant === undefined ? {} : { haRelevant, definitions }),
+            };
             const migrations = project.folder('migrations');
             // The snippets that say why they changed: the release records the change, so the line has done its work.
             const changed = compiled.loaded.snippets.filter(each => guardSnippets([each]).some(snippet => listed.changed.has(snippet.uid)))
@@ -82,12 +107,59 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
                 ] : []),
                 ...(release.snippets.size + release.changed.size === 0 ? ['  no new or changed snippet'] : []),
                 ...changed.map(each => `  ${dry ? 'would remove' : 'removed'} "changed:" from ${shown(each)}`),
+                ...(haRelevant === true && project.settings.get<string | undefined>('ha.baseline') === undefined
+                    ? [`  note: the project has no HA baseline yet. Set it with: mig ha-baseline ${version}`] : []),
                 ...(dry ? ['Nothing was written.'] : []),
                 '',
             ].join('\n'));
             return EXIT.done;
         },
     };
+}
+
+const HA_RELEVANT = 'ha-relevant';
+const NOT_HA_RELEVANT = 'not-ha-relevant';
+
+/** What the two options say about the release, or nothing without them. They are for a project with rolling upgrades. */
+function givenRelevance(options: Invocation['options'], ha: boolean): boolean | undefined {
+    const relevant = options.has(HA_RELEVANT);
+    const not = options.has(NOT_HA_RELEVANT);
+    if (!relevant && !not) {
+        return undefined;
+    }
+    if (!ha) {
+        throw new UsageError(`--${relevant ? HA_RELEVANT : NOT_HA_RELEVANT} is for a project with ha.enabled: true in migace.yaml.`);
+    }
+    if (relevant && not) {
+        throw new UsageError(`give one of --${HA_RELEVANT} and --${NOT_HA_RELEVANT}, not both.`);
+    }
+    return relevant;
+}
+
+async function askRelevance(environment: Environment, version: string): Promise<boolean> {
+    const stdin = environment.stdin!;
+    let answer = (await stdin.ask(`Can instances of the release ${version} be running when the next upgrade starts? (yes/no) `)).trim().toLowerCase();
+    while (!['yes', 'y', 'no', 'n'].includes(answer)) {
+        answer = (await stdin.ask('Answer yes or no. ')).trim().toLowerCase();
+    }
+    return answer.startsWith('y');
+}
+
+/** Changes the key `ha-relevant` of a release file that exists, and nothing else of it. Returns what the command says. */
+function changeRelevance(file: string, shown: string, relevant: boolean): string {
+    const text = fs.readFileSync(file, 'utf8');
+    const read = readReleaseFile(text);
+    if (!read.file) {
+        throw new UsageError(`${shown} cannot be read: ${read.problems[0]?.message ?? 'it is no release file'}`);
+    }
+    if (read.file.haRelevant === relevant) {
+        return `${shown} has ha-relevant: ${relevant} already.\n`;
+    }
+    const line = `ha-relevant: ${relevant}`;
+    // The key stands before the releases that this one builds on. A file from before has none yet.
+    const changed = /^ha-relevant: .*$/m.test(text) ? text.replace(/^ha-relevant: .*$/m, line) : text.replace(/^based-on:/m, `${line}\nbased-on:`);
+    writeFile(file, changed);
+    return `changed ${shown}\n  ${line}\n`;
 }
 
 /** The day as the release file has it, on the calendar of this computer: `2026-03-20`. */

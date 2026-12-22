@@ -5,7 +5,7 @@ import { compileProject, loadProject, type Message, PlanError, type Problem, typ
 import { CHANGED_WITHOUT_EFFECT } from '@openbrod/migace-migql';
 import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation, type Option } from './command.js';
-import { UsageError } from './errors.js';
+import { atItsRelease, compatibleOf, haOf } from './ha.js';
 import { type Painter, painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 
@@ -17,7 +17,7 @@ export function compileCommand(databases: DatabaseProvider): Command {
         name: 'compile',
         summary: 'Writes the migration script from the snippets and the schema files.',
         usage: 'mig compile',
-        options: [...PROJECT_OPTIONS, OUTPUT, COMPATIBLE],
+        options: [...PROJECT_OPTIONS, OUTPUT],
         async run(invocation: Invocation) {
             const project = await projectOf(invocation, databases);
             const paint = painter(project.color);
@@ -74,29 +74,6 @@ export function fingerprintFile(fingerprint: string, script: string, ledgerPrefi
     return `${JSON.stringify(file, undefined, 2)}\n`;
 }
 
-/** The option that names the releases from which the phase start of the script may run. M7.9 takes them from the release files. */
-export const COMPATIBLE: Option = {
-    name: 'compatible', value: 'fingerprints',
-    description: 'With ha.enabled: the fingerprints of the releases from which the phase start of the script may run, with commas between them.',
-};
-
-/** The fingerprints of `--compatible`. Nothing without the option. */
-function compatibleOf(invocation: Invocation, project: Project): string[] | undefined {
-    const given = invocation.options.get(COMPATIBLE.name) as string | undefined;
-    if (given === undefined) {
-        return undefined;
-    }
-    if (!project.settings.get<boolean>('ha.enabled')) {
-        throw new UsageError('--compatible is for a project with ha.enabled: true in migace.yaml.');
-    }
-    const fingerprints = given.split(',').map(each => each.trim()).filter(each => each.length > 0);
-    const wrong = fingerprints.find(each => !/^s\d+:[0-9a-f]{64}$/.test(each));
-    if (wrong !== undefined) {
-        throw new UsageError(`--compatible takes fingerprints, s1:<64 digits>, with commas between them; "${wrong}" is none.`);
-    }
-    return fingerprints;
-}
-
 /**
  * How a command takes the findings of the guard of released snippets: as warnings while the author works, as errors
  * where the project is proven or released. A project at a git revision is history: there the guard is off.
@@ -123,6 +100,7 @@ export async function compiledOf(project: Project, invocation: Invocation, paint
     // Without the guard no release file is read: the folder that is named does not exist.
     const loaded = await loadProject(migrations, { releases: guard === 'off' ? path.join(migrations, '.no-releases') : project.releases, archive: project.archive });
     const inSnippets = (problem: Problem): Message => ({ folder: 'migrations', ...problem, text: problem.message });
+    const ha = haOf(project, guard === 'off');
     // The guard stops the proof and the release: there its findings are errors.
     const guarded = guard === 'error' ? loaded.problems.filter(problem => problem.code === RELEASED_PART).map(inSnippets) : [];
     let compiled;
@@ -130,13 +108,26 @@ export async function compiledOf(project: Project, invocation: Invocation, paint
     try {
         compiled = await compileProject(loaded, {
             schemaFolder, ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),
-            compatible: compatibleOf(invocation, project),
+            compatible: ha && compatibleOf(ha),
+            triggers: { track: project.settings.get('ha.triggers.track'), allowed: project.settings.get('ha.triggers.allowed'), unknown: project.settings.get('ha.triggers.unknown') },
         });
+        if (ha) {
+            compiled = { ...compiled, plan: atItsRelease(compiled.plan, ha) };
+        }
     } catch (error) {
         if (!(error instanceof PlanError)) {
             throw error;
         }
         errors = error.messages;
+    }
+    if (warnings && ha && compiled) {
+        // A name on the list of accepted triggers that no trigger has: perhaps the trigger was renamed, and the new one is not looked at.
+        const triggers = new Set(compiled.plan.objects.filter(object => object.kind === 'trigger').map(object => object.name));
+        const gone = project.settings.get<string[]>('ha.triggers.allowed').filter(name => !triggers.has(name));
+        if (gone.length > 0) {
+            stderr.write(`${project.settings.where('ha.triggers.allowed')}: ${paint('warning', 'warning')}: ha.triggers.allowed names the trigger${gone.length === 1 ? '' : 's'} ${gone.join(', ')}, `
+                + `and schema/ has no trigger of ${gone.length === 1 ? 'this name' : 'these names'}.\n`);
+        }
     }
     if (warnings) {
         const ofSnippets = loaded.problems.filter(problem => problem.severity === 'warning' && !(guard === 'error' && problem.code === RELEASED_PART)

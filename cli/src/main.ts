@@ -4,6 +4,7 @@ import { archiveCommand } from './archive-command.js';
 import { baselineCommand } from './baseline-command.js';
 import { compileCommand } from './compile-command.js';
 import { configCommand } from './config-command.js';
+import { haBaselineCommand } from './ha-baseline-command.js';
 import { makeCommand } from './make-command.js';
 import { releaseCommand } from './release-command.js';
 import { testCommand } from './test-command.js';
@@ -33,6 +34,7 @@ export const COMMANDS: Command[] = [
     makeCommand(PGLITE),
     releaseCommand(PGLITE),
     archiveCommand(PGLITE),
+    haBaselineCommand(PGLITE),
     notBuilt('ls', 'Lists the snippets and their state.'),
 ];
 
