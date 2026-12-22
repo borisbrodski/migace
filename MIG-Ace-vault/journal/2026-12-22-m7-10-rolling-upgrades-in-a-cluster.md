@@ -47,9 +47,9 @@ What stands in for the cluster until then, and did run:
 
 | What | Where | Result |
 |---|---|---|
-| The sample as a project with rolling upgrades: a name, `ha.enabled`, its release 1.0.0 written again as relevant, the HA baseline. Both releases build with Gradle, and the build of the second proves the walk from the first. | `tests/samples/rolling.test.ts`, in `npm run test:samples` | passes |
-| The rolling upgrade of the sample on a real PostgreSQL, with the JARs: three runners ask for `start` at once and each part runs once; the first release serves through `start`; a pod of each release starts and both serve side by side; `finish`; then the first release does not start and names both fingerprints. | the same file | passes |
-| The application in the environment of a pod: without the two variables, and with the fingerprint of the other release, it does not start. | the same file | passes |
+| The sample as a project with rolling upgrades: a name, `ha.enabled`, its release 1.0.0 written again as relevant, the HA baseline. Both releases build with Gradle, and the build of the second proves the walk from the first. | `tests/samples/rolling.test.ts`, in `npm run test:samples`, on every system | passes |
+| The rolling upgrade of the sample on a real PostgreSQL, with the JARs: three runners ask for `start` at once and each part runs once; the first release serves through `start`; a pod of each release starts and both serve side by side; `finish`; then the first release does not start and names both fingerprints. | the same file, on Linux, as the other samples | passes |
+| The application in the environment of a pod: without the two variables, and with the fingerprint of the other release, it does not start. | the same file, on Linux, as the other samples | passes |
 | The image of the tests, by hand: the runner starts in it with a user id of 123456, a read-only root file system, `/tmp` as a tmpfs, no capability and no new privileges. | `docker run` once, images removed afterwards | it starts and goes as far as the connection to the database |
 
 So the database side of AC-13, AC-14, AC-15 and AC-18 is proven, and the reading of the cluster and the chart are proven each by itself. What only a cluster can show is their sum: the hooks of Helm in order, the rights of the service account, the downward API, pod security, and the timing of a rollout.

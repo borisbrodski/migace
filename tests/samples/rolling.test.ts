@@ -49,7 +49,25 @@ async function withVariables<T>(variables: Record<string, string>, during: () =>
 /** The application as a pod runs it: it only checks its schema, a step of the deployment migrates. */
 const CHECK = '--bookshop.database=check';
 
+// M7.9-AC-07, M7.9-AC-14: the proof of rolling upgrades in a build with Gradle. It runs on every system.
 describe('The Spring Boot sample as a project with rolling upgrades', () => {
+    test('the build of the second release proves the rolling upgrade from the first, and its JAR names the setup and the first release as compatible', () => {
+        const before = packed(first());
+        const after = packed(second());
+
+        expect(built.proof).toMatch(/ha 1\.0\.0 +start: 1 snippet, 1 part; 1\.0\.0 still works +ok/);
+        expect(built.proof).toMatch(/ha 1\.0\.0 +proven from 1\.0\.0 in \d+\.\d s +ok/);
+        expect(built.proof).toContain('Proven with 1 baseline and 1 walk of a rolling upgrade.');
+        expect(before).toMatchObject({ name: 'bookshop', compatible: [] });
+        expect(after).toMatchObject({ name: 'bookshop', compatible: [before.fingerprint] });
+        // The release file of 1.0.0 holds the fingerprint of the script that the first build ships.
+        expect(fs.readFileSync(path.join(second(), PROJECT, 'releases/1.0.0.yaml'), 'utf8')).toContain(`\nfingerprint: ${before.fingerprint}\nha-relevant: true\n`);
+        expect(entriesOf(applicationJar(second()))).toContain('META-INF/migace/migration-script-pg.json');
+    });
+});
+
+// As the other samples: the application is started on a real PostgreSQL on Linux; Windows and macOS build and prove.
+describe.runIf(process.platform === 'linux')('The rolling upgrade of the Spring Boot sample on a real PostgreSQL', () => {
     let server: TemporaryServer;
 
     beforeAll(async () => {
@@ -65,21 +83,6 @@ describe('The Spring Boot sample as a project with rolling upgrades', () => {
         const { host, port, user } = server.connection(name);
         return { host, port, user, database: name };
     }
-
-    // M7.9-AC-07, M7.9-AC-14: the proof of rolling upgrades in a build with Gradle.
-    test('the build of the second release proves the rolling upgrade from the first, and its JAR names the setup and the first release as compatible', () => {
-        const before = packed(first());
-        const after = packed(second());
-
-        expect(built.proof).toMatch(/ha 1\.0\.0 +start: 1 snippet, 1 part; 1\.0\.0 still works +ok/);
-        expect(built.proof).toMatch(/ha 1\.0\.0 +proven from 1\.0\.0 in \d+\.\d s +ok/);
-        expect(built.proof).toContain('Proven with 1 baseline and 1 walk of a rolling upgrade.');
-        expect(before).toMatchObject({ name: 'bookshop', compatible: [] });
-        expect(after).toMatchObject({ name: 'bookshop', compatible: [before.fingerprint] });
-        // The release file of 1.0.0 holds the fingerprint of the script that the first build ships.
-        expect(fs.readFileSync(path.join(second(), PROJECT, 'releases/1.0.0.yaml'), 'utf8')).toContain(`\nfingerprint: ${before.fingerprint}\nha-relevant: true\n`);
-        expect(entriesOf(applicationJar(second()))).toContain('META-INF/migace/migration-script-pg.json');
-    });
 
     // M7.10-AC-13, M7.10-AC-14, M7.10-AC-15, without a cluster: what the two releases do on one database.
     test('a rolling upgrade on a real PostgreSQL: the first release keeps serving through the phase start, both releases serve side by side, and after the phase finish only the second one starts', async () => {
