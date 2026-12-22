@@ -1,0 +1,96 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, test } from 'vitest';
+import { mig } from '../../cli/test/support.js';
+import { mavenVersion, PACKAGES, readVersion, writeVersion } from './version.mjs';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+const json = (file: string) => JSON.parse(read(file)) as { version?: string, packages?: Record<string, { version?: string }> };
+
+const folders: string[] = [];
+afterEach(() => {
+    folders.splice(0).forEach(folder => fs.rmSync(folder, { recursive: true, force: true }));
+});
+
+// M9.1-AC-02
+describe('The version of MIG-Ace', () => {
+    test('is one line in version.txt: a number, with -dev between two releases', () => {
+        expect(read('version.txt')).toMatch(/^\d+\.\d+\.\d+(-dev)?\n$/);
+        expect(readVersion(ROOT)).toBe(read('version.txt').trim());
+    });
+
+    test('is the version of every package of the workspace, and of its entry in the lock of the dependencies', () => {
+        const version = readVersion(ROOT);
+        const lock = json('package-lock.json').packages!;
+
+        expect(PACKAGES).toEqual(['core', 'migql', 'databases/postgresql', 'cli']);
+        for (const folder of PACKAGES) {
+            expect(json(`${folder}/package.json`).version, folder).toBe(version);
+            expect(lock[folder].version, `${folder} in package-lock.json`).toBe(version);
+        }
+    });
+
+    test('is what mig --version prints', async () => {
+        expect(await mig(['--version'])).toMatchObject({ code: 0, stdout: `${readVersion(ROOT)}\n` });
+    });
+
+    test('is the version of the Java artifacts, which the build reads from version.txt: -dev is -SNAPSHOT there', () => {
+        const build = read('clients/java/build.gradle');
+
+        expect(build).toContain("version = file('../../version.txt').text.trim().replace('-dev', '-SNAPSHOT')");
+        expect(build).not.toMatch(/^version = '[^']*'$/m);
+        expect(mavenVersion('0.1.0-dev')).toBe('0.1.0-SNAPSHOT');
+        expect(mavenVersion('0.1.0')).toBe('0.1.0');
+    });
+
+    test('is named by no other file with a version of its own: every package.json of the repository is known', () => {
+        const LEFT_OUT = new Set(['node_modules', '.git', 'out', 'dist', 'build', 'coverage', 'reports', '.gradle', '.astro']);
+        const files = (folder: string): string[] => fs.readdirSync(path.join(ROOT, folder), { withFileTypes: true }).flatMap(entry => {
+            const file = folder === '' ? entry.name : `${folder}/${entry.name}`;
+            return entry.isDirectory() ? (LEFT_OUT.has(entry.name) ? [] : files(file)) : entry.name === 'package.json' ? [file] : [];
+        });
+        const withVersion = files('').filter(file => json(file).version !== undefined).sort();
+
+        // The placeholder was published once as 0.0.1 to reserve the name on npm. It is no artifact of a release.
+        expect(json('tools/npm-placeholder/package.json').version).toBe('0.0.1');
+        expect(withVersion).toEqual([...PACKAGES.map(folder => `${folder}/package.json`), 'tools/npm-placeholder/package.json'].sort());
+    });
+});
+
+describe('Setting another version', () => {
+    function repository(): string {
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-version-'));
+        folders.push(folder);
+        fs.writeFileSync(path.join(folder, 'version.txt'), '0.1.0-dev\n');
+        const lock: Record<string, unknown> = { name: 'migace-workspace', lockfileVersion: 3, packages: { '': { workspaces: PACKAGES } } };
+        for (const each of PACKAGES) {
+            fs.mkdirSync(path.join(folder, each), { recursive: true });
+            fs.writeFileSync(path.join(folder, each, 'package.json'), `{\n  "name": "x",\n  "version": "0.1.0-dev",\n  "type": "module"\n}\n`);
+            (lock.packages as Record<string, unknown>)[each] = { name: 'x', version: '0.1.0-dev', license: 'Apache-2.0' };
+        }
+        fs.writeFileSync(path.join(folder, 'package-lock.json'), `${JSON.stringify(lock, undefined, 2)}\n`);
+        return folder;
+    }
+
+    test('writes it into version.txt, every package of the workspace and the lock, and changes nothing else', () => {
+        const folder = repository();
+
+        writeVersion(folder, '0.1.0');
+
+        expect(fs.readFileSync(path.join(folder, 'version.txt'), 'utf8')).toBe('0.1.0\n');
+        expect(fs.readFileSync(path.join(folder, 'cli/package.json'), 'utf8')).toBe(`{\n  "name": "x",\n  "version": "0.1.0",\n  "type": "module"\n}\n`);
+        const lock = JSON.parse(fs.readFileSync(path.join(folder, 'package-lock.json'), 'utf8')) as { packages: Record<string, { version?: string, license?: string }> };
+        expect(PACKAGES.map(each => lock.packages[each])).toEqual(PACKAGES.map(() => ({ name: 'x', version: '0.1.0', license: 'Apache-2.0' })));
+        expect(lock.packages['']).toEqual({ workspaces: PACKAGES });
+    });
+
+    test.each(['1.0', 'v1.0.0', '1.0.0-SNAPSHOT', '1.0.0-beta', ''])('refuses %s: a version is three numbers, with -dev between two releases', version => {
+        const folder = repository();
+
+        expect(() => writeVersion(folder, version)).toThrow(`"${version}" is no version of MIG-Ace. Write three numbers, such as 0.1.0, or 0.2.0-dev between two releases.`);
+        expect(fs.readFileSync(path.join(folder, 'version.txt'), 'utf8')).toBe('0.1.0-dev\n');
+    });
+});

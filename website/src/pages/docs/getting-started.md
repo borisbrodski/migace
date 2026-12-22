@@ -27,6 +27,17 @@ dependencies {
 
 The plugin gives you the `mig` commands. Each command is also a Gradle task: `mig test` is the same as `./gradlew migTest`. The small runner library lets your application run the migration script.
 
+### Without Gradle: the npm package
+
+The commands are also an npm package, for a pipeline, for another build tool, or to try MIG-Ace quickly. It needs Node 22 or newer and nothing else.
+
+```sh
+npm install --save-dev migace
+npx mig --help
+```
+
+The install runs no script and downloads only the packages that npm resolves: MIG-Ace itself and PostgreSQL in memory. `npx mig test` is the same as `mig test` everywhere on this site.
+
 ## The project layout
 
 ```text

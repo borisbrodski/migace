@@ -9,6 +9,7 @@ status: direction
 migace/
 ├─ CLAUDE.md                 short rules and pointers for coding agents
 ├─ README.md
+├─ version.txt               the one version of MIG-Ace; every artifact takes it from here
 ├─ MIG-Ace-vault/            this vault
 │
 ├─ migql/                 the language of snippets, one Langium project
@@ -22,7 +23,8 @@ migace/
 │                            ordering, release files, compiler to a plan
 ├─ databases/
 │  └─ postgresql/            catalog reader, script runtime (ledger, phases), temporary databases
-├─ cli/                      the mig commands
+├─ cli/                      the mig commands; the start of the program and the check of Node are in cli/bin/
+├─ tools/package/            what the npm package "migace" is made of; tools/package.mjs builds dist/migace-<version>.tgz
 │
 ├─ editors/
 │  └─ vscode/                thin extension that starts the language server
@@ -33,6 +35,7 @@ migace/
 │
 ├─ tests/
 │  ├─ acceptance/            scenarios that run the tool as a user would
+│  ├─ package/               the npm package, installed into an empty folder outside the repository
 │  └─ upgrade-paths/         simulation of customers upgrading through different paths
 ├─ examples/
 │  └─ bookshop/              the running example as a real project
@@ -45,6 +48,7 @@ migace/
 - The language server is part of `migql/`, because Langium builds it from the same services as the parser. `editors/` holds only thin clients.
 - `examples/bookshop/` is a tested project. The end-to-end tests run on it, and the website takes its examples from it.
 - Nothing in the repository comes from a real or private project.
+- The packages of the workspace are `@openbrod/migace-core`, `-migql`, `-postgresql` and `-cli`. They are not published one by one: users install the one package `migace`, into which they are bundled. No file names a package with the scope `@migace`, which the owner does not hold; a test of `tools/` checks it.
 
 ## Adding a database
 

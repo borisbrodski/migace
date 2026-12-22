@@ -1,0 +1,191 @@
+{
+  "command": "npx vitest run --config tools/vitest.config.ts version/ package/package && cd cli && npx vitest run test/start.test.ts test/no-database-engine.test.ts && cd ../databases/postgresql && npx vitest run test/pglite-database.test.ts",
+  "breaks": [
+    {
+      "name": "version: a snapshot keeps -dev",
+      "file": "tools/version/version.mjs",
+      "text": "return version.replace(/-dev$/, '-SNAPSHOT');",
+      "replacement": "return version;"
+    },
+    {
+      "name": "version: any text is a version",
+      "file": "tools/version/version.mjs",
+      "text": "    if (!VERSION.test(version)) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "version: -SNAPSHOT is a version",
+      "file": "tools/version/version.mjs",
+      "text": "const VERSION = /^\\d+\\.\\d+\\.\\d+(-dev)?$/;",
+      "replacement": "const VERSION = /^\\d+\\.\\d+\\.\\d+(-dev|-SNAPSHOT)?$/;"
+    },
+    {
+      "name": "version: the lock is not written",
+      "file": "tools/version/version.mjs",
+      "text": "        lock.packages[folder].version = version;\n",
+      "replacement": ""
+    },
+    {
+      "name": "version: version.txt is not written",
+      "file": "tools/version/version.mjs",
+      "text": "    fs.writeFileSync(path.join(root, 'version.txt'), `${version}\\n`);\n",
+      "replacement": ""
+    },
+    {
+      "name": "version: only the first package is written",
+      "file": "tools/version/version.mjs",
+      "text": "    for (const folder of PACKAGES) {\n        const file = path.join(root, folder, 'package.json');",
+      "replacement": "    for (const folder of PACKAGES.slice(0, 1)) {\n        const file = path.join(root, folder, 'package.json');"
+    },
+    {
+      "name": "version: a refused version is written first",
+      "file": "tools/version/version.mjs",
+      "text": "    if (!VERSION.test(version)) {\n        throw",
+      "replacement": "    fs.writeFileSync(path.join(root, 'version.txt'), `${version}\\n`);\n    if (!VERSION.test(version)) {\n        throw"
+    },
+    {
+      "name": "manifest: a range in place of an exact version",
+      "file": "tools/package/package.mjs",
+      "text": "DEPENDENCIES.map(name => [name, lock.packages[`node_modules/${name}`].version])",
+      "replacement": "DEPENDENCIES.map(name => [name, `^${lock.packages[`node_modules/${name}`].version}`])"
+    },
+    {
+      "name": "manifest: a script at the install",
+      "file": "tools/package/package.mjs",
+      "text": "        engines: { node: '>=22' },\n        files: FILES,",
+      "replacement": "        engines: { node: '>=22' },\n        scripts: { postinstall: 'node bin/mig.mjs --version' },\n        files: FILES,"
+    },
+    {
+      "name": "manifest: Node 20",
+      "file": "tools/package/package.mjs",
+      "text": "        engines: { node: '>=22' },\n        files: FILES,",
+      "replacement": "        engines: { node: '>=20' },\n        files: FILES,"
+    },
+    {
+      "name": "manifest: the lock is not in the package",
+      "file": "tools/package/package.mjs",
+      "text": "'THIRD-PARTY-LICENSES.txt', 'npm-shrinkwrap.json'];",
+      "replacement": "'THIRD-PARTY-LICENSES.txt'];"
+    },
+    {
+      "name": "manifest: the parser of PostgreSQL is no dependency",
+      "file": "tools/package/package.mjs",
+      "text": "export const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools', 'libpg-query'];",
+      "replacement": "export const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools'];"
+    },
+    {
+      "name": "lock: a dependency is looked for at the root only",
+      "file": "tools/package/package.mjs",
+      "text": "for (let folder = from; ; folder = folder.slice(0, Math.max(folder.lastIndexOf('/node_modules/'), 0))) {",
+      "replacement": "for (let folder = ''; ; folder = folder.slice(0, Math.max(folder.lastIndexOf('/node_modules/'), 0))) {"
+    },
+    {
+      "name": "lock: what a dependency needs is left out",
+      "file": "tools/package/package.mjs",
+      "text": "            take(at, { ...entry.dependencies, ...entry.peerDependencies });\n",
+      "replacement": ""
+    },
+    {
+      "name": "lock: what a dependency needs beside it is left out",
+      "file": "tools/package/package.mjs",
+      "text": "take(at, { ...entry.dependencies, ...entry.peerDependencies });",
+      "replacement": "take(at, { ...entry.dependencies });"
+    },
+    {
+      "name": "lock: a dependency with an install script is taken",
+      "file": "tools/package/package.mjs",
+      "text": "            if (entry.hasInstallScript) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "lock: a missing dependency is left out",
+      "file": "tools/package/package.mjs",
+      "text": "            if (at === undefined) {\n                throw new Error(`The lock of the repository has no package",
+      "replacement": "            if (at === undefined) {\n                continue;\n                throw new Error(`The lock of the repository has no package"
+    },
+    {
+      "name": "lock: no order of the packages",
+      "file": "tools/package/package.mjs",
+      "text": "const byPlace = [...found].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));",
+      "replacement": "const byPlace = [...found].reverse();"
+    },
+    {
+      "name": "lock: the package itself has no entry",
+      "file": "tools/package/package.mjs",
+      "text": "packages: { '': own, ...Object.fromEntries(byPlace) } };",
+      "replacement": "packages: { ...Object.fromEntries(byPlace) } };"
+    },
+    {
+      "name": "bundled: a scope is taken as the package",
+      "file": "tools/package/package.mjs",
+      "text": "(first.startsWith('@') ? `${first}/${second}` : first)",
+      "replacement": "first"
+    },
+    {
+      "name": "bundled: the first node_modules counts",
+      "file": "tools/package/package.mjs",
+      "text": "const at = file.lastIndexOf('node_modules/');",
+      "replacement": "const at = file.indexOf('node_modules/');"
+    },
+    {
+      "name": "start: --version loads the commands",
+      "file": "cli/src/start.ts",
+      "text": "    if (argv.length === 1 && argv[0] === '--version') {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "start: --version behind a command is answered by the start",
+      "file": "cli/src/start.ts",
+      "text": "    if (argv.length === 1 && argv[0] === '--version') {",
+      "replacement": "    if (argv.includes('--version')) {"
+    },
+    {
+      "name": "start: the exit code of the commands is lost",
+      "file": "cli/src/start.ts",
+      "text": "    return main(argv, processEnvironment());",
+      "replacement": "    await main(argv, processEnvironment());\n    return 0;"
+    },
+    {
+      "name": "node: 20 is new enough",
+      "file": "cli/bin/node-version.mjs",
+      "text": "var NEEDED = 22;",
+      "replacement": "var NEEDED = 20;"
+    },
+    {
+      "name": "node: 22 is too old",
+      "file": "cli/bin/node-version.mjs",
+      "text": "return major >= NEEDED ? undefined",
+      "replacement": "return major > NEEDED ? undefined"
+    },
+    {
+      "name": "node: the sentence names no version",
+      "file": "cli/bin/node-version.mjs",
+      "text": "' or newer. This is Node ' + version + '.'",
+      "replacement": "' or newer.'"
+    },
+    {
+      "name": "engine: a database is always asked",
+      "file": "databases/postgresql/src/pglite-database.ts",
+      "text": "const version = installed === known.pglite ? known.postgresql : await asked();",
+      "replacement": "const version = await asked();"
+    },
+    {
+      "name": "engine: a database is never asked",
+      "file": "databases/postgresql/src/pglite-database.ts",
+      "text": "const version = installed === known.pglite ? known.postgresql : await asked();",
+      "replacement": "const version = known.postgresql;"
+    },
+    {
+      "name": "engine: an old pair of versions",
+      "file": "databases/postgresql/src/pglite-database.ts",
+      "text": "export const ENGINE = { pglite: '0.5.17', postgresql: '18.7' };",
+      "replacement": "export const ENGINE = { pglite: '0.5.17', postgresql: '18.6' };"
+    },
+    {
+      "name": "engine: loaded with the package",
+      "file": "databases/postgresql/src/pglite-database.ts",
+      "text": "import type { PGlite } from '@electric-sql/pglite';",
+      "replacement": "import { PGlite as LoadedAtOnce } from '@electric-sql/pglite';\nimport type { PGlite } from '@electric-sql/pglite';\nvoid LoadedAtOnce;"
+    }
+  ]
+}

@@ -12,7 +12,7 @@ describe('mig, run as a program', () => {
         const folder = temporaryFolder();
 
         expect(mig([], folder)).toMatchObject({ code: 0, stdout: expect.stringMatching(/^ {2}compile +\S/m) });
-        expect(mig(['--version'], folder)).toMatchObject({ code: 0, stdout: '0.0.0\n' });
+        expect(mig(['--version'], folder)).toMatchObject({ code: 0, stdout: fs.readFileSync(path.join(ROOT, 'version.txt'), 'utf8') });
         expect(mig(['comple'], folder)).toMatchObject({ code: 2, stdout: '' });
         expect(mig(['config'], folder)).toMatchObject({ code: 2, stderr: expect.stringMatching(/^mig config: there is no migace\.yaml/) });
     });

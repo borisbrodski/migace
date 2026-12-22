@@ -78,7 +78,23 @@ Inside `migql/`, `npx vitest` runs the tests in watch mode. Run `npm run langium
 
 ## The `mig` command
 
-The command is in `cli/`. It is not published yet; run it from the repository after `npm run build`:
+The command comes as the npm package `migace`, for Node 22 or newer:
+
+```sh
+npm install --save-dev migace
+npx mig --help
+```
+
+The package is not published yet: on npm, `migace` 0.0.1 only reserves the name, and the first version with the command will be 0.1.0. Until then build the package from the repository and install the file:
+
+```sh
+npm run package                                  # writes dist/migace-<version>.tgz
+cd <your project>
+npm install --save-dev <path to the repository>/dist/migace-<version>.tgz
+npx mig --help
+```
+
+Inside the repository the command runs without a package, after `npm run build`:
 
 ```sh
 cd examples/bookshop
@@ -88,7 +104,9 @@ node ../../cli/bin/mig.mjs config    # the settings in use and where each comes 
 
 A project is the folder with a `migace.yaml`; an empty file is a valid one. `mig --help` lists the commands. `mig compile` writes the migration script and its fingerprint, the digest of the script; it starts no database and needs no PostgreSQL, no Docker and no network. The exit codes: 0 done, 1 a problem of the project, 2 a wrong command or setting, 3 an error of MIG-Ace itself.
 
-`npm test` also runs the scenarios in `tests/acceptance/`, which build the command and run it as a program on a copy of the bookshop.
+`npm test` also runs the scenarios in `tests/acceptance/`, which build the command and run it as a program on a copy of the bookshop. `npm run test:package` builds the npm package, installs it into an empty folder outside the repository and runs the commands there through `npx mig`; it needs the network, for the dependencies of the package.
+
+The version of MIG-Ace is in `version.txt`. `node tools/version.mjs <version>` writes another one into every place that repeats it.
 
 ## Website
 

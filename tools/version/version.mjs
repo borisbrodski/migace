@@ -1,0 +1,39 @@
+// The one version of MIG-Ace. The file version.txt at the root of the repository holds it; the packages of the
+// workspace and the lock of the dependencies repeat it, and the Java build reads it.
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+/** The packages of the workspace, by their folders. */
+export const PACKAGES = ['core', 'migql', 'databases/postgresql', 'cli'];
+
+const VERSION = /^\d+\.\d+\.\d+(-dev)?$/;
+
+/** The version of the repository at a folder. */
+export function readVersion(root) {
+    return fs.readFileSync(path.join(root, 'version.txt'), 'utf8').trim();
+}
+
+/** The version as a Maven artifact has it: between two releases it is a snapshot. */
+export function mavenVersion(version) {
+    return version.replace(/-dev$/, '-SNAPSHOT');
+}
+
+/** Writes another version into version.txt, every package of the workspace and the lock of the dependencies. */
+export function writeVersion(root, version) {
+    if (!VERSION.test(version)) {
+        throw new Error(`"${version}" is no version of MIG-Ace. Write three numbers, such as 0.1.0, or 0.2.0-dev between two releases.`);
+    }
+    // Only the line of the version changes: the files keep their form.
+    const inPackage = text => text.replace(/^( {2}"version": ")[^"]*(")/m, `$1${version}$2`);
+    for (const folder of PACKAGES) {
+        const file = path.join(root, folder, 'package.json');
+        fs.writeFileSync(file, inPackage(fs.readFileSync(file, 'utf8')));
+    }
+    const lockFile = path.join(root, 'package-lock.json');
+    const lock = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+    for (const folder of PACKAGES) {
+        lock.packages[folder].version = version;
+    }
+    fs.writeFileSync(lockFile, `${JSON.stringify(lock, undefined, 2)}\n`);
+    fs.writeFileSync(path.join(root, 'version.txt'), `${version}\n`);
+}

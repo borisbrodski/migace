@@ -89,11 +89,23 @@ describe('The two stages of the tests', () => {
         expect(scripts['test:all']).toBe('npm test && npm run test:slow');
 
         const workflow = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8');
-        for (const step of ['test:coverage', 'test:tools', 'test:acceptance']) {
+        // M9.1-AC-03: the tests of the npm package need the network, so they are a step of the workflow and no part of npm test.
+        for (const step of ['test:coverage', 'test:tools', 'test:acceptance', 'test:package']) {
             expect(workflow).toContain(`run: npm run ${step}\n`);
         }
         expect(scripts.test).toBe('npm run test --workspaces --if-present && npm run test:tools && npm run test:acceptance');
         expect(workflow).not.toMatch(/run: npm test\s/);
         expect(workflow).not.toMatch(/run: npm run test:(slow|all)\s/);
+    });
+
+    // M9.1-AC-09, M9.1-AC-04
+    test('the workflow tries a publish of the npm package without publishing, and uses the package with the files of the repository removed', () => {
+        const workflow = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8');
+
+        expect(workflow).toContain('        working-directory: dist/package\n        run: npm publish --dry-run\n');
+        expect(workflow.match(/npm publish(?! --dry-run)/g)).toBeNull();
+        const alone = workflow.slice(workflow.indexOf('  package-alone:'), workflow.indexOf('  oldest-postgresql:'));
+        expect(alone).toContain('find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +');
+        expect(alone.indexOf('rm -rf')).toBeLessThan(alone.indexOf('node alone.mjs migace-*.tgz'));
     });
 });

@@ -1,5 +1,16 @@
 #!/usr/bin/env node
-// The mig command. Everything it does is in out/main.js, which `npm run build` writes.
-import { main, processEnvironment } from '../out/main.js';
+// The mig command. It checks the Node first, in a language that an old Node can read; everything else is in out/,
+// which `npm run build` writes.
+import { nodeProblem } from './node-version.mjs';
 
-process.exitCode = await main(process.argv.slice(2), processEnvironment());
+var problem = nodeProblem(process.versions.node);
+if (problem) {
+    process.stderr.write(problem + '\n');
+    process.exitCode = 2;
+} else {
+    import('../out/start.js').then(function (loaded) {
+        return loaded.start(process.argv.slice(2));
+    }).then(function (code) {
+        process.exitCode = code;
+    });
+}

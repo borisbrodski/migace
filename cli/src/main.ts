@@ -1,4 +1,3 @@
-import * as fs from 'node:fs';
 import { PGLITE } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Option } from './command.js';
 import { archiveCommand } from './archive-command.js';
@@ -10,6 +9,7 @@ import { releaseCommand } from './release-command.js';
 import { testCommand } from './test-command.js';
 import type { Environment } from './environment.js';
 import { UsageError } from './errors.js';
+import { version } from './version.js';
 
 export type { Command, Invocation, Option } from './command.js';
 export { EXIT } from './command.js';
@@ -133,8 +133,4 @@ function help(command: Command): string {
         ...options.map((option, index) => `  ${written[index].padEnd(width)}  ${option.description}`),
         '',
     ].join('\n');
-}
-
-function version(): string {
-    return (JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 }

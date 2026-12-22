@@ -27,7 +27,7 @@ describe('mig without a command and mig --help', () => {
     });
 
     test('mig --version prints the version of the package', async () => {
-        expect(await mig(['--version'])).toEqual({ code: 0, stdout: '0.0.0\n', stderr: '' });
+        expect(await mig(['--version'])).toEqual({ code: 0, stdout: expect.stringMatching(/^\d+\.\d+\.\d+(-dev)?\n$/), stderr: '' });
     });
 });
 

@@ -1,8 +1,7 @@
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
-import { pgDump } from '@electric-sql/pglite-tools/pg_dump';
+import type { PGlite } from '@electric-sql/pglite';
 import type { Database, DatabaseProvider, DatabaseRow } from '@openbrod/migace-core';
 
 /**
@@ -11,6 +10,8 @@ import type { Database, DatabaseProvider, DatabaseRow } from '@openbrod/migace-c
  */
 export const PGLITE: DatabaseProvider = {
     async create(): Promise<Database> {
+        // The engine is loaded by the first database: a command that starts none never loads it.
+        const { PGlite } = await import('@electric-sql/pglite');
         if (cluster === undefined) {
             // The first database is the new cluster itself. Its files are kept before anybody uses it.
             const first = PGlite.create();
@@ -25,8 +26,8 @@ export const PGLITE: DatabaseProvider = {
         return pgliteDatabase(await PGlite.create({ loadDataDir: await cluster }));
     },
     describe() {
-        // The version cannot change while the process runs, and asking for it starts a database.
-        described ??= asked();
+        // The version cannot change while the process runs.
+        described ??= describeEngine();
         return described;
     },
 };
@@ -39,11 +40,25 @@ let cluster: Promise<File | Blob> | undefined;
 
 let described: ReturnType<DatabaseProvider['describe']> | undefined;
 
-async function asked() {
+/**
+ * The PostgreSQL that a version of PGlite is. A command says on which PostgreSQL the tool works; starting a database
+ * to ask takes about a second and a gigabyte of memory, and the answer belongs to the version of PGlite. A test starts
+ * a database and compares: after an upgrade of PGlite it fails until the pair is written again.
+ */
+export const ENGINE = { pglite: '0.5.17', postgresql: '18.7' };
+
+/** What the databases are. With the PGlite that `known` names no database starts; with another one a database is asked. */
+export async function describeEngine(known = ENGINE): Promise<{ text: string, majorVersion: number }> {
+    const installed = installedPackage('@electric-sql/pglite').version;
+    const version = installed === known.pglite ? known.postgresql : await asked();
+    return { text: `PostgreSQL ${version} (PGlite ${installed})`, majorVersion: Number(version.split('.')[0]) };
+}
+
+async function asked(): Promise<string> {
     const database = await PGLITE.create();
     try {
         const [{ version }] = await database.query("select current_setting('server_version') as version") as Array<{ version: string }>;
-        return { text: `PostgreSQL ${version} (PGlite ${pgliteVersion()})`, majorVersion: Number(version.split('.')[0]) };
+        return version;
     } finally {
         await database.close();
     }
@@ -65,6 +80,7 @@ function pgliteDatabase(pg: PGlite): Database {
             // A loaded dump leaves its settings in the session, an empty search path among them, which pg_dump cannot work with.
             await pg.exec('reset all');
             // Without owners and privileges, so that the dump loads into a server without the roles of PGlite.
+            const { pgDump } = await import('@electric-sql/pglite-tools/pg_dump');
             const dump = await (await pgDump({ pg, args: ['--no-owner', '--no-privileges'] })).text();
             // pg_dump leaves the session in a transaction that only reads. It ends here, so that the database can go on.
             await pg.exec('rollback');
@@ -74,10 +90,6 @@ function pgliteDatabase(pg: PGlite): Database {
             await pg.close();
         },
     };
-}
-
-function pgliteVersion(): string {
-    return installedPackage('@electric-sql/pglite').version;
 }
 
 /** The package.json of an installed package, found from its entry: a package need not export the file. */

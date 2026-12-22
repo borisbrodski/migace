@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, test } from 'vitest';
+import { PGlite } from '@electric-sql/pglite';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Database } from '@openbrod/migace-core';
-import { installedPackage, PGLITE } from '../src/pglite-database.js';
+import { describeEngine, ENGINE, installedPackage, PGLITE } from '../src/pglite-database.js';
 import { PostgresqlSchemaReader } from '../src/schema-reader.js';
 
 const opened: Database[] = [];
@@ -103,6 +104,38 @@ describe('A database of PGlite', () => {
     // M6.5-AC-16
     test('is asked for its version once in a process: the answer is kept, since starting a database takes about a second', async () => {
         expect(await PGLITE.describe()).toBe(await PGLITE.describe());
+    });
+
+    // M9.1-AC-08, M7.4-AC-05: mig compile and mig config say on which PostgreSQL the tool works, and start no database for it.
+    test('knows its version without starting a database: the version of PostgreSQL belongs to the version of PGlite', async () => {
+        const created = vi.spyOn(PGlite, 'create');
+        try {
+            const answer = await describeEngine();
+
+            expect(created).not.toHaveBeenCalled();
+            expect(answer).toEqual({ text: `PostgreSQL ${ENGINE.postgresql} (PGlite ${ENGINE.pglite})`, majorVersion: 18 });
+        } finally {
+            created.mockRestore();
+        }
+    });
+
+    test('the version that it knows is the one that a database of the installed PGlite reports', async () => {
+        const [{ version }] = await (await database()).query("select current_setting('server_version') as version");
+
+        // After an upgrade of PGlite: write the new pair into ENGINE.
+        expect({ pglite: installedPackage('@electric-sql/pglite').version, postgresql: version }).toEqual(ENGINE);
+    });
+
+    test('asks a database when another PGlite is installed than the one it knows', async () => {
+        const created = vi.spyOn(PGlite, 'create');
+        try {
+            const answer = await describeEngine({ pglite: '0.0.1', postgresql: '1.0' });
+
+            expect(created).toHaveBeenCalled();
+            expect(answer.text).toBe(`PostgreSQL ${ENGINE.postgresql} (PGlite ${ENGINE.pglite})`);
+        } finally {
+            created.mockRestore();
+        }
     });
 });
 

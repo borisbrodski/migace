@@ -103,6 +103,18 @@ jobs:
       # The tests that start a real PostgreSQL server, the one installed above.
       - run: npm run test:server
         if: ${{ !cancelled() }}
+      # The npm package "migace": built, installed into an empty folder outside the repository, and run through npx.
+      # The install asks the npm registry for the dependencies of the package.
+      - run: npm run test:package
+        if: ${{ !cancelled() }}
+      - name: The times of the commands of the package on this system
+        if: ${{ !cancelled() }}
+        run: cat dist/package-times.txt
+      # The package can be published. Nothing is published here: the owner publishes a release.
+      - name: The package passes npm publish --dry-run
+        if: ${{ !cancelled() }}
+        working-directory: dist/package
+        run: npm publish --dry-run
       # The expected files in the repository must be what the generators produce now.
       - run: npm run test:generate
       - name: The generate run changed no file
@@ -112,6 +124,28 @@ jobs:
             git diff
             exit 1
           fi
+
+  package-alone:
+    # The npm package in a folder that has only the package: the files of the repository are removed before it is used.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+      - run: npm ci
+      - run: npm run package
+      - name: The package works with the files of the repository removed
+        run: |
+          alone="$RUNNER_TEMP/alone"
+          mkdir "$alone"
+          cp dist/migace-*.tgz tests/package/alone.mjs "$alone/"
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          test ! -e "$GITHUB_WORKSPACE/package.json"
+          cd "$alone"
+          node alone.mjs migace-*.tgz
 
   oldest-postgresql:
     # The server tests on the oldest PostgreSQL version that is still supported. The newest one runs on every push.

@@ -2,12 +2,12 @@
 layout: ../../layouts/Doc.astro
 title: What exists today
 description: The implementation status of MIG-Ace - which features are built and tested, which are specified and next, and which are designed but not started.
-lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 19 December 2026.
+lead: This site describes MIG-Ace as it will work. This page says how much of it exists. State of 22 December 2026.
 ---
 
 ## In one paragraph
 
-The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, `mig make`, and `mig release` with the guard of released snippets, and `mig archive` work in a project; `mig ls` is designed and not built yet. Nothing is released: there is no package to install.
+The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, `mig make`, and `mig release` with the guard of released snippets, and `mig archive` work in a project; `mig ls` is designed and not built yet. Nothing is released yet. The npm package `migace` is built and tested from the repository; on npm, version 0.0.1 only reserves the name, and the first version with the command will be 0.1.0.
 
 | Status | Meaning |
 |---|---|
@@ -88,6 +88,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | [Test data](/docs/test-data/) in the proof, generated values and the coverage rule; `mig baseline` makes the first baseline | Built |
 | Realistic rows from an [LLM](/docs/configuration/) in a new baseline; only the schema is sent to it | Built |
 | `mig compile` and `mig config`, the project file `migace.yaml` and the sources of the [settings](/docs/configuration/) | Built |
+| The [npm package](/docs/getting-started/#without-gradle-the-npm-package) `migace` with the command `mig`: one package with exact versions of its dependencies, installed and run in a test on Linux, Windows and macOS | Built; not published yet |
 | `mig release` | Built |
 | The [fingerprint](/docs/desired-schema/#the-fingerprint) as the digest of the migration script: in the script, in the fingerprint file of `mig compile`, in the release file, and stored by a run | Built |
 | [The first check](/docs/running-migrations/#the-first-check) of the runner: a database that holds the fingerprint of the script gets no statement; `--always` | Built |
