@@ -59,6 +59,29 @@ finished (K)    1       2       3       4
 
 Whether `start` refuses when the last finished release is older than `compatible-with` is **[open]**. With the limit, a customer with an old unfinished upgrade must run `finish` first. Without it, every supported release needs its own deferred test chain.
 
+## The proof with `<=`
+
+**[decided]** by the project owner on 22 December 2026, see [Answers after M7.5](../decisions/answers-after-m7-5.md): the proof compares after `start` with `<=` and after `finish` with `==`. The check is made on the schema that the script really leaves, so it holds for native DDL too, and no analysis of statements has to guess what a statement does.
+
+`old <= started` means: an application that was written for the schema `old` still works on the schema `started`. The rules are **[direction]**:
+
+| In `old` | In `started` | |
+|---|---|---|
+| a table, a column | must exist, the column with the same type | reading and writing still work |
+| a column that may be empty | must still accept empty | an old insert may leave it empty |
+| a mandatory column | may be mandatory or not | |
+| | a new table | allowed |
+| | a new column | must accept empty or have a default: an old insert does not know it |
+| a constraint | may be gone | |
+| | a new check, unique or foreign key constraint on a table of `old` | not allowed in `start`: an old write may break it. It belongs in `finish`. |
+| a value of an enum | must exist | new values are allowed |
+| an index | anything | an index changes no result |
+
+- A difference that breaks a rule fails the proof, with the part that caused it when the proof can tell, and the advice: mark the part `phase: finish`.
+- The check of statements that the older design had (question 100, layer b) becomes a help for the author and for `mig make`, which marks the parts it knows. The proof with `<=` is what decides.
+- The proof shows that the structure fits. It does not show that the data fits: when a new instance writes `email` and an old one reads `mail`, the two columns must be kept equal between `start` and `finish`. That is the work of the actions that carry both phases.
+- Which schema is `old`, and how views and functions are treated, are questions 102 and 103.
+
 ## What is proven
 
 See [Upgrade-path simulation](../testing/upgrade-path-simulation.md). In short: after `start` the schema works for every supported older version and for the new one; after `finish` it equals the desired schema.

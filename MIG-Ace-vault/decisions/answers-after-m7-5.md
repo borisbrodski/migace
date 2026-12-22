@@ -31,6 +31,14 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 - **One package on npm.** For 0.1.0 only `migace` is published, with the packages of the workspace bundled inside. The parts are not published, and there is no umbrella package without code. They can be published under `@openbrod` later, when somebody needs a part alone. **[decided]**
 
+## Second round, 22 December 2026
+
+| Topic | Decision |
+|---|---|
+| 99 Node for the Gradle plugin | As other Gradle plugins do it: the Node of the computer by default, and a switch to download a pinned Node. An option to use pnpm; when it is chosen and pnpm is not there, the plugin installs it with npm. MIG-Ace should be flexible here. |
+| 100 The phases | The full version, not a reduced one. |
+| A proof with `<=` | The comparison of two schemas, which is `==` today, is extended by `<=`. After `start` the proof verifies with `<=` that nothing important was removed; after `finish` it verifies with `==` that the schema is exactly the one of the create scripts. So native DDL is supported without MIG-Ace having to understand it. |
+
 ## What follows
 
 The specs [M9.1](../specs/m9-1-npm-package.md) to [M9.4](../specs/m9-4-staging-and-sample-projects.md) cover the package, the start check, the Gradle plugin and the samples. The phases and the editors get specs of their own, after the questions they raise are answered: 17 and 100 for the phases.

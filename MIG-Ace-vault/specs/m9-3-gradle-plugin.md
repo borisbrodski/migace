@@ -26,7 +26,7 @@ A Gradle build of a Java application proves its migrations and carries the migra
 Each is **[direction]**. Names are provisional.
 
 1. **The plugin id is `org.openbrod.migace`**, the artifact `org.openbrod.migace:migace-gradle-plugin`, written in Kotlin, for Gradle 8.5 and newer and Java 17 and newer for the build.
-2. **The plugin runs the npm package.** It installs `migace` in the version of the plugin into a folder of the build, with the `npm` it finds, and calls `mig`. Node is found on the `PATH`, or given with `migace { nodeHome = … }`. The plugin downloads no Node by itself in this version; see the open points.
+2. **The plugin runs the npm package.** It installs `migace` in the version of the plugin into a folder of the build and calls `mig`. By default it uses the Node of the computer, found on the `PATH` or given with `migace { nodeHome = … }`. With `migace { downloadNode = true }` it downloads a Node of its own. With `migace { packageManager = "pnpm" }` it installs with pnpm in place of npm. **[decided]**, see [Answers after M7.5](../decisions/answers-after-m7-5.md); the names of the options are provisional.
 3. **The project folder of MIG-Ace** is `src/main/migace/` by default: `migace.yaml`, `schema/`, `migrations/`, `baselines/`, `releases/`, `archive/`.
 
 ## Acceptance criteria
@@ -43,6 +43,11 @@ Each is **[direction]**. Names are provisional.
 
 - **M9.3-AC-06** The package is installed once per version into `build/migace/tool/` of the root project, from the registry that npm is set to, or from `migace { registry = … }`. An offline build with the package already installed works.
 - **M9.3-AC-07** Without Node, with a Node older than 22, or when the package cannot be installed, the task fails with one sentence that says what is missing and how to set it.
+- **M9.3-AC-14** `downloadNode = true` downloads the version of Node that the plugin names, or the one of `nodeVersion = …`, for the system and the processor of the build, from `https://nodejs.org/dist` or from `nodeDistUrl = …` for a mirror. The archive is checked against the SHA-256 of the `SHASUMS256.txt` of that version; for the default version the checksums are part of the plugin. It is unpacked once into the Gradle user home and used by every project. A checksum that differs fails the build and leaves nothing unpacked.
+- **M9.3-AC-15** A test runs a build with `downloadNode = true` against a small server in the test that serves an archive: a right checksum, a wrong one, and a mirror address. No test downloads from nodejs.org; one job of the nightly run does, on the three systems.
+- **M9.3-AC-16** `packageManager` is `npm`, the default, or `pnpm`. With `pnpm`, the plugin uses the pnpm it finds; when there is none, it installs pnpm with npm into the folder of the tool, in the version of `pnpmVersion = …` or the one that the plugin names, and uses that. The package is then installed with pnpm, with its lock respected.
+- **M9.3-AC-17** The tests of M9.3-AC-09 run with npm and with pnpm, and with a pnpm that is there and one that is not.
+- **M9.3-AC-18** Every download and every install of the plugin goes through one place that honours the offline mode of Gradle: with `--offline` nothing is fetched, and what is missing is named.
 - **M9.3-AC-08** `migace { projectDir = … }` names another project folder; `migace { schema = "shop" }` and the other project settings are not repeated in Gradle: they stay in `migace.yaml`.
 
 ### Tests and publishing
@@ -55,4 +60,4 @@ Each is **[direction]**. Names are provisional.
 
 ## Open points
 
-- Question 99: may the plugin require Node on the build computer, or must it download Node itself?
+- Yarn and Bun as package managers, when somebody asks.
