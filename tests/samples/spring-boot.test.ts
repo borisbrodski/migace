@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { startTemporaryServer, type TemporaryServer } from '@openbrod/migace-postgresql';
-import { applicationJar, type DatabaseAddress, entriesOf, firstState, gradle, MAVEN_VERSION, runApplication, sampleCopy, STAGING, startApplication, VERSION } from './support.js';
+import { applicationJar, type DatabaseAddress, entriesOf, firstState, gradle, MAVEN_VERSION, ROOT, runApplication, sampleCopy, STAGING, startApplication, VERSION } from './support.js';
 
 const SAMPLE = 'spring-boot-bookshop';
 const BOOK = { title: 'The Trial', author: 'Franz Kafka', priceCents: 1290 };
@@ -67,7 +67,9 @@ describe('The Spring Boot sample, built with the staging folder as its only sour
         // The runner comes by its coordinates, from the staging folder.
         expect(entries.filter(entry => entry.includes('migace-runner'))).toEqual([`BOOT-INF/lib/migace-runner-${MAVEN_VERSION}.jar`]);
         // The copy of the sample is no part of the repository, and its settings name no folder of it but the staging.
-        expect(path.relative(path.dirname(STAGING), folder).startsWith('..')).toBe(true);
+        // On Windows the folder may be on another drive; then there is no relative path at all.
+        const fromTheRepository = path.relative(ROOT, folder);
+        expect(fromTheRepository.startsWith('..') || path.isAbsolute(fromTheRepository), fromTheRepository).toBe(true);
     });
 
     // M9.4-AC-03
