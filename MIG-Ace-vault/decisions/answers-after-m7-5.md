@@ -68,6 +68,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | Triggers | Triggers are complicated. MIG-Ace relies on the users to change them in a compatible way, and recommends to have none. Settings: trigger tracking (boolean, default true); a list of allowed triggers; the severity for unknown triggers (default warning). The message explains why triggers can break HA and gives the most important other arguments against triggers and against business logic in the database. |
 | 107 No silent default | Nothing is assumed when marks are missing. With HA enabled, a project must name the HA baseline and the status of every release. The status is enforced as true or false in every release file. The key is not `deployed`, which can mean a test environment, but something like `ha-relevant`. |
 
+| 107 The HA baseline | A setting, moved with a command `mig ha-baseline <release>`, like `mig baseline`. It is neither always the last release nor always the oldest. A warning when too many releases are in the range of the HA baseline; the limit is a setting with the default 7. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
