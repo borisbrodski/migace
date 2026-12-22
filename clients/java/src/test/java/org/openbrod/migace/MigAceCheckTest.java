@@ -44,14 +44,19 @@ class MigAceCheckTest {
         return database;
     }
 
-    // M9.2-AC-01, M9.2-AC-03
+    // M9.2-AC-01, M9.2-AC-03, M7.9-AC-C1
     @Test
-    void aDatabaseThatHoldsTheFingerprintOfTheBuildPassesWithOneSelectOnTheMetaTable() {
+    void aDatabaseThatHoldsTheFingerprintOfTheBuildPassesWithAQuestionToTheCatalogAndOneSelectOnTheMetaTable() {
         ScriptedDatabase database = holding(BUILT, "done");
 
         MigAceCheck.forSchema(database.connection(), "public").fingerprintFile(FILE).verify();
 
+        assertEquals(Arrays.asList("select case when s.oid is null then 'no ledger' when not has_schema_privilege(s.oid, 'usage') then 'no usage' "
+            + "when c.oid is null then 'no ledger' when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
+            + "from (select 1) one left join pg_catalog.pg_namespace s on s.nspname = 'public' "
+            + "left join pg_catalog.pg_class c on c.relnamespace = s.oid and c.relname = 'mig_meta'"), database.asked);
         assertEquals(Arrays.asList("select key, value from \"public\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
+        assertEquals(Arrays.asList("ask in autocommit false", "send in autocommit false"), database.log);
     }
 
     // M9.2-AC-01
@@ -61,6 +66,9 @@ class MigAceCheckTest {
 
         MigAceCheck.forSchema(database.connection()).fingerprintFile(FILE).verify();
 
+        // Without a schema the catalog is asked as the connection finds a table: along its search path.
+        assertEquals(Arrays.asList("select case when c.oid is null then 'no ledger' when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
+            + "from (select to_regclass('\"mig_meta\"') as oid) c"), database.asked);
         assertEquals(Arrays.asList("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
     }
 
@@ -72,6 +80,12 @@ class MigAceCheckTest {
         MigAceCheck.forSchema(database.connection(), "Shop \"A\"").fingerprintFile(FILE.replace("mig_", "shop_ledger_")).verify();
 
         assertEquals(Arrays.asList("select key, value from \"Shop \"\"A\"\"\".\"shop_ledger_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
+        assertTrue(database.asked.get(0).endsWith("s.nspname = 'Shop \"A\"' left join pg_catalog.pg_class c on c.relnamespace = s.oid and c.relname = 'shop_ledger_meta'"), database.asked.get(0));
+
+        // In the question the schema is a text: a quote of a text is doubled. The prefix of the ledger has none.
+        ScriptedDatabase quote = holding(BUILT, "done");
+        MigAceCheck.forSchema(quote.connection(), "o'shop").fingerprintFile(FILE).verify();
+        assertTrue(quote.asked.get(0).contains("s.nspname = 'o''shop' "), quote.asked.get(0));
     }
 
     // M9.2-AC-01
@@ -87,12 +101,14 @@ class MigAceCheckTest {
     // M9.2-AC-02
     @Test
     void aSchemaWithoutALedgerIsOutOfDateWithAMessageOfItsOwn() {
-        for (String code : Arrays.asList("42P01", "3F000")) {
-            SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class,
-                () -> MigAceCheck.forSchema(refusing(code, "ERROR: relation \"shop.mig_meta\" does not exist").connection(), "shop").fingerprintFile(FILE).verify());
+        ScriptedDatabase database = holding(BUILT, "done");
+        database.ledger = "no ledger";
 
-            assertEquals("The schema \"shop\" has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.", failure.getMessage());
-        }
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertEquals("The schema \"shop\" has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.", failure.getMessage());
+        // M7.9-AC-C1: the table that is not there is not read, so no statement fails.
+        assertEquals(new ArrayList<String>(), database.sent);
     }
 
     // M9.2-AC-02
@@ -209,6 +225,32 @@ class MigAceCheckTest {
         assertFalse(failure instanceof SchemaOutOfDateException);
         assertEquals("The fingerprint of the schema \"shop\" cannot be read: ERROR: permission denied for table mig_meta", failure.getMessage());
         assertEquals("42501", ((java.sql.SQLException) failure.getCause()).getSQLState());
+
+        ScriptedDatabase silent = holding(BUILT, "done");
+        silent.catalogError = "The connection is closed.";
+        SchemaCheckException closed = assertThrows(SchemaCheckException.class, () -> MigAceCheck.forSchema(silent.connection(), "shop").fingerprintFile(FILE).verify());
+        assertEquals("The fingerprint of the schema \"shop\" cannot be read: The connection is closed.", closed.getMessage());
+        assertEquals(new ArrayList<String>(), silent.sent);
+    }
+
+    // M7.9-AC-C1: what the user of the connection may not do is asked, not tried: a refused statement would end a transaction of the caller.
+    @Test
+    void aUserWithoutTheRightsOfTheCheckIsToldWhichOneIsMissingAndNoStatementFails() {
+        ScriptedDatabase schema = holding(BUILT, "done");
+        schema.ledger = "no usage";
+        ScriptedDatabase table = holding(BUILT, "done");
+        table.ledger = "no select";
+
+        SchemaCheckException usage = assertThrows(SchemaCheckException.class, () -> MigAceCheck.forSchema(schema.connection(), "shop").fingerprintFile(FILE).verify());
+        SchemaCheckException select = assertThrows(SchemaCheckException.class, () -> MigAceCheck.forSchema(table.connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertFalse(usage instanceof SchemaOutOfDateException);
+        assertEquals("The fingerprint of the schema \"shop\" cannot be read: the user of the connection has no usage on the schema. The check needs usage on the schema and select on its table mig_meta.",
+            usage.getMessage());
+        assertEquals("The fingerprint of the schema \"shop\" cannot be read: the user of the connection has no select on the table mig_meta. The check needs usage on the schema and select on its table mig_meta.",
+            select.getMessage());
+        assertEquals(new ArrayList<String>(), schema.sent);
+        assertEquals(new ArrayList<String>(), table.sent);
     }
 
     // M9.2-AC-02
@@ -318,53 +360,21 @@ class MigAceCheckTest {
 
         assertFalse(database.closed);
         assertFalse(database.autoCommit);
-        assertEquals(Arrays.asList("savepoint", "send in autocommit false"), database.log);
+        // M7.9-AC-C1: no savepoint; the connection of these tests throws on every call of one.
+        assertEquals(Arrays.asList("ask in autocommit false", "send in autocommit false"), database.log);
     }
 
-    // M9.2-AC-04
+    // M9.2-AC-04, M7.9-AC-C1: this replaces the savepoint that M7.8 gave the check.
     @Test
-    void aSelectThatFailsInsideATransactionOfTheCallerLeavesThatTransactionUsable() {
-        ScriptedDatabase database = refusing("42P01", "ERROR: relation \"shop.mig_meta\" does not exist");
+    void aSchemaWithoutALedgerInsideATransactionOfTheCallerSendsNoStatementThatFails() {
+        ScriptedDatabase database = holding(BUILT, "done");
+        database.ledger = "no ledger";
         database.autoCommit = false;
 
         assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify());
 
-        assertEquals(Arrays.asList("savepoint", "send in autocommit false", "rollback to the savepoint"), database.log);
-    }
-
-    // M7.8-AC-17
-    @Test
-    void aConnectionInATransactionThatRefusesASavepointIsReadWithoutOneAndJudgedAsUsual() {
-        ScriptedDatabase upToDate = holding(BUILT, "done");
-        upToDate.autoCommit = false;
-        upToDate.refusesSavepoints = true;
-
-        MigAceCheck.forSchema(upToDate.connection(), "shop").fingerprintFile(FILE).verify();
-
-        assertEquals(Arrays.asList("savepoint refused", "send in autocommit false"), upToDate.log);
-
-        ScriptedDatabase behind = holding(OTHER, "done");
-        behind.autoCommit = false;
-        behind.refusesSavepoints = true;
-        assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(behind.connection(), "shop").fingerprintFile(FILE).verify());
-
-        // Without a savepoint there is nothing to go back to: a select that fails is reported, and the transaction is the caller's.
-        ScriptedDatabase without = refusing("42P01", "ERROR: relation \"shop.mig_meta\" does not exist");
-        without.autoCommit = false;
-        without.refusesSavepoints = true;
-        assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(without.connection(), "shop").fingerprintFile(FILE).verify());
-        assertEquals(Arrays.asList("savepoint refused", "send in autocommit false"), without.log);
-    }
-
-    // M9.2-AC-04
-    @Test
-    void aConnectionInAutocommitGetsNoSavepoint() {
-        ScriptedDatabase database = refusing("42P01", "ERROR: relation \"shop.mig_meta\" does not exist");
-        database.autoCommit = true;
-
-        assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify());
-
-        assertEquals(Arrays.asList("send in autocommit true"), database.log);
+        assertEquals(Arrays.asList("ask in autocommit false"), database.log);
+        assertFalse(database.closed);
     }
 
     // M9.2-AC-04

@@ -24,6 +24,13 @@ abstract class MigAceExtension {
     /** Where the Node is downloaded from: a mirror of `https://nodejs.org/dist`. */
     abstract val nodeDistUrl: Property<String>
 
+    /**
+     * The SHA-256 that the downloaded archive of Node must have, whatever its version and its address. A mirror with
+     * another version than the one of the plugin needs it: the list of checksums would come from the mirror too.
+     * The archive is that of the system the build runs on.
+     */
+    abstract val nodeChecksum: Property<String>
+
     /** The registry from which the package is installed. Without it, the one that npm is set to. */
     abstract val registry: Property<String>
 

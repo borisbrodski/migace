@@ -1,0 +1,11 @@
+{
+  "command": "node tools/java.mjs jar copyDriver && cd migql && npx vitest run --config vitest.server.config.ts test/server/java-runner.test.ts -t \"leaves a transaction of the caller usable\"",
+  "breaks": [
+    {
+      "name": "check on a server: the table is read although it is not there",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "                judgeTheLedger(answer.getString(1), table);\n",
+      "replacement": ""
+    }
+  ]
+}

@@ -85,10 +85,10 @@ class ToolTest {
     private fun settings(
         nodeHome: File? = null, path: List<File> = emptyList(), offline: Boolean = false, registry: String? = null, toolPackage: String? = null,
         packageManager: String = "npm", pnpmVersion: String? = null, downloadNode: Boolean = false, nodeVersion: String? = null, nodeDistUrl: String? = null,
-        osName: String = "Linux", osArch: String = "amd64",
+        osName: String = "Linux", osArch: String = "amd64", nodeChecksum: String? = null,
     ) = ToolSettings(
         toolDir = File(folder, "build/migace/tool"), version = "0.1.0", toolPackage = toolPackage, registry = registry, nodeHome = nodeHome,
-        downloadNode = downloadNode, nodeVersion = nodeVersion, nodeDistUrl = nodeDistUrl, packageManager = packageManager, pnpmVersion = pnpmVersion,
+        downloadNode = downloadNode, nodeVersion = nodeVersion, nodeDistUrl = nodeDistUrl, nodeChecksum = nodeChecksum, packageManager = packageManager, pnpmVersion = pnpmVersion,
         offline = offline, gradleUserHome = File(folder, "gradle-home"), path = path.joinToString(File.pathSeparator) { it.absolutePath }, osName = osName, osArch = osArch,
     )
 
@@ -602,17 +602,73 @@ class ToolTest {
         assertEquals(emptyList<String>(), File(folder, "gradle-home/migace/node/downloads").list()!!.toList())
     }
 
+    // M7.9-AC-C3
     @Test
-    fun `nodeDistUrl names a mirror for the archive and for the list of the checksums`() {
-        val archive = "node-v24.15.0-darwin-arm64.tar.gz"
-        val bytes = "from the mirror".toByteArray()
-        served["https://mirror.example.org/node/v24.15.0/$archive"] = bytes
-        served["https://mirror.example.org/node/v24.15.0/SHASUMS256.txt"] = "${sha256(bytes)}  $archive\n".toByteArray()
+    fun `nodeDistUrl names a mirror - the Node that the plugin names is fetched there and checked against the checksum of the plugin`() {
+        val archive = "node-v${Node.DEFAULT_VERSION}-darwin-arm64.tar.gz"
+        served["https://mirror.example.org/node/v${Node.DEFAULT_VERSION}/$archive"] = "from the mirror".toByteArray()
+
+        val message = failure { tool(settings(downloadNode = true, nodeDistUrl = "https://mirror.example.org/node/", osName = "Mac OS X", osArch = "aarch64")).node() }
+
+        assertEquals(listOf("https://mirror.example.org/node/v${Node.DEFAULT_VERSION}/$archive"), fetched)
+        assertTrue(message.startsWith("The archive https://mirror.example.org/node/v${Node.DEFAULT_VERSION}/$archive has the SHA-256 ${sha256("from the mirror".toByteArray())}, but the plugin names "), message)
+    }
+
+    // M7.9-AC-C3
+    @Test
+    fun `a mirror with another Node than the one of the plugin needs nodeChecksum - the build stops before any download and names the setting`() {
+        val message = failure { tool(settings(downloadNode = true, nodeVersion = "24.15.0", nodeDistUrl = "https://mirror.example.org/node/")).node() }
+
+        assertEquals("nodeDistUrl names another place than the Node project, and nodeVersion names 24.15.0, of which the plugin has no checksum: " +
+            "the list of checksums would come from the same place as the archive. Set migace { nodeChecksum = \"<the SHA-256 of node-v24.15.0-linux-x64.tar.gz>\" }.", message)
+        assertEquals(emptyList<String>(), fetched)
+        assertEquals(emptyList<String>(), played.calls.filter { it.startsWith("tar ") })
+    }
+
+    // M7.9-AC-C2
+    @Test
+    fun `nodeChecksum pins the archive - it must have it, whatever the version and the address, and no list is fetched`() {
+        unpacking()
+        val bytes = "a pinned archive".toByteArray()
+        served["https://mirror.example.org/node/v24.15.0/node-v24.15.0-linux-x64.tar.gz"] = bytes
+        served["https://nodejs.org/dist/v24.16.0/node-v24.16.0-linux-x64.tar.gz"] = bytes
+        served["https://nodejs.org/dist/v${Node.DEFAULT_VERSION}/node-v${Node.DEFAULT_VERSION}-linux-x64.tar.gz"] = bytes
+
+        // From a mirror, from the Node project, and the version of the plugin, whose own checksum does not count then. Capital letters are the same digits.
+        tool(settings(downloadNode = true, nodeVersion = "24.15.0", nodeDistUrl = "https://mirror.example.org/node/", nodeChecksum = sha256(bytes))).node()
+        tool(settings(downloadNode = true, nodeVersion = "24.16.0", nodeChecksum = sha256(bytes).uppercase())).node()
+        tool(settings(downloadNode = true, nodeChecksum = sha256(bytes))).node()
+
+        assertEquals(listOf("https://mirror.example.org/node/v24.15.0/node-v24.15.0-linux-x64.tar.gz", "https://nodejs.org/dist/v24.16.0/node-v24.16.0-linux-x64.tar.gz",
+            "https://nodejs.org/dist/v${Node.DEFAULT_VERSION}/node-v${Node.DEFAULT_VERSION}-linux-x64.tar.gz"), fetched)
+        assertEquals(3, played.calls.count { it.startsWith("tar -xzf ") })
+    }
+
+    // M7.9-AC-C2
+    @Test
+    fun `an archive that does not have the nodeChecksum fails the build and leaves nothing unpacked, also when the list of the Node project would name it`() {
+        val archive = "node-v24.15.0-linux-x64.tar.gz"
+        val bytes = "another archive".toByteArray()
+        served["https://nodejs.org/dist/v24.15.0/$archive"] = bytes
+        served["https://nodejs.org/dist/v24.15.0/SHASUMS256.txt"] = "${sha256(bytes)}  $archive\n".toByteArray()
         unpacking()
 
-        tool(settings(downloadNode = true, nodeVersion = "24.15.0", nodeDistUrl = "https://mirror.example.org/node/", osName = "Mac OS X", osArch = "aarch64")).node()
+        val message = failure { tool(settings(downloadNode = true, nodeVersion = "24.15.0", nodeChecksum = "ab".repeat(32))).node() }
 
-        assertEquals(listOf("https://mirror.example.org/node/v24.15.0/$archive", "https://mirror.example.org/node/v24.15.0/SHASUMS256.txt"), fetched)
+        assertEquals("The archive https://nodejs.org/dist/v24.15.0/$archive has the SHA-256 ${sha256(bytes)}, but nodeChecksum names ${"ab".repeat(32)}. Nothing was unpacked.", message)
+        assertEquals(listOf("https://nodejs.org/dist/v24.15.0/$archive"), fetched)
+        assertEquals(0, played.calls.count { it.startsWith("tar ") })
+        assertFalse(File(folder, "gradle-home/migace/node/node-v24.15.0-linux-x64").exists())
+    }
+
+    // M7.9-AC-C2
+    @Test
+    fun `a nodeChecksum that is no SHA-256 is named before any download`() {
+        for (wrong in listOf("abc", "sha256:${"ab".repeat(32)}", "zz".repeat(32))) {
+            assertEquals("nodeChecksum takes the SHA-256 of the archive of Node, 64 hexadecimal digits; \"$wrong\" is none.",
+                failure { tool(settings(downloadNode = true, nodeVersion = "24.15.0", nodeChecksum = wrong)).node() })
+        }
+        assertEquals(emptyList<String>(), fetched)
     }
 
     @Test

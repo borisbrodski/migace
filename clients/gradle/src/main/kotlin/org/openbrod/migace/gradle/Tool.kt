@@ -34,6 +34,8 @@ data class ToolSettings(
     val downloadNode: Boolean,
     val nodeVersion: String?,
     val nodeDistUrl: String?,
+    /** The SHA-256 that the downloaded archive must have. Without it, the checksum of the plugin or of the list of the Node project counts. */
+    val nodeChecksum: String?,
     val packageManager: String,
     val pnpmVersion: String?,
     val offline: Boolean,
@@ -224,6 +226,15 @@ class Tool(private val settings: ToolSettings, private val programs: Programs, p
         if (settings.offline) {
             throw MigAceException("Gradle is offline, and Node $version is not downloaded yet. Run the build once without --offline, or use a Node of the computer.")
         }
+        val pinned = settings.nodeChecksum?.lowercase()
+        if (pinned != null && !Regex("[0-9a-f]{64}").matches(pinned)) {
+            throw MigAceException("nodeChecksum takes the SHA-256 of the archive of Node, 64 hexadecimal digits; \"${settings.nodeChecksum}\" is none.")
+        }
+        // A list of checksums from the place of the archive says nothing about the archive: who can change one can change both.
+        if (pinned == null && settings.nodeDistUrl != null && version != Node.DEFAULT_VERSION) {
+            throw MigAceException("nodeDistUrl names another place than the Node project, and nodeVersion names $version, of which the plugin has no checksum: " +
+                "the list of checksums would come from the same place as the archive. Set migace { nodeChecksum = \"<the SHA-256 of $archive>\" }.")
+        }
         val base = "${(settings.nodeDistUrl ?: Node.DIST_URL).trimEnd('/')}/v$version"
         val folder = File(home, "downloads").apply { mkdirs() }
         val file = File(folder, archive)
@@ -231,7 +242,9 @@ class Tool(private val settings: ToolSettings, private val programs: Programs, p
         try {
             log("Downloading $base/$archive")
             fetch("$base/$archive", file)
-            val (expected, namedBy) = if (version == Node.DEFAULT_VERSION) {
+            val (expected, namedBy) = if (pinned != null) {
+                pinned to "nodeChecksum"
+            } else if (version == Node.DEFAULT_VERSION) {
                 Node.checksumOf(Node.KNOWN_CHECKSUMS, archive) to "the plugin"
             } else {
                 val list = File(folder, "$archive.SHASUMS256.txt")

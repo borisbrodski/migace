@@ -71,6 +71,7 @@ class PluginTest {
         extension.downloadNode.set(true)
         extension.nodeVersion.set("22.3.0")
         extension.nodeDistUrl.set("https://mirror.example/node")
+        extension.nodeChecksum.set("ab".repeat(32))
         extension.registry.set("https://registry.example/")
         extension.packageManager.set("pnpm")
         extension.pnpmVersion.set("11.0.0")
@@ -78,7 +79,7 @@ class PluginTest {
 
         assertEquals(ToolSettings(
             toolDir = File(folder, "build/migace/tool"), version = MigAcePlugin.VERSION, toolPackage = "migace@next", registry = "https://registry.example/",
-            nodeHome = File(folder, "node"), downloadNode = true, nodeVersion = "22.3.0", nodeDistUrl = "https://mirror.example/node",
+            nodeHome = File(folder, "node"), downloadNode = true, nodeVersion = "22.3.0", nodeDistUrl = "https://mirror.example/node", nodeChecksum = "ab".repeat(32),
             packageManager = "pnpm", pnpmVersion = "11.0.0", offline = false, gradleUserHome = project.gradle.gradleUserHomeDir,
             path = System.getenv("PATH") ?: System.getenv("Path") ?: "", osName = System.getProperty("os.name"), osArch = System.getProperty("os.arch"),
         ), service().settings())
@@ -116,7 +117,8 @@ class PluginTest {
 
         val settings = (project.gradle.sharedServices.registrations.getByName("migaceTool").service.get() as MigAceToolService).settings()
 
-        assertEquals(listOf(null, null, null, null, null, null), listOf(settings.toolPackage, settings.registry, settings.nodeHome, settings.nodeVersion, settings.nodeDistUrl, settings.pnpmVersion))
+        assertEquals(listOf(null, null, null, null, null, null, null),
+            listOf(settings.toolPackage, settings.registry, settings.nodeHome, settings.nodeVersion, settings.nodeDistUrl, settings.nodeChecksum, settings.pnpmVersion))
         assertEquals("npm" to false, settings.packageManager to settings.downloadNode)
     }
 

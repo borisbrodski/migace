@@ -56,6 +56,7 @@ export const NOT_BY_A_TEST = {
     'M6.4-AC-17': 'MIG-Ace deletes no row that it inserted: every database of a command is thrown away as a whole; see the journal of M6.4',
     'M6.4-AC-21': 'the pages Generated snippets, Test data and status of the website',
     'M7.2-AC-26': 'the website pages Commands, The proof loop, Fixing mistakes and status, and the README of the bookshop',
+    'M7.8-AC-17': 'replaced by M7.9-AC-C1: the start check sets no savepoint at all and asks the catalog first, see MigAceCheckTest.java',
     'M9.2-AC-13': 'the website pages Running migrations, Commands and status, and the README of clients/java',
     'M9.4-AC-11': 'the note Stable state and release, section 6, and the journal of M9.4',
     'M9.3-AC-13': 'the website pages The Gradle plugin, Getting started, Commands and status',
@@ -69,7 +70,8 @@ export const NOT_BY_A_TEST = {
     'M7.4-AC-09': 'the notes Desired schema and model and Execution and ledger, and the website pages Running migrations, The desired schema, The proof loop, Commands and status',
 };
 
-const ID = /M\d+(?:\.\d+)?-AC-\d+/g;
+/** A criterion: `M4.6-AC-24`. A correction that a later spec makes to an earlier milestone has a C before its number: `M7.9-AC-C1`. */
+const ID = /M\d+(?:\.\d+)?-AC-C?\d+/g;
 const TEST_FOLDERS = ['core', 'migql', 'databases', 'clients', 'cli', 'tools', 'tests'];
 const LEFT_OUT = new Set(['node_modules', 'out', 'dist', 'build', '.gradle', 'coverage', 'generated']);
 /** A test file, in any language of the repository. */
@@ -85,7 +87,7 @@ export function doneSpecs(readme) {
 
 /** The criteria that a spec defines: those in bold. */
 export function criteriaOf(spec) {
-    return [...spec.matchAll(/\*\*(M\d+(?:\.\d+)?-AC-\d+)\*\*/g)].map(match => match[1]);
+    return [...spec.matchAll(/\*\*(M\d+(?:\.\d+)?-AC-C?\d+)\*\*/g)].map(match => match[1]);
 }
 
 /** The places where a text names a range of criteria instead of each one: "M4.6-AC-24 to M4.6-AC-33", "37 to 40". */

@@ -6,7 +6,7 @@ milestones: [M7.9]
 
 # M7.9 The proof of rolling upgrades
 
-The criteria 01 to 18 of the spec [M7.9](../specs/m7-9-proof-of-rolling-upgrades.md) are built; its corrections C1 to C3, which came while this was built, are the next step: for every release that can be running when an upgrade starts, `mig test` proves that the phase `start` takes nothing from it, and that the phase `finish` then leaves exactly `schema/`. A project without `ha.enabled` is not touched by any of it.
+The spec [M7.9](../specs/m7-9-proof-of-rolling-upgrades.md) is built, with its corrections C1 to C3, which came while the proof was built and have a section of their own at the end: for every release that can be running when an upgrade starts, `mig test` proves that the phase `start` takes nothing from it, and that the phase `finish` then leaves exactly `schema/`. A project without `ha.enabled` is not touched by any of it.
 
 ## Where the code is
 
@@ -83,3 +83,29 @@ A walk costs about as much as the proof of one baseline. With the default limit 
   - Three showed code that was not needed, and it is gone: the snippets that a release lists as changed in "the snippets up to a release" (a release before it lists each as new); a line that put an empty list of definitions on one line, which the YAML library does anyway; and the fingerprint in the meta table of a walk, where the state of the upgrade alone decides.
   - Three showed a missing test. One was the walks from two baselines of the dumps. Two were the views of a release in its state: the first test of them could not tell whether the views were there, because the baseline had them anyway. The test now has a view that comes with a later release, and a part that needs it.
   - The older break files `m7-4-fingerprint.json` and `m7-8-phases.json` were brought up to date; the two breaks of `--compatible` went with the option.
+
+## The corrections C1 to C3
+
+From the owner's answers of 22 December, see [Answers after M7.5](../decisions/answers-after-m7-5.md).
+
+**C1: the start check sets no savepoint.** `MigAceCheck` sends two statements that only read. The first asks the catalog, the second reads the meta table and is sent only when the first says that the table is there and may be read.
+
+- With a schema, the question reads `pg_namespace` and `pg_class` by the names as texts, and asks `has_schema_privilege` and `has_table_privilege` with the oids it found. No part of it fails for a schema or a table that is not there. `to_regclass` with a schema in the name was not taken for this case: it fails with "permission denied" for a schema that the user may not use.
+- Without a schema, the table is looked up as the connection finds one: `to_regclass` of the quoted name, along the search path, which leaves out a schema that the user may not use.
+- The answers: `there`; `no ledger`, which is a `SchemaOutOfDateException` with the text of before; `no usage` and `no select`, each a `SchemaCheckException` that names the missing right. Before, a missing right was the error of the database, and it ended a transaction of the caller.
+- The savepoint of M9.2 and the way of M7.8-AC-17 are gone from the code. The connection that the Java tests play throws on every savepoint call, for every test.
+- On a real server: `migql/test/server/CheckInATransaction.java`, a program that the server stage starts as a source file with the JAR of the runner. It opens a transaction, writes a row, runs the check on a connection that throws on every savepoint call, writes a second row and commits. The test runs it for a database without the table, for a schema that is not there, for a user without `select`, for a user without `usage`, and for a schema that is up to date and one that is behind. Both rows are there each time.
+- **Savepoints elsewhere.** The Java runner, the reference runner, the launcher (`mig`), the Gradle plugin and the samples set none. Two things were found and stay, each on a database that MIG-Ace owns, never in a transaction of an application:
+  - The writer of the test rows of the proof, `databases/postgresql/src/test-rows.ts`, sets `savepoint migace_row` before a row that PostgreSQL may refuse, while it holds the rows of tables whose foreign keys form a ring in one transaction (M6.4). It runs on the temporary database of `mig test`, `mig baseline` and `mig make`.
+  - The migration script has ten PL/pgSQL blocks with an `exception` part, in `migace_begin`, `migace_blockers`, `migace_step`, `migace_object` and `migace_objects_end`. Such a block is a subtransaction inside the server. They are how a run records a part that failed and goes on to its end (M4.4), waits for a lock and tries again, and drops and creates objects that depend on each other. A run of the script is a session of its own.
+
+**C2 and C3: the checksum of Node in the Gradle plugin.** `migace { nodeChecksum = "<sha256>" }`.
+
+- When it is set, the archive must have it, for every version and every address, also for the version of the plugin. No list of checksums is fetched then. Capital letters are taken; anything that is not 64 hexadecimal digits stops the build before a download.
+- `nodeDistUrl` with a `nodeVersion` that is not the one of the plugin, and without `nodeChecksum`, stops the build before any download and names the setting and the archive. The version of the plugin from a mirror is checked against the checksums of the plugin, as before. Another version from the Node project itself still takes the list of the Node project.
+- The check comes after the two that need no download: a Node that is unpacked already is used, and offline the build says that Node is not downloaded.
+- One checksum names one archive, the one of the system the build runs on. A build for several systems sets it per system; the website says so.
+
+**The criteria tool** reads a correction as a criterion now: `M7.9-AC-C1`. M7.8-AC-17 is in its list by hand, as replaced.
+
+**Tests of the corrections.** Java: 161 tests, lines 97 %, branches 95 %, mutation score 98 % (242 of 248), no surviving mutation in the check. The plugin: five more unit tests and one more build with TestKit; two builds changed. Deliberate breaks: `m7-9-corrections.json`, 14 breaks, all noticed; two of them prove the builds with TestKit, which run in the task `functionalTest`. `m7-9-check-on-a-server.json`, one break for the test on a real server, noticed. This computer has PostgreSQL 14 only, and the server stage needs 15 or newer, so that break ran with the same test and a configuration without the check of the version; the workflow runs the test on PostgreSQL 18.

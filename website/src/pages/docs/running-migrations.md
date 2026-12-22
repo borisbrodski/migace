@@ -323,9 +323,11 @@ The schema "public" is not at the state of this application: the database holds 
 | The last run failed | `SchemaOutOfDateException` with the snippet and the part that failed |
 | A run that has not ended | `SchemaOutOfDateException` with the snippet and the part where it is |
 | No fingerprint file in the application, or one it cannot read | `SchemaCheckException` |
+| A user who may not use the schema or may not read `mig_meta` | `SchemaCheckException` that names the missing right |
 | A database it cannot read | `SchemaCheckException` with the message of the database |
 
-- It sends one statement, a `select` on the table `mig_meta` of your schema. It sets nothing in the session, takes no lock of its own and changes nothing.
+- It sends two statements that only read. The first asks the catalog whether the table `mig_meta` of your schema is there and whether the user may read it. Only then the second one reads the table. Neither sets anything in the session, takes a lock of its own or changes anything.
+- It sets no savepoint. You can call it on a connection inside a transaction, also one of a container that allows no savepoints: a schema without a ledger and a missing right fail no statement, so your transaction stays usable.
 - The user of the application needs `usage` on the schema and `select` on `mig_meta`, and nothing else of the ledger.
 - The script writes the state of its run into that table: `running`, `done` or `failed`, with the snippet and the part. So the check knows a failed run without reading the rest of the ledger.
 

@@ -197,24 +197,25 @@ class ComputerTest {
     private fun downloadedNodes() = File(Shop.TEST_KIT_DIR, "migace/node")
 
     @Test
-    fun `downloadNode fetches a Node from the address that the build names, checks it, unpacks it once into the Gradle user home, and builds with it`() {
+    fun `downloadNode fetches a Node from the address that the build names, checks it against the checksum that the build names, unpacks it once into the Gradle user home, and builds with it`() {
         val version = "22.99.1"
         val archive = archiveOf(version)
         val top = archive.name.removeSuffix(".tar.gz").removeSuffix(".zip")
         File(downloadedNodes(), top).deleteRecursively()
+        // M7.9-AC-C2: the list of checksums of the mirror is not asked for; it names another checksum here.
         val address = serving(mapOf(
             "/mirror/node/v$version/${archive.name}" to archive.readBytes(),
-            "/mirror/node/v$version/SHASUMS256.txt" to "${sha256(archive)}  ${archive.name}\n".toByteArray(),
+            "/mirror/node/v$version/SHASUMS256.txt" to "${"0".repeat(64)}  ${archive.name}\n".toByteArray(),
         ))
         val shop = Shop(File(folder, "shop").apply { mkdirs() }, newest,
-            migace = "downloadNode.set(true)\nnodeVersion.set(\"$version\")\nnodeDistUrl.set(\"$address/mirror/node/\")")
+            migace = "downloadNode.set(true)\nnodeVersion.set(\"$version\")\nnodeDistUrl.set(\"$address/mirror/node/\")\nnodeChecksum.set(\"${sha256(archive)}\")")
 
         val first = shop.build("migConfig")
         val second = shop.build("migTest")
 
         assertTrue(first.output.contains("MIG-Ace proves on PostgreSQL"), first.output)
         assertTrue(second.output.contains("Proven with 1 baseline."), second.output)
-        assertEquals(listOf("/mirror/node/v$version/${archive.name}", "/mirror/node/v$version/SHASUMS256.txt"), requests)
+        assertEquals(listOf("/mirror/node/v$version/${archive.name}"), requests)
         assertTrue(File(downloadedNodes(), "$top/${if (Shop.WINDOWS) "node.exe" else "bin/node"}").isFile)
         assertEquals(emptyList<String>(), File(downloadedNodes(), "downloads").list()!!.toList())
     }
@@ -226,17 +227,31 @@ class ComputerTest {
         val top = archive.name.removeSuffix(".tar.gz").removeSuffix(".zip")
         File(downloadedNodes(), top).deleteRecursively()
         val expected = "0".repeat(64)
-        val address = serving(mapOf(
-            "/v$version/${archive.name}" to archive.readBytes(),
-            "/v$version/SHASUMS256.txt" to "$expected  ${archive.name}\n".toByteArray(),
-        ))
+        val address = serving(mapOf("/v$version/${archive.name}" to archive.readBytes()))
+        val shop = Shop(File(folder, "shop").apply { mkdirs() }, newest,
+            migace = "downloadNode.set(true)\nnodeVersion.set(\"$version\")\nnodeDistUrl.set(\"$address\")\nnodeChecksum.set(\"$expected\")")
+
+        val failed = shop.fail("migConfig")
+
+        assertTrue(failed.output.contains("The archive $address/v$version/${archive.name} has the SHA-256 ${sha256(archive)}, but nodeChecksum names $expected. Nothing was unpacked."), failed.output)
+        assertFalse(File(downloadedNodes(), top).exists())
+        assertEquals(emptyList<String>(), File(downloadedNodes(), "downloads").list()!!.toList())
+    }
+
+    // M7.9-AC-C3
+    @Test
+    fun `a mirror with another Node than the one of the plugin stops the build before any download, until the build names the checksum`() {
+        val version = "22.99.4"
+        val archive = Node.archiveOf(version, System.getProperty("os.name"), System.getProperty("os.arch"))
+        File(downloadedNodes(), archive.removeSuffix(".tar.gz").removeSuffix(".zip")).deleteRecursively()
+        val address = serving(emptyMap())
         val shop = Shop(File(folder, "shop").apply { mkdirs() }, newest, migace = "downloadNode.set(true)\nnodeVersion.set(\"$version\")\nnodeDistUrl.set(\"$address\")")
 
         val failed = shop.fail("migConfig")
 
-        assertTrue(failed.output.contains("The archive $address/v$version/${archive.name} has the SHA-256 ${sha256(archive)}, but $address/v$version/SHASUMS256.txt names $expected. Nothing was unpacked."), failed.output)
-        assertFalse(File(downloadedNodes(), top).exists())
-        assertEquals(emptyList<String>(), File(downloadedNodes(), "downloads").list()!!.toList())
+        assertTrue(failed.output.contains("nodeDistUrl names another place than the Node project, and nodeVersion names $version, of which the plugin has no checksum: " +
+            "the list of checksums would come from the same place as the archive. Set migace { nodeChecksum = \"<the SHA-256 of $archive>\" }."), failed.output)
+        assertEquals(emptyList<String>(), requests)
     }
 
     // M9.3-AC-18

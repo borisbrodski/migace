@@ -27,8 +27,15 @@ final class ScriptedDatabase {
     final List<String> log = new ArrayList<>();
     boolean autoCommit;
     boolean closed;
-    /** A connection inside a transaction that something else manages: it refuses a savepoint. */
-    boolean refusesSavepoints;
+    /**
+     * The questions to the catalog that were sent, each also in the log. The start check asks one before it reads the
+     * meta table; it is answered from {@link #ledger} and takes none of the answers.
+     */
+    final List<String> asked = new ArrayList<>();
+    /** What the catalog says about the meta table of the ledger. */
+    String ledger = "there";
+    /** The error of the question to the catalog, for a database that cannot answer it. */
+    String catalogError;
 
     Connection connection() {
         return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {Connection.class}, (proxy, method, args) -> {
@@ -38,13 +45,15 @@ final class ScriptedDatabase {
                 case "createStatement": return statement();
                 case "close": closed = true; log.add("close"); return null;
                 case "isClosed": return closed;
+                // A connection inside a transaction that something else manages takes no savepoint. MIG-Ace sets none.
                 case "setSavepoint":
-                    if (refusesSavepoints) {
-                        log.add("savepoint refused");
+                case "releaseSavepoint":
+                    throw new SQLException("A savepoint is not allowed in a transaction of the container.", "25000");
+                case "rollback":
+                    if (args != null) {
                         throw new SQLException("A savepoint is not allowed in a transaction of the container.", "25000");
                     }
-                    log.add("savepoint"); return Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {java.sql.Savepoint.class}, (savepoint, call, none) -> null);
-                case "rollback": log.add(args == null ? "rollback" : "rollback to the savepoint"); return null;
+                    log.add("rollback"); return null;
                 default: throw new UnsupportedOperationException(method.getName());
             }
         });
@@ -56,6 +65,16 @@ final class ScriptedDatabase {
             switch (method.getName()) {
                 case "execute": {
                     String sql = (String) args[0];
+                    if (sql.contains("has_table_privilege")) {
+                        asked.add(sql);
+                        log.add("ask in autocommit " + autoCommit);
+                        if (catalogError != null) {
+                            throw new SQLException(catalogError, "08006");
+                        }
+                        current[0] = new Answer();
+                        current[0].rows.add(java.util.Arrays.<Object>asList(ledger));
+                        return true;
+                    }
                     current[0] = sent.size() < answers.size() ? answers.get(sent.size()) : new Answer();
                     sent.add(sql);
                     log.add("send in autocommit " + autoCommit);

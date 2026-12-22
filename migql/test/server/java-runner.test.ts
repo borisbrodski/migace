@@ -120,6 +120,46 @@ describe.skipIf(!hasJdk)('The start check on a real server', () => {
         await reader.end();
     });
 
+    // M7.9-AC-C1
+    test('leaves a transaction of the caller usable without a savepoint: a missing ledger and a missing right fail no statement', async () => {
+        const { folder, scriptFile, fingerprint } = await packed();
+        const fingerprintFile = path.join(folder, 'META-INF', 'migace', 'migration-script-pg.json');
+        const drivers = fs.readdirSync(DRIVER).map(file => path.join(DRIVER, file));
+        /** The check on a connection inside an open transaction that throws on every savepoint call; the program writes before and after it, and commits. */
+        const inATransaction = (database: string, schema: string, user?: string) => {
+            const connection = server().connection(database);
+            const result = spawnSync('java', ['-cp', [JAR, ...drivers].join(path.delimiter), fileURLToPath(new URL('./CheckInATransaction.java', import.meta.url)),
+                `jdbc:postgresql://${connection.host}:${connection.port}/${database}`, user ?? connection.user, schema, fingerprintFile], { encoding: 'utf8' });
+            // The check logs a schema that is up to date to standard error; an exception of the program would stand there too.
+            expect(result.status, result.stderr).toBe(0);
+            return linesOf(result.stdout);
+        };
+        const written = 'committed: before the check, after the check';
+        const empty = `empty_${Date.now()}`;
+        await server().createDatabase(empty);
+        const database = await bookshop();
+        await run(database, fs.readFileSync(scriptFile, 'utf8'));
+        await rows(database, `do $$ begin if not exists (select 1 from pg_roles where rolname = 'shop_guest') then create role shop_guest login; end if; end $$`);
+        await rows(database, 'create schema closed; create table closed.mig_meta (key text, value text)');
+
+        // A table that is not there, and a schema that is not there.
+        expect(inATransaction(empty, 'public')).toEqual([
+            'check: SchemaOutOfDateException: The schema "public" has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.', written]);
+        expect(inATransaction(empty, 'no_such_schema')).toEqual([
+            'check: SchemaOutOfDateException: The schema "no_such_schema" has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.', written]);
+        // A user who may not read the table, and one who may not use the schema.
+        expect(inATransaction(database, 'public', 'shop_guest')).toEqual([
+            'check: SchemaCheckException: The fingerprint of the schema "public" cannot be read: the user of the connection has no select on the table mig_meta. '
+                + 'The check needs usage on the schema and select on its table mig_meta.', written]);
+        expect(inATransaction(database, 'closed', 'shop_guest')).toEqual([
+            'check: SchemaCheckException: The fingerprint of the schema "closed" cannot be read: the user of the connection has no usage on the schema. '
+                + 'The check needs usage on the schema and select on its table mig_meta.', written]);
+        // And a schema that is up to date, and one that is behind.
+        expect(inATransaction(database, 'public')).toEqual(['check: up to date', written]);
+        expect(fingerprint).toMatch(/^s1:/);
+        expect(inATransaction(await bookshop(), 'public')[1]).toBe(written);
+    });
+
     // M9.2-AC-01, M9.2-AC-02
     test('says what is wrong for a schema without a ledger, for another fingerprint, and after a run that failed', async () => {
         const { scriptFile, fingerprint } = await packed();

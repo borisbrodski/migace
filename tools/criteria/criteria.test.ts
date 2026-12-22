@@ -24,6 +24,13 @@ describe('The check of the criteria', () => {
         expect(criteriaOf(spec)).toEqual(['M98-AC-01', 'M98-AC-02']);
     });
 
+    // A correction that a later spec makes to an earlier milestone has a C before its number: M7.9-AC-C1.
+    test('reads a correction as a criterion, in a spec and in a test', () => {
+        expect(criteriaOf('- **M98-AC-C1** A correction.\n- **M98-AC-01** A table.')).toEqual(['M98-AC-C1', 'M98-AC-01']);
+        expect([...namedIn('// M98-AC-C1, M98-AC-C12\ntest("x")')].sort()).toEqual(['M98-AC-C1', 'M98-AC-C12']);
+        expect(namedIn('// M98-AC-C12').has('M98-AC-C1')).toBe(false);
+    });
+
     test('finds a criterion that a test names, and not one whose number only starts the same', () => {
         const named = namedIn('// M99.1-AC-24, M99.1-AC-3\ntest("x")');
 

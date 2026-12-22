@@ -23,6 +23,7 @@ abstract class MigAceToolService : BuildService<MigAceToolService.Parameters> {
         val downloadNode: Property<Boolean>
         val nodeVersion: Property<String>
         val nodeDistUrl: Property<String>
+        val nodeChecksum: Property<String>
         val packageManager: Property<String>
         val pnpmVersion: Property<String>
         val offline: Property<Boolean>
@@ -34,7 +35,7 @@ abstract class MigAceToolService : BuildService<MigAceToolService.Parameters> {
     internal fun settings() = ToolSettings(
         toolDir = parameters.toolDir.get().asFile, version = parameters.version.get(), toolPackage = parameters.toolPackage.orNull, registry = parameters.registry.orNull,
         nodeHome = parameters.nodeHome.orNull?.asFile, downloadNode = parameters.downloadNode.get(), nodeVersion = parameters.nodeVersion.orNull,
-        nodeDistUrl = parameters.nodeDistUrl.orNull, packageManager = parameters.packageManager.get(), pnpmVersion = parameters.pnpmVersion.orNull,
+        nodeDistUrl = parameters.nodeDistUrl.orNull, nodeChecksum = parameters.nodeChecksum.orNull, packageManager = parameters.packageManager.get(), pnpmVersion = parameters.pnpmVersion.orNull,
         offline = parameters.offline.get(), gradleUserHome = parameters.gradleUserHome.get().asFile, path = parameters.path.getOrElse(""),
         osName = System.getProperty("os.name"), osArch = System.getProperty("os.arch"),
     )

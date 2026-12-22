@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Savepoint;
 import java.sql.Statement;
 import javax.sql.DataSource;
 
@@ -22,8 +21,10 @@ import javax.sql.DataSource;
  * MigAceCheck.forSchema(dataSource, "public").verify();
  * </pre>
  *
- * <p>It sends one statement, a {@code select} on the meta table of the ledger. It sets nothing in the session and
- * changes nothing. The application needs {@code usage} on the schema and {@code select} on that table, and no more.
+ * <p>It sends two statements that only read: a question to the catalog, whether the meta table of the ledger is there
+ * and may be read, and then a {@code select} on that table. It sets nothing in the session, changes nothing and sets
+ * no savepoint. A schema without a ledger fails no statement, so a transaction of the caller stays usable. The
+ * application needs {@code usage} on the schema and {@code select} on that table, and no more.
  */
 public final class MigAceCheck {
 
@@ -99,7 +100,7 @@ public final class MigAceCheck {
         } catch (FingerprintFile.Unreadable e) {
             throw new SchemaCheckException("The fingerprint file of this build " + e.getMessage(), null);
         }
-        String[] held = held((schema == null ? "" : quoted(schema) + ".") + quoted(table), table);
+        String[] held = held(table);
         judge(file.fingerprint, held);
         LOG.log(System.Logger.Level.INFO, "The schema " + name() + " is up to date: " + file.fingerprint + ".");
     }
@@ -142,30 +143,30 @@ public final class MigAceCheck {
     }
 
     /** The fingerprint and the state of the last run that the meta table holds; nothing for one that it does not hold. */
-    private String[] held(String qualified, String table) {
+    private String[] held(String table) {
         try {
             if (connection != null) {
-                return read(connection, qualified);
+                return read(connection, table);
             }
             try (Connection own = dataSource.getConnection()) {
-                return read(own, qualified);
+                return read(own, table);
             }
         } catch (SQLException e) {
-            // The table or the schema is not there: no script of MIG-Ace has run on this schema.
-            if ("42P01".equals(e.getSQLState()) || "3F000".equals(e.getSQLState())) {
-                throw new SchemaOutOfDateException("The schema " + name() + " has no ledger of MIG-Ace: its table " + table + " is not there. "
-                    + "Run the migration script of this build first.");
-            }
             throw new SchemaCheckException("The fingerprint of the schema " + name() + " cannot be read: " + e.getMessage(), e);
         }
     }
 
-    private static String[] read(Connection on, String qualified) throws SQLException {
-        // A statement that fails inside a transaction would end the transaction of the caller. The check goes back to where it started.
-        Savepoint before = on.getAutoCommit() ? null : savepointOf(on);
+    private String[] read(Connection on, String table) throws SQLException {
         String[] held = new String[KEYS.size()];
         try (Statement statement = on.createStatement()) {
-            statement.execute("select key, value from " + qualified + " where key in ('" + String.join("', '", KEYS) + "')");
+            // A statement that fails inside a transaction ends the transaction of the caller, and the check sets no
+            // savepoint to go back to. So it asks first, and reads the table only when it is there and may be read.
+            statement.execute(question(table));
+            try (ResultSet answer = statement.getResultSet()) {
+                answer.next();
+                judgeTheLedger(answer.getString(1), table);
+            }
+            statement.execute("select key, value from " + (schema == null ? "" : quoted(schema) + ".") + quoted(table) + " where key in ('" + String.join("', '", KEYS) + "')");
             try (ResultSet rows = statement.getResultSet()) {
                 while (rows.next()) {
                     int key = KEYS.indexOf(rows.getString(1));
@@ -174,25 +175,43 @@ public final class MigAceCheck {
                     }
                 }
             }
-        } catch (SQLException e) {
-            if (before != null) {
-                on.rollback(before);
-            }
-            throw e;
         }
         return held;
     }
 
     /**
-     * A savepoint, or nothing where the connection refuses one: a connection inside a transaction of an application
-     * server does. Then the check reads without it.
+     * The question to the catalog: whether the meta table is there, and whether the user of the connection may read
+     * it. It names the schema and the table as texts and reads tables of the catalog only, so it fails for neither a
+     * schema nor a table that is not there. Without a schema the table is looked up as the connection finds a table,
+     * along its search path; {@code to_regclass} gives nothing for a name that is not found.
      */
-    private static Savepoint savepointOf(Connection on) {
-        try {
-            return on.setSavepoint();
-        } catch (SQLException e) {
-            return null;
+    private String question(String table) {
+        String ofTheTable = "when c.oid is null then 'no ledger' when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end ";
+        if (schema == null) {
+            return "select case " + ofTheTable + "from (select to_regclass(" + text(quoted(table)) + ") as oid) c";
         }
+        return "select case when s.oid is null then 'no ledger' when not has_schema_privilege(s.oid, 'usage') then 'no usage' " + ofTheTable
+            + "from (select 1) one left join pg_catalog.pg_namespace s on s.nspname = " + text(schema)
+            + " left join pg_catalog.pg_class c on c.relnamespace = s.oid and c.relname = " + text(table);
+    }
+
+    private static String text(String value) {
+        return "'" + value.replace("'", "''") + "'";
+    }
+
+    /** Returns when the ledger is there and may be read. */
+    private void judgeTheLedger(String answer, String table) {
+        if ("there".equals(answer)) {
+            return;
+        }
+        if ("no ledger".equals(answer)) {
+            // The table or the schema is not there: no script of MIG-Ace has run on this schema.
+            throw new SchemaOutOfDateException("The schema " + name() + " has no ledger of MIG-Ace: its table " + table + " is not there. "
+                + "Run the migration script of this build first.");
+        }
+        throw new SchemaCheckException("The fingerprint of the schema " + name() + " cannot be read: the user of the connection has "
+            + ("no usage".equals(answer) ? "no usage on the schema" : "no select on the table " + table)
+            + ". The check needs usage on the schema and select on its table " + table + ".", null);
     }
 
     /**

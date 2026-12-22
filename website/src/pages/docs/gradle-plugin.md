@@ -86,7 +86,7 @@ migace {
 |---|---|
 | `projectDir` | The folder of the MIG-Ace project. |
 | `nodeHome` | The folder of the Node to use, as the Node project unpacks it. |
-| `downloadNode`, `nodeVersion`, `nodeDistUrl` | See [Node](#node). |
+| `downloadNode`, `nodeVersion`, `nodeDistUrl`, `nodeChecksum` | See [Node](#node). |
 | `registry` | The npm registry from which MIG-Ace is installed. |
 | `packageManager`, `pnpmVersion` | See [pnpm](#pnpm). |
 | `toolPackage` | Another version or a file of the npm package, in place of the version of the plugin. For tests of MIG-Ace itself. |
@@ -104,11 +104,14 @@ migace {
     downloadNode = true
     nodeVersion = "22.22.2"                              // default: the version that the plugin names
     nodeDistUrl = "https://mirror.example.org/node"      // default: https://nodejs.org/dist
+    nodeChecksum = "978978a635eef872fa68beae09f0aad0bbbae6757e444da80b570964a97e62a3"   // default: none
 }
 ```
 
 - The plugin downloads the archive for the system and the processor of the build.
 - It checks the archive against its SHA-256 before it unpacks anything. For the version that the plugin names, the checksums are part of the plugin. For another version, they come from the `SHASUMS256.txt` of that version.
+- With `nodeChecksum` the archive must have this SHA-256, whatever the version and the address; then no list is fetched. The archive is the one of the system the build runs on, so a build for several systems sets it per system.
+- A mirror together with another version than the one that the plugin names needs `nodeChecksum`. Without it the build stops before any download: the list of checksums would come from the same place as the archive, and would prove nothing.
 - A checksum that differs fails the build, and nothing is unpacked.
 - The Node is unpacked once into the Gradle user home and used by every project.
 

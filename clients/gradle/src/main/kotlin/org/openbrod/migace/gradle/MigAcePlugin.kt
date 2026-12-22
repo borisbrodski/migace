@@ -42,6 +42,7 @@ class MigAcePlugin : Plugin<Project> {
                 downloadNode.set(extension.downloadNode)
                 nodeVersion.set(extension.nodeVersion)
                 nodeDistUrl.set(extension.nodeDistUrl)
+                nodeChecksum.set(extension.nodeChecksum)
                 packageManager.set(extension.packageManager)
                 pnpmVersion.set(extension.pnpmVersion)
                 offline.set(project.gradle.startParameter.isOffline)

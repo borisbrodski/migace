@@ -1,0 +1,103 @@
+{
+  "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\"",
+  "breaks": [
+    {
+      "name": "check: the table is read although it is not there",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "                judgeTheLedger(answer.getString(1), table);\n",
+      "replacement": "",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: a missing right is told as a missing ledger",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (\"no ledger\".equals(answer)) {",
+      "replacement": "        if (!\"there\".equals(answer)) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: a missing usage is told as a missing select",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "(\"no usage\".equals(answer) ? \"no usage on the schema\" : \"no select on the table \" + table)",
+      "replacement": "(\"no select on the table \" + table)",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: the catalog is asked along the search path also with a schema",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (schema == null) {\n            return \"select case \" + ofTheTable",
+      "replacement": "        if (true) {\n            return \"select case \" + ofTheTable",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: a quote in the name of the schema ends the text",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        return \"'\" + value.replace(\"'\", \"''\") + \"'\";",
+      "replacement": "        return \"'\" + value + \"'\";",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "node: the checksum of the build does not count",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "            val (expected, namedBy) = if (pinned != null) {",
+      "replacement": "            val (expected, namedBy) = if (false) {",
+      "command": "cd clients/gradle && ./gradlew --console=plain -q --offline test --tests \"*ToolTest\" --tests \"*PluginTest\""
+    },
+    {
+      "name": "node: a mirror with another version goes on without a checksum",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (pinned == null && settings.nodeDistUrl != null && version != Node.DEFAULT_VERSION) {",
+      "replacement": "        if (false) {",
+      "command": "cd clients/gradle && ./gradlew --console=plain -q --offline test --tests \"*ToolTest\" --tests \"*PluginTest\""
+    },
+    {
+      "name": "node: the version of the plugin from a mirror needs a checksum too",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (pinned == null && settings.nodeDistUrl != null && version != Node.DEFAULT_VERSION) {",
+      "replacement": "        if (pinned == null && settings.nodeDistUrl != null) {",
+      "command": "cd clients/gradle && ./gradlew --console=plain -q --offline test --tests \"*ToolTest\" --tests \"*PluginTest\""
+    },
+    {
+      "name": "node: another version from the Node project needs a checksum too",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (pinned == null && settings.nodeDistUrl != null && version != Node.DEFAULT_VERSION) {",
+      "replacement": "        if (pinned == null && version != Node.DEFAULT_VERSION) {",
+      "command": "cd clients/gradle && ./gradlew --console=plain -q --offline test --tests \"*ToolTest\" --tests \"*PluginTest\""
+    },
+    {
+      "name": "node: any text is a checksum",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (pinned != null && !Regex(\"[0-9a-f]{64}\").matches(pinned)) {",
+      "replacement": "        if (false) {",
+      "command": "cd clients/gradle && ./gradlew --console=plain -q --offline test --tests \"*ToolTest\" --tests \"*PluginTest\""
+    },
+    {
+      "name": "node: capital letters are another checksum",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        val pinned = settings.nodeChecksum?.lowercase()",
+      "replacement": "        val pinned = settings.nodeChecksum",
+      "command": "cd clients/gradle && ./gradlew --console=plain -q --offline test --tests \"*ToolTest\" --tests \"*PluginTest\""
+    },
+    {
+      "name": "plugin: the checksum of the build does not reach the tool",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "                nodeChecksum.set(extension.nodeChecksum)\n",
+      "replacement": "",
+      "command": "cd clients/gradle && ./gradlew --console=plain -q --offline test --tests \"*ToolTest\" --tests \"*PluginTest\""
+    },
+    {
+      "name": "a build: the checksum of the build does not count",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "            val (expected, namedBy) = if (pinned != null) {",
+      "replacement": "            val (expected, namedBy) = if (false) {",
+      "command": "npm run package && cd clients/gradle && ./gradlew --console=plain -q functionalTest --tests \"*ComputerTest.downloadNode fetches a Node*\""
+    },
+    {
+      "name": "a build: a mirror with another version goes on without a checksum",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (pinned == null && settings.nodeDistUrl != null && version != Node.DEFAULT_VERSION) {",
+      "replacement": "        if (false) {",
+      "command": "npm run package && cd clients/gradle && ./gradlew --console=plain -q functionalTest --tests \"*ComputerTest.a mirror with another Node*\""
+    }
+  ]
+}
