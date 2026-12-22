@@ -51,7 +51,7 @@ describe('mig in a copy of the bookshop', () => {
 
         const carried = /^-- @migace fingerprint (s1:[0-9a-f]{64})$/m.exec(fs.readFileSync(EXPECTED, 'utf8'))?.[1];
         expect(carried).toBeDefined();
-        expect(JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8'))).toEqual({ fingerprint: carried, script: 'migration-script-pg.sql', format: 1 });
+        expect(JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8'))).toEqual({ fingerprint: carried, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 2 });
         expect(run.stdout).toContain(`\n  fingerprint ${carried}\n`);
     });
 

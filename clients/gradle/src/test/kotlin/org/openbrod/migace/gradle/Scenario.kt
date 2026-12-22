@@ -24,7 +24,7 @@ object Scenario {
         // The script of the JAR is the one that the repository expects for the bookshop, with its fingerprint file.
         assertEquals(File(Shop.REPOSITORY, "tests/acceptance/expected/bookshop-migration-script-pg.sql").readText(), shop.inJar("META-INF/migace/migration-script-pg.sql"))
         val fingerprint = Regex("""^-- @migace fingerprint (\S+)$""", RegexOption.MULTILINE).find(shop.inJar("META-INF/migace/migration-script-pg.sql")!!)!!.groupValues[1]
-        assertEquals("{\n  \"fingerprint\": \"$fingerprint\",\n  \"script\": \"migration-script-pg.sql\",\n  \"format\": 1\n}\n", shop.inJar("META-INF/migace/migration-script-pg.json"))
+        assertEquals("{\n  \"fingerprint\": \"$fingerprint\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 2\n}\n", shop.inJar("META-INF/migace/migration-script-pg.json"))
         // The commands write into the build folder of Gradle: the project folder stays as it is.
         assertEquals(emptyList<String>(), File(shop.dir, "src/main/migace/build").walkTopDown().filter { it.isFile }.map { it.relativeTo(shop.dir).invariantSeparatorsPath }.toList())
         // Each command ran once.

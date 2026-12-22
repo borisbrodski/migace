@@ -80,7 +80,15 @@ The break file of M7.4 named a line of `mig compile` that moved into `writeScrip
 
 ## Checks
 
-- `npm run test:gradle`: 84 unit tests, 20 builds with TestKit, the coverage limits. It takes two and a half minutes on this computer.
+- `npm run test:gradle`: 86 unit tests, 20 builds with TestKit, the coverage limits. It takes two and a half minutes on this computer.
 - `./gradlew downloadTest`: passed once, with the Node from nodejs.org.
 - `./gradlew pitest`: 89 %.
 - The workflow has a new step `npm run test:gradle` on the three systems and a nightly job `node-download`. The result on Windows and macOS is not known before the first push.
+
+## After the first run of the workflow
+
+Linux and macOS passed. On Windows two builds failed, both with pnpm: `pnpm installed @electric-sql/pglite-tools in another version than 0.4.17`.
+
+- **The cause.** pnpm keeps every package in a folder `<name>@<version>` of its store, and the plugin read the version from that name. On Windows pnpm cuts a long name and puts a digest behind it, so the folder of `@electric-sql/pglite-tools@0.4.17_…` ended in `0.4.1`. The plugin now reads the `package.json` of the package in that folder. Two unit tests play a shortened name, and a right name with another version inside.
+- **The stage said nothing.** `npm run test:gradle` runs Gradle quietly, and the workflow keeps no report: the log had `2 failed` and no name. The build of the plugin now prints every failed test with its error, also when it is quiet, and of a failed build of a test the part that says what went wrong. This was proven with a deliberate break in a copy.
+- **A mistake of the session.** The commit with that printing also carried a file move that was staged for M9.2, and the Java runner did not compile on `candidate` for about half an hour. The next commit put the file back. A commit of single files now names its files, and the index is looked at first.

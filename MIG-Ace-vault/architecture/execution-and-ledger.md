@@ -138,7 +138,7 @@ Run-time parameters such as the object exclusion patterns are passed as session 
 For Java, the adapter is a small library. **[decided]**
 
 - The build puts the migration script into the application's JAR as a resource.
-- One call reads it from there and runs it, for example `MigAce.execFromJar(SomeClassFromTheJar.class, "/migace/migration-script-pg.sql", dataSource)`. The exact API is provisional. **[direction]**
+- The script and its fingerprint file are at `META-INF/migace/` of the class path; the Gradle plugin puts them there ([M9.3](../specs/m9-3-gradle-plugin.md)). One call reads them from there, sends the script when the database does not hold its fingerprint, and verifies: `MigAce.forSchema(dataSource, "public").migrateIfRequired()` ([M9.2](../specs/m9-2-start-check-for-java.md)). A script at another place is run with `MigAce.fromJar(SomeClassFromTheJar.class, "/…/migration-script-pg.sql")`. The exact API is provisional. **[direction]**
 - The same library works as a command-line program for teams that migrate as a separate step. **[direction]**
 
 ## Ledger
@@ -151,7 +151,7 @@ The ledger is a set of detailed protocol tables. **[decided]** Table names are p
 | snippet | state per snippet: pending, running, done, failed, skipped, retired, included |
 | part run | every attempt of every part: executed SQL, checksum, timing, full error |
 | batch | progress of batched data statements, so an interrupted run resumes: the last key, the portions and the rows so far (since format 3) |
-| meta | format of the ledger, state of an install, the fingerprint of the script that ran last without a failure; later the compatible fingerprints |
+| meta | format of the ledger, state of an install, the fingerprint of the script that ran last without a failure, and the state of the last run under the key `run` (since M9.2); later the compatible fingerprints |
 | log | event log, correlated by run |
 | object | the views, functions, procedures and triggers that MIG-Ace installed: kind, identity, checksum, when and by which run (since format 2) |
 
@@ -162,6 +162,10 @@ The ledger lives in the migrated schema, so a dump of the schema carries its his
 **The first check of a launcher** ([M7.6](../specs/m7-6-fingerprint-in-the-run-and-the-launcher.md)). A runner that has the fingerprint file of the script asks the database before it sends the script, with the query that the script carries behind the line `-- @migace stored-fingerprint`. When the database holds the fingerprint of the script, no statement of the script is sent. The query reads the meta table of the ledger in the schema of the run, takes no lock and writes nothing. The rules are part of the [client contract](../../clients/contract/README.md). The proof never uses the check. **[decided]** that a launcher may do the first check; the rules are **[direction]**.
 
 The application compares its expected fingerprint with the one stored by the last successful migration and refuses to start on a mismatch that is not in the compatible set. **[decided]**
+
+**The state of the last run** ([M9.2](../specs/m9-2-start-check-for-java.md)). The script writes it into the meta table under the key `run`: `running` when the run starts, `running: <snippet>, part <part>` when a try of a part starts, and at the end `done` or `failed`, the second with `: <snippet>, part <part>` when a part or a replaceable object failed. A run that ended in the middle stays `running`. So an application that may read the meta table alone knows a failed run. **[decided]** that the script writes the state there; the form of the value is **[direction]**. The first check of a launcher gives no fingerprint when the state is not `done`: after a failed run of the same script the script is sent again. The format of the ledger stays 4: the key is a new row, and a ledger without it is judged by its fingerprint alone.
+
+The fingerprint file of the script names the prefix of the ledger since its format 2 (`ledger-prefix`), so that the application finds the meta table: it builds one `select` from the schema it was given and that prefix. **[decided]** that the metadata file carries what the application needs.
 
 The fingerprint is the digest of the migration script ([Desired schema and model](desired-schema-and-model.md#fingerprint)). The application reads the expected one from the JSON file that the build writes next to the script. A run without a failure stores the fingerprint of its script in the meta table, also a run that had nothing to do: after an upgrade of MIG-Ace alone the new script has another fingerprint, and one run of it is enough. A run with a failure leaves the stored one as it was.
 

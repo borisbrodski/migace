@@ -78,3 +78,13 @@ test('the check of the Gradle plugin holds its coverage limits, and its mutation
     expect(build).toContain('tasks.check { dependsOn(functionalTest) }');
     expect(Number(/mutationThreshold\.set\((\d+)\)/.exec(build)?.[1])).toBeGreaterThanOrEqual(85);
 });
+
+// M9.2-AC-12
+test('the coverage limits and the mutation run of the Java runner count the classes of the start check too', () => {
+    const build = fs.readFileSync(fileURLToPath(new URL('../../clients/java/build.gradle', import.meta.url)), 'utf8');
+
+    expect(build.match(/sourceSets sourceSets\.startCheck/g)?.length).toBe(2);
+    expect(build).toContain('mainSourceSets = [sourceSets.main, sourceSets.startCheck]');
+    expect(build).toMatch(/limit \{ counter = 'LINE'; minimum = 0\.9\d \}/);
+    expect(build).toContain('check.dependsOn jacocoTestCoverageVerification');
+});

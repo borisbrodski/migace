@@ -36,6 +36,8 @@ final class ScriptedDatabase {
                 case "createStatement": return statement();
                 case "close": closed = true; log.add("close"); return null;
                 case "isClosed": return closed;
+                case "setSavepoint": log.add("savepoint"); return Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {java.sql.Savepoint.class}, (savepoint, call, none) -> null);
+                case "rollback": log.add(args == null ? "rollback" : "rollback to the savepoint"); return null;
                 default: throw new UnsupportedOperationException(method.getName());
             }
         });
@@ -87,6 +89,10 @@ final class ScriptedDatabase {
                     return true;
                 }
                 case "getObject": return row[0].get((Integer) args[0] - 1);
+                case "getString": {
+                    Object value = row[0].get((Integer) args[0] - 1);
+                    return value == null ? null : value.toString();
+                }
                 case "close": return null;
                 default: throw new UnsupportedOperationException(method.getName());
             }

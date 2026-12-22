@@ -1,0 +1,6 @@
+{
+  "fingerprint": "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
+  "script": "migration-script-pg.sql",
+  "ledger-prefix": "mig_",
+  "format": 2
+}

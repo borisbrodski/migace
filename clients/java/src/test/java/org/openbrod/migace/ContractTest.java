@@ -95,6 +95,79 @@ class ContractTest {
         }
     }
 
+    /** The cases of the check of the launcher: those that give a fingerprint file. The start of an application has no option to send the script always. */
+    static Stream<Path> casesOfTheFirstCheck() throws IOException {
+        List<Path> files = new ArrayList<>();
+        for (Path file : cases().collect(Collectors.toList())) {
+            JsonNode given = JSON.readTree(file.toFile());
+            if (given.has("fingerprintFile") && !given.path("always").asBoolean(false)) {
+                files.add(file);
+            }
+        }
+        return files.stream();
+    }
+
+    @Test
+    void thereAreCasesOfTheFirstCheck() throws IOException {
+        assertTrue(casesOfTheFirstCheck().count() >= 12);
+    }
+
+    /**
+     * M9.2-AC-10: migrating at the start of an application sends what the launcher sends in the same case. After a run
+     * without a failure it verifies the schema with its one select, which the database of this test answers with the
+     * fingerprint of the case.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("casesOfTheFirstCheck")
+    void theStartOfAnApplicationPassesTheCaseOfTheFirstCheck(Path file) throws IOException {
+        JsonNode given = JSON.readTree(file.toFile());
+        JsonNode expected = given.path("expected");
+        ScriptedDatabase database = new ScriptedDatabase();
+        for (JsonNode answer : given.path("answers")) {
+            ScriptedDatabase.Answer scripted = new ScriptedDatabase.Answer();
+            for (JsonNode row : answer.path("rows")) {
+                List<Object> values = new ArrayList<>();
+                row.forEach(value -> values.add(value.isNull() ? null : value.asText()));
+                scripted.rows.add(values);
+            }
+            if (answer.has("error")) {
+                scripted.errorCode = answer.path("error").path("code").asText();
+                scripted.errorMessage = answer.path("error").path("message").asText();
+            }
+            database.answers.add(scripted);
+        }
+        // The answer to the select of the verification, which comes after everything that the case expects.
+        List<String> sent = texts(expected.path("sent"));
+        while (database.answers.size() < sent.size()) {
+            database.answers.add(new ScriptedDatabase.Answer());
+        }
+        ScriptedDatabase.Answer meta = new ScriptedDatabase.Answer();
+        meta.rows.add(java.util.Arrays.<Object>asList("fingerprint", "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"));
+        meta.rows.add(java.util.Arrays.<Object>asList("run", "done"));
+        database.answers.add(meta);
+        String outcome = "success";
+
+        try {
+            StartMigration start = MigAce.forSchema(database.connection())
+                .script(given.path("script").asText(), given.path("scriptName").asText("migration-script-pg.sql"), given.path("fingerprintFile").asText())
+                .onNotice(notice -> { });
+            Iterator<Map.Entry<String, JsonNode>> parameters = given.path("parameters").fields();
+            while (parameters.hasNext()) {
+                Map.Entry<String, JsonNode> parameter = parameters.next();
+                start.parameter(parameter.getKey(), parameter.getValue().asText());
+            }
+            start.migrateIfRequired();
+        } catch (MigrationFailedException e) {
+            outcome = e.isRefused() ? "refused" : "failure";
+        }
+
+        assertEquals(expected.path("outcome").asText(), outcome);
+        if (outcome.equals("success")) {
+            sent.add("select key, value from \"mig_meta\" where key in ('fingerprint', 'run')");
+        }
+        assertEquals(sent, database.sent);
+    }
+
     private static List<String> texts(JsonNode list) {
         List<String> texts = new ArrayList<>();
         list.forEach(text -> texts.add(text.asText()));

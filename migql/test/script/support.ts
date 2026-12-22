@@ -124,13 +124,27 @@ export function createScriptDatabase() {
             const notices: string[] = [];
             let statements = 0;
             await runChecked(script, parameters, notices, {
-                fingerprintFile: { text: JSON.stringify({ fingerprint: fingerprintOf(script), script: 'migration-script-pg.sql', format: 1 }), script: 'migration-script-pg.sql' },
+                fingerprintFile: { text: JSON.stringify({ fingerprint: fingerprintOf(script), script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 2 }), script: 'migration-script-pg.sql' },
                 ...options,
                 beforeStatement: async () => {
                     statements++;
                 },
             });
             return { notices, statements };
+        },
+        /**
+         * Sends the start of a script, as a session does that is lost in the middle: the end of the script, which gives the
+         * session back, never comes. The session of the tests is cleaned by hand afterwards.
+         */
+        interrupted: async (start: string, parameters: Record<string, string> = { schema }): Promise<void> => {
+            await runScript(start, send, { parameters, onNotice: () => undefined });
+            await database.exec(`select pg_advisory_unlock_all(); set search_path to public; reset lock_timeout; reset statement_timeout;
+                select set_config('migace.' || name, '', false) from unnest(array[${RUN_SETTINGS.map(name => `'${name}'`).join(', ')}]) as name;
+                do $$ declare v_function regprocedure; begin
+                    for v_function in select p.oid::regprocedure from pg_proc p where p.pronamespace = pg_my_temp_schema() and p.proname like 'migace%' loop
+                        execute 'drop routine ' || v_function;
+                    end loop;
+                end $$`);
         },
         /** Runs a script that must fail. Returns the message of the error and the notices before it. */
         runFailing: async (script: string, parameters: Record<string, string> = { schema }): Promise<{ error: string, notices: string[] }> => {

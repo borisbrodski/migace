@@ -46,8 +46,8 @@
     {
       "name": "query: another key of the meta table",
       "file": "databases/postgresql/src/script.ts",
-      "text": "where key = %L', run_schema, ${meta}, 'fingerprint')",
-      "replacement": "where key = %L', run_schema, ${meta}, 'format')"
+      "text": "run_schema, ${meta}, 'fingerprint', '${RUN_STATE}', 'done')",
+      "replacement": "run_schema, ${meta}, 'format', '${RUN_STATE}', 'done')"
     },
     {
       "name": "query: fails without a ledger",

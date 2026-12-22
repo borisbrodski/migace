@@ -1,7 +1,7 @@
 {
   "description": "The query fails, as for a user who may not read the ledger. That is no error of the run: the script is sent, and it says what is wrong.",
   "script": "-- @migace script format=1\n-- @migace stored-fingerprint\nselect value from mig_meta where key = 'fingerprint'\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
-  "fingerprintFile": "{\n  \"fingerprint\": \"s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\n  \"script\": \"migration-script-pg.sql\",\n  \"format\": 1\n}\n",
+  "fingerprintFile": "{\n  \"fingerprint\": \"s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 2\n}\n",
   "answers": [
     {
       "error": {

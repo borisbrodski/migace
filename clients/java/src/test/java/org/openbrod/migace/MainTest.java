@@ -109,7 +109,7 @@ class MainTest {
     }
 
     private static final String FINGERPRINT = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
-    private static final String FILE = "{\n  \"fingerprint\": \"" + FINGERPRINT + "\",\n  \"script\": \"migration-script-pg.sql\",\n  \"format\": 1\n}\n";
+    private static final String FILE = "{\n  \"fingerprint\": \"" + FINGERPRINT + "\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 2\n}\n";
 
     // M7.6-AC-05
     @Test
@@ -183,6 +183,112 @@ class MainTest {
 
         assertEquals(1, code);
         assertTrue(output().contains("20260302-0900-a, part p: division by zero"));
+    }
+
+    private static ScriptedDatabase.Answer meta(String fingerprint, String run) {
+        ScriptedDatabase.Answer answer = new ScriptedDatabase.Answer();
+        answer.rows.add(Arrays.<Object>asList("fingerprint", fingerprint));
+        answer.rows.add(Arrays.<Object>asList("run", run));
+        return answer;
+    }
+
+    // M9.2-AC-01, M9.2-AC-03
+    @Test
+    void theOptionCheckSendsNothingButTheSelectOfTheStartCheckAndSaysThatTheSchemaIsUpToDate() throws IOException {
+        Files.write(folder.resolve("migration-script-pg.json"), FILE.getBytes(StandardCharsets.UTF_8));
+        driver.database.answers.add(meta(FINGERPRINT, "done"));
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--schema", "shop", "--check", script.toString());
+
+        assertEquals(0, code);
+        assertEquals(Arrays.asList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run')"), driver.database.sent);
+        assertEquals("The schema \"shop\" is up to date: " + FINGERPRINT + "." + System.lineSeparator(), output());
+    }
+
+    // M9.2-AC-01, M9.2-AC-02
+    @Test
+    void theOptionCheckEndsWithTheCodeOneAndTheMessageOfTheCheckWhenTheSchemaIsNotAtTheStateOfTheScript() throws IOException {
+        Files.write(folder.resolve("migration-script-pg.json"), FILE.getBytes(StandardCharsets.UTF_8));
+        driver.database.answers.add(meta(FINGERPRINT, "failed: 20260302-0900-a, part p"));
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--check", script.toString());
+
+        assertEquals(1, code);
+        assertEquals("The last run of the migration script on the schema of the connection failed: 20260302-0900-a, part p. "
+            + "Repair what that run reported, then run the migration script of this build." + System.lineSeparator(), output());
+        assertEquals(1, driver.database.sent.size());
+    }
+
+    // M9.2-AC-02
+    @Test
+    void theOptionCheckNeedsTheFingerprintFileNextToTheScript() {
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--check", script.toString());
+
+        assertEquals(1, code);
+        assertEquals("The fingerprint file " + folder.resolve("migration-script-pg.json") + " is not there. mig compile writes it next to the script."
+            + System.lineSeparator(), output());
+        assertTrue(driver.database.sent.isEmpty());
+    }
+
+    // M9.2-AC-07: the script and its fingerprint file of this test are in src/test/resources/META-INF/migace/.
+    @Test
+    void theOptionPackedTakesTheScriptOfTheClassPathAsAnApplicationDoesAtItsStart() {
+        ScriptedDatabase.Answer stored = new ScriptedDatabase.Answer();
+        stored.rows.add(Arrays.<Object>asList("s1:0000000000000000000000000000000000000000000000000000000000000000"));
+        ScriptedDatabase.Answer none = new ScriptedDatabase.Answer();
+        driver.database.answers.addAll(Arrays.asList(none, none, none, stored, none, none, none, meta(FINGERPRINT, "done")));
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", "--schema", "shop", "--param", "lock_timeout=2s", "--packed");
+
+        assertEquals(0, code, output());
+        assertEquals(Arrays.asList(
+            "select set_config('migace.schema', 'shop', false)",
+            "select set_config('migace.lock_timeout', '2s', false)",
+            "select set_config('migace.parameters', 'schema,lock_timeout', false)",
+            "select 'stored'",
+            "select 1",
+            "select 2",
+            "select 'cleaned up'",
+            "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run')"), driver.database.sent);
+        assertEquals("The schema \"shop\" is up to date: " + FINGERPRINT + "." + System.lineSeparator(), output());
+    }
+
+    // M9.2-AC-07
+    @Test
+    void theOptionPackedWithCheckOnlyChecksWithTheFingerprintFileOfTheClassPath() {
+        driver.database.answers.add(meta("s1:0000000000000000000000000000000000000000000000000000000000000000", "done"));
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--packed", "--check");
+
+        assertEquals(1, code);
+        assertEquals(1, driver.database.sent.size());
+        assertTrue(output().startsWith("The schema of the connection is not at the state of this application: the database holds the fingerprint s1:0000"), output());
+    }
+
+    // M9.2-AC-07
+    @Test
+    void theOptionPackedGoesWithoutAScriptFileAndWithoutAlways() {
+        String[][] calls = {
+            {"--url", "jdbc:scripted:shop", "--user", "owner", "--packed", script.toString()},
+            {"--url", "jdbc:scripted:shop", "--user", "owner", "--packed", "--always"},
+            {"--url", "jdbc:scripted:shop", "--user", "owner", "--check", "--always", script.toString()},
+        };
+        for (String[] call : calls) {
+            err.reset();
+
+            assertEquals(2, run(Collections.emptyMap(), call));
+
+            assertTrue(output().contains("Usage: java -cp migace-runner.jar"), output());
+            assertTrue(driver.database.sent.isEmpty());
+        }
+    }
+
+    @Test
+    void theUsageNamesTheOptionsCheckAndPacked() {
+        run(Collections.emptyMap());
+
+        assertTrue(output().contains("  --check                 sends nothing: compares the fingerprint file of the script with the fingerprint that the database holds"), output());
+        assertTrue(output().contains("  --packed                takes the script and its fingerprint file from the class path, at META-INF/migace/, as an application does at its start"), output());
     }
 
     @Test

@@ -71,6 +71,8 @@ The library is small on purpose. It reads the script, sends it statement by stat
 
 ### At application start
 
+Your build packs the script and its [fingerprint file](#the-fingerprint-file) into the application, at `META-INF/migace/`. One call at the start finds them there, migrates if the database needs it, and then checks that the schema is the one this application was built for:
+
 ```java
 @Singleton
 @Startup
@@ -81,9 +83,21 @@ public class DatabaseMigration {
 
     @PostConstruct
     void migrate() {
-        MigAce.execFromJar(BookshopApp.class, "/META-INF/migace/migration-script-pg.sql", dataSource);
+        MigAce.forSchema(dataSource, "public").migrateIfRequired();
     }
 }
+```
+
+- A database that holds the fingerprint of this script gets no statement of it. See [the first check](#the-first-check).
+- The schema may be left out: `MigAce.forSchema(dataSource)` uses the schema of the connection.
+- The call also takes a JDBC `Connection`. It leaves the connection open and gives it back with the autocommit setting it had.
+- A part that fails is a `MigrationFailedException`. A schema that is not right afterwards is a `SchemaOutOfDateException`.
+
+The library does not depend on JPA. With an `EntityManager`, take the connection from it:
+
+```java
+Session session = entityManager.unwrap(Session.class);
+session.doWork(connection -> MigAce.forSchema(connection, "public").migrateIfRequired());
 ```
 
 If several application instances start together, one migrates and the others wait until it has finished.
@@ -114,6 +128,8 @@ Views, functions and triggers
   v_order_totals        replaced
 Fingerprint s1:4be1…07c2 recorded.
 ```
+
+With `--packed` in place of the script file, the program takes the script and its fingerprint file from the class path, at `META-INF/migace/`, as an application does at its start. Put the JAR of your application on the class path for that.
 
 The password is read from the environment variable `MIGACE_PASSWORD`. Without it, the program asks. There is no option for a password, and no output ever shows one. The JDBC driver of your database is not part of the runner; put it on the class path as shown.
 
@@ -237,9 +253,10 @@ A run that had nothing to do records the fingerprint too. That matters after an 
 
 ```json
 {
-  "fingerprint": "s1:4dcc0a8f33a1a2519335397c1b88fbf1d2e78fb193ae2aee5226bb33f7e073ef",
+  "fingerprint": "s1:3799a055c6a4a83e0ab082d5b6c617e7384bd8e400c489aa82045e39b222b4e1",
   "script": "migration-script-pg.sql",
-  "format": 1
+  "ledger-prefix": "mig_",
+  "format": 2
 }
 ```
 
@@ -250,12 +267,12 @@ A run that had nothing to do records the fingerprint too. That matters after an 
 The runner uses the fingerprint before it sends the script. It reads the fingerprint file next to the script and asks the database, with one query, which fingerprint it holds. If they are equal, this script has run here without a failure. The runner then sends no statement of the script:
 
 ```text
-The database is up to date: s1:4dcc0a8f…f7e073ef.
+The database is up to date: s1:3799a055…b222b4e1.
 ```
 
 - The question only reads. It takes no lock and writes no row, so an application that starts many instances at once does not queue behind a migration that has nothing to do.
 - It looks at the ledger of the schema of the run only.
-- In every other case the script is sent as always: another fingerprint, no ledger yet, a user who may not read the ledger, or no fingerprint file. The script then looks at every snippet and does only what is needed.
+- In every other case the script is sent as always: another fingerprint, a last run that failed or did not end, no ledger yet, a user who may not read the ledger, or no fingerprint file. The script then looks at every snippet and does only what is needed.
 - A fingerprint file that cannot be read, or that belongs to another script, is an error. Nothing is sent.
 - `--always` on the command line, `.always()` in Java, and the parameter `replace_objects=all` send the script in any case.
 
@@ -265,7 +282,15 @@ A part that was skipped because its condition was false is not missing work. It 
 
 ## The check at application start
 
-An application that does not migrate by itself should still refuse to run on the wrong schema. One call checks that the database knows the fingerprint this application version expects:
+An application that does not migrate by itself should still refuse to run on the wrong schema. For that there is a second, very small library without any dependency:
+
+```kotlin
+dependencies {
+    implementation("org.openbrod.migace:migace-check:0.1.0")
+}
+```
+
+Take one of the two libraries, never both: `migace-runner` contains the check too. A Gradle build with both on its class path fails and says so.
 
 ```java
 @Singleton
@@ -277,14 +302,41 @@ public class SchemaCheck {
 
     @PostConstruct
     void verify() {
-        MigAce.requireSchema(BookshopApp.class, dataSource);
+        MigAceCheck.forSchema(dataSource, "public").verify();
     }
 }
 ```
 
-If someone starts version 1.3.0 of the bookshop against a database that is still on 1.1.0, the application stops with a clear message instead of failing later with a confusing SQL error.
+The check reads the fingerprint file that your build packed, and compares its fingerprint with the one the database holds. If someone starts version 1.3.0 of the bookshop against a database that is still on 1.1.0, the application stops with a clear message instead of failing later with a confusing SQL error:
 
-`MigAce.execFromJar` ends with the same check, so an application that migrates at start-up does not need a second one.
+```text
+The schema "public" is not at the state of this application: the database holds the fingerprint s1:0ea33837…4c9ca26d, and this build has s1:3799a055…b222b4e1. Run the migration script of this build first.
+```
+
+| What the check finds | What it throws |
+|---|---|
+| The fingerprint of this build | Nothing. It logs one line with the fingerprint. |
+| Another fingerprint, or none | `SchemaOutOfDateException` with both fingerprints |
+| A schema without a ledger | `SchemaOutOfDateException`: the migration script never ran here |
+| The last run failed | `SchemaOutOfDateException` with the snippet and the part that failed |
+| A run that has not ended | `SchemaOutOfDateException` with the snippet and the part where it is |
+| No fingerprint file in the application, or one it cannot read | `SchemaCheckException` |
+| A database it cannot read | `SchemaCheckException` with the message of the database |
+
+- It sends one statement, a `select` on the table `mig_meta` of your schema. It sets nothing in the session, takes no lock of its own and changes nothing.
+- The user of the application needs `usage` on the schema and `select` on `mig_meta`, and nothing else of the ledger.
+- The script writes the state of its run into that table: `running`, `done` or `failed`, with the snippet and the part. So the check knows a failed run without reading the rest of the ledger.
+
+`migrateIfRequired()` ends with the same check, so an application that migrates at its start does not need a second one.
+
+The same check is an option of the program, for a pipeline that wants to know before it starts the application:
+
+```text
+$ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main \
+    --url jdbc:postgresql://db.example/bookshop --user bookshop_app --schema public \
+    --check migration-script-pg.sql
+The schema "public" is up to date: s1:3799a055…b222b4e1.
+```
 
 ## Several application versions at once
 

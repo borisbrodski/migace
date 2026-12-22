@@ -158,7 +158,7 @@ describe('A value of the wrong kind', () => {
         ['postgresql:\n  version: 14', 'migace.yaml:2: postgresql.version is 14; MIG-Ace supports PostgreSQL 15 and newer.'],
         ['dialects: [postgresql, oracle]', 'migace.yaml:1: dialects lists the databases of the project; this version knows postgresql only, not oracle.'],
         ['dialects: postgresql', 'migace.yaml:1: dialects takes a list: dialects: [postgresql].'],
-        ['ledger:\n  prefix: 1mig_', 'migace.yaml:2: ledger.prefix takes the start of a name: letters, digits and _, and no digit first.'],
+        ['ledger:\n  prefix: 1mig_', 'migace.yaml:2: ledger.prefix takes the start of a name: small letters, digits and _, and no digit first.'],
         ['postgresql:\n  schema: [a, b]', 'migace.yaml:2: postgresql.schema takes a name.'],
         ['schema: 12', 'migace.yaml:1: schema takes a folder, relative to the project folder.'],
         ['color: sometimes', 'migace.yaml:1: color takes auto, always or never.'],

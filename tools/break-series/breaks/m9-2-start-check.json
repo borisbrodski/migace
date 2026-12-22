@@ -1,0 +1,89 @@
+{
+  "command": "cd migql && npx vitest run test/script/last-run.test.ts test/script/last-run-outside-a-part.test.ts test/script/fingerprint.test.ts && cd ../cli && npx vitest run test/compile.test.ts test/settings.test.ts && cd ../databases/postgresql && npx vitest run test/contract.test.ts",
+  "breaks": [
+    {
+      "name": "state: a run does not say that it is running",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do update set value = excluded.value;\n",
+      "replacement": "    insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do nothing;\n"
+    },
+    {
+      "name": "state: a part does not say where the run is",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    update ${t('meta')} set value = format('running: %s, part %s', p_snippet, p_part) where key = '${RUN_STATE}';\n",
+      "replacement": ""
+    },
+    {
+      "name": "state: the part of a run is written without its snippet",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "format('running: %s, part %s', p_snippet, p_part)",
+      "replacement": "format('running: part %s', p_part)"
+    },
+    {
+      "name": "state: a run that ends stays running",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    update ${t('meta')} set value = case when v_failed then 'failed' || coalesce(': ' || nullif(current_setting('migace.failed_at'), ''), '') else 'done' end\n    where key = '${RUN_STATE}';\n",
+      "replacement": ""
+    },
+    {
+      "name": "state: a failed run is done",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "set value = case when v_failed then 'failed' || coalesce(': ' || nullif(current_setting('migace.failed_at'), ''), '') else 'done' end",
+      "replacement": "set value = 'done'"
+    },
+    {
+      "name": "state: a failed run does not say where",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "'failed' || coalesce(': ' || nullif(current_setting('migace.failed_at'), ''), '')",
+      "replacement": "'failed'"
+    },
+    {
+      "name": "state: the place of a failure is not remembered",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    perform set_config('migace.failed_at', format('%s, part %s', p_snippet, p_part), false);\n",
+      "replacement": ""
+    },
+    {
+      "name": "state: the place of a failure of the run before is kept",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.executed', '0', false)",
+      "replacement": "set_config('migace.failed', '', false), set_config('migace.executed', '0', false)"
+    },
+    {
+      "name": "first check: a failed last run does not count",
+      "file": "databases/postgresql/src/script.ts",
+      "text": " and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)",
+      "replacement": ""
+    },
+    {
+      "name": "first check: a ledger without a state of a run has no fingerprint",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "where key = %4$L and value <> %5$L)",
+      "replacement": "where key = %4$L and value = %5$L) and exists (select 1 from %1$I.%2$I where key = %4$L)"
+    },
+    {
+      "name": "fingerprint file: the prefix of the default",
+      "file": "cli/src/compile-command.ts",
+      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'))",
+      "replacement": "fingerprintFile(fingerprint, path.basename(file), 'mig_')"
+    },
+    {
+      "name": "fingerprint file: no prefix of the ledger",
+      "file": "cli/src/compile-command.ts",
+      "text": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }",
+      "replacement": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }"
+    },
+    {
+      "name": "settings: a prefix with a capital letter is taken",
+      "file": "cli/src/settings.ts",
+      "text": "!/^[a-z_][a-z0-9_]*$/.test(value)",
+      "replacement": "!/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)"
+    },
+    {
+      "name": "runner: the fingerprint file of the form before is read",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "const FINGERPRINT_FILE_FORMAT = 2;",
+      "replacement": "const FINGERPRINT_FILE_FORMAT = 1;"
+    }
+  ]
+}

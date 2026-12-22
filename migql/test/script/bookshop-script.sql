@@ -1,10 +1,10 @@
 -- @migace script format=1
 -- @migace statement
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:4dcc0a8f33a1a2519335397c1b88fbf1d2e78fb193ae2aee5226bb33f7e073ef
+-- @migace fingerprint s1:3799a055c6a4a83e0ab082d5b6c617e7384bd8e400c489aa82045e39b222b4e1
 $migace_fingerprint$, false)
 -- @migace stored-fingerprint
-select (xpath('/table/row/value/text()', query_to_xml(format('select value from %I.%I where key = %L', run_schema, 'mig_meta', 'fingerprint'), false, false, '')))[1]::text as fingerprint
+select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint
 from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run
 where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
 -- @migace statement
@@ -33,7 +33,7 @@ select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', 
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)
 -- @migace statement
-select set_config('migace.failed', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
+select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false)
 -- @migace statement
 select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false)
@@ -154,6 +154,8 @@ begin
     perform set_config('migace.mode', v_mode, false);
     update @migace_schema@.mig_run set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
     insert into @migace_schema@.mig_run (started_at, outcome, fingerprint) values (clock_timestamp(), 'running', substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)')) returning id into v_run;
+    -- The state of the last run, for a reader of the meta table alone, such as the start check of an application.
+    insert into @migace_schema@.mig_meta (key, value) values ('run', 'running') on conflict (key) do update set value = excluded.value;
     perform set_config('migace.run', v_run::text, false);
     insert into @migace_schema@.mig_log (run_id, at, event) values (v_run, clock_timestamp(), 'run started');
     if current_setting('migace.waited_since') <> '' then
@@ -232,13 +234,18 @@ $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.ru
 end
 $migace_in_schema$
 -- @migace statement
-create or replace function pg_temp.migace_start_try(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text) returns void language plpgsql as $migace$
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_start_try(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text) returns void language plpgsql as $migace$
 begin
     perform set_config('migace.try', pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'started', p_sql, clock_timestamp(),
         null, null, null, null)::text, false);
     perform pg_temp.migace_log('started', p_snippet, p_part, p_step, null);
+    update @migace_schema@.mig_meta set value = format('running: %s, part %s', p_snippet, p_part) where key = 'run';
 end
-$migace$
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
 -- @migace statement
 do $migace_in_schema$
 begin
@@ -261,6 +268,7 @@ begin
         perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'failed', p_sql, p_started, p_code, p_message, p_detail, p_context);
     end if;
     perform set_config('migace.failed', format('%s, part %s: %s', p_snippet, p_part, p_message), false);
+    perform set_config('migace.failed_at', format('%s, part %s', p_snippet, p_part), false);
     perform pg_temp.migace_log('failed', p_snippet, p_part, p_step, p_message);
     raise notice '%, part %: FAILED: %', p_snippet, p_part, p_message ||
         case when current_setting('migace.part_doc') <> '' then chr(10) || 'About this part:' || chr(10) || current_setting('migace.part_doc') else '' end;
@@ -1047,6 +1055,8 @@ begin
         outcome = case when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end
     where id = v_run;
     perform pg_temp.migace_log('run ended', null, null, null, case when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end);
+    update @migace_schema@.mig_meta set value = case when v_failed then 'failed' || coalesce(': ' || nullif(current_setting('migace.failed_at'), ''), '') else 'done' end
+    where key = 'run';
     if v_failed then
         raise notice 'Stopped. Nothing after the failed part was run.';
         return;
@@ -1890,4 +1900,4 @@ begin
 end
 $migace$
 -- @migace statement
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'failed_at', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint']::text[]) as name

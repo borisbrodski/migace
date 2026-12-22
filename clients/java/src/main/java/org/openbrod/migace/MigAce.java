@@ -76,6 +76,29 @@ public final class MigAce {
         return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
     }
 
+    /**
+     * The start of an application: the script that its build packed is sent when the database does not hold its
+     * fingerprint, and the schema is verified. The script gets the schema as its parameter.
+     */
+    public static StartMigration forSchema(DataSource dataSource, String schema) {
+        return new StartMigration(dataSource, null, schema);
+    }
+
+    /** The same for the schema in which the connection finds its tables. */
+    public static StartMigration forSchema(DataSource dataSource) {
+        return new StartMigration(dataSource, null, null);
+    }
+
+    /** The same on a connection, which stays open and gets back the autocommit setting it had. */
+    public static StartMigration forSchema(Connection connection, String schema) {
+        return new StartMigration(null, connection, schema);
+    }
+
+    /** The same on a connection, for the schema in which it finds its tables. */
+    public static StartMigration forSchema(Connection connection) {
+        return new StartMigration(null, connection, null);
+    }
+
     /** A script that is given as text. */
     public static MigAce script(String text) {
         return new MigAce(text);
@@ -124,7 +147,7 @@ public final class MigAce {
     /** Runs the script on the connection. The connection stays open and gets back the autocommit setting it had. */
     public void exec(Connection connection) {
         Script.Parts parts = Script.read(script);
-        String expected = fingerprintFile == null ? null : FingerprintFile.fingerprintOf(fingerprintFile, scriptName);
+        String expected = fingerprintFile == null ? null : fingerprintOf(fingerprintFile, scriptName);
         try {
             boolean autoCommit = connection.getAutoCommit();
             // Every statement of the script is a transaction of its own.
@@ -171,6 +194,22 @@ public final class MigAce {
             }
         } catch (SQLException e) {
             throw new MigrationFailedException(e.getMessage(), e.getSQLState(), false, e);
+        }
+    }
+
+    /**
+     * The fingerprint of a fingerprint file. A file that cannot be read, that has another form, or that names another
+     * script than the one given does not belong to this script: it is refused.
+     */
+    private static String fingerprintOf(String text, String script) {
+        try {
+            FingerprintFile file = FingerprintFile.read(text, "This runner");
+            if (!script.equals(file.script)) {
+                throw new FingerprintFile.Unreadable("belongs to the script " + file.script + ", not to " + script + ".");
+            }
+            return file.fingerprint;
+        } catch (FingerprintFile.Unreadable e) {
+            throw new MigrationFailedException("The fingerprint file next to the script " + e.getMessage(), null, true, null);
         }
     }
 

@@ -12,6 +12,9 @@ import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 /**
  * The runner as a program: {@code java -cp migace-runner.jar:<driver>.jar org.openbrod.migace.Main --url <jdbc url> --user <user> <script>}.
@@ -24,12 +27,15 @@ public final class Main {
 
     private static final String USAGE = String.join(System.lineSeparator(),
         "Usage: java -cp migace-runner.jar:<jdbc driver>.jar org.openbrod.migace.Main --url <jdbc url> --user <user> [options] <script file>",
+        "       java -cp migace-runner.jar:<jdbc driver>.jar:<application> org.openbrod.migace.Main --url <jdbc url> --user <user> [options] --packed",
         "",
         "  --url <jdbc url>        the address of the database",
         "  --user <user>           the user that runs the migration",
         "  --schema <schema>       the schema of the migration; default: the schema of the session",
         "  --param <name>=<value>  another parameter of the run; may be given several times",
         "  --always                sends the script also when the database holds its fingerprint already",
+        "  --check                 sends nothing: compares the fingerprint file of the script with the fingerprint that the database holds",
+        "  --packed                takes the script and its fingerprint file from the class path, at META-INF/migace/, as an application does at its start",
         "",
         "The password is read from the environment variable " + PASSWORD_VARIABLE + ". Without it the program asks for it.",
         "Exit code: 0 after success, 1 after a failure of the migration, 2 if the call is wrong.");
@@ -54,6 +60,8 @@ public final class Main {
         String scriptFile = null;
         Map<String, String> parameters = new LinkedHashMap<>();
         boolean always = false;
+        boolean check = false;
+        boolean packed = false;
         for (int index = 0; index < args.length; index++) {
             String argument = args[index];
             String value = index + 1 < args.length ? args[index + 1] : null;
@@ -71,6 +79,10 @@ public final class Main {
                 index++;
             } else if (argument.equals("--always")) {
                 always = true;
+            } else if (argument.equals("--check")) {
+                check = true;
+            } else if (argument.equals("--packed")) {
+                packed = true;
             } else if (!argument.startsWith("--") && scriptFile == null) {
                 scriptFile = argument;
             } else {
@@ -79,7 +91,8 @@ public final class Main {
                 return 2;
             }
         }
-        if (url == null || user == null || scriptFile == null) {
+        // The packed script is sent only when it is required, and a check sends nothing: neither goes with --always.
+        if (url == null || user == null || packed == (scriptFile != null) || always && (packed || check)) {
             err.println(USAGE);
             return 2;
         }
@@ -88,7 +101,56 @@ public final class Main {
             password = prompt.ask();
         }
         Secrets secrets = new Secrets(url, password);
+        Properties properties = new Properties();
+        properties.setProperty("user", user);
+        if (password != null) {
+            properties.setProperty("password", password);
+        }
+        String schema = parameters.get("schema");
+        // The check says in its log that the schema is up to date. Here that line belongs to the output of the program.
+        Logger log = Logger.getLogger(MigAceCheck.class.getName());
+        Handler toOutput = new Handler() {
+            @Override public void publish(LogRecord line) {
+                out.println(line.getMessage());
+            }
+
+            @Override public void flush() {
+            }
+
+            @Override public void close() {
+            }
+        };
+        boolean toParents = log.getUseParentHandlers();
+        log.addHandler(toOutput);
+        log.setUseParentHandlers(false);
         try {
+            if (check) {
+                String file = null;
+                if (!packed) {
+                    java.nio.file.Path fingerprintFile = Paths.get(MigAce.fingerprintFileOf(scriptFile));
+                    if (!Files.exists(fingerprintFile)) {
+                        err.println("The fingerprint file " + fingerprintFile + " is not there. mig compile writes it next to the script.");
+                        return 1;
+                    }
+                    file = new String(Files.readAllBytes(fingerprintFile), StandardCharsets.UTF_8);
+                }
+                try (Connection connection = DriverManager.getConnection(url, properties)) {
+                    MigAceCheck.forSchema(connection, schema).fingerprintFile(file).verify();
+                }
+                return 0;
+            }
+            if (packed) {
+                try (Connection connection = DriverManager.getConnection(url, properties)) {
+                    StartMigration start = MigAce.forSchema(connection, schema).onNotice(out::println);
+                    parameters.forEach((name, value) -> {
+                        if (!name.equals("schema")) {
+                            start.parameter(name, value);
+                        }
+                    });
+                    start.migrateIfRequired();
+                }
+                return 0;
+            }
             MigAce migration = MigAce.script(new String(Files.readAllBytes(Paths.get(scriptFile)), StandardCharsets.UTF_8)).onNotice(out::println);
             parameters.forEach(migration::parameter);
             // The build writes the fingerprint file next to the script. With it the database is asked first.
@@ -98,11 +160,6 @@ public final class Main {
             }
             if (always) {
                 migration.always();
-            }
-            Properties properties = new Properties();
-            properties.setProperty("user", user);
-            if (password != null) {
-                properties.setProperty("password", password);
             }
             try (Connection connection = DriverManager.getConnection(url, properties)) {
                 migration.exec(connection);
@@ -114,9 +171,12 @@ public final class Main {
         } catch (SQLException e) {
             err.println(secrets.hide("No connection to the database: " + e.getMessage()));
             return 1;
-        } catch (MigrationFailedException e) {
+        } catch (MigrationFailedException | SchemaCheckException e) {
             err.println(secrets.hide(e.getMessage()));
             return 1;
+        } finally {
+            log.removeHandler(toOutput);
+            log.setUseParentHandlers(toParents);
         }
     }
 

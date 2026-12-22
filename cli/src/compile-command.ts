@@ -51,21 +51,24 @@ export function writeScriptFiles(script: string, project: Project, invocation: I
     const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);
     const fingerprint = fingerprintOf(script)!;
     writeFile(file, script);
-    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file)));
+    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix')));
     return { file, fingerprint };
 }
 
 /** The version of the form of the fingerprint file. */
-const FINGERPRINT_FILE_FORMAT = 1;
+const FINGERPRINT_FILE_FORMAT = 2;
 
 /** The file that gives the fingerprint of a script to an application: the name of the script with `.json` in place of `.sql`. */
 export function fingerprintFileOf(script: string): string {
     return `${script.endsWith('.sql') ? script.slice(0, -'.sql'.length) : script}.json`;
 }
 
-/** The text of the fingerprint file: its keys in a fixed order, as `clients/contract/fingerprint-file.schema.json` says. */
-export function fingerprintFile(fingerprint: string, script: string): string {
-    return `${JSON.stringify({ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}\n`;
+/**
+ * The text of the fingerprint file: its keys in a fixed order, as `clients/contract/fingerprint-file.schema.json` says.
+ * With the prefix of the ledger, a reader finds the meta table that holds the fingerprint of the database.
+ */
+export function fingerprintFile(fingerprint: string, script: string, ledgerPrefix: string): string {
+    return `${JSON.stringify({ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}\n`;
 }
 
 /**

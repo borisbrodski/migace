@@ -8,7 +8,36 @@ It follows the [client contract](../contract/README.md). All logic of a migratio
 - No dependency besides the JDK. The JDBC driver comes from the application.
 - The names of the calls and of the options are provisional.
 
-## In an application
+## Two artifacts
+
+| Artifact | What it is |
+|---|---|
+| `org.openbrod.migace:migace-runner` | The runner as a library and as a program, with the start check in it. |
+| `org.openbrod.migace:migace-check` | The start check alone: under 10 kB, for an application that is migrated by something else. |
+
+An application takes one of the two, never both: the JAR of the runner holds the classes of the check. Both give the same capability to Gradle, so a Gradle build with both on one class path fails and names them. Each JAR has a module name: `org.openbrod.migace` and `org.openbrod.migace.check`.
+
+## At the start of an application
+
+The build of the application packs the migration script and its fingerprint file at `META-INF/migace/`; the Gradle plugin in `clients/gradle` does that. One call migrates if the database needs it, and then verifies the schema:
+
+```java
+MigAce.forSchema(dataSource, "public").migrateIfRequired();
+```
+
+An application that does not migrate only checks, with the small artifact:
+
+```java
+MigAceCheck.forSchema(dataSource, "public").verify();
+```
+
+- Both take a `DataSource` or a JDBC `Connection`. The schema may be left out; then it is the schema in which the connection finds its tables.
+- `verify()` sends one `select` on the meta table of the ledger. It sets nothing in the session and changes nothing. On a connection with a transaction open it sets a savepoint first and goes back to it if the select fails, so the transaction of the caller stays usable.
+- A schema that is not at the state of the build is a `SchemaOutOfDateException`: another fingerprint or none, no ledger, a last run that failed or has not ended. A fingerprint file or a database that cannot be read is a `SchemaCheckException`, its parent class.
+- A schema that is up to date is logged in one line through `System.Logger`, logger `org.openbrod.migace.MigAceCheck`.
+- `resource(classLoader, name)` names another place on the class path; `fingerprintFile(text)` and `script(text, name, fingerprintFile)` take the texts themselves.
+
+## With a script that the application names
 
 Put the migration script into the JAR of the application as a resource. Run it at the start, before anything else uses the database:
 
@@ -47,6 +76,9 @@ On Windows the separator of the class path is `;`. The JDBC driver is not part o
 | `--user <user>` | The user that runs the migration: the owner of the schema. |
 | `--schema <schema>` | The schema of the migration. Default: the schema of the session. |
 | `--param <name>=<value>` | Another parameter of the run, for example `lock_timeout=10s`. May be given several times. A name that the script does not know stops the run before it changes anything. |
+| `--always` | Sends the script also to a database that holds its fingerprint. |
+| `--check` | Sends nothing: compares the fingerprint file next to the script with the fingerprint that the database holds, as `MigAceCheck` does. Exit code 1 when the schema is not at the state of the script. |
+| `--packed` | In place of the script file: takes the script and its fingerprint file from the class path, at `META-INF/migace/`, as `migrateIfRequired()` does. |
 
 - **Password.** It is read from the environment variable `MIGACE_PASSWORD`. Without the variable the program asks for it. There is no option for it.
 - **Output.** The notices go to the standard output, one per line. An error goes to the standard error. A password is never printed, also not one that stands inside the address.

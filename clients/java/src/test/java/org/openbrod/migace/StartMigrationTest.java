@@ -1,0 +1,173 @@
+package org.openbrod.migace;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Migrating at the start of an application: the script of the build is sent when the database does not hold its
+ * fingerprint, and then the schema is verified. The script and its fingerprint file are in
+ * src/test/resources/META-INF/migace/, where the build of an application puts them.
+ */
+class StartMigrationTest {
+
+    private static final String BUILT = MigAceCheckTest.BUILT;
+    private static final String SELECT = "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run')";
+
+    private static ScriptedDatabase.Answer rows(Object... values) {
+        ScriptedDatabase.Answer answer = new ScriptedDatabase.Answer();
+        for (int index = 0; index + 1 < values.length; index += 2) {
+            answer.rows.add(Arrays.asList(values[index], values[index + 1]));
+        }
+        return answer;
+    }
+
+    private static ScriptedDatabase.Answer row(Object value) {
+        ScriptedDatabase.Answer answer = new ScriptedDatabase.Answer();
+        answer.rows.add(Arrays.asList(value));
+        return answer;
+    }
+
+    private static ScriptedDatabase answering(ScriptedDatabase.Answer... answers) {
+        ScriptedDatabase database = new ScriptedDatabase();
+        database.answers.addAll(Arrays.asList(answers));
+        return database;
+    }
+
+    private static final ScriptedDatabase.Answer ANY = new ScriptedDatabase.Answer();
+
+    // M9.2-AC-07
+    @Test
+    void aDatabaseThatHoldsTheFingerprintOfTheBuildGetsNoStatementOfTheScriptAndIsVerified() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        List<String> notices = new ArrayList<>();
+
+        MigAce.forSchema(database.connection(), "shop").onNotice(notices::add).migrateIfRequired();
+
+        assertEquals(Arrays.asList(
+            "select set_config('migace.schema', 'shop', false)",
+            "select set_config('migace.parameters', 'schema', false)",
+            "select 'stored'",
+            "select 'cleaned up'",
+            SELECT), database.sent);
+        assertEquals(Arrays.asList("The database is up to date: " + BUILT + "."), notices);
+    }
+
+    // M9.2-AC-07
+    @Test
+    void aDatabaseWithAnotherFingerprintGetsTheScriptAndIsVerifiedAfterIt() {
+        ScriptedDatabase database = answering(ANY, ANY, row(MigAceCheckTest.OTHER), ANY, ANY, ANY, rows("fingerprint", BUILT, "run", "done"));
+
+        MigAce.forSchema(database.connection(), "shop").migrateIfRequired();
+
+        assertEquals(Arrays.asList(
+            "select set_config('migace.schema', 'shop', false)",
+            "select set_config('migace.parameters', 'schema', false)",
+            "select 'stored'",
+            "select 1",
+            "select 2",
+            "select 'cleaned up'",
+            SELECT), database.sent);
+    }
+
+    // M9.2-AC-07
+    @Test
+    void aPartThatFailsIsThrownAsTheRunnerThrowsItAndNothingIsVerified() {
+        ScriptedDatabase.Answer failing = new ScriptedDatabase.Answer();
+        failing.errorCode = "MA001";
+        failing.errorMessage = "20260615-0900-order-total-bigint, part widen-total: division by zero";
+        ScriptedDatabase database = answering(ANY, ANY, row(null), failing);
+
+        MigrationFailedException failure = assertThrows(MigrationFailedException.class, () -> MigAce.forSchema(database.connection(), "shop").migrateIfRequired());
+
+        assertEquals("20260615-0900-order-total-bigint, part widen-total: division by zero", failure.getMessage());
+        assertEquals("select 'cleaned up'", database.sent.get(database.sent.size() - 1));
+    }
+
+    // M9.2-AC-07
+    @Test
+    void aSchemaThatIsNotAtTheStateOfTheBuildAfterTheScriptIsOutOfDate() {
+        ScriptedDatabase database = answering(ANY, ANY, row(null), ANY, ANY, ANY, rows("fingerprint", MigAceCheckTest.OTHER, "run", "done"));
+
+        assertThrows(SchemaOutOfDateException.class, () -> MigAce.forSchema(database.connection(), "shop").migrateIfRequired());
+    }
+
+    // M9.2-AC-07, M9.2-AC-08
+    @Test
+    void withoutASchemaTheScriptAndTheCheckUseTheSchemaOfTheConnection() {
+        ScriptedDatabase database = answering(row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+
+        MigAce.forSchema(database.connection()).migrateIfRequired();
+
+        assertEquals(Arrays.asList("select 'stored'", "select 'cleaned up'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run')"), database.sent);
+    }
+
+    // M9.2-AC-08
+    @Test
+    void aConnectionOfADataSourceDoesBothAndIsClosedAlsoAfterAFailure() {
+        ScriptedDatabase passing = answering(row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        MigAce.forSchema(MigAceTest.dataSourceOf(passing)).migrateIfRequired();
+        assertTrue(passing.closed);
+        assertEquals(3, passing.sent.size());
+
+        ScriptedDatabase failing = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "failed"));
+        assertThrows(SchemaOutOfDateException.class, () -> MigAce.forSchema(MigAceTest.dataSourceOf(failing), "shop").migrateIfRequired());
+        assertTrue(failing.closed);
+    }
+
+    // M9.2-AC-08
+    @Test
+    void aConnectionThatIsGivenStaysOpenAndGetsItsAutocommitBack() {
+        ScriptedDatabase database = answering(row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        database.autoCommit = false;
+
+        MigAce.forSchema(database.connection()).migrateIfRequired();
+
+        assertFalse(database.closed);
+        assertFalse(database.autoCommit);
+    }
+
+    // M9.2-AC-07
+    @Test
+    void aParameterOfTheRunReachesTheScript() {
+        ScriptedDatabase database = answering(ANY, ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+
+        MigAce.forSchema(database.connection(), "shop").parameter("lock_timeout", "2s").migrateIfRequired();
+
+        assertEquals(Arrays.asList(
+            "select set_config('migace.schema', 'shop', false)",
+            "select set_config('migace.lock_timeout', '2s', false)",
+            "select set_config('migace.parameters', 'schema,lock_timeout', false)"), database.sent.subList(0, 3));
+    }
+
+    // M9.2-AC-07
+    @Test
+    void anotherPlaceOfTheScriptCanBeNamedAndItsFingerprintFileStandsNextToIt() {
+        ScriptedDatabase database = answering(row(BUILT), rows("fingerprint", BUILT, "run", "done"));
+
+        MigAce.forSchema(database.connection()).resource(StartMigrationTest.class.getClassLoader(), "migace/checked-script.sql").migrateIfRequired();
+
+        assertEquals(Arrays.asList("select 'stored'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run')"), database.sent);
+    }
+
+    // M9.2-AC-07
+    @Test
+    void aScriptOrAFingerprintFileThatIsNotOnTheClassPathIsNamedAndNothingIsSent() {
+        ScriptedDatabase database = new ScriptedDatabase();
+
+        MigrationFailedException noScript = assertThrows(MigrationFailedException.class,
+            () -> MigAce.forSchema(database.connection()).resource(StartMigrationTest.class.getClassLoader(), "migace/no-such-script.sql").migrateIfRequired());
+        SchemaCheckException noFile = assertThrows(SchemaCheckException.class,
+            () -> MigAce.forSchema(database.connection()).resource(StartMigrationTest.class.getClassLoader(), "migace/test-script.sql").migrateIfRequired());
+
+        assertEquals("The migration script migace/no-such-script.sql is not on the class path. The build of the application puts it there, with its fingerprint file.", noScript.getMessage());
+        assertEquals("The fingerprint file migace/test-script.json is not on the class path. The build of the application puts it there, next to the migration script.", noFile.getMessage());
+        assertEquals(new ArrayList<String>(), database.sent);
+    }
+}

@@ -12,15 +12,15 @@ lead: A tool that changes production databases has to be tested harder than the 
 | | Measured | Enforced in every build |
 |---|---|---|
 | **Tests, TypeScript** | 3,037 | all pass |
-| **Tests, Java runner** | 59 | all pass |
+| **Tests, Java runner and start check** | 144 | all pass |
 | **Tests on a real PostgreSQL server** | 66, on versions 15 and 18 | all pass |
 | **Line coverage, TypeScript** | 99.2 % | at least 99 % |
 | **Branch coverage, TypeScript** | 95.4 % | at least 94 % |
 | **Function coverage, TypeScript** | 99.4 % | at least 99 % |
-| **Line coverage, Java runner** | 95 % | at least 95 % |
-| **Branch coverage, Java runner** | 94 % | at least 94 % |
-| **Mutation score, Java runner** | 97 % (115 of 119) | reported |
-| **Tests, Gradle plugin** | 84 unit tests and 20 builds of a small project | all pass |
+| **Line coverage, Java runner** | 96 % | at least 95 % |
+| **Branch coverage, Java runner** | 95 % | at least 94 % |
+| **Mutation score, Java runner** | 98 % (216 of 221) | reported |
+| **Tests, Gradle plugin** | 86 unit tests and 20 builds of a small project | all pass |
 | **Line coverage, Gradle plugin** | 98 % | at least 98 % |
 | **Branch coverage, Gradle plugin** | 95 % | at least 95 % |
 | **Mutation score, Gradle plugin** | 89 % (183 of 206) | at least 85 % |
@@ -65,7 +65,7 @@ The series once fooled itself: after an update of the test tool, one of its comm
 | **Random input** | Thousands of damaged snippets. The parser and the checks must never crash. |
 | **Script tests** | The migration script on a database: first run, second run, failures, retries, conditions, checks, the ledger. |
 | **Hard cases on a real server** | Two runs at once. A connection that is closed after any single statement of the script. A session that the server ends. Locks held by another session. An interrupted `create index concurrently`. |
-| **Contract cases** | 32 cases as data files say what a runner must do. The reference runner and the Java runner both pass every case. A runner in another language can use the same files. |
+| **Contract cases** | 52 cases as data files say what a runner must do. The reference runner and the Java runner both pass every case. A runner in another language can use the same files. |
 
 No test needs Docker. The tests on a real server start the PostgreSQL that is installed on the computer, in a folder of their own, and remove it afterwards. MIG-Ace brings no PostgreSQL of its own; the build servers install it from the sources that the PostgreSQL project names.
 

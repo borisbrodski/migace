@@ -100,14 +100,14 @@
     {
       "name": "compile: no fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file)));",
+      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix')));",
       "replacement": ""
     },
     {
       "name": "compile: the fingerprint file names the path of the script",
       "file": "cli/src/compile-command.ts",
-      "text": "fingerprintFile(fingerprint, path.basename(file))",
-      "replacement": "fingerprintFile(fingerprint, file)"
+      "text": "fingerprintFile(fingerprint, path.basename(file), project",
+      "replacement": "fingerprintFile(fingerprint, file, project"
     },
     {
       "name": "compile: the fingerprint file is always in build/",
@@ -136,26 +136,26 @@
     {
       "name": "fingerprint file: another order of the keys",
       "file": "cli/src/compile-command.ts",
-      "text": "JSON.stringify({ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)",
-      "replacement": "JSON.stringify({ script, fingerprint, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)"
+      "text": "JSON.stringify({ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)",
+      "replacement": "JSON.stringify({ script, fingerprint, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)"
     },
     {
       "name": "fingerprint file: four spaces",
       "file": "cli/src/compile-command.ts",
-      "text": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)",
-      "replacement": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 4)"
+      "text": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)",
+      "replacement": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 4)"
     },
     {
       "name": "fingerprint file: no line end at its end",
       "file": "cli/src/compile-command.ts",
-      "text": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}\\n`;",
-      "replacement": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}`;"
+      "text": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}\\n`;",
+      "replacement": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}`;"
     },
     {
-      "name": "fingerprint file: format 2",
+      "name": "fingerprint file: another format",
       "file": "cli/src/compile-command.ts",
-      "text": "const FINGERPRINT_FILE_FORMAT = 1;",
-      "replacement": "const FINGERPRINT_FILE_FORMAT = 2;"
+      "text": "const FINGERPRINT_FILE_FORMAT = 2;",
+      "replacement": "const FINGERPRINT_FILE_FORMAT = 3;"
     },
     {
       "name": "release: no fingerprint in the file",

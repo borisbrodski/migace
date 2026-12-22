@@ -46,7 +46,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M8.1 VS Code | The extension, the schemas in the project, names from the exact state of a part. | after M9.1; spec to write |
 | M8.2 IntelliJ IDEA, M8.3 Eclipse | The language server in the other editors. | after M8.1 |
 | M9.1 npm package | `npm install migace` gives the command `mig`. One version for every artifact. | done |
-| M9.2 Start check for Java | A small Maven artifact: an application verifies the fingerprint at its start, or migrates first. | spec written |
+| M9.2 Start check for Java | A small Maven artifact: an application verifies the fingerprint at its start, or migrates first. | done |
 | M9.3 Gradle plugin | In Kotlin: `check` runs `mig test`, the JAR carries the script. | done |
 | M9.4 Staging and samples | A local staging repository; a Spring Boot sample and a plain Java sample use MIG-Ace by coordinates. | spec written |
 | M9.5 First release | 0.1.0 on npm and Maven Central, by the owner; the documentation checked against the tool; the website loses its banner; a trial in a real project. | |

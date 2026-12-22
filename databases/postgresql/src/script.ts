@@ -36,7 +36,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout',
-    'failed', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint',
+    'failed', 'failed_at', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint',
 ] as const;
 
 /** The snippet under which the statements of an install are recorded in the ledger. */
@@ -85,14 +85,22 @@ export function writeScript(plan: Plan): string {
 const FINGERPRINT_OF_RUN = "substring(current_setting('migace.fingerprint') from 'fingerprint (\\S+)')";
 
 /**
+ * The key of the meta table under which a run writes its state: `running`, `done` or `failed`, and behind `: ` the
+ * snippet and the part where it is or where it failed, as `<snippet>, part <part>`. A run that ended in the middle
+ * stays `running`.
+ */
+export const RUN_STATE = 'run';
+
+/**
  * The query with which a launcher asks, before it sends the script, which fingerprint the database holds: the one in
  * the meta table of the ledger, in the schema of the run. It is one plain query that only reads. A schema without a
  * ledger gives no row, and a ledger without a fingerprint gives a row without a value; neither is an error.
+ * A ledger whose last run failed or did not end gives no value either: the fingerprint it holds is that of a run before.
  * The table is named at run time, because a statement that names a table which does not exist is refused as a whole.
  */
 function storedFingerprint(prefix: string): string {
     const meta = `'${prefix}meta'`;
-    return `select (xpath('/table/row/value/text()', query_to_xml(format('select value from %I.%I where key = %L', run_schema, ${meta}, 'fingerprint'), false, false, '')))[1]::text as fingerprint
+    return `select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, ${meta}, 'fingerprint', '${RUN_STATE}', 'done'), false, false, '')))[1]::text as fingerprint
 from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run
 where to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;
 }
@@ -390,7 +398,7 @@ $migace$`),
     from unnest(array[${RUN_SCHEMA}] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)`),
-        statement(`select set_config('migace.failed', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
+        statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false)`),
         statement(`select set_config('migace.views', ${literal(viewsOf(plan))}, false)`),
         // One run at a time. A run that waits here must not hold a transaction open: "create index concurrently" of the run
@@ -509,6 +517,8 @@ begin
     perform set_config('migace.mode', v_mode, false);
     update ${t('run')} set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
     insert into ${t('run')} (started_at, outcome, fingerprint) values (clock_timestamp(), 'running', ${FINGERPRINT_OF_RUN}) returning id into v_run;
+    -- The state of the last run, for a reader of the meta table alone, such as the start check of an application.
+    insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do update set value = excluded.value;
     perform set_config('migace.run', v_run::text, false);
     insert into ${t('log')} (run_id, at, event) values (v_run, clock_timestamp(), 'run started');
     if current_setting('migace.waited_since') <> '' then
@@ -589,6 +599,7 @@ begin
     perform set_config('migace.try', pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'started', p_sql, clock_timestamp(),
         null, null, null, null)::text, false);
     perform pg_temp.migace_log('started', p_snippet, p_part, p_step, null);
+    update ${t('meta')} set value = format('running: %s, part %s', p_snippet, p_part) where key = '${RUN_STATE}';
 end
 $migace$`,
         `create or replace function pg_temp.migace_end_try(p_state text, p_code text, p_message text, p_detail text, p_context text) returns void language plpgsql as $migace$
@@ -607,6 +618,7 @@ begin
         perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'failed', p_sql, p_started, p_code, p_message, p_detail, p_context);
     end if;
     perform set_config('migace.failed', format('%s, part %s: %s', p_snippet, p_part, p_message), false);
+    perform set_config('migace.failed_at', format('%s, part %s', p_snippet, p_part), false);
     perform pg_temp.migace_log('failed', p_snippet, p_part, p_step, p_message);
     raise notice '%, part %: FAILED: %', p_snippet, p_part, p_message ||
         case when current_setting('migace.part_doc') <> '' then chr(10) || 'About this part:' || chr(10) || current_setting('migace.part_doc') else '' end;
@@ -1323,6 +1335,8 @@ begin
         outcome = case when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end
     where id = v_run;
     perform pg_temp.migace_log('run ended', null, null, null, case when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end);
+    update ${t('meta')} set value = case when v_failed then 'failed' || coalesce(': ' || nullif(current_setting('migace.failed_at'), ''), '') else 'done' end
+    where key = '${RUN_STATE}';
     if v_failed then
         raise notice 'Stopped. Nothing after the failed part was run.';
         return;

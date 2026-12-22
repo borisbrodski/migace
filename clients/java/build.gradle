@@ -2,6 +2,7 @@
 // It has no dependency besides the JDK. The JDBC driver is brought by the application.
 plugins {
     id 'java-library'
+    id 'maven-publish'
     id 'jacoco'
     id 'info.solidsoft.pitest' version '1.15.0'
 }
@@ -12,6 +13,20 @@ version = file('../../version.txt').text.trim().replace('-dev', '-SNAPSHOT')
 
 repositories {
     mavenCentral()
+}
+
+// The check at the start of an application is an artifact of its own, small and for an application that only checks.
+// Its classes are compiled alone, so that they need nothing of the runner; the JAR of the runner holds them too.
+sourceSets {
+    startCheck
+    main {
+        compileClasspath += sourceSets.startCheck.output
+        runtimeClasspath += sourceSets.startCheck.output
+    }
+    test {
+        compileClasspath += sourceSets.startCheck.output
+        runtimeClasspath += sourceSets.startCheck.output
+    }
 }
 
 configurations {
@@ -34,6 +49,13 @@ tasks.withType(JavaCompile).configureEach {
 
 test {
     useJUnitPlatform()
+    // The artifacts as they are built and published, for the test that looks into them.
+    dependsOn 'jar', 'checkJar', 'publishAllPublicationsToTestRepository'
+    systemProperty 'migace.check.jar', layout.buildDirectory.file('libs/migace-check.jar').get().asFile.absolutePath
+    systemProperty 'migace.runner.jar', layout.buildDirectory.file('libs/migace-runner.jar').get().asFile.absolutePath
+    systemProperty 'migace.repository', layout.buildDirectory.dir('repository').get().asFile.absolutePath
+    systemProperty 'migace.version', project.version.toString()
+    systemProperty 'migace.version.file', file('../../version.txt').absolutePath
     // The cases of the client contract are data files that every runner plays. A changed case runs the tests again.
     systemProperty 'migace.contract.cases', file('../contract/cases').absolutePath
     inputs.dir('../contract/cases').withPropertyName('contractCases')
@@ -41,6 +63,7 @@ test {
 
 jacocoTestReport {
     dependsOn test
+    sourceSets sourceSets.startCheck
     reports {
         xml.required = true
         csv.required = true
@@ -50,6 +73,7 @@ jacocoTestReport {
 // The limits are the levels that are reached now. Raise them when the coverage rises.
 jacocoTestCoverageVerification {
     dependsOn jacocoTestReport
+    sourceSets sourceSets.startCheck
     violationRules {
         rule {
             limit { counter = 'LINE'; minimum = 0.95 }
@@ -65,6 +89,9 @@ pitest {
     junit5PluginVersion = '1.2.1'
     pitestVersion = '1.17.3'
     targetClasses = ['org.openbrod.migace.*']
+    mainSourceSets = [sourceSets.main, sourceSets.startCheck]
+    // The test of the artifacts looks into the JARs of the build, not into code that PIT changes.
+    excludedTestClasses = ['org.openbrod.migace.ArtifactsTest']
     mutators = ['DEFAULTS']
     outputFormats = ['HTML', 'XML']
     timestampedReports = false
@@ -72,11 +99,110 @@ pitest {
     jvmArgs = ["-Dmigace.contract.cases=${file('../contract/cases').absolutePath}"]
 }
 
+java {
+    withSourcesJar()
+    withJavadocJar()
+}
+
+// The runner: the library and the program, with the classes of the start check in it. It depends on nothing, so
+// that "java -cp migace-runner.jar:<driver>.jar org.openbrod.migace.Main" works with one JAR.
 jar {
     archiveBaseName = 'migace-runner'
     archiveVersion = ''
+    from sourceSets.startCheck.output
     manifest {
-        attributes 'Main-Class': 'org.openbrod.migace.Main'
+        attributes 'Main-Class': 'org.openbrod.migace.Main', 'Automatic-Module-Name': 'org.openbrod.migace'
+    }
+}
+sourcesJar {
+    from sourceSets.startCheck.allSource
+}
+javadoc {
+    source += sourceSets.startCheck.allJava
+}
+
+// The start check alone: for an application that only checks, and that is migrated by something else.
+tasks.register('checkJar', Jar) {
+    description = 'The JAR of the start check alone.'
+    archiveBaseName = 'migace-check'
+    archiveVersion = ''
+    from sourceSets.startCheck.output
+    manifest {
+        attributes 'Automatic-Module-Name': 'org.openbrod.migace.check'
+    }
+}
+tasks.register('checkSourcesJar', Jar) {
+    archiveBaseName = 'migace-check'
+    archiveVersion = ''
+    archiveClassifier = 'sources'
+    from sourceSets.startCheck.allSource
+}
+tasks.register('checkJavadoc', Javadoc) {
+    source = sourceSets.startCheck.allJava
+    classpath = sourceSets.startCheck.compileClasspath
+    destinationDir = layout.buildDirectory.dir('docs/check-javadoc').get().asFile
+}
+tasks.register('checkJavadocJar', Jar) {
+    archiveBaseName = 'migace-check'
+    archiveVersion = ''
+    archiveClassifier = 'javadoc'
+    from tasks.named('checkJavadoc')
+}
+tasks.withType(Javadoc).configureEach {
+    options.encoding = 'UTF-8'
+    // A comment that is missing is no error of the build; a comment that is wrong is.
+    options.addStringOption('Xdoclint:all,-missing', '-quiet')
+}
+
+// An application takes one of the two artifacts, never both: the runner holds the classes of the check. Both give the
+// capability of the check, so a Gradle build with both on one class path fails and names them.
+['apiElements', 'runtimeElements'].each { name ->
+    configurations.named(name) {
+        outgoing.capability("org.openbrod.migace:migace-runner:${project.version}")
+        outgoing.capability("org.openbrod.migace:migace-check:${project.version}")
+    }
+}
+
+def describe = { pom, String title, String text ->
+    pom.name = title
+    pom.description = text
+    pom.url = 'https://migace.openbrod.org'
+    pom.licenses {
+        license {
+            name = 'Apache License, Version 2.0'
+            url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+        }
+    }
+    pom.scm {
+        connection = 'scm:git:https://github.com/borisbrodski/migace.git'
+        url = 'https://github.com/borisbrodski/migace'
+    }
+}
+
+publishing {
+    publications {
+        runner(MavenPublication) {
+            artifactId = 'migace-runner'
+            from components.java
+            describe(pom, 'MIG-Ace runner', 'Runs a migration script of MIG-Ace from a Java application or as a program, and checks at the start of an application that the schema is at the state of its build.')
+            // The capability of the start check is for Gradle; a POM cannot say it.
+            suppressPomMetadataWarningsFor('apiElements')
+            suppressPomMetadataWarningsFor('runtimeElements')
+        }
+        check(MavenPublication) {
+            artifactId = 'migace-check'
+            artifact tasks.named('checkJar')
+            artifact tasks.named('checkSourcesJar')
+            artifact tasks.named('checkJavadocJar')
+            describe(pom, 'MIG-Ace start check', 'Checks at the start of a Java application that the database schema is at the state that the application was built for. No dependency.')
+        }
+    }
+    repositories {
+        // The publications of publishToMavenLocal in a folder of this build, for the test that looks into them.
+        maven {
+            name = 'test'
+            url = layout.buildDirectory.dir('repository')
+        }
     }
 }
 

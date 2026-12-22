@@ -53,8 +53,8 @@ A script is a text file. Its line endings are LF or CRLF; a runner reads both. L
 
 A database that holds the fingerprint of a script has run that script without a failure, and the script would find nothing to do. A runner that has the [fingerprint file](#the-fingerprint-file) of the script finds that out with one query and sends no statement of the script.
 
-1. The runner reads the fingerprint file before it sends anything. A file that is there and cannot be read, that has another `format` than `1`, that has no fingerprint in the known form, or whose `script` is not the file name of the script that was given, is an error: the runner refuses, and nothing is sent. A file that is missing is no error: the runner sends the script as without this check.
-2. After the parameters, and before the first statement, the runner sends the query of the line `-- @migace stored-fingerprint`. The script wrote it: it reads the meta table of the ledger in the schema of the run, with the prefix of the script, and nothing else. It takes no lock and writes nothing.
+1. The runner reads the fingerprint file before it sends anything. A file that is there and cannot be read, that has another `format` than `2`, that has no fingerprint in the known form, or whose `script` is not the file name of the script that was given, is an error: the runner refuses, and nothing is sent. A file that is missing is no error: the runner sends the script as without this check.
+2. After the parameters, and before the first statement, the runner sends the query of the line `-- @migace stored-fingerprint`. The script wrote it: it reads the meta table of the ledger in the schema of the run, with the prefix of the script, and nothing else. It takes no lock and writes nothing. It gives no value when the last run of a script failed or did not end: then the fingerprint that the table holds is that of a run before.
 3. If the answer is one row whose one value is the fingerprint of the file, the database is up to date. The runner passes the notice `The database is up to date: <fingerprint>.` to its caller, sends the statements after `-- @migace finally`, which put the session back, and ends with success.
 4. In every other case the runner sends the script as always: another value, no row, more than one row, a row without a value, or a query that the database refuses. A refused query is not reported: the script says what is wrong when it runs.
 5. The runner does not ask, and sends the script, when the parameter `replace_objects` is `all`, when its caller told it to send the script always, and when the script has no line `-- @migace stored-fingerprint`.
@@ -67,9 +67,25 @@ A build writes a JSON file next to the script, with the name of the script and `
 |---|---|
 | `fingerprint` | `s1:` and the SHA-256 digest, in hexadecimal digits, of the script without its fingerprint line and the line end of that line. |
 | `script` | The file name of the script, without a folder. |
-| `format` | The version of the form of this file: `1`. |
+| `ledger-prefix` | The start of the names of the tables of the ledger: small letters, digits and `_`. The meta table is `<ledger-prefix>meta`. |
+| `format` | The version of the form of this file: `2`. |
 
 The keys stand in this order, with two spaces of indent, LF line ends and a line end at the end of the file.
+
+## The check at the start of an application
+
+An application that does not run the script can still learn whether its schema is at the state of its build. It needs `usage` on the schema and `select` on the meta table, and nothing else. It reads two rows of the meta table, with a statement that it builds from the schema and the `ledger-prefix` of the fingerprint file:
+
+```sql
+select key, value from "<schema>"."<ledger-prefix>meta" where key in ('fingerprint', 'run')
+```
+
+| Key of the meta table | Value |
+|---|---|
+| `fingerprint` | The fingerprint of the script of the last run without a failure. |
+| `run` | The state of the last run: `running`, `done` or `failed`. Behind `: ` stands where the run is or where it failed, as `<snippet>, part <part>`; a failure outside a part has no such place. A run that ended in the middle stays `running`. A ledger that an earlier version of the script wrote has no such row. |
+
+The schema is at the state of the build when `run` is `done` or missing and `fingerprint` is the fingerprint of the file. The Java library does this in `MigAceCheck`; see `clients/java/README.md`.
 
 ## The cases
 

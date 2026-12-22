@@ -137,18 +137,46 @@ describe('mig compile', () => {
     });
 
     // M7.4-AC-03
-    test('writes the fingerprint file next to the script: three keys in a fixed order, as the committed JSON Schema says', async () => {
+    // M9.2-AC-03
+    test('writes the fingerprint file next to the script: four keys in a fixed order, as the committed JSON Schema says', async () => {
         const folder = project();
 
         await mig(['compile'], { cwd: folder });
 
         const script = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
         const text = fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8');
-        expect(text).toBe(`{\n  "fingerprint": "${fingerprintOf(script)}",\n  "script": "migration-script-pg.sql",\n  "format": 1\n}\n`);
+        expect(text).toBe(`{\n  "fingerprint": "${fingerprintOf(script)}",\n  "script": "migration-script-pg.sql",\n  "ledger-prefix": "mig_",\n  "format": 2\n}\n`);
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(JSON.parse(text)), JSON.stringify(valid.errors)).toBe(true);
-        expect(valid({ fingerprint: 'abc', script: 'a.sql', format: 1 })).toBe(false);
-        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql' })).toBe(false);
+        expect(valid({ fingerprint: 'abc', script: 'a.sql', 'ledger-prefix': 'mig_', format: 2 })).toBe(false);
+        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', 'ledger-prefix': 'mig_' })).toBe(false);
+        // The form before, without the prefix of the ledger, is no longer one.
+        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', format: 1 })).toBe(false);
+        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', format: 2 })).toBe(false);
+        // The prefix is part of the name of a table: it is a name of the database without quotes.
+        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', 'ledger-prefix': 'shop_ledger_', format: 2 })).toBe(true);
+        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', 'ledger-prefix': 'mig"; drop table x; --', format: 2 })).toBe(false);
+    });
+
+    // M9.2-AC-03
+    test('the fingerprint file names the prefix of the ledger that the project sets', async () => {
+        const folder = project({ 'migace.yaml': 'ledger:\n  prefix: shop_\n' });
+
+        await mig(['compile'], { cwd: folder });
+
+        expect(JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8'))['ledger-prefix']).toBe('shop_');
+        expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8')).toContain('.shop_meta (key text primary key');
+    });
+
+    // The database keeps a name without quotes in small letters. A prefix with a capital letter would name tables that a reader does not find.
+    test('a prefix of the ledger with a capital letter is a wrong setting, not an error of MIG-Ace', async () => {
+        const folder = project({ 'migace.yaml': 'ledger:\n  prefix: Shop_\n' });
+
+        const { code, stderr } = await mig(['compile'], { cwd: folder });
+
+        expect(stderr).toContain('ledger.prefix takes the start of a name: small letters, digits and _, and no digit first.');
+        expect(code).toBe(2);
+        expect(exists(folder, SCRIPT)).toBe(false);
     });
 
     // M7.4-AC-03

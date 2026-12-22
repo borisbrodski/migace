@@ -94,8 +94,9 @@ export const DEFINITIONS: Definition[] = [
     {
         name: 'ledger.prefix', kind: 'project', default: 'mig_',
         check: value => {
-            if (typeof value !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) {
-                throw new WrongValue('ledger.prefix takes the start of a name: letters, digits and _, and no digit first.');
+            // The script names the tables of the ledger without quotes: the database keeps them in small letters.
+            if (typeof value !== 'string' || !/^[a-z_][a-z0-9_]*$/.test(value)) {
+                throw new WrongValue('ledger.prefix takes the start of a name: small letters, digits and _, and no digit first.');
             }
             return value;
         },

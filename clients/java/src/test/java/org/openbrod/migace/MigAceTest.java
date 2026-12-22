@@ -23,7 +23,7 @@ class MigAceTest {
 
     private static final String SCRIPT = "-- @migace script format=1\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n";
 
-    private static DataSource dataSourceOf(ScriptedDatabase database) {
+    static DataSource dataSourceOf(ScriptedDatabase database) {
         return new DataSource() {
             @Override public Connection getConnection() { return database.connection(); }
             @Override public Connection getConnection(String user, String password) { return database.connection(); }

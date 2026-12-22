@@ -1,7 +1,7 @@
 {
   "description": "A script without the line \"-- @migace stored-fingerprint\" is sent, also with a fingerprint file: the runner has no query to ask with.",
   "script": "-- @migace script format=1\n-- @migace statement\nselect 1\n",
-  "fingerprintFile": "{\n  \"fingerprint\": \"s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\n  \"script\": \"migration-script-pg.sql\",\n  \"format\": 1\n}\n",
+  "fingerprintFile": "{\n  \"fingerprint\": \"s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 2\n}\n",
   "expected": {
     "outcome": "success",
     "sent": [

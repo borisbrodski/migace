@@ -1,0 +1,122 @@
+package org.openbrod.migace;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import javax.sql.DataSource;
+
+/**
+ * Migrating at the start of an application. The build of the application packs the migration script and its
+ * fingerprint file; this reads both from the class path, sends the script only to a database that does not hold its
+ * fingerprint, and then verifies the schema as {@link MigAceCheck} does.
+ *
+ * <pre>
+ * MigAce.forSchema(dataSource, "public").migrateIfRequired();
+ * </pre>
+ *
+ * <p>Several instances of an application may start at the same time: one runs the script, the others wait at the
+ * lock of the script and then find the database up to date.
+ */
+public final class StartMigration {
+
+    /** Where the build of an application puts its migration script. */
+    public static final String RESOURCE = "META-INF/migace/migration-script-pg.sql";
+
+    private final DataSource dataSource;
+    private final Connection connection;
+    private final String schema;
+    private final Map<String, String> parameters = new LinkedHashMap<>();
+    private NoticeListener listener;
+    private ClassLoader loader;
+    private String resource = RESOURCE;
+    private String script;
+    private String scriptName;
+    private String fingerprintFile;
+
+    StartMigration(DataSource dataSource, Connection connection, String schema) {
+        this.dataSource = dataSource;
+        this.connection = connection;
+        this.schema = schema;
+    }
+
+    /** Another place of the script on the class path than {@link #RESOURCE}. Its fingerprint file stands next to it. */
+    public StartMigration resource(ClassLoader classLoader, String nameOfTheResource) {
+        this.loader = classLoader;
+        this.resource = nameOfTheResource;
+        return this;
+    }
+
+    /**
+     * The script, its file name and the text of its fingerprint file, for an application that reads them itself
+     * and not from the class path.
+     */
+    public StartMigration script(String text, String nameOfTheScript, String textOfTheFingerprintFile) {
+        this.script = text;
+        this.scriptName = nameOfTheScript;
+        this.fingerprintFile = textOfTheFingerprintFile;
+        return this;
+    }
+
+    /** A parameter of the run, as {@link MigAce#parameter(String, String)} takes it. The schema is given already. */
+    public StartMigration parameter(String name, String value) {
+        parameters.put(name, value);
+        return this;
+    }
+
+    /** Where the notices of the database go. Without a listener they go to the logging of the JDK. */
+    public StartMigration onNotice(NoticeListener noticeListener) {
+        this.listener = noticeListener;
+        return this;
+    }
+
+    /**
+     * Sends the script of this build when the database does not hold its fingerprint, then verifies the schema.
+     *
+     * @throws MigrationFailedException when a part of the script fails, as {@link MigAce#exec(Connection)} throws it
+     * @throws SchemaOutOfDateException when the schema is not at the state of this application afterwards
+     * @throws SchemaCheckException when the fingerprint file or the database cannot be read
+     */
+    public void migrateIfRequired() {
+        if (script == null) {
+            readFromTheClassPath();
+        }
+        MigAce migration = MigAce.script(script).fingerprintFile(fingerprintFile, scriptName);
+        if (schema != null) {
+            migration.parameter("schema", schema);
+        }
+        parameters.forEach(migration::parameter);
+        if (listener != null) {
+            migration.onNotice(listener);
+        }
+        if (connection != null) {
+            migrate(migration, connection);
+            return;
+        }
+        try (Connection own = dataSource.getConnection()) {
+            migrate(migration, own);
+        } catch (SQLException e) {
+            throw new MigrationFailedException(e.getMessage(), e.getSQLState(), false, e);
+        }
+    }
+
+    private void readFromTheClassPath() {
+        script = MigAceCheck.textOf(loader, resource);
+        if (script == null) {
+            throw new MigrationFailedException("The migration script " + resource + " is not on the class path. "
+                + "The build of the application puts it there, with its fingerprint file.", null, true, null);
+        }
+        scriptName = resource.substring(resource.lastIndexOf('/') + 1);
+        String fileResource = MigAce.fingerprintFileOf(resource);
+        fingerprintFile = MigAceCheck.textOf(loader, fileResource);
+        if (fingerprintFile == null) {
+            throw new SchemaCheckException("The fingerprint file " + fileResource + " is not on the class path. "
+                + "The build of the application puts it there, next to the migration script.", null);
+        }
+    }
+
+    private void migrate(MigAce migration, Connection on) {
+        migration.exec(on);
+        MigAceCheck.forSchema(on, schema).fingerprintFile(fingerprintFile).verify();
+    }
+}
