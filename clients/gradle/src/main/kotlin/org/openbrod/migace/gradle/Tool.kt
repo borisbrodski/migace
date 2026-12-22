@@ -58,6 +58,7 @@ class Tool(private val settings: ToolSettings, private val programs: Programs, p
         private const val TOOL_MANIFEST = "{\n  \"name\": \"migace-tool\",\n  \"private\": true\n}\n"
         private const val PNPM_MANIFEST = "{\n  \"name\": \"migace-pnpm\",\n  \"private\": true\n}\n"
         private val LOCKED = Regex(""""node_modules/([^"]+)":\s*\{\s*"version":\s*"([^"]+)"""")
+        private val VERSION_OF_A_PACKAGE = Regex(""""version"\s*:\s*"([^"]+)"""")
     }
 
     private val windows = settings.osName.lowercase().startsWith("windows")
@@ -181,12 +182,16 @@ class Tool(private val settings: ToolSettings, private val programs: Programs, p
         return if (lock.isFile) LOCKED.findAll(lock.readText()).associate { it.groupValues[1].substringAfterLast("node_modules/") to it.groupValues[2] }.toSortedMap() else emptyMap()
     }
 
-    /** The first package that pnpm has in another version than the lock names. pnpm keeps every package in a folder `<name>@<version>`. */
+    /**
+     * The first package that pnpm has in another version than the lock names. pnpm keeps every package in a folder of
+     * its own in `node_modules/.pnpm`, with the package and what it needs under `node_modules` there. The version is
+     * read from the `package.json` of the package: the name of the folder has it too, but on Windows pnpm cuts long names.
+     */
     private fun differing(locked: Map<String, String>): Map.Entry<String, String>? {
-        val stored = File(settings.toolDir, "node_modules/.pnpm").list()?.toList() ?: emptyList()
+        val stored = File(settings.toolDir, "node_modules/.pnpm").listFiles()?.toList() ?: emptyList()
         return locked.entries.firstOrNull { (name, version) ->
-            val prefix = name.replace('/', '+') + "@"
-            stored.filter { it.startsWith(prefix) }.any { it.removePrefix(prefix).substringBefore('_') != version }
+            stored.map { File(it, "node_modules/$name/package.json") }.filter { it.isFile }
+                .any { VERSION_OF_A_PACKAGE.find(it.readText())?.groupValues?.get(1) != version }
         }
     }
 

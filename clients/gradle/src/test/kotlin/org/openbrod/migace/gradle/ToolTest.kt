@@ -59,10 +59,14 @@ class ToolTest {
         file(dir, "node_modules/migace/bin/mig.mjs")
         file(dir, "node_modules/migace/npm-shrinkwrap.json", """{ "packages": { "": { "name": "migace" },
             "node_modules/@electric-sql/pglite": { "version": "0.5.17" }, "node_modules/@pgsql/types": { "version": "18.0.0" }, "node_modules/libpg-query": { "version": "18.2.4" } } }""")
-        for (name in listOf("@electric-sql+pglite@0.5.17", "@pgsql+types@$typesVersion", "libpg-query@18.2.4")) {
-            File(dir, "node_modules/.pnpm/$name").mkdirs()
-        }
+        stored(dir, "@electric-sql+pglite@0.5.17", "@electric-sql/pglite", "0.5.17")
+        stored(dir, "@pgsql+types@$typesVersion", "@pgsql/types", typesVersion)
+        stored(dir, "libpg-query@18.2.4", "libpg-query", "18.2.4")
     }
+
+    /** A package as pnpm keeps it: in a folder of its own in `node_modules/.pnpm`, with its `package.json` inside. */
+    private fun stored(dir: File, folderOfPnpm: String, name: String, version: String) =
+        file(dir, "node_modules/.pnpm/$folderOfPnpm/node_modules/$name/package.json", "{\n  \"name\": \"$name\",\n  \"version\": \"$version\"\n}\n")
 
     private fun file(dir: File, name: String, text: String = ""): File = File(dir, name).apply {
         parentFile.mkdirs()
@@ -430,6 +434,39 @@ class ToolTest {
 
         assertEquals(0, played.calls.count { it.contains("pnpm.cjs install") }, played.calls.joinToString("\n"))
         assertFalse(File(folder, "build/migace/tool/package.json").readText().contains("overrides"))
+    }
+
+    @Test
+    fun `the version of a package is the one of its package-json - on Windows pnpm shortens the names of its folders`() {
+        played.answer = { command, dir ->
+            if (" add " in command.joinToString(" ")) {
+                installed(dir)
+                // pnpm cuts a long name and puts a digest behind it: the version in the name is no longer whole.
+                File(dir, "node_modules/.pnpm/@pgsql+types@18.0.0").renameTo(File(dir, "node_modules/.pnpm/@pgsql+types@18.0_5f3c1a9e7b2d4c6f8a0b1c2d3e"))
+                0 to ""
+            } else defaultAnswer(command, dir)
+        }
+
+        tool(settings(nodeHome = nodeHome("node"), packageManager = "pnpm")).mig()
+
+        assertEquals(0, played.calls.count { it.contains("pnpm.cjs install") }, played.calls.joinToString("\n"))
+    }
+
+    @Test
+    fun `a folder of pnpm with the right name and another version inside is another version`() {
+        played.answer = { command, dir ->
+            val line = command.joinToString(" ")
+            when {
+                " add " in line -> { installed(dir); stored(dir, "@pgsql+types@18.0.0", "@pgsql/types", "18.1.0"); 0 to "" }
+                line.endsWith("pnpm.cjs install") -> { installed(dir); 0 to "" }
+                else -> defaultAnswer(command, dir)
+            }
+        }
+
+        tool(settings(nodeHome = nodeHome("node"), packageManager = "pnpm")).mig()
+
+        assertEquals(1, played.calls.count { it.contains("pnpm.cjs install") }, played.calls.joinToString("\n"))
+        assertTrue(File(folder, "build/migace/tool/package.json").readText().contains("\"@pgsql/types\": \"18.0.0\""))
     }
 
     @Test
