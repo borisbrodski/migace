@@ -59,6 +59,10 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | Deployment | MIG-Ace gives clear instructions for the deployment, as an example of a Helm chart or a chart to include, and checks the setup: a missing or wrong part fails with a clear message. The common solutions are looked up first. |
 | 103 Triggers | A changed trigger is replaced at `start`; a marker in `schema/` moves it to `finish`. Fine for the prototype; may be looked at again later. |
 
+| A pod without the annotation | The owner asks whether the application can fail when its own pod does not carry the annotation. Yes, see [Upgrade phases](../architecture/upgrade-phases.md). |
+| Who says that the old version is gone | The owner's idea: the people who host the application tell it by hand that an older version is decommissioned. |
+| 102 The old state without old files | No older `schema/` is needed: the baseline and the snippets give every state. The proof goes from the baseline to the current version, snippet by snippet, and can take a state on the way as the baseline of the `<=` check, then check `<=` after every snippet, or only for the snippets behind the boundary of a release. Maybe releases are marked that really go out; only those need the proof for rolling upgrades. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `upgrades: rolling` or `stopped`. The rules for views, functions and the `<=` proof hold for `rolling`. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
