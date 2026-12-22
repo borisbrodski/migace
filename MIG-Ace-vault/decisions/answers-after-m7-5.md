@@ -48,6 +48,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 102 What `old` is | In a rolling upgrade, `old` is the last state on which `finish` was called. It is not the baseline, which is a release of years ago. |
 | 103 Views and functions | With rolling upgrades, an existing function or view is not changed. A change is always a new function or view, such as `…_v2`, `…_v3`. What to do with triggers is not clear yet. |
 
+| Rolling upgrades in a cluster | `start` and `finish` must be easy to attach to the states of a rollout in Kubernetes. With containers of several versions running, `finish` must be chosen correctly, two migration scripts never run at the same time, and a run does not lock the database for its whole time, only where it must. This is tested on a real cluster. The owner has a k3s cluster that the coder may get access to. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `upgrades: rolling` or `stopped`. The rules for views, functions and the `<=` proof hold for `rolling`. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

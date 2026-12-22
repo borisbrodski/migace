@@ -95,3 +95,32 @@ Until `finish` runs, the older application version can be started again, because
 ## Lock safety
 
 PostgreSQL DDL takes table locks, and a waiting DDL statement blocks later queries. The compiler therefore uses lock timeouts with retries and the safe multi-step forms, for example for `set not null`. A lint rule flags statements that rewrite a table. **[direction]**
+
+## In a cluster
+
+The owner requires **[decided]**: `start` and `finish` attach easily to the states of a rollout in Kubernetes; `finish` is chosen correctly while containers of several versions run; two scripts never run at the same time; a run locks only where it must. What follows is the design of the review, **[direction]**.
+
+**What exists.** The lock of a run is an advisory lock per schema, tried in a loop (see [Execution and ledger](execution-and-ledger.md)). It stops a second run and nothing else: the application reads and writes while a run works. Every part is its own transaction and takes the locks of its statement only; a part that waits for a lock gives up after `lock_timeout`, pauses and tries again, so that the queries of the application do not queue behind a waiting DDL statement. A second runner waits for the lock and then finds the fingerprint and does nothing.
+
+**The state of the phases is in the database.** The meta table holds the fingerprint that was started last and the one that was finished last. The rules of the script:
+
+| Call | Runs when | Otherwise |
+|---|---|---|
+| `start` of N | the database is finished at a state that N names as compatible, or is started or finished at N (then nothing is left) | stops: the upgrade before is not finished, or the path is not supported |
+| `finish` of N | the database is started at N, or finished at N (nothing is left) | stops: `start` of N has not run |
+
+So a container of an older version can never finish for a newer one, and a `finish` that is called twice or by several containers does its work once.
+
+**How the calls attach.**
+
+| State of the rollout | Call | Ways |
+|---|---|---|
+| before the first new pod serves | `start` | an init container with the runner; or a Job before the rollout (a `pre-upgrade` hook of Helm, a `PreSync` hook of Argo CD); or `migrateStart()` at the start of the application. Each is safe with many pods: the lock and the fingerprint decide. |
+| while old and new pods run | the start check | an old pod accepts the started state of N, because N names its state as compatible. A new pod accepts it too. |
+| after the last old pod is gone | `finish` | one Job after the rollout (`post-upgrade` hook, `PostSync` hook, or a step of the pipeline after `kubectl rollout status`). Not a pod at its start: a pod does not know whether older pods are left. |
+| after `finish` | the start check | an old pod that starts now fails its check and never gets ready; the cluster does not send it requests. |
+
+Who makes sure that no older instance is left when `finish` runs is question 105.
+
+**Tests.** The rules of the table, two runners at the same time, and a run next to a writing application are tested with several processes on a real PostgreSQL, in the stage of `npm run test:server`; that needs no cluster. The attachment to a rollout is tested on a real cluster, in a stage of its own that reads a kubeconfig; question 104.
+
