@@ -7,7 +7,7 @@ lead: OpenShift is Kubernetes with tighter defaults. The chart of MIG-Ace was wr
 
 Read [Rolling upgrades in Kubernetes](/docs/kubernetes/) first.
 
-> The tests of the chart run on Kubernetes, in a namespace that enforces the level `restricted` of pod security, which sets the same limits as the default rule of OpenShift. The chart was not yet tested on OpenShift itself.
+> The chart is tested on Kubernetes, in a namespace that enforces the level `restricted` of pod security, which sets the same limits as the default rule of OpenShift. It was not yet tested on OpenShift itself.
 
 ## The default rule, restricted-v2
 
@@ -15,7 +15,7 @@ A pod without a special permission runs under the security context constraint `r
 
 | Rule of OpenShift | The Jobs of the chart |
 |---|---|
-| The user id comes from the range of the project. A pod cannot choose it. | They name no user id. They only say `runAsNonRoot: true`. |
+| The user id comes from the range of the project. A pod cannot choose it. | They name no user id. They only say `runAsNonRoot: true`. The user of your image is replaced. |
 | No root. | The runner needs none. |
 | No capability, no privilege escalation. | `capabilities: drop: ["ALL"]`, `allowPrivilegeEscalation: false`. |
 | The seccomp profile of the runtime. | `seccompProfile: RuntimeDefault`. |

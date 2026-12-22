@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { first, packed, second } from '../samples/rolling.js';
-import { applicationJar } from '../samples/support.js';
+import { applicationJar, gradle } from '../samples/support.js';
 import { chart, CLIENT, eventually, image, MARKS_ENV, Namespace, workload } from './cluster.js';
 
 /*
@@ -27,6 +27,13 @@ function values(release: { image: string, fingerprint: string }): string[] {
     ];
 }
 
+/** What the namespace shows when a step fails: the pods, and the logs of the Jobs of the chart. The namespace is gone after the run. */
+const seen = () => [
+    namespace.tried('get', 'pods', '-o', 'wide').out,
+    namespace.logs('app.kubernetes.io/name=migace'),
+    namespace.tried('get', 'events', '--sort-by=.lastTimestamp').out.split('\n').slice(-15).join('\n'),
+].join('\n');
+
 const rolledOut = (deployment: string) => namespace.tried('rollout', 'status', `deployment/${deployment}`, '--timeout=600s');
 
 /** Starts the phase finish as an operator does, and waits for the end of its Job. Returns whether it completed, and its log. */
@@ -44,13 +51,15 @@ async function finish(name: string): Promise<{ completed: boolean, log: string }
 beforeAll(async () => {
     old = { image: image(applicationJar(first()), 'first'), fingerprint: packed(first()).fingerprint };
     next = { image: image(applicationJar(second()), 'second'), fingerprint: packed(second()).fingerprint };
+    // The builds are done. Their Gradle daemons would keep memory that the pods of the cluster need.
+    gradle(second(), '--stop');
     folder = chart();
     namespace.create();
     namespace.apply(fs.readFileSync(fileURLToPath(new URL('./postgresql.yaml', import.meta.url)), 'utf8'));
     expect(rolledOut('postgresql').code).toBe(0);
     // The first release: its Job of start installs the empty database, then three pods start.
     const installed = namespace.helm('install', RELEASE, folder, ...values(old), '--wait', '--timeout', '15m');
-    expect(installed.code, installed.err).toBe(0);
+    expect(installed.code, `${installed.err}\n${seen()}`).toBe(0);
 });
 
 afterAll(() => {
@@ -70,8 +79,10 @@ describe('A rolling upgrade of the sample in a cluster', () => {
         namespace.apply(CLIENT);
         await eventually('the client runs', 180, () => namespace.kubectl('get', 'pod', 'client', '-o', 'jsonpath={.status.phase}') === 'Running');
 
+        // The pods of the first release go during the rollout, and their logs with them: what they write is kept.
+        const before = namespace.follow(APPLICATION);
         const upgraded = namespace.helm('upgrade', RELEASE, folder, ...values(next), '--wait', '--timeout', '15m');
-        expect(upgraded.code, upgraded.err).toBe(0);
+        expect(upgraded.code, `${upgraded.err}\n${seen()}`).toBe(0);
         expect(rolledOut(RELEASE).code).toBe(0);
         // A few more requests to the new pods alone, then the client ends and counts.
         await new Promise(resolve => setTimeout(resolve, 10_000));
@@ -80,7 +91,13 @@ describe('A rolling upgrade of the sample in a cluster', () => {
 
         const counted = /answers: old=(\d+) new=(\d+) errors=(\d+)/.exec(namespace.kubectl('logs', 'client'));
         expect(counted, namespace.kubectl('logs', 'client')).not.toBeNull();
-        expect(Number(counted![3])).toBe(0);
+        before.stop();
+        // With an error, the client says what it saw, and the pods of both releases say what went wrong in them.
+        const failures = (log: string) => log.split('\n').filter(line => /ERROR|Exception|Caused by/.test(line)).slice(0, 12).map(line => line.slice(0, 400));
+        expect(Number(counted![3]), [
+            ...namespace.kubectl('logs', 'client').split('\n').filter(line => line.startsWith('no ')).slice(0, 5),
+            'the pods of the first release:', ...failures(before.text()), 'the pods of the second release:', ...failures(namespace.logs(APPLICATION)),
+        ].join('\n')).toBe(0);
         expect(Number(counted![1])).toBeGreaterThan(0);
         expect(Number(counted![2])).toBeGreaterThan(0);
         // The Job of start ran once, and its part ran once.

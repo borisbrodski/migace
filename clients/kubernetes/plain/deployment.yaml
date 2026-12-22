@@ -44,7 +44,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.annotations['migace.openbrod.org/fingerprint']
             - name: BOOKSHOP_DB_URL
-              value: jdbc:postgresql://postgresql:5432/bookshop
+              value: jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative
             - name: BOOKSHOP_DB_USER
               value: bookshop
             - name: BOOKSHOP_DATABASE
@@ -57,6 +57,12 @@ spec:
           readinessProbe:
             tcpSocket:
               port: http
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - "10"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

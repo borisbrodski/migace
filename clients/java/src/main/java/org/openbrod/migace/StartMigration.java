@@ -34,6 +34,20 @@ public final class StartMigration {
     private String scriptName;
     private String fingerprintFile;
     private MigAce.Veto veto;
+    private java.util.function.Function<String, String> environment = System::getenv;
+    private boolean instance = true;
+
+    /** The variables of the environment, for a test that plays a pod. */
+    StartMigration environment(java.util.function.Function<String, String> variables) {
+        this.environment = variables;
+        return this;
+    }
+
+    /** The caller is the runner as a program, a Job of a deployment, and no instance of the application: its pod carries no marks. */
+    StartMigration asAJob() {
+        this.instance = false;
+        return this;
+    }
 
     StartMigration(DataSource dataSource, Connection connection, String schema) {
         this.dataSource = dataSource;
@@ -144,6 +158,7 @@ public final class StartMigration {
 
     private void migrate(MigAce migration, Connection on) {
         migration.exec(on);
-        MigAceCheck.forSchema(on, schema).fingerprintFile(fingerprintFile).verify();
+        MigAceCheck check = MigAceCheck.forSchema(on, schema).fingerprintFile(fingerprintFile).environment(environment);
+        (instance ? check : check.asAJob()).verify();
     }
 }

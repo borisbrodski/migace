@@ -247,6 +247,21 @@ class MainInAClusterTest {
         assertFalse(said(out).contains("Nobody checks"), said(out));
     }
 
+    // The runner as a program is a step of a deployment, a Job: it is no instance of the application and carries no marks.
+    @Test
+    void theCheckOfTheProgramInAPodAsksForNoMarks() {
+        driver.database.answers.clear();
+        ScriptedDatabase.Answer meta = new ScriptedDatabase.Answer();
+        meta.rows.add(Arrays.<Object>asList("fingerprint", NEW));
+        meta.rows.add(Arrays.<Object>asList("run", "done"));
+        driver.database.answers.add(meta);
+
+        int code = run(pod(), "--check");
+
+        assertEquals(0, code, said(err));
+        assertFalse(said(err).contains("MIGACE_SETUP"), said(err));
+    }
+
     @Test
     void aRunWithoutAPhaseAsksTheClusterNothingTheApplicationIsStoppedThen() {
         assertEquals(0, run(pod()), said(err));

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -56,6 +56,17 @@ export class Namespace {
     /** The names of the pods with a label, in the order of their names. */
     pods(selector: string): string[] {
         return this.kubectl('get', 'pods', '-l', selector, '-o', 'jsonpath={range .items[*]}{.metadata.name}{"\\n"}{end}').split('\n').filter(name => name.length > 0).sort();
+    }
+
+    /**
+     * Follows the logs of the pods that have a label now, until they end or `stop` is called. A pod that a rollout
+     * takes away is gone with its log; what it wrote until then is kept here.
+     */
+    follow(selector: string): { text: () => string, stop: () => void } {
+        const child = spawn('kubectl', ['-n', this.name, 'logs', '-f', '-l', selector, '--all-containers', '--prefix', '--tail=-1', '--max-log-requests=20']);
+        let text = '';
+        child.stdout.on('data', (data: Buffer) => { text += data.toString('utf8'); });
+        return { text: () => text, stop: () => { child.kill(); } };
     }
 
     /** The log of every container of the pods with a label. */
@@ -206,9 +217,11 @@ spec:
         - |
           old=0; new=0; errors=0
           while [ ! -f /tmp/stop ]; do
-            id=$(curl -s -m 5 -H 'content-type: application/json' -d '{"title":"The Trial","author":"Franz Kafka","priceCents":1290}' http://bookshop/books | sed -n 's/.*"id":\\([0-9]*\\).*/\\1/p')
-            if [ -z "$id" ]; then errors=$((errors + 1)); echo "no answer to a write"; sleep 0.2; continue; fi
-            book=$(curl -s -m 5 "http://bookshop/books/$id")
+            written=$(curl -s -m 20 -w ' status %{http_code}' -H 'content-type: application/json' -d '{"title":"The Trial","author":"Franz Kafka","priceCents":1290}' http://bookshop/books)
+            code=$?
+            id=$(echo "$written" | sed -n 's/.*"id":\\([0-9]*\\).*/\\1/p')
+            if [ -z "$id" ]; then errors=$((errors + 1)); echo "no answer to a write: curl ended with $code and got: $written"; sleep 0.2; continue; fi
+            book=$(curl -s -m 20 "http://bookshop/books/$id")
             case "$book" in
               *'"language"'*) new=$((new + 1)) ;;
               *'"title":"The Trial"'*) old=$((old + 1)) ;;

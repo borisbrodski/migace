@@ -31,7 +31,7 @@ spec:
             - org.openbrod.migace.Main
           args:
             - --url
-            - jdbc:postgresql://postgresql:5432/bookshop
+            - jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative
             - --user
             - bookshop
             - --schema

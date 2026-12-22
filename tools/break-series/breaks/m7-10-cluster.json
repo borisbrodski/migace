@@ -200,15 +200,15 @@
     {
       "name": "check: the marks are asked for outside a cluster",
       "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
-      "text": "        if (!file.rolling || environment.apply(\"KUBERNETES_SERVICE_HOST\") == null) {",
-      "replacement": "        if (!file.rolling) {",
+      "text": "        if (!instance || !file.rolling || environment.apply(\"KUBERNETES_SERVICE_HOST\") == null) {",
+      "replacement": "        if (!instance || !file.rolling) {",
       "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*MigAceCheckTest\""
     },
     {
       "name": "check: the marks are asked for without rolling upgrades",
       "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
-      "text": "        if (!file.rolling || environment.apply(\"KUBERNETES_SERVICE_HOST\") == null) {",
-      "replacement": "        if (environment.apply(\"KUBERNETES_SERVICE_HOST\") == null) {",
+      "text": "        if (!instance || !file.rolling || environment.apply(\"KUBERNETES_SERVICE_HOST\") == null) {",
+      "replacement": "        if (!instance || environment.apply(\"KUBERNETES_SERVICE_HOST\") == null) {",
       "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*MigAceCheckTest\""
     },
     {
@@ -259,6 +259,20 @@
       "text": "            if (typeof value !== 'string' || !/^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$/.test(value)) {",
       "replacement": "            if (typeof value !== 'string') {",
       "command": "cd cli && npx vitest run test/compile.test.ts test/settings.test.ts"
+    },
+    {
+      "name": "runner: the check of the program asks for the marks of a pod",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": ".environment(environment::get).asAJob().verify();",
+      "replacement": ".environment(environment::get).verify();",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*StartMigrationTest\""
+    },
+    {
+      "name": "runner: a Job that migrates proves marks like an application",
+      "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+      "text": "        (instance ? check : check.asAJob()).verify();",
+      "replacement": "        check.verify();",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*StartMigrationTest\""
     }
   ]
 }

@@ -38,7 +38,7 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace', () => {
         expect(start.spec.backoffLimit).toBe(0);
         expect(start.spec.template.spec.restartPolicy).toBe('Never');
         expect(start.spec.template.spec.containers[0].command).toEqual(['java', '-cp', '/app/lib/*', 'org.openbrod.migace.Main']);
-        expect(argsOf(start)).toEqual(['--url', 'jdbc:postgresql://postgresql:5432/bookshop', '--user', 'bookshop', '--schema', 'public', '--phase', 'start', '--packed']);
+        expect(argsOf(start)).toEqual(['--url', 'jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative', '--user', 'bookshop', '--schema', 'public', '--phase', 'start', '--packed']);
     });
 
     // M7.10-AC-09
@@ -48,7 +48,7 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace', () => {
 
         expect(finish.spec).toMatchObject({ suspend: true, schedule: '0 0 31 2 *', concurrencyPolicy: 'Forbid' });
         expect(finish.metadata.annotations).toBeUndefined();
-        expect(argsOf(finish)).toEqual(['--url', 'jdbc:postgresql://postgresql:5432/bookshop', '--user', 'bookshop', '--schema', 'public', '--phase', 'finish', '--packed']);
+        expect(argsOf(finish)).toEqual(['--url', 'jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative', '--user', 'bookshop', '--schema', 'public', '--phase', 'finish', '--packed']);
         expect(named(objects, 'Job').map(job => job.metadata.name)).toEqual(['bookshop-migace-start']);
     });
 

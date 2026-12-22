@@ -50,6 +50,12 @@ spec:
           readinessProbe:
             tcpSocket:
               port: http
+          # A pod that goes still gets requests for a moment: the cluster takes it out of the Service only then.
+          # It waits before it stops, so that a rolling upgrade loses no request.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

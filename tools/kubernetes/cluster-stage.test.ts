@@ -32,9 +32,11 @@ describe('The tests on a cluster', () => {
 
     test('are a command of their own: no other stage runs them, and the workflow does not', () => {
         expect(scripts['test:cluster']).toBe('npm run stage && vitest run --config tests/cluster/vitest.config.ts');
+        // The second command builds a cluster in Docker for the same tests, and removes it again.
+        expect(scripts['test:cluster:docker']).toBe('npm run stage && node tools/cluster/in-docker.mjs');
         for (const [name, script] of Object.entries(scripts)) {
-            if (name !== 'test:cluster') {
-                expect(script, name).not.toMatch(/test:cluster|tests\/cluster/);
+            if (!name.startsWith('test:cluster')) {
+                expect(script, name).not.toMatch(/test:cluster|tests\/cluster|tools\/cluster/);
             }
         }
         const workflows = path.join(ROOT, '.github/workflows');

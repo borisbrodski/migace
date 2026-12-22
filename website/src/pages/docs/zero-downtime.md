@@ -37,6 +37,14 @@ If you stop the application for every upgrade, you can skip this page. Started w
 
 A change with **no** is still possible. It belongs in the finish phase, when the old version is gone.
 
+**One thing the old version must be ready for: a prepared statement whose result changes.** When the start phase adds a column, PostgreSQL refuses a statement that a running instance has prepared and that returns all columns of the table, once per connection: `ERROR: cached plan must not change result type`. Hibernate runs into it with an `insert` into a table whose key the database generates, because the JDBC driver reads the key with `RETURNING *`; a `select *` does the same. The driver has a setting for it. With `autosave=conservative` in the address of the database it prepares the statement again and repeats it, and no request fails:
+
+```text
+jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative
+```
+
+The test of MIG-Ace on a cluster found this: without the setting, a few writes of the old pods failed in the second after the start phase. No comparison of schemas can show it, so set it in every application that upgrades while it runs.
+
 ## MIG-Ace proves this for you
 
 Three things in the project say which versions can be running during an upgrade.

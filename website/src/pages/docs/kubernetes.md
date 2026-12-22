@@ -69,7 +69,7 @@ migace:
   fingerprint: "s1:0ea3383762bb8b9d6b7933fc89a0035e7889810f937f5a9f32dd8c8c4c9ca26d"
   image: registry.example.org/bookshop:1.3.0
   database:
-    url: jdbc:postgresql://postgresql:5432/bookshop
+    url: jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative
     user: bookshop
     schema: public
     passwordSecret:
@@ -83,7 +83,7 @@ migace:
 | `migace.fingerprint` | The fingerprint of the migration script that the image holds: the `fingerprint` of the JSON file that the build writes next to the script. Your release build sets it. | required |
 | `migace.image` | The image of the two Jobs. It holds the runner, the JDBC driver and the script; the image of your application does. | required |
 | `migace.command` | How the image starts the runner. | `java -cp /app/lib/* org.openbrod.migace.Main` |
-| `migace.database.url`, `user`, `schema` | The database, as JDBC knows it. | `url` and `user` required |
+| `migace.database.url`, `user`, `schema` | The database, as JDBC knows it. Give your application `autosave=conservative` in its address: see [why](/docs/zero-downtime/#which-changes-are-safe). | `url` and `user` required |
 | `migace.database.passwordSecret` | The Secret with the password, and its key. The password is never an argument. | key `password` |
 | `migace.namespaces` | More namespaces with pods that use the schema. | none |
 | `migace.finish.run` | `true`: Helm runs `finish` after this upgrade. | `false` |
@@ -166,7 +166,7 @@ The Jobs run under the level `restricted` of pod security:
 - no capability and no way to gain one,
 - a root file system that is read only, with `/tmp` as the only place to write.
 
-The runner is one Java program and needs nothing more. The Role is in your namespace: `get` and `list` on pods, deployments and stateful sets. For another namespace of `migace.namespaces` the chart creates the same Role there, and you need the right to create it.
+The runner is one Java program and needs nothing more. Your image must name a user that is not root, by its number: `USER 10001` in its Dockerfile. The chart names no user id itself, so that OpenShift can give the pod one of its own; plain Kubernetes then takes the one of the image, and refuses a pod whose image names none. The Role is in your namespace: `get` and `list` on pods, deployments and stateful sets. For another namespace of `migace.namespaces` the chart creates the same Role there, and you need the right to create it.
 
 Helm creates the ServiceAccount, the Role and the RoleBinding before the Job of `start`, as hooks. `helm uninstall` leaves hooks behind; remove them with `kubectl delete serviceaccount,role,rolebinding bookshop-migace`.
 

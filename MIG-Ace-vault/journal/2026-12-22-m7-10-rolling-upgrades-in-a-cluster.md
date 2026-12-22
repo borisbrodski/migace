@@ -6,7 +6,7 @@ milestones: [M7.10]
 
 # M7.10 Rolling upgrades in a cluster
 
-The spec [M7.10](../specs/m7-10-rolling-upgrades-in-a-cluster.md) is built as far as it needs no cluster: the criteria 01 to 11. The tests on a cluster, the criteria 13 to 18, are written and were not run: the session had no cluster. Question [116](../questions/open-questions.md) asks the owner for one.
+The spec [M7.10](../specs/m7-10-rolling-upgrades-in-a-cluster.md) is built. Its tests on a cluster ran on a Kubernetes in Docker, as the owner decided on 22 December: "Lets build a test kubernetes setup using docker with complete cleanup after test is finished." The section "The runs on a cluster" says what they found.
 
 ## Where the code is
 
@@ -40,10 +40,10 @@ The spec [M7.10](../specs/m7-10-rolling-upgrades-in-a-cluster.md) is built as fa
 ## The tests on a cluster, and what was proven without one
 
 - **`npm run test:cluster`** (AC-12) is `tests/cluster/`. Its setup reads `KUBECONFIG` and stops without it with one sentence; it checks that the file is there, that `kubectl`, `helm` and `docker` are, and that the cluster answers. Nothing of the file is read by the tests. No other stage and no workflow names the command; tests in `tools/kubernetes/cluster-stage.test.ts` hold that.
-- **The tests themselves** (`rolling-upgrade.test.ts`, AC-13 to AC-18) build an image of each release of the sample, create a namespace that enforces the level `restricted`, start the official image of PostgreSQL there, install the first release with the chart, upgrade to the second while a pod reads and writes through the Service, and then go through the cases of `finish`. **They have never run.** The first run will find mistakes in them.
-- **The session did not use a cluster.** `KUBECONFIG` was not set. The computer has a kubeconfig of its owner; it was not read. A cluster of kind in the Docker of the computer was not made either: other containers of the owner run there, and memory was short.
+- **The tests themselves** (`rolling-upgrade.test.ts`, AC-13 to AC-18) build an image of each release of the sample, create a namespace that enforces the level `restricted`, start the official image of PostgreSQL there, install the first release with the chart, upgrade to the second while a pod reads and writes through the Service, and then go through the cases of `finish`. They were written before a cluster was there.
+- **`npm run test:cluster:docker`** (`tools/cluster/`) builds the cluster for them: k3s 1.34.1 as one privileged container, with its API on a port of this computer and its kubeconfig in a temporary folder. The images of the tests go from Docker into its containerd. At the end, also after a failure and after a signal, it removes the container with its volumes, the images of the tests, the images it pulled that were not there before, and the temporary folder, which also holds the builds of the sample. No kubeconfig of the owner is read; the k3s of the owner was not used.
 
-What stands in for the cluster until then, and did run:
+What was proven before a cluster was there, and still runs in `npm run test:samples`:
 
 | What | Where | Result |
 |---|---|---|
@@ -52,11 +52,27 @@ What stands in for the cluster until then, and did run:
 | The application in the environment of a pod: without the two variables, and with the fingerprint of the other release, it does not start. | the same file, on Linux, as the other samples | passes |
 | The image of the tests, by hand: the runner starts in it with a user id of 123456, a read-only root file system, `/tmp` as a tmpfs, no capability and no new privileges. | `docker run` once, images removed afterwards | it starts and goes as far as the connection to the database |
 
-So the database side of AC-13, AC-14, AC-15 and AC-18 is proven, and the reading of the cluster and the chart are proven each by itself. What only a cluster can show is their sum: the hooks of Helm in order, the rights of the service account, the downward API, pod security, and the timing of a rollout.
+## The runs on a cluster
+
+On 22 December 2026, on Linux, Docker 29.10, k3s `v1.34.1+k3s1`, Helm 4.3. Nine runs; the last one passes all seven tests in 3 minutes 20 seconds, and the whole command takes about ten minutes with the builds. Not run on OpenShift, and not on another Kubernetes.
+
+What the runs found, in their order:
+
+1. **A full disk.** Kubernetes counts free disk in percent and starts no pod below 10 %. The disk of the computer was 98 % full with 41 GB free. The cluster of the tests is started with limits of 1 %.
+2. **`runAsNonRoot` and an image without a user.** Plain Kubernetes refuses the pod; OpenShift would give it a user id. The chart names no user id, on purpose. So the image must name one by its number, and the page for Kubernetes says so. The image of the tests has `USER 10001`.
+3. **The Job of `start` failed its own closing check.** It migrated, and then the runner verified the schema as an application does, and that check asked for the marks of a pod, which a Job does not carry. The marks are a matter of an instance of the application. The runner as a program, with `--packed` and with `--check`, now says that it is none (`asAJob`), and an application that calls `migrateStart()` at its own start still proves its marks. Only a cluster could show this: no unit test had the program, a script with phases and the variables of a pod together.
+4. **Writes of the old pods failed in the second after `start`** with HTTP 500 and `cached plan must not change result type`: question 120. The example chart has `autosave=conservative` in the address of the database, and the website explains it. This is the one finding that is about rolling upgrades themselves, and no comparison of schemas shows it.
+
+After these, every case passed at once: `finish` refused for a pod of the first release and for a pod of the setup without a fingerprint, each named in the log of the Job; the mark taken back, so that a pod of the first release that restarts still gets ready; a pod of another setup that does not count; the Job without its RoleBinding, with the rules of the Role in its log; `finish` after the rollout; a pod of the first release after `finish`, which never gets ready and names both fingerprints; and a pod without the two variables.
+
+Two things to know about the tests:
+
+- The pods of the example wait ten seconds before they stop (`preStop`), so that the cluster takes them out of the Service first. It came in while the failed writes were hunted, and whether the test passes without it was not tried.
+- AC-13 says that three pods ask for `start`. In the chart one Job asks; three runners at the same moment are tested on a real PostgreSQL in `tests/samples/rolling.test.ts`. Question 117.
 
 ## What differs from the spec, and what is open
 
-Questions [116 to 118](../questions/open-questions.md) are for the owner.
+Questions [117, 118 and 120](../questions/open-questions.md) are for the owner; 116, the cluster of the tests, is answered.
 
 - **Who asks for `start`** (117). AC-13 says that three pods ask. In the chart the Job asks, once.
 
@@ -70,6 +86,6 @@ Questions [116 to 118](../questions/open-questions.md) are for the owner.
 
 ## Tests
 
-- **Java:** 199 tests. The reading with recorded answers of the API: `ClusterCheckTest`, 11 tests, with a list in three pages and each error. The access over TLS: `ClusterAccessTest`, 5 tests against a local HTTPS server with a certificate that the keytool of the JDK makes for the test, and a server with another certificate, which is refused. The program in a pod: `MainInAClusterTest`, 12 tests. The marks: 6 tests in `MigAceCheckTest`. The reader of JSON: 5 tests. Lines 97 %, branches 96 %, mutation score 97 % (411 of 423).
+- **Java:** 201 tests. The reading with recorded answers of the API: `ClusterCheckTest`, 11 tests, with a list in three pages and each error. The access over TLS: `ClusterAccessTest`, 5 tests against a local HTTPS server with a certificate that the keytool of the JDK makes for the test, and a server with another certificate, which is refused. The program in a pod: `MainInAClusterTest`, 12 tests. The marks: 6 tests in `MigAceCheckTest`. The reader of JSON: 5 tests. Lines 97 %, branches 96 %, mutation score 97 % (411 of 423).
 - **The chart:** `tools/kubernetes/chart.test.ts`, 12 tests that render the example with Helm 4.3. A computer without Helm leaves them out, except the test of the version.
-- **Deliberate breaks**, in a copy: `tools/break-series/breaks/m7-10-cluster.json`, 37 breaks: 28 of the chart and its plain YAML, 7 of the runner and the check, 2 of the name of the setup. 35 were noticed at first. The two others showed weak tests, which are sharper now: the test of more namespaces counted each namespace once, so a namespace that was asked twice did not show; and the key `password` that a Secret has by default was never rendered without a key, because the values of the example name one.
+- **Deliberate breaks**, in a copy: `tools/break-series/breaks/m7-10-cluster.json`, 39 breaks: 28 of the chart and its plain YAML, 9 of the runner and the check, 2 of the name of the setup. Of the first 37, 35 were noticed at first; the two that came with the finding of the cluster were noticed. The two others showed weak tests, which are sharper now: the test of more namespaces counted each namespace once, so a namespace that was asked twice did not show; and the key `password` that a Secret has by default was never rendered without a key, because the values of the example name one.

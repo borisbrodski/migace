@@ -28,7 +28,21 @@ In the files, replace the names, the image, the fingerprint and the address of t
 
 ## The tests on a cluster
 
-`npm run test:cluster` installs the sample of `samples/spring-boot-bookshop/` into a cluster and upgrades it from its first release to its second, with the chart of this folder. It runs on your hardware and in no other stage: not in `npm test`, and not in the workflow.
+The tests install the sample of `samples/spring-boot-bookshop/` into a cluster and upgrade it from its first release to its second, with the chart of this folder. They run on your hardware and in no other stage: not in `npm test`, and not in the workflow.
+
+**The simple way: a cluster in Docker that goes again.**
+
+```sh
+npm run test:cluster:docker
+```
+
+- It starts Kubernetes as one container, k3s in a pinned version, runs the tests there, and removes everything: the container with its volumes, the images of the tests, the kubeconfig, the builds of the sample, and every image that Docker did not have before. Also after a failure and after Ctrl+C.
+- It needs Docker, `kubectl`, `helm`, a JDK and the network, about 3 GB of memory, and about ten minutes.
+- It touches no kubeconfig of yours: the one of its cluster is in a temporary folder.
+- A full disk is no problem as long as some gigabytes are free: the cluster is started with limits for the disk that fit the computer of a developer.
+- Arguments go to the test runner: `node tools/cluster/in-docker.mjs -t "finish"`.
+
+**On a cluster of your own:**
 
 ```sh
 KUBECONFIG=/path/to/a/kubeconfig npm run test:cluster
@@ -38,7 +52,7 @@ KUBECONFIG=/path/to/a/kubeconfig npm run test:cluster
 - **What they need here:** `kubectl`, `helm`, `docker`, a JDK, and the network for the images `postgres:18`, `eclipse-temurin:21-jre`, `curlimages/curl` and `registry.k8s.io/pause`.
 - **What they need there:** about 3 GB of memory for the pods: PostgreSQL, up to five pods of the application at a time, the Jobs and a client.
 - **What they leave:** nothing. They work in a namespace of their own, `migace-test-<number>`, which they create and remove. The namespace enforces the level `restricted` of pod security, so every pod runs under the limits of OpenShift.
-- **Their state:** they were written without a cluster at hand and have not run on one yet. See the journal of M7.10.
+- **Where they ran:** on k3s 1.34.1 in Docker, on Linux, on 22 December 2026. See the journal of M7.10 for what the first runs found.
 
 The tests build one image for each release of the sample. How an image gets into a cluster depends on the cluster:
 

@@ -9,7 +9,10 @@ migace:
   # The image with the runner and the migration script: the image of the application.
   image: registry.example.org/bookshop:1.3.0
   database:
-    url: jdbc:postgresql://postgresql:5432/bookshop
+    # autosave=conservative: when the phase start adds a column, a statement that an older instance has prepared
+    # fails once per connection with "cached plan must not change result type". With this setting the JDBC driver
+    # of PostgreSQL prepares it again and repeats it, and the instance loses no request.
+    url: jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative
     user: bookshop
     schema: public
     passwordSecret:

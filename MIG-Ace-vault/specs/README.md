@@ -45,7 +45,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.7 Names in release files, plain aliases, and a baseline at a release](m7-7-names-in-releases-and-plain-aliases.md) | done; see the [journal](../journal/2026-12-19-m7-7-names-in-releases-and-plain-aliases.md) |
 | [M7.8 Phases in the script](m7-8-phases-in-the-script.md) | done; see the [journal](../journal/2026-12-22-m7-8-phases-in-the-script.md) |
 | [M7.9 The proof of rolling upgrades](m7-9-proof-of-rolling-upgrades.md) | done, with the corrections C1 to C3; questions 110 to 115; see the [journal](../journal/2026-12-22-m7-9-proof-of-rolling-upgrades.md) |
-| [M7.10 Rolling upgrades in a cluster](m7-10-rolling-upgrades-in-a-cluster.md) | the criteria 01 to 12 are built, see the [journal](../journal/2026-12-22-m7-10-rolling-upgrades-in-a-cluster.md); the tests on a cluster, 13 to 18, are written and wait for a cluster: questions 116 to 118 |
+| [M7.10 Rolling upgrades in a cluster](m7-10-rolling-upgrades-in-a-cluster.md) | done; the tests ran on k3s in Docker; questions 117, 118 and 120; see the [journal](../journal/2026-12-22-m7-10-rolling-upgrades-in-a-cluster.md) |
 | [M9.1 The npm package](m9-1-npm-package.md) | done; see the [journal](../journal/2026-12-22-m9-1-npm-package.md). The name is [reserved](../journal/2026-12-19-npm-name-reserved.md) |
 | [M9.2 The start check for Java applications](m9-2-start-check-for-java.md) | done; see the [journal](../journal/2026-12-22-m9-2-start-check-for-java.md) |
 | [M9.3 The Gradle plugin](m9-3-gradle-plugin.md) | done, before M9.2; see the [journal](../journal/2026-12-22-m9-3-gradle-plugin.md) |

@@ -213,4 +213,20 @@ class StartMigrationTest {
         assertEquals("The fingerprint file migace/test-script.json is not on the class path. The build of the application puts it there, next to the migration script.", noFile.getMessage());
         assertEquals(new ArrayList<String>(), database.sent);
     }
+
+    // M7.10-AC-01, found on the first run in a cluster: the Job of the chart migrated, and then failed for marks that a Job does not carry.
+    @Test
+    void anApplicationInAPodThatMigratesAtItsStartProvesItsMarksAndTheRunnerOfAJobWhichIsNoInstanceOfTheApplicationDoesNot() {
+        String script = "-- @migace script format=2\n-- @migace statement\nselect 1\n";
+        java.util.Map<String, String> pod = MigAceCheckTest.pod(null, null);
+
+        ScriptedDatabase ofTheApplication = answering(ANY, ANY, rows("fingerprint", BUILT, "run", "done"));
+        SchemaCheckException refused = assertThrows(SchemaCheckException.class, () -> MigAce.forSchema(ofTheApplication.connection())
+            .script(script, "migration-script-pg.sql", MigAceCheckTest.ROLLING).environment(pod::get).migrateStart());
+        assertTrue(refused.getMessage().startsWith("The variable MIGACE_SETUP is not set"), refused.getMessage());
+
+        ScriptedDatabase ofTheJob = answering(ANY, ANY, ANY, rows("fingerprint", BUILT, "run", "done"));
+        MigAce.forSchema(ofTheJob.connection()).script(script, "migration-script-pg.sql", MigAceCheckTest.ROLLING).environment(pod::get).asAJob().migrateStart();
+        assertEquals(1, ofTheJob.asked.size());
+    }
 }

@@ -166,7 +166,8 @@ public final class Main {
                     file = new String(Files.readAllBytes(fingerprintFile), StandardCharsets.UTF_8);
                 }
                 try (Connection connection = DriverManager.getConnection(url, properties)) {
-                    MigAceCheck.forSchema(connection, schema).fingerprintFile(file).verify();
+                    // The program is a step of a deployment, no instance of the application: in a pod it carries no marks.
+                    MigAceCheck.forSchema(connection, schema).fingerprintFile(file).environment(environment::get).asAJob().verify();
                 }
                 return 0;
             }
@@ -200,7 +201,7 @@ public final class Main {
             }
             if (packed) {
                 try (Connection connection = DriverManager.getConnection(url, properties)) {
-                    StartMigration start = MigAce.forSchema(connection, schema).onNotice(out::println).veto(veto);
+                    StartMigration start = MigAce.forSchema(connection, schema).onNotice(out::println).veto(veto).environment(environment::get).asAJob();
                     parameters.forEach((name, value) -> {
                         if (!name.equals("schema")) {
                             start.parameter(name, value);

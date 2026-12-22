@@ -48,6 +48,7 @@ public final class MigAceCheck {
     private String resource = RESOURCE;
     private String fingerprintFile;
     private java.util.function.Function<String, String> environment = System::getenv;
+    private boolean instance = true;
 
     private MigAceCheck(DataSource dataSource, Connection connection, String schema) {
         this.dataSource = dataSource;
@@ -98,6 +99,15 @@ public final class MigAceCheck {
     }
 
     /**
+     * The caller is no instance of the application: a Job that migrates or checks, as a step of a deployment. Its pod
+     * carries no marks, and the phase finish does not count it, so nothing is asked of its pod.
+     */
+    MigAceCheck asAJob() {
+        this.instance = false;
+        return this;
+    }
+
+    /**
      * Compares the fingerprint of the build with the one that the database holds, and returns when they are equal.
      *
      * @throws SchemaOutOfDateException when the schema is not at the state of this application
@@ -125,7 +135,7 @@ public final class MigAceCheck {
      * without them, of another setup, or with the fingerprint of another build does not start.
      */
     private void proveTheMarks(FingerprintFile file) {
-        if (!file.rolling || environment.apply("KUBERNETES_SERVICE_HOST") == null) {
+        if (!instance || !file.rolling || environment.apply("KUBERNETES_SERVICE_HOST") == null) {
             return;
         }
         String helpers = " The helpers of the chart of MIG-Ace write the marks into a pod template: migace.podLabels, migace.podAnnotations and migace.env.";
