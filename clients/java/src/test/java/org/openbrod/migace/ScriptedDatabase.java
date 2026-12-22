@@ -27,6 +27,8 @@ final class ScriptedDatabase {
     final List<String> log = new ArrayList<>();
     boolean autoCommit;
     boolean closed;
+    /** A connection inside a transaction that something else manages: it refuses a savepoint. */
+    boolean refusesSavepoints;
 
     Connection connection() {
         return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {Connection.class}, (proxy, method, args) -> {
@@ -36,7 +38,12 @@ final class ScriptedDatabase {
                 case "createStatement": return statement();
                 case "close": closed = true; log.add("close"); return null;
                 case "isClosed": return closed;
-                case "setSavepoint": log.add("savepoint"); return Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {java.sql.Savepoint.class}, (savepoint, call, none) -> null);
+                case "setSavepoint":
+                    if (refusesSavepoints) {
+                        log.add("savepoint refused");
+                        throw new SQLException("A savepoint is not allowed in a transaction of the container.", "25000");
+                    }
+                    log.add("savepoint"); return Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {java.sql.Savepoint.class}, (savepoint, call, none) -> null);
                 case "rollback": log.add(args == null ? "rollback" : "rollback to the savepoint"); return null;
                 default: throw new UnsupportedOperationException(method.getName());
             }

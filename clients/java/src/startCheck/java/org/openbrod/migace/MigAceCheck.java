@@ -159,7 +159,7 @@ public final class MigAceCheck {
 
     private static String[] read(Connection on, String qualified) throws SQLException {
         // A statement that fails inside a transaction would end the transaction of the caller. The check goes back to where it started.
-        Savepoint before = on.getAutoCommit() ? null : on.setSavepoint();
+        Savepoint before = on.getAutoCommit() ? null : savepointOf(on);
         String[] held = new String[2];
         try (Statement statement = on.createStatement()) {
             statement.execute("select key, value from " + qualified + " where key in ('fingerprint', 'run')");
@@ -175,6 +175,18 @@ public final class MigAceCheck {
             throw e;
         }
         return held;
+    }
+
+    /**
+     * A savepoint, or nothing where the connection refuses one: a connection inside a transaction of an application
+     * server does. Then the check reads without it.
+     */
+    private static Savepoint savepointOf(Connection on) {
+        try {
+            return on.setSavepoint();
+        } catch (SQLException e) {
+            return null;
+        }
     }
 
     /** A run that failed or has not ended comes first: then the fingerprint that the database holds is that of a run before. */

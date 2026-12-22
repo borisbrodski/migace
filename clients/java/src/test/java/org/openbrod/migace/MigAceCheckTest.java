@@ -259,6 +259,30 @@ class MigAceCheckTest {
         assertEquals(Arrays.asList("savepoint", "send in autocommit false", "rollback to the savepoint"), database.log);
     }
 
+    // M7.8-AC-17
+    @Test
+    void aConnectionInATransactionThatRefusesASavepointIsReadWithoutOneAndJudgedAsUsual() {
+        ScriptedDatabase upToDate = holding(BUILT, "done");
+        upToDate.autoCommit = false;
+        upToDate.refusesSavepoints = true;
+
+        MigAceCheck.forSchema(upToDate.connection(), "shop").fingerprintFile(FILE).verify();
+
+        assertEquals(Arrays.asList("savepoint refused", "send in autocommit false"), upToDate.log);
+
+        ScriptedDatabase behind = holding(OTHER, "done");
+        behind.autoCommit = false;
+        behind.refusesSavepoints = true;
+        assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(behind.connection(), "shop").fingerprintFile(FILE).verify());
+
+        // Without a savepoint there is nothing to go back to: a select that fails is reported, and the transaction is the caller's.
+        ScriptedDatabase without = refusing("42P01", "ERROR: relation \"shop.mig_meta\" does not exist");
+        without.autoCommit = false;
+        without.refusesSavepoints = true;
+        assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(without.connection(), "shop").fingerprintFile(FILE).verify());
+        assertEquals(Arrays.asList("savepoint refused", "send in autocommit false"), without.log);
+    }
+
     // M9.2-AC-04
     @Test
     void aConnectionInAutocommitGetsNoSavepoint() {
