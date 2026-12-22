@@ -2,9 +2,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { compare, differencesText } from '@migace/core';
+import { compare, differencesText } from '@openbrod/migace-core';
 import { folderWith } from '../plan/project-folder.js';
-import { fingerprintOf, LEDGER_FORMAT, readModel, runOn } from '@migace/postgresql';
+import { fingerprintOf, LEDGER_FORMAT, readModel, runOn } from '@openbrod/migace-postgresql';
 import { bookshopBaseline, emptyDatabase } from './proof-support.js';
 import { baseline, BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf, scriptWith } from './support.js';
 

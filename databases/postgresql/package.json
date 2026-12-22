@@ -1,5 +1,5 @@
 {
-  "name": "@migace/postgresql",
+  "name": "@openbrod/migace-postgresql",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -19,7 +19,7 @@
   "dependencies": {
     "@electric-sql/pglite": "0.5.17",
     "@electric-sql/pglite-tools": "0.4.17",
-    "@migace/core": "*",
+    "@openbrod/migace-core": "*",
     "pg": "^8.23.1"
   },
   "devDependencies": {

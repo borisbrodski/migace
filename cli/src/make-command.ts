@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { compare, type DatabaseProvider, differencesText, insertOrder, type Plan, referringTables, ringsOf, ringText, type SchemaModel } from '@migace/core';
-import { rowWriter, writeScript } from '@migace/postgresql';
-import { chosenSpellings } from '@migace/migql';
+import { compare, type DatabaseProvider, differencesText, insertOrder, type Plan, referringTables, ringsOf, ringText, type SchemaModel } from '@openbrod/migace-core';
+import { rowWriter, writeScript } from '@openbrod/migace-postgresql';
+import { chosenSpellings } from '@openbrod/migace-migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { generatedRows } from './baseline-command.js';
 import { compiledOf, count, expectedSchema, planOf, slashes } from './compile-command.js';

@@ -18,7 +18,7 @@ All 15 criteria of [M5.6](../specs/m5-6-descriptions-in-the-script.md) are built
 | The comments in the script | `described` and `withComment` in `databases/postgresql/src/script.ts` |
 | The description in the notice of a failed part | the last argument of `pg_temp.migace_begin` keeps it in the setting `migace.part_doc`; `pg_temp.migace_fail` adds `About this part:` and the text |
 | Two cases of the client contract | `clients/contract/cases/33-descriptions-of-snippets-and-parts.json`, `34-notice-of-a-failed-part.json` |
-| The texts for administrators | the section `For administrators` of every `construct.md`; generated into `migql/src/constructs/administrator-texts.ts`, exported as `ADMINISTRATOR_TEXTS` by `@migace/migql` |
+| The texts for administrators | the section `For administrators` of every `construct.md`; generated into `migql/src/constructs/administrator-texts.ts`, exported as `ADMINISTRATOR_TEXTS` by `@openbrod/migace-migql` |
 | The locks and rewrites of the texts, measured | `migql/test/server/locks-and-rewrites.test.ts`: the strongest lock in `pg_locks` while the transaction is open, and a new `relfilenode` for a rewrite |
 
 ## The form in the script

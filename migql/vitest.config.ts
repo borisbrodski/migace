@@ -7,8 +7,8 @@ export default defineConfig({
     resolve: {
         // The tests on a database use the sources of the other packages, so that nothing has to be built first.
         alias: {
-            '@migace/core': source('../core/src/index.ts'),
-            '@migace/postgresql': source('../databases/postgresql/src/index.ts'),
+            '@openbrod/migace-core': source('../core/src/index.ts'),
+            '@openbrod/migace-postgresql': source('../databases/postgresql/src/index.ts'),
         },
     },
     test: {

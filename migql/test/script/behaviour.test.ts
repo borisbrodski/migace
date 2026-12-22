@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { fingerprint } from '@migace/core';
-import { fingerprintOf, LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@migace/postgresql';
+import { fingerprint } from '@openbrod/migace-core';
+import { fingerprintOf, LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@openbrod/migace-postgresql';
 import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { projectWith } from '../plan/project-folder.js';
 import { BOOKSHOP_MIGRATIONS, createScriptDatabase, planOf, scriptOf, scriptWith } from './support.js';

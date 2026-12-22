@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { compare, type Database, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@migace/core';
-import { statementsOf } from '@migace/migql';
-import { applied, copyLine, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@migace/postgresql';
+import { compare, type Database, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@openbrod/migace-core';
+import { statementsOf } from '@openbrod/migace-migql';
+import { applied, copyLine, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, DEFAULT_SCRIPT, expectedSchema, failureText, notComparedLines, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';

@@ -11,9 +11,9 @@ const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 export default defineConfig({
     resolve: {
         alias: {
-            '@migace/core': source('core/src/index.ts'),
-            '@migace/postgresql': source('databases/postgresql/src/index.ts'),
-            '@migace/migql': source('migql/src/api.ts'),
+            '@openbrod/migace-core': source('core/src/index.ts'),
+            '@openbrod/migace-postgresql': source('databases/postgresql/src/index.ts'),
+            '@openbrod/migace-migql': source('migql/src/api.ts'),
         },
     },
     test: {

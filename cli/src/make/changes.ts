@@ -1,4 +1,4 @@
-import { type CheckConstraint, type Column, type Domain, type EnumType, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, ringsOf, type SchemaModel, type Sequence, type Table } from '@migace/core';
+import { type CheckConstraint, type Column, type Domain, type EnumType, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, ringsOf, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 
 /**
  * One difference between B, the database that the snippets of now reach, and A, the schema of `schema/`, with what

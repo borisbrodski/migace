@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import { fingerprintOf, LEDGER_FORMAT, runOn, runScript } from '@migace/postgresql';
+import { fingerprintOf, LEDGER_FORMAT, runOn, runScript } from '@openbrod/migace-postgresql';
 import { fromDump } from './proof-support.js';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf, scriptWith } from './support.js';
 

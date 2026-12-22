@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { Database } from '@migace/core';
+import type { Database } from '@openbrod/migace-core';
 import { installedPackage, PGLITE } from '../src/pglite-database.js';
 import { PostgresqlSchemaReader } from '../src/schema-reader.js';
 

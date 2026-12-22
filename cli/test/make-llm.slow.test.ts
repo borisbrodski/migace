@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PGLITE } from '@migace/postgresql';
+import { PGLITE } from '@openbrod/migace-postgresql';
 import { describe, expect, test } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { makeCommand } from '../src/make-command.js';

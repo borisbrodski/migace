@@ -1,4 +1,4 @@
-import type { PlanCondition } from '@migace/core';
+import type { PlanCondition } from '@openbrod/migace-core';
 import { AstUtils } from 'langium';
 import type { Expression, Part, QuantifierCheck, VerifyEntry } from '../../src/generated/ast.js';
 import { isColumnRef, isSelect, isVerifyEntry, isWhenEntry } from '../../src/generated/ast.js';

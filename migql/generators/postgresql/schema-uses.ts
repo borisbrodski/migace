@@ -1,4 +1,4 @@
-import type { PlanPart } from '@migace/core';
+import type { PlanPart } from '@openbrod/migace-core';
 import { parseSync } from 'libpg-query';
 import { isRefused } from './native-statements.js';
 import type { SchemaFolder, SchemaObject, SchemaStatement } from './schema-folder.js';

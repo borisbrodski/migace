@@ -1,4 +1,4 @@
-import { ADMINISTRATOR_TEXTS } from '@migace/migql';
+import { ADMINISTRATOR_TEXTS } from '@openbrod/migace-migql';
 import { describe, expect, test } from 'vitest';
 import type { Change } from '../../src/make/changes.js';
 import { NAMING_SYSTEM, namedSnippets, namingQuestion } from '../../src/make/llm-names.js';

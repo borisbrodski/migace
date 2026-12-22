@@ -1,4 +1,4 @@
-import { type Database, type DatabaseRow, insertOrder, type PlanTestRow, referringTables, ringsOf, ringText } from '@migace/core';
+import { type Database, type DatabaseRow, insertOrder, type PlanTestRow, referringTables, ringsOf, ringText } from '@openbrod/migace-core';
 import { PostgresqlSchemaReader } from './schema-reader.js';
 
 /**

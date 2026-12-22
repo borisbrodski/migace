@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { ADMINISTRATOR_TEXTS } from '@migace/migql';
-import { PGLITE } from '@migace/postgresql';
+import { ADMINISTRATOR_TEXTS } from '@openbrod/migace-migql';
+import { PGLITE } from '@openbrod/migace-postgresql';
 import { describe, expect, test } from 'vitest';
 import { makeCommand, otherLines } from '../src/make-command.js';
 import { partsOf } from '../src/make/parts.js';

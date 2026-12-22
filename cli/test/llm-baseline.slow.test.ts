@@ -3,8 +3,8 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
-import { statementsOf } from '@migace/migql';
-import { loadStatements, PGLITE, type RowWriter } from '@migace/postgresql';
+import { statementsOf } from '@openbrod/migace-migql';
+import { loadStatements, PGLITE, type RowWriter } from '@openbrod/migace-postgresql';
 import { llmRowsOf } from '../src/baseline-command.js';
 import { bookshopCopy, mig } from './support.js';
 

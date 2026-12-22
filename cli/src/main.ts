@@ -1,5 +1,5 @@
 import * as fs from 'node:fs';
-import { PGLITE } from '@migace/postgresql';
+import { PGLITE } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Option } from './command.js';
 import { archiveCommand } from './archive-command.js';
 import { baselineCommand } from './baseline-command.js';

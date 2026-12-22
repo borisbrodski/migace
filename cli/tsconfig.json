@@ -3,9 +3,9 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
-      "@migace/core": ["../core/src/index.ts"],
-      "@migace/migql": ["../migql/src/api.ts"],
-      "@migace/postgresql": ["../databases/postgresql/src/index.ts"]
+      "@openbrod/migace-core": ["../core/src/index.ts"],
+      "@openbrod/migace-migql": ["../migql/src/api.ts"],
+      "@openbrod/migace-postgresql": ["../databases/postgresql/src/index.ts"]
     }
   },
   "include": ["src/**/*", "test/**/*", "vitest.config.ts"]

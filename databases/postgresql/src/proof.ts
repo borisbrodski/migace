@@ -1,4 +1,4 @@
-import type { Database, SchemaModel } from '@migace/core';
+import type { Database, SchemaModel } from '@openbrod/migace-core';
 import { runScript, ScriptFailed } from './runner.js';
 import { PostgresqlSchemaReader, type NotCompared } from './schema-reader.js';
 

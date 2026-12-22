@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { Table } from '@migace/core';
+import type { Table } from '@openbrod/migace-core';
 import { plainColumns, questionFor, rowsOf, SYSTEM } from '../src/llm-rows.js';
 
 const BOOK: Table = {

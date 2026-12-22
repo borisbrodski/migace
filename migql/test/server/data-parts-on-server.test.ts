@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { describe, expect, test } from 'vitest';
-import { runScript } from '@migace/postgresql';
+import { runScript } from '@openbrod/migace-postgresql';
 import { emptyLedgerScript, scriptWith } from '../script/support.js';
 import { executeOn, RUN_PARAMETERS, useServer } from './support.js';
 

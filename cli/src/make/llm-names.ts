@@ -1,4 +1,4 @@
-import { ADMINISTRATOR_TEXTS } from '@migace/migql';
+import { ADMINISTRATOR_TEXTS } from '@openbrod/migace-migql';
 import { firstJson } from '../llm.js';
 import { type GeneratedSnippet, inOrderOfNeeds, ordered } from './order.js';
 import type { GeneratedPart } from './parts.js';

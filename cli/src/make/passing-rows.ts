@@ -1,6 +1,6 @@
-import type { CheckConstraint, SchemaModel, Table } from '@migace/core';
-import { columnsOfCheck, valueForChecks } from '@migace/migql';
-import { RowRefused, type RowRequest, type RowWriter } from '@migace/postgresql';
+import type { CheckConstraint, SchemaModel, Table } from '@openbrod/migace-core';
+import { columnsOfCheck, valueForChecks } from '@openbrod/migace-migql';
+import { RowRefused, type RowRequest, type RowWriter } from '@openbrod/migace-postgresql';
 import type { TestEntry } from './files.js';
 import type { GeneratedSnippet } from './order.js';
 

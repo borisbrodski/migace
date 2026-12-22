@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { canonicalForm, compare, differencesText, fingerprint } from '@migace/core';
+import { canonicalForm, compare, differencesText, fingerprint } from '@openbrod/migace-core';
 import { createDatabase } from './support.js';
 
 const SCHEMA_FOLDER = fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url));

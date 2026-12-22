@@ -1,7 +1,7 @@
 import type {
     CheckConstraint, Column, Domain, EnumType, ForeignKey, Index, MaterializedView, MaterializedViewColumn, Routine, SchemaModel, SchemaReader, Sequence,
     Table, Trigger, View,
-} from '@migace/core';
+} from '@openbrod/migace-core';
 import * as catalog from './catalog-queries.js';
 
 type Row = Record<string, unknown>;

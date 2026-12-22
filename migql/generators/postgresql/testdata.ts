@@ -1,4 +1,4 @@
-import type { PlanTestRow, PlanTestValue, PlanSnippet } from '@migace/core';
+import type { PlanTestRow, PlanTestValue, PlanSnippet } from '@openbrod/migace-core';
 import { parseSync } from 'libpg-query';
 import type { Expression, Snippet } from '../../src/generated/ast.js';
 import {

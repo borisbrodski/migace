@@ -1,5 +1,5 @@
-import type { Database } from '@migace/core';
-import { PGLITE, readModel, rowWriter, type RowRequest } from '@migace/postgresql';
+import type { Database } from '@openbrod/migace-core';
+import { PGLITE, readModel, rowWriter, type RowRequest } from '@openbrod/migace-postgresql';
 import { loadModule } from 'libpg-query';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { testEntries, type TestEntry } from '../../src/make/files.js';

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { canonicalForm, compare, fingerprint, namesThatDifferOnlyInCase } from '@migace/core';
+import { canonicalForm, compare, fingerprint, namesThatDifferOnlyInCase } from '@openbrod/migace-core';
 import { createDatabase } from './support.js';
 
 const GOLDEN = fileURLToPath(new URL('./golden', import.meta.url));

@@ -4,10 +4,10 @@
     "noEmit": true,
     "strictPropertyInitialization": false,
     "paths": {
-      "@migace/core": [
+      "@openbrod/migace-core": [
         "../core/src/index.ts"
       ],
-      "@migace/postgresql": [
+      "@openbrod/migace-postgresql": [
         "../databases/postgresql/src/index.ts"
       ]
     }

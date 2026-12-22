@@ -8,9 +8,9 @@ export default defineConfig({
     root: source('.'),
     resolve: {
         alias: {
-            '@migace/core': source('../../../core/src/index.ts'),
-            '@migace/migql': source('../../../migql/src/api.ts'),
-            '@migace/postgresql': source('../../../databases/postgresql/src/index.ts'),
+            '@openbrod/migace-core': source('../../../core/src/index.ts'),
+            '@openbrod/migace-migql': source('../../../migql/src/api.ts'),
+            '@openbrod/migace-postgresql': source('../../../databases/postgresql/src/index.ts'),
         },
     },
     test: {

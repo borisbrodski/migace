@@ -1,4 +1,4 @@
-import type { PlanSnippet } from '@migace/core';
+import type { PlanSnippet } from '@openbrod/migace-core';
 import { describe, expect, test } from 'vitest';
 import { contextBuilder, earlierDescriptions, schemaContext } from '../src/llm-context.js';
 import { column, ID, model, table } from './make/models.js';

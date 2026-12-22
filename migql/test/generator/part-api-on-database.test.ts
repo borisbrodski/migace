@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { QUESTION_FUNCTIONS } from '@migace/postgresql';
+import { QUESTION_FUNCTIONS } from '@openbrod/migace-postgresql';
 import { expression } from '../../generators/postgresql/expressions.js';
 import { isWhenEntry } from '../../src/generated/ast.js';
 import { createMigql, lines } from '../support.js';

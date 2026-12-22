@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { Database, DatabaseProvider, Plan, SchemaModel } from '@migace/core';
-import { writeScript } from '@migace/postgresql';
+import type { Database, DatabaseProvider, Plan, SchemaModel } from '@openbrod/migace-core';
+import { writeScript } from '@openbrod/migace-postgresql';
 import type { Invocation } from './command.js';
 import { planOf } from './compile-command.js';
 import { UsageError } from './errors.js';

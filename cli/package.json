@@ -1,5 +1,5 @@
 {
-  "name": "@migace/cli",
+  "name": "@openbrod/migace-cli",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -14,9 +14,9 @@
     "test:slow": "vitest run --config vitest.slow.config.ts"
   },
   "dependencies": {
-    "@migace/core": "*",
-    "@migace/migql": "*",
-    "@migace/postgresql": "*",
+    "@openbrod/migace-core": "*",
+    "@openbrod/migace-migql": "*",
+    "@openbrod/migace-postgresql": "*",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

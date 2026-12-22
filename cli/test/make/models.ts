@@ -1,4 +1,4 @@
-import type { Column, SchemaModel, Table } from '@migace/core';
+import type { Column, SchemaModel, Table } from '@openbrod/migace-core';
 
 /** A model with only the given tables, for the tests of mig make. */
 export function model(tables: Table[], more: Partial<SchemaModel> = {}): SchemaModel {

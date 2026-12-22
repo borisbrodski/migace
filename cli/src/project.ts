@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { DatabaseProvider } from '@migace/core';
+import type { DatabaseProvider } from '@openbrod/migace-core';
 import { UsageError } from './errors.js';
 import type { Invocation, Option } from './command.js';
 import { readSettings, type Settings } from './settings.js';

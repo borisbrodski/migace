@@ -3,9 +3,9 @@ import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import type { DatabaseProvider } from '@migace/core';
-import { compilePlan, loadProject } from '@migace/migql';
-import { fingerprintOf, PGLITE, writeScript } from '@migace/postgresql';
+import type { DatabaseProvider } from '@openbrod/migace-core';
+import { compilePlan, loadProject } from '@openbrod/migace-migql';
+import { fingerprintOf, PGLITE, writeScript } from '@openbrod/migace-postgresql';
 import { compileCommand } from '../src/compile-command.js';
 import { bookshopCopy, folderWith, mig } from './support.js';
 

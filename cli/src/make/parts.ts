@@ -1,5 +1,5 @@
-import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@migace/core';
-import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } from '@migace/migql';
+import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
+import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } from '@openbrod/migace-migql';
 import type { Change, RenameQuestion } from './changes.js';
 import type { CheckQuestion } from './passing-rows.js';
 import { hasSqlValueWord, migqlDefault, migqlType, name, postgresqlType, slug } from './sql.js';

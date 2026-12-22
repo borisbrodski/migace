@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { compileProject, loadProject, PlanError } from '@migace/migql';
+import { compileProject, loadProject, PlanError } from '@openbrod/migace-migql';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Change } from '../../src/make/changes.js';
 import { fileName, snippetText, stampsFor } from '../../src/make/files.js';

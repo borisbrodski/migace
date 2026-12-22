@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
-import type { PlanPart } from '@migace/core';
+import type { PlanPart } from '@openbrod/migace-core';
 import { compilePlan, PlanError } from '../../generators/postgresql/plan.js';
 import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
 import { limits, namesIn, objectsUsedBy, viewsGoneFor } from '../../generators/postgresql/schema-uses.js';

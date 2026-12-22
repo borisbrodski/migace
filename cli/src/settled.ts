@@ -1,5 +1,5 @@
-import type { Database } from '@migace/core';
-import { guardSnippets, type Ledger, loadProject, readReleases, signText, type UnsettledSign, unsettledSigns } from '@migace/migql';
+import type { Database } from '@openbrod/migace-core';
+import { guardSnippets, type Ledger, loadProject, readReleases, signText, type UnsettledSign, unsettledSigns } from '@openbrod/migace-migql';
 import type { Project } from './project.js';
 
 /** The option that confirms a baseline that is not at a settled state. Its name is provisional. */

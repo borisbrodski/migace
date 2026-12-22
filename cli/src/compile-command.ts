@@ -1,9 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { Database, DatabaseProvider, Plan, SchemaModel } from '@migace/core';
-import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readSchemaFolder, RELEASED_PART } from '@migace/migql';
-import { CHANGED_WITHOUT_EFFECT } from '@migace/migql';
-import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@migace/postgresql';
+import type { Database, DatabaseProvider, Plan, SchemaModel } from '@openbrod/migace-core';
+import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readSchemaFolder, RELEASED_PART } from '@openbrod/migace-migql';
+import { CHANGED_WITHOUT_EFFECT } from '@openbrod/migace-migql';
+import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { type Painter, painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';

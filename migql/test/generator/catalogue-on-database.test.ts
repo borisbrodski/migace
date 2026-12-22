@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { compare, differencesText } from '@migace/core';
+import { compare, differencesText } from '@openbrod/migace-core';
 import { generateSteps } from '../../generators/postgresql/index.js';
 import { isDoEntry } from '../../src/generated/ast.js';
 import { partsOf } from '../../src/model/snippet.js';

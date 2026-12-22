@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { SchemaModel } from '@migace/core';
+import type { SchemaModel } from '@openbrod/migace-core';
 import { mergeNotCompared, PostgresqlSchemaReader, type Query } from '../src/index.js';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { createDatabase } from './support.js';

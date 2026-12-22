@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import type { Database, Plan, PlanPart } from '@migace/core';
+import type { Database, Plan, PlanPart } from '@openbrod/migace-core';
 import { PGLITE } from '../src/pglite-database.js';
 import { applied, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
 import { writeScript } from '../src/script.js';

@@ -1,4 +1,4 @@
-import type { DatabaseProvider } from '@migace/core';
+import type { DatabaseProvider } from '@openbrod/migace-core';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { PROJECT_OPTIONS, projectOf } from './project.js';
 import { shownValue } from './settings.js';

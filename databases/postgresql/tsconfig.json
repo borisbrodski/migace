@@ -3,7 +3,7 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
-      "@migace/core": [
+      "@openbrod/migace-core": [
         "../../core/src/index.ts"
       ]
     }

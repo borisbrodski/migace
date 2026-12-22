@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { writeScript } from '@migace/postgresql';
+import { writeScript } from '@openbrod/migace-postgresql';
 import { projectWith } from '../plan/project-folder.js';
 import { createScriptDatabase, planOf } from './support.js';
 

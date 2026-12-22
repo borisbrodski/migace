@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Change } from '../../src/make/changes.js';
-import { ADMINISTRATOR_TEXTS } from '@migace/migql';
+import { ADMINISTRATOR_TEXTS } from '@openbrod/migace-migql';
 import { type GeneratedPart, partsOf, type Questions } from '../../src/make/parts.js';
 import { column, CUSTOMER, ID, model, table } from './models.js';
 

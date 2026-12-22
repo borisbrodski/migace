@@ -1,4 +1,4 @@
-import { connected } from '@migace/core';
+import { connected } from '@openbrod/migace-core';
 import type { TestEntry } from './files.js';
 import type { GeneratedPart } from './parts.js';
 import { slug } from './sql.js';

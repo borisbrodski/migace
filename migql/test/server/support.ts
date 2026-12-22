@@ -2,8 +2,8 @@ import * as fs from 'node:fs';
 import { loadModule } from 'libpg-query';
 import pg from 'pg';
 import { afterAll, beforeAll } from 'vitest';
-import type { Database, SchemaModel } from '@migace/core';
-import { type Execute, loadStatements, PostgresqlSchemaReader, runScript, startTemporaryServer, type TemporaryServer } from '@migace/postgresql';
+import type { Database, SchemaModel } from '@openbrod/migace-core';
+import { type Execute, loadStatements, PostgresqlSchemaReader, runScript, startTemporaryServer, type TemporaryServer } from '@openbrod/migace-postgresql';
 import { statementsOf } from '../../generators/postgresql/schema-folder.js';
 import { BOOKSHOP_DUMP } from '../script/proof-support.js';
 

@@ -1,5 +1,5 @@
-import type { Column } from '@migace/core';
-import { expressionProblem } from '@migace/migql';
+import type { Column } from '@openbrod/migace-core';
+import { expressionProblem } from '@openbrod/migace-migql';
 import type { Questions } from './parts.js';
 import { migqlType, postgresqlType } from './sql.js';
 

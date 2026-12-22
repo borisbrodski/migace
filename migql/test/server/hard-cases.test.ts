@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { describe, expect, test } from 'vitest';
-import { compare, differencesText } from '@migace/core';
-import { fingerprintOf, runScript } from '@migace/postgresql';
+import { compare, differencesText } from '@openbrod/migace-core';
+import { fingerprintOf, runScript } from '@openbrod/migace-postgresql';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, emptyLedgerScript, scriptOf, scriptWith } from '../script/support.js';
 import { executeOn, RUN_PARAMETERS, useServer } from './support.js';
 

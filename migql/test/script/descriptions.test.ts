@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { writeScript } from '@migace/postgresql';
+import { writeScript } from '@openbrod/migace-postgresql';
 import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { projectWith } from '../plan/project-folder.js';
 import { createScriptDatabase, planOf, scriptOf, scriptWith } from './support.js';

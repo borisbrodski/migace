@@ -1,4 +1,4 @@
-import type { Column, Table } from '@migace/core';
+import type { Column, Table } from '@openbrod/migace-core';
 import { firstJson } from './llm.js';
 import { columnLine } from './llm-context.js';
 

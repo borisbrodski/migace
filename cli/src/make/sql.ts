@@ -1,5 +1,5 @@
-import type { Column } from '@migace/core';
-import { writtenName } from '@migace/migql';
+import type { Column } from '@openbrod/migace-core';
+import { writtenName } from '@openbrod/migace-migql';
 
 /** The types that MigQL knows, by the name of PostgreSQL's catalog, and how MigQL writes them. */
 const MIGQL_TYPES: Record<string, string> = {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { LEDGER_FORMAT } from '@migace/postgresql';
+import { LEDGER_FORMAT } from '@openbrod/migace-postgresql';
 import { createScriptDatabase, scriptWith } from './support.js';
 
 const { empty, exec, rows, run, runFailing } = createScriptDatabase();

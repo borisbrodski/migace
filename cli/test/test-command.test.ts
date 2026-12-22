@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { PGLITE, loadStatements, runOn } from '@migace/postgresql';
-import { statementsOf } from '@migace/migql';
+import { PGLITE, loadStatements, runOn } from '@openbrod/migace-postgresql';
+import { statementsOf } from '@openbrod/migace-migql';
 import { bookshopCopy, folderWith, mig, temporaryFolder } from './support.js';
 
 const edit = (folder: string, file: string, change: (text: string) => string) =>

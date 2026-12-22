@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Plan, PlanCondition, PlanObject, PlanPart, PlanSnippet, PlanStep } from '@migace/core';
+import type { Plan, PlanCondition, PlanObject, PlanPart, PlanSnippet, PlanStep } from '@openbrod/migace-core';
 
 /** The version of the format of the script: its marker lines and what a runner has to do with them. */
 export const SCRIPT_FORMAT = 1;

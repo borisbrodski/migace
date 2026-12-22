@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { loadStatements, PGLITE } from '@migace/postgresql';
-import { statementsOf } from '@migace/migql';
+import { loadStatements, PGLITE } from '@openbrod/migace-postgresql';
+import { statementsOf } from '@openbrod/migace-migql';
 import { bookshopCopy, folderWith, mig } from './support.js';
 
 const steps = (stdout: string) => stdout.split('\n').filter(line => /^\S/.test(line));

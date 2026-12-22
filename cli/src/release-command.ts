@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { DatabaseProvider } from '@migace/core';
-import { fingerprintOf, writeScript } from '@migace/postgresql';
-import { guardSnippets, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@migace/migql';
+import type { DatabaseProvider } from '@openbrod/migace-core';
+import { fingerprintOf, writeScript } from '@openbrod/migace-postgresql';
+import { guardSnippets, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@openbrod/migace-migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { compiledOf, count, shownPath, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';

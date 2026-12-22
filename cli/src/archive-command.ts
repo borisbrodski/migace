@@ -1,12 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { DatabaseProvider } from '@migace/core';
-import { guardSnippets, readReleases } from '@migace/migql';
+import type { DatabaseProvider } from '@openbrod/migace-core';
+import { guardSnippets, readReleases } from '@openbrod/migace-migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { compiledOf, count, shownPath } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { painter } from './paint.js';
-import type { UnsettledSign } from '@migace/migql';
+import type { UnsettledSign } from '@openbrod/migace-migql';
 import { startOf } from './path.js';
 import { PROJECT_OPTIONS, projectOf } from './project.js';
 import { ACCEPT_UNSETTLED, signsOf, unsettledNote, unsettledStop } from './settled.js';

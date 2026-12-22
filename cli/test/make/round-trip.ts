@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { compare, type Database, differencesText, referringTables, ringsOf, ringText, type SchemaModel } from '@migace/core';
-import { compileProject, loadProject, PlanError } from '@migace/migql';
-import { PGLITE, readModel, rowWriter, runOn, runWithTestData, writeScript } from '@migace/postgresql';
+import { compare, type Database, differencesText, referringTables, ringsOf, ringText, type SchemaModel } from '@openbrod/migace-core';
+import { compileProject, loadProject, PlanError } from '@openbrod/migace-migql';
+import { PGLITE, readModel, rowWriter, runOn, runWithTestData, writeScript } from '@openbrod/migace-postgresql';
 import { generatedRows } from '../../src/baseline-command.js';
 import { changesBetween } from '../../src/make/changes.js';
 import { fileName, snippetText, stampsFor } from '../../src/make/files.js';

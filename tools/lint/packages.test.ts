@@ -23,13 +23,13 @@ describe('The package cli', () => {
 
         expect(json('package.json').workspaces).toContain('cli');
         expect(cli.bin).toEqual({ mig: 'bin/mig.mjs' });
-        expect(Object.keys(cli.dependencies)).toEqual(expect.arrayContaining(['@migace/core', '@migace/migql', '@migace/postgresql']));
+        expect(Object.keys(cli.dependencies)).toEqual(expect.arrayContaining(['@openbrod/migace-core', '@openbrod/migace-migql', '@openbrod/migace-postgresql']));
     });
 
     test('is used by no other package', () => {
         for (const file of ['core/package.json', 'migql/package.json', 'databases/postgresql/package.json']) {
             const { dependencies = {}, devDependencies = {} } = json(file) as Record<string, Record<string, string>>;
-            expect({ ...dependencies, ...devDependencies }, file).not.toHaveProperty('@migace/cli');
+            expect({ ...dependencies, ...devDependencies }, file).not.toHaveProperty('@openbrod/migace-cli');
         }
         const importing = ['core', 'migql', 'databases'].flatMap(sources).filter(file => /from '(@migace\/cli|(\.\.\/)+cli\/)/.test(fs.readFileSync(path.join(root, file), 'utf8')));
         expect(importing).toEqual([]);

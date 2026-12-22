@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { type Database, type DatabaseProvider, insertOrder, referringTables, type Ring, ringText, type SchemaModel, type Table } from '@migace/core';
-import { computedColumns, readModel, rowWriter, RowRefused, type RowRequest, type RowWriter, runOn, writeScript } from '@migace/postgresql';
+import { type Database, type DatabaseProvider, insertOrder, referringTables, type Ring, ringText, type SchemaModel, type Table } from '@openbrod/migace-core';
+import { computedColumns, readModel, rowWriter, RowRefused, type RowRequest, type RowWriter, runOn, writeScript } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { count, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
@@ -11,7 +11,7 @@ import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
 import { contextBuilder, earlierDescriptions } from './llm-context.js';
 import { plainColumns, questionFor, rowsOf, SYSTEM } from './llm-rows.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
-import { readReleases } from '@migace/migql';
+import { readReleases } from '@openbrod/migace-migql';
 import { ACCEPT_UNSETTLED, atRelease, notAtRelease, signsOf, unsettledNote, unsettledStop } from './settled.js';
 import { Proof } from './test-command.js';
 

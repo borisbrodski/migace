@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { insertOrder, type Reference } from '@migace/core';
+import { insertOrder, type Reference } from '@openbrod/migace-core';
 import type { GeneratedSnippet } from './order.js';
 import type { GeneratedPart, PartBody } from './parts.js';
 import { name } from './sql.js';

@@ -5,7 +5,7 @@
     "rootDir": "src",
     "outDir": "out",
     "paths": {
-      "@migace/core": [
+      "@openbrod/migace-core": [
         "../../core/out/index.d.ts"
       ]
     }

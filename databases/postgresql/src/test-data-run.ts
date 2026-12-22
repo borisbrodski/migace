@@ -1,4 +1,4 @@
-import { canBeEmpty, type Database, type Plan, type PlanSnippet, type PlanTestRow, type SchemaModel, type Table } from '@migace/core';
+import { canBeEmpty, type Database, type Plan, type PlanSnippet, type PlanTestRow, type SchemaModel, type Table } from '@openbrod/migace-core';
 import { failureOf, readModel, type RunResult } from './proof.js';
 import { runScript, ScriptFailed } from './runner.js';
 import { RowRefused, rowWriter } from './test-rows.js';

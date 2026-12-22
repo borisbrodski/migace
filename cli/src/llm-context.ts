@@ -1,4 +1,4 @@
-import type { Column, PlanSnippet, SchemaModel, Table } from '@migace/core';
+import type { Column, PlanSnippet, SchemaModel, Table } from '@openbrod/migace-core';
 
 /**
  * The context of every question to an LLM: a text of the schema with its comments, what matters most first, as long

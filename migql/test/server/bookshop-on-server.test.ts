@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { canonicalForm, compare, type Difference, differencesText, fingerprint } from '@migace/core';
-import { readModel, runOn, runScript } from '@migace/postgresql';
+import { canonicalForm, compare, type Difference, differencesText, fingerprint } from '@openbrod/migace-core';
+import { readModel, runOn, runScript } from '@openbrod/migace-postgresql';
 import { bookshopBaseline } from '../script/proof-support.js';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, scriptOf } from '../script/support.js';
 import { executeOn, LEDGER, RUN_PARAMETERS, useServer } from './support.js';
@@ -81,7 +81,7 @@ describe('The bookshop script on a real server', () => {
     // M4.2-AC-21
     test('the time to start a server, to copy the prepared database and to run the script is measured', async () => {
         const script = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
-        const { startTemporaryServer } = await import('@migace/postgresql');
+        const { startTemporaryServer } = await import('@openbrod/migace-postgresql');
         const startServer = performance.now();
         const second = await startTemporaryServer();
         const started = performance.now();

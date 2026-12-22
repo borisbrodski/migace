@@ -1,4 +1,4 @@
-import type { Plan, PlanBatch, PlanPart, PlanSnippet } from '@migace/core';
+import type { Plan, PlanBatch, PlanPart, PlanSnippet } from '@openbrod/migace-core';
 import { loadModule, parseSync } from 'libpg-query';
 import { type AstNode, GrammarUtils } from 'langium';
 import type { BatchEntry, ExpectRowsEntry, Part } from '../../src/generated/ast.js';

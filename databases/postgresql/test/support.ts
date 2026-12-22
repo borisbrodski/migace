@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import type { Extensions } from '@electric-sql/pglite';
-import type { SchemaModel } from '@migace/core';
+import type { SchemaModel } from '@openbrod/migace-core';
 import { PostgresqlSchemaReader, type Query, type ReadOptions } from '../src/index.js';
 
 /**

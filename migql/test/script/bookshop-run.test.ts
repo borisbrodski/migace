@@ -2,8 +2,8 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadModule, parseSync } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { compare, differencesText, fingerprint } from '@migace/core';
-import { readModel, runOn, secondRun } from '@migace/postgresql';
+import { compare, differencesText, fingerprint } from '@openbrod/migace-core';
+import { readModel, runOn, secondRun } from '@openbrod/migace-postgresql';
 import { bookshopBaseline } from './proof-support.js';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, scriptOf } from './support.js';
 

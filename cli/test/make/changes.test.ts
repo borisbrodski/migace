@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { SchemaModel } from '@migace/core';
+import type { SchemaModel } from '@openbrod/migace-core';
 import { changesBetween, type RenameQuestion } from '../../src/make/changes.js';
 import { column, CUSTOMER, ID, model, table } from './models.js';
 

@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { compare, differencesText } from '@migace/core';
+import { compare, differencesText } from '@openbrod/migace-core';
 import { BOOKSHOP_MIGRATIONS, scriptOf } from '../script/support.js';
 import { LEDGER, useServer } from './support.js';
 

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { pgDump } from '@electric-sql/pglite-tools/pg_dump';
-import type { Database, DatabaseProvider, DatabaseRow } from '@migace/core';
+import type { Database, DatabaseProvider, DatabaseRow } from '@openbrod/migace-core';
 
 /**
  * The databases of a command as PGlite instances in memory: one instance per database. Nothing is written to

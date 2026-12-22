@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { compare, differencesText } from '@migace/core';
+import { compare, differencesText } from '@openbrod/migace-core';
 import { createMigql, lines } from '../support.js';
 import { createBookshopDatabase } from './database.js';
 

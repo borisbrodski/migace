@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import type { Database, PlanTestRow } from '@migace/core';
+import type { Database, PlanTestRow } from '@openbrod/migace-core';
 import { PGLITE } from '../src/pglite-database.js';
 import { computedColumns, RowRefused, rowWriter } from '../src/test-rows.js';
 
