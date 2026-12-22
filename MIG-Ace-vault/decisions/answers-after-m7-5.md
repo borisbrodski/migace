@@ -39,6 +39,17 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 100 The phases | The full version, not a reduced one. |
 | A proof with `<=` | The comparison of two schemas, which is `==` today, is extended by `<=`. After `start` the proof verifies with `<=` that nothing important was removed; after `finish` it verifies with `==` that the schema is exactly the one of the create scripts. So native DDL is supported without MIG-Ace having to understand it. |
 
+## Third round, 22 December 2026
+
+| Topic | Decision |
+|---|---|
+| Checks of statements | The proof with `<=` decides, but the simple checks of statements stay: the language server can evaluate them and warn while the author types. Only the low-hanging fruit, such as a drop, a rename or `not null`; nothing elaborate. |
+| 101 The start of a Java application | The application packs the migration script and its metadata file. The runner offers methods such as `migrateIfRequired`, or `migrateStart` and `migrateFinish`, that take a JDBC connection or what gives one, and for PostgreSQL the schema when it is not the default. The method reads the metadata, usually through the class loader, selects the fingerprint of the schema, and decides whether to run the script. |
+| 102 What `old` is | In a rolling upgrade, `old` is the last state on which `finish` was called. It is not the baseline, which is a release of years ago. |
+| 103 Views and functions | With rolling upgrades, an existing function or view is not changed. A change is always a new function or view, such as `…_v2`, `…_v3`. What to do with triggers is not clear yet. |
+
+The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `upgrades: rolling` or `stopped`. The rules for views, functions and the `<=` proof hold for `rolling`. A project that upgrades with the application stopped changes its views and functions as before.
+
 ## What follows
 
 The specs [M9.1](../specs/m9-1-npm-package.md) to [M9.4](../specs/m9-4-staging-and-sample-projects.md) cover the package, the start check, the Gradle plugin and the samples. The phases and the editors get specs of their own, after the questions they raise are answered: 17 and 100 for the phases.

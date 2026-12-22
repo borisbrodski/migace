@@ -80,7 +80,9 @@ Whether `start` refuses when the last finished release is older than `compatible
 - A difference that breaks a rule fails the proof, with the part that caused it when the proof can tell, and the advice: mark the part `phase: finish`.
 - The check of statements that the older design had (question 100, layer b) becomes a help for the author and for `mig make`, which marks the parts it knows. The proof with `<=` is what decides.
 - The proof shows that the structure fits. It does not show that the data fits: when a new instance writes `email` and an old one reads `mail`, the two columns must be kept equal between `start` and `finish`. That is the work of the actions that carry both phases.
-- Which schema is `old`, and how views and functions are treated, are questions 102 and 103.
+- `old` is the last state on which `finish` ran. **[decided]** Where the proof reads its `schema/` is question 102.
+- An existing view or function is never changed in a project with rolling upgrades; a change is a new one under a new name. **[decided]** The proof enforces it: a view or a function of `old` must be in `started` with the same definition. A new one is created at `start`; one that `schema/` no longer has is dropped at `finish`. Triggers are question 103.
+- The simple checks of statements stay as warnings of the language server and as help for `mig make`: a drop, a rename, `not null`, a narrower type. **[decided]** that they stay small.
 
 ## What is proven
 
