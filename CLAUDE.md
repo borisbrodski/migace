@@ -27,7 +27,7 @@ Read only the notes a task needs. Do not load the whole vault.
 - **Two stages of tests.** `npm test` is the fast stage: run it in every TDD cycle and before every commit. `npm run test:slow` is the slow stage: run it before every push, and always after a change of `cli/src/make/`, of the schema model, of the reader or of the generators. A slow test file is named `*.slow.test.ts`.
 - **Deliberate breaks run in a copy.** A series of deliberate breaks runs in a copy of the repository, with `node tools/break-series.mjs`, never in the working copy. A session ends with a clean `git status`, or says in its last note what is not committed and why.
 - **Git in tests.** A test calls git only through `tools/testing/git.ts`, which runs it without the settings of the system and of the user. A test of `tools/` fails otherwise.
-- **Tests.** No test may need Docker. The workflow runs everything on Linux, Windows and macOS; check it after a push with `gh run list`. See `MIG-Ace-vault/testing/test-concept.md`.
+- **Tests.** No test may need Docker, except the tests with a cluster (`npm run test:cluster`), which run on the hardware of a developer and not in the workflow. The workflow runs everything on Linux, Windows and macOS; check it after a push with `gh run list`. See `MIG-Ace-vault/testing/test-concept.md`.
 - **MigQL.** The language of snippets is called MigQL. Its code is in `migql/`, its notes in `MIG-Ace-vault/migql/`, its files end in `.migql.yaml`.
 - **Langium.** MigQL is built and tested with `langium-tools`. Read `MIG-Ace-vault/migql/langium-tools.md` first.
 - **Invented names.** Command names, option names and setting names on the website are provisional unless the vault marks them `[decided]`.

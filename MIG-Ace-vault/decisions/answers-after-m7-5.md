@@ -50,6 +50,10 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | Rolling upgrades in a cluster | `start` and `finish` must be easy to attach to the states of a rollout in Kubernetes. With containers of several versions running, `finish` must be chosen correctly, two migration scripts never run at the same time, and a run does not lock the database for its whole time, only where it must. This is tested on a real cluster. The owner has a k3s cluster that the coder may get access to. |
 
+| Which versions run | The database is not asked which versions of the application run: a container can be killed and leave its record behind. A list of instances with a heartbeat is rejected too: it is not fail-safe, because an application that does not call it lets `finish` go beyond a running version. Kubernetes is asked. Before `finish`, the lowest running version is determined. |
+| Lock of a run | The advisory lock of the migration script is fine. |
+| 104 Tests with a cluster | `npm run test:cluster` is an exception to the rule that no test needs Docker. It does not run in the workflow on GitHub, it runs on the hardware of a developer. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `upgrades: rolling` or `stopped`. The rules for views, functions and the `<=` proof hold for `rolling`. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

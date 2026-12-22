@@ -120,7 +120,16 @@ So a container of an older version can never finish for a newer one, and a `fini
 | after the last old pod is gone | `finish` | one Job after the rollout (`post-upgrade` hook, `PostSync` hook, or a step of the pipeline after `kubectl rollout status`). Not a pod at its start: a pod does not know whether older pods are left. |
 | after `finish` | the start check | an old pod that starts now fails its check and never gets ready; the cluster does not send it requests. |
 
-Who makes sure that no older instance is left when `finish` runs is question 105.
+**What the database records, and what not.** The meta table holds the state of the *schema*: which script was started and which was finished. The script writes it in the transaction that ends the phase, so a killed run leaves the state before. It says nothing about which containers run. **[decided]** The database is never asked that, and there is no list of instances with a heartbeat.
 
-**Tests.** The rules of the table, two runners at the same time, and a run next to a writing application are tested with several processes on a real PostgreSQL, in the stage of `npm run test:server`; that needs no cluster. The attachment to a rollout is tested on a real cluster, in a stage of its own that reads a kubeconfig; question 104.
+**Which versions run: Kubernetes is asked.** **[decided]** for the principle, **[direction]** for the steps:
+
+1. The pod template carries the fingerprint of the script that the image holds, as a label, provisionally `migace.openbrod.org/fingerprint`. The build writes the value; the Gradle plugin offers it.
+2. `finish` of N first writes the state `finishing N` into the meta table, in a transaction of its own. From then on the start check of an older version fails, so no older pod can become ready behind the back of the next step.
+3. It lists the pods of the application through the API of the cluster, by a label selector, in the namespaces that the project names. Every pod counts that is not ended: pending, running, not ready, terminating.
+4. It goes on only when every such pod carries the fingerprint of N. A pod with another fingerprint, a pod without the label, an answer that cannot be read and a missing right each stop it: no information means no `finish`. The message names the pods and their versions, the lowest first. The state goes back to `started N`.
+
+The limit: the cluster knows its pods only. An instance that runs elsewhere, in another cluster or outside any, is not seen; the project names what to ask, and the documentation says so.
+
+**Tests.** The rules of the table, two runners at the same time, and a run next to a writing application are tested with several processes on a real PostgreSQL, in the stage of `npm run test:server`; that needs no cluster. The attachment to a rollout is tested on a real cluster with `npm run test:cluster`, which reads a kubeconfig. **[decided]** It may need Docker, it does not run in the workflow, it runs on the hardware of a developer; the owner's k3s is one such cluster.
 
