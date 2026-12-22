@@ -129,7 +129,9 @@ describe('The install of the package', () => {
 // M9.1-AC-04
 describe('The installed package', () => {
     test('needs no file of the repository: it stands outside of it, is no link into it, and its code names no path of it', () => {
-        expect(path.relative(ROOT, installed).startsWith('..')).toBe(true);
+        // Outside: the way from the repository leads upwards first, or, on Windows, to another drive.
+        const way = path.relative(ROOT, installed);
+        expect(way.startsWith('..') || path.isAbsolute(way), way).toBe(true);
         expect(fs.realpathSync(installed)).toBe(installed);
         expect(fs.lstatSync(installed).isSymbolicLink()).toBe(false);
         for (const file of files(installed)) {

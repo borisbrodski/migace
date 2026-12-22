@@ -43,7 +43,7 @@ The spec [M9.1](../specs/m9-1-npm-package.md) is built: `npm run package` writes
 | `mig --version` | 0.34 s | 0.04 s from the repository, 0.02 s from the package |
 | `mig test` of the bookshop | 3.6 s | 3.3 s |
 
-Measured on the developer's computer. The numbers of the Linux runner are printed by the workflow, in the step `The times of the commands of the package on this system`, and are added below.
+Measured on the developer's computer. On the Linux runner of the workflow, run 50996239047 of 22 December, the installed package took 0.02 s for `mig --version` and 0.37 s for `mig compile` of the bookshop, each the shortest of three runs; the limits of AC-08 are 0.5 s and 2 s. The workflow prints the numbers of every run in the step `The times of the commands of the package on this system`.
 
 ## The dependencies of the package (AC-05)
 
@@ -73,6 +73,10 @@ Bundled into the code, with their licences in the package: `langium` 4.4.2 (MIT)
 Written before their code and seen to fail: the tests of the scope, of the version, of the engine that is not loaded, of the version of PostgreSQL without a database, of the start and of the check of Node, and of the manifest and the lock. The tests of the installed package were written before the workflow steps and the script `alone.mjs`, and after the packaging tool, against which they ran at once; 15 of 16 passed at the first run, and the one that failed had read the start file wrongly.
 
 The file `tools/break-series/breaks/m9-1-npm-package.json` has 31 deliberate breaks of the new code: the version tool, the manifest and the lock, the start, the check of Node, and the version of PostgreSQL without a database. All 31 were noticed at the first run.
+
+## The first run of the workflow
+
+Linux, macOS and the job `package-alone` were green at once. On Windows one check of the test failed, not the package: the test said that the installed package stands outside the repository when the way from the repository to it starts with `..`. On the Windows runner the temporary folder is on another drive, and the way between two drives is an absolute path. The check now takes both.
 
 ## Not done
 
