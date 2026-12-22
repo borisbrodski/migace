@@ -79,6 +79,10 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 114 The new version before `finish` | A rename in the DSL results in several actions when HA is enabled: at `start` the new column is created, the data is copied and a synchronizing trigger is set up; at `finish` it is cleaned up. `<=` proves that the old release still works, `==` after `finish` that the new one works. The owner asks whether `>=` should check the new release before `finish`; the review says yes, see [Upgrade phases](../architecture/upgrade-phases.md). |
 | 115a Test data in a walk | The dump of the baseline holds the DDL and the test data of the earlier, retired snippets, or rows made by hand. |
 
+| 111 Status of every release | With HA activated, every release says whether it matters for HA. A release file without the status stops the commands. |
+| Switching HA on and off | There must be a clear way to activate HA in an existing project and to deactivate it, and documentation that describes both. |
+| Test data, restated | Every snippet adds or fixes test data. After every snippet MIG-Ace makes sure that the minimal rule holds: every mandatory column has at least one row with a value, every column that accepts empty has at least two rows, one empty and one with a value. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
