@@ -34,19 +34,21 @@ spec:
               containerPort: 8080
           env:
             {{- include "migace.env" . | nindent 12 }}
-            - name: SPRING_DATASOURCE_URL
+            - name: BOOKSHOP_DB_URL
               value: {{ .Values.migace.database.url | quote }}
-            - name: SPRING_DATASOURCE_USERNAME
+            - name: BOOKSHOP_DB_USER
               value: {{ .Values.migace.database.user | quote }}
-            - name: SPRING_DATASOURCE_PASSWORD
+            # The Jobs of the chart migrate. The application only checks its schema, and does not start on a wrong one.
+            - name: BOOKSHOP_DATABASE
+              value: check
+            - name: BOOKSHOP_DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.migace.database.passwordSecret.name | quote }}
                   key: {{ .Values.migace.database.passwordSecret.key | quote }}
-          # The start check of the application decides whether the pod gets ready: a pod of a release that the schema has left behind never does.
+          # The application opens its port when its start check has passed: a pod of a release that the schema has left behind never gets ready.
           readinessProbe:
-            httpGet:
-              path: /actuator/health/readiness
+            tcpSocket:
               port: http
           securityContext:
             allowPrivilegeEscalation: false

@@ -25,3 +25,40 @@ In the files, replace the names, the image, the fingerprint and the address of t
 - `npm run test:tools` renders the chart with Helm and checks what it gives: `tools/kubernetes/chart.test.ts`. A computer without Helm leaves these tests out.
 - `npm run test:java` tests the reading of the cluster with recorded answers of its API, and the access over TLS against a local server.
 - After a change of the chart, write the plain YAML again: `node tools/kubernetes/render.mjs`.
+
+## The tests on a cluster
+
+`npm run test:cluster` installs the sample of `samples/spring-boot-bookshop/` into a cluster and upgrades it from its first release to its second, with the chart of this folder. It runs on your hardware and in no other stage: not in `npm test`, and not in the workflow.
+
+```sh
+KUBECONFIG=/path/to/a/kubeconfig npm run test:cluster
+```
+
+- **The cluster** is the one of the file that `KUBECONFIG` names. Without the variable the command stops and says so. Use a cluster for tests: the tests read nothing of the file themselves, and `kubectl` and `helm` act with the rights it gives.
+- **What they need here:** `kubectl`, `helm`, `docker`, a JDK, and the network for the images `postgres:18`, `eclipse-temurin:21-jre`, `curlimages/curl` and `registry.k8s.io/pause`.
+- **What they need there:** about 3 GB of memory for the pods: PostgreSQL, up to five pods of the application at a time, the Jobs and a client.
+- **What they leave:** nothing. They work in a namespace of their own, `migace-test-<number>`, which they create and remove. The namespace enforces the level `restricted` of pod security, so every pod runs under the limits of OpenShift.
+- **Their state:** they were written without a cluster at hand and have not run on one yet. See the journal of M7.10.
+
+The tests build one image for each release of the sample. How an image gets into a cluster depends on the cluster:
+
+| Cluster | What to set |
+|---|---|
+| kind | Nothing. The tests see the context `kind-<name>` and call `kind load docker-image`. |
+| k3d | `MIGACE_CLUSTER_LOAD='k3d image import {image} -c <name>'` |
+| k3s | `MIGACE_CLUSTER_LOAD='docker save {image} \| sudo k3s ctr images import -'` (the `\|` is a plain `|`) |
+| Any cluster that reads a registry | `MIGACE_CLUSTER_REGISTRY=registry.example.org/tests`, a registry that you may push to |
+
+**On kind:**
+
+```sh
+kind create cluster --name migace --kubeconfig ~/migace-kind.kubeconfig
+KUBECONFIG=~/migace-kind.kubeconfig npm run test:cluster
+kind delete cluster --name migace
+```
+
+**On k3s:** k3s writes its kubeconfig to `/etc/rancher/k3s/k3s.yaml`, which only root reads. Copy it to a file of your own, then:
+
+```sh
+KUBECONFIG=~/migace-k3s.kubeconfig MIGACE_CLUSTER_LOAD='docker save {image} | sudo k3s ctr images import -' npm run test:cluster
+```

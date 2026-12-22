@@ -43,18 +43,19 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.annotations['migace.openbrod.org/fingerprint']
-            - name: SPRING_DATASOURCE_URL
+            - name: BOOKSHOP_DB_URL
               value: jdbc:postgresql://postgresql:5432/bookshop
-            - name: SPRING_DATASOURCE_USERNAME
+            - name: BOOKSHOP_DB_USER
               value: bookshop
-            - name: SPRING_DATASOURCE_PASSWORD
+            - name: BOOKSHOP_DATABASE
+              value: check
+            - name: BOOKSHOP_DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: bookshop-database
                   key: password
           readinessProbe:
-            httpGet:
-              path: /actuator/health/readiness
+            tcpSocket:
               port: http
           securityContext:
             allowPrivilegeEscalation: false

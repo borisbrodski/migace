@@ -6,7 +6,7 @@ milestones: [M7.10]
 
 # M7.10 Rolling upgrades in a cluster
 
-The spec [M7.10](../specs/m7-10-rolling-upgrades-in-a-cluster.md) is built as far as it needs no cluster: the criteria 01 to 11. The tests on a cluster, the criteria 12 to 18, come next; they need a cluster that the owner names.
+The spec [M7.10](../specs/m7-10-rolling-upgrades-in-a-cluster.md) is built as far as it needs no cluster: the criteria 01 to 11. The tests on a cluster, the criteria 13 to 18, are written and were not run: the session had no cluster. Question [116](../questions/open-questions.md) asks the owner for one.
 
 ## Where the code is
 
@@ -37,7 +37,28 @@ The spec [M7.10](../specs/m7-10-rolling-upgrades-in-a-cluster.md) is built as fa
 - **The chart.** A library chart: `migace.resources` gives the ServiceAccount, the Role and the RoleBinding (also in every namespace of `migace.namespaces`), the Job of `start` as a `pre-install` and `pre-upgrade` hook, and for `finish` a CronJob that is suspended and scheduled for the 31st of February. With `migace.finish.run` there is also a Job as a `post-install` and `post-upgrade` hook.
 - **The security of the pods** (AC-10): no user id, `runAsNonRoot`, the seccomp profile of the runtime, no capability, no privilege escalation, a read-only root file system, one `emptyDir` at `/tmp`.
 
+## The tests on a cluster, and what was proven without one
+
+- **`npm run test:cluster`** (AC-12) is `tests/cluster/`. Its setup reads `KUBECONFIG` and stops without it with one sentence; it checks that the file is there, that `kubectl`, `helm` and `docker` are, and that the cluster answers. Nothing of the file is read by the tests. No other stage and no workflow names the command; tests in `tools/kubernetes/cluster-stage.test.ts` hold that.
+- **The tests themselves** (`rolling-upgrade.test.ts`, AC-13 to AC-18) build an image of each release of the sample, create a namespace that enforces the level `restricted`, start the official image of PostgreSQL there, install the first release with the chart, upgrade to the second while a pod reads and writes through the Service, and then go through the cases of `finish`. **They have never run.** The first run will find mistakes in them.
+- **The session did not use a cluster.** `KUBECONFIG` was not set. The computer has a kubeconfig of its owner; it was not read. A cluster of kind in the Docker of the computer was not made either: other containers of the owner run there, and memory was short.
+
+What stands in for the cluster until then, and did run:
+
+| What | Where | Result |
+|---|---|---|
+| The sample as a project with rolling upgrades: a name, `ha.enabled`, its release 1.0.0 written again as relevant, the HA baseline. Both releases build with Gradle, and the build of the second proves the walk from the first. | `tests/samples/rolling.test.ts`, in `npm run test:samples` | passes |
+| The rolling upgrade of the sample on a real PostgreSQL, with the JARs: three runners ask for `start` at once and each part runs once; the first release serves through `start`; a pod of each release starts and both serve side by side; `finish`; then the first release does not start and names both fingerprints. | the same file | passes |
+| The application in the environment of a pod: without the two variables, and with the fingerprint of the other release, it does not start. | the same file | passes |
+| The image of the tests, by hand: the runner starts in it with a user id of 123456, a read-only root file system, `/tmp` as a tmpfs, no capability and no new privileges. | `docker run` once, images removed afterwards | it starts and goes as far as the connection to the database |
+
+So the database side of AC-13, AC-14, AC-15 and AC-18 is proven, and the reading of the cluster and the chart are proven each by itself. What only a cluster can show is their sum: the hooks of Helm in order, the rights of the service account, the downward API, pod security, and the timing of a rollout.
+
 ## What differs from the spec, and what is open
+
+Questions [116 to 118](../questions/open-questions.md) are for the owner.
+
+- **Who asks for `start`** (117). AC-13 says that three pods ask. In the chart the Job asks, once.
 
 - **`kubectl create job --from` takes a CronJob only.** So the phase finish is there as a CronJob that never runs by itself. The spec speaks of a Job that is off by default.
 - **The rights are hooks.** The Job of `start` runs before Helm installs the release, so the ServiceAccount, the Role and the RoleBinding must be there before it. As hooks they are, and `helm uninstall` leaves them behind; the page says how to remove them.
