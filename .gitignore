@@ -1,6 +1,7 @@
 .private-words
 node_modules/
 dist/
+/build/
 out/
 migql/src/generated/
 coverage/

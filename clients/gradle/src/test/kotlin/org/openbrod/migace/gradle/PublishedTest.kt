@@ -21,6 +21,16 @@ class PublishedTest {
         assertTrue(File(Shop.PLUGIN_REPOSITORY, "org/openbrod/migace/org.openbrod.migace.gradle.plugin/$version").isDirectory)
         assertTrue(File(Shop.PLUGIN_REPOSITORY, "org/openbrod/migace/migace-gradle-plugin/$version").isDirectory)
 
+        // Both POMs say what a repository of artifacts asks for: what it is, where it is from, and its licence.
+        // A snapshot is published again with every build; the newest file is the one of this build.
+        for (artifact in listOf("migace-gradle-plugin", "org.openbrod.migace.gradle.plugin")) {
+            val pom = File(Shop.PLUGIN_REPOSITORY, "org/openbrod/migace/$artifact/$version").listFiles()!!.filter { it.name.endsWith(".pom") }.maxByOrNull { it.name }!!.readText()
+            for (element in listOf("<name>MIG-Ace Gradle plugin</name>", "<description>", "<url>https://migace.openbrod.org</url>",
+                "<name>Apache License, Version 2.0</name>", "<connection>scm:git:https://github.com/borisbrodski/migace.git</connection>")) {
+                assertTrue(pom.contains(element), "$artifact has no $element:\n$pom")
+            }
+        }
+
         for (gradle in Shop.GRADLE_VERSIONS) {
             val shop = Shop(File(folder, gradle).apply { mkdirs() }, gradle, published = true)
 

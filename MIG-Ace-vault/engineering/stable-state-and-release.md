@@ -36,6 +36,7 @@ Run on a clean working copy of `candidate` that is up to date.
 | Real PostgreSQL, newest version | `npm run test:server` | all pass; its first lines name the installation and the version |
 | Real PostgreSQL, oldest supported version | the same with `MIGACE_POSTGRESQL_BINARIES` set to the folder of the other installation | all pass |
 | Java | `npm run test:java` | tests and coverage limits pass |
+| The samples | `npm run test:samples`: stages every artifact and runs the sample projects with them; on a computer whose PostgreSQL is older than 15 only the builds of the samples can pass. Needs the network | all pass |
 | Gradle plugin | `npm run test:gradle`: builds the npm package, then `./gradlew check` in `clients/gradle/`; needs the network | unit tests, coverage limits and the builds with Gradle TestKit pass |
 
 ### 3. Do the tests notice mistakes?
@@ -124,4 +125,20 @@ Everything of "Stable state", and:
 4. The job that runs at night is listed in the workflow page; it starts only from the file on `main`.
 5. A note in `journal/` says what was released.
 
-Version numbers, tags, a list of changes and the publishing of packages are added to this list when the first package is published.
+### 6. A release of MIG-Ace itself
+
+The steps above publish the website and the state of `candidate`. A release of the artifacts, from 0.1.0 on, has these steps more ([M9.4](../specs/m9-4-staging-and-sample-projects.md)). **[direction]**; the publishing itself is the owner's.
+
+| Step | How | Who |
+|---|---|---|
+| The version | `node tools/version.mjs <version>` writes the version without `-dev` into `version.txt` and every place that repeats it. A test compares the places | session |
+| Staging | `npm run stage` builds every artifact into `build/staging/`: the npm package in `npm/`, and in `maven/` the start check, the runner, the Gradle plugin and its marker, each with sources, Javadoc, POM and checksums. It ends with the list of what a public release still lacks | session |
+| The samples | `npm run test:samples`: the samples in `samples/` use the staged artifacts by coordinates and version. The job `samples` of the workflow does the same on the three systems | session, then the workflow |
+| What the staging lacks | The list of `npm run stage` must be empty but for what the owner gives at publishing: the signatures. The `<developers>` of the POMs are the owner's to decide and to write into `clients/java/build.gradle` and `clients/gradle/build.gradle.kts` | owner |
+| npm | `npm publish` of `dist/migace-<version>.tgz`, with the one-time code of the account. The name `migace` is reserved, see [Reserving names](reserving-names.md) | owner |
+| Maven Central | The files of `build/staging/maven/`, signed, are uploaded for the namespace `org.openbrod`. The namespace must be verified once in the account of the owner at the Central Portal, and the public part of the signing key must be on a key server | owner |
+| The Gradle plugin | It is taken from Maven Central by `pluginManagement { repositories { mavenCentral() } }`. The plugin portal of Gradle is not used by the first versions | - |
+| The tag | `git tag v<version>` on the commit that was published, pushed | owner or session |
+| After the release | `node tools/version.mjs <next version>-dev`; the samples lose the lines for the staging folder in their settings; the website loses its banner (M9.5) | session |
+
+A list of changes is added to this list with the second release.

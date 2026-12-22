@@ -1,0 +1,89 @@
+{
+  "command": "npx vitest run --config tools/vitest.config.ts samples/samples stage/stage",
+  "breaks": [
+    {
+      "name": "stage: the marker of the plugin is not expected",
+      "file": "tools/stage/stage.mjs",
+      "text": "    { artifact: 'org.openbrod.migace.gradle.plugin', files: ['.pom'] },\n",
+      "replacement": ""
+    },
+    {
+      "name": "stage: the Javadoc is not expected",
+      "file": "tools/stage/stage.mjs",
+      "text": "const ARTIFACT = ['.jar', '-sources.jar', '-javadoc.jar', '.pom'];",
+      "replacement": "const ARTIFACT = ['.jar', '-sources.jar', '.pom'];"
+    },
+    {
+      "name": "stage: the checksums are not expected",
+      "file": "tools/stage/stage.mjs",
+      "text": "            return [file, ...SUMS.map(sum => `${file}.${sum}`)];",
+      "replacement": "            return [file];"
+    },
+    {
+      "name": "stage: the npm package is not expected",
+      "file": "tools/stage/stage.mjs",
+      "text": "        `npm/migace-${version}.tgz`,\n",
+      "replacement": ""
+    },
+    {
+      "name": "stage: a snapshot is read with the time in its file names",
+      "file": "tools/stage/stage.mjs",
+      "text": "`-${maven}`)).sort();",
+      "replacement": "'$&')).sort();"
+    },
+    {
+      "name": "release: a version between two releases is fine",
+      "file": "tools/stage/stage.mjs",
+      "text": "    if (mavenVersion(version) !== version) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "release: signatures are not asked for",
+      "file": "tools/stage/stage.mjs",
+      "text": "    const unsigned = signed.filter(file => !there.includes(`${file}.asc`));",
+      "replacement": "    const unsigned = [];"
+    },
+    {
+      "name": "release: one file without a signature is not named",
+      "file": "tools/stage/stage.mjs",
+      "text": "        gaps.push(...unsigned.map(file => `The file ${file} has no signature (.asc).`));",
+      "replacement": ""
+    },
+    {
+      "name": "release: the developers of a POM are not asked for",
+      "file": "tools/stage/stage.mjs",
+      "text": "const POM_ELEMENTS = ['name', 'description', 'url', 'licenses', 'developers', 'scm'];",
+      "replacement": "const POM_ELEMENTS = ['name', 'description', 'url', 'licenses', 'scm'];"
+    },
+    {
+      "name": "release: the licence of a POM is not asked for",
+      "file": "tools/stage/stage.mjs",
+      "text": "const POM_ELEMENTS = ['name', 'description', 'url', 'licenses', 'developers', 'scm'];",
+      "replacement": "const POM_ELEMENTS = ['name', 'description', 'url', 'developers', 'scm'];"
+    },
+    {
+      "name": "samples: the build names a folder of the repository",
+      "file": "samples/spring-boot-bookshop/settings.gradle.kts",
+      "text": "rootProject.name = \"spring-boot-bookshop\"",
+      "replacement": "rootProject.name = \"spring-boot-bookshop\"\nincludeBuild(\"../../clients/gradle\")"
+    },
+    {
+      "name": "samples: the first state knows the language",
+      "file": "samples/spring-boot-bookshop/first-state/src/main/java/shop/Book.java",
+      "text": "/** A book of the shop. */",
+      "replacement": "/** A book of the shop, without its language. */"
+    },
+    {
+      "name": "workflow: the samples run on Linux only",
+      "file": ".github/workflows/build.yml",
+      "text": "    if: github.ref == 'refs/heads/candidate' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [ubuntu-latest, windows-latest, macos-latest]\n    runs-on: ${{ matrix.os }}\n    timeout-minutes: 40",
+      "replacement": "    if: github.ref == 'refs/heads/candidate' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [ubuntu-latest]\n    runs-on: ${{ matrix.os }}\n    timeout-minutes: 40"
+    },
+    {
+      "name": "scripts: the samples are part of the fast stage",
+      "file": "package.json",
+      "text": "\"test\": \"npm run test --workspaces --if-present && npm run test:tools && npm run test:acceptance\",",
+      "replacement": "\"test\": \"npm run test --workspaces --if-present && npm run test:tools && npm run test:acceptance && npm run test:samples\","
+    }
+  ]
+}

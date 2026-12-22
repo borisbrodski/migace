@@ -1,0 +1,8 @@
+{
+  "name": "plain-java-bookshop",
+  "private": true,
+  "description": "A sample of MIG-Ace without a build tool and without a framework.",
+  "devDependencies": {
+    "migace": "0.1.0"
+  }
+}

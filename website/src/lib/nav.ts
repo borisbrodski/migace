@@ -49,6 +49,7 @@ export const docsNav: NavGroup[] = [
       { title: 'Complete example', href: '/docs/complete-example/' },
       { title: 'Commands', href: '/docs/commands/' },
       { title: 'The Gradle plugin', href: '/docs/gradle-plugin/' },
+      { title: 'With Spring Boot', href: '/docs/spring-boot/' },
       { title: 'Configuration', href: '/docs/configuration/' },
       { title: 'Editor support', href: '/docs/editor-support/' },
       { title: 'How MIG-Ace is tested', href: '/docs/quality/' },

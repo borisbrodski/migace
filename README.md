@@ -38,6 +38,8 @@ npm test               # the fast stage of the tests; needs no database server, 
 npm run test:slow      # the slow stage: the round trips of mig make and whole commands on the bookshop; before a push
 npm run test:java      # the tests of the Java runner, with Gradle; needs a JDK
 npm run test:gradle    # builds the npm package, then the tests of the Gradle plugin; needs a JDK and the network
+npm run stage          # every artifact in build/staging/, as a stranger would get it, and what a public release still lacks
+npm run test:samples   # stages, then builds and starts the sample projects in samples/ with the staged artifacts
 npm run test:server    # the tests on a real PostgreSQL that is installed on this computer; no Docker
 npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generated; review the diff
 ```
@@ -52,8 +54,8 @@ npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generat
 | TypeScript: lines / branches / functions | 99.2 % / 95.4 % / 99.4 % | 99 % / 94 % / 99 % |
 | Java runner: lines / branches | 96 % / 95 % | 95 % / 94 % |
 | Mutation score, Java runner | 98 % | reported |
-| Tests, Gradle plugin | 86 unit tests, 20 builds with Gradle TestKit | all pass |
-| Gradle plugin: lines / branches | 98 % / 95 % | 98 % / 95 % |
+| Tests, Gradle plugin | 88 unit tests, 20 builds with Gradle TestKit | all pass |
+| Gradle plugin: lines / branches | 98 % / 95 % | 98 % / 94 % |
 | Mutation score, Gradle plugin | 89 % | 85 % |
 | Mutation score, `core/` | 95 % | reported |
 | Mutation score, `databases/postgresql/` | 93 % | reported |

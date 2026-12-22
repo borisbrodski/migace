@@ -1,0 +1,14 @@
+migration: 20261222-1051-book-language
+uid: 01MAEJJMDS3E0Z655AVWFCK3AC
+doc: Adds the column book.language
+
+parts:
+  - book-add-column-language:
+      doc: Adds the column book.language.
+      do: alter table book add column language varchar(2)
+
+testdata:
+  - table: book
+    fill: all
+  - table: book
+    fill: required

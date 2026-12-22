@@ -154,6 +154,49 @@ jobs:
           cd "$alone"
           node alone.mjs migace-*.tgz
 
+  samples:
+    # Before anything is published: "npm run stage" puts every artifact into a staging folder, and the sample projects
+    # in samples/ use them from there as a stranger would, by coordinates and version. On every system the Spring Boot
+    # sample is built, which proves its migrations. On Linux its JAR is started against a real PostgreSQL: an empty
+    # database, an upgrade with rows, and the refusal of a schema that is behind; and the plain Java sample runs.
+    if: github.ref == 'refs/heads/candidate' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A push builds its own commit; the nightly run builds candidate.
+          ref: ${{ github.event_name == 'push' && github.sha || 'candidate' }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+          cache: gradle
+          cache-dependency-path: |
+            clients/java/*.gradle
+            clients/gradle/*.gradle.kts
+            samples/*/*.gradle.kts
+      - name: PostgreSQL from the apt repository of the PostgreSQL project
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y "postgresql-$POSTGRESQL_MAJOR"
+          echo "MIGACE_POSTGRESQL_BINARIES=/usr/lib/postgresql/$POSTGRESQL_MAJOR" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm run test:samples
+
   node-download:
     # The Gradle plugin downloads the Node that it names from nodejs.org, checks it and builds with it. Every other test
     # of the download uses a server in the test: only this job needs nodejs.org.

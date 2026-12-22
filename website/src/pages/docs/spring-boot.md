@@ -1,0 +1,192 @@
+---
+layout: ../../layouts/Doc.astro
+title: With Spring Boot
+description: A Spring Boot application whose schema is what Hibernate expects - MIG-Ace proves the migrations in the build and runs them at the start.
+lead: This page follows a small Spring Boot application, the bookshop sample of the MIG-Ace repository. Hibernate says what the schema must be, MIG-Ace gets every database there, and the application refuses to work on any other schema.
+---
+
+The sample is in the repository of MIG-Ace, in `samples/spring-boot-bookshop/`. Every piece of code on this page is taken from it, and a test of MIG-Ace fails when the two differ. Other tests build the sample and start its JAR against a real PostgreSQL.
+
+## The build
+
+<!-- from samples/spring-boot-bookshop/build.gradle.kts -->
+```kotlin
+plugins {
+    java
+    id("org.springframework.boot") version "4.2.1"
+    id("io.spring.dependency-management") version "1.1.7"
+    // Proves the migrations in "check" and puts the migration script into the JAR.
+    id("org.openbrod.migace")
+}
+```
+
+The [Gradle plugin](/docs/gradle-plugin/) proves the migrations when you run `./gradlew check` and puts the migration script into the JAR. The application needs one library to run that script at its start:
+
+<!-- from samples/spring-boot-bookshop/build.gradle.kts -->
+```kotlin
+    // Runs the migration script at the start of the application and verifies the schema.
+    implementation("org.openbrod.migace:migace-runner:${property("migaceVersion")}")
+```
+
+The MIG-Ace project is in `src/main/migace/`: the desired schema in `schema/`, the snippets in `migrations/`, and a baseline of release 1.0.0 with rows in `baselines/`.
+
+## Hibernate writes the desired schema
+
+Nobody writes the tables of the bookshop by hand. Hibernate knows what it expects for the entities, and a small class writes that into the schema folder of the MIG-Ace project. It needs no database:
+
+<!-- from samples/spring-boot-bookshop/src/main/java/shop/GenerateSchema.java -->
+```java
+    /** Writes the statements that create the schema of the entities, for PostgreSQL. */
+    public static void write(Path file) throws IOException {
+        Files.createDirectories(file.toAbsolutePath().getParent());
+        Files.deleteIfExists(file);
+        StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
+            .applySetting("hibernate.dialect", "org.hibernate.dialect.PostgreSQLDialect")
+            // The file is written from the classes alone.
+            .applySetting("hibernate.boot.allow_jdbc_metadata_access", "false")
+            .build();
+        try {
+            Metadata metadata = new MetadataSources(registry)
+                .addAnnotatedClass(Book.class)
+                .addAnnotatedClass(Customer.class)
+                .addAnnotatedClass(Review.class)
+                .buildMetadata();
+            // The settings of JPA for a script of the schema: the statements that create it, into the file, and nothing to a database.
+            Map<String, Object> script = Map.of(
+                "jakarta.persistence.schema-generation.scripts.action", "create",
+                "jakarta.persistence.schema-generation.scripts.create-target", file.toString(),
+                "hibernate.format_sql", "true",
+                "hibernate.hbm2ddl.delimiter", ";");
+            SchemaManagementToolCoordinator.process(metadata, registry, script, action -> { });
+        } finally {
+            StandardServiceRegistryBuilder.destroy(registry);
+        }
+    }
+```
+
+The build has a task for it:
+
+<!-- from samples/spring-boot-bookshop/build.gradle.kts -->
+```kotlin
+tasks.register<JavaExec>("generateSchema") {
+    group = "migace"
+    description = "Writes the DDL that Hibernate expects for the entities into src/main/migace/schema/101-generated.sql."
+    // The classes and their libraries, without the resources: those carry the migration script, which needs this file first.
+    classpath = sourceSets.main.get().output.classesDirs + configurations.runtimeClasspath.get()
+    mainClass.set("shop.GenerateSchema")
+    args(layout.projectDirectory.file("src/main/migace/schema/101-generated.sql").asFile.path)
+}
+```
+
+A test of the sample compares the committed file with what Hibernate writes now. So a change of an entity that nobody followed up fails the build, and the message says what to do:
+
+<!-- from samples/spring-boot-bookshop/src/test/java/shop/SchemaIsWhatHibernateWritesTest.java -->
+```java
+    @Test
+    void theCommittedSchemaFileIsTheDdlOfTheEntities() throws IOException {
+        Path written = folder.resolve("101-generated.sql");
+
+        GenerateSchema.write(written);
+
+        assertEquals(text(Path.of(System.getProperty("bookshop.schema"))), text(written),
+            "An entity changed. Run ./gradlew generateSchema, then ./gradlew migMake for the snippet.");
+    }
+```
+
+## A change of an entity
+
+Version 1.1.0 of the sample gave a book a language:
+
+<!-- from samples/spring-boot-bookshop/src/main/java/shop/Book.java -->
+```java
+    // New in 1.1.0 of the sample. The snippet in src/main/migace/migrations/ adds the column to a database of 1.0.0.
+    @Column(name = "language", length = 2)
+    private String language;
+```
+
+Three commands followed:
+
+```text
+$ ./gradlew generateSchema     # Hibernate writes the schema file again, now with the column
+$ ./gradlew migMake            # MIG-Ace writes the snippet for the difference
+$ ./gradlew check              # the proof: a database of 1.0.0 with rows is migrated and compared
+```
+
+`migMake` wrote this snippet. It was not edited:
+
+<!-- from samples/spring-boot-bookshop/src/main/migace/migrations/20261222-1051-book-language.migql.yaml -->
+```yaml
+migration: 20261222-1051-book-language
+uid: 01MAEJJMDS3E0Z655AVWFCK3AC
+doc: Adds the column book.language
+
+parts:
+  - book-add-column-language:
+      doc: Adds the column book.language.
+      do: alter table book add column language varchar(2)
+
+testdata:
+  - table: book
+    fill: all
+  - table: book
+    fill: required
+```
+
+## At the start of the application
+
+<!-- from samples/spring-boot-bookshop/src/main/java/shop/DatabaseAtStart.java -->
+```java
+@Component
+public class DatabaseAtStart implements BeanPostProcessor {
+
+    private final Environment environment;
+
+    public DatabaseAtStart(Environment environment) {
+        this.environment = environment;
+    }
+
+    @Override
+    public Object postProcessAfterInitialization(Object bean, String beanName) {
+        if (bean instanceof DataSource dataSource) {
+            if ("check".equals(environment.getProperty("bookshop.database", "migrate"))) {
+                // An application that something else migrates, such as a step of the deployment: it only refuses a wrong schema.
+                MigAceCheck.forSchema(dataSource).verify();
+            } else {
+                MigAce.forSchema(dataSource).migrateIfRequired();
+            }
+        }
+        return bean;
+    }
+}
+```
+
+- The data source is the first thing of the application that reaches the database, and Hibernate needs it. The migration runs when the data source is ready, so Hibernate already finds the new schema.
+- `migrateIfRequired()` reads the script from the JAR, asks the database for its [fingerprint](/docs/desired-schema/#the-fingerprint), sends the script only when it is needed, and then verifies. See [Running migrations](/docs/running-migrations/#at-application-start).
+- An empty database is installed by the same call.
+- With `bookshop.database=check` the application only verifies. That is for a deployment that migrates in a step of its own.
+
+Hibernate changes nothing in the database. It only validates:
+
+<!-- from samples/spring-boot-bookshop/src/main/resources/application.properties -->
+```properties
+# Hibernate changes nothing in the database. It compares the tables with the entities and refuses to start when
+# they differ: MIG-Ace has brought the schema to the state of this build before.
+spring.jpa.hibernate.ddl-auto=validate
+```
+
+So two checks agree at every start: MIG-Ace has proven in the build that its script leads to the schema of `schema/`, and Hibernate finds that the schema fits the entities.
+
+## What the tests of the sample show
+
+| Test | What happens |
+|---|---|
+| The build | `./gradlew build` proves the migrations and puts the script into the JAR. MIG-Ace comes by coordinates and version only. |
+| An empty database | The JAR starts, installs the schema, and a request writes and reads a book. |
+| The upgrade | The JAR of 1.0.0 writes a book. The JAR of 1.1.0 starts on the same database, adds the column, and the book is still there. |
+| The refusal | The JAR of 1.1.0 with `bookshop.database=check` does not start on a database of 1.0.0. Its log has the reason: |
+
+```text
+SchemaOutOfDateException: The schema of the connection is not at the state of this application: the database holds the fingerprint s1:2bf9d235…2691ca353, and this build has s1:2a2c3484…8fee0d33b. Run the migration script of this build first.
+```
+
+There is a second sample without Gradle and without a framework, `samples/plain-java/`: `npx mig compile` writes the script, the runner sends it from a shell script, and a `main` method checks the schema with the small library `migace-check`.

@@ -203,6 +203,11 @@ publishing {
             name = 'test'
             url = layout.buildDirectory.dir('repository')
         }
+        // The staging folder of the repository, which "npm run stage" fills: a Maven repository as files.
+        maven {
+            name = 'staging'
+            url = file('../../build/staging/maven')
+        }
     }
 }
 

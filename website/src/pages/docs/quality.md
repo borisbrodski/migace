@@ -20,9 +20,9 @@ lead: A tool that changes production databases has to be tested harder than the 
 | **Line coverage, Java runner** | 96 % | at least 95 % |
 | **Branch coverage, Java runner** | 95 % | at least 94 % |
 | **Mutation score, Java runner** | 98 % (216 of 221) | reported |
-| **Tests, Gradle plugin** | 86 unit tests and 20 builds of a small project | all pass |
+| **Tests, Gradle plugin** | 88 unit tests and 20 builds of a small project | all pass |
 | **Line coverage, Gradle plugin** | 98 % | at least 98 % |
-| **Branch coverage, Gradle plugin** | 95 % | at least 95 % |
+| **Branch coverage, Gradle plugin** | 95 % | at least 94 % |
 | **Mutation score, Gradle plugin** | 89 % (183 of 206) | at least 85 % |
 | **Mutation score, schema model and comparison** | 95 % (313 of 328) | reported |
 | **Mutation score, PostgreSQL: script, runner, reader** | 93 % (1,471 of 1,588) | reported |

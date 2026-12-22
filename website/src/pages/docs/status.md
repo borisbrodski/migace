@@ -73,6 +73,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | The contract that every runner follows, as test cases that a runner in any language can use | Built |
 | The Java runner, as a library and as a program | Built, not published |
 | The options `--phase`, `--adopt` and `--maintenance` | Designed |
+| A [Spring Boot sample](/docs/spring-boot/) and a plain Java sample that use MIG-Ace by coordinates and version from a staging folder; their JARs are started against a real PostgreSQL in a test: install, upgrade with rows, refusal of a schema that is behind | Built |
 | The [Gradle plugin](/docs/gradle-plugin/): the commands as tasks, `check` proves the migrations, the script and its fingerprint file in the JAR; Node from the computer or downloaded with a checksum, npm or pnpm, offline mode; tested on Gradle 8.5 and 9.8 on Linux, Windows and macOS | Built, not published |
 
 ## The tool for developers

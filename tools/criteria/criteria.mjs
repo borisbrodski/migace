@@ -57,6 +57,7 @@ export const NOT_BY_A_TEST = {
     'M6.4-AC-21': 'the pages Generated snippets, Test data and status of the website',
     'M7.2-AC-26': 'the website pages Commands, The proof loop, Fixing mistakes and status, and the README of the bookshop',
     'M9.2-AC-13': 'the website pages Running migrations, Commands and status, and the README of clients/java',
+    'M9.4-AC-11': 'the note Stable state and release, section 6, and the journal of M9.4',
     'M9.3-AC-13': 'the website pages The Gradle plugin, Getting started, Commands and status',
     'M9.1-AC-10': 'the README of the repository, and the website pages Getting started and status',
     'M7.7-AC-19': 'the website pages Releases and branches, Fixing mistakes, Statements, Commands, The proof loop and status',

@@ -36,9 +36,13 @@ migace/
 ├─ tests/
 │  ├─ acceptance/            scenarios that run the tool as a user would
 │  ├─ package/               the npm package, installed into an empty folder outside the repository
+│  ├─ samples/               the sample projects, built and started with the staged artifacts
 │  └─ upgrade-paths/         simulation of customers upgrading through different paths
 ├─ examples/
 │  └─ bookshop/              the running example as a real project
+├─ samples/                  projects of their own that use MIG-Ace by coordinates and version, as a stranger would
+│  ├─ spring-boot-bookshop/  Spring Boot, JPA and the Gradle plugin; Hibernate writes the desired schema
+│  └─ plain-java/            no build tool and no framework: npx mig, the runner in a shell script, migace-check
 └─ website/
 ```
 

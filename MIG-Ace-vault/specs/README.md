@@ -49,7 +49,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M9.1 The npm package](m9-1-npm-package.md) | done; see the [journal](../journal/2026-12-22-m9-1-npm-package.md). The name is [reserved](../journal/2026-12-19-npm-name-reserved.md) |
 | [M9.2 The start check for Java applications](m9-2-start-check-for-java.md) | done; see the [journal](../journal/2026-12-22-m9-2-start-check-for-java.md) |
 | [M9.3 The Gradle plugin](m9-3-gradle-plugin.md) | done, before M9.2; see the [journal](../journal/2026-12-22-m9-3-gradle-plugin.md) |
-| [M9.4 A staging repository and sample projects](m9-4-staging-and-sample-projects.md) | open; after M9.3 |
+| [M9.4 A staging repository and sample projects](m9-4-staging-and-sample-projects.md) | done; see the [journal](../journal/2026-12-22-m9-4-staging-and-samples.md) |
 
 M3.1 comes first: it changes how every name is generated, and the expected files of the later specs depend on it. M3.2 comes second: it changes what `do` generates. M4.2 and M4.3 do not depend on each other.
 
