@@ -1,5 +1,5 @@
 import type { NameEntry, Part, Snippet } from '../generated/ast.js';
-import { isNameEntry, isPartsEntry } from '../generated/ast.js';
+import { isNameEntry, isPartsEntry, isPhaseEntry } from '../generated/ast.js';
 
 /** The entry that names the snippet: `migration:` or `repair:`. */
 export function nameEntry(snippet: Snippet): NameEntry | undefined {
@@ -28,4 +28,9 @@ export function markArchived(snippet: Snippet): void {
 
 export function isArchived(snippet: Snippet | undefined): boolean {
     return snippet !== undefined && ARCHIVED.has(snippet);
+}
+
+/** The phase of a part: `finish` when the part says so, and `start` otherwise. */
+export function phaseOf(part: Part): 'start' | 'finish' {
+    return part.entries.find(isPhaseEntry)?.phase === 'finish' ? 'finish' : 'start';
 }

@@ -163,8 +163,9 @@ ExpectRowsEntry:
     'expect-rows:' (map=FlowMap EOL | INDENT values+=ColumnValue+ DEDENT | min=INT ('..' max=INT)? EOL);
 
 PhaseEntry:
-    /** `finish` marks a part that breaks older application versions. It runs only when no older version is left. */
-    'phase:' phase='finish' EOL;
+    /** `finish` marks a part that breaks older application versions. It runs only when no older version is left.
+     * `start`, the default, is a part that is safe while older versions still run. */
+    'phase:' phase=('start' | 'finish') EOL;
 
 TodoEntry:
     /** An open decision. The migration script cannot be built while a todo is left. */
@@ -418,7 +419,7 @@ fragment TypeWords:
  */
 Name returns string:
     ID | QUOTED_ID
-    | 'value' | 'key' | 'date' | 'type' | 'data' | 'next' | 'required' | 'finish' | 'all' | 'by'
+    | 'value' | 'key' | 'date' | 'type' | 'data' | 'next' | 'required' | 'finish' | 'start' | 'all' | 'by'
     | 'create' | 'alter' | 'drop' | 'add' | 'rename' | 'update' | 'delete' | 'insert'
     | 'table' | 'column' | 'index' | 'sequence' | 'nullable' | 'has' | 'rows'
     | 'on' | 'to' | 'for' | 'into' | 'values' | 'action'

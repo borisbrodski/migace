@@ -47,7 +47,7 @@ Quotes stay part of the language in both ways of reading names: for a name with 
 
 The second group is kept small. **[direction]**
 
-- A keyword that can only stand at a place where no name can stand is accepted as a name without quotes. Today these are `value`, `key`, `date`, `type`, `data`, `next`, `required` and `finish`. Words of the YAML part, such as `do` and `rows`, are no keywords inside a statement at all.
+- A keyword that can only stand at a place where no name can stand is accepted as a name without quotes. Today these are `value`, `key`, `date`, `type`, `data`, `next`, `required`, `finish` and `start`. Words of the YAML part, such as `do` and `rows`, are no keywords inside a statement at all.
 - A keyword that can start or continue an expression or a clause needs quotes: `select`, `from`, `where`, `and`, `or`, `not`, `null`, `like`, `into` and similar words. The grammar would be ambiguous without them. These are words that need quotes in SQL as well.
 - [M3.1](../specs/m3-1-exact-names.md) goes through all keywords and writes the result into a list.
 

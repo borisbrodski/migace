@@ -64,7 +64,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | Protection of released snippets: an edit is a warning while you work and an error in `mig test` and `mig release`; [`changed: <reason>`](/docs/fixing-mistakes/) allows it | Built |
 | A release fails when a snippet of an older release is gone | Built for the release files in the tree; a release on a branch that was never merged is not found yet |
 | The order of snippets by release line, and the proof of every upgrade path between releases | Designed |
-| The phases `start` and `finish` for [upgrades without downtime](/docs/zero-downtime/) | Designed |
+| The phases `start` and `finish` for [upgrades without downtime](/docs/zero-downtime/) | Specified; built so far: the setting `ha.enabled`, `phase: start` and `phase: finish` on a part, and the rule that the start parts of a snippet come first. A run does not know phases yet |
 
 ## Running it
 

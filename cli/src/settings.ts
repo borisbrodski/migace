@@ -102,6 +102,16 @@ export const DEFINITIONS: Definition[] = [
         },
     },
     {
+        // Upgrades while older instances of the application run: the phases of a part and of a run.
+        name: 'ha.enabled', kind: 'project', default: false,
+        check: value => {
+            if (typeof value !== 'boolean') {
+                throw new WrongValue('ha.enabled takes true or false.');
+            }
+            return value;
+        },
+    },
+    {
         name: 'color', kind: 'machine', default: 'auto',
         check: value => {
             if (value !== 'auto' && value !== 'always' && value !== 'never') {

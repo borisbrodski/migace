@@ -656,8 +656,9 @@
           "maxProperties": 2
         },
         "phase": {
-          "description": "`finish` marks a part that breaks older application versions. It runs only when no older version is left.",
+          "description": "`finish` marks a part that breaks older application versions. It runs only when no older version is left. `start`, the default, is a part that is safe while older versions still run.",
           "enum": [
+            "start",
             "finish"
           ]
         },

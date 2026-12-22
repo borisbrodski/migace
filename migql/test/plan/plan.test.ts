@@ -202,6 +202,29 @@ describe('The plan', () => {
     });
 
     // M4.4-AC-40
+    // M7.8-AC-01
+    test('a part of the phase finish is marked in a project with ha.enabled; a part without the key and one with phase: start are not', async () => {
+        const plan = await compilePlan(await loadProject(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t', '  - q:', '      do: delete from u', '      phase: start',
+            '  - r:', '      do: delete from v', '      phase: finish'] })), { ha: true });
+
+        expect(plan.snippets[0].parts.map(part => [part.name, part.phase])).toEqual([['p', undefined], ['q', undefined], ['r', 'finish']]);
+    });
+
+    // M7.8, choice 1
+    test('phase: finish in a project without ha.enabled is an error that names the setting; phase: start is no error', async () => {
+        expect(await problemsOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t', '      phase: start', '  - q:', '      do: delete from u', '      phase: finish'] }))).toEqual([
+            '20260302-0900-a.migql.yaml, part "q": phase: finish needs ha.enabled: true in migace.yaml. Without it a run does everything at once, and the phase of a part has no meaning.',
+        ]);
+    });
+
+    // M7.8, choice 2
+    test('the phase counts for the checksum of a part when it is written', async () => {
+        const checksumOf = async (...more: string[]) => (await planOf({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t', ...more] })).snippets[0].parts[0].checksum;
+
+        expect(await checksumOf('      phase: start')).not.toBe(await checksumOf());
+        expect(await checksumOf('      phase: start')).not.toBe((await compilePlan(await loadProject(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t', '      phase: finish'] })), { ha: true })).snippets[0].parts[0].checksum);
+    });
+
     test('a retired part is marked with its reason, and keeps its steps', async () => {
         const plan = await planOf({ '20260302-0900-a': ['parts:', '  - p:', '      retired: The application fills it now.', '      do: delete from t', '  - q:', '      do: delete from u'] });
 

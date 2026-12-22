@@ -75,6 +75,7 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `select` | no | starts a subquery |
 | `sequence` | yes | as a question of the part API it continues with a name and `exists` |
 | `set` | no | starts a clause; a name before it would be read as an alias |
+| `start` | yes | the value of `phase` |
 | `table` | yes | follows a verb; as a question of the part API it continues with a name and `exists` or `has rows` |
 | `then` | no | continues `case` |
 | `time` | yes | only inside `with time zone`; as a type it is a name of the list |

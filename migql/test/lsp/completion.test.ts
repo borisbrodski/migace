@@ -77,8 +77,9 @@ describe('Completion: fixed values', () => {
         expect(await offered(lines(NAME, 'testdata:', '  - table: review', '    fill: <|>'))).toEqual(['all', 'required']);
     });
 
-    test('phase offers finish', async () => {
-        expect(await offered(lines(NAME, 'parts:', '  - p:', '      do: delete from t', '      phase: <|>'))).toEqual(['finish']);
+    // M7.8-AC-01
+    test('phase offers start and finish', async () => {
+        expect(await offered(lines(NAME, 'parts:', '  - p:', '      do: delete from t', '      phase: <|>'))).toEqual(['start', 'finish']);
     });
 
     test('requires-downtime offers true and false', async () => {

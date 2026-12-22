@@ -99,7 +99,7 @@ export const partBody: Context = {
         'verify-after': { value: 'statement', children: checks, list: true },
         'batch': statement,
         'expect-rows': { value: 'statement', children: { names: statement } },
-        'phase': { value: 'statement', words: ['finish'] },
+        'phase': { value: 'statement', words: ['start', 'finish'] },
         'todo': text,
         'retired': text,
         'former-names': formerNames,

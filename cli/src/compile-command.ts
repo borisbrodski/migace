@@ -102,7 +102,9 @@ export async function compiledOf(project: Project, invocation: Invocation, paint
     let compiled;
     let errors: Message[] = [];
     try {
-        compiled = await compileProject(loaded, { schemaFolder, ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version });
+        compiled = await compileProject(loaded, {
+            schemaFolder, ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),
+        });
     } catch (error) {
         if (!(error instanceof PlanError)) {
             throw error;

@@ -9,7 +9,7 @@ import {
 import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { constructOf } from '../../src/constructs/construct-of.js';
 import { boundsOf } from '../../src/expect-rows.js';
-import { nameEntry, partsOf, slugOf } from '../../src/model/snippet.js';
+import { nameEntry, partsOf, phaseOf, slugOf } from '../../src/model/snippet.js';
 import type { Project, ProjectSnippet } from '../../src/project.js';
 import { conditionsOf } from './conditions.js';
 import { generateSteps } from './index.js';
@@ -73,6 +73,8 @@ export interface CompileOptions {
     schemaFolder?: string;
     /** The lowest major version of PostgreSQL that the project runs on. A part may call only its functions. Default: the version of PGlite. */
     postgresqlVersion?: number;
+    /** The project upgrades while older instances of the application run (`ha.enabled`): its parts have phases. Default: no. */
+    ha?: boolean;
 }
 
 /**
@@ -105,7 +107,7 @@ export async function compileProject(project: Project, options: CompileOptions =
     });
     const snippets = project.snippets.filter(each => !each.archived)
         .sort(byName)
-        .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION));
+        .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, options.ha ?? false));
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
@@ -132,7 +134,7 @@ function compareNames(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function compileSnippet(source: ProjectSnippet, problems: Message[], objects: SchemaObject[], findings: Message[], version: number): PlanSnippet | undefined {
+function compileSnippet(source: ProjectSnippet, problems: Message[], objects: SchemaObject[], findings: Message[], version: number, ha: boolean): PlanSnippet | undefined {
     const snippet = source.snippet;
     const uid = snippet.entries.find(isUidEntry)?.value;
     if (!uid) {
@@ -142,7 +144,7 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
     const doc = snippet.entries.find(isDocEntry)?.text.trimEnd();
     const testRows = testRowsOf(snippet, source.file);
     const partPlace = (part: Part) => placeOf(source, part, `${source.file}, part "${part.name}"`);
-    const parts = partsOf(snippet).map(part => attempt(() => compilePart(part, source.checksums.get(part.name) ?? ''), problems, partPlace(part)));
+    const parts = partsOf(snippet).map(part => attempt(() => inPhase(compilePart(part, source.checksums.get(part.name) ?? ''), part, ha), problems, partPlace(part)));
     partsOf(snippet).forEach((part, index) => {
         const compiled = parts[index];
         if (!compiled) {
@@ -197,6 +199,17 @@ function attempt<T>(compile: () => T, problems: Message[], place: Place): T | un
         problems.push(at(place, error instanceof Error ? error.message : String(error)));
         return undefined;
     }
+}
+
+/** The compiled part with its phase. Only a project that upgrades while the application runs has a phase `finish`. */
+function inPhase(compiled: PlanPart, part: Part, ha: boolean): PlanPart {
+    if (phaseOf(part) === 'start') {
+        return compiled;
+    }
+    if (!ha) {
+        throw new Error('phase: finish needs ha.enabled: true in migace.yaml. Without it a run does everything at once, and the phase of a part has no meaning.');
+    }
+    return { ...compiled, phase: 'finish' };
 }
 
 function compilePart(part: Part, checksum: string): PlanPart {

@@ -49,6 +49,7 @@ reference-tables:
 | `compatible-with` | The oldest application version that may run during an upgrade. See [Zero-downtime changes](/docs/zero-downtime/). | the current release |
 | `reference-tables` | Tables whose rows are compared too. See [New and existing databases](/docs/first-run/). | none |
 | `ledger.prefix` | The name prefix of the ledger tables. | `mig_` |
+| `ha.enabled` | The project upgrades while older instances of the application still run: a part can be of the phase `finish`. See [Zero-downtime changes](/docs/zero-downtime/). | `false` |
 
 ## The user file
 

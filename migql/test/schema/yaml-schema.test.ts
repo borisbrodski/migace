@@ -92,7 +92,8 @@ describe('YAML schema: what it describes', () => {
         expect(accepts('migration: 20260302-0900-x\nrequires-downtime: true\n')).toBe(true);
         expect(accepts('migration: 20260302-0900-x\nrequires-downtime: sometimes\n')).toBe(false);
         expect(accepts('migration: 20260302-0900-x\nparts:\n  - p:\n      do: delete from t\n      phase: finish\n')).toBe(true);
-        expect(accepts('migration: 20260302-0900-x\nparts:\n  - p:\n      do: delete from t\n      phase: start\n')).toBe(false);
+        expect(accepts('migration: 20260302-0900-x\nparts:\n  - p:\n      do: delete from t\n      phase: start\n')).toBe(true);
+        expect(accepts('migration: 20260302-0900-x\nparts:\n  - p:\n      do: delete from t\n      phase: later\n')).toBe(false);
         expect(accepts('migration: 20260302-0900-x\ntestdata:\n  - table: t\n    fill: required\n')).toBe(true);
         expect(accepts('migration: 20260302-0900-x\ntestdata:\n  - table: t\n    fill: some\n')).toBe(false);
     });

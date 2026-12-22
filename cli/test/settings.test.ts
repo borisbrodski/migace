@@ -24,6 +24,8 @@ const DEFAULTS = [
     ['releases', 'releases/', 'default'],
     ['archive', 'archive/', 'default'],
     ['ledger.prefix', 'mig_', 'default'],
+    // M7.8, choice 1
+    ['ha.enabled', 'false', 'default'],
     ['color', 'auto', 'default'],
     ['llm.endpoint', 'none', 'default'],
     ['llm.model', 'none', 'default'],
@@ -125,7 +127,7 @@ describe('A key that this version does not know', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: dialects, postgresql.version, postgresql.schema, ' +
-            'schema, migrations, baselines, releases, archive, ledger.prefix, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
+            'schema, migrations, baselines, releases, archive, ledger.prefix, ha.enabled, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
     });
 
     test('also below a key', async () => {
@@ -160,6 +162,8 @@ describe('A value of the wrong kind', () => {
         ['dialects: postgresql', 'migace.yaml:1: dialects takes a list: dialects: [postgresql].'],
         ['ledger:\n  prefix: 1mig_', 'migace.yaml:2: ledger.prefix takes the start of a name: small letters, digits and _, and no digit first.'],
         ['postgresql:\n  schema: [a, b]', 'migace.yaml:2: postgresql.schema takes a name.'],
+        ['ha:\n  enabled: sometimes', 'migace.yaml:2: ha.enabled takes true or false.'],
+        ['ha:\n  enabled: "true"', 'migace.yaml:2: ha.enabled takes true or false.'],
         ['schema: 12', 'migace.yaml:1: schema takes a folder, relative to the project folder.'],
         ['color: sometimes', 'migace.yaml:1: color takes auto, always or never.'],
     ])('%s', async (content, message) => {

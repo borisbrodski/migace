@@ -168,6 +168,20 @@ describe('mig compile', () => {
         expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8')).toContain('.shop_meta (key text primary key');
     });
 
+    // M7.8, choice 1
+    test('a part of the phase finish needs ha.enabled in the project file', async () => {
+        const finish = { 'migrations/20260303-0900-b.migql.yaml': SNIPPET('20260303-0900-b', '01JG0000000000000000000002', '  - p:', '      do: delete from orders where total < 0', '      phase: finish') };
+
+        const without = await mig(['compile'], { cwd: project(finish) });
+        expect(without.code).toBe(1);
+        expect(without.stderr).toContain('migrations/20260303-0900-b.migql.yaml');
+        expect(without.stderr).toContain('phase: finish needs ha.enabled: true in migace.yaml.');
+
+        const withHa = await mig(['compile'], { cwd: project({ ...finish, 'migace.yaml': 'ha:\n  enabled: true\n' }) });
+        expect(withHa.stderr).toBe('');
+        expect(withHa.code).toBe(0);
+    });
+
     // The database keeps a name without quotes in small letters. A prefix with a capital letter would name tables that a reader does not find.
     test('a prefix of the ledger with a capital letter is a wrong setting, not an error of MIG-Ace', async () => {
         const folder = project({ 'migace.yaml': 'ledger:\n  prefix: Shop_\n' });

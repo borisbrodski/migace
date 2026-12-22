@@ -97,6 +97,12 @@ export interface PlanPart {
     formerNames?: string[];
     /** The reason why the part never runs again, if it is retired. A database where it ran keeps its record. */
     retired?: string;
+    /**
+     * Set for a part that breaks older versions of the application: a run of the phase `start` leaves it out, and a
+     * run of the phase `finish` runs it. A part without it is of the phase `start`. Only a project with upgrades
+     * while the application runs (`ha.enabled`) has such parts.
+     */
+    phase?: 'finish';
     /** Decided once, before the first step. A snippet has no condition of its own. */
     when?: PlanCondition;
     verifyBefore: PlanCondition[];

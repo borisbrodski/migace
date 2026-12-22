@@ -115,10 +115,40 @@ describe('Validation: phase', () => {
         expect(parsed).toHaveNoErrors();
     });
 
-    test('any other phase is an error at the value', async () => {
-        const parsed = await parseMarked(lines(NAME, 'parts:', '  - p:', '      do: update t set c = 1', '      phase: <<{|start|}>>'));
+    // M7.8-AC-01
+    test('start is accepted too, and is what a part without the key has', async () => {
+        const parsed = await parseMarked(lines(NAME, 'parts:', '  - p:', '      do: update t set c = 1', '      phase: start'));
 
-        expect(parsed).toHaveDocumentIssues([error('Expected "finish", but found "start".', 0)]);
+        expect(parsed).toHaveNoErrors();
+    });
+
+    // M7.8-AC-01
+    test('any other phase is an error at the value, with the two values in the message', async () => {
+        const parsed = await parseMarked(lines(NAME, 'parts:', '  - p:', '      do: update t set c = 1', '      phase: <<{|later|}>>'));
+
+        expect(parsed).toHaveDocumentIssues([error('Expected "start" or "finish", but found "later".', 0)]);
+    });
+
+    // M7.8-AC-02, choice 3
+    test('inside a snippet the start parts come before the finish parts', async () => {
+        const parsed = await parseMarked(lines(NAME, 'parts:', '  - add-new:', '      do: update t set c = 1', '  - copy:', '      do: update t set d = c', '      phase: start',
+            '  - drop-old:', '      do: update t set e = 1', '      phase: finish', '  - tighten:', '      do: update t set f = 1', '      phase: finish'));
+
+        expect(parsed).toHaveNoErrors();
+    });
+
+    // M7.8-AC-02
+    test('a finish part before a start part is an error at the start part that names both parts', async () => {
+        const parsed = await parseMarked(lines(NAME, 'parts:', '  - drop-old:', '      do: update t set c = 1', '      phase: finish',
+            '  - <<{|add-new|}>>:', '      do: update t set d = 1', '  - tighten:', '      do: update t set e = 1', '      phase: finish',
+            '  - <<{|copy|}>>:', '      do: update t set f = 1', '      phase: start'));
+
+        expect(parsed).toHaveDocumentIssues([
+            error('The part "add-new" is in the phase start and stands after the part "drop-old" of the phase finish. Inside a snippet the start parts come first: ' +
+                'a run of the phase start would run "add-new" and leave "drop-old" out.', 0),
+            error('The part "copy" is in the phase start and stands after the part "drop-old" of the phase finish. Inside a snippet the start parts come first: ' +
+                'a run of the phase start would run "copy" and leave "drop-old" out.', 1),
+        ]);
     });
 });
 

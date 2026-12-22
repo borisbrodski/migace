@@ -18,7 +18,7 @@ import type { MigqlServices } from '../migql-module.js';
 import { sameName } from '../model/names.js';
 import { isConditionName } from '../references/names.js';
 import { boundProblems } from '../expect-rows.js';
-import { nameEntry, partsOf, slugOf } from '../model/snippet.js';
+import { nameEntry, partsOf, phaseOf, slugOf } from '../model/snippet.js';
 
 export function registerValidationChecks(services: MigqlServices): void {
     const validator = services.validation.MigqlValidator;
@@ -29,7 +29,7 @@ export function registerValidationChecks(services: MigqlServices): void {
         UidEntry: validator.checkUidIsUnique,
         FormerNamesEntry: validator.checkFormerNames,
         ExpectRowsEntry: validator.checkExpectRows,
-        PartsEntry: validator.checkPartNamesAreUnique,
+        PartsEntry: [validator.checkPartNamesAreUnique, validator.checkStartPartsComeFirst],
         Part: [validator.checkPartHasOneOperation, validator.checkKeysAppearOnce],
         UpsertEntry: validator.checkUpsert,
         FlowMap: validator.checkFlowMapHoldsSimpleValues,
@@ -202,6 +202,21 @@ export class MigqlValidator {
                     { node: part, property: 'name' });
             }
             seen.add(part.name);
+        }
+    }
+
+    /** A run of the phase start goes through the parts in their order and leaves the finish parts out: no start part may wait behind one. */
+    checkStartPartsComeFirst(entry: PartsEntry, accept: ValidationAcceptor): void {
+        const firstFinish = entry.parts.find(part => phaseOf(part) === 'finish');
+        if (firstFinish === undefined) {
+            return;
+        }
+        for (const part of entry.parts.slice(entry.parts.indexOf(firstFinish))) {
+            if (phaseOf(part) === 'start') {
+                accept('error', `The part "${part.name}" is in the phase start and stands after the part "${firstFinish.name}" of the phase finish. ` +
+                    `Inside a snippet the start parts come first: a run of the phase start would run "${part.name}" and leave "${firstFinish.name}" out.`,
+                    { node: part, property: 'name' });
+            }
         }
     }
 
