@@ -1,0 +1,29 @@
+{
+  "command": "cd cli && npx vitest run test/test-command.test.ts test/compile.test.ts",
+  "breaks": [
+    {
+      "name": "mig test: --output is ignored",
+      "file": "cli/src/test-command.ts",
+      "text": "            writeScriptFiles(script, project, invocation);",
+      "replacement": "            writeFile(path.join(project.settings.folder, 'build/migace/migration-script-pg.sql'), script);"
+    },
+    {
+      "name": "mig test: no fingerprint file",
+      "file": "cli/src/compile-command.ts",
+      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file)));\n    return { file, fingerprint };",
+      "replacement": "    return { file, fingerprint };"
+    },
+    {
+      "name": "mig test: the fingerprint file names the default script",
+      "file": "cli/src/compile-command.ts",
+      "text": "fingerprintFile(fingerprint, path.basename(file)));\n    return",
+      "replacement": "fingerprintFile(fingerprint, path.basename(DEFAULT_SCRIPT)));\n    return"
+    },
+    {
+      "name": "the script goes to the build folder although --output names a file",
+      "file": "cli/src/compile-command.ts",
+      "text": "    const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);\n    const fingerprint",
+      "replacement": "    const file = output && false ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);\n    const fingerprint"
+    }
+  ]
+}

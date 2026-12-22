@@ -31,7 +31,7 @@ migace/
 ├─ clients/                  run the script and integrate with builds, per ecosystem
 │  ├─ contract/              the adapter contract and its test suite, independent of any language
 │  ├─ java/                  runner library and command line
-│  └─ gradle/                Gradle plugin
+│  └─ gradle/                Gradle plugin, in Kotlin: runs the npm package as tasks of a build
 │
 ├─ tests/
 │  ├─ acceptance/            scenarios that run the tool as a user would

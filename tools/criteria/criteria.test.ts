@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 // @ts-expect-error: a module of the tools, written in JavaScript
-import { criteriaOf, doneSpecs, namedIn, NOT_BY_A_TEST, rangesIn, testsWithRanges, unnamedCriteria } from './criteria.mjs';
+import { criteriaOf, doneSpecs, isTest, namedIn, NOT_BY_A_TEST, rangesIn, testsWithRanges, unnamedCriteria } from './criteria.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -29,6 +29,11 @@ describe('The check of the criteria', () => {
 
         expect([...named].sort()).toEqual(['M99.1-AC-24', 'M99.1-AC-3']);
         expect(named.has('M99.1-AC-2')).toBe(false);
+    });
+
+    test('reads the tests of every language of the repository: TypeScript, Java and Kotlin', () => {
+        expect(['runner.test.ts', 'alone.test.mjs', 'ScriptTest.java', 'ToolTest.kt'].map(isTest)).toEqual([true, true, true, true]);
+        expect(['runner.ts', 'Script.java', 'Tool.kt', 'Shop.kt', 'latest.txt'].map(isTest)).toEqual([false, false, false, false, false]);
     });
 
     // M4.8-AC-08

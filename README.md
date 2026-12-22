@@ -25,7 +25,7 @@ The hook blocks a commit that contains a word from the file `.private-words` in 
 
 ## Development
 
-The tool is a workspace of npm packages. It needs Node 22.22.2 or newer (see `engines` in `package.json`) and no Docker. The Java runner needs a JDK 21.
+The tool is a workspace of npm packages. It needs Node 22.22.2 or newer (see `engines` in `package.json`) and no Docker. The Java runner and the Gradle plugin need a JDK 21.
 
 The versions are pinned for [mise](https://mise.jdx.dev) in `.tool-versions`: Node 22.22.2, the lowest that the tool supports, and Temurin 21. The website needs a newer Node for Astro; `website/.tool-versions` pins 22.23.4. The workflows read the same files.
 
@@ -37,6 +37,7 @@ npm run lint           # ESLint, including the rule that keeps core/ free of dat
 npm test               # the fast stage of the tests; needs no database server, no JDK and no network
 npm run test:slow      # the slow stage: the round trips of mig make and whole commands on the bookshop; before a push
 npm run test:java      # the tests of the Java runner, with Gradle; needs a JDK
+npm run test:gradle    # builds the npm package, then the tests of the Gradle plugin; needs a JDK and the network
 npm run test:server    # the tests on a real PostgreSQL that is installed on this computer; no Docker
 npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generated; review the diff
 ```
@@ -51,6 +52,9 @@ npm run test:generate  # rewrites the expected SQL in migql/constructs/*/generat
 | TypeScript: lines / branches / functions | 99.2 % / 95.4 % / 99.4 % | 99 % / 94 % / 99 % |
 | Java runner: lines / branches | 95 % / 94 % | 95 % / 94 % |
 | Mutation score, Java runner | 97 % | reported |
+| Tests, Gradle plugin | 84 unit tests, 20 builds with Gradle TestKit | all pass |
+| Gradle plugin: lines / branches | 98 % / 95 % | 98 % / 95 % |
+| Mutation score, Gradle plugin | 89 % | 85 % |
 | Mutation score, `core/` | 95 % | reported |
 | Mutation score, `databases/postgresql/` | 93 % | reported |
 | Mutation score, `migql/` | 87 % | reported |
@@ -64,6 +68,9 @@ npm run test:mutation:core   # one package: core, migql or postgresql; earlier r
 cd clients/java
 ./gradlew check        # tests and the JaCoCo limits in build.gradle
 ./gradlew pitest       # PIT: the same idea for the Java runner
+cd ../gradle
+./gradlew check        # the Gradle plugin: unit tests with JaCoCo limits, and builds of a small project with Gradle TestKit
+./gradlew pitest       # PIT for the plugin; fails below its threshold
 ```
 
 Every push is built and tested on Linux, Windows and macOS (`.github/workflows/build.yml`), including the tests on a real PostgreSQL.

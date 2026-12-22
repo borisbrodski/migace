@@ -4,7 +4,7 @@ import { compare, type Database, type DatabaseProvider, differencesText, type Pl
 import { statementsOf } from '@openbrod/migace-migql';
 import { applied, copyLine, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
-import { count, DEFAULT_SCRIPT, expectedSchema, failureText, notComparedLines, planOf, slashes, writeFile } from './compile-command.js';
+import { count, expectedSchema, failureText, notComparedLines, OUTPUT, planOf, slashes, writeFile, writeScriptFiles } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { type Painter, painter } from './paint.js';
 import { dumpName, startOf, stepAt, stepWith, withProjectsAt } from './path.js';
@@ -26,6 +26,7 @@ export function testCommand(databases: DatabaseProvider): Command {
         options: [
             ...PROJECT_OPTIONS,
             { name: 'from', value: 'name', description: 'Proves this one baseline, besides the expected schema and the install.' },
+            { ...OUTPUT, description: `The file to which the proven script is written, with its fingerprint file next to it. ${OUTPUT.description.split('. ')[1]}` },
             { name: 'dump', value: 'folder', description: 'Writes every database of the proof, as it is at the end, as a dump into the folder.' },
             { name: 'path', value: 'revisions', description: 'Replays one upgrade path: the project as it was at each git revision, in the given order, then the working tree. Revisions with commas between them.' },
         ],
@@ -63,7 +64,7 @@ export function testCommand(databases: DatabaseProvider): Command {
                 return EXIT.problem;
             }
             const script = writeScript(plan);
-            writeFile(path.join(project.settings.folder, DEFAULT_SCRIPT), script);
+            writeScriptFiles(script, project, invocation);
             for (const baseline of baselines) {
                 await proof.baseline(baseline, script, plan, expected.model);
             }
@@ -119,7 +120,7 @@ async function replay(written: string, project: Project, proof: Proof, databases
             if (!proven) {
                 return failed(steps, 'the working tree');
             }
-            writeFile(path.join(project.settings.folder, DEFAULT_SCRIPT), last.script);
+            writeScriptFiles(last.script, project, invocation);
             proof.notes();
             stdout.write(`\n${paint('ok', 'Proven')} on the path ${[baseline.name, ...names, 'working tree'].join(', ')}.\n`);
             return true;

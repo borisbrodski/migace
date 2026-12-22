@@ -20,6 +20,10 @@ lead: A tool that changes production databases has to be tested harder than the 
 | **Line coverage, Java runner** | 95 % | at least 95 % |
 | **Branch coverage, Java runner** | 94 % | at least 94 % |
 | **Mutation score, Java runner** | 97 % (115 of 119) | reported |
+| **Tests, Gradle plugin** | 84 unit tests and 20 builds of a small project | all pass |
+| **Line coverage, Gradle plugin** | 98 % | at least 98 % |
+| **Branch coverage, Gradle plugin** | 95 % | at least 95 % |
+| **Mutation score, Gradle plugin** | 89 % (183 of 206) | at least 85 % |
 | **Mutation score, schema model and comparison** | 95 % (313 of 328) | reported |
 | **Mutation score, PostgreSQL: script, runner, reader** | 93 % (1,471 of 1,588) | reported |
 | **Mutation score, MigQL: language, checks, editor and generation** | 87 % (4,123 of 4,717) | reported |
@@ -75,12 +79,13 @@ The tests are in two stages. The fast stage, `npm test`, takes about two minutes
 npm test               # the fast stage of the tests of the TypeScript code; no JDK and no network needed
 npm run test:slow      # the slow stage: the round trips of mig make, whole commands on the example project
 npm run test:java      # the tests of the Java runner
+npm run test:gradle    # the npm package, then the tests of the Gradle plugin
 npm run test:coverage  # both stages in one run, with the coverage limits
 npm run test:server    # the tests on a real PostgreSQL
 npm run test:mutation  # mutation testing of the TypeScript code; takes long
 ```
 
-For the Java runner, in `clients/java`:
+For the Java runner, in `clients/java`, and for the Gradle plugin, in `clients/gradle`:
 
 ```sh
 ./gradlew check        # tests and coverage limits

@@ -4,7 +4,7 @@ import type { Database, DatabaseProvider, Plan, SchemaModel } from '@openbrod/mi
 import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readSchemaFolder, RELEASED_PART } from '@openbrod/migace-migql';
 import { CHANGED_WITHOUT_EFFECT } from '@openbrod/migace-migql';
 import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
-import { type Command, EXIT, type Invocation } from './command.js';
+import { type Command, EXIT, type Invocation, type Option } from './command.js';
 import { type Painter, painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 
@@ -16,7 +16,7 @@ export function compileCommand(databases: DatabaseProvider): Command {
         name: 'compile',
         summary: 'Writes the migration script from the snippets and the schema files.',
         usage: 'mig compile',
-        options: [...PROJECT_OPTIONS, { name: 'output', value: 'file', description: `The file of the script. Default: ${DEFAULT_SCRIPT} in the project folder.` }],
+        options: [...PROJECT_OPTIONS, OUTPUT],
         async run(invocation: Invocation) {
             const project = await projectOf(invocation, databases);
             const paint = painter(project.color);
@@ -25,11 +25,8 @@ export function compileCommand(databases: DatabaseProvider): Command {
                 return EXIT.problem;
             }
             const output = invocation.options.get('output') as string | undefined;
-            const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);
             const script = writeScript(plan);
-            const fingerprint = fingerprintOf(script)!;
-            writeFile(file, script);
-            writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file)));
+            const { file, fingerprint } = writeScriptFiles(script, project, invocation);
             const parts = plan.snippets.reduce((sum, snippet) => sum + snippet.parts.length, 0);
             invocation.environment.stdout.write([
                 `wrote ${shownPath(output ? invocation.environment.cwd : project.settings.folder, file)}`,
@@ -40,6 +37,22 @@ export function compileCommand(databases: DatabaseProvider): Command {
             return EXIT.done;
         },
     };
+}
+
+/** The option that names the file of the script. A build tool keeps what a command writes in its own build folder with it. */
+export const OUTPUT: Option = { name: 'output', value: 'file', description: `The file of the script. Default: ${DEFAULT_SCRIPT} in the project folder.` };
+
+/**
+ * Writes a script and, next to it, its fingerprint file: to the file of `--output`, or else into the build folder of
+ * the project.
+ */
+export function writeScriptFiles(script: string, project: Project, invocation: Invocation): { file: string, fingerprint: string } {
+    const output = invocation.options.get(OUTPUT.name) as string | undefined;
+    const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);
+    const fingerprint = fingerprintOf(script)!;
+    writeFile(file, script);
+    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file)));
+    return { file, fingerprint };
 }
 
 /** The version of the form of the fingerprint file. */

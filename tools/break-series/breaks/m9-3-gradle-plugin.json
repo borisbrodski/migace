@@ -1,0 +1,509 @@
+{
+  "command": "cd clients/gradle && ./gradlew --console=plain -q --offline test",
+  "breaks": [
+    {
+      "name": "tool: the Node is asked for its version every time",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        checkedNode?.let { return it }\n",
+      "replacement": ""
+    },
+    {
+      "name": "tool: an old Node is accepted",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "Node.problemOf(version, found.path)?.let { throw MigAceException(\"$it Install a newer Node, $WAYS_TO_A_NODE\") }",
+      "replacement": "Node.problemOf(version, found.path)"
+    },
+    {
+      "name": "tool: a Node that only starts another one is taken as it is",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "return (if (real.isFile) real else found).also { checkedNode = it }",
+      "replacement": "return (if (real.isFile && false) real else found).also { checkedNode = it }"
+    },
+    {
+      "name": "tool: a Node that cannot be asked is used",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (code != 0) {\n            throw MigAceException(\"$found could not be asked",
+      "replacement": "        if (false) {\n            throw MigAceException(\"$found could not be asked"
+    },
+    {
+      "name": "tool: an unknown package manager is taken",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "if (settings.packageManager != \"npm\" && settings.packageManager != \"pnpm\") {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "tool: the package is installed every time",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "if (!entry.isFile || !marker.isFile || marker.readText() != wanted) {",
+      "replacement": "if (true) {"
+    },
+    {
+      "name": "tool: another source does not install again",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "if (!entry.isFile || !marker.isFile || marker.readText() != wanted) {",
+      "replacement": "if (!entry.isFile || !marker.isFile) {"
+    },
+    {
+      "name": "tool: offline, the package is installed",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "            if (settings.offline) {\n                throw MigAceException(\"Gradle is offline, and the npm package",
+      "replacement": "            if (false) {\n                throw MigAceException(\"Gradle is offline, and the npm package"
+    },
+    {
+      "name": "tool: a failed install keeps the mark of the install before",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "            marker.delete()\n            install(node)",
+      "replacement": "            install(node)"
+    },
+    {
+      "name": "tool: npm runs the scripts of packages",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "installing(\"npm\", npm(node) + listOf(\"install\", \"--no-audit\", \"--no-fund\", \"--ignore-scripts\", \"--save-exact\") + registry + source",
+      "replacement": "installing(\"npm\", npm(node) + listOf(\"install\", \"--no-audit\", \"--no-fund\", \"--save-exact\") + registry + source"
+    },
+    {
+      "name": "tool: the registry of the build is not given",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "val registry = settings.registry?.let { listOf(\"--registry\", it) } ?: emptyList()",
+      "replacement": "val registry = emptyList<String>()"
+    },
+    {
+      "name": "tool: the lock is not compared after pnpm",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (differing(locked) != null) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "tool: the second install of pnpm is not checked",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "            differing(locked)?.let {\n                throw",
+      "replacement": "            differing(emptyMap())?.let {\n                throw"
+    },
+    {
+      "name": "tool: a version of pnpm with a suffix differs",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": ".substringBefore('_') != version }",
+      "replacement": " != version }"
+    },
+    {
+      "name": "tool: the npm next to the Node is not used",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (shipped.isFile) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "tool: the npm of Windows is looked for in the place of the others",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "val shipped = if (windows)",
+      "replacement": "val shipped = if (!windows)"
+    },
+    {
+      "name": "tool: a script of Windows is started as it is",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "if (windows && program.name.endsWith(\".cmd\")) listOf(\"cmd\", \"/c\", program.path) else listOf(program.path)",
+      "replacement": "listOf(program.path)"
+    },
+    {
+      "name": "tool: the pnpm of the PATH is not used",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        onPath(if (windows) listOf(\"pnpm.cmd\", \"pnpm.exe\") else listOf(\"pnpm\"))?.let { return startable(it) }\n",
+      "replacement": ""
+    },
+    {
+      "name": "tool: the folder of pnpm has no manifest",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "File(dir, \"package.json\").writeText(PNPM_MANIFEST)",
+      "replacement": "File(dir, \"package.json.txt\").writeText(PNPM_MANIFEST)"
+    },
+    {
+      "name": "tool: the version of pnpm of the build is ignored",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "\"pnpm@${settings.pnpmVersion ?: PNPM_VERSION}\"",
+      "replacement": "\"pnpm@$PNPM_VERSION\""
+    },
+    {
+      "name": "tool: the entry of pnpm 11 is not known",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "listOf(\"pnpm.mjs\", \"pnpm.cjs\").map",
+      "replacement": "listOf(\"pnpm.cjs\").map"
+    },
+    {
+      "name": "tool: a failed install is not noticed",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (code != 0) {\n            val what = command.last()",
+      "replacement": "        if (false) {\n            val what = command.last()"
+    },
+    {
+      "name": "tool: a failed install of pnpm names the package of MIG-Ace",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "command.last().takeIf { it != \"install\" } ?: source",
+      "replacement": "source"
+    },
+    {
+      "name": "tool: a downloaded Node is fetched again",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (inHome(target) != null) {\n            return target",
+      "replacement": "        if (false) {\n            return target"
+    },
+    {
+      "name": "tool: offline, a Node is downloaded",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        if (settings.offline) {\n            throw MigAceException(\"Gradle is offline, and Node $version",
+      "replacement": "        if (false) {\n            throw MigAceException(\"Gradle is offline, and Node $version"
+    },
+    {
+      "name": "tool: the mirror is ignored",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "(settings.nodeDistUrl ?: Node.DIST_URL).trimEnd('/')",
+      "replacement": "Node.DIST_URL.trimEnd('/')"
+    },
+    {
+      "name": "tool: a mirror with a slash at its end gets two",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "(settings.nodeDistUrl ?: Node.DIST_URL).trimEnd('/')",
+      "replacement": "(settings.nodeDistUrl ?: Node.DIST_URL)"
+    },
+    {
+      "name": "tool: the checksum is not compared",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "            if (actual != expected) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "tool: the checksum of the plugin is not used for its own version",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "if (version == Node.DEFAULT_VERSION) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "tool: the archive stays after unpacking",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "        } finally {\n            file.delete()\n            unpacking",
+      "replacement": "        } finally {\n            unpacking"
+    },
+    {
+      "name": "tool: the list of the checksums stays",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "                } finally {\n                    list.delete()\n                }",
+      "replacement": "                } finally {\n                }"
+    },
+    {
+      "name": "tool: an entry of a zip may leave the folder",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "if (!file.canonicalPath.startsWith(into.canonicalPath + File.separator)) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "tool: a failure of tar is not noticed",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "                if (code != 0) {\n                    throw MigAceException(\"The archive $archive could not be unpacked",
+      "replacement": "                if (false) {\n                    throw MigAceException(\"The archive $archive could not be unpacked"
+    },
+    {
+      "name": "tool: the last folder of the PATH wins",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": ".filter { it.isNotEmpty() }.firstNotNullOfOrNull",
+      "replacement": ".filter { it.isNotEmpty() }.reversed().firstNotNullOfOrNull"
+    },
+    {
+      "name": "tool: the arguments come before the command",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "programs.run(mig() + command + arguments, projectDir, output, errors)",
+      "replacement": "programs.run(mig() + arguments + command, projectDir, output, errors)"
+    },
+    {
+      "name": "tool: a failed download is passed on as it is",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
+      "text": "            throw MigAceException(\"$url could not be downloaded: ${failure.message}. For a mirror of the downloads of the Node project, set migace { nodeDistUrl = … }.\", failure)",
+      "replacement": "            throw failure"
+    },
+    {
+      "name": "node: the version that is needed is enough only above it",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Node.kt",
+      "text": ">= NEEDED) null",
+      "replacement": "> NEEDED) null"
+    },
+    {
+      "name": "node: Darwin is no system",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Node.kt",
+      "text": "os.startsWith(\"mac\") || os.startsWith(\"darwin\") -> \"darwin\"",
+      "replacement": "os.startsWith(\"mac\") -> \"darwin\""
+    },
+    {
+      "name": "node: arm64 is no processor",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Node.kt",
+      "text": "\"aarch64\", \"arm64\" -> \"arm64\"",
+      "replacement": "\"aarch64\" -> \"arm64\""
+    },
+    {
+      "name": "node: x86_64 is no processor",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Node.kt",
+      "text": "\"amd64\", \"x86_64\" -> \"x64\"",
+      "replacement": "\"amd64\" -> \"x64\""
+    },
+    {
+      "name": "node: the archive of Windows is a tar",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Node.kt",
+      "text": "${if (system == \"win\") \"zip\" else \"tar.gz\"}",
+      "replacement": "tar.gz"
+    },
+    {
+      "name": "node: the checksum of any line",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Node.kt",
+      "text": "it.size == 2 && it[1] == archive",
+      "replacement": "it.size == 2"
+    },
+    {
+      "name": "node: an answer that is no version is taken",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Node.kt",
+      "text": "            ?: return \"$executable did not answer with a version of Node, but with: ${answer.trim()}\"",
+      "replacement": "            ?: return null"
+    },
+    {
+      "name": "findings: a whole path gets the folder again",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Findings.kt",
+      "text": "return if (File(file).isAbsolute) line else before",
+      "replacement": "return before"
+    },
+    {
+      "name": "findings: a last line without its end is lost",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Findings.kt",
+      "text": "        override fun close() {\n            pass()\n",
+      "replacement": "        override fun close() {\n"
+    },
+    {
+      "name": "findings: a line waits for the end of the command",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Findings.kt",
+      "text": "            if (byte == '\\n'.code) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "findings: the end of a line is lost",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Findings.kt",
+      "text": " + end).toByteArray(Charsets.UTF_8))",
+      "replacement": ").toByteArray(Charsets.UTF_8))"
+    },
+    {
+      "name": "findings: a flush stops here",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Findings.kt",
+      "text": "        override fun flush() = target.flush()",
+      "replacement": "        override fun flush() = Unit"
+    },
+    {
+      "name": "arguments: a single quote keeps nothing together",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Arguments.kt",
+      "text": "char == '\"' || char == '\\'' -> { quote = char; started = true }",
+      "replacement": "char == '\"' -> { quote = char; started = true }"
+    },
+    {
+      "name": "arguments: an empty argument in quotes is lost",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Arguments.kt",
+      "text": "-> { quote = char; started = true }",
+      "replacement": "-> { quote = char }"
+    },
+    {
+      "name": "arguments: several spaces give empty arguments",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Arguments.kt",
+      "text": "char.isWhitespace() -> if (started) {",
+      "replacement": "char.isWhitespace() -> if (true) {"
+    },
+    {
+      "name": "task: a missing project folder runs the command",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "        if (!folder.isDirectory) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "task: the exit code is ignored",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "        if (code != 0) {\n            throw GradleException(\"mig ${command.get()} failed",
+      "replacement": "        if (false) {\n            throw GradleException(\"mig ${command.get()} failed"
+    },
+    {
+      "name": "task: the arguments of --args are dropped",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "more + Arguments.split(args.orNull)",
+      "replacement": "more"
+    },
+    {
+      "name": "task: the output is not closed",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "            output.close()\n",
+      "replacement": ""
+    },
+    {
+      "name": "task: the errors are not closed",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "            errors.close()\n",
+      "replacement": ""
+    },
+    {
+      "name": "task: the errors go without their paths",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "val errors = Findings.stream(System.err, folder)",
+      "replacement": "val errors = System.err"
+    },
+    {
+      "name": "task: migCompile keeps what an earlier run wrote",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "        // What an earlier run wrote is no part of this result.\n        folder.listFiles()?.forEach { it.deleteRecursively() }\n",
+      "replacement": "        // What an earlier run wrote is no part of this result.\n"
+    },
+    {
+      "name": "task: migTest keeps what an earlier run wrote",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "        folder.listFiles()?.forEach { it.deleteRecursively() }\n        folder.mkdirs()",
+      "replacement": "        folder.mkdirs()"
+    },
+    {
+      "name": "task: the report is not kept",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "                    kept.write(byte)\n",
+      "replacement": "                    kept.flush()\n"
+    },
+    {
+      "name": "task: the report is not shown",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "                    System.out.write(byte)\n",
+      "replacement": ""
+    },
+    {
+      "name": "task: migTest writes no script into the build folder",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "run(listOf(\"--output\", File(folder, MigCompile.SCRIPT).path), object : OutputStream() {",
+      "replacement": "run(emptyList(), object : OutputStream() {"
+    },
+    {
+      "name": "task: migMake asks when nobody can answer",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigTask.kt",
+      "text": "if (console == null) listOf(\"--batch\") else emptyList()",
+      "replacement": "if (console != null) listOf(\"--batch\") else emptyList()"
+    },
+    {
+      "name": "plugin: check does not prove",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(test) }",
+      "replacement": "named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(compile) }"
+    },
+    {
+      "name": "plugin: the resources take the folder of the proof",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "resources.from(compile.flatMap { it.outputDir }) { it.into(RESOURCES) }",
+      "replacement": "resources.from(test.flatMap { it.outputDir }) { it.into(RESOURCES) }"
+    },
+    {
+      "name": "plugin: what a build writes is an input",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "files.exclude(\"build/**\")",
+      "replacement": "files.exclude(\"none/**\")"
+    },
+    {
+      "name": "plugin: another package is no input",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "task.toolVersion.set(extension.toolPackage.orElse(VERSION))",
+      "replacement": "task.toolVersion.set(VERSION)"
+    },
+    {
+      "name": "plugin: migConfig can be up to date",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "\"Shows the settings of the project and where each comes from.\") { it.outputs.upToDateWhen { false } }",
+      "replacement": "\"Shows the settings of the project and where each comes from.\") { it.outputs.upToDateWhen { true } }"
+    },
+    {
+      "name": "plugin: migMake can be up to date",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "\"Writes the snippets for the difference to the expected schema.\") { it.outputs.upToDateWhen { false } }",
+      "replacement": "\"Writes the snippets for the difference to the expected schema.\") { it.outputs.upToDateWhen { true } }"
+    },
+    {
+      "name": "plugin: another project folder by default",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "dir(\"src/main/migace\")",
+      "replacement": "dir(\"migace\")"
+    },
+    {
+      "name": "plugin: the tool is installed into every project",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "project.rootProject.layout.buildDirectory.dir(\"migace/tool\")",
+      "replacement": "project.layout.buildDirectory.dir(\"migace/tool\")"
+    },
+    {
+      "name": "plugin: the offline mode is not passed on",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "offline.set(project.gradle.startParameter.isOffline)",
+      "replacement": "offline.set(false)"
+    },
+    {
+      "name": "plugin: pnpm by default",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "extension.packageManager.convention(\"npm\")",
+      "replacement": "extension.packageManager.convention(\"pnpm\")"
+    },
+    {
+      "name": "plugin: a task has another tool",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "                task.tool.set(tool)\n",
+      "replacement": ""
+    },
+    {
+      "name": "plugin: the group of the tasks",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "const val GROUP = \"migace\"",
+      "replacement": "const val GROUP = \"other\""
+    },
+    {
+      "name": "service: the mirror of the build is not passed on",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAceToolService.kt",
+      "text": "nodeDistUrl = parameters.nodeDistUrl.orNull",
+      "replacement": "nodeDistUrl = null"
+    },
+    {
+      "name": "service: the registry of the build is not passed on",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAceToolService.kt",
+      "text": "registry = parameters.registry.orNull",
+      "replacement": "registry = null"
+    },
+    {
+      "name": "service: the Node of the build is not passed on",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAceToolService.kt",
+      "text": "nodeHome = parameters.nodeHome.orNull?.asFile",
+      "replacement": "nodeHome = null"
+    },
+    {
+      "name": "programs: the input of a program stays open",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/SystemPrograms.kt",
+      "text": "        process.outputStream.close()\n",
+      "replacement": ""
+    },
+    {
+      "name": "programs: the errors go to the output",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/SystemPrograms.kt",
+      "text": "pump(process.errorStream, errors)",
+      "replacement": "pump(process.errorStream, output)"
+    },
+    {
+      "name": "programs: the exit code is lost",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/SystemPrograms.kt",
+      "text": "        pumps.forEach { it.join() }\n        return code",
+      "replacement": "        pumps.forEach { it.join() }\n        return code.coerceAtMost(0)"
+    },
+    {
+      "name": "programs: the folder of the program is not set",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/SystemPrograms.kt",
+      "text": "ProcessBuilder(command).directory(workingDir).start()",
+      "replacement": "ProcessBuilder(command).start()"
+    },
+    {
+      "name": "programs: a program that cannot be started is not named",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/SystemPrograms.kt",
+      "text": "throw MigAceException(\"${command.first()} could not be started: ${failure.message}\", failure)",
+      "replacement": "throw failure"
+    },
+    {
+      "name": "downloads: a refused download is not told with the answer of the server",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/SystemPrograms.kt",
+      "text": "if (connection is HttpURLConnection && connection.responseCode != HttpURLConnection.HTTP_OK) {",
+      "replacement": "if (false) {"
+    }
+  ]
+}

@@ -39,14 +39,17 @@ jobs:
           # The version that .tool-versions pins for mise: the lowest that the tool supports.
           node-version-file: .tool-versions
           cache: npm
-      # For the Java runner in clients/java. It is compiled for Java 11; the build runs on a newer JDK.
+      # For the Java runner in clients/java and the Gradle plugin in clients/gradle. The runner is compiled for Java 11
+      # and the plugin for Java 17; the builds run on a newer JDK.
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version-file: .tool-versions
           # Maven Central refuses too many downloads at a time (HTTP 429); the cache keeps them between runs.
           cache: gradle
-          cache-dependency-path: clients/java/*.gradle
+          cache-dependency-path: |
+            clients/java/*.gradle
+            clients/gradle/*.gradle.kts
 
       - name: What PostgreSQL the image of the runner has
         run: |
@@ -115,6 +118,10 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: dist/package
         run: npm publish --dry-run
+      # The Gradle plugin in clients/gradle: its unit tests with their coverage limits, and builds of a small Java project
+      # with Gradle TestKit, on the oldest and the newest supported Gradle, with the npm package built in this step.
+      - run: npm run test:gradle
+        if: ${{ !cancelled() }}
       # The expected files in the repository must be what the generators produce now.
       - run: npm run test:generate
       - name: The generate run changed no file
@@ -147,6 +154,39 @@ jobs:
           cd "$alone"
           node alone.mjs migace-*.tgz
 
+  node-download:
+    # The Gradle plugin downloads the Node that it names from nodejs.org, checks it and builds with it. Every other test
+    # of the download uses a server in the test: only this job needs nodejs.org.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: candidate
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+          cache: gradle
+          cache-dependency-path: |
+            clients/java/*.gradle
+            clients/gradle/*.gradle.kts
+      - run: npm ci
+      - run: npm run package
+      - run: node tools/java.mjs --in clients/gradle downloadTest
+
   oldest-postgresql:
     # The server tests on the oldest PostgreSQL version that is still supported. The newest one runs on every push.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -168,7 +208,9 @@ jobs:
           java-version-file: .tool-versions
           # Maven Central refuses too many downloads at a time (HTTP 429); the cache keeps them between runs.
           cache: gradle
-          cache-dependency-path: clients/java/*.gradle
+          cache-dependency-path: |
+            clients/java/*.gradle
+            clients/gradle/*.gradle.kts
       - name: PostgreSQL from the apt repository of the PostgreSQL project
         run: |
           sudo apt-get install -y postgresql-common

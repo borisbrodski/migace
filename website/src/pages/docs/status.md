@@ -7,7 +7,7 @@ lead: This site describes MIG-Ace as it will work. This page says how much of it
 
 ## In one paragraph
 
-The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, `mig make`, and `mig release` with the guard of released snippets, and `mig archive` work in a project; `mig ls` is designed and not built yet. Nothing is released yet. The npm package `migace` is built and tested from the repository; on npm, version 0.0.1 only reserves the name, and the first version with the command will be 0.1.0.
+The language, the generation of SQL for PostgreSQL, the migration script with its ledger, the install of a new database, the replacement of views, functions and triggers, data parts in portions with an expected number of rows, and the Java runner are built and tested on Linux, Windows and macOS. `mig compile`, `mig config`, `mig test`, the proof loop with test data, `mig baseline`, `mig make`, and `mig release` with the guard of released snippets, and `mig archive` work in a project; `mig ls` is designed and not built yet. Nothing is released yet. The npm package `migace` is built and tested from the repository; on npm, version 0.0.1 only reserves the name, and the first version with the command will be 0.1.0. The [Gradle plugin](/docs/gradle-plugin/) is built and tested from the repository and not published yet.
 
 | Status | Meaning |
 |---|---|
@@ -73,7 +73,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | The contract that every runner follows, as test cases that a runner in any language can use | Built |
 | The Java runner, as a library and as a program | Built, not published |
 | The options `--phase`, `--adopt` and `--maintenance` | Designed |
-| The Gradle plugin | Designed |
+| The [Gradle plugin](/docs/gradle-plugin/): the commands as tasks, `check` proves the migrations, the script and its fingerprint file in the JAR; Node from the computer or downloaded with a checksum, npm or pnpm, offline mode; tested on Gradle 8.5 and 9.8 on Linux, Windows and macOS | Built, not published |
 
 ## The tool for developers
 

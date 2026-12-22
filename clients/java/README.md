@@ -13,13 +13,13 @@ It follows the [client contract](../contract/README.md). All logic of a migratio
 Put the migration script into the JAR of the application as a resource. Run it at the start, before anything else uses the database:
 
 ```java
-MigAce.execFromJar(BookshopApp.class, "/migace/migration-script-pg.sql", dataSource);
+MigAce.execFromJar(BookshopApp.class, "/META-INF/migace/migration-script-pg.sql", dataSource);
 ```
 
 With parameters and with a listener for the notices:
 
 ```java
-MigAce.fromJar(BookshopApp.class, "/migace/migration-script-pg.sql")
+MigAce.fromJar(BookshopApp.class, "/META-INF/migace/migration-script-pg.sql")
     .parameter("schema", "shop")
     .onNotice(line -> log.info(line))
     .exec(dataSource);

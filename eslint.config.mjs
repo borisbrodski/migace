@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
     {
-        ignores: ['**/node_modules/**', '.stryker-tmp/**', 'reports/**', '**/out/**', '**/dist/**', '**/generated/**', 'website/**', '**/.astro/**', 'clients/java/build/**', 'clients/java/.gradle/**'],
+        ignores: ['**/node_modules/**', '.stryker-tmp/**', 'reports/**', '**/out/**', '**/dist/**', '**/generated/**', 'website/**', '**/.astro/**', 'clients/java/build/**', 'clients/gradle/build/**', 'clients/gradle/.gradle/**', 'clients/java/.gradle/**'],
     },
     js.configs.recommended,
     ...tseslint.configs.recommended,

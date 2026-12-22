@@ -56,6 +56,7 @@ export const NOT_BY_A_TEST = {
     'M6.4-AC-17': 'MIG-Ace deletes no row that it inserted: every database of a command is thrown away as a whole; see the journal of M6.4',
     'M6.4-AC-21': 'the pages Generated snippets, Test data and status of the website',
     'M7.2-AC-26': 'the website pages Commands, The proof loop, Fixing mistakes and status, and the README of the bookshop',
+    'M9.3-AC-13': 'the website pages The Gradle plugin, Getting started, Commands and status',
     'M9.1-AC-10': 'the README of the repository, and the website pages Getting started and status',
     'M7.7-AC-19': 'the website pages Releases and branches, Fixing mistakes, Statements, Commands, The proof loop and status',
     'M7.6-AC-04': 'the baseline of the bookshop is written again in format 4 by tools/bookshop-baseline/make.mjs, and the acceptance test compares it byte for byte; the journal of M7.6 says so',
@@ -69,7 +70,8 @@ export const NOT_BY_A_TEST = {
 const ID = /M\d+(?:\.\d+)?-AC-\d+/g;
 const TEST_FOLDERS = ['core', 'migql', 'databases', 'clients', 'cli', 'tools', 'tests'];
 const LEFT_OUT = new Set(['node_modules', 'out', 'dist', 'build', '.gradle', 'coverage', 'generated']);
-const IS_TEST = name => /\.test\.(ts|mjs)$/.test(name) || /Test\.java$/.test(name);
+/** A test file, in any language of the repository. */
+export const isTest = name => /\.test\.(ts|mjs)$/.test(name) || /Test\.(java|kt)$/.test(name);
 
 /** The specs whose status in the list of specs starts with "done". */
 export function doneSpecs(readme) {
@@ -103,7 +105,7 @@ function testFiles(folder) {
         if (entry.isDirectory()) {
             return LEFT_OUT.has(entry.name) ? [] : testFiles(full);
         }
-        return IS_TEST(entry.name) ? [full] : [];
+        return isTest(entry.name) ? [full] : [];
     });
 }
 

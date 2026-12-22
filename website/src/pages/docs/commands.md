@@ -2,7 +2,7 @@
 layout: ../../layouts/Doc.astro
 title: Commands
 description: The mig commands and the options of the runner.
-lead: MIG-Ace has a handful of commands. With the Gradle plugin, each one is also a task.
+lead: MIG-Ace has a handful of commands. With the Gradle plugin, most of them are also a task.
 ---
 
 ## Overview
@@ -14,9 +14,11 @@ lead: MIG-Ace has a handful of commands. With the Gradle plugin, each one is als
 | `mig baseline <name>` | `migBaseline` | Makes a baseline, or moves it to a later release. |
 | `mig compile` | `migCompile` | Writes the migration script. |
 | `mig release <version>` | `migRelease` | Writes the release file. |
-| `mig archive` | `migArchive` | Moves the snippets that every database has run into the archive. |
-| `mig config` | | Shows the settings in use and where each one comes from. |
+| `mig archive` | | Moves the snippets that every database has run into the archive. |
+| `mig config` | `migConfig` | Shows the settings in use and where each one comes from. |
 | `mig ls` | | Starts the language server for editors. |
+
+A task takes the arguments of its command behind `--args`: `./gradlew migRelease --args="1.3.0 --dry-run"`. See [The Gradle plugin](/docs/gradle-plugin/).
 
 ## `mig make`
 
@@ -62,6 +64,7 @@ Runs the [proof loop](/docs/proof-loop/): from every baseline, and as an install
 |---|---|
 | `--from 1.0.0` | Proves this one baseline only. Faster while you work on a snippet. |
 | `--dump <folder>` | Writes every database of the proof as a dump into the folder, so you can look into it. |
+| `--output <file>` | Where the proven script is written, with its fingerprint file next to it. Default: `build/migace/migration-script-pg.sql` in the project folder. |
 | `--path 1.2.0,1.2.1` | Replays one upgrade path: the project as it was at each git revision, in this order, then the working tree. See [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path). |
 
 The command ends with an error if any step fails, so it fits into CI as it is. `--path` reads the git history; a pipeline with a shallow clone runs `mig test` without it.

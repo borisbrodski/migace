@@ -55,6 +55,24 @@ describe('mig test in the bookshop', () => {
 
         expect(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.sql'), 'utf8')).toBe(compiled);
     });
+
+    // M9.3-AC-02: a build tool keeps what a command writes in its own build folder.
+    test('writes the script and its fingerprint file as mig compile does, also to the file of --output', async () => {
+        const folder = bookshopCopy();
+        await mig(['compile'], { cwd: folder });
+        const compiled = ['sql', 'json'].map(ending => fs.readFileSync(path.join(folder, `build/migace/migration-script-pg.${ending}`), 'utf8'));
+        fs.rmSync(path.join(folder, 'build'), { recursive: true });
+
+        const { code } = await mig(['test', '--output', 'out/proven.sql'], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(fs.readFileSync(path.join(folder, 'out/proven.sql'), 'utf8')).toBe(compiled[0]);
+        expect(fs.readFileSync(path.join(folder, 'out/proven.json'), 'utf8')).toBe(compiled[1].replace('migration-script-pg.sql', 'proven.sql'));
+        expect(fs.existsSync(path.join(folder, 'build'))).toBe(false);
+
+        await mig(['test'], { cwd: folder });
+        expect(['sql', 'json'].map(ending => fs.readFileSync(path.join(folder, `build/migace/migration-script-pg.${ending}`), 'utf8'))).toEqual(compiled);
+    });
 });
 
 // M5.2-AC-28

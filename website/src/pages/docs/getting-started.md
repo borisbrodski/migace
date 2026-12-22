@@ -25,7 +25,7 @@ dependencies {
 }
 ```
 
-The plugin gives you the `mig` commands. Each command is also a Gradle task: `mig test` is the same as `./gradlew migTest`. The small runner library lets your application run the migration script.
+The [plugin](/docs/gradle-plugin/) gives you the `mig` commands as Gradle tasks: `mig test` is the same as `./gradlew migTest`. Your MIG-Ace project lives in `src/main/migace/`. The small runner library lets your application run the migration script.
 
 ### Without Gradle: the npm package
 
@@ -171,7 +171,7 @@ $ ./gradlew build
 
 - It runs the proof.
 - It compiles all snippets into one file, `migration-script-pg.sql`.
-- It puts that file into your JAR or WAR, under `/migace/`.
+- It puts that file into your JAR or WAR, under `META-INF/migace/`.
 
 ## Step 6: run the migration from Java
 
@@ -180,7 +180,7 @@ The script travels inside your application. One call runs it:
 ```java
 import org.openbrod.migace.MigAce;
 
-MigAce.execFromJar(BookshopApp.class, "/migace/migration-script-pg.sql", dataSource);
+MigAce.execFromJar(BookshopApp.class, "/META-INF/migace/migration-script-pg.sql", dataSource);
 ```
 
 The first argument is any class from the JAR that contains the script. The call applies what is missing, skips what already ran, and checks the schema at the end.
@@ -198,7 +198,7 @@ public class DatabaseMigration {
     @PostConstruct
     void migrate() {
         try {
-            MigAce.execFromJar(BookshopApp.class, "/migace/migration-script-pg.sql", dataSource);
+            MigAce.execFromJar(BookshopApp.class, "/META-INF/migace/migration-script-pg.sql", dataSource);
         } catch (MigrationFailedException e) {
             // e.snippet() and e.part() name the step that failed
             throw new IllegalStateException("Database migration failed: " + e.getMessage(), e);

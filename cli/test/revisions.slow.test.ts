@@ -90,8 +90,12 @@ describe('mig test --path', () => {
             row('tree', 'run again: nothing left to do'),
             'Proven on the path 1.0.0, 1.2.0, 1.2.1, 1.3.0, working tree.',
         ]);
-        // M7.2-AC-03
-        expect(repository.state()).toEqual({ ...before, files: { ...before.files, 'build/migace/migration-script-pg.sql': expect.any(String) } });
+        // M7.2-AC-03: the replay leaves the repository as it was, but for the script of the working tree and its fingerprint file,
+        // which the command writes as mig compile does.
+        expect(repository.state()).toEqual({
+            ...before,
+            files: { ...before.files, 'build/migace/migration-script-pg.sql': expect.any(String), 'build/migace/migration-script-pg.json': expect.any(String) },
+        });
     });
 
     // M7.2-AC-03, choice 1

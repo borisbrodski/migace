@@ -100,7 +100,7 @@
     {
       "name": "compile: no fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "            writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file)));",
+      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file)));",
       "replacement": ""
     },
     {

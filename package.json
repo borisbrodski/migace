@@ -25,6 +25,7 @@
     "package": "npm run build && node tools/package.mjs",
     "test:package": "vitest run --config tests/package/vitest.config.ts",
     "test:java": "node tools/java.mjs check",
+    "test:gradle": "npm run package && node tools/java.mjs --in clients/gradle check",
     "test:coverage": "vitest run --config vitest.coverage.config.ts --coverage",
     "test:mutation": "stryker run",
     "test:mutation:core": "node tools/with-env.mjs MIGACE_MUTATION_PACKAGE=core stryker run",

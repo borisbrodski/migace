@@ -25,7 +25,7 @@ Every snippet and every part starts with its name and its [description](/docs/sn
 select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-book', …
 ```
 
-The Gradle plugin puts the script into your JAR or WAR under `/migace/`. `mig compile` writes it as a separate file.
+The [Gradle plugin](/docs/gradle-plugin/) puts the script into your JAR or WAR under `META-INF/migace/`. `mig compile` writes it as a separate file.
 
 The same script also sets up a new, empty database, and it creates its own ledger tables. See [New and existing databases](/docs/first-run/).
 
@@ -42,7 +42,7 @@ dependencies {
 Then one call is enough:
 
 ```java
-MigAce.execFromJar(BookshopApp.class, "/migace/migration-script-pg.sql", dataSource);
+MigAce.execFromJar(BookshopApp.class, "/META-INF/migace/migration-script-pg.sql", dataSource);
 ```
 
 The first argument is any class from the JAR that contains the script. MIG-Ace reads the script from that JAR and sends it to the database.
@@ -50,7 +50,7 @@ The first argument is any class from the JAR that contains the script. MIG-Ace r
 When you need options, use the longer form:
 
 ```java
-MigAce.fromJar(BookshopApp.class, "/migace/migration-script-pg.sql")
+MigAce.fromJar(BookshopApp.class, "/META-INF/migace/migration-script-pg.sql")
       .parameter("schema", "shop")           // the schema to migrate
       .onNotice(line -> log.info(line))      // one line per part
       .exec(dataSource);
@@ -60,7 +60,7 @@ A failure is an exception that names the step:
 
 ```java
 try {
-    MigAce.execFromJar(BookshopApp.class, "/migace/migration-script-pg.sql", dataSource);
+    MigAce.execFromJar(BookshopApp.class, "/META-INF/migace/migration-script-pg.sql", dataSource);
 } catch (MigrationFailedException e) {
     log.error("Migration stopped: {}", e.getMessage(), e);   // names the snippet and the part
     throw e;
@@ -81,7 +81,7 @@ public class DatabaseMigration {
 
     @PostConstruct
     void migrate() {
-        MigAce.execFromJar(BookshopApp.class, "/migace/migration-script-pg.sql", dataSource);
+        MigAce.execFromJar(BookshopApp.class, "/META-INF/migace/migration-script-pg.sql", dataSource);
     }
 }
 ```

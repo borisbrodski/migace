@@ -36,6 +36,7 @@ Run on a clean working copy of `candidate` that is up to date.
 | Real PostgreSQL, newest version | `npm run test:server` | all pass; its first lines name the installation and the version |
 | Real PostgreSQL, oldest supported version | the same with `MIGACE_POSTGRESQL_BINARIES` set to the folder of the other installation | all pass |
 | Java | `npm run test:java` | tests and coverage limits pass |
+| Gradle plugin | `npm run test:gradle`: builds the npm package, then `./gradlew check` in `clients/gradle/`; needs the network | unit tests, coverage limits and the builds with Gradle TestKit pass |
 
 ### 3. Do the tests notice mistakes?
 
@@ -43,6 +44,7 @@ Run on a clean working copy of `candidate` that is up to date.
 |---|---|---|
 | Mutation testing, TypeScript | `npm run test:mutation:core`, `:migql`, `:postgresql` or `:cli`, for the packages that changed. Earlier results are used again; `-- --force` tests every mutant | every new survivor is removed by a test, or listed with its reason |
 | Mutation testing, Java | `./gradlew pitest` in `clients/java/` | as above |
+| Mutation testing, Gradle plugin | `./gradlew pitest` in `clients/gradle/`, when the plugin changed | the run passes its threshold; every new survivor is removed by a test, or is a call that only the functional tests reach |
 | Breaking the script | `node tools/break-the-script.mjs`, when the SQL of the script changed. It breaks every rule of its list once, in a copy of the repository with the changes that are not committed; the working tree is never touched, so work and commits may go on while it runs. A new rule of the script gets a line in `tools/break-series/break-series.mjs` | a test of behaviour fails for each. A failure of a stored expected file does not count. The series ends with the list of the breaks that no test noticed |
 
 | Deliberate breaks of new code | `node tools/break-series.mjs <file of breaks>`, for code whose tests were written after it. The series runs in a copy of the repository; its file of breaks is committed in `tools/break-series/breaks/` | every break is noticed, or a test is added that notices it |
