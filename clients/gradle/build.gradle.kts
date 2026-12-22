@@ -86,6 +86,27 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter-params")
 }
 
+// The start of an error, and of a build of a test that failed the part that says what went wrong: its output is long.
+fun shortened(error: String): String {
+    val reason = error.indexOf("What went wrong")
+    return error.take(2500) + if (reason > 2500) "\n…\n" + error.substring(reason).take(5000) else ""
+}
+
+// A failed test is shown with its error also in a quiet build, as the stages of the repository run it: the workflow
+// keeps no report, so the output is all that tells what failed on another system.
+tasks.withType<Test>().configureEach {
+    addTestListener(object : TestListener {
+        override fun beforeSuite(suite: TestDescriptor) = Unit
+        override fun afterSuite(suite: TestDescriptor, result: TestResult) = Unit
+        override fun beforeTest(test: TestDescriptor) = Unit
+        override fun afterTest(test: TestDescriptor, result: TestResult) {
+            if (result.resultType == TestResult.ResultType.FAILURE) {
+                logger.error("FAILED ${test.className} > ${test.name}\n${result.exceptions.joinToString("\n") { shortened(it.stackTraceToString()) }}")
+            }
+        }
+    })
+}
+
 // The unit tests need no Node and no network.
 tasks.test {
     useJUnitPlatform { excludeTags("functional", "download") }
