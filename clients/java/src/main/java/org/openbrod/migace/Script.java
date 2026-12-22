@@ -8,7 +8,8 @@ import java.util.regex.Pattern;
 /** A migration script as a list of statements. The format is described in clients/contract/README.md. */
 final class Script {
 
-    static final int FORMAT = 1;
+    /** The formats that this runner reads. A script with phases has the format 2: it has a statement with the attribute veto. */
+    static final java.util.List<Integer> FORMATS = java.util.Arrays.asList(1, 2);
     private static final String STORED_FINGERPRINT = "stored-fingerprint";
 
     private static final Pattern FIRST_LINE = Pattern.compile("^-- @migace script format=(\\d+)$");
@@ -21,12 +22,15 @@ final class Script {
         final String guard;
         final String label;
         final int line;
+        /** The statement takes back what the run did before it. It is sent only when the caller refuses to go on. */
+        final boolean veto;
 
-        Statement(String sql, String guard, String label, int line) {
+        Statement(String sql, String guard, String label, int line, boolean veto) {
             this.sql = sql;
             this.guard = guard;
             this.label = label;
             this.line = line;
+            this.veto = veto;
         }
     }
 
@@ -54,14 +58,15 @@ final class Script {
         if (!first.matches()) {
             throw refused("This is no migration script: its first line is not \"-- @migace script format=…\".");
         }
-        if (Integer.parseInt(first.group(1)) != FORMAT) {
-            throw refused("This runner reads the script format " + FORMAT + ". The script has the format " + first.group(1) + ".");
+        if (!FORMATS.contains(Integer.parseInt(first.group(1)))) {
+            throw refused("This runner reads the script formats 1 and 2. The script has the format " + first.group(1) + ".");
         }
         List<Statement> statements = new ArrayList<>();
         int finallyAt = -1;
         String kind = null;
         String label = null;
         String guard = null;
+        boolean veto = false;
         String storedFingerprint = null;
         int markerLine = 0;
         StringBuilder body = new StringBuilder();
@@ -89,7 +94,7 @@ final class Script {
             } else if (STORED_FINGERPRINT.equals(kind)) {
                 storedFingerprint = body.toString().trim();
             } else if ("statement".equals(kind)) {
-                statements.add(new Statement(body.toString().trim(), guard, label, markerLine));
+                statements.add(new Statement(body.toString().trim(), guard, label, markerLine, veto));
                 guard = null;
             }
             if (STORED_FINGERPRINT.equals(nextKind) && storedFingerprint != null) {
@@ -105,6 +110,8 @@ final class Script {
                 kind = nextKind;
                 Matcher labelled = LABEL.matcher(marker.group(2));
                 label = labelled.find() ? labelled.group(1) : null;
+                // An attribute is a word of the marker line outside the text of a label.
+                veto = "statement".equals(nextKind) && java.util.Arrays.asList(LABEL.matcher(marker.group(2)).replaceAll("").trim().split("\\s+")).contains("veto");
                 markerLine = index + 1;
                 body.setLength(0);
             }

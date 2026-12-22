@@ -34,6 +34,7 @@ public final class MigAce {
     private String fingerprintFile;
     private String scriptName;
     private boolean always;
+    private Veto veto;
 
     private MigAce(String script) {
         this.script = script;
@@ -126,6 +127,22 @@ public final class MigAce {
     /** Sends the script also to a database that has run it. */
     public MigAce always() {
         this.always = true;
+        return this;
+    }
+
+    /**
+     * The caller of a run can refuse to go on at the point where the script could still take back what it did: in the
+     * phase finish, right after the mark that older instances of the application read, and before the first part.
+     */
+    @FunctionalInterface
+    public interface Veto {
+        /** The reason to stop here, or null to go on. */
+        String reason();
+    }
+
+    /** Asks the caller before the phase finish goes on behind its mark. With a reason the run takes the mark back and fails with the reason. */
+    public MigAce veto(Veto asked) {
+        this.veto = asked;
         return this;
     }
 
@@ -227,8 +244,25 @@ public final class MigAce {
     }
 
     private void sendStatement(Connection connection, Script.Statement statement) {
-        if (statement.guard == null || guardSays(send(connection, statement.guard, statement.label), statement)) {
+        if (statement.veto) {
+            askTheCaller(connection, statement);
+        } else if (statement.guard == null || guardSays(send(connection, statement.guard, statement.label), statement)) {
             send(connection, statement.sql, statement.label);
+        }
+    }
+
+    /**
+     * A statement that takes back: without a caller to ask, neither it nor its guard is sent. The caller is asked when
+     * the guard says that the run is at the point. When it refuses, the statement is sent and the run fails with the reason.
+     */
+    private void askTheCaller(Connection connection, Script.Statement statement) {
+        if (veto == null || (statement.guard != null && !guardSays(send(connection, statement.guard, statement.label), statement))) {
+            return;
+        }
+        String reason = veto.reason();
+        if (reason != null) {
+            send(connection, statement.sql, statement.label);
+            throw new MigrationFailedException(reason, null, false, null);
         }
     }
 

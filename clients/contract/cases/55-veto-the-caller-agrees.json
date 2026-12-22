@@ -1,0 +1,24 @@
+{
+  "description": "The guard of the statement says that the run has reached the point, and the caller agrees to go on: the statement is not sent.",
+  "script": "-- @migace script format=2\n-- @migace statement\nselect 'the mark'\n-- @migace guard\nselect 'marked now'\n-- @migace statement veto\nselect 'take the mark back'\n-- @migace statement\nselect 1\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
+  "veto": {},
+  "answers": [
+    {},
+    {
+      "rows": [
+        [
+          true
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select 'the mark'",
+      "select 'marked now'",
+      "select 1",
+      "select 'cleaned up'"
+    ]
+  }
+}

@@ -4,13 +4,13 @@
     {
       "name": "state: a run does not say that it is running",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do update set value = excluded.value;\n",
-      "replacement": "    insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do nothing;\n"
+      "text": "` : `insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do update set value = excluded.value;`}",
+      "replacement": "` : `insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do nothing;`}"
     },
     {
       "name": "state: a part does not say where the run is",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    update ${t('meta')} set value = format('running: %s, part %s', p_snippet, p_part) where key = '${RUN_STATE}';\n",
+      "text": "    update ${t('meta')} set value = format('running: %s, part %s', p_snippet, p_part) where key = ${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`};\n",
       "replacement": ""
     },
     {
@@ -22,7 +22,7 @@
     {
       "name": "state: a run that ends stays running",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    update ${t('meta')} set value = case when v_failed then 'failed' || coalesce(': ' || nullif(current_setting('migace.failed_at'), ''), '') else 'done' end\n    where key = '${RUN_STATE}';\n",
+      "text": "    update ${t('meta')} set value = case when v_failed then 'failed' || coalesce(': ' || nullif(current_setting('migace.failed_at'), ''), '') else 'done' end\n    where key = ${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`};\n",
       "replacement": ""
     },
     {
@@ -64,14 +64,14 @@
     {
       "name": "fingerprint file: the prefix of the default",
       "file": "cli/src/compile-command.ts",
-      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'))",
-      "replacement": "fingerprintFile(fingerprint, path.basename(file), 'mig_')"
+      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible)",
+      "replacement": "fingerprintFile(fingerprint, path.basename(file), 'mig_', ha?.compatible)"
     },
     {
       "name": "fingerprint file: no prefix of the ledger",
       "file": "cli/src/compile-command.ts",
-      "text": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }",
-      "replacement": "{ fingerprint, script, format: FINGERPRINT_FILE_FORMAT }"
+      "text": "const file = { fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(compatible",
+      "replacement": "const file = { fingerprint, script, ...(compatible"
     },
     {
       "name": "settings: a prefix with a capital letter is taken",

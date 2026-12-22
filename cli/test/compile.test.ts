@@ -182,6 +182,43 @@ describe('mig compile', () => {
         expect(withHa.code).toBe(0);
     });
 
+    // M7.8, choice 5
+    test('with ha.enabled, --compatible names the releases from which the phase start may run; the script and the fingerprint file carry the list', async () => {
+        const one = `s1:${'ab12'.repeat(16)}`;
+        const two = `s1:${'cd34'.repeat(16)}`;
+        const folder = project({ 'migace.yaml': 'ha:\n  enabled: true\n' });
+
+        const { code, stderr } = await mig(['compile', '--compatible', `${one},${two}`], { cwd: folder });
+
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
+        const script = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        expect(script.split('\n')[0]).toBe('-- @migace script format=2');
+        expect(script).toContain(`array['${one}', '${two}']`);
+        const file = JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8')) as Record<string, unknown>;
+        expect(Object.keys(file)).toEqual(['fingerprint', 'script', 'ledger-prefix', 'compatible', 'format']);
+        expect(file.compatible).toEqual([one, two]);
+        const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
+        expect(valid(file), JSON.stringify(valid.errors)).toBe(true);
+        expect(valid({ ...file, compatible: ['abc'] })).toBe(false);
+    });
+
+    // M7.8, choice 5
+    test('with ha.enabled and without --compatible the list is empty; without ha.enabled the file has no list and the option is a wrong call', async () => {
+        const withHa = project({ 'migace.yaml': 'ha:\n  enabled: true\n' });
+        await mig(['compile'], { cwd: withHa });
+        expect((JSON.parse(fs.readFileSync(path.join(withHa, 'build/migace/migration-script-pg.json'), 'utf8')) as Record<string, unknown>).compatible).toEqual([]);
+
+        const without = project();
+        const refused = await mig(['compile', '--compatible', `s1:${'ab12'.repeat(16)}`], { cwd: without });
+        expect(refused.code).toBe(2);
+        expect(refused.stderr).toContain('--compatible is for a project with ha.enabled: true in migace.yaml.');
+
+        const wrong = await mig(['compile', '--compatible', 'release-1.2'], { cwd: withHa });
+        expect(wrong.code).toBe(2);
+        expect(wrong.stderr).toContain('--compatible takes fingerprints, s1:<64 digits>, with commas between them; "release-1.2" is none.');
+    });
+
     // The database keeps a name without quotes in small letters. A prefix with a capital letter would name tables that a reader does not find.
     test('a prefix of the ledger with a capital letter is a wrong setting, not an error of MIG-Ace', async () => {
         const folder = project({ 'migace.yaml': 'ledger:\n  prefix: Shop_\n' });

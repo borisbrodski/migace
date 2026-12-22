@@ -100,7 +100,7 @@
     {
       "name": "compile: no fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix')));",
+      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible));",
       "replacement": ""
     },
     {
@@ -136,20 +136,20 @@
     {
       "name": "fingerprint file: another order of the keys",
       "file": "cli/src/compile-command.ts",
-      "text": "JSON.stringify({ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)",
-      "replacement": "JSON.stringify({ script, fingerprint, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)"
+      "text": "const file = { fingerprint, script, 'ledger-prefix'",
+      "replacement": "const file = { script, fingerprint, 'ledger-prefix'"
     },
     {
       "name": "fingerprint file: four spaces",
       "file": "cli/src/compile-command.ts",
-      "text": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)",
-      "replacement": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 4)"
+      "text": "JSON.stringify(file, undefined, 2)",
+      "replacement": "JSON.stringify(file, undefined, 4)"
     },
     {
       "name": "fingerprint file: no line end at its end",
       "file": "cli/src/compile-command.ts",
-      "text": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}\\n`;",
-      "replacement": "{ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}`;"
+      "text": "    return `${JSON.stringify(file, undefined, 2)}\\n`;",
+      "replacement": "    return `${JSON.stringify(file, undefined, 2)}`;"
     },
     {
       "name": "fingerprint file: another format",

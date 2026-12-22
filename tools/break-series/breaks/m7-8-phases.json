@@ -1,0 +1,305 @@
+{
+  "command": "cd migql && npx vitest run test/script/phases.test.ts test/plan/plan.test.ts test/plan/schema-folder.test.ts test/validation/structure.test.ts && cd ../databases/postgresql && npx vitest run test/contract.test.ts test/runner.test.ts && cd ../../cli && npx vitest run test/compile.test.ts test/settings.test.ts",
+  "breaks": [
+    {
+      "name": "phase: any value of the parameter is taken",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if v_phase not in ('start', 'finish', 'all') then",
+      "replacement": "    if false then"
+    },
+    {
+      "name": "phase: a value that an earlier run left in the session counts",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    v_phase text := case when '${PHASE_PARAMETER}' = any (string_to_array(replace(coalesce(current_setting('migace.parameters', true), ''), ' ', ''), ','))\n        then coalesce(nullif(current_setting('migace.${PHASE_PARAMETER}', true), ''), 'all') else 'all' end;",
+      "replacement": "    v_phase text := coalesce(nullif(current_setting('migace.${PHASE_PARAMETER}', true), ''), 'all');"
+    },
+    {
+      "name": "phase: a run of one phase runs the parts of the other",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if not ${WHOLE_RUN} and current_setting('migace.part_phase') <> current_setting('migace.phase') then\n        return false;",
+      "replacement": "    if false then\n        return false;"
+    },
+    {
+      "name": "phase: the script does not say where the finish parts start",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "? [partsOfPhase('finish')] : []",
+      "replacement": "? [] : []"
+    },
+    {
+      "name": "phase: the script does not say where the start parts start again",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "? [partsOfPhase('start')] : []",
+      "replacement": "? [] : []"
+    },
+    {
+      "name": "state: a run of one phase writes the state that older releases read",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "const RUN_STATE_KEY = `case when ${WHOLE_RUN} then '${RUN_STATE}' else '${PHASE_RUN_STATE}' end`;",
+      "replacement": "const RUN_STATE_KEY = `'${RUN_STATE}'`;"
+    },
+    {
+      "name": "state: started is not written",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        insert into ${t('meta')} (key, value) values ('${PHASE_STATE}', 'started ' || ${FINGERPRINT_OF_RUN})\n        on conflict (key) do update set value = excluded.value;\n",
+      "replacement": "        null;\n"
+    },
+    {
+      "name": "state: finished is not written",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        insert into ${t('meta')} (key, value) values ('${PHASE_STATE}', 'finished ' || ${FINGERPRINT_OF_RUN})\n        on conflict (key) do update set value = excluded.value;\n",
+      "replacement": ""
+    },
+    {
+      "name": "state: the phase start writes the fingerprint that older releases read",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${WHOLE_RUN} or current_setting('migace.phase') = 'finish' then\n        insert into ${t('meta')} (key, value) values ('fingerprint', ${FINGERPRINT_OF_RUN})",
+      "replacement": "    if true then\n        insert into ${t('meta')} (key, value) values ('fingerprint', ${FINGERPRINT_OF_RUN})"
+    },
+    {
+      "name": "state: started is written although the database was finished",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    elsif current_setting('migace.phase_done') <> 'yes' then\n        insert into ${t('meta')} (key, value) values ('${PHASE_STATE}', 'started '",
+      "replacement": "    else\n        insert into ${t('meta')} (key, value) values ('${PHASE_STATE}', 'started '"
+    },
+    {
+      "name": "rules: a phase runs again on a database that it finished",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if v_state = 'finished ' || v_script or (v_phase = 'start' and v_state = 'finishing ' || v_script) then",
+      "replacement": "    if false then"
+    },
+    {
+      "name": "rules: start runs on a database that is finished at any release",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "(v_state like 'finished %' and substring(v_state from 10) = any (${list(ha.compatible)}))",
+      "replacement": "(v_state like 'finished %')"
+    },
+    {
+      "name": "rules: start runs on a database that another script started",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if v_state = 'started ' || v_script or (v_state like 'finished %'",
+      "replacement": "        if v_state like 'started %' or (v_state like 'finished %'"
+    },
+    {
+      "name": "rules: finish runs without start",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    elsif v_state = 'started ' || v_script then\n        insert into",
+      "replacement": "    elsif true then\n        insert into"
+    },
+    {
+      "name": "rules: finish does not go on after its mark",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    elsif v_state = 'finishing ' || v_script then\n        return;\n",
+      "replacement": ""
+    },
+    {
+      "name": "rules: a database of a failed run without phases counts as finished",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        where f.key = 'fingerprint' and not exists (select 1 from ${t('meta')} r where r.key = '${RUN_STATE}' and r.value <> 'done');\n    end if;",
+      "replacement": "        where f.key = 'fingerprint';\n    end if;"
+    },
+    {
+      "name": "mark: the fingerprint stays that of the release before",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        insert into ${t('meta')} (key, value) values ('fingerprint', v_script) on conflict (key) do update set value = excluded.value;\n",
+      "replacement": ""
+    },
+    {
+      "name": "mark: the fingerprint before is not kept",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        insert into ${t('meta')} (key, value) select 'fingerprint-before', value from ${t('meta')} where key = 'fingerprint'\n        on conflict (key) do update set value = excluded.value;\n",
+      "replacement": ""
+    },
+    {
+      "name": "mark: the state is not finishing",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        update ${t('meta')} set value = 'finishing ' || v_script where key = '${PHASE_STATE}';\n",
+      "replacement": ""
+    },
+    {
+      "name": "mark: the run does not say that it made the mark",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        perform set_config('migace.marked', 'yes', false);\n",
+      "replacement": ""
+    },
+    {
+      "name": "take back: the state stays finishing",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    update ${t('meta')} set value = 'started ' || ${FINGERPRINT_OF_RUN} where key = '${PHASE_STATE}';\n",
+      "replacement": ""
+    },
+    {
+      "name": "take back: the fingerprint stays that of the new release",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    update ${t('meta')} f set value = b.value from ${t('meta')} b where f.key = 'fingerprint' and b.key = 'fingerprint-before';\n",
+      "replacement": ""
+    },
+    {
+      "name": "take back: the fingerprint before stays in the meta table",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    delete from ${t('meta')} where key = 'fingerprint-before';\n    update ${t('meta')} set value = 'started '",
+      "replacement": "    update ${t('meta')} set value = 'started '"
+    },
+    {
+      "name": "take back: the run is left as running",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    update ${t('run')} set ended_at = clock_timestamp(), outcome = 'taken back' where id = v_run;\n",
+      "replacement": ""
+    },
+    {
+      "name": "objects: start replaces a view and a function that exist",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "(p_phase = 'finish' or (v_exists and p_kind <> 'trigger'))",
+      "replacement": "(p_phase = 'finish')"
+    },
+    {
+      "name": "objects: start replaces a trigger of the phase finish",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "(p_phase = 'finish' or (v_exists and p_kind <> 'trigger'))",
+      "replacement": "(v_exists and p_kind <> 'trigger')"
+    },
+    {
+      "name": "objects: start replaces no trigger",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "(p_phase = 'finish' or (v_exists and p_kind <> 'trigger'))",
+      "replacement": "(p_phase = 'finish' or v_exists)"
+    },
+    {
+      "name": "objects: start drops what the schema no longer has",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if not ${WHOLE_RUN} and current_setting('migace.phase') = 'start' then\n        return;",
+      "replacement": "    if false then\n        return;"
+    },
+    {
+      "name": "format: a script with phases has the format 1",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "format=${ha ? SCRIPT_FORMAT_WITH_PHASES : SCRIPT_FORMAT}",
+      "replacement": "format=${SCRIPT_FORMAT}"
+    },
+    {
+      "name": "first check: a started database has nothing left for finish",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "(%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%'))",
+      "replacement": "(p.value like 'started %%' or p.value like 'finishing %%')"
+    },
+    {
+      "name": "first check: a finished database gets the script",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "case when p.value like 'finished %%' or (%3$L = 'start'",
+      "replacement": "case when (%3$L = 'start'"
+    },
+    {
+      "name": "first check: a started database gets the script in start",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "and (p.value like 'started %%' or p.value like 'finishing %%'))",
+      "replacement": "and (p.value like 'finishing %%'))"
+    },
+    {
+      "name": "first check: the fingerprint counts although the database has a state of the phases",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        and not exists (select 1 from ${table} p where p.key = '${PHASE_STATE}')\n",
+      "replacement": ""
+    },
+    {
+      "name": "runner: the caller is asked although the guard says no",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        if (options.veto === undefined || (statement.guard !== undefined && !guardSays(await send(statement.guard, statement.label), statement))) {",
+      "replacement": "        if (options.veto === undefined) {"
+    },
+    {
+      "name": "runner: a refusal of the caller is no error",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "            throw new ScriptFailed(reason);",
+      "replacement": "            return;"
+    },
+    {
+      "name": "runner: the statement that takes back is not sent",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        if (reason !== undefined) {\n            await send(statement.sql, statement.label);",
+      "replacement": "        if (reason !== undefined) {"
+    },
+    {
+      "name": "runner: a statement with veto is sent like any other",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        if (statement.veto) {\n            await askTheCaller(statement);\n        } else if (",
+      "replacement": "        if (false) {\n            await askTheCaller(statement);\n        } else if ("
+    },
+    {
+      "name": "runner: the format 2 is refused",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "const SCRIPT_FORMATS = [1, 2];",
+      "replacement": "const SCRIPT_FORMATS = [1];"
+    },
+    {
+      "name": "runner: the word veto in a label is the attribute",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "marker[2].replace(/label=\"[^\"]*\"/, '')",
+      "replacement": "marker[2]"
+    },
+    {
+      "name": "schema: the marker of the phase finish is not seen",
+      "file": "migql/generators/postgresql/schema-folder.ts",
+      "text": "...(sql === written ? {} : { phase: 'finish' as const }) };",
+      "replacement": " };"
+    },
+    {
+      "name": "validator: a start part may stand behind a finish part",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "            if (phaseOf(part) === 'start') {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "plan: a finish part needs no ha.enabled",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    if (!ha) {\n        throw new Error('phase: finish needs",
+      "replacement": "    if (false) {\n        throw new Error('phase: finish needs"
+    },
+    {
+      "name": "plan: a finish part is not marked",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    return { ...compiled, phase: 'finish' };",
+      "replacement": "    return compiled;"
+    },
+    {
+      "name": "plan: the compatible releases are dropped",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "{ ha: { compatible: options.compatible ?? [] } }",
+      "replacement": "{ ha: { compatible: [] } }"
+    },
+    {
+      "name": "model: every part is of the phase start",
+      "file": "migql/src/model/snippet.ts",
+      "text": "    return part.entries.find(isPhaseEntry)?.phase === 'finish' ? 'finish' : 'start';",
+      "replacement": "    return 'start';"
+    },
+    {
+      "name": "cli: --compatible without ha.enabled is taken",
+      "file": "cli/src/compile-command.ts",
+      "text": "    if (!project.settings.get<boolean>('ha.enabled')) {\n        throw new UsageError('--compatible is for",
+      "replacement": "    if (false) {\n        throw new UsageError('--compatible is for"
+    },
+    {
+      "name": "cli: anything is a fingerprint",
+      "file": "cli/src/compile-command.ts",
+      "text": "    if (wrong !== undefined) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "cli: the fingerprint file has no list",
+      "file": "cli/src/compile-command.ts",
+      "text": "...(compatible ? { compatible } : {}), format:",
+      "replacement": "format:"
+    },
+    {
+      "name": "cli: ha.enabled is not given to the compiler",
+      "file": "cli/src/compile-command.ts",
+      "text": "ha: project.settings.get<boolean>('ha.enabled'),\n            compatible:",
+      "replacement": "ha: false,\n            compatible:"
+    },
+    {
+      "name": "settings: ha.enabled takes any value",
+      "file": "cli/src/settings.ts",
+      "text": "            if (typeof value !== 'boolean') {\n                throw new WrongValue('ha.enabled takes",
+      "replacement": "            if (false) {\n                throw new WrongValue('ha.enabled takes"
+    }
+  ]
+}

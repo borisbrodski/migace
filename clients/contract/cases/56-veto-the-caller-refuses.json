@@ -1,0 +1,29 @@
+{
+  "description": "The caller refuses to go on, with a reason. The runner sends the statement, sends nothing more of the main part, sends the statements after finally, and ends with an error that is the reason of the caller.",
+  "script": "-- @migace script format=2\n-- @migace statement\nselect 'the mark'\n-- @migace guard\nselect 'marked now'\n-- @migace statement veto\nselect 'take the mark back'\n-- @migace statement\nselect 1\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
+  "veto": {
+    "reason": "An older instance of the application is still running."
+  },
+  "answers": [
+    {},
+    {
+      "rows": [
+        [
+          true
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select 'the mark'",
+      "select 'marked now'",
+      "select 'take the mark back'",
+      "select 'cleaned up'"
+    ],
+    "error": {
+      "message": "An older instance of the application is still running."
+    }
+  }
+}

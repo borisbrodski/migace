@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
-import type { Plan, PlanCondition, PlanObject, PlanPart, PlanSnippet, PlanStep } from '@openbrod/migace-core';
+import type { Plan, PlanHa, PlanCondition, PlanObject, PlanPart, PlanSnippet, PlanStep } from '@openbrod/migace-core';
 
 /** The version of the format of the script: its marker lines and what a runner has to do with them. */
 export const SCRIPT_FORMAT = 1;
+/** The format of a script with phases: it has a statement with the attribute `veto`, which a runner of the format 1 would send like any other. */
+export const SCRIPT_FORMAT_WITH_PHASES = 2;
 /** The version of the format of the ledger tables. */
 export const LEDGER_FORMAT = 4;
 /** The way the fingerprint of a script is computed: SHA-256 over the script without its fingerprint line. */
@@ -51,6 +53,8 @@ interface Section {
     kind: 'statement' | 'guard';
     sql: string;
     outsideTransaction?: boolean;
+    /** The statement takes back what the run did before it. A runner sends it only when its caller refuses to go on. */
+    veto?: boolean;
     /** Names what the statement belongs to, for the error of a runner. */
     label?: string;
     /** Comment lines between the marker and the statement: the name and the description of a snippet or a part. */
@@ -67,17 +71,18 @@ export function writeScript(plan: Plan): string {
     if (!/^[a-z_][a-z0-9_]*$/.test(plan.ledgerPrefix)) {
         throw new ScriptError(`The prefix of the ledger tables is made of lower-case letters, digits and underscores: "${plan.ledgerPrefix}".`);
     }
+    const ha = plan.ha !== undefined;
     const sections: Section[] = [
         ...start(plan),
         ...archivedSections(plan),
         ...installSections(plan),
-        ...plan.snippets.flatMap(snippet => snippetSections(snippet)),
+        ...plan.snippets.flatMap(snippet => snippetSections(snippet, ha)),
         ...objectSections(plan),
         ...finish(),
     ];
     // The fingerprint line stands inside a text in dollar quotes: a comment for a reader and a runner, a value for the run.
-    const before = [`${MARKER} script format=${SCRIPT_FORMAT}`, `${MARKER} statement`, "select set_config('migace.fingerprint', $migace_fingerprint$", ''].join('\n');
-    const after = ['$migace_fingerprint$, false)', `${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix), ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp().map(sectionText), ''].join('\n');
+    const before = [`${MARKER} script format=${ha ? SCRIPT_FORMAT_WITH_PHASES : SCRIPT_FORMAT}`, `${MARKER} statement`, "select set_config('migace.fingerprint', $migace_fingerprint$", ''].join('\n');
+    const after = ['$migace_fingerprint$, false)', `${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix, ha), ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp(ha).map(sectionText), ''].join('\n');
     return `${before}${FINGERPRINT_LINE}${digestOf(before + after)}\n${after}`;
 }
 
@@ -92,16 +97,66 @@ const FINGERPRINT_OF_RUN = "substring(current_setting('migace.fingerprint') from
 export const RUN_STATE = 'run';
 
 /**
+ * The key of the meta table under which a script with phases writes how far an upgrade is: `started <fingerprint>`,
+ * `finishing <fingerprint>` or `finished <fingerprint>`. A database that a script without phases brought up to date
+ * has no such row and counts as finished at the fingerprint it holds.
+ */
+export const PHASE_STATE = 'phase';
+
+/** The parameter of a run that names its phase: `start`, `finish` or `all`, which is the default. Only a script with phases knows it. */
+export const PHASE_PARAMETER = 'phase';
+
+/** What a run of a script with phases keeps for itself in the session, besides the settings of every run. */
+const PHASE_SETTINGS = [PHASE_PARAMETER, 'part_phase', 'phase_done', 'marked'];
+
+/** True in a run that does everything: without a phase, and on a new database, where nothing older runs. */
+const WHOLE_RUN = "(current_setting('migace.phase') = 'all' or current_setting('migace.mode') = 'install')";
+
+/**
+ * The key under which a run of one phase writes its state, in the forms of \`RUN_STATE\`. It is a key of its own:
+ * an older release of the application reads \`RUN_STATE\` at its start and must go on while the phase \`start\` of
+ * the next release runs, and after a part of it failed. Its schema is whole then.
+ */
+export const PHASE_RUN_STATE = 'phase-run';
+
+/** In a script with phases: the key of the state of this run. */
+const RUN_STATE_KEY = `case when ${WHOLE_RUN} then '${RUN_STATE}' else '${PHASE_RUN_STATE}' end`;
+
+/**
  * The query with which a launcher asks, before it sends the script, which fingerprint the database holds: the one in
  * the meta table of the ledger, in the schema of the run. It is one plain query that only reads. A schema without a
  * ledger gives no row, and a ledger without a fingerprint gives a row without a value; neither is an error.
  * A ledger whose last run failed or did not end gives no value either: the fingerprint it holds is that of a run before.
  * The table is named at run time, because a statement that names a table which does not exist is refused as a whole.
  */
-function storedFingerprint(prefix: string): string {
+function storedFingerprint(prefix: string, ha: boolean): string {
     const meta = `'${prefix}meta'`;
+    if (ha) {
+        return storedFingerprintOfPhase(meta);
+    }
     return `select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, ${meta}, 'fingerprint', '${RUN_STATE}', 'done'), false, false, '')))[1]::text as fingerprint
 from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run
+where to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;
+}
+
+/**
+ * The same question for a script with phases. The answer is the fingerprint at which nothing is left for the phase
+ * of the run: for \`start\` the one that the database is started, finishing or finished at; for \`finish\` and for a
+ * run without a phase the one that it is finished at. A database without a state of the phases is one that a script
+ * without phases brought up to date: it is finished at the fingerprint it holds, when its last run is done.
+ */
+function storedFingerprintOfPhase(meta: string): string {
+    const table = '%1$I.%2$I';
+    const inner = `select coalesce(
+    (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end
+        from ${table} p where p.key = '${PHASE_STATE}'),
+    (select f.value from ${table} f where f.key = 'fingerprint'
+        and not exists (select 1 from ${table} p where p.key = '${PHASE_STATE}')
+        and not exists (select 1 from ${table} r where r.key = '${RUN_STATE}' and r.value <> 'done'))) as value`;
+    return `select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$${inner}$migace_question$, run_schema, ${meta}, phase), false, false, '')))[1]::text as fingerprint
+from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema,
+    case when '${PHASE_PARAMETER}' = any (string_to_array(replace(coalesce(current_setting('migace.parameters', true), ''), ' ', ''), ','))
+        then coalesce(nullif(current_setting('migace.${PHASE_PARAMETER}', true), ''), 'all') else 'all' end as phase) as run
 where to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;
 }
 
@@ -123,7 +178,7 @@ function sectionText(section: Section): string {
     if (hostile) {
         throw new ScriptError(`${section.label ?? 'A statement'}: a line starts with "${MARKER}". The script uses such lines to separate statements. Change the line.`);
     }
-    const attributes = (section.outsideTransaction ? ' outside-transaction' : '') + (section.label ? ` label="${section.label.replace(/"/g, "'")}"` : '');
+    const attributes = (section.outsideTransaction ? ' outside-transaction' : '') + (section.veto ? ' veto' : '') + (section.label ? ` label="${section.label.replace(/"/g, "'")}"` : '');
     return [`${MARKER} ${section.kind}${attributes}`, ...(section.comment ?? []), section.sql].join('\n');
 }
 
@@ -187,18 +242,25 @@ function activeParts(snippet: PlanSnippet): string {
     return list(snippet.parts.filter(part => part.retired === undefined).map(part => namesOf(part).join(' ')));
 }
 
-function snippetSections(snippet: PlanSnippet): Section[] {
-    return withComment(snippetStatements(snippet), described('snippet', snippet.name, snippet.doc));
+function snippetSections(snippet: PlanSnippet, ha: boolean): Section[] {
+    return withComment(snippetStatements(snippet, ha), described('snippet', snippet.name, snippet.doc));
 }
 
-function snippetStatements(snippet: PlanSnippet): Section[] {
+/** Says of which phase the parts are that follow. The start parts of a snippet come first, so a snippet says it twice at most. */
+const partsOfPhase = (phase: 'start' | 'finish') => statement(`select set_config('migace.part_phase', '${phase}', false)`);
+
+function snippetStatements(snippet: PlanSnippet, ha: boolean): Section[] {
     if (snippet.retired) {
         return [statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${activeParts(snippet)}, ${literal(snippet.retired)})`)];
     }
     return [
         // A ledger row of a part that the script does not know, while another part has not run: perhaps a part was renamed.
         statement(`select pg_temp.migace_known(${literal(snippet.uid)}, ${literal(snippet.name)}, ${list(snippet.parts.flatMap(namesOf))}, ${activeParts(snippet)})`),
-        ...snippet.parts.flatMap(part => withComment(partSections(snippet, part), described('part', part.name, aboutPart(part)))),
+        ...snippet.parts.flatMap((part, index) => [
+            ...(ha && part.phase === 'finish' && snippet.parts[index - 1]?.phase !== 'finish' ? [partsOfPhase('finish')] : []),
+            ...withComment(partSections(snippet, part), described('part', part.name, aboutPart(part))),
+        ]),
+        ...(ha && snippet.parts.some(part => part.phase === 'finish') ? [partsOfPhase('start')] : []),
         // A retired part does not count: the snippet is done when the others are.
         statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${activeParts(snippet)}, null)`),
     ];
@@ -282,7 +344,8 @@ function objectSections(plan: Plan): Section[] {
         ...plan.objects.map(object => ({
             kind: 'statement' as const,
             label: `${object.kind} ${object.identity}`,
-            sql: `select pg_temp.migace_object(${literal(object.kind)}, ${literal(object.name)}, ${literal(object.identity)}, ${literal(object.table)}, ${literal(object.checksum)},\n    ${literal(object.sql)},\n    ${literal(orReplace(object))},\n    ${list(object.extras)})`,
+            // A script with phases says for every object whether it waits for the phase finish.
+            sql: `select pg_temp.migace_object(${literal(object.kind)}, ${literal(object.name)}, ${literal(object.identity)}, ${literal(object.table)}, ${literal(object.checksum)},\n    ${literal(object.sql)},\n    ${literal(orReplace(object))},\n    ${list(object.extras)}${plan.ha ? `, ${literal(object.phase ?? 'start')}` : ''})`,
         })),
         statement(`select pg_temp.migace_objects_end(${list(plan.objects.map(object => `${object.kind} ${object.identity}`))})`),
     ];
@@ -368,11 +431,26 @@ end
 $migace_in_schema$`);
 }
 
+/**
+ * For a script with phases, after its functions exist: may this phase run here, and is anything left for it?
+ * The caller of the runner may refuse the phase finish right after its mark, such as after a look at the instances
+ * that still run. Then the last statement takes the mark back, and the older instances pass their check again.
+ */
+function phaseSections(): Section[] {
+    return [
+        statement('select pg_temp.migace_phases()'),
+        { kind: 'guard', sql: 'select pg_temp.migace_marked_now()' },
+        { kind: 'statement', veto: true, sql: 'select pg_temp.migace_take_back()' },
+    ];
+}
+
 /** What every run does first: the schema, the lock, the ledger, the functions of this session and the row of the run. */
 function start(plan: Plan): Section[] {
     const prefix = plan.ledgerPrefix;
     const t = (name: string) => `${SCHEMA}.${prefix}${name}`;
     const ledger = `to_regclass(quote_ident(${RUN_SCHEMA}) || '.${prefix}meta')`;
+    const ha = plan.ha !== undefined;
+    const parameters = ha ? [...PARAMETERS, PHASE_PARAMETER] : PARAMETERS;
     return [
         // What the run changes in the session, so that the last statements can set it back.
         statement(`select set_config('migace.session_search_path', current_setting('search_path'), false),
@@ -386,12 +464,26 @@ declare
 begin
     select string_agg(format('"%s"', trim(name)), ', ') into v_unknown
     from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name
-    where trim(name) <> '' and trim(name) <> all (${list(PARAMETERS)});
+    where trim(name) <> '' and trim(name) <> all (${list(parameters)});
     if v_unknown is not null then
-        raise exception 'The parameter % is unknown. The parameters of this script are: ${PARAMETERS.join(', ')}.', v_unknown;
+        raise exception 'The parameter % is unknown. The parameters of this script are: ${parameters.join(', ')}.', v_unknown;
     end if;
 end
 $migace$`),
+        // A script with phases: the phase of the run, which is all without the parameter.
+        ...(ha ? [statement(`do $migace$
+declare
+    -- The parameter counts when the runner names it. A value that an earlier run left in the session does not.
+    v_phase text := case when '${PHASE_PARAMETER}' = any (string_to_array(replace(coalesce(current_setting('migace.parameters', true), ''), ' ', ''), ','))
+        then coalesce(nullif(current_setting('migace.${PHASE_PARAMETER}', true), ''), 'all') else 'all' end;
+begin
+    if v_phase not in ('start', 'finish', 'all') then
+        raise exception 'The parameter ${PHASE_PARAMETER} is "%". It takes start, finish or all.', v_phase;
+    end if;
+    perform set_config('migace.${PHASE_PARAMETER}', v_phase, false), set_config('migace.part_phase', 'start', false), set_config('migace.phase_done', '', false),
+        set_config('migace.marked', '', false);
+end
+$migace$`)] : []),
         // The run works in its schema. It sees no other schema except those that the parameter extra_schemas names.
         statement("select set_config('migace.run_schema', coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()), false)"),
         statement(`select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', ' order by position)
@@ -518,7 +610,8 @@ begin
     update ${t('run')} set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
     insert into ${t('run')} (started_at, outcome, fingerprint) values (clock_timestamp(), 'running', ${FINGERPRINT_OF_RUN}) returning id into v_run;
     -- The state of the last run, for a reader of the meta table alone, such as the start check of an application.
-    insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do update set value = excluded.value;
+    ${ha ? `-- A run of one phase writes under a key of its own: older instances of the application read the other one and must go on.
+    insert into ${t('meta')} (key, value) values (${RUN_STATE_KEY}, 'running') on conflict (key) do update set value = excluded.value;` : `insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do update set value = excluded.value;`}
     perform set_config('migace.run', v_run::text, false);
     insert into ${t('log')} (run_id, at, event) values (v_run, clock_timestamp(), 'run started');
     if current_setting('migace.waited_since') <> '' then
@@ -527,7 +620,9 @@ begin
     end if;
 end
 $migace$`),
-        ...functions(t).map(sql => sql.includes(SCHEMA) ? inSchema(sql) : statement(sql)),
+        ...functions(t, plan.ha).map(sql => sql.includes(SCHEMA) ? inSchema(sql) : statement(sql)),
+        // A script with phases: is this phase allowed on this database, and is anything left for it?
+        ...(ha ? phaseSections() : []),
     ];
 }
 
@@ -551,7 +646,7 @@ end
 $migace$`,
 ];
 
-function functions(t: (name: string) => string): string[] {
+function functions(t: (name: string) => string, ha?: PlanHa): string[] {
     const identity = 'p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer';
     const conditions = 'p_when text[], p_when_text text[], p_before text[], p_before_text text[]';
     return [
@@ -599,7 +694,7 @@ begin
     perform set_config('migace.try', pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'started', p_sql, clock_timestamp(),
         null, null, null, null)::text, false);
     perform pg_temp.migace_log('started', p_snippet, p_part, p_step, null);
-    update ${t('meta')} set value = format('running: %s, part %s', p_snippet, p_part) where key = '${RUN_STATE}';
+    update ${t('meta')} set value = format('running: %s, part %s', p_snippet, p_part) where key = ${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`};
 end
 $migace$`,
         `create or replace function pg_temp.migace_end_try(p_state text, p_code text, p_message text, p_detail text, p_context text) returns void language plpgsql as $migace$
@@ -649,7 +744,11 @@ begin
     if exists (select 1 from ${t('snippet')} s where s.uid = p_uid and s.state = 'included') then
         return false;
     end if;
-    -- The rows of a part that was renamed keep the name they were written with. The first run that meets them says so once.
+${ha ? `    -- A run of one phase leaves the parts of the other out.
+    if not ${WHOLE_RUN} and current_setting('migace.part_phase') <> current_setting('migace.phase') then
+        return false;
+    end if;
+` : ''}    -- The rows of a part that was renamed keep the name they were written with. The first run that meets them says so once.
     if p_step = 1 then
         insert into ${t('log')} (run_id, at, event, snippet_name, part, message)
         select current_setting('migace.run')::bigint, clock_timestamp(), 'renamed', p_snippet, p_part, old
@@ -1150,7 +1249,7 @@ begin
 end
 $migace$`,
         `create or replace function pg_temp.migace_object(p_kind text, p_name text, p_identity text, p_table text, p_checksum text,
-    p_sql text, p_replace text, p_extras text[]) returns void language plpgsql as $migace$
+    p_sql text, p_replace text, p_extras text[]${ha ? ', p_phase text' : ''}) returns void language plpgsql as $migace$
 declare
     v_label text := p_kind || ' ' || p_identity;
     v_installed text;
@@ -1177,7 +1276,12 @@ begin
     if v_installed is not distinct from p_checksum and v_exists and coalesce(current_setting('migace.replace_objects', true), '') <> 'all' then
         return;
     end if;
-    v_action := case when v_exists then 'replaced' else 'created' end;
+${ha ? `    -- A run of one phase. start creates what is new, and replaces a trigger that changed: a view or a function that
+    -- exists stays as the older instances of the application use it. finish does everything that is left.
+    if not ${WHOLE_RUN} and current_setting('migace.phase') = 'start' and (p_phase = 'finish' or (v_exists and p_kind <> 'trigger')) then
+        return;
+    end if;
+` : ''}    v_action := case when v_exists then 'replaced' else 'created' end;
     loop
         v_attempt := v_attempt + 1;
         begin
@@ -1264,7 +1368,11 @@ begin
     if current_setting('migace.failed') <> '' then
         return;
     end if;
-    -- What the ledger installed and the script no longer has goes: triggers, then views, then functions and procedures.
+${ha ? `    -- Nothing is dropped while older instances of the application may use it: that is for the phase finish.
+    if not ${WHOLE_RUN} and current_setting('migace.phase') = 'start' then
+        return;
+    end if;
+` : ''}    -- What the ledger installed and the script no longer has goes: triggers, then views, then functions and procedures.
     begin
         for v_row in select o.identity from ${t('object')} o where o.kind = 'trigger' and ('trigger ' || o.identity) <> all(p_script) order by o.identity loop
             execute format('drop trigger if exists %I on %s', split_part(v_row.identity, ' on ', 1), pg_temp.migace_qualified(split_part(v_row.identity, ' on ', 2)));
@@ -1336,14 +1444,26 @@ begin
     where id = v_run;
     perform pg_temp.migace_log('run ended', null, null, null, case when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end);
     update ${t('meta')} set value = case when v_failed then 'failed' || coalesce(': ' || nullif(current_setting('migace.failed_at'), ''), '') else 'done' end
-    where key = '${RUN_STATE}';
+    where key = ${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`};
     if v_failed then
         raise notice 'Stopped. Nothing after the failed part was run.';
         return;
     end if;
-    insert into ${t('meta')} (key, value) values ('fingerprint', ${FINGERPRINT_OF_RUN})
+${ha ? `    -- The state of the phases, written with the end of the step. A whole run and the phase finish end at finished:
+    -- the fingerprint that older instances read is then that of this script. The phase start leaves it as it is.
+    if ${WHOLE_RUN} or current_setting('migace.phase') = 'finish' then
+        insert into ${t('meta')} (key, value) values ('fingerprint', ${FINGERPRINT_OF_RUN})
+        on conflict (key) do update set value = excluded.value;
+        insert into ${t('meta')} (key, value) values ('${PHASE_STATE}', 'finished ' || ${FINGERPRINT_OF_RUN})
+        on conflict (key) do update set value = excluded.value;
+        delete from ${t('meta')} where key = 'fingerprint-before';
+    elsif current_setting('migace.phase_done') <> 'yes' then
+        insert into ${t('meta')} (key, value) values ('${PHASE_STATE}', 'started ' || ${FINGERPRINT_OF_RUN})
+        on conflict (key) do update set value = excluded.value;
+    end if;
+` : `    insert into ${t('meta')} (key, value) values ('fingerprint', ${FINGERPRINT_OF_RUN})
     on conflict (key) do update set value = excluded.value;
-    if current_setting('migace.mode') = 'install' then
+`}    if current_setting('migace.mode') = 'install' then
         update ${t('meta')} set value = 'done' where key = 'install';
         raise notice 'Installed. Every snippet is recorded as included.';
     end if;
@@ -1354,7 +1474,94 @@ begin
     end if;
 end
 $migace$`,
+        ...(ha ? [phasesFunction(t, ha), ...takeBackFunctions(t)] : []),
     ];
+}
+
+/**
+ * For a script with phases: decides at the start of a run of one phase whether that phase may run on this database.
+ *
+ * - \`start\` runs on a database that is finished at a release that the script names as compatible, and on one that
+ *   this script has started. On a database that is finishing or finished at this script nothing of it is left.
+ * - \`finish\` runs on a database that this script has started. Its first act is the mark \`finishing\`, in this
+ *   statement, which is a transaction of its own: from then on the fingerprint that older instances of the
+ *   application read is that of this script, and their check fails.
+ *
+ * A run that does everything has no such rule, and a new database has no phases.
+ */
+/**
+ * For a script with phases: the mark \`finishing\` can be taken back as long as this run has made it and no finish
+ * part has run. The database is started again, older instances read their own fingerprint again, and the run ends.
+ */
+function takeBackFunctions(t: (name: string) => string): string[] {
+    return [
+        `create or replace function pg_temp.migace_marked_now() returns boolean language sql as $migace$
+    select current_setting('migace.marked') = 'yes'
+$migace$`,
+        `create or replace function pg_temp.migace_take_back() returns void language plpgsql as $migace$
+declare
+    v_run bigint := nullif(current_setting('migace.run'), '')::bigint;
+begin
+    update ${t('meta')} f set value = b.value from ${t('meta')} b where f.key = 'fingerprint' and b.key = 'fingerprint-before';
+    delete from ${t('meta')} where key = 'fingerprint-before';
+    update ${t('meta')} set value = 'started ' || ${FINGERPRINT_OF_RUN} where key = '${PHASE_STATE}';
+    update ${t('meta')} set value = 'done' where key = '${PHASE_RUN_STATE}';
+    update ${t('run')} set ended_at = clock_timestamp(), outcome = 'taken back' where id = v_run;
+    perform pg_temp.migace_log('taken back', null, null, null, 'The phase finish was refused before its first part. The mark finishing is taken back.');
+    perform set_config('migace.marked', '', false);
+    raise notice 'The phase finish was refused. The mark is taken back: the database is started at % again.', ${FINGERPRINT_OF_RUN};
+end
+$migace$`,
+    ];
+}
+
+function phasesFunction(t: (name: string) => string, ha: PlanHa): string {
+    return `create or replace function pg_temp.migace_phases() returns void language plpgsql as $migace$
+declare
+    v_phase text := current_setting('migace.phase');
+    v_script text := ${FINGERPRINT_OF_RUN};
+    v_state text;
+    v_where text;
+    v_message text;
+begin
+    if current_setting('migace.failed') <> '' or nullif(current_setting('migace.run'), '') is null or ${WHOLE_RUN} then
+        return;
+    end if;
+    select value into v_state from ${t('meta')} where key = '${PHASE_STATE}';
+    -- A database that a script without phases brought up to date is finished at the fingerprint it holds.
+    if v_state is null then
+        select 'finished ' || f.value into v_state from ${t('meta')} f
+        where f.key = 'fingerprint' and not exists (select 1 from ${t('meta')} r where r.key = '${RUN_STATE}' and r.value <> 'done');
+    end if;
+    if v_state = 'finished ' || v_script or (v_phase = 'start' and v_state = 'finishing ' || v_script) then
+        perform set_config('migace.phase_done', 'yes', false);
+        return;
+    end if;
+    v_where := coalesce('The database is ' || replace(replace(replace(v_state, 'finished ', 'finished at '), 'finishing ', 'finishing at '), 'started ', 'started at ') || '.',
+        'The database is at no state of an upgrade: no run of a migration script has ended on it without a failure.');
+    if v_phase = 'start' then
+        if v_state = 'started ' || v_script or (v_state like 'finished %' and substring(v_state from 10) = any (${list(ha.compatible)})) then
+            return;
+        end if;
+        v_message := v_where || ' The phase start of this script, ' || v_script || ', runs on a database that is finished at a release which the script names as compatible, '
+            || 'or that it has started itself. Two ways out: finish the upgrade before, with the phase finish of its script; or upgrade with the application stopped, without a phase.';
+    elsif v_state = 'started ' || v_script then
+        insert into ${t('meta')} (key, value) select 'fingerprint-before', value from ${t('meta')} where key = 'fingerprint'
+        on conflict (key) do update set value = excluded.value;
+        insert into ${t('meta')} (key, value) values ('fingerprint', v_script) on conflict (key) do update set value = excluded.value;
+        update ${t('meta')} set value = 'finishing ' || v_script where key = '${PHASE_STATE}';
+        perform set_config('migace.marked', 'yes', false);
+        return;
+    elsif v_state = 'finishing ' || v_script then
+        return;
+    else
+        v_message := v_where || ' The phase finish of this script, ' || v_script || ', runs after its phase start, and start has not run here.';
+    end if;
+    perform set_config('migace.failed', v_message, false);
+    perform pg_temp.migace_log('failed', null, null, null, v_message);
+    raise notice 'FAILED: %', v_message;
+end
+$migace$`;
 }
 
 /** What every run does at its end: the row of the run, the fingerprint, and the error if a part failed. */
@@ -1375,7 +1582,7 @@ $migace$`),
  * The statements after "-- @migace finally", which a runner sends also after an error. They leave the session as it was
  * before the run: its search path and limits, no lock and no function of MIG-Ace, and no setting of the run.
  */
-function cleanUp(): Section[] {
+function cleanUp(ha: boolean): Section[] {
     return [
         statement(`select set_config('search_path', current_setting('migace.session_search_path'), false),
     set_config('lock_timeout', current_setting('migace.session_lock_timeout'), false),
@@ -1400,6 +1607,6 @@ begin
     end loop;
 end
 $migace$`),
-        statement(`select set_config('migace.' || name, '', false) from unnest(${list([...RUN_SETTINGS])}) as name`),
+        statement(`select set_config('migace.' || name, '', false) from unnest(${list([...RUN_SETTINGS, ...(ha ? PHASE_SETTINGS : [])])}) as name`),
     ];
 }

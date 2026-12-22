@@ -102,6 +102,8 @@ session.doWork(connection -> MigAce.forSchema(connection, "public").migrateIfReq
 
 If several application instances start together, one migrates and the others wait until it has finished.
 
+In a project that upgrades while older instances keep running, the call at the start is `migrateStart()`, and a step of the deployment calls `migrateFinish()` later. See [Zero-downtime changes](/docs/zero-downtime/#running-the-two-phases).
+
 The connection goes back to your pool as it came: with its own search path and settings, and without a lock. This holds after a failed run too.
 
 ## Run it from the command line

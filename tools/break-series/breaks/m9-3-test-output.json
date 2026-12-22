@@ -4,20 +4,20 @@
     {
       "name": "mig test: --output is ignored",
       "file": "cli/src/test-command.ts",
-      "text": "            writeScriptFiles(script, project, invocation);",
+      "text": "            writeScriptFiles(script, project, invocation, plan.ha);",
       "replacement": "            writeFile(path.join(project.settings.folder, 'build/migace/migration-script-pg.sql'), script);"
     },
     {
       "name": "mig test: no fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix')));\n    return { file, fingerprint };",
+      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible));\n    return { file, fingerprint };",
       "replacement": "    return { file, fingerprint };"
     },
     {
       "name": "mig test: the fingerprint file names the default script",
       "file": "cli/src/compile-command.ts",
-      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix')));\n    return",
-      "replacement": "fingerprintFile(fingerprint, path.basename(DEFAULT_SCRIPT), project.settings.get<string>('ledger.prefix')));\n    return"
+      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible));\n    return",
+      "replacement": "fingerprintFile(fingerprint, path.basename(DEFAULT_SCRIPT), project.settings.get<string>('ledger.prefix'), ha?.compatible));\n    return"
     },
     {
       "name": "the script goes to the build folder although --output names a file",

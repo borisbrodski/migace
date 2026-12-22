@@ -32,6 +32,9 @@ public final class MigAceCheck {
 
     private static final System.Logger LOG = System.getLogger(MigAceCheck.class.getName());
 
+    /** The keys of the meta table that the check reads. */
+    private static final java.util.List<String> KEYS = java.util.Arrays.asList("fingerprint", "run", "phase", "phase-run");
+
     private final DataSource dataSource;
     private final Connection connection;
     private final String schema;
@@ -97,7 +100,7 @@ public final class MigAceCheck {
             throw new SchemaCheckException("The fingerprint file of this build " + e.getMessage(), null);
         }
         String[] held = held((schema == null ? "" : quoted(schema) + ".") + quoted(table), table);
-        judge(file.fingerprint, held[0], held[1]);
+        judge(file.fingerprint, held);
         LOG.log(System.Logger.Level.INFO, "The schema " + name() + " is up to date: " + file.fingerprint + ".");
     }
 
@@ -160,12 +163,15 @@ public final class MigAceCheck {
     private static String[] read(Connection on, String qualified) throws SQLException {
         // A statement that fails inside a transaction would end the transaction of the caller. The check goes back to where it started.
         Savepoint before = on.getAutoCommit() ? null : savepointOf(on);
-        String[] held = new String[2];
+        String[] held = new String[KEYS.size()];
         try (Statement statement = on.createStatement()) {
-            statement.execute("select key, value from " + qualified + " where key in ('fingerprint', 'run')");
+            statement.execute("select key, value from " + qualified + " where key in ('" + String.join("', '", KEYS) + "')");
             try (ResultSet rows = statement.getResultSet()) {
                 while (rows.next()) {
-                    held["fingerprint".equals(rows.getString(1)) ? 0 : 1] = rows.getString(2);
+                    int key = KEYS.indexOf(rows.getString(1));
+                    if (key >= 0) {
+                        held[key] = rows.getString(2);
+                    }
                 }
             }
         } catch (SQLException e) {
@@ -189,25 +195,52 @@ public final class MigAceCheck {
         }
     }
 
-    /** A run that failed or has not ended comes first: then the fingerprint that the database holds is that of a run before. */
-    private void judge(String built, String held, String run) {
-        String state = run == null ? "" : run;
-        String where = state.contains(": ") ? state.substring(state.indexOf(": ")) : "";
-        if (state.startsWith("failed")) {
-            throw new SchemaOutOfDateException("The last run of the migration script on the schema " + name() + " failed" + where + ". "
+    /**
+     * What the meta table holds of each key, in the order of {@link #KEYS}.
+     *
+     * <p>A run that does everything, with the application stopped, writes its state under {@code run}: one that
+     * failed or has not ended leaves a schema that no release may work on. A script with phases keeps under
+     * {@code phase} how far a rolling upgrade is: {@code started}, {@code finishing} or {@code finished}, with a
+     * fingerprint. While an upgrade is started, {@code fingerprint} is still that of the release before, so that its
+     * instances go on; from the mark {@code finishing} on it is that of the new release. The state of a run of one
+     * phase is under {@code phase-run}.
+     */
+    private void judge(String built, String[] held) {
+        String fingerprint = held[0];
+        String run = held[1] == null ? "" : held[1];
+        String phase = held[2];
+        String phaseRun = held[3] == null ? "" : held[3];
+        if (run.startsWith("failed")) {
+            throw new SchemaOutOfDateException("The last run of the migration script on the schema " + name() + " failed" + where(run) + ". "
                 + "Repair what that run reported, then run the migration script of this build.");
         }
-        if (state.startsWith("running")) {
-            throw new SchemaOutOfDateException("A run of the migration script on the schema " + name() + " has not ended" + where + ". "
+        if (run.startsWith("running")) {
+            throw new SchemaOutOfDateException("A run of the migration script on the schema " + name() + " has not ended" + where(run) + ". "
                 + "Wait for its end. If it was interrupted, run the migration script of this build again.");
         }
-        if (held == null) {
+        // The release that the database is finished at or finishing, and the release that it is started at.
+        if (built.equals(fingerprint) || ("started " + built).equals(phase)) {
+            return;
+        }
+        // The phase start of the next release may be on its way: then it is not this fingerprint that is wrong.
+        if (phase != null && phaseRun.startsWith("running")) {
+            throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " has not ended" + where(phaseRun) + ". "
+                + "This application starts when the phase start of its script has ended.");
+        }
+        if (phase != null && phaseRun.startsWith("failed")) {
+            throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " failed" + where(phaseRun) + ". "
+                + "Repair what that run reported, then run the phase start of the migration script of this build.");
+        }
+        if (fingerprint == null) {
             throw new SchemaOutOfDateException("The schema " + name() + " holds no fingerprint: no run of a migration script has ended there without a failure. "
                 + "Run the migration script of this build first.");
         }
-        if (!held.equals(built)) {
-            throw new SchemaOutOfDateException("The schema " + name() + " is not at the state of this application: the database holds the fingerprint " + held
-                + ", and this build has " + built + ". Run the migration script of this build first.");
-        }
+        throw new SchemaOutOfDateException("The schema " + name() + " is not at the state of this application: the database holds the fingerprint " + fingerprint
+            + ", and this build has " + built + ". Run the migration script of this build first.");
+    }
+
+    /** The snippet and the part of a state such as {@code failed: <snippet>, part <part>}, as the end of a sentence. */
+    private static String where(String state) {
+        return state.contains(": ") ? state.substring(state.indexOf(": ")) : "";
     }
 }

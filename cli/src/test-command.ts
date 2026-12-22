@@ -64,7 +64,7 @@ export function testCommand(databases: DatabaseProvider): Command {
                 return EXIT.problem;
             }
             const script = writeScript(plan);
-            writeScriptFiles(script, project, invocation);
+            writeScriptFiles(script, project, invocation, plan.ha);
             for (const baseline of baselines) {
                 await proof.baseline(baseline, script, plan, expected.model);
             }
@@ -120,7 +120,7 @@ async function replay(written: string, project: Project, proof: Proof, databases
             if (!proven) {
                 return failed(steps, 'the working tree');
             }
-            writeScriptFiles(last.script, project, invocation);
+            writeScriptFiles(last.script, project, invocation, plan.ha);
             proof.notes();
             stdout.write(`\n${paint('ok', 'Proven')} on the path ${[baseline.name, ...names, 'working tree'].join(', ')}.\n`);
             return true;

@@ -94,8 +94,8 @@ describe('The reference runner', () => {
     test('refuses a script of a format it does not know, and a text that is no script', async () => {
         const { sent, execute } = connection();
 
-        await expect(runScript('-- @migace script format=2\n-- @migace statement\nselect 1\n', execute))
-            .rejects.toThrow('This runner reads the script format 1. The script has the format 2.');
+        await expect(runScript('-- @migace script format=3\n-- @migace statement\nselect 1\n', execute))
+            .rejects.toThrow('This runner reads the script formats 1 and 2. The script has the format 3.');
         await expect(runScript('select 1\n', execute)).rejects.toThrow('This is no migration script: its first line is not "-- @migace script format=…".');
         expect(sent).toEqual([]);
     });

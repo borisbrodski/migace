@@ -139,7 +139,7 @@ export function createScriptDatabase() {
         interrupted: async (start: string, parameters: Record<string, string> = { schema }): Promise<void> => {
             await runScript(start, send, { parameters, onNotice: () => undefined });
             await database.exec(`select pg_advisory_unlock_all(); set search_path to public; reset lock_timeout; reset statement_timeout;
-                select set_config('migace.' || name, '', false) from unnest(array[${RUN_SETTINGS.map(name => `'${name}'`).join(', ')}]) as name;
+                select set_config('migace.' || name, '', false) from unnest(array[${[...RUN_SETTINGS, 'phase', 'part_phase', 'phase_done'].map(name => `'${name}'`).join(', ')}]) as name;
                 do $$ declare v_function regprocedure; begin
                     for v_function in select p.oid::regprocedure from pg_proc p where p.pronamespace = pg_my_temp_schema() and p.proname like 'migace%' loop
                         execute 'drop routine ' || v_function;

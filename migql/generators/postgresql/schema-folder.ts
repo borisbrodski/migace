@@ -19,7 +19,15 @@ export interface SchemaStatement {
     order: number;
     sql: string;
     checksum: string;
+    /**
+     * Set for a statement with the comment line `-- @migace phase finish` above it. For a trigger it means: in a
+     * rolling upgrade the trigger is replaced in the phase finish, when no older instance of the application writes any more.
+     */
+    phase?: 'finish';
 }
+
+/** The comment line that puts the statement below it into the phase finish. It is taken out of the text of the statement. */
+const PHASE_FINISH = /^[ \t]*-- @migace phase finish[ \t]*\r?\n/m;
 
 export type ObjectKind = 'view' | 'function' | 'procedure' | 'trigger';
 
@@ -58,8 +66,9 @@ export function readSchemaFolder(folder: string): SchemaFolder {
             result.problems.push(`${file}:${(error as Error).message.replace(/^(\d+): /, '$1: PostgreSQL cannot read this file: ')}`);
             continue;
         }
-        for (const { line, sql, stmt } of statements) {
-            const statement: SchemaStatement = { file, line, order: order++, sql, checksum: objectChecksum(sql) };
+        for (const { line, sql: written, stmt } of statements) {
+            const sql = written.replace(PHASE_FINISH, '');
+            const statement: SchemaStatement = { file, line, order: order++, sql, checksum: objectChecksum(sql), ...(sql === written ? {} : { phase: 'finish' as const }) };
             classify(statement, stmt, result);
         }
     }

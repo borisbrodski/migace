@@ -75,6 +75,8 @@ export interface CompileOptions {
     postgresqlVersion?: number;
     /** The project upgrades while older instances of the application run (`ha.enabled`): its parts have phases. Default: no. */
     ha?: boolean;
+    /** With `ha`: the fingerprints of the releases from which the phase `start` of the script may run. Default: none. */
+    compatible?: string[];
 }
 
 /**
@@ -125,6 +127,7 @@ export async function compileProject(project: Project, options: CompileOptions =
         objects: schema.objects.map(plain),
         extensions: schema.extensions,
         findings: findings.map(finding => finding.text),
+        ...(options.ha ? { ha: { compatible: options.compatible ?? [] } } : {}),
     };
     return { plan, findings };
 }

@@ -29,6 +29,17 @@
       "type": "boolean",
       "description": "The caller told the runner to send the script always."
     },
+    "veto": {
+      "type": "object",
+      "description": "The caller of the runner can be asked whether the run goes on at a statement with the attribute veto. With a reason it refuses; without one it agrees. Without this key there is no caller to ask.",
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "parameters": {
       "type": "object",
       "additionalProperties": {

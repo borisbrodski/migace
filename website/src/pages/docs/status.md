@@ -64,7 +64,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | Protection of released snippets: an edit is a warning while you work and an error in `mig test` and `mig release`; [`changed: <reason>`](/docs/fixing-mistakes/) allows it | Built |
 | A release fails when a snippet of an older release is gone | Built for the release files in the tree; a release on a branch that was never merged is not found yet |
 | The order of snippets by release line, and the proof of every upgrade path between releases | Designed |
-| The phases `start` and `finish` for [upgrades without downtime](/docs/zero-downtime/) | Specified; built so far: the setting `ha.enabled`, `phase: start` and `phase: finish` on a part, and the rule that the start parts of a snippet come first. A run does not know phases yet |
+| The phases `start` and `finish` for [upgrades without downtime](/docs/zero-downtime/): `phase: finish` on a part, `--phase`, `migrateStart()` and `migrateFinish()`, the state of an upgrade in the database, and the start-up check of both versions during it | Built for a project with `ha.enabled`; the proof that `start` breaks no older version is specified and not built |
 
 ## Running it
 
@@ -72,7 +72,8 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 |---|---|
 | The contract that every runner follows, as test cases that a runner in any language can use | Built |
 | The Java runner, as a library and as a program | Built, not published |
-| The options `--phase`, `--adopt` and `--maintenance` | Designed |
+| The option `--phase` | Built |
+| The options `--adopt` and `--maintenance` | Designed |
 | A [Spring Boot sample](/docs/spring-boot/) and a plain Java sample that use MIG-Ace by coordinates and version from a staging folder; their JARs are started against a real PostgreSQL in a test: install, upgrade with rows, refusal of a schema that is behind | Built |
 | The [Gradle plugin](/docs/gradle-plugin/): the commands as tasks, `check` proves the migrations, the script and its fingerprint file in the JAR; Node from the computer or downloaded with a checksum, npm or pnpm, offline mode; tested on Gradle 8.5 and 9.8 on Linux, Windows and macOS | Built, not published |
 

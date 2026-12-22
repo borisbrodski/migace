@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class StartMigrationTest {
 
     private static final String BUILT = MigAceCheckTest.BUILT;
-    private static final String SELECT = "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run')";
+    private static final String SELECT = "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')";
 
     private static ScriptedDatabase.Answer rows(Object... values) {
         ScriptedDatabase.Answer answer = new ScriptedDatabase.Answer();
@@ -105,7 +105,7 @@ class StartMigrationTest {
 
         MigAce.forSchema(database.connection()).migrateIfRequired();
 
-        assertEquals(Arrays.asList("select 'stored'", "select 'cleaned up'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run')"), database.sent);
+        assertEquals(Arrays.asList("select 'stored'", "select 'cleaned up'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
     }
 
     // M9.2-AC-08
@@ -146,6 +146,49 @@ class StartMigrationTest {
             "select set_config('migace.parameters', 'schema,lock_timeout', false)"), database.sent.subList(0, 3));
     }
 
+    // M7.8-AC-03
+    @Test
+    void migrateStartAndMigrateFinishSendTheScriptWithItsPhase() {
+        ScriptedDatabase start = answering(ANY, ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        MigAce.forSchema(start.connection(), "shop").migrateStart();
+        assertEquals(Arrays.asList(
+            "select set_config('migace.schema', 'shop', false)",
+            "select set_config('migace.phase', 'start', false)",
+            "select set_config('migace.parameters', 'schema,phase', false)"), start.sent.subList(0, 3));
+
+        ScriptedDatabase finish = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        MigAce.forSchema(finish.connection()).migrateFinish();
+        assertEquals(Arrays.asList(
+            "select set_config('migace.phase', 'finish', false)",
+            "select set_config('migace.parameters', 'phase', false)"), finish.sent.subList(0, 2));
+    }
+
+    // M7.8-AC-12
+    @Test
+    void migrateFinishAsksTheVetoBehindTheMarkAndFailsWithItsReasonWhenItRefuses() {
+        String script = "-- @migace script format=2\n-- @migace statement\nselect 'the mark'\n-- @migace guard\nselect 'marked now'\n-- @migace statement veto\nselect 'take the mark back'\n"
+            + "-- @migace statement\nselect 1\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n";
+        ScriptedDatabase database = answering(ANY, ANY, ANY, row(Boolean.TRUE));
+
+        MigrationFailedException refused = assertThrows(MigrationFailedException.class, () -> MigAce.forSchema(database.connection())
+            .script(script, "migration-script-pg.sql", MigAceCheckTest.FILE).veto(() -> "An older instance is still running.").migrateFinish());
+
+        assertEquals("An older instance is still running.", refused.getMessage());
+        assertEquals(Arrays.asList("select set_config('migace.phase', 'finish', false)", "select set_config('migace.parameters', 'phase', false)",
+            "select 'the mark'", "select 'marked now'", "select 'take the mark back'", "select 'cleaned up'"), database.sent);
+    }
+
+    // M7.8-AC-10: after the phase start the application of this build may start; the check says so.
+    @Test
+    void migrateStartEndsWithTheCheckWhichPassesOnADatabaseThatIsStartedAtTheFingerprintOfTheBuild() {
+        ScriptedDatabase database = answering(ANY, ANY, row(MigAceCheckTest.OTHER), ANY, ANY, ANY,
+            rows("fingerprint", MigAceCheckTest.OTHER, "run", "done", "phase", "started " + BUILT, "phase-run", "done"));
+
+        MigAce.forSchema(database.connection()).migrateStart();
+
+        assertEquals("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')", database.sent.get(database.sent.size() - 1));
+    }
+
     // M9.2-AC-07
     @Test
     void anotherPlaceOfTheScriptCanBeNamedAndItsFingerprintFileStandsNextToIt() {
@@ -153,7 +196,7 @@ class StartMigrationTest {
 
         MigAce.forSchema(database.connection()).resource(StartMigrationTest.class.getClassLoader(), "migace/checked-script.sql").migrateIfRequired();
 
-        assertEquals(Arrays.asList("select 'stored'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run')"), database.sent);
+        assertEquals(Arrays.asList("select 'stored'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
     }
 
     // M9.2-AC-07

@@ -18,6 +18,16 @@ export interface Plan {
     extensions: string[];
     /** What the build reports without stopping: limits of this version and findings for upgrades without downtime. */
     findings: string[];
+    /**
+     * Set for a project that upgrades while older instances of the application run (`ha.enabled`): its script knows
+     * the phases `start` and `finish`. A plan without it gives the script without phases.
+     */
+    ha?: PlanHa;
+}
+
+export interface PlanHa {
+    /** The fingerprints of the releases from which the phase `start` of this script may run. */
+    compatible: string[];
 }
 
 /**
@@ -46,6 +56,8 @@ export interface PlanObject extends PlanStatement {
     table?: string;
     /** `comment on` and `grant` for the object, run whenever it is created. */
     extras: string[];
+    /** Set for a trigger that a rolling upgrade replaces in the phase `finish`. Every other object follows the rule of its kind. */
+    phase?: 'finish';
 }
 
 export interface PlanSnippet {

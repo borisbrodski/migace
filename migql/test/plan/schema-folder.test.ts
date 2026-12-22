@@ -103,6 +103,19 @@ describe('Replaceable objects and install statements', () => {
         expect(view.sql).toBe('-- The totals.\ncreate view v_totals as select sum(total) as total from orders');
     });
 
+    // M7.8, choice 4
+    test('a trigger with the comment "-- @migace phase finish" above it is of the phase finish; the line is no part of its text or of its checksum', () => {
+        const trigger = 'create trigger trg before insert on t for each row execute function f();';
+        const marked = readSchemaFolder(folderWith({ '10.sql': `-- Checks a new row.\n-- @migace phase finish\n${trigger}\n` })).objects[0];
+        const plain = readSchemaFolder(folderWith({ '10.sql': `-- Checks a new row.\n${trigger}\n` })).objects[0];
+
+        expect(marked.phase).toBe('finish');
+        expect(plain.phase).toBeUndefined();
+        expect(marked.sql).toBe('-- Checks a new row.\ncreate trigger trg before insert on t for each row execute function f()');
+        expect(marked.sql).toBe(plain.sql);
+        expect(marked.checksum).toBe(plain.checksum);
+    });
+
     test('a comment and a grant on an object belong to it; every other statement is an install statement, a materialized view as well', () => {
         const schema = readSchemaFolder(folder());
 

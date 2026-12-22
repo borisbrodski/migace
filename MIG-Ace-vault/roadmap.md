@@ -42,7 +42,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.5 Corrections | The findings of the review of M6.5 to M7.3 and the answers to questions 94 to 96: a released snippet that is gone, a baseline at a settled state, aliases of functions. | done |
 | M7.6 Fingerprint in the run, launcher check | The row of a run saves the fingerprint; a launcher sends the script only when the fingerprints differ. | done |
 | M7.7 Names in releases | A released snippet is tracked by its name; plain aliases; a baseline at a release. | done |
-| M7.8 Phases in the script | `phase: finish`, `--phase start` and `finish`, the state of the phases in the database, the rules of order. | spec written |
+| M7.8 Phases in the script | `phase: finish`, `--phase start` and `finish`, the state of the phases in the database, the rules of order. | done |
 | M7.9 Proof of rolling upgrades | The HA baseline and `mig ha-baseline`, `ha-relevant` in release files, the two passes with `<=` and `==`, digests of views and functions, the settings for triggers. | spec written; after M7.8 |
 | M7.10 Rolling upgrades in a cluster | The chart, the veto of `finish` from the pods of the cluster, the marks of a pod, OpenShift, `npm run test:cluster`. | spec written; after M7.8 and M9.4 |
 | M8.1 VS Code | The extension, the schemas in the project, names from the exact state of a part. | after M9.1; spec to write |

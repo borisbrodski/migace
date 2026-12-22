@@ -26,6 +26,14 @@
       "pattern": "^[a-z_][a-z0-9_]*$",
       "description": "The start of the names of the tables of the ledger, as the database holds them. The meta table, which holds the fingerprint under the key \"fingerprint\" and the state of the last run under the key \"run\", has this prefix and the name \"meta\"."
     },
+    "compatible": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^s1:[0-9a-f]{64}$"
+      },
+      "description": "Only in the file of a script with phases: the fingerprints of the releases from which the phase start of the script may run. A database that is finished at one of them can be upgraded while its application runs."
+    },
     "format": {
       "const": 2,
       "description": "The version of the form of this file."

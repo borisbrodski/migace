@@ -68,6 +68,11 @@ A part that the old version cannot live with gets one more line:
 
 It runs only in the finish phase, when the old version is gone. `mig make` writes this line itself when it generates such a part.
 
+- The phases are for a project that says so in its project file: `ha: { enabled: true }` in `migace.yaml`. Without it, `phase: finish` is an error of the build, because every run does everything at once.
+- A part without the line is of the phase `start`. You can also write `phase: start`.
+- Inside one snippet the start parts come first. A start part behind a finish part is an error that names both.
+- The phase is part of what a part is: moving a released part to the other phase counts as an [edit](/docs/fixing-mistakes/).
+
 ## Renaming a column
 
 The bookshop wants `customer.email` instead of `customer.mail`. A plain rename would break version 1.2.0 while it is still running. In MigQL it is still one statement:
@@ -101,16 +106,45 @@ $ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main --phase fin
 ```
 
 - Until you run `finish`, you can go back to the old application version. The database still works with it.
-- `finish` is the point of no return. Run it when you are sure that no old instance is left; MIG-Ace cannot see your instances.
-- An application that runs the script itself when it starts must pass the phase too, because several versions start during a rolling upgrade.
+- `finish` is the point of no return. Run it when you are sure that no old instance is left.
+- An application that runs the script itself when it starts must pass the phase too, because several versions start during a rolling upgrade: `MigAce.forSchema(dataSource, "public").migrateStart()`. `finish` is never the job of an application at its start; a step of your deployment calls it, with `--phase finish` or `migrateFinish()`.
+- Without a phase the script does everything in one run, as for an upgrade with the application stopped.
 
-The build proves both states: after `start` the schema works for the old and the new version, and after `finish` it is exactly the schema your application expects.
+The database knows how far an upgrade is, and the script refuses a step that is out of order:
 
-Views, functions and triggers follow the same idea. New and changed ones are installed in `start`, because the new version needs them. Ones you removed are dropped in `finish`, because the old version may still use them. A view that you change therefore has to work for both versions for a while; if it cannot, give the new one a new name. See [Views, functions and triggers](/docs/views-functions-triggers/).
+| Call | Runs when the database is | Otherwise |
+|---|---|---|
+| `start` of release N | finished at a release that N names as compatible, or started at N already | It stops before the first part and says what the state is. Finish the upgrade before, or upgrade with the application stopped. |
+| `finish` of release N | started at N | It stops and says that `start` of N has not run. |
+| a run without a phase | in any state | It finishes what is pending and runs the rest. |
+
+A call that finds its work done changes nothing, so several instances can ask for `start` at the same time: each part runs once.
+
+Views, functions and triggers follow the same idea:
+
+| | `start` | `finish` |
+|---|---|---|
+| A new view or function | created | |
+| A view or function that changed | stays as the old version uses it | replaced |
+| A view, function or trigger that `schema/` no longer has | stays | dropped |
+| A trigger that changed | replaced | |
+| A trigger with the comment `-- @migace phase finish` above it | stays | replaced |
+
+A view or function that changes is therefore old during the whole rollout. If the new version needs the new behaviour at once, give it a new name. See [Views, functions and triggers](/docs/views-functions-triggers/).
 
 ## The application check
 
-Each database records which application versions it supports in its current state. Between `start` and `finish` of the upgrade to 1.3.0 these are 1.2.0 and 1.3.0, so instances of both versions pass their [start-up check](/docs/running-migrations/). After `finish` only 1.3.0 passes.
+The database records how far the upgrade is, and the [start-up check](/docs/running-migrations/#the-check-at-application-start) of each version reads it.
+
+| State of the database | Version 1.2.0 | Version 1.3.0 |
+|---|---|---|
+| finished at 1.2.0 | starts | does not start |
+| `start` of 1.3.0 is running, or a part of it failed | starts | does not start; its message names the snippet and the part |
+| started at 1.3.0 | starts | starts |
+| `finish` of 1.3.0 has begun | does not start | starts |
+| finished at 1.3.0 | does not start | starts |
+
+So an instance of the old version that restarts during the rollout still comes up, and none can come up behind the back of `finish`.
 
 ## Locks: the second thing that stops a shop
 

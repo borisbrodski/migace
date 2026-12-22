@@ -22,6 +22,12 @@ export interface RunOptions {
     fingerprintFile?: { text: string, script: string };
     /** Sends the script also to a database that has run it. */
     always?: boolean;
+    /**
+     * Asked when the run comes to a statement with the attribute \`veto\`, which takes back what the run did before it.
+     * A text refuses to go on and is the reason: the runner sends that statement and ends with an error that carries
+     * the reason. Nothing agrees: the statement is not sent, and the run goes on. Without this option nobody is asked.
+     */
+    veto?: () => Promise<string | undefined>;
 }
 
 /** The script stopped at a statement that the database refused, or at a guard that gave no clear answer. */
@@ -33,7 +39,8 @@ export class ScriptFailed extends Error {
 /** The text is no script that this runner can read. Nothing was sent. */
 export class ScriptRefused extends Error { }
 
-const SCRIPT_FORMAT = 1;
+/** The formats of a script that this runner reads. A script with phases has the format 2: it has a statement with the attribute \`veto\`. */
+const SCRIPT_FORMATS = [1, 2];
 /** A marker line. The line with the fingerprint of the script is none: a runner does not read it. */
 const MARKER = /^-- @migace (?!fingerprint )(\S+)(.*)$/;
 
@@ -45,6 +52,8 @@ interface Statement {
     label?: string;
     /** The line of the marker in the script. */
     line: number;
+    /** The statement takes back what the run did before it. It is sent only when the caller refuses to go on. */
+    veto?: boolean;
 }
 
 export async function runScript(script: string, execute: Execute, options: RunOptions = {}): Promise<void> {
@@ -67,8 +76,21 @@ export async function runScript(script: string, execute: Execute, options: RunOp
         }
     };
     const sendStatement = async (statement: Statement) => {
-        if (statement.guard === undefined || guardSays(await send(statement.guard, statement.label), statement)) {
+        if (statement.veto) {
+            await askTheCaller(statement);
+        } else if (statement.guard === undefined || guardSays(await send(statement.guard, statement.label), statement)) {
             await send(statement.sql, statement.label);
+        }
+    };
+    /** A statement that takes back: without a caller to ask, neither it nor its guard is sent. A caller is asked when the guard says that the run is at the point. */
+    const askTheCaller = async (statement: Statement) => {
+        if (options.veto === undefined || (statement.guard !== undefined && !guardSays(await send(statement.guard, statement.label), statement))) {
+            return;
+        }
+        const reason = await options.veto();
+        if (reason !== undefined) {
+            await send(statement.sql, statement.label);
+            throw new ScriptFailed(reason);
         }
     };
     let firstError: unknown;
@@ -167,12 +189,12 @@ function readScript(script: string): { statements: Statement[], finallyStatement
     if (!format) {
         throw new ScriptRefused('This is no migration script: its first line is not "-- @migace script format=…".');
     }
-    if (Number(format[1]) !== SCRIPT_FORMAT) {
-        throw new ScriptRefused(`This runner reads the script format ${SCRIPT_FORMAT}. The script has the format ${format[1]}.`);
+    if (!SCRIPT_FORMATS.includes(Number(format[1]))) {
+        throw new ScriptRefused(`This runner reads the script formats ${SCRIPT_FORMATS.join(' and ')}. The script has the format ${format[1]}.`);
     }
     const statements: Statement[] = [];
     let finallyAt: number | undefined;
-    let current: { kind: 'statement' | 'guard' | 'stored-fingerprint', label?: string, line: number, lines: string[] } | undefined;
+    let current: { kind: 'statement' | 'guard' | 'stored-fingerprint', label?: string, veto: boolean, line: number, lines: string[] } | undefined;
     let guard: string | undefined;
     let storedFingerprint: string | undefined;
     const close = () => {
@@ -182,7 +204,7 @@ function readScript(script: string): { statements: Statement[], finallyStatement
         } else if (current?.kind === 'stored-fingerprint') {
             storedFingerprint = sql;
         } else if (current) {
-            statements.push({ sql, line: current.line, ...(guard !== undefined ? { guard } : {}), ...(current.label ? { label: current.label } : {}) });
+            statements.push({ sql, line: current.line, ...(guard !== undefined ? { guard } : {}), ...(current.label ? { label: current.label } : {}), ...(current.veto ? { veto: true } : {}) });
             guard = undefined;
         }
     };
@@ -216,7 +238,7 @@ function readScript(script: string): { statements: Statement[], finallyStatement
             current = undefined;
             return;
         }
-        current = { kind, label: /label="([^"]*)"/.exec(marker[2])?.[1], line: lineNumber, lines: [] };
+        current = { kind, label: /label="([^"]*)"/.exec(marker[2])?.[1], veto: kind === 'statement' && /(^|\s)veto(\s|$)/.test(marker[2].replace(/label="[^"]*"/, '')), line: lineNumber, lines: [] };
     });
     if (current?.kind === 'guard') {
         throw guardWithoutStatement(current.line);

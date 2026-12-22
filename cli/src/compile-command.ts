@@ -1,10 +1,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { Database, DatabaseProvider, Plan, SchemaModel } from '@openbrod/migace-core';
+import type { Database, DatabaseProvider, Plan, PlanHa, SchemaModel } from '@openbrod/migace-core';
 import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readSchemaFolder, RELEASED_PART } from '@openbrod/migace-migql';
 import { CHANGED_WITHOUT_EFFECT } from '@openbrod/migace-migql';
 import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation, type Option } from './command.js';
+import { UsageError } from './errors.js';
 import { type Painter, painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 
@@ -16,7 +17,7 @@ export function compileCommand(databases: DatabaseProvider): Command {
         name: 'compile',
         summary: 'Writes the migration script from the snippets and the schema files.',
         usage: 'mig compile',
-        options: [...PROJECT_OPTIONS, OUTPUT],
+        options: [...PROJECT_OPTIONS, OUTPUT, COMPATIBLE],
         async run(invocation: Invocation) {
             const project = await projectOf(invocation, databases);
             const paint = painter(project.color);
@@ -26,7 +27,7 @@ export function compileCommand(databases: DatabaseProvider): Command {
             }
             const output = invocation.options.get('output') as string | undefined;
             const script = writeScript(plan);
-            const { file, fingerprint } = writeScriptFiles(script, project, invocation);
+            const { file, fingerprint } = writeScriptFiles(script, project, invocation, plan.ha);
             const parts = plan.snippets.reduce((sum, snippet) => sum + snippet.parts.length, 0);
             invocation.environment.stdout.write([
                 `wrote ${shownPath(output ? invocation.environment.cwd : project.settings.folder, file)}`,
@@ -46,12 +47,12 @@ export const OUTPUT: Option = { name: 'output', value: 'file', description: `The
  * Writes a script and, next to it, its fingerprint file: to the file of `--output`, or else into the build folder of
  * the project.
  */
-export function writeScriptFiles(script: string, project: Project, invocation: Invocation): { file: string, fingerprint: string } {
+export function writeScriptFiles(script: string, project: Project, invocation: Invocation, ha?: PlanHa): { file: string, fingerprint: string } {
     const output = invocation.options.get(OUTPUT.name) as string | undefined;
     const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);
     const fingerprint = fingerprintOf(script)!;
     writeFile(file, script);
-    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix')));
+    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible));
     return { file, fingerprint };
 }
 
@@ -67,8 +68,33 @@ export function fingerprintFileOf(script: string): string {
  * The text of the fingerprint file: its keys in a fixed order, as `clients/contract/fingerprint-file.schema.json` says.
  * With the prefix of the ledger, a reader finds the meta table that holds the fingerprint of the database.
  */
-export function fingerprintFile(fingerprint: string, script: string, ledgerPrefix: string): string {
-    return `${JSON.stringify({ fingerprint, script, 'ledger-prefix': ledgerPrefix, format: FINGERPRINT_FILE_FORMAT }, undefined, 2)}\n`;
+export function fingerprintFile(fingerprint: string, script: string, ledgerPrefix: string, compatible?: string[]): string {
+    // A script with phases names the releases from which its phase start may run. A script without phases has no such list.
+    const file = { fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT };
+    return `${JSON.stringify(file, undefined, 2)}\n`;
+}
+
+/** The option that names the releases from which the phase start of the script may run. M7.9 takes them from the release files. */
+export const COMPATIBLE: Option = {
+    name: 'compatible', value: 'fingerprints',
+    description: 'With ha.enabled: the fingerprints of the releases from which the phase start of the script may run, with commas between them.',
+};
+
+/** The fingerprints of `--compatible`. Nothing without the option. */
+function compatibleOf(invocation: Invocation, project: Project): string[] | undefined {
+    const given = invocation.options.get(COMPATIBLE.name) as string | undefined;
+    if (given === undefined) {
+        return undefined;
+    }
+    if (!project.settings.get<boolean>('ha.enabled')) {
+        throw new UsageError('--compatible is for a project with ha.enabled: true in migace.yaml.');
+    }
+    const fingerprints = given.split(',').map(each => each.trim()).filter(each => each.length > 0);
+    const wrong = fingerprints.find(each => !/^s\d+:[0-9a-f]{64}$/.test(each));
+    if (wrong !== undefined) {
+        throw new UsageError(`--compatible takes fingerprints, s1:<64 digits>, with commas between them; "${wrong}" is none.`);
+    }
+    return fingerprints;
 }
 
 /**
@@ -104,6 +130,7 @@ export async function compiledOf(project: Project, invocation: Invocation, paint
     try {
         compiled = await compileProject(loaded, {
             schemaFolder, ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),
+            compatible: compatibleOf(invocation, project),
         });
     } catch (error) {
         if (!(error instanceof PlanError)) {

@@ -13,6 +13,7 @@ interface Case {
     scriptName?: string;
     fingerprintFile?: string;
     always?: boolean;
+    veto?: { reason?: string };
     parameters?: Record<string, string>;
     answers?: Array<{ rows?: unknown[][], notices?: string[], error?: { code: string, message: string } }>;
     expected: { outcome: 'success' | 'failure' | 'refused', sent: string[], notices?: string[], error?: { message?: string, code?: string, mentions?: string[] } };
@@ -38,6 +39,7 @@ async function play(given: Case) {
             return (answer.rows ?? []).map(row => Object.fromEntries(row.map((value, index) => [`column${index}`, value])));
         }, {
             parameters: given.parameters, onNotice: notice => notices.push(notice), always: given.always,
+            ...(given.veto === undefined ? {} : { veto: () => Promise.resolve(given.veto?.reason) }),
             ...(given.fingerprintFile === undefined ? {} : { fingerprintFile: { text: given.fingerprintFile, script: given.scriptName ?? 'migration-script-pg.sql' } }),
         });
     } catch (thrown) {

@@ -1,0 +1,16 @@
+{
+  "description": "A statement with the attribute veto and without a guard: the caller is asked whenever the run comes to it.",
+  "script": "-- @migace script format=2\n-- @migace statement veto\nselect 'take it back'\n-- @migace statement\nselect 1\n",
+  "veto": {
+    "reason": "Not now."
+  },
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select 'take it back'"
+    ],
+    "error": {
+      "message": "Not now."
+    }
+  }
+}

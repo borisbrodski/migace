@@ -22,7 +22,7 @@
     {
       "name": "script: no query for the launcher",
       "file": "databases/postgresql/src/script.ts",
-      "text": "`${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix), ",
+      "text": "`${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix, ha), ",
       "replacement": ""
     },
     {
@@ -52,8 +52,8 @@
     {
       "name": "query: fails without a ledger",
       "file": "databases/postgresql/src/script.ts",
-      "text": "\nwhere to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;",
-      "replacement": "`;"
+      "text": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run\nwhere to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;",
+      "replacement": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run`;"
     },
     {
       "name": "runner: never asks",

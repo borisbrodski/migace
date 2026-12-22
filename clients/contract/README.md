@@ -36,13 +36,14 @@ A script is a text file. Its line endings are LF or CRLF; a runner reads both. L
 
 | Line | Meaning |
 |---|---|
-| `-- @migace script format=1` | The first line of every script. The number is the version of this contract. A runner refuses a number it does not know. |
+| `-- @migace script format=1` | The first line of every script. The number is the version of this contract: `1`, or `2` for a script that has a statement with the attribute `veto`. A runner refuses a number it does not know. |
 | `-- @migace statement` | The lines up to the next marker line are one statement. |
 | `-- @migace guard` | The lines up to the next marker line are a guard query. It belongs to the statement that follows. A guard is always followed by a statement. |
 | `-- @migace finally` | The statements after this line are sent also after an error. A script has this line at most once. The line itself is no statement. |
 | `-- @migace stored-fingerprint` | The lines up to the next marker line are a query that reads the fingerprint which the database holds. It is no statement of the script: a runner sends it only for [the first check](#the-first-check). A script has this line at most once. |
 | `outside-transaction` | An attribute of a statement: the database refuses it inside a transaction. A runner with autocommit sends it like any other. |
 | `label="<text>"` | An attribute of a statement: what it belongs to. The text has no double quote. |
+| `veto` | An attribute of a statement, in a script of the format 2: the statement takes back what the run did before it. See [A statement that takes back](#a-statement-that-takes-back). |
 
 - A statement is everything between its marker line and the next one: semicolons, blocks in dollar quotes, empty lines and comment lines are part of it. Empty lines before the first and after the last line of the statement are not sent. Line breaks inside a statement are sent as LF.
 - The first line must be the line with the format. After it, a line that is no marker line and stands before the first marker is an error, unless it is empty. An unknown marker is an error. A second `-- @migace finally` is an error, and so is a second `-- @migace stored-fingerprint`. A guard that is followed by a marker other than `-- @migace statement` is an error. Each of them names the line, and nothing is sent.
@@ -59,6 +60,21 @@ A database that holds the fingerprint of a script has run that script without a 
 4. In every other case the runner sends the script as always: another value, no row, more than one row, a row without a value, or a query that the database refuses. A refused query is not reported: the script says what is wrong when it runs.
 5. The runner does not ask, and sends the script, when the parameter `replace_objects` is `all`, when its caller told it to send the script always, and when the script has no line `-- @migace stored-fingerprint`.
 
+## A statement that takes back
+
+A script with phases has one statement with the attribute `veto`. It stands behind the statement that marks the phase `finish` in the database, and it takes that mark back. A runner never sends it as a matter of course.
+
+1. Without a caller to ask, the runner sends neither the statement nor its guard, and goes on.
+2. With a caller to ask, the runner sends the guard of the statement first, if it has one. The guard says whether the run is at the point where something can be taken back. If it says no, the caller is not asked, the statement is not sent, and the run goes on.
+3. Otherwise the runner asks its caller. If the caller agrees, the statement is not sent and the run goes on.
+4. If the caller refuses, with a reason, the runner sends the statement, sends nothing more of the main part, sends the statements after `-- @migace finally`, and ends with an error whose message is the reason of the caller.
+
+The caller is what the user of the runner gives it for this question: in the Java library `MigAce.veto(…)`, in the reference runner the option `veto`. It looks at what the script cannot see, such as the instances of the application that still run.
+
+## The phase of a run
+
+A script with phases knows the parameter `phase`: `start`, `finish` or `all`, and `all` without it. It is a parameter like any other; a runner only passes it on. A script without phases does not know it and refuses it like any unknown parameter. The query of [the first check](#the-first-check) of such a script answers for the phase of the run: with the fingerprint of the script when nothing is left for that phase.
+
 ## The fingerprint file
 
 A build writes a JSON file next to the script, with the name of the script and `.json` in place of `.sql`. An application reads the fingerprint that it expects from this file and compares it with the value of the key `fingerprint` in the meta table of the ledger. `fingerprint-file.schema.json` is the schema of the file.
@@ -68,16 +84,17 @@ A build writes a JSON file next to the script, with the name of the script and `
 | `fingerprint` | `s1:` and the SHA-256 digest, in hexadecimal digits, of the script without its fingerprint line and the line end of that line. |
 | `script` | The file name of the script, without a folder. |
 | `ledger-prefix` | The start of the names of the tables of the ledger: small letters, digits and `_`. The meta table is `<ledger-prefix>meta`. |
+| `compatible` | Only for a script with phases: a list of the fingerprints of the releases from which its phase `start` may run. A reader that does not need it reads over it. |
 | `format` | The version of the form of this file: `2`. |
 
 The keys stand in this order, with two spaces of indent, LF line ends and a line end at the end of the file.
 
 ## The check at the start of an application
 
-An application that does not run the script can still learn whether its schema is at the state of its build. It needs `usage` on the schema and `select` on the meta table, and nothing else. It reads two rows of the meta table, with a statement that it builds from the schema and the `ledger-prefix` of the fingerprint file:
+An application that does not run the script can still learn whether its schema is at the state of its build. It needs `usage` on the schema and `select` on the meta table, and nothing else. It reads four rows of the meta table, with a statement that it builds from the schema and the `ledger-prefix` of the fingerprint file:
 
 ```sql
-select key, value from "<schema>"."<ledger-prefix>meta" where key in ('fingerprint', 'run')
+select key, value from "<schema>"."<ledger-prefix>meta" where key in ('fingerprint', 'run', 'phase', 'phase-run')
 ```
 
 | Key of the meta table | Value |
@@ -85,7 +102,10 @@ select key, value from "<schema>"."<ledger-prefix>meta" where key in ('fingerpri
 | `fingerprint` | The fingerprint of the script of the last run without a failure. |
 | `run` | The state of the last run: `running`, `done` or `failed`. Behind `: ` stands where the run is or where it failed, as `<snippet>, part <part>`; a failure outside a part has no such place. A run that ended in the middle stays `running`. A ledger that an earlier version of the script wrote has no such row. |
 
-The schema is at the state of the build when `run` is `done` or missing and `fingerprint` is the fingerprint of the file. The Java library does this in `MigAceCheck`; see `clients/java/README.md`.
+| `phase` | Only in a database of a script with phases: how far an upgrade is. `started <fingerprint>`, `finishing <fingerprint>` or `finished <fingerprint>`. While an upgrade is started, `fingerprint` is still that of the release before; with the mark `finishing` it becomes that of the new release. |
+| `phase-run` | The state of the last run of one phase, in the forms of `run`. A run of one phase leaves `run` as it is, so that the instances of the release before pass their check while `start` runs and after a part of it failed. |
+
+The schema is at the state of the build when `run` is `done` or missing, and `fingerprint` is the fingerprint of the file or `phase` is `started` with it. When neither holds and `phase-run` is `running` or `failed`, the phase `start` of the next release has not ended: the message says that, with the snippet and the part. The Java library does this in `MigAceCheck`; see `clients/java/README.md`.
 
 ## The cases
 

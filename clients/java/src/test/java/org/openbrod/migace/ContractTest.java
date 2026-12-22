@@ -72,6 +72,11 @@ class ContractTest {
             if (given.path("always").asBoolean(false)) {
                 migration.always();
             }
+            if (given.has("veto")) {
+                // With a reason the caller refuses to go on; without one it agrees.
+                JsonNode reason = given.path("veto").path("reason");
+                migration.veto(() -> reason.isMissingNode() ? null : reason.asText());
+            }
             migration.exec(database.connection());
         } catch (MigrationFailedException e) {
             failure = e;
@@ -163,7 +168,7 @@ class ContractTest {
 
         assertEquals(expected.path("outcome").asText(), outcome);
         if (outcome.equals("success")) {
-            sent.add("select key, value from \"mig_meta\" where key in ('fingerprint', 'run')");
+            sent.add("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')");
         }
         assertEquals(sent, database.sent);
     }

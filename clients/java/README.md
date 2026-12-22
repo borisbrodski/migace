@@ -31,6 +31,7 @@ An application that does not migrate only checks, with the small artifact:
 MigAceCheck.forSchema(dataSource, "public").verify();
 ```
 
+- In a project with phases (`ha.enabled`), an application that migrates at its start during a rolling upgrade calls `migrateStart()` in place of `migrateIfRequired()`. A step of the deployment calls `migrateFinish()` when no older instance is left; `.veto(() -> reason or null)` lets that step refuse right behind the mark of `finish`, and the mark is taken back.
 - Both take a `DataSource` or a JDBC `Connection`. The schema may be left out; then it is the schema in which the connection finds its tables.
 - `verify()` sends one `select` on the meta table of the ledger. It sets nothing in the session and changes nothing. On a connection with a transaction open it sets a savepoint first and goes back to it if the select fails, so the transaction of the caller stays usable.
 - A schema that is not at the state of the build is a `SchemaOutOfDateException`: another fingerprint or none, no ledger, a last run that failed or has not ended. A fingerprint file or a database that cannot be read is a `SchemaCheckException`, its parent class.
@@ -77,6 +78,7 @@ On Windows the separator of the class path is `;`. The JDBC driver is not part o
 | `--schema <schema>` | The schema of the migration. Default: the schema of the session. |
 | `--param <name>=<value>` | Another parameter of the run, for example `lock_timeout=10s`. May be given several times. A name that the script does not know stops the run before it changes anything. |
 | `--always` | Sends the script also to a database that holds its fingerprint. |
+| `--phase <phase>` | `start` or `finish`, for an upgrade while older instances of the application run. Without it, or with `all`, the run does everything. Only a script with phases knows it. |
 | `--check` | Sends nothing: compares the fingerprint file next to the script with the fingerprint that the database holds, as `MigAceCheck` does. Exit code 1 when the schema is not at the state of the script. |
 | `--packed` | In place of the script file: takes the script and its fingerprint file from the class path, at `META-INF/migace/`, as `migrateIfRequired()` does. |
 

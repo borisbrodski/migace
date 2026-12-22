@@ -51,7 +51,7 @@ class MigAceCheckTest {
 
         MigAceCheck.forSchema(database.connection(), "public").fingerprintFile(FILE).verify();
 
-        assertEquals(Arrays.asList("select key, value from \"public\".\"mig_meta\" where key in ('fingerprint', 'run')"), database.sent);
+        assertEquals(Arrays.asList("select key, value from \"public\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
     }
 
     // M9.2-AC-01
@@ -61,7 +61,7 @@ class MigAceCheckTest {
 
         MigAceCheck.forSchema(database.connection()).fingerprintFile(FILE).verify();
 
-        assertEquals(Arrays.asList("select key, value from \"mig_meta\" where key in ('fingerprint', 'run')"), database.sent);
+        assertEquals(Arrays.asList("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
     }
 
     // M9.2-AC-03
@@ -71,7 +71,7 @@ class MigAceCheckTest {
 
         MigAceCheck.forSchema(database.connection(), "Shop \"A\"").fingerprintFile(FILE.replace("mig_", "shop_ledger_")).verify();
 
-        assertEquals(Arrays.asList("select key, value from \"Shop \"\"A\"\"\".\"shop_ledger_meta\" where key in ('fingerprint', 'run')"), database.sent);
+        assertEquals(Arrays.asList("select key, value from \"Shop \"\"A\"\"\".\"shop_ledger_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
     }
 
     // M9.2-AC-01
@@ -139,6 +139,67 @@ class MigAceCheckTest {
         assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(holding(OTHER, null).connection(), "shop").fingerprintFile(FILE).verify());
     }
 
+    /** A database of a project with phases: the fingerprint that older releases read, the state of the phases, and the state of the run of a phase. */
+    static ScriptedDatabase inPhase(String fingerprint, String phase, String phaseRun) {
+        ScriptedDatabase database = holding(fingerprint, "done");
+        database.answers.get(0).rows.add(Arrays.<Object>asList("phase", phase));
+        if (phaseRun != null) {
+            database.answers.get(0).rows.add(Arrays.<Object>asList("phase-run", phaseRun));
+        }
+        return database;
+    }
+
+    // M7.8-AC-10
+    @Test
+    void aDatabaseThatIsStartedFinishingOrFinishedAtTheFingerprintOfTheBuildPasses() {
+        // Started: older releases still read their own fingerprint. From the mark finishing on it is the one of this build.
+        MigAceCheck.forSchema(inPhase(OTHER, "started " + BUILT, "done").connection(), "shop").fingerprintFile(FILE).verify();
+        MigAceCheck.forSchema(inPhase(BUILT, "finishing " + BUILT, "running: 20260302-0900-a, part drop").connection(), "shop").fingerprintFile(FILE).verify();
+        MigAceCheck.forSchema(inPhase(BUILT, "finishing " + BUILT, "failed: 20260302-0900-a, part drop").connection(), "shop").fingerprintFile(FILE).verify();
+        MigAceCheck.forSchema(inPhase(BUILT, "finished " + BUILT, "done").connection(), "shop").fingerprintFile(FILE).verify();
+    }
+
+    // M7.8-AC-11
+    @Test
+    void anOlderReleasePassesWhileTheDatabaseIsStartedAtTheNextOneAndFailsFromTheMarkFinishingOn() {
+        // This check is the one of the older release: its build has the fingerprint OTHER, and the next release is BUILT.
+        String older = FILE.replace(BUILT, OTHER);
+        MigAceCheck.forSchema(inPhase(OTHER, "started " + BUILT, "done").connection(), "shop").fingerprintFile(older).verify();
+        MigAceCheck.forSchema(inPhase(OTHER, "finished " + OTHER, "running: 20260302-0900-a, part add").connection(), "shop").fingerprintFile(older).verify();
+        MigAceCheck.forSchema(inPhase(OTHER, "finished " + OTHER, "failed: 20260302-0900-a, part add").connection(), "shop").fingerprintFile(older).verify();
+
+        for (String state : Arrays.asList("finishing ", "finished ")) {
+            SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class,
+                () -> MigAceCheck.forSchema(inPhase(BUILT, state + BUILT, "done").connection(), "shop").fingerprintFile(older).verify());
+            assertEquals("The schema \"shop\" is not at the state of this application: the database holds the fingerprint " + BUILT
+                + ", and this build has " + OTHER + ". Run the migration script of this build first.", failure.getMessage());
+        }
+    }
+
+    // M7.8-AC-16
+    @Test
+    void theNewReleaseIsRefusedWhileItsPhaseStartHasNotEndedWithTheSnippetAndThePart() {
+        SchemaOutOfDateException running = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(inPhase(OTHER, "finished " + OTHER, "running: 20260302-0900-a, part add").connection(), "shop").fingerprintFile(FILE).verify());
+        assertEquals("The phase start of a migration script on the schema \"shop\" has not ended: 20260302-0900-a, part add. "
+            + "This application starts when the phase start of its script has ended.", running.getMessage());
+
+        SchemaOutOfDateException failed = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(inPhase(OTHER, "finished " + OTHER, "failed: 20260302-0900-a, part add").connection(), "shop").fingerprintFile(FILE).verify());
+        assertEquals("The phase start of a migration script on the schema \"shop\" failed: 20260302-0900-a, part add. "
+            + "Repair what that run reported, then run the phase start of the migration script of this build.", failed.getMessage());
+
+        // A database with phases whose run of a phase left no state: the two fingerprints say it.
+        ScriptedDatabase withoutAState = inPhase(OTHER, "finished " + OTHER, null);
+        assertTrue(assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(withoutAState.connection(), "shop").fingerprintFile(FILE).verify())
+            .getMessage().startsWith("The schema \"shop\" is not at the state of this application"));
+
+        // A start that ended for another script, or none at all: the two fingerprints say it.
+        SchemaOutOfDateException behind = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(inPhase(OTHER, "finished " + OTHER, "done").connection(), "shop").fingerprintFile(FILE).verify());
+        assertTrue(behind.getMessage().startsWith("The schema \"shop\" is not at the state of this application: the database holds the fingerprint " + OTHER), behind.getMessage());
+    }
+
     // M9.2-AC-02
     @Test
     void aDatabaseThatCannotBeReadIsNoJudgementOfTheSchema() {
@@ -169,6 +230,18 @@ class MigAceCheckTest {
             assertFalse(failure instanceof SchemaOutOfDateException);
             assertEquals(new ArrayList<String>(), database.sent);
         }
+    }
+
+    // M7.8, choice 5
+    @Test
+    void theFingerprintFileOfAScriptWithPhasesHasAListOfCompatibleReleasesWhichTheCheckReadsOver() {
+        String withList = FILE.replace("  \"format\": 2", "  \"compatible\": [\n    \"" + OTHER + "\",\n    \"s1:" + "0".repeat(64) + "\"\n  ],\n  \"format\": 2");
+        String withEmptyList = FILE.replace("  \"format\": 2", "  \"compatible\": [],\n  \"format\": 2");
+
+        MigAceCheck.forSchema(holding(BUILT, "done").connection(), "shop").fingerprintFile(withList).verify();
+        MigAceCheck.forSchema(holding(BUILT, "done").connection(), "shop").fingerprintFile(withEmptyList).verify();
+        // The fingerprint of the file is its own, not one of the list.
+        assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(holding(OTHER, "done").connection(), "shop").fingerprintFile(withList).verify());
     }
 
     // M9.2-AC-01, M9.2-AC-02

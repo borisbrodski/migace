@@ -151,7 +151,7 @@ The ledger is a set of detailed protocol tables. **[decided]** Table names are p
 | snippet | state per snippet: pending, running, done, failed, skipped, retired, included |
 | part run | every attempt of every part: executed SQL, checksum, timing, full error |
 | batch | progress of batched data statements, so an interrupted run resumes: the last key, the portions and the rows so far (since format 3) |
-| meta | format of the ledger, state of an install, the fingerprint of the script that ran last without a failure, and the state of the last run under the key `run` (since M9.2); later the compatible fingerprints |
+| meta | format of the ledger, state of an install, the fingerprint of the script that ran last without a failure, the state of the last run under the key `run` (since M9.2), and for a script with phases the keys `phase`, `phase-run` and `fingerprint-before` (since M7.8) |
 | log | event log, correlated by run |
 | object | the views, functions, procedures and triggers that MIG-Ace installed: kind, identity, checksum, when and by which run (since format 2) |
 
@@ -164,6 +164,17 @@ The ledger lives in the migrated schema, so a dump of the schema carries its his
 The application compares its expected fingerprint with the one stored by the last successful migration and refuses to start on a mismatch that is not in the compatible set. **[decided]**
 
 **The state of the last run** ([M9.2](../specs/m9-2-start-check-for-java.md)). The script writes it into the meta table under the key `run`: `running` when the run starts, `running: <snippet>, part <part>` when a try of a part starts, and at the end `done` or `failed`, the second with `: <snippet>, part <part>` when a part or a replaceable object failed. A run that ended in the middle stays `running`. So an application that may read the meta table alone knows a failed run. **[decided]** that the script writes the state there; the form of the value is **[direction]**. The first check of a launcher gives no fingerprint when the state is not `done`: after a failed run of the same script the script is sent again. The format of the ledger stays 4: the key is a new row, and a ledger without it is judged by its fingerprint alone.
+
+**The state of the phases** ([M7.8](../specs/m7-8-phases-in-the-script.md)). A script of a project with `ha.enabled` knows the parameter `phase` and has the script format 2. It writes into the meta table:
+
+| Key | Value | Written |
+|---|---|---|
+| `phase` | `started <fingerprint>`, `finishing <fingerprint>`, `finished <fingerprint>` | `started` with the end of the phase `start`; `finishing` by the first statement of the phase `finish`, in a transaction of its own; `finished` with the end of `finish` and of a run without a phase |
+| `fingerprint` | what the check of every release compares | by the mark `finishing`, and at the end of a run without a phase. The phase `start` leaves it: the instances of the release before read their own fingerprint until `finish` begins |
+| `fingerprint-before` | the fingerprint before the mark `finishing` | by the mark; removed at `finished`. With it the mark can be taken back |
+| `phase-run` | the state of the last run of one phase, in the forms of `run` | by `start` and `finish`. They leave `run` as it is: the check of the release before reads `run` |
+
+A database without the key `phase` was brought up to date by a script without phases: it counts as finished at the fingerprint it holds, when its last run is done. The rules of `start` and `finish` are in [Upgrade phases](upgrade-phases.md). The names of the keys and the form of their values are **[direction]**.
 
 The fingerprint file of the script names the prefix of the ledger since its format 2 (`ledger-prefix`), so that the application finds the meta table: it builds one `select` from the schema it was given and that prefix. **[decided]** that the metadata file carries what the application needs.
 

@@ -33,6 +33,7 @@ public final class StartMigration {
     private String script;
     private String scriptName;
     private String fingerprintFile;
+    private MigAce.Veto veto;
 
     StartMigration(DataSource dataSource, Connection connection, String schema) {
         this.dataSource = dataSource;
@@ -70,6 +71,31 @@ public final class StartMigration {
         return this;
     }
 
+    /** Asked by {@link #migrateFinish()} behind its mark and before its first part. See {@link MigAce#veto(MigAce.Veto)}. */
+    public StartMigration veto(MigAce.Veto asked) {
+        this.veto = asked;
+        return this;
+    }
+
+    /**
+     * The phase start of an upgrade while older instances of the application still run: the parts of the script that
+     * are safe for them. An application that migrates at its own start during a rolling upgrade calls this. Then it
+     * verifies: the application of this build may work on a database that is started at its fingerprint.
+     */
+    public void migrateStart() {
+        parameters.put("phase", "start");
+        migrateIfRequired();
+    }
+
+    /**
+     * The phase finish: the parts that break older instances. It is called once, when no older instance is left,
+     * by a step of the deployment, never by an application at its start.
+     */
+    public void migrateFinish() {
+        parameters.put("phase", "finish");
+        migrateIfRequired();
+    }
+
     /**
      * Sends the script of this build when the database does not hold its fingerprint, then verifies the schema.
      *
@@ -89,6 +115,7 @@ public final class StartMigration {
         if (listener != null) {
             migration.onNotice(listener);
         }
+        migration.veto(veto);
         if (connection != null) {
             migrate(migration, connection);
             return;

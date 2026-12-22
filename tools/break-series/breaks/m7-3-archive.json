@@ -88,14 +88,14 @@
     {
       "name": "script: a missing archived snippet does not stop the run",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    perform set_config('migace.failed', v_message, false);\n    perform pg_temp.migace_log('failed', null, null, null, v_message);\n    raise notice 'FAILED: %', v_message;",
-      "replacement": "    raise notice 'FAILED: %', v_message;"
+      "text": "        || 'Upgrade the database first with a release that still has this snippet.', v_missing);\n    perform set_config('migace.failed', v_message, false);\n    perform pg_temp.migace_log('failed', null, null, null, v_message);\n    raise notice 'FAILED: %', v_message;",
+      "replacement": "        || 'Upgrade the database first with a release that still has this snippet.', v_missing);\n    raise notice 'FAILED: %', v_message;"
     },
     {
       "name": "script: the failure is not in the log",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    perform pg_temp.migace_log('failed', null, null, null, v_message);\n    raise notice 'FAILED: %', v_message;",
-      "replacement": "    raise notice 'FAILED: %', v_message;"
+      "text": "        || 'Upgrade the database first with a release that still has this snippet.', v_missing);\n    perform set_config('migace.failed', v_message, false);\n    perform pg_temp.migace_log('failed', null, null, null, v_message);\n",
+      "replacement": "        || 'Upgrade the database first with a release that still has this snippet.', v_missing);\n    perform set_config('migace.failed', v_message, false);\n"
     },
     {
       "name": "archive: a dry run moves",

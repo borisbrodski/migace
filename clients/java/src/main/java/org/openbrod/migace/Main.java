@@ -34,6 +34,7 @@ public final class Main {
         "  --schema <schema>       the schema of the migration; default: the schema of the session",
         "  --param <name>=<value>  another parameter of the run; may be given several times",
         "  --always                sends the script also when the database holds its fingerprint already",
+        "  --phase <phase>         start or finish, for an upgrade while older instances of the application run; without it the run does everything",
         "  --check                 sends nothing: compares the fingerprint file of the script with the fingerprint that the database holds",
         "  --packed                takes the script and its fingerprint file from the class path, at META-INF/migace/, as an application does at its start",
         "",
@@ -76,6 +77,14 @@ public final class Main {
                 index++;
             } else if (argument.equals("--param") && value != null && value.contains("=")) {
                 parameters.put(value.substring(0, value.indexOf('=')), value.substring(value.indexOf('=') + 1));
+                index++;
+            } else if (argument.equals("--phase") && value != null) {
+                if (!value.equals("start") && !value.equals("finish") && !value.equals("all")) {
+                    err.println("--phase takes start, finish or all, not \"" + value + "\".");
+                    err.println(USAGE);
+                    return 2;
+                }
+                parameters.put("phase", value);
                 index++;
             } else if (argument.equals("--always")) {
                 always = true;

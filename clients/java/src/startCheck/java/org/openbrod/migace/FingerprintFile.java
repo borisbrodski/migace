@@ -7,15 +7,19 @@ import java.util.regex.Pattern;
 
 /**
  * The fingerprint file that a build writes next to a migration script: one JSON object with the keys
- * {@code fingerprint}, {@code script}, {@code ledger-prefix} and {@code format}. There is no library for JSON here;
- * the file has a known form, and this class reads that form: one object whose values are texts and whole numbers.
+ * {@code fingerprint}, {@code script}, {@code ledger-prefix} and {@code format}, and for a script with phases the
+ * list {@code compatible}. There is no library for JSON here; the file has a known form, and this class reads that
+ * form: one object whose values are texts, whole numbers and lists of texts.
  */
 final class FingerprintFile {
 
     static final int FORMAT = 2;
 
     private static final String TEXT = "\"((?:[^\"\\\\]|\\\\.)*)\"";
-    private static final String PAIR = TEXT + "\\s*:\\s*(?:" + TEXT + "|(-?\\d+))";
+    /** A list of texts, which this class reads over: the releases that a script with phases names as compatible. */
+    private static final String TEXT_OF_A_LIST = "\"(?:[^\"\\\\]|\\\\.)*\"";
+    private static final String LIST = "\\[\\s*(?:" + TEXT_OF_A_LIST + "\\s*(?:,\\s*" + TEXT_OF_A_LIST + "\\s*)*)?\\]";
+    private static final String PAIR = TEXT + "\\s*:\\s*(?:" + TEXT + "|(-?\\d+)|" + LIST + ")";
     private static final Pattern OBJECT = Pattern.compile("\\s*\\{\\s*(?:" + PAIR + "\\s*(?:,\\s*" + PAIR + "\\s*)*)?\\}\\s*", Pattern.DOTALL);
     private static final Pattern EACH = Pattern.compile(PAIR, Pattern.DOTALL);
     private static final Pattern FINGERPRINT = Pattern.compile("s\\d+:[0-9a-f]{64}");

@@ -1,0 +1,506 @@
+import { describe, expect, test } from 'vitest';
+import { fingerprintOf } from '@openbrod/migace-postgresql';
+import { folderWith } from '../plan/project-folder.js';
+import { createScriptDatabase, scriptWith } from './support.js';
+
+const { bookshop, interrupted, launch, run, runFailing, rows, exec, schema, session } = createScriptDatabase();
+
+/** Two tables that the snippets of these tests change, each with a column that an older application still reads. */
+const TABLES = ['create table t_a (id bigint primary key, old_a integer)', 'create table t_b (id bigint primary key, old_b integer)'];
+
+/** The release before: one snippet without phases. A database that ran it is finished at its fingerprint. */
+const BEFORE = { '20260301-0900-r': ['parts:', '  - p:', '      do: alter table t_a add column r integer'] };
+
+/** The upgrade: two snippets, each with a part that is safe while the older application runs and one that breaks it. */
+const UPGRADE = {
+    ...BEFORE,
+    '20260302-0900-a': ['parts:', '  - add:', '      do: alter table t_a add column new_a integer', '  - drop:', '      do: alter table t_a drop column old_a', '      phase: finish'],
+    '20260303-0900-b': ['parts:', '  - add:', '      do: alter table t_b add column new_b integer', '  - drop:', '      do: alter table t_b drop column old_b', '      phase: finish'],
+};
+
+const before = () => scriptWith(BEFORE, { ha: true });
+const upgrade = async (more: Record<string, string[]> = {}) => scriptWith({ ...UPGRADE, ...more }, { ha: true, compatible: [fingerprintOf(await before())!] });
+
+/** A database that is finished at the release before. */
+async function finishedBefore(): Promise<void> {
+    await bookshop(...TABLES);
+    await run(await before());
+}
+
+const done = (notices: string[]) => notices.filter(notice => /, part .*: done$/.test(notice));
+const columns = async (table: string) => (await rows(`select column_name from information_schema.columns where table_schema = '${schema()}' and table_name = '${table}' order by ordinal_position`)).map(row => row.column_name);
+const meta = async (key: string) => (await rows(`select value from mig_meta where key = '${key}'`)).map(row => row.value);
+
+// M7.8-AC-15
+describe('A project without ha.enabled', () => {
+    test('gets the script that it got: no word of a phase in it, and the parameter phase is one that the script does not know', async () => {
+        await bookshop(...TABLES);
+        const script = await scriptWith(BEFORE);
+
+        expect(script).not.toMatch(/phase/);
+        expect(script).toBe(await scriptWith(BEFORE, { ha: false }));
+        const { error } = await runFailing(script, { schema: schema(), phase: 'start' });
+        expect(error).toContain('phase');
+    });
+});
+
+describe('The phase of a run', () => {
+    // M7.8-AC-03, M7.8-AC-04
+    test('start runs the start parts of every snippet in their order and no finish part; finish runs the finish parts in the same order', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+
+        const started = await run(script, { schema: schema(), phase: 'start' });
+
+        expect(done(started)).toEqual(['20260302-0900-a, part add: done', '20260303-0900-b, part add: done']);
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r', 'new_a']);
+        expect(await columns('t_b')).toEqual(['id', 'old_b', 'new_b']);
+
+        const finished = await run(script, { schema: schema(), phase: 'finish' });
+
+        expect(done(finished)).toEqual(['20260302-0900-a, part drop: done', '20260303-0900-b, part drop: done']);
+        expect(await columns('t_a')).toEqual(['id', 'r', 'new_a']);
+        expect(await columns('t_b')).toEqual(['id', 'new_b']);
+    });
+
+    // M7.8-AC-03, M7.8-AC-08
+    test('without the parameter, and with all, a run does everything in the order of the snippets, as a script without phases does', async () => {
+        for (const parameters of [{ schema: '' }, { schema: '', phase: 'all' }]) {
+            await finishedBefore();
+
+            const notices = await run(await upgrade(), { ...parameters, schema: schema() });
+
+            expect(done(notices)).toEqual(['20260302-0900-a, part add: done', '20260302-0900-a, part drop: done', '20260303-0900-b, part add: done', '20260303-0900-b, part drop: done']);
+            expect(await columns('t_b')).toEqual(['id', 'new_b']);
+        }
+    });
+
+    // M7.8-AC-03
+    test('another value of the parameter stops the run before it changes anything, with the three values in the message', async () => {
+        await finishedBefore();
+
+        const { error } = await runFailing(await upgrade(), { schema: schema(), phase: 'later' });
+
+        expect(error).toBe('The parameter phase is "later". It takes start, finish or all.');
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r']);
+    });
+
+    // M7.8-AC-03
+    test('a phase that an earlier run left in the session does not count: the parameter counts when the runner names it', async () => {
+        await finishedBefore();
+        await session("select set_config('migace.phase', 'start', false)");
+
+        const notices = await run(await upgrade());
+
+        expect(done(notices).length).toBe(4);
+        expect(await session("select current_setting('migace.phase') as phase")).toEqual([{ phase: '' }]);
+    });
+
+    // M7.8-AC-04
+    test('a part that fails stops the run of its phase, and the next run of the phase goes on there', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await exec('alter table t_b add column new_b integer');
+
+        const { error, notices } = await runFailing(script, { schema: schema(), phase: 'start' });
+
+        expect(error).toContain('20260303-0900-b, part add:');
+        expect(done(notices)).toEqual(['20260302-0900-a, part add: done']);
+
+        await exec('alter table t_b drop column new_b');
+        expect(done(await run(script, { schema: schema(), phase: 'start' }))).toEqual(['20260303-0900-b, part add: done']);
+    });
+});
+
+// M7.8-AC-05
+describe('The state of the phases in the meta table', () => {
+    test('is started with the fingerprint after start, and finished with it after finish; a database of a run without phases is finished too', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(await before())}`]);
+
+        await run(script, { schema: schema(), phase: 'start' });
+        expect(await meta('phase')).toEqual([`started ${fingerprintOf(script)}`]);
+
+        await run(script, { schema: schema(), phase: 'finish' });
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+    });
+
+    test('a start run that is killed in the middle leaves the state before', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        // The run is lost after the start part of the first snippet.
+        const cut = script.slice(0, script.indexOf("select pg_temp.migace_known('", script.indexOf('20260303-0900-b')));
+
+        await interrupted(cut.slice(0, cut.lastIndexOf('-- @migace statement')), { schema: schema(), phase: 'start' });
+
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r', 'new_a']);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(await before())}`]);
+    });
+
+    test('a finish run that is killed in the middle leaves the state finishing', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema(), phase: 'start' });
+        const cut = script.slice(0, script.indexOf("select pg_temp.migace_known('", script.indexOf('20260303-0900-b')));
+
+        await interrupted(cut.slice(0, cut.lastIndexOf('-- @migace statement')), { schema: schema(), phase: 'finish' });
+
+        expect(await columns('t_a')).toEqual(['id', 'r', 'new_a']);
+        expect(await columns('t_b')).toEqual(['id', 'old_b', 'new_b']);
+        expect(await meta('phase')).toEqual([`finishing ${fingerprintOf(script)}`]);
+    });
+});
+
+// M7.8-AC-06
+describe('The phase start', () => {
+    test('goes on a database that it has started itself, and finds nothing to do on one that it is finishing or has finished', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema(), phase: 'start' });
+
+        expect(done(await run(script, { schema: schema(), phase: 'start' }))).toEqual([]);
+        expect(await meta('phase')).toEqual([`started ${fingerprintOf(script)}`]);
+
+        await run(script, { schema: schema(), phase: 'finish' });
+        expect(done(await run(script, { schema: schema(), phase: 'start' }))).toEqual([]);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+    });
+
+    test('stops before the first part on a database that is finished at a release which the script does not name, with the state and the two ways out', async () => {
+        await finishedBefore();
+        const script = await scriptWith(UPGRADE, { ha: true, compatible: ['s1:0000000000000000000000000000000000000000000000000000000000000000'] });
+
+        const { error, notices } = await runFailing(script, { schema: schema(), phase: 'start' });
+
+        expect(error).toBe(`The database is finished at ${fingerprintOf(await before())}. The phase start of this script, ${fingerprintOf(script)}, ` +
+            'runs on a database that is finished at a release which the script names as compatible, or that it has started itself. ' +
+            'Two ways out: finish the upgrade before, with the phase finish of its script; or upgrade with the application stopped, without a phase.');
+        expect(done(notices)).toEqual([]);
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r']);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(await before())}`]);
+    });
+
+    test('stops on a database that another script has started and not finished', async () => {
+        await finishedBefore();
+        const first = await upgrade();
+        await run(first, { schema: schema(), phase: 'start' });
+        const next = await upgrade({ '20260304-0900-c': ['parts:', '  - add:', '      do: alter table t_b add column c integer'] });
+
+        const { error } = await runFailing(next, { schema: schema(), phase: 'start' });
+
+        expect(error).toContain(`The database is started at ${fingerprintOf(first)}. The phase start of this script, ${fingerprintOf(next)}, runs on a database that is finished at`);
+        expect(await columns('t_b')).toEqual(['id', 'old_b', 'new_b']);
+    });
+
+    test('runs on a database that a script without phases brought up to date, when the script names its fingerprint', async () => {
+        await bookshop(...TABLES);
+        const plain = await scriptWith(BEFORE);
+        await run(plain);
+        expect(await meta('phase')).toEqual([]);
+
+        const notices = await run(await scriptWith(UPGRADE, { ha: true, compatible: [fingerprintOf(plain)!] }), { schema: schema(), phase: 'start' });
+
+        expect(done(notices)).toEqual(['20260302-0900-a, part add: done', '20260303-0900-b, part add: done']);
+    });
+});
+
+// M7.8-AC-07
+describe('The phase finish', () => {
+    test('stops when start of the script has not run here, and says so', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+
+        const { error } = await runFailing(script, { schema: schema(), phase: 'finish' });
+
+        expect(error).toBe(`The database is finished at ${fingerprintOf(await before())}. The phase finish of this script, ${fingerprintOf(script)}, runs after its phase start, and start has not run here.`);
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r']);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(await before())}`]);
+    });
+
+    test('finds nothing to do on a database that it has finished', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema(), phase: 'start' });
+        await run(script, { schema: schema(), phase: 'finish' });
+
+        expect(done(await run(script, { schema: schema(), phase: 'finish' }))).toEqual([]);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+    });
+
+    test('goes on after a finish that failed: the state stays finishing until every finish part ran', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema(), phase: 'start' });
+        await exec('alter table t_b drop column old_b');
+
+        const { error, notices } = await runFailing(script, { schema: schema(), phase: 'finish' });
+
+        expect(error).toContain('20260303-0900-b, part drop:');
+        expect(done(notices)).toEqual(['20260302-0900-a, part drop: done']);
+        expect(await meta('phase')).toEqual([`finishing ${fingerprintOf(script)}`]);
+
+        await exec('alter table t_b add column old_b integer');
+        expect(done(await run(script, { schema: schema(), phase: 'finish' }))).toEqual(['20260303-0900-b, part drop: done']);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+    });
+});
+
+// M7.8-AC-08
+describe('A run without a phase on a database with phases', () => {
+    test('finishes what is pending and runs the rest, whatever the state is', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema(), phase: 'start' });
+
+        expect(done(await run(script))).toEqual(['20260302-0900-a, part drop: done', '20260303-0900-b, part drop: done']);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+    });
+
+    test('has no rule of compatible releases: the application is stopped', async () => {
+        await finishedBefore();
+        const script = await scriptWith(UPGRADE, { ha: true });
+
+        expect(done(await run(script)).length).toBe(4);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+    });
+});
+
+// M7.8-AC-11, M7.8-AC-16: an older release reads the keys fingerprint and run, with the check of M9.2.
+describe('What the check of an older release reads', () => {
+    const read = async () => Object.fromEntries((await rows("select key, value from mig_meta where key in ('fingerprint', 'run')")).map(row => [row.key, row.value]));
+
+    test('stays the fingerprint of its release and a run that is done while start runs, after start, and after a start part failed', async () => {
+        await finishedBefore();
+        const older = { fingerprint: fingerprintOf(await before()), run: 'done' };
+        expect(await read()).toEqual(older);
+        // A part of the phase start looks at the two keys while it runs.
+        const script = await upgrade({ '20260304-0900-c': ['parts:', '  - look:', '      native:', '        postgresql: create table seen as select key, value from mig_meta where key in (\'fingerprint\', \'run\', \'phase-run\')'] });
+        await exec('alter table t_b add column new_b integer');
+
+        await runFailing(script, { schema: schema(), phase: 'start' });
+        expect(await read()).toEqual(older);
+        // The state of the run of the phase is kept under another key, with the snippet and the part.
+        expect(await meta('phase-run')).toEqual(['failed: 20260303-0900-b, part add']);
+
+        await exec('alter table t_b drop column new_b');
+        await run(script, { schema: schema(), phase: 'start' });
+        expect(await read()).toEqual(older);
+        expect(Object.fromEntries((await rows('select key, value from seen')).map(row => [row.key, row.value])))
+            .toEqual({ ...older, 'phase-run': 'running: 20260304-0900-c, part look' });
+        expect(await meta('phase-run')).toEqual(['done']);
+    });
+
+    test('is the fingerprint of the new release from the mark finishing on', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema(), phase: 'start' });
+        // The run is lost right after its mark, before the first part.
+        const mark = 'select pg_temp.migace_phases()';
+        await interrupted(script.slice(0, script.indexOf(mark) + mark.length), { schema: schema(), phase: 'finish' });
+
+        expect(await meta('phase')).toEqual([`finishing ${fingerprintOf(script)}`]);
+        expect((await read()).fingerprint).toBe(fingerprintOf(script));
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r', 'new_a']);
+    });
+
+    test('a run without a phase shows it running and failed, as a script without phases does', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await exec('alter table t_b add column new_b integer');
+
+        await runFailing(script);
+
+        expect(await read()).toEqual({ fingerprint: fingerprintOf(await before()), run: 'failed: 20260303-0900-b, part add' });
+    });
+});
+
+// M7.8-AC-12
+describe('The mark finishing', () => {
+    test('a script with phases has the format 2 and one statement that takes the mark back, behind a guard', async () => {
+        const script = await upgrade();
+
+        expect(script.split('\n')[0]).toBe('-- @migace script format=2');
+        expect(script).toContain('-- @migace statement\nselect pg_temp.migace_phases()\n-- @migace guard\nselect pg_temp.migace_marked_now()\n-- @migace statement veto\nselect pg_temp.migace_take_back()\n');
+        expect((await scriptWith(BEFORE)).split('\n')[0]).toBe('-- @migace script format=1');
+    });
+
+    test('can be taken back by the caller of the runner before the first part: the state is started again, and an older release reads its own fingerprint', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema(), phase: 'start' });
+        let asked = 0;
+
+        const refused = await launch(script, { schema: schema(), phase: 'finish' }, { always: true, veto: () => { asked++; return Promise.resolve('An older instance is still running.'); } })
+            .then(() => undefined, (error: Error) => error.message);
+
+        expect(refused).toBe('An older instance is still running.');
+        expect(asked).toBe(1);
+        expect(await meta('phase')).toEqual([`started ${fingerprintOf(script)}`]);
+        expect(await meta('fingerprint')).toEqual([fingerprintOf(await before())]);
+        expect(await meta('fingerprint-before')).toEqual([]);
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r', 'new_a']);
+        expect(await rows('select outcome from mig_run order by id desc limit 1')).toEqual([{ outcome: 'taken back' }]);
+
+        // The same call, and the caller agrees: finish runs.
+        const { notices } = await launch(script, { schema: schema(), phase: 'finish' }, { always: true, veto: () => Promise.resolve(undefined) });
+        expect(done(notices)).toEqual(['20260302-0900-a, part drop: done', '20260303-0900-b, part drop: done']);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+    });
+
+    test('the caller is asked by the run that makes the mark, and by no other: not in start, not without a phase, and not when finish goes on', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        let asked = 0;
+        const veto = () => { asked++; return Promise.resolve('no'); };
+
+        await launch(script, { schema: schema(), phase: 'start' }, { always: true, veto });
+        expect(asked).toBe(0);
+
+        // A finish that failed after its mark goes on without a question: its parts have begun.
+        await exec('alter table t_b drop column old_b');
+        await launch(script, { schema: schema(), phase: 'finish' }, { always: true, veto: () => Promise.resolve(undefined) }).catch(() => undefined);
+        expect(await meta('phase')).toEqual([`finishing ${fingerprintOf(script)}`]);
+        await exec('alter table t_b add column old_b integer');
+        await launch(script, { schema: schema(), phase: 'finish' }, { always: true, veto });
+        expect(asked).toBe(0);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+
+        await finishedBefore();
+        await launch(script, { schema: schema() }, { always: true, veto });
+        expect(asked).toBe(0);
+    });
+});
+
+// M7.8-AC-09
+describe('The first check of a launcher with phases', () => {
+    const sent = async (script: string, phase?: string) => (await launch(script, { schema: schema(), ...(phase ? { phase } : {}) })).statements;
+
+    test('in the phase start it sends nothing to a database that is started, finishing or finished at the fingerprint of the script', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        expect(await sent(script, 'start')).toBeGreaterThan(10);
+        expect(await meta('phase')).toEqual([`started ${fingerprintOf(script)}`]);
+
+        expect(await sent(script, 'start')).toBe(0);
+
+        await exec("update mig_meta set value = replace(value, 'started', 'finishing') where key = 'phase'");
+        expect(await sent(script, 'start')).toBe(0);
+        await exec("update mig_meta set value = replace(value, 'finishing', 'finished') where key = 'phase'");
+        expect(await sent(script, 'start')).toBe(0);
+    });
+
+    test('in the phase finish and without a phase it sends nothing only to a database that is finished at it', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema(), phase: 'start' });
+
+        expect(await sent(script, 'finish')).toBeGreaterThan(10);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+        expect(await sent(script, 'finish')).toBe(0);
+        expect(await sent(script)).toBe(0);
+        expect(await sent(script, 'start')).toBe(0);
+
+        // Started and not finished: a run without a phase has work left.
+        await finishedBefore();
+        await run(script, { schema: schema(), phase: 'start' });
+        expect(await sent(script)).toBeGreaterThan(10);
+    });
+
+    test('a database of a script without phases is asked as before, and one that is finished at another release gets the script', async () => {
+        await bookshop(...TABLES);
+        const plain = await scriptWith(BEFORE);
+        await run(plain);
+        const script = await scriptWith(UPGRADE, { ha: true, compatible: [fingerprintOf(plain)!] });
+
+        expect(await sent(script, 'start')).toBeGreaterThan(10);
+        expect(await sent(script, 'start')).toBe(0);
+    });
+});
+
+// M7.8, choice 4
+describe('Views, functions and triggers in the two phases', () => {
+    const TABLE = 'create table t_a (id bigint primary key, old_a integer, r integer);\ncreate table t_b (id bigint primary key, old_b integer);\n';
+    const TRIGGER_FUNCTION = 'create function check_row() returns trigger language plpgsql as $$ begin return new; end $$;\n';
+    const OLDER = [
+        TRIGGER_FUNCTION,
+        'create view v_gone as select 1 as n;',
+        'create view v_changed as select 1 as n;',
+        'create function f_changed() returns integer language sql as $$ select 1 $$;',
+        'create trigger trg_start before insert on t_a for each row execute function check_row();',
+        'create trigger trg_finish before insert on t_b for each row execute function check_row();',
+    ].join('\n');
+    const NEWER = [
+        TRIGGER_FUNCTION,
+        'create view v_changed as select 2 as n;',
+        'create function f_changed() returns integer language sql as $$ select 2 $$;',
+        'create view v_new as select 3 as n;',
+        'create function f_new() returns integer language sql as $$ select 3 $$;',
+        'create trigger trg_start before insert or update on t_a for each row execute function check_row();',
+        '-- @migace phase finish\ncreate trigger trg_finish before insert or update on t_b for each row execute function check_row();',
+    ].join('\n');
+    const withObjects = (objects: string, options: object) => scriptWith(BEFORE, { ...options, schemaFolder: folderWith({ '10-tables.sql': TABLE, '20-objects.sql': objects }) });
+    const seen = async () => (await rows(`select
+        (select n from v_changed) as v_changed, f_changed() as f_changed,
+        to_regclass('v_gone') is not null as v_gone, to_regclass('v_new') is not null as v_new, to_regprocedure('f_new()') is not null as f_new,
+        (select pg_get_triggerdef(oid) like '%UPDATE%' from pg_trigger where tgname = 'trg_start' and tgrelid = 't_a'::regclass) as trg_start_new,
+        (select pg_get_triggerdef(oid) like '%UPDATE%' from pg_trigger where tgname = 'trg_finish' and tgrelid = 't_b'::regclass) as trg_finish_new`))[0];
+
+    test('start creates what is new and replaces a trigger that changed; a view and a function that exist stay, and nothing is dropped. finish does the rest', async () => {
+        await bookshop(...TABLES);
+        const older = await withObjects(OLDER, { ha: true });
+        await run(older);
+        const newer = await withObjects(NEWER, { ha: true, compatible: [fingerprintOf(older)!] });
+
+        await run(newer, { schema: schema(), phase: 'start' });
+
+        expect(await seen()).toEqual({ v_changed: 1, f_changed: 1, v_gone: true, v_new: true, f_new: true, trg_start_new: true, trg_finish_new: false });
+
+        await run(newer, { schema: schema(), phase: 'finish' });
+
+        expect(await seen()).toEqual({ v_changed: 2, f_changed: 2, v_gone: false, v_new: true, f_new: true, trg_start_new: true, trg_finish_new: true });
+        // A second run of each phase finds nothing to do.
+        expect((await run(newer, { schema: schema(), phase: 'finish' })).filter(notice => /: (created|replaced|dropped)$/.test(notice))).toEqual([]);
+    });
+
+    test('a run without a phase brings all of them up to date at once, as a script without phases does', async () => {
+        await bookshop(...TABLES);
+        const older = await withObjects(OLDER, { ha: true });
+        await run(older);
+
+        await run(await withObjects(NEWER, { ha: true }));
+
+        expect(await seen()).toEqual({ v_changed: 2, f_changed: 2, v_gone: false, v_new: true, f_new: true, trg_start_new: true, trg_finish_new: true });
+    });
+});
+
+// Found by deliberate breaks of the code.
+describe('Phases: cases that a break of the code showed', () => {
+    test('a database whose last run without phases failed is at no state of an upgrade: start does not run on it', async () => {
+        await bookshop(...TABLES);
+        const plain = await scriptWith(BEFORE);
+        await run(plain);
+        // The script before ran again and failed: the fingerprint that the database holds is no state that an application may work on.
+        await exec("update mig_meta set value = 'failed: 20260301-0900-r, part p' where key = 'run'");
+        const script = await scriptWith(UPGRADE, { ha: true, compatible: [fingerprintOf(plain)!] });
+
+        const { error } = await runFailing(script, { schema: schema(), phase: 'start' });
+
+        expect(error).toContain('The database is at no state of an upgrade: no run of a migration script has ended on it without a failure. The phase start of this script');
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r']);
+    });
+
+    test('the first check of a finish that goes on after its mark sends the script: the fingerprint is that of the script, and the database is not finished', async () => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema(), phase: 'start' });
+        const mark = 'select pg_temp.migace_phases()';
+        await interrupted(script.slice(0, script.indexOf(mark) + mark.length), { schema: schema(), phase: 'finish' });
+        expect(await meta('fingerprint')).toEqual([fingerprintOf(script)]);
+
+        const { statements } = await launch(script, { schema: schema(), phase: 'finish' });
+
+        expect(statements).toBeGreaterThan(10);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+    });
+});

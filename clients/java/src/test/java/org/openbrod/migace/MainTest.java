@@ -201,7 +201,7 @@ class MainTest {
         int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--schema", "shop", "--check", script.toString());
 
         assertEquals(0, code);
-        assertEquals(Arrays.asList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run')"), driver.database.sent);
+        assertEquals(Arrays.asList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), driver.database.sent);
         assertEquals("The schema \"shop\" is up to date: " + FINGERPRINT + "." + System.lineSeparator(), output());
     }
 
@@ -249,7 +249,7 @@ class MainTest {
             "select 1",
             "select 2",
             "select 'cleaned up'",
-            "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run')"), driver.database.sent);
+            "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), driver.database.sent);
         assertEquals("The schema \"shop\" is up to date: " + FINGERPRINT + "." + System.lineSeparator(), output());
     }
 
@@ -283,11 +283,45 @@ class MainTest {
         }
     }
 
+    // M7.8-AC-03
+    @Test
+    void theOptionPhaseIsTheParameterPhaseOfTheRun() {
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", "--phase", "start", script.toString());
+
+        assertEquals(0, code, output());
+        assertEquals(Arrays.asList("select set_config('migace.phase', 'start', false)", "select set_config('migace.parameters', 'phase', false)", "select 1"), driver.database.sent);
+    }
+
+    // M7.8-AC-03
+    @Test
+    void anotherPhaseThanStartFinishAndAllIsAWrongCall() {
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", "--phase", "later", script.toString());
+
+        assertEquals(2, code);
+        assertTrue(output().startsWith("--phase takes start, finish or all, not \"later\"." + System.lineSeparator() + "Usage: java"), output());
+        assertTrue(driver.database.sent.isEmpty());
+    }
+
+    // M7.8-AC-03
+    @Test
+    void theOptionPhaseWithPackedIsTheCallOfThatPhase() {
+        ScriptedDatabase.Answer none = new ScriptedDatabase.Answer();
+        ScriptedDatabase.Answer stored = new ScriptedDatabase.Answer();
+        stored.rows.add(Arrays.<Object>asList(FINGERPRINT));
+        driver.database.answers.addAll(Arrays.asList(none, none, stored, none, meta(FINGERPRINT, "done")));
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", "--phase", "finish", "--packed");
+
+        assertEquals(0, code, output());
+        assertEquals(Arrays.asList("select set_config('migace.phase', 'finish', false)", "select set_config('migace.parameters', 'phase', false)"), driver.database.sent.subList(0, 2));
+    }
+
     @Test
     void theUsageNamesTheOptionsCheckAndPacked() {
         run(Collections.emptyMap());
 
         assertTrue(output().contains("  --check                 sends nothing: compares the fingerprint file of the script with the fingerprint that the database holds"), output());
+        assertTrue(output().contains("  --phase <phase>         start or finish, for an upgrade while older instances of the application run; without it the run does everything"), output());
         assertTrue(output().contains("  --packed                takes the script and its fingerprint file from the class path, at META-INF/migace/, as an application does at its start"), output());
     }
 

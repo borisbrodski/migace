@@ -1,0 +1,11 @@
+{
+  "description": "A script with phases has the format 2. A runner reads it as it reads the format 1.",
+  "script": "-- @migace script format=2\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n",
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select 1",
+      "select 2"
+    ]
+  }
+}
