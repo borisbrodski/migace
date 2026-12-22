@@ -146,7 +146,8 @@ describe.skipIf(!hasJdk)('The start check on a real server', () => {
         fs.writeFileSync(failing, made);
         const broken = await bookshop();
         const failed = spawnSync('java', programOf(broken, [failing]), { encoding: 'utf8' });
-        expect(failed.stderr.trim()).toBe('a-snippet, part a-part: made to fail');
+        // The driver of the database puts its own words around the message of the script.
+        expect(failed.stderr).toContain('a-snippet, part a-part: made to fail');
         expect(failed.status).toBe(1);
         const afterFailure = check(broken);
         expect(afterFailure.status).toBe(1);

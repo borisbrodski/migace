@@ -470,6 +470,41 @@ class ToolTest {
     }
 
     @Test
+    fun `a package of the store whose package-json names no version is not in the version of the lock`() {
+        played.answer = { command, dir ->
+            val line = command.joinToString(" ")
+            when {
+                " add " in line -> {
+                    installed(dir)
+                    file(dir, "node_modules/.pnpm/@pgsql+types@18.0.0/node_modules/@pgsql/types/package.json", "{ \"name\": \"@pgsql/types\" }\n")
+                    0 to ""
+                }
+                line.endsWith("pnpm.cjs install") -> { installed(dir); 0 to "" }
+                else -> defaultAnswer(command, dir)
+            }
+        }
+
+        tool(settings(nodeHome = nodeHome("node"), packageManager = "pnpm")).mig()
+
+        assertEquals(1, played.calls.count { it.contains("pnpm.cjs install") }, played.calls.joinToString("\n"))
+    }
+
+    @Test
+    fun `a pnpm that keeps no store folder next to the packages leaves nothing to compare`() {
+        played.answer = { command, dir ->
+            if (" add " in command.joinToString(" ")) {
+                installed(dir)
+                File(dir, "node_modules/.pnpm").deleteRecursively()
+                0 to ""
+            } else defaultAnswer(command, dir)
+        }
+
+        tool(settings(nodeHome = nodeHome("node"), packageManager = "pnpm")).mig()
+
+        assertEquals(0, played.calls.count { it.contains("pnpm.cjs install") }, played.calls.joinToString("\n"))
+    }
+
+    @Test
     fun `a dependency that pnpm still installs in another version than the lock names fails the build`() {
         val pnpm = file(File(folder, "pnpm-bin"), "pnpm")
         played.answer = { command, dir -> if (command[0].endsWith("pnpm")) { installed(dir, typesVersion = "18.1.0"); 0 to "" } else defaultAnswer(command, dir) }

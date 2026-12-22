@@ -58,7 +58,6 @@ class Tool(private val settings: ToolSettings, private val programs: Programs, p
         private const val TOOL_MANIFEST = "{\n  \"name\": \"migace-tool\",\n  \"private\": true\n}\n"
         private const val PNPM_MANIFEST = "{\n  \"name\": \"migace-pnpm\",\n  \"private\": true\n}\n"
         private val LOCKED = Regex(""""node_modules/([^"]+)":\s*\{\s*"version":\s*"([^"]+)"""")
-        private val VERSION_OF_A_PACKAGE = Regex(""""version"\s*:\s*"([^"]+)"""")
     }
 
     private val windows = settings.osName.lowercase().startsWith("windows")
@@ -190,8 +189,8 @@ class Tool(private val settings: ToolSettings, private val programs: Programs, p
     private fun differing(locked: Map<String, String>): Map.Entry<String, String>? {
         val stored = File(settings.toolDir, "node_modules/.pnpm").listFiles()?.toList() ?: emptyList()
         return locked.entries.firstOrNull { (name, version) ->
-            stored.map { File(it, "node_modules/$name/package.json") }.filter { it.isFile }
-                .any { VERSION_OF_A_PACKAGE.find(it.readText())?.groupValues?.get(1) != version }
+            val inTheVersion = Regex(""""version"\s*:\s*"${Regex.escape(version)}"""")
+            stored.map { File(it, "node_modules/$name/package.json") }.filter { it.isFile }.any { !inTheVersion.containsMatchIn(it.readText()) }
         }
     }
 

@@ -82,7 +82,7 @@
     {
       "name": "tool: the version of a package is read from the name of its folder",
       "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/Tool.kt",
-      "text": ".any { VERSION_OF_A_PACKAGE.find(it.readText())?.groupValues?.get(1) != version }",
+      "text": ".any { !inTheVersion.containsMatchIn(it.readText()) }",
       "replacement": ".any { it.parentFile.parentFile.parentFile.name.substringAfterLast('@').substringBefore('_') != version }"
     },
     {
