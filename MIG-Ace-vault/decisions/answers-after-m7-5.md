@@ -54,6 +54,11 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | Lock of a run | The advisory lock of the migration script is fine. |
 | 104 Tests with a cluster | `npm run test:cluster` is an exception to the rule that no test needs Docker. It does not run in the workflow on GitHub, it runs on the hardware of a developer. |
 
+| Which pods count | Agreed that missing information stops `finish`. But pods that have nothing to do with the application must not count, and neither must the pods of another application with another setup of MIG-Ace, even when they carry the fingerprint. |
+| OpenShift | OpenShift is fully supported, in particular with tightened security. |
+| Deployment | MIG-Ace gives clear instructions for the deployment, as an example of a Helm chart or a chart to include, and checks the setup: a missing or wrong part fails with a clear message. The common solutions are looked up first. |
+| 103 Triggers | A changed trigger is replaced at `start`; a marker in `schema/` moves it to `finish`. Fine for the prototype; may be looked at again later. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `upgrades: rolling` or `stopped`. The rules for views, functions and the `<=` proof hold for `rolling`. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

@@ -81,7 +81,7 @@ Whether `start` refuses when the last finished release is older than `compatible
 - The check of statements that the older design had (question 100, layer b) becomes a help for the author and for `mig make`, which marks the parts it knows. The proof with `<=` is what decides.
 - The proof shows that the structure fits. It does not show that the data fits: when a new instance writes `email` and an old one reads `mail`, the two columns must be kept equal between `start` and `finish`. That is the work of the actions that carry both phases.
 - `old` is the last state on which `finish` ran. **[decided]** Where the proof reads its `schema/` is question 102.
-- An existing view or function is never changed in a project with rolling upgrades; a change is a new one under a new name. **[decided]** The proof enforces it: a view or a function of `old` must be in `started` with the same definition. A new one is created at `start`; one that `schema/` no longer has is dropped at `finish`. Triggers are question 103.
+- An existing view or function is never changed in a project with rolling upgrades; a change is a new one under a new name. **[decided]** The proof enforces it: a view or a function of `old` must be in `started` with the same definition. A new one is created at `start`; one that `schema/` no longer has is dropped at `finish`. A changed trigger is replaced at `start`; a statement of `schema/` with `-- @migace phase finish` in front is replaced at `finish`. **[decided]** for the prototype, to be looked at again.
 - The simple checks of statements stay as warnings of the language server and as help for `mig make`: a drop, a rename, `not null`, a narrower type. **[decided]** that they stay small.
 
 ## What is proven
@@ -128,6 +128,31 @@ So a container of an older version can never finish for a newer one, and a `fini
 2. `finish` of N first writes the state `finishing N` into the meta table, in a transaction of its own. From then on the start check of an older version fails, so no older pod can become ready behind the back of the next step.
 3. It lists the pods of the application through the API of the cluster, by a label selector, in the namespaces that the project names. Every pod counts that is not ended: pending, running, not ready, terminating.
 4. It goes on only when every such pod carries the fingerprint of N. A pod with another fingerprint, a pod without the label, an answer that cannot be read and a missing right each stop it: no information means no `finish`. The message names the pods and their versions, the lowest first. The state goes back to `started N`.
+
+**Which pods count.** **[decided]** that unrelated pods and the pods of another setup do not count; the names are **[direction]**.
+
+- Every workload that uses the schema carries the label `migace.openbrod.org/setup: <name>`, on its pod template. The name is the name of the setup in `migace.yaml`, such as `bookshop`. `finish` selects by this label alone. A pod without it is unrelated. A pod of another application has another name.
+- Among the selected pods the rule of no information holds: one without a fingerprint stops `finish`.
+- The fingerprint is an annotation, `migace.openbrod.org/fingerprint`, not a label: the value of a label has at most 63 characters and no colon, and `s1:` with 64 hex digits has more.
+- The weak point is a workload that uses the schema and was not given the label. Nothing in the cluster shows it. A second look can: the sessions of the database (`pg_stat_activity`) show the address of every client, and an address that is no selected pod is a client nobody named. This works only without a connection pooler in between, and is an option, not the rule.
+
+**What others do.** Looked up on 22 December 2026:
+
+- `start` as a Job in a `pre-upgrade` hook of Helm is the common way; Helm waits for the Job before it rolls out pods. An init container in every pod is the other common way.
+- For the second phase there is no common tool. Flagger calls a webhook after the promotion. The operator of OpenStack Keystone is the full form: expand, migrate, rolling update, contract, moved on by the end of each Job and by the readiness of the Deployment.
+- Kubernetes recommends the labels `app.kubernetes.io/name`, `instance`, `version` and `part-of`; Helm sets `instance` to the name of the release. They name a chart, not a schema: two charts can share one schema. So the selection uses a label of its own.
+- Nobody was found that reads the versions of the running pods before the second phase. The usual sign is the state of the Deployment. MIG-Ace reads both: every workload with the label must be rolled out completely (`observedGeneration`, `updatedReplicas` equal to `replicas`), and no other pod may be left.
+
+**OpenShift and tight rules.** **[decided]** as a requirement:
+
+- The Jobs run under the default rule of OpenShift (`restricted-v2`): any user id from the range of the namespace, no root, no capability, a file system that is read only except `/tmp`. The runner is a JAR and needs none of it. `npm run test:cluster` sets the same limits on every cluster, so that a breach shows without OpenShift.
+- The rights are in the namespace alone: a ServiceAccount for the Job, a Role with `get` and `list` on pods, deployments and stateful sets, a RoleBinding. No right for the cluster.
+- A project that may not grant even this, or whose pods may not reach the API of the cluster, uses the way of the pipeline (question 106 b).
+
+**What MIG-Ace delivers and checks.**
+
+- A Helm chart to include (a library chart) with the two Jobs, the ServiceAccount, the Role, the RoleBinding, and a helper that writes the label and the annotation into a pod template. The same as plain YAML for projects without Helm. The sample project of M9.4 uses it.
+- The check of the setup runs at `start` already, so that a mistake shows before `finish` needs it: the right to list; at least one workload with the label of the setup; the annotation on every pod template; the image of the Job has the script of the fingerprint it names. Each failure names the object and the line of the instructions.
 
 The limit: the cluster knows its pods only. An instance that runs elsewhere, in another cluster or outside any, is not seen; the project names what to ask, and the documentation says so.
 
