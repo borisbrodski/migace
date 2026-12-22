@@ -63,7 +63,12 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | Who says that the old version is gone | The owner's idea: the people who host the application tell it by hand that an older version is decommissioned. |
 | 102 The old state without old files | No older `schema/` is needed: the baseline and the snippets give every state. The proof goes from the baseline to the current version, snippet by snippet, and can take a state on the way as the baseline of the `<=` check, then check `<=` after every snippet, or only for the snippets behind the boundary of a release. Maybe releases are marked that really go out; only those need the proof for rolling upgrades. |
 
-The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `upgrades: rolling` or `stopped`. The rules for views, functions and the `<=` proof hold for `rolling`. A project that upgrades with the application stopped changes its views and functions as before.
+| 106 `finish` | Sounds good: the word of the operator starts `finish`, and in a cluster the runner looks at the pods as a veto, on by default. |
+| 102 The two passes | The snippets behind the HA baseline run in two passes. First pass, for each snippet: `start`, then compare with `<=`. Then back, second pass, for each snippet: `finish`; then compare with `==`. Views and functions are checked by digests in the release file, as the review proposed. |
+| Triggers | Triggers are complicated. MIG-Ace relies on the users to change them in a compatible way, and recommends to have none. Settings: trigger tracking (boolean, default true); a list of allowed triggers; the severity for unknown triggers (default warning). The message explains why triggers can break HA and gives the most important other arguments against triggers and against business logic in the database. |
+| 107 No silent default | Nothing is assumed when marks are missing. With HA enabled, a project must name the HA baseline and the status of every release. The status is enforced as true or false in every release file. The key is not `deployed`, which can mean a test environment, but something like `ha-relevant`. |
+
+The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
 

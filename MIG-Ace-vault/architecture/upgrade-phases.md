@@ -83,7 +83,10 @@ Whether `start` refuses when the last finished release is older than `compatible
 - `old` is the last state on which `finish` ran. **[decided]**
 - **The proof builds `old` itself.** **[decided]** as the way, **[direction]** in the steps. No older `schema/` is kept. `mig test` goes from the baseline through the snippets anyway, and the release files say which snippets a release has. At the last release that went out, the proof keeps the state: the baseline of the `<=` check. From there it runs only the `start` parts of the later snippets and compares after every snippet: `kept state <= state now`. A failure names the snippet. Comparing after every snippet and not only at the end matters: older instances run during the whole `start`, and a part that drops something which a later part brings back would pass a check at the end. Then the `finish` parts run, and the result is compared with `schema/` by `==`, as today.
 - **Views and functions are not in snippets,** so the walk does not give those of an older release. The release file records the name and the digest of the definition of every view and function. The proof checks that each of them is in the started state with the same digest. This is the rule that a view or function never changes in place, without a copy of a file.
-- **Releases that went out.** **[open]**, the owner says maybe. A release file can carry a mark that the release was deployed; only marked releases are states an instance can run on, and the proof takes the last marked one, or the last few.
+- **The two passes.** **[decided]** From the HA baseline on: first pass, every snippet runs its `start` parts, and after each snippet `kept state <= state now` is checked. Second pass, from the first of these snippets again, every snippet runs its `finish` parts. After the last one the result is compared with `schema/` by `==`. (A state in the middle of the second pass cannot be equal to `schema/`, so `==` is checked once, at the end.) No part runs twice.
+- **No silent default.** **[decided]** With `ha.enabled`, two things must be known, and a missing one is an error, never a guess:
+  - the status of every release: the key `ha-relevant: true` or `false` in the release file (the name is provisional). `mig release` asks for it with HA enabled; a release file without it fails `mig test`. `true` means: instances of this release can be running when the next upgrade starts. A release that only reached a test environment is `false`.
+  - the HA baseline: the state the `<=` check starts from. Whether it follows from the newest release with `ha-relevant: true` or is a setting of its own is question 107.
 - An existing view or function is never changed in a project with rolling upgrades; a change is a new one under a new name. **[decided]** The proof enforces it: a view or a function of `old` must be in `started` with the same definition. A new one is created at `start`; one that `schema/` no longer has is dropped at `finish`. A changed trigger is replaced at `start`; a statement of `schema/` with `-- @migace phase finish` in front is replaced at `finish`. **[decided]** for the prototype, to be looked at again.
 - The simple checks of statements stay as warnings of the language server and as help for `mig make`: a drop, a rename, `not null`, a narrower type. **[decided]** that they stay small.
 
@@ -164,3 +167,32 @@ The limit: the cluster knows its pods only. An instance that runs elsewhere, in 
 
 **Tests.** The rules of the table, two runners at the same time, and a run next to a writing application are tested with several processes on a real PostgreSQL, in the stage of `npm run test:server`; that needs no cluster. The attachment to a rollout is tested on a real cluster with `npm run test:cluster`, which reads a kubeconfig. **[decided]** It may need Docker, it does not run in the workflow, it runs on the hardware of a developer; the owner's k3s is one such cluster.
 
+## Triggers
+
+**[decided]** MIG-Ace cannot prove that a changed trigger is compatible. It relies on the author, and it recommends to have no triggers. The mechanics stay: a changed trigger is replaced at `start`, the marker `-- @migace phase finish` moves it to `finish`.
+
+Settings, names provisional:
+
+| Setting | Type | Default | Meaning |
+|---|---|---|---|
+| `ha.triggers.track` | boolean | `true` | MIG-Ace looks at every trigger in `schema/`. |
+| `ha.triggers.allowed` | list of names | empty | Triggers the project has looked at and accepts. They are not reported. |
+| `ha.triggers.unknown` | `ignore`, `warning`, `error` | `warning` | How a trigger that is not on the list is reported, in `mig compile`, `mig test` and the editor. |
+
+The text of the message, short in the terminal and whole in the documentation:
+
+**Why a trigger can break a rolling upgrade.**
+- A trigger exists once. It fires for the writes of the old and of the new instances alike, and cannot exist in two versions side by side as a view or function can.
+- Its change takes effect at one moment for all instances, not with the version of the application that expects it.
+- Replaced at `start`, the new logic meets rows written by old instances that know nothing of new columns. Replaced at `finish`, the old logic meets the writes of new instances until then.
+- No comparison of schemas shows whether its body is right for both. Only the author knows.
+
+**Other reasons against triggers and business logic in the database.**
+- The effect is hidden: nothing in the code of the application shows that a write does more than it says.
+- The logic lives in two places and two languages, and the tests of the application do not cover the half in the database.
+- Hibernate does not see what a trigger changed. An entity in memory is stale until it is read again.
+- Data migrations and bulk writes fire triggers row by row: slow, and with effects the migration did not ask for.
+- Triggers that fire other triggers, and their order, are hard to follow and to debug.
+- The code is bound to one database product and is released apart from the application.
+
+A trigger can still be the right tool, for example an audit record that must not depend on the application, or a rule for several applications on one schema. The list of allowed triggers is for these.
