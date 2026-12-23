@@ -86,7 +86,17 @@ Together 2.7 KB before and 20 KB after. The objects are in every file in full, 1
 
 ## Deliberate breaks
 
-The file is `tools/break-series/breaks/m7-11-releases.json`, 74 breaks. The series was running when this note was first committed; its result is added below when it has ended.
+The file is `tools/break-series/breaks/m7-11-releases.json`, 74 breaks: 50 in the reading and writing of the file, the check of the copies, the comparison and the plan of a release, 24 in the commands. The series noticed 69. The other five:
+
+| Break | What it showed | What was done |
+|---|---|---|
+| The copy of a changed snippet keeps the line of its reason | Only the tests of the command looked at it, not those of `migql` | A test of what a new release lists |
+| The comparison takes the lines to the end of the file | In every test the edited part was the last one, or the lines after it were the same | A test with two edited parts: each message has its own lines |
+| A walk that was not made leaves a dump | No test asked for dumps where a walk is repeated | The test of the repeated walk asks for them |
+| The key of a walk has no checksums of the parts | No test had two releases with the same snippets in another text | A test with a release that changed a snippet: three walks are made |
+| A statement is not marked as a block of text | The mark was not needed: a text that ends with a line end is written as a block anyway | The line is gone; the break is now "without its last line end", which a test notices |
+
+After these changes all 74 are noticed. The older break files `m7-1`, `m7-2`, `m7-5`, `m7-7` and `m7-9` name lines that this milestone moved or changed; their texts were brought up to date, and three breaks of `m7-9` on the state of a release, which was built from the files of today, were taken out: the state now comes from the release files and has its breaks here.
 
 ## For the owner
 

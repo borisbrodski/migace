@@ -208,15 +208,16 @@ describe('The guard of released snippets in a project', () => {
     });
 
     // M7.11-AC-05
-    test('compares the lines of the edited part only, also when other parts follow it', async () => {
+    test('compares the lines of the edited part only: of two edited parts, each message has its own lines', async () => {
         const folder = await released(...PARTS);
-        write(folder, { [ORDERS]: orders('parts:', '  - add-column:', '      do: alter table orders add column status_id integer', ...LINK) });
+        write(folder, { [ORDERS]: orders('parts:', '  - add-column:', '      do: alter table orders add column status_id integer', LINK[0], '      do: update orders set status_id = 2 where status_id is null') });
 
         const { problems } = await load(folder);
 
-        expect(problems.map(each => each.message.split('\n').slice(1))).toEqual([[
-            '  release 1.2.0 (-) and the file (+):', '    -     do: alter table orders add column status_id bigint', '    +     do: alter table orders add column status_id integer',
-        ]]);
+        expect(problems.map(each => each.message.split('\n').slice(1))).toEqual([
+            ['  release 1.2.0 (-) and the file (+):', '    -     do: alter table orders add column status_id bigint', '    +     do: alter table orders add column status_id integer'],
+            ['  release 1.2.0 (-) and the file (+):', '    -     do: update orders set status_id = 1 where status_id is null', '    +     do: update orders set status_id = 2 where status_id is null'],
+        ]);
     });
 
     // M7.1-AC-17

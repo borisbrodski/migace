@@ -1,4 +1,4 @@
-import { Document, isMap, isScalar, isSeq, LineCounter, type Node, parseDocument, Scalar, YAMLMap, YAMLSeq } from 'yaml';
+import { Document, isMap, isScalar, isSeq, LineCounter, type Node, parseDocument, type Scalar, YAMLMap, YAMLSeq } from 'yaml';
 import type { Checksum } from '../checksum/checksum.js';
 
 /**
@@ -191,13 +191,8 @@ export function writeReleaseFile(file: ReleaseFile): string {
     if (file.definitions !== undefined) {
         root.set('definitions', document.createNode(file.definitions));
     }
-    const objects = document.createNode((file.objects ?? []).map(object => ({ ...object }))) as YAMLSeq<YAMLMap>;
-    for (const object of objects.items) {
-        const statement = new Scalar(`${object.get('statement') as string}\n`);
-        statement.type = Scalar.BLOCK_LITERAL;
-        object.set('statement', statement);
-    }
-    root.set('objects', objects);
+    // A text that ends with a line end is written as a block: the statement of every object, also one of a single line.
+    root.set('objects', document.createNode((file.objects ?? []).map(object => ({ ...object, statement: `${object.statement}\n` }))));
     // The snippets are no values of this document: each is the text of its file, moved in, so that no comment is lost.
     const names = new Map([...file.snippets, ...file.changed].map(([uid, entry]) => [uid, entry.name]));
     const entries = [...(file.texts ?? [])].sort(([a], [b]) => byCharacters(names.get(a) ?? a, names.get(b) ?? b)).map(([, text]) => `${entryOf(text)}\n`);

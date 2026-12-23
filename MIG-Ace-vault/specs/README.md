@@ -46,8 +46,8 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.8 Phases in the script](m7-8-phases-in-the-script.md) | done; see the [journal](../journal/2026-12-22-m7-8-phases-in-the-script.md) |
 | [M7.9 The proof of rolling upgrades](m7-9-proof-of-rolling-upgrades.md) | done, with the corrections C1 to C3; questions 110 to 115; see the [journal](../journal/2026-12-22-m7-9-proof-of-rolling-upgrades.md) |
 | [M7.10 Rolling upgrades in a cluster](m7-10-rolling-upgrades-in-a-cluster.md) | done; the tests ran on k3s in Docker; questions 117, 118 and 121; see the [journal](../journal/2026-12-22-m7-10-rolling-upgrades-in-a-cluster.md) |
-| [M7.11 Releases keep what they shipped](m7-11-releases-keep-what-they-shipped.md) | open; next |
-| [M7.12 The new version before `finish`](m7-12-the-new-version-before-finish.md) | open; after M7.11 |
+| [M7.11 Releases keep what they shipped](m7-11-releases-keep-what-they-shipped.md) | done; questions 124 to 126; see the [journal](../journal/2026-12-23-m7-11-releases-keep-what-they-shipped.md) |
+| [M7.12 The new version before `finish`](m7-12-the-new-version-before-finish.md) | open; next |
 | [M7.13 Switching rolling upgrades on and off](m7-13-switching-rolling-upgrades-on-and-off.md) | open; after M7.12 |
 | [M7.14 Ways to run `start` in a cluster](m7-14-ways-to-run-start.md) | open; after M7.13 |
 | [M9.1 The npm package](m9-1-npm-package.md) | done; see the [journal](../journal/2026-12-22-m9-1-npm-package.md). The name is [reserved](../journal/2026-12-19-npm-name-reserved.md) |

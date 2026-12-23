@@ -44,10 +44,10 @@
       "replacement": ""
     },
     {
-      "name": "write: a statement is no block of text",
+      "name": "write: a statement without its last line end, which is no block of text",
       "file": "migql/src/releases/release-file.ts",
-      "text": "        statement.type = Scalar.BLOCK_LITERAL;\n",
-      "replacement": ""
+      "text": "statement: `${object.statement}\\n` }))));",
+      "replacement": "statement: object.statement }))));"
     },
     {
       "name": "read: any format passes",
