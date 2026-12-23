@@ -9,17 +9,86 @@ Everything in one call, for a file of the chart of the application:
   {{ include "migace.resources" . }}
 */}}
 {{- define "migace.resources" -}}
+{{- $way := include "migace.start" . -}}
 {{ include "migace.rbac" . }}
+{{- if eq $way "job" }}
 ---
 {{ include "migace.startJob" . }}
+{{- end }}
+{{- if and (ne $way "manual") (include "migace.rolling" .) }}
 ---
 {{ include "migace.finishJob" . }}
 {{- end }}
+{{- end }}
 
 {{/*
-The rights of the two Jobs: a ServiceAccount, and a Role with "get" and "list" on pods, deployments and stateful sets,
-in the namespace of the release and in every namespace of migace.namespaces. Nothing for the whole cluster.
-They are created before the Job of start, which runs before the release is installed.
+Who runs the phase start, the value migace.start:
+
+- init-container, the default: an init container in every pod of the application. The pods are clones, and each may change the schema.
+- manual: no object of the chart may change the schema. A host runs start and finish; the pods wait in an init container.
+- job: a Job that Helm runs before it installs or upgrades the release.
+*/}}
+{{- define "migace.start" -}}
+{{- $way := .Values.migace.start | default "init-container" -}}
+{{- if not (has $way (list "init-container" "manual" "job")) -}}
+{{- fail (printf "migace.start is init-container, manual or job, not %s" $way) -}}
+{{- end -}}
+{{- $way -}}
+{{- end }}
+
+{{/* Whether the project upgrades while the application runs: the value migace.rolling, true by default. Without it the script runs whole, and there is no phase finish. */}}
+{{- define "migace.rolling" -}}
+{{- if ne (toString .Values.migace.rolling) "false" }}yes{{ end -}}
+{{- end }}
+
+{{/*
+Whether a run may install the schema into an empty database: the value migace.install.
+
+- auto, the default: on "helm install", and not on "helm upgrade". An upgrade that is pointed at a wrong, empty database stops.
+- always, never: for a release that is installed in another way than its name says.
+*/}}
+{{- define "migace.installs" -}}
+{{- $install := .Values.migace.install | default "auto" -}}
+{{- if not (has $install (list "auto" "always" "never")) -}}
+{{- fail (printf "migace.install is auto, always or never, not %s" $install) -}}
+{{- end -}}
+{{- if or (eq $install "always") (and (eq $install "auto") .Release.IsInstall) }}yes{{ end -}}
+{{- end }}
+
+{{/*
+The init containers of a pod of the application, for the pod template of every workload that uses the schema:
+
+  spec:
+    {{- with include "migace.serviceAccountName" . }}
+    serviceAccountName: {{ . }}
+    {{- end }}
+    {{- with include "migace.initContainers" . }}
+    initContainers:
+      {{- . | nindent 6 }}
+    {{- end }}
+
+The pod needs a volume "tmp" at /tmp, as the Jobs of the chart have it. With migace.start: job there is no init container.
+*/}}
+{{- define "migace.initContainers" -}}
+{{- $way := include "migace.start" . -}}
+{{- if eq $way "init-container" -}}
+- name: migace-start
+  {{- include "migace.container" (dict "root" . "run" (ternary "start" "whole" (ne (include "migace.rolling" .) ""))) | nindent 2 }}
+{{- else if eq $way "manual" -}}
+- name: migace-wait
+  {{- include "migace.container" (dict "root" . "run" "wait") | nindent 2 }}
+{{- end -}}
+{{- end }}
+
+{{/* The service account of a pod of the application: that of the chart where its init container asks the cluster, and none otherwise. */}}
+{{- define "migace.serviceAccountName" -}}
+{{- if eq (include "migace.start" .) "init-container" }}{{ include "migace.name" . }}{{ end -}}
+{{- end }}
+
+{{/*
+The rights of the runner in a pod: a ServiceAccount, and a Role with "get" and "list" on pods, deployments and stateful sets,
+in the namespace of the release and in every namespace of migace.namespaces. Nothing for the whole cluster, and nothing
+of the database. They are created before the release is installed: the Job of start and the first pod need them.
 */}}
 {{- define "migace.rbac" -}}
 apiVersion: v1
@@ -86,7 +155,7 @@ metadata:
 spec:
   backoffLimit: 0
   template:
-    {{- include "migace.pod" (dict "root" . "phase" "start") | nindent 4 }}
+    {{- include "migace.pod" (dict "root" . "run" (ternary "start" "whole" (ne (include "migace.rolling" .) ""))) | nindent 4 }}
 {{- end }}
 
 {{/*
@@ -112,7 +181,7 @@ spec:
     spec:
       backoffLimit: 0
       template:
-        {{- include "migace.pod" (dict "root" . "phase" "finish") | nindent 8 }}
+        {{- include "migace.pod" (dict "root" . "run" "finish") | nindent 8 }}
 {{- if (.Values.migace.finish | default dict).run }}
 ---
 apiVersion: batch/v1
@@ -127,7 +196,7 @@ metadata:
 spec:
   backoffLimit: 0
   template:
-    {{- include "migace.pod" (dict "root" . "phase" "finish") | nindent 4 }}
+    {{- include "migace.pod" (dict "root" . "run" "finish") | nindent 4 }}
 {{- end }}
 {{- end }}
 
@@ -138,12 +207,11 @@ a root file system that is read only, and /tmp as the only place to write.
 */}}
 {{- define "migace.pod" -}}
 {{- $migace := .root.Values.migace -}}
-{{- $database := required "migace.database names the database: url, user and passwordSecret" $migace.database -}}
 metadata:
   labels:
     app.kubernetes.io/name: migace
     app.kubernetes.io/instance: {{ .root.Release.Name }}
-    app.kubernetes.io/component: {{ .phase }}
+    app.kubernetes.io/component: {{ ternary "start" .run (eq .run "whole") }}
 spec:
   serviceAccountName: {{ include "migace.name" .root }}
   restartPolicy: Never
@@ -157,51 +225,89 @@ spec:
   {{- end }}
   containers:
     - name: migace
-      image: {{ required "migace.image is the image with the runner and the migration script: the image of the application" $migace.image | quote }}
-      imagePullPolicy: {{ $migace.imagePullPolicy | default "IfNotPresent" }}
-      command:
-        {{- toYaml ($migace.command | default (list "java" "-cp" "/app/lib/*" "org.openbrod.migace.Main")) | nindent 8 }}
-      args:
-        - --url
-        - {{ required "migace.database.url is the JDBC address of the database" $database.url | quote }}
-        - --user
-        - {{ required "migace.database.user is the user that runs the migration" $database.user | quote }}
-        {{- with $database.schema }}
-        - --schema
-        - {{ . | quote }}
-        {{- end }}
-        - --phase
-        - {{ .phase }}
-        {{- with $migace.namespaces }}
-        - --namespaces
-        - {{ join "," . | quote }}
-        {{- end }}
-        {{- if and (eq .phase "finish") (eq (toString $migace.clusterCheck) "false") }}
-        - --no-cluster-check
-        {{- end }}
-        {{- if and (eq .phase "start") $migace.strictSetup }}
-        - --strict-setup
-        {{- end }}
-        - --packed
-      env:
-        - name: MIGACE_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: {{ required "migace.database.passwordSecret.name is the Secret with the password of the database" ($database.passwordSecret | default dict).name | quote }}
-              key: {{ ($database.passwordSecret | default dict).key | default "password" | quote }}
-      securityContext:
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities:
-          drop: ["ALL"]
-      {{- with $migace.resources }}
-      resources:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      volumeMounts:
-        - name: tmp
-          mountPath: /tmp
+      {{- include "migace.container" . | nindent 6 }}
   volumes:
     - name: tmp
       emptyDir: {}
+{{- end }}
+
+{{/*
+The container with the runner, without its name. "run" says what it does:
+
+- start, finish: one phase of a rolling upgrade.
+- whole: the whole script, for a project without rolling upgrades.
+- wait: nothing but the start check, again and again, until somebody has migrated. Its access is migace.wait: a user
+  that may read the meta table and nothing else.
+*/}}
+{{- define "migace.container" -}}
+{{- $migace := .root.Values.migace -}}
+{{- $database := required "migace.database names the database: url, user and passwordSecret" $migace.database -}}
+{{- $waits := eq .run "wait" -}}
+{{- $wait := $migace.wait | default dict -}}
+{{- $secret := ternary ($wait.passwordSecret | default dict) ($database.passwordSecret | default dict) $waits -}}
+image: {{ required "migace.image is the image with the runner and the migration script: the image of the application" $migace.image | quote }}
+imagePullPolicy: {{ $migace.imagePullPolicy | default "IfNotPresent" }}
+command:
+  {{- toYaml ($migace.command | default (list "java" "-cp" "/app/lib/*" "org.openbrod.migace.Main")) | nindent 2 }}
+args:
+  - --url
+  - {{ required "migace.database.url is the JDBC address of the database" $database.url | quote }}
+  - --user
+  {{- if $waits }}
+  - {{ required "migace.wait.user is the user with which a pod waits for the migration: one that may read the meta table and nothing else" $wait.user | quote }}
+  {{- else }}
+  - {{ required "migace.database.user is the user that runs the migration" $database.user | quote }}
+  {{- end }}
+  {{- with $database.schema }}
+  - --schema
+  - {{ . | quote }}
+  {{- end }}
+  {{- if $waits }}
+  - --wait
+  {{- with $wait.timeout }}
+  - --wait-timeout
+  - {{ . | quote }}
+  {{- end }}
+  {{- else }}
+  {{- if ne .run "whole" }}
+  - --phase
+  - {{ .run }}
+  {{- with $migace.namespaces }}
+  - --namespaces
+  - {{ join "," . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- if and (eq .run "finish") (eq (toString $migace.clusterCheck) "false") }}
+  - --no-cluster-check
+  {{- end }}
+  {{- if and (eq .run "start") $migace.strictSetup }}
+  - --strict-setup
+  {{- end }}
+  {{- if and (ne .run "finish") (include "migace.installs" .root) }}
+  - --install
+  {{- end }}
+  {{- end }}
+  - --packed
+env:
+  - name: MIGACE_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        {{- if $waits }}
+        name: {{ required "migace.wait.passwordSecret.name is the Secret with the password of the user that waits" $secret.name | quote }}
+        {{- else }}
+        name: {{ required "migace.database.passwordSecret.name is the Secret with the password of the database" $secret.name | quote }}
+        {{- end }}
+        key: {{ $secret.key | default "password" | quote }}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+{{- with $migace.resources }}
+resources:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
 {{- end }}

@@ -251,4 +251,36 @@ class MigAceTest {
         assertEquals(Arrays.asList("select set_config('migace.schema', 'shop', false)", "select set_config('migace.lock_pause', '2s', false)",
             "select set_config('migace.parameters', 'schema,lock_pause', false)", "select 1", "select 2"), database.sent);
     }
+
+    // M7.14-AC-03: a long part shows its progress while it runs, not when it has ended
+    @Test
+    void theNoticesOfAStatementThatRunsLongReachTheListenerWhileItRunsEachOnce() throws InterruptedException {
+        ScriptedDatabase database = new ScriptedDatabase();
+        ScriptedDatabase.Answer copy = new ScriptedDatabase.Answer();
+        java.util.concurrent.CountDownLatch seen = new java.util.concurrent.CountDownLatch(1);
+        boolean[] seenWhileRunning = {false};
+        copy.during = () -> {
+            copy.notices.add("portion 1, 5000 rows so far");
+            try {
+                seenWhileRunning[0] = seen.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            copy.notices.add("portion 2, 10000 rows so far");
+        };
+        database.answers.add(copy);
+        List<String> notices = new java.util.concurrent.CopyOnWriteArrayList<>();
+        MigAce.progressPause = 20;
+        try {
+            MigAce.script("-- @migace script format=1\n-- @migace statement\nselect copy()\n").onNotice(notice -> {
+                notices.add(notice);
+                seen.countDown();
+            }).exec(database.connection());
+        } finally {
+            MigAce.progressPause = 1000;
+        }
+
+        assertTrue(seenWhileRunning[0], "the first notice came only when the statement had ended");
+        assertEquals(Arrays.asList("portion 1, 5000 rows so far", "portion 2, 10000 rows so far"), notices);
+    }
 }

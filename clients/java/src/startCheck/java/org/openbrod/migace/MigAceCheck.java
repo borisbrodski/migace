@@ -306,12 +306,21 @@ public final class MigAceCheck {
         if (built.equals(fingerprint) || ("started " + built).equals(phase)) {
             return;
         }
+        // From the mark of the phase finish on, the fingerprint is that of the new release, and an older one does not start:
+        // the phase finish may have removed what it needs. That holds while the phase runs, and after it failed.
+        if (phase != null && phase.startsWith("finishing ")) {
+            throw new SchemaOutOfDateException("The schema " + name() + " is being finished at " + phase.substring("finishing ".length())
+                + ": the phase finish of that migration script has begun" + (phaseRun.startsWith("failed") ? ", and it failed" + where(phaseRun) : "") + ". "
+                + "This build has " + built + ". A release that is older than the one that is being finished does not start any more: "
+                + "the phase finish may already have removed what it needs.");
+        }
         // The phase start of the next release may be on its way: then it is not this fingerprint that is wrong.
-        if (phase != null && phaseRun.startsWith("running")) {
+        // A database that a script without phases left has no state of a phase yet, and its first phase start may fail too.
+        if (phaseRun.startsWith("running")) {
             throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " has not ended" + where(phaseRun) + ". "
                 + "This application starts when the phase start of its script has ended.");
         }
-        if (phase != null && phaseRun.startsWith("failed")) {
+        if (phaseRun.startsWith("failed")) {
             throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " failed" + where(phaseRun) + ". "
                 + "Repair what that run reported, then run the phase start of the migration script of this build.");
         }

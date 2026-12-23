@@ -1,0 +1,13 @@
+# Automated: for a simple cluster. The pods migrate themselves, and the phase finish is one command.
+#
+#   helm upgrade --install bookshop . --values values-automated.yaml --set image=... --set migace.image=... --set-string migace.fingerprint=...
+#
+# - Every pod of the application runs the phase start in an init container, before the application starts.
+#   The first pod of a new release migrates; the others find the work done.
+# - The phase finish is: kubectl create job bookshop-finish-1 --from=cronjob/bookshop-migace-finish
+#   The runner asks the cluster first and stops while a pod of an older release is left.
+migace:
+  start: init-container
+  clusterCheck: true
+  finish:
+    run: false

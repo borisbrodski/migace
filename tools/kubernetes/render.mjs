@@ -18,16 +18,18 @@ export const hasHelm = spawnSync('helm', ['version', '--short']).status === 0;
 /**
  * The objects that Helm renders for the example chart, with the library chart as it is in the repository.
  * `values` are values as `--set-json` takes them: `{ 'migace.namespaces': ['reports'] }`. A rendering that Helm
- * refuses throws with what Helm said.
+ * refuses throws with what Helm said. `options.upgrade` renders as `helm upgrade` does, where `helm install` is the
+ * default; `options.values` names files of values, as `--values` takes them.
  */
-export function render(values = {}, release = 'bookshop', namespace = 'shop') {
+export function render(values = {}, release = 'bookshop', namespace = 'shop', options = {}) {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-chart-'));
     try {
         const chart = path.join(folder, 'bookshop');
         fs.cpSync(EXAMPLE, chart, { recursive: true });
         fs.cpSync(CHART, path.join(chart, 'charts/migace'), { recursive: true });
         const sets = Object.entries(values).flatMap(([name, value]) => ['--set-json', `${name}=${JSON.stringify(value)}`]);
-        const helm = spawnSync('helm', ['template', release, chart, '--namespace', namespace, ...sets], { encoding: 'utf8' });
+        const files = (options.values ?? []).flatMap(file => ['--values', file]);
+        const helm = spawnSync('helm', ['template', release, chart, '--namespace', namespace, ...(options.upgrade ? ['--is-upgrade'] : []), ...files, ...sets], { encoding: 'utf8' });
         if (helm.status !== 0) {
             throw new Error(helm.stderr.trim());
         }
@@ -39,10 +41,9 @@ export function render(values = {}, release = 'bookshop', namespace = 'shop') {
 
 /** The order in which the plain YAML lists the objects of a file, and the file of each kind. */
 const FILES = [
-    ['rbac.yaml', ['ServiceAccount', 'Role', 'RoleBinding'], 'The rights of the two Jobs: a service account that may list the pods, deployments and stateful sets of the namespace.'],
-    ['start-job.yaml', ['Job'], 'The phase start. Create this Job before you roll out the new version, and wait for its end.'],
+    ['rbac.yaml', ['ServiceAccount', 'Role', 'RoleBinding'], 'The rights of the runner in a pod: a service account that may list the pods, deployments and stateful sets of the namespace.'],
     ['finish-cronjob.yaml', ['CronJob'], 'The phase finish. This CronJob never runs by itself; start the phase with: kubectl create job bookshop-finish-1 --from=cronjob/bookshop-migace-finish'],
-    ['deployment.yaml', ['Deployment'], 'The application. What MIG-Ace needs of it is the label, the annotation and the two variables of its pod template.'],
+    ['deployment.yaml', ['Deployment'], 'The application. Its init container runs the phase start. What MIG-Ace needs beside it is the label, the annotation and the two variables of its pod template.'],
 ];
 
 /** The plain YAML of the example: the rendering without what only Helm reads, one file per kind of object. */

@@ -1,0 +1,20 @@
+# By hand: for a complicated environment, or an application with high stakes. No container may change the schema.
+#
+#   helm upgrade --install bookshop . --values values-manual.yaml --set image=... --set migace.image=... --set-string migace.fingerprint=...
+#
+# - A host runs the phase start and the phase finish, each at the time of their choice and without a time limit.
+# - A pod of a new release waits in an init container until the phase start has run: it reads the meta table with
+#   a user that may do nothing else, and starts the application when the database suits it.
+# - The application has an access of its own.
+database:
+  user: bookshop_app
+  passwordSecret:
+    name: bookshop-app
+    key: password
+migace:
+  start: manual
+  wait:
+    user: bookshop_reader
+    passwordSecret:
+      name: bookshop-reader
+      key: password

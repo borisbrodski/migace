@@ -1,6 +1,13 @@
 replicas: 3
 image: registry.example.org/bookshop:1.3.0
 
+# The access of the application itself. It can be a user with fewer rights than the one that migrates.
+database:
+  user: bookshop
+  passwordSecret:
+    name: bookshop-database
+    key: password
+
 migace:
   # The "name" of migace.yaml.
   setup: bookshop
@@ -8,6 +15,18 @@ migace:
   fingerprint: "s1:0000000000000000000000000000000000000000000000000000000000000000"
   # The image with the runner and the migration script: the image of the application.
   image: registry.example.org/bookshop:1.3.0
+  # Who runs the phase start:
+  #   init-container  an init container in every pod of the application; each pod may change the schema
+  #   manual          nobody in the cluster: a host runs start and finish, and the pods wait
+  #   job             a Job that Helm runs before it installs or upgrades the release
+  start: init-container
+  # false: the project has no rolling upgrades (ha.enabled). The script runs whole, and there is no phase finish.
+  rolling: true
+  # Whether a run may install the schema into an empty database:
+  #   auto    on "helm install", and not on "helm upgrade"
+  #   always, never
+  install: auto
+  # The access that may change the schema. With start: manual, only its url and schema are read.
   database:
     # autosave=conservative: when the phase start adds a column, a statement that an older instance has prepared
     # fails once per connection with "cached plan must not change result type". With this setting the JDBC driver
@@ -18,6 +37,13 @@ migace:
     passwordSecret:
       name: bookshop-database
       key: password
+  # With start: manual, the access with which a pod waits: a user that may read the meta table and nothing else.
+  # timeout is a number of seconds; without it a pod waits as long as it takes.
+  # wait:
+  #   user: bookshop_reader
+  #   passwordSecret:
+  #     name: bookshop-reader
+  #     key: password
   # More namespaces with pods that use the schema.
   namespaces: []
   finish:

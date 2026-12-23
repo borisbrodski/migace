@@ -88,22 +88,22 @@
     {
       "name": "chart: the root file system can be written",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "        readOnlyRootFilesystem: true",
-      "replacement": "        readOnlyRootFilesystem: false",
+      "text": "  readOnlyRootFilesystem: true",
+      "replacement": "  readOnlyRootFilesystem: false",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
       "name": "chart: the capabilities stay",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "          drop: [\"ALL\"]",
-      "replacement": "          drop: []",
+      "text": "    drop: [\"ALL\"]",
+      "replacement": "    drop: []",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
       "name": "chart: privilege escalation is allowed",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "        allowPrivilegeEscalation: false",
-      "replacement": "        allowPrivilegeEscalation: true",
+      "text": "  allowPrivilegeEscalation: false",
+      "replacement": "  allowPrivilegeEscalation: true",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
@@ -116,43 +116,43 @@
     {
       "name": "chart: no /tmp",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "      volumeMounts:\n        - name: tmp\n          mountPath: /tmp\n",
+      "text": "volumeMounts:\n  - name: tmp\n    mountPath: /tmp\n",
       "replacement": "",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
       "name": "chart: the script is not the packed one",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "        - --packed\n",
+      "text": "  - --packed\n",
       "replacement": "",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
       "name": "chart: the phase start is told not to check the cluster",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "        {{- if and (eq .phase \"finish\") (eq (toString $migace.clusterCheck) \"false\") }}",
-      "replacement": "        {{- if (eq (toString $migace.clusterCheck) \"false\") }}",
+      "text": "  {{- if and (eq .run \"finish\") (eq (toString $migace.clusterCheck) \"false\") }}",
+      "replacement": "  {{- if (eq (toString $migace.clusterCheck) \"false\") }}",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
       "name": "chart: the cluster is never checked",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "        {{- if and (eq .phase \"finish\") (eq (toString $migace.clusterCheck) \"false\") }}",
-      "replacement": "        {{- if (eq .phase \"finish\") }}",
+      "text": "  {{- if and (eq .run \"finish\") (eq (toString $migace.clusterCheck) \"false\") }}",
+      "replacement": "  {{- if (eq .run \"finish\") }}",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
       "name": "chart: the phase finish gets the strict setup",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "        {{- if and (eq .phase \"start\") $migace.strictSetup }}",
-      "replacement": "        {{- if $migace.strictSetup }}",
+      "text": "  {{- if and (eq .run \"start\") $migace.strictSetup }}",
+      "replacement": "  {{- if $migace.strictSetup }}",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
       "name": "chart: the namespaces with a space between them",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "        - {{ join \",\" . | quote }}",
-      "replacement": "        - {{ join \" \" . | quote }}",
+      "text": "  - {{ join \",\" . | quote }}",
+      "replacement": "  - {{ join \" \" . | quote }}",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {

@@ -1,4 +1,4 @@
-# The rights of the two Jobs: a service account that may list the pods, deployments and stateful sets of the namespace.
+# The rights of the runner in a pod: a service account that may list the pods, deployments and stateful sets of the namespace.
 # Written by "node tools/kubernetes/render.mjs" from the chart of MIG-Ace. Change the chart, not this file.
 apiVersion: v1
 kind: ServiceAccount

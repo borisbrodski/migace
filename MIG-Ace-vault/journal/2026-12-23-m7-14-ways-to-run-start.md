@@ -22,10 +22,26 @@ The spec [M7.14](../specs/m7-14-ways-to-run-start.md) is **in work**. This note 
 
 The script of every project changed once more (the parameter), and with it its fingerprint.
 
+**The chart has three ways to run the phase start** (AC-01, AC-02 for the chart, AC-04, AC-08, AC-12, AC-14 without the cluster). The value `migace.start`:
+
+- `init-container`, the default: the helper `migace.initContainers` gives every pod of the application an init container `migace-start` with the runner and `--phase start`. The pod runs with the service account of the chart (`migace.serviceAccountName`), so the check of the setup at `start` asks the cluster from inside a pod of the application and finds its own workload, also on a first install. No Job of `start`.
+- `manual`: an init container `migace-wait` that runs `--wait` with the access `migace.wait` (a user that may read the meta table). No Job and no CronJob: no object of the chart names the user that migrates or its Secret.
+- `job`: the Job of M7.10, and no init container.
+- `migace.rolling: false` is for a project without rolling upgrades: the script runs whole, and there is no phase finish.
+- `migace.install` is `auto` (the default: `--install` on `helm install`, not on `helm upgrade`), `always` or `never`.
+- The application of the example has an access of its own (`database.user`, `database.passwordSecret`).
+- The example has `values-automated.yaml` and `values-manual.yaml`.
+- The plain YAML is that of the default way: `rbac.yaml`, `finish-cronjob.yaml`, `deployment.yaml` with the init container.
+
+**A long part shows its progress while it runs** (AC-03, the runner). The Java runner passed the notices of a statement on when the statement had ended: a copy in portions said nothing for an hour and then everything at once. Now it reads the notices of the running statement once a second. The driver of PostgreSQL hands them over when they arrive: a test of the server stage measures it.
+
+**A phase that fails in the middle** (AC-07, and AC-09 in the server stage), with the Java runner and its check on a real server: after a failed `start` the release before starts and the new one is refused with the snippet and the part; after the cause is removed, `start` goes on at the part that failed. After a failed `finish` the new release starts and the one before does not. Two messages of the start check were wrong and are corrected:
+
+- After a failed `finish` the release before was told "The phase start … failed: …, part finish-2 … run the phase start". Now: "The schema "public" is being finished at s1:…: the phase finish of that migration script has begun, and it failed: 20260302-0900-book-indexes, part finish-2. This build has s1:…. A release that is older than the one that is being finished does not start any more: the phase finish may already have removed what it needs."
+- On a database that a script without phases left, a failed first `start` gave the new release only the two fingerprints. Now it gets the snippet and the part there too.
+
 ## Still to do
 
-- The chart: the value `migace.start` with `init-container`, `manual` and `job` (AC-01, AC-02, AC-04), `--install` on `helm install` (AC-12), the check of the setup in a pod of the application (AC-08), the two sets of values (AC-14).
-- The guide for `manual` (AC-03), and the progress of a long part.
-- The server stage: a failed `start` and a failed `finish` leave the releases of the range able to start (AC-07, AC-09).
+- The guide for `manual` (AC-03), and the website pages for the three ways, `--install` and `--wait`.
 - The cluster: the three ways, a failed `start`, a failed `finish` (AC-05, AC-06, AC-09), and the report for the owner from real runs (AC-15 to AC-17).
 - The break series for all of it.

@@ -1,4 +1,4 @@
-# The application. What MIG-Ace needs of it is the label, the annotation and the two variables of its pod template.
+# The application. Its init container runs the phase start. What MIG-Ace needs beside it is the label, the annotation and the two variables of its pod template.
 # Written by "node tools/kubernetes/render.mjs" from the chart of MIG-Ace. Change the chart, not this file.
 apiVersion: apps/v1
 kind: Deployment
@@ -24,10 +24,46 @@ spec:
       annotations:
         migace.openbrod.org/fingerprint: s1:0000000000000000000000000000000000000000000000000000000000000000
     spec:
+      serviceAccountName: bookshop-migace
       securityContext:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        - name: migace-start
+          image: registry.example.org/bookshop:1.3.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - java
+            - -cp
+            - /app/lib/*
+            - org.openbrod.migace.Main
+          args:
+            - --url
+            - jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative
+            - --user
+            - bookshop
+            - --schema
+            - public
+            - --phase
+            - start
+            - --install
+            - --packed
+          env:
+            - name: MIGACE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bookshop-database
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
       containers:
         - name: bookshop
           image: registry.example.org/bookshop:1.3.0

@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@openbrod/migace-core';
 import { fingerprintOf } from '@openbrod/migace-postgresql';
-import { BOOKSHOP_MIGRATIONS, scriptOf } from '../script/support.js';
+import { folderWith } from '../plan/project-folder.js';
+import { BOOKSHOP_MIGRATIONS, scriptOf, scriptWith } from '../script/support.js';
 import { LEDGER, useServer } from './support.js';
 
 const JAVA_BUILD = fileURLToPath(new URL('../../../clients/java/build', import.meta.url));
@@ -82,6 +83,26 @@ describe.skipIf(!hasJdk)('The Java program on a real server', () => {
         const second = java(withJava, scriptFile);
         expect(second.code).toBe(0);
         expect(second.lines[second.lines.length - 1]).toBe('Nothing to do.');
+    });
+
+    // M7.14-AC-03: a long part shows its progress while it runs. The driver of PostgreSQL hands a notice over when it arrives.
+    test('prints a notice of a statement that runs long while the statement runs, not at its end', async () => {
+        const scriptFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'migace-java-')), 'long.sql');
+        fs.writeFileSync(scriptFile, "-- @migace script format=1\n-- @migace statement label=\"a long part\"\ndo $$ begin raise notice 'portion 1'; perform pg_sleep(4); raise notice 'portion 2'; end $$\n");
+        const database = await bookshop();
+        const seen: Array<{ line: string, at: number }> = [];
+
+        const code = await new Promise<number | null>((resolve, reject) => {
+            const child = spawn('java', programOf(database, [scriptFile]));
+            child.stdout.on('data', (data: Buffer) => linesOf(data.toString('utf8')).forEach(line => seen.push({ line, at: Date.now() })));
+            child.on('error', reject);
+            child.on('close', resolve);
+        });
+
+        expect(code).toBe(0);
+        expect(seen.map(each => each.line)).toEqual(['portion 1', 'portion 2']);
+        // The second notice comes four seconds after the first. Before, both came together when the statement had ended.
+        expect(seen[1].at - seen[0].at).toBeGreaterThan(2000);
     });
 
     test('ends with the code 1 and the message of the script when a part fails', async () => {
@@ -245,3 +266,97 @@ describe.skipIf(!hasJdk)('Migrating at the start of an application, on a real se
 });
 
 test.skipIf(hasJdk)('No JDK found: the test of the Java program on a real server is left out', () => undefined);
+
+// M7.14-AC-07, M7.14-AC-09: without a cluster. A migration that fails in the middle leaves every release able to start that could start before.
+describe.skipIf(!hasJdk)('A phase that fails in the middle, on a real server', () => {
+    const TABLES = { '10-tables.sql': 'create table book (id bigint primary key, title varchar(100) not null, author varchar(100) not null);\n' };
+    const INDEXES = [
+        'create index ix_book_id_title on book (id, title);', "create unique index ux_book_one_title on book (title) where title like 'only one%';", 'create index ix_book_title on book (title);',
+        'create index ix_book_id_author on book (id, author);', "create unique index ux_book_one_author on book (author) where author like 'only one%';", 'create index ix_book_author on book (author);',
+    ];
+    const native = (name: string, sql: string, phase?: 'finish') => [`  - ${name}:`, '      native:', `        postgresql: ${sql.replace(/;$/, '')}`, ...(phase ? [`      phase: ${phase}`] : [])];
+    /** The upgrade: three parts of the phase start and three of the phase finish. The second of each fails on two rows with the same value. */
+    const UPGRADE = { '20260302-0900-book-indexes': ['parts:',
+        ...native('start-1', INDEXES[0]), ...native('start-2', INDEXES[1]), ...native('start-3', INDEXES[2]),
+        ...native('finish-1', INDEXES[3], 'finish'), ...native('finish-2', INDEXES[4], 'finish'), ...native('finish-3', INDEXES[5], 'finish')] };
+
+    /** A script in a folder of its own, with its fingerprint file next to it, as a build writes them. */
+    function written(script: string): { scriptFile: string, fingerprint: string } {
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-java-'));
+        const fingerprint = fingerprintOf(script)!;
+        fs.writeFileSync(path.join(folder, 'migration-script-pg.sql'), script);
+        fs.writeFileSync(path.join(folder, 'migration-script-pg.json'), `${JSON.stringify({ fingerprint, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 2 }, undefined, 2)}\n`);
+        return { scriptFile: path.join(folder, 'migration-script-pg.sql'), fingerprint };
+    }
+    const program = (database: string, ...options: string[]) => {
+        const result = spawnSync('java', programOf(database, options), { encoding: 'utf8' });
+        return { code: result.status, lines: linesOf(result.stdout), errors: result.stderr.trim() };
+    };
+
+    test('a failed start leaves the release before able to start and refuses the new one with the snippet and the part; a failed finish leaves the new one able to start and refuses the one before', async () => {
+        const before = written(await scriptWith({}, { ha: true, schemaFolder: folderWith(TABLES) }));
+        const next = written(await scriptWith(UPGRADE, { ha: true, compatible: [before.fingerprint], compatibleNames: { [before.fingerprint]: '1.0.0' },
+            schemaFolder: folderWith({ ...TABLES, '20-indexes.sql': `${INDEXES.join('\n')}\n` }) }));
+        const database = `failing_${Date.now()}`;
+        await server().createDatabase(database);
+        expect(program(database, '--install', before.scriptFile).code).toBe(0);
+        const check = (release: { scriptFile: string }) => program(database, '--check', release.scriptFile);
+        // Two books that stand in the way of the second part of each phase.
+        await rows(database, "insert into book values (1, 'only one', 'a'), (2, 'only one', 'b'), (3, 'c', 'only one author'), (4, 'd', 'only one author')");
+
+        const start = program(database, '--phase', 'start', next.scriptFile);
+
+        expect(start.code).toBe(1);
+        expect(start.lines).toContain('20260302-0900-book-indexes, part start-1: done');
+        expect(start.errors).toContain('20260302-0900-book-indexes, part start-2: could not create unique index "ux_book_one_title"');
+        // The release before starts as if nothing had happened; the new one says where its migration stopped.
+        expect(check(before)).toMatchObject({ code: 0, lines: [`The schema "public" is up to date: ${before.fingerprint}.`] });
+        expect(check(next)).toMatchObject({ code: 1, errors: 'The phase start of a migration script on the schema "public" failed: 20260302-0900-book-indexes, part start-2. '
+            + 'Repair what that run reported, then run the phase start of the migration script of this build.' });
+
+        // The cause is removed: start goes on at the part that failed.
+        await rows(database, 'delete from book where id = 2');
+        const again = program(database, '--phase', 'start', next.scriptFile);
+        expect(again.code, again.errors).toBe(0);
+        expect(again.lines.filter(line => line.includes(', part '))).toEqual([
+            '20260302-0900-book-indexes, part start-1: already done', '20260302-0900-book-indexes, part start-2: done', '20260302-0900-book-indexes, part start-3: done',
+        ]);
+        expect([check(before).code, check(next).code]).toEqual([0, 0]);
+
+        const finish = program(database, '--phase', 'finish', next.scriptFile);
+
+        expect(finish.code).toBe(1);
+        expect(finish.lines).toContain('20260302-0900-book-indexes, part finish-1: done');
+        expect(finish.errors).toContain('20260302-0900-book-indexes, part finish-2: could not create unique index "ux_book_one_author"');
+        // The new release starts; the one before does not start any more, from the mark of the phase finish on.
+        expect(check(next)).toMatchObject({ code: 0, lines: [`The schema "public" is up to date: ${next.fingerprint}.`] });
+        expect(check(before)).toMatchObject({ code: 1, errors: `The schema "public" is being finished at ${next.fingerprint}: the phase finish of that migration script has begun, and it failed: `
+            + `20260302-0900-book-indexes, part finish-2. This build has ${before.fingerprint}. A release that is older than the one that is being finished does not start any more: `
+            + 'the phase finish may already have removed what it needs.' });
+
+        await rows(database, 'delete from book where id = 4');
+        const finished = program(database, '--phase', 'finish', next.scriptFile);
+        expect(finished.code, finished.errors).toBe(0);
+        expect(finished.lines.filter(line => line.includes(', part finish'))).toEqual([
+            '20260302-0900-book-indexes, part finish-1: already done', '20260302-0900-book-indexes, part finish-2: done', '20260302-0900-book-indexes, part finish-3: done',
+        ]);
+        expect(check(next).code).toBe(0);
+        expect(check(before).errors).toBe(`The schema "public" is not at the state of this application: the database holds the fingerprint ${next.fingerprint}, and this build has ${before.fingerprint}. `
+            + 'Run the migration script of this build first.');
+    });
+
+    test('the first start with phases on a database that never had one, when it fails: the new release is told the snippet and the part too', async () => {
+        const plain = written(await scriptWith({}, { schemaFolder: folderWith(TABLES) }));
+        const next = written(await scriptWith(UPGRADE, { ha: true, compatible: [plain.fingerprint], schemaFolder: folderWith({ ...TABLES, '20-indexes.sql': `${INDEXES.join('\n')}\n` }) }));
+        const database = `first_phase_${Date.now()}`;
+        await server().createDatabase(database);
+        expect(program(database, '--install', plain.scriptFile).code).toBe(0);
+        await rows(database, "insert into book values (1, 'only one', 'a'), (2, 'only one', 'b')");
+
+        expect(program(database, '--phase', 'start', next.scriptFile).code).toBe(1);
+
+        expect(program(database, '--check', plain.scriptFile).code).toBe(0);
+        expect(program(database, '--check', next.scriptFile).errors).toBe('The phase start of a migration script on the schema "public" failed: 20260302-0900-book-indexes, part start-2. '
+            + 'Repair what that run reported, then run the phase start of the migration script of this build.');
+    });
+});

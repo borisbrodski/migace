@@ -17,7 +17,9 @@ final class ScriptedDatabase {
     /** What the database answers to one statement. */
     static final class Answer {
         List<List<Object>> rows = new ArrayList<>();
-        List<String> notices = new ArrayList<>();
+        List<String> notices = new java.util.concurrent.CopyOnWriteArrayList<>();
+        /** What happens while the statement runs: a long statement gives notices before it ends. */
+        Runnable during;
         String errorCode;
         String errorMessage;
     }
@@ -78,6 +80,9 @@ final class ScriptedDatabase {
                     current[0] = sent.size() < answers.size() ? answers.get(sent.size()) : new Answer();
                     sent.add(sql);
                     log.add("send in autocommit " + autoCommit);
+                    if (current[0].during != null) {
+                        current[0].during.run();
+                    }
                     if (current[0].errorMessage != null) {
                         throw new SQLException(current[0].errorMessage, current[0].errorCode);
                     }

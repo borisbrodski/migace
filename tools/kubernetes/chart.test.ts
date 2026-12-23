@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { readVersion } from '../version/version.mjs';
-import { CHART, hasHelm, PLAIN, plainFiles, render } from './render.mjs';
+import { CHART, EXAMPLE, hasHelm, PLAIN, plainFiles, render as rendered } from './render.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -29,7 +29,10 @@ test('the chart has the version of MIG-Ace', () => {
 });
 
 // The tests below render the chart with Helm. A computer without Helm leaves them out, as one without a JDK leaves out the tests of the Java runner.
-describe.skipIf(!hasHelm)('The chart of MIG-Ace', () => {
+describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start as a Job', () => {
+    // M7.14-AC-04: the way of M7.10, now chosen with a value.
+    const render = (values: Record<string, unknown> = {}) => rendered({ 'migace.start': 'job', ...values });
+
     // M7.10-AC-09
     test('gives the phase start as a Job that Helm runs before it installs or upgrades the release', () => {
         const start = one(render(), 'Job', 'bookshop-migace-start');
@@ -38,7 +41,8 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace', () => {
         expect(start.spec.backoffLimit).toBe(0);
         expect(start.spec.template.spec.restartPolicy).toBe('Never');
         expect(start.spec.template.spec.containers[0].command).toEqual(['java', '-cp', '/app/lib/*', 'org.openbrod.migace.Main']);
-        expect(argsOf(start)).toEqual(['--url', 'jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative', '--user', 'bookshop', '--schema', 'public', '--phase', 'start', '--packed']);
+        // M7.14-AC-12: on helm install the run may install an empty database.
+        expect(argsOf(start)).toEqual(['--url', 'jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative', '--user', 'bookshop', '--schema', 'public', '--phase', 'start', '--install', '--packed']);
     });
 
     // M7.10-AC-09
@@ -164,11 +168,141 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace', () => {
         expect(() => render({ 'migace.database.passwordSecret': null })).toThrow('migace.database.passwordSecret.name is the Secret with the password of the database');
     });
 
+});
+
+const DATABASE = ['--url', 'jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative', '--user', 'bookshop', '--schema', 'public'];
+const RESTRICTED = { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } };
+
+// M7.14-AC-01
+describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start in an init container of every pod', () => {
+    test('is the default: every pod of the application has an init container with the runner and the phase start, and no Job of start', () => {
+        const objects = rendered();
+        const { spec } = one(objects, 'Deployment').spec.template;
+
+        expect(spec.initContainers).toHaveLength(1);
+        expect(spec.initContainers[0]).toMatchObject({
+            name: 'migace-start', image: 'registry.example.org/bookshop:1.3.0', command: ['java', '-cp', '/app/lib/*', 'org.openbrod.migace.Main'],
+            args: [...DATABASE, '--phase', 'start', '--install', '--packed'],
+            env: [{ name: 'MIGACE_PASSWORD', valueFrom: { secretKeyRef: { name: 'bookshop-database', key: 'password' } } }],
+            securityContext: RESTRICTED, volumeMounts: [{ name: 'tmp', mountPath: '/tmp' }],
+        });
+        expect(named(objects, 'Job')).toEqual([]);
+        expect(named(objects, 'CronJob').map(job => job.metadata.name)).toEqual(['bookshop-migace-finish']);
+    });
+
+    // M7.14-AC-08: the check of the setup runs in a pod of the application, which asks the cluster with the account of the chart
+    test('lets the pod of the application ask the cluster: it runs with the service account of the chart, and the init container gets the switches of the phase start', () => {
+        const objects = rendered({ 'migace.strictSetup': true, 'migace.namespaces': ['reports'] });
+        const { spec } = one(objects, 'Deployment').spec.template;
+
+        expect(spec.serviceAccountName).toBe('bookshop-migace');
+        expect(one(objects, 'ServiceAccount').metadata.name).toBe('bookshop-migace');
+        expect(spec.initContainers[0].args).toEqual([...DATABASE, '--phase', 'start', '--namespaces', 'reports', '--strict-setup', '--install', '--packed']);
+    });
+
+    // M7.14-AC-01
+    test('gives the application an access of its own, which can be a user with fewer rights than the one that migrates', () => {
+        const objects = rendered({ 'database.user': 'bookshop_app', 'database.passwordSecret': { name: 'bookshop-app', key: 'password' } });
+        const { spec } = one(objects, 'Deployment').spec.template;
+        const env = Object.fromEntries(spec.containers[0].env.map((each: KubernetesObject) => [each.name, each.value ?? each.valueFrom]));
+
+        expect(env.BOOKSHOP_DB_USER).toBe('bookshop_app');
+        expect(env.BOOKSHOP_DB_PASSWORD).toEqual({ secretKeyRef: { name: 'bookshop-app', key: 'password' } });
+        expect(spec.initContainers[0].args.slice(2, 4)).toEqual(['--user', 'bookshop']);
+        expect(spec.initContainers[0].env[0].valueFrom.secretKeyRef.name).toBe('bookshop-database');
+    });
+
+    // M7.14-AC-01
+    test('without rolling upgrades the init container runs the whole script, and there is no phase finish', () => {
+        const objects = rendered({ 'migace.rolling': false });
+
+        expect(one(objects, 'Deployment').spec.template.spec.initContainers[0].args).toEqual([...DATABASE, '--install', '--packed']);
+        expect(named(objects, 'CronJob')).toEqual([]);
+    });
+
+    // M7.14-AC-12
+    test('allows the install into an empty database on helm install and not on helm upgrade, and a value forces either', () => {
+        const args = (values: Record<string, unknown>, upgrade: boolean) => one(rendered(values, 'bookshop', 'shop', { upgrade }), 'Deployment').spec.template.spec.initContainers[0].args as string[];
+
+        expect(args({}, false)).toContain('--install');
+        expect(args({}, true)).not.toContain('--install');
+        expect(args({ 'migace.install': 'always' }, true)).toContain('--install');
+        expect(args({ 'migace.install': 'never' }, false)).not.toContain('--install');
+        expect(() => rendered({ 'migace.install': 'perhaps' })).toThrow('migace.install is auto, always or never');
+        // The Job of start gets the same, and the phase finish never installs.
+        const job = (upgrade: boolean) => rendered({ 'migace.start': 'job' }, 'bookshop', 'shop', { upgrade });
+        expect(argsOf(one(job(false), 'Job'))).toContain('--install');
+        expect(argsOf(one(job(true), 'Job'))).not.toContain('--install');
+        expect(argsOf(one(job(false), 'CronJob'))).not.toContain('--install');
+    });
+});
+
+// M7.14-AC-02
+describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start run by hand', () => {
+    const MANUAL = { 'migace.start': 'manual', 'migace.wait': { user: 'bookshop_reader', passwordSecret: { name: 'bookshop-reader', key: 'password' } } };
+
+    test('gives every pod of the application an init container that only waits: the check, again and again, with an access that reads the meta table', () => {
+        const { spec } = one(rendered(MANUAL), 'Deployment').spec.template;
+
+        expect(spec.initContainers).toHaveLength(1);
+        expect(spec.initContainers[0]).toMatchObject({
+            name: 'migace-wait', image: 'registry.example.org/bookshop:1.3.0',
+            args: ['--url', 'jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative', '--user', 'bookshop_reader', '--schema', 'public', '--wait', '--packed'],
+            env: [{ name: 'MIGACE_PASSWORD', valueFrom: { secretKeyRef: { name: 'bookshop-reader', key: 'password' } } }],
+            securityContext: RESTRICTED,
+        });
+        expect(spec.serviceAccountName).toBeUndefined();
+    });
+
+    test('has no object with an access that may change the schema: no Job, no CronJob, and no word of the Secret of the user that migrates', () => {
+        const objects = rendered({ ...MANUAL, 'database.user': 'bookshop_app', 'database.passwordSecret': { name: 'bookshop-app', key: 'password' } });
+
+        expect(named(objects, 'Job')).toEqual([]);
+        expect(named(objects, 'CronJob')).toEqual([]);
+        expect(JSON.stringify(objects)).not.toContain('bookshop-database');
+        expect(JSON.stringify(objects)).not.toMatch(/"--user","bookshop"[,\]]/);
+    });
+
+    test('takes a time limit for the wait, and has none by default', () => {
+        const args = (values: Record<string, unknown>) => one(rendered({ ...MANUAL, ...values }), 'Deployment').spec.template.spec.initContainers[0].args as string[];
+
+        expect(args({})).not.toContain('--wait-timeout');
+        expect(args({ 'migace.wait.timeout': 600 }).slice(-4)).toEqual(['--wait', '--wait-timeout', '600', '--packed']);
+    });
+
+    test('says which value is missing, and refuses a way that is none', () => {
+        expect(() => rendered({ 'migace.start': 'manual' })).toThrow('migace.wait.user is the user with which a pod waits for the migration: one that may read the meta table and nothing else');
+        expect(() => rendered({ 'migace.start': 'later' })).toThrow('migace.start is init-container, manual or job');
+    });
+});
+
+// M7.14-AC-14
+describe.skipIf(!hasHelm)('The two ready sets of values of the example', () => {
+    const withSet = (name: string) => rendered({}, 'bookshop', 'shop', { values: [path.join(EXAMPLE, name)] });
+
+    test('values-automated.yaml: the init container migrates, finish is one command, and the cluster has its veto', () => {
+        const objects = withSet('values-automated.yaml');
+
+        expect(one(objects, 'Deployment').spec.template.spec.initContainers[0].name).toBe('migace-start');
+        expect(argsOf(one(objects, 'CronJob', 'bookshop-migace-finish'))).not.toContain('--no-cluster-check');
+        expect(named(objects, 'Job')).toEqual([]);
+    });
+
+    test('values-manual.yaml: no container may change the schema, the pods wait, and a host runs start and finish', () => {
+        const objects = withSet('values-manual.yaml');
+
+        expect(one(objects, 'Deployment').spec.template.spec.initContainers[0].name).toBe('migace-wait');
+        expect(named(objects, 'Job')).toEqual([]);
+        expect(named(objects, 'CronJob')).toEqual([]);
+    });
+});
+
+describe.skipIf(!hasHelm)('The plain YAML of the example', () => {
     // M7.10-AC-09
     test('is there as plain YAML too: the files of clients/kubernetes/plain/ are its rendering, without what only Helm reads', () => {
         const files = plainFiles();
 
-        expect(Object.keys(files)).toEqual(['rbac.yaml', 'start-job.yaml', 'finish-cronjob.yaml', 'deployment.yaml']);
+        expect(Object.keys(files)).toEqual(['rbac.yaml', 'finish-cronjob.yaml', 'deployment.yaml']);
         for (const [file, text] of Object.entries(files)) {
             expect(fs.readFileSync(path.join(PLAIN, file), 'utf8'), `${file}: run "node tools/kubernetes/render.mjs"`).toBe(text);
             expect(text).not.toContain('helm.sh/');

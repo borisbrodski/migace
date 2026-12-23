@@ -22,6 +22,8 @@ let next: { image: string, fingerprint: string };
 /** The values of the chart for a release of the sample: its image and the fingerprint of its script. */
 function values(release: { image: string, fingerprint: string }): string[] {
     return [
+        // M7.14-AC-04: the way of M7.10, a Job that Helm runs before the release.
+        '--set', 'migace.start=job',
         '--set', `image=${release.image}`, '--set', `migace.image=${release.image}`, '--set-string', `migace.fingerprint=${release.fingerprint}`,
         '--set-json', 'migace.command=["java","-cp","/app/bookshop.jar","-Dloader.main=org.openbrod.migace.Main","org.springframework.boot.loader.launch.PropertiesLauncher"]',
     ];

@@ -200,12 +200,40 @@ class MigAceCheckTest {
         MigAceCheck.forSchema(inPhase(OTHER, "finished " + OTHER, "running: 20260302-0900-a, part add").connection(), "shop").fingerprintFile(older).verify();
         MigAceCheck.forSchema(inPhase(OTHER, "finished " + OTHER, "failed: 20260302-0900-a, part add").connection(), "shop").fingerprintFile(older).verify();
 
-        for (String state : Arrays.asList("finishing ", "finished ")) {
-            SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class,
-                () -> MigAceCheck.forSchema(inPhase(BUILT, state + BUILT, "done").connection(), "shop").fingerprintFile(older).verify());
-            assertEquals("The schema \"shop\" is not at the state of this application: the database holds the fingerprint " + BUILT
-                + ", and this build has " + OTHER + ". Run the migration script of this build first.", failure.getMessage());
-        }
+        SchemaOutOfDateException finished = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(inPhase(BUILT, "finished " + BUILT, "done").connection(), "shop").fingerprintFile(older).verify());
+        assertEquals("The schema \"shop\" is not at the state of this application: the database holds the fingerprint " + BUILT
+            + ", and this build has " + OTHER + ". Run the migration script of this build first.", finished.getMessage());
+    }
+
+    // M7.14-AC-09: from the mark of the phase finish on, an older release is told what is going on, and where the phase finish failed
+    @Test
+    void anOlderReleaseIsToldThatTheDatabaseIsBeingFinishedAndWhereThePhaseFinishFailed() {
+        String older = FILE.replace(BUILT, OTHER);
+        String rule = " This build has " + OTHER + ". A release that is older than the one that is being finished does not start any more: "
+            + "the phase finish may already have removed what it needs.";
+
+        SchemaOutOfDateException running = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(inPhase(BUILT, "finishing " + BUILT, "running: 20260302-0900-a, part drop").connection(), "shop").fingerprintFile(older).verify());
+        assertEquals("The schema \"shop\" is being finished at " + BUILT + ": the phase finish of that migration script has begun." + rule, running.getMessage());
+
+        SchemaOutOfDateException failed = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(inPhase(BUILT, "finishing " + BUILT, "failed: 20260302-0900-a, part drop").connection(), "shop").fingerprintFile(older).verify());
+        assertEquals("The schema \"shop\" is being finished at " + BUILT + ": the phase finish of that migration script has begun, and it failed: 20260302-0900-a, part drop." + rule,
+            failed.getMessage());
+
+        // The release that is being finished starts, also after its phase finish failed: its schema is whole.
+        MigAceCheck.forSchema(inPhase(BUILT, "finishing " + BUILT, "failed: 20260302-0900-a, part drop").connection(), "shop").fingerprintFile(FILE).verify();
+    }
+
+    // M7.14-AC-07: the first run with phases on a database that a script without phases left
+    @Test
+    void theNewReleaseIsToldTheSnippetAndThePartAlsoWhenTheDatabaseNeverHadAPhaseBefore() {
+        SchemaOutOfDateException failed = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(inPhase(OTHER, null, "failed: 20260302-0900-a, part add").connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertEquals("The phase start of a migration script on the schema \"shop\" failed: 20260302-0900-a, part add. "
+            + "Repair what that run reported, then run the phase start of the migration script of this build.", failed.getMessage());
     }
 
     // M7.8-AC-16

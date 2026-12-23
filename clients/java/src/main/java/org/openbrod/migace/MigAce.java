@@ -275,6 +275,7 @@ public final class MigAce {
      */
     private Object[] send(Connection connection, String sql, String label) {
         try (Statement statement = connection.createStatement()) {
+            Notices notices = new Notices(statement, listener);
             try {
                 boolean hasRows = statement.execute(sql);
                 java.util.List<Object> values = new java.util.ArrayList<>();
@@ -287,9 +288,7 @@ public final class MigAce {
                 }
                 return values.toArray();
             } finally {
-                for (SQLWarning warning = statement.getWarnings(); warning != null; warning = warning.getNextWarning()) {
-                    listener.notice(warning.getMessage());
-                }
+                notices.end();
             }
         } catch (SQLException e) {
             throw new MigrationFailedException(label == null ? e.getMessage() : label + ": " + e.getMessage(), e.getSQLState(), false, e);
@@ -303,5 +302,54 @@ public final class MigAce {
         }
         String answer = values.length == 0 ? "no row" : values.length > 1 ? "more than one row" : "a row without true or false";
         throw new MigrationFailedException("The guard before the statement at line " + statement.line + " returned " + answer + ".", null, false, null);
+    }
+
+    /** The pause between two looks at the notices of a statement that runs, in milliseconds. */
+    static long progressPause = 1000;
+
+    /**
+     * The notices of one statement, passed on while the statement runs. A part can run for an hour: it copies a
+     * column in portions and says so after each. A driver hands the notices over as warnings of the statement, and
+     * they can be read from another thread before the statement has ended. Each notice is passed on once.
+     */
+    private static final class Notices {
+        /** One thread for every run of this program: it looks at the statement that runs, and does not keep the program alive. */
+        private static final java.util.Timer WATCHER = new java.util.Timer("migace-notices", true);
+
+        private final Statement statement;
+        private final NoticeListener listener;
+        private final java.util.TimerTask look;
+        private int passedOn;
+
+        Notices(Statement statement, NoticeListener listener) {
+            this.statement = statement;
+            this.listener = listener;
+            this.look = new java.util.TimerTask() {
+                @Override public void run() {
+                    try {
+                        passOn();
+                    } catch (SQLException e) {
+                        // The statement has ended or failed meanwhile: its end passes on what is left.
+                    }
+                }
+            };
+            WATCHER.schedule(look, progressPause, progressPause);
+        }
+
+        private synchronized void passOn() throws SQLException {
+            int index = 0;
+            for (SQLWarning warning = statement.getWarnings(); warning != null; warning = warning.getNextWarning()) {
+                if (index++ >= passedOn) {
+                    listener.notice(warning.getMessage());
+                    passedOn = index;
+                }
+            }
+        }
+
+        /** The statement has ended: the watcher stops, and what it has not seen yet is passed on. */
+        void end() throws SQLException {
+            look.cancel();
+            passOn();
+        }
     }
 }
