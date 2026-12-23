@@ -92,6 +92,14 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | Migration without HA | Always possible. An installation outside a cluster migrates from any commit from the baseline on. |
 | A database older than the baseline | The message explains the situation and advises: get an older version, upgrade to it, then try the newest again. |
 
+## Fourth round, 23 December 2026
+
+| Topic | Decision |
+|---|---|
+| 120 A rename of a mandatory column | Fine: both columns stay mandatory and a trigger of MIG-Ace fills the one from the other. There is a separate test for it, made so that it is run again for every database that is added. |
+| 119 Activating HA | Tried on an empty project, and on a busy one with retired snippets, active snippets, and releases between the baseline and the HA baseline. |
+| 115b Less trust in git | The owner feels that MIG-Ace relies on git too much: a history can be rewritten or squashed. The idea: the release file keeps the whole text of the released snippets. Question 122. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
