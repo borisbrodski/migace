@@ -412,7 +412,7 @@ describe('The views and functions of a release', () => {
     test('are not checked for a release file that records none, and mig test says so once', async () => {
         const folder = await atSecondRelease({ [VIEW]: TOTALS });
         for (const release of ['1.0.0', '1.1.0']) {
-            write(folder, `releases/${release}.yaml`, fs.readFileSync(path.join(folder, `releases/${release}.yaml`), 'utf8').replace(/definitions:[^]*$/, ''));
+            write(folder, `releases/${release}.yaml`, fs.readFileSync(path.join(folder, `releases/${release}.yaml`), 'utf8').replace(/definitions:[^]*?\n(?=objects:)/, ''));
         }
         write(folder, VIEW, TOTALS.replace('sum(total)', 'sum(total) * 100'));
 
@@ -423,5 +423,100 @@ describe('The views and functions of a release', () => {
         expect(stdout.split('\n').filter(line => line.startsWith('note: the release file'))).toEqual([
             'note: the release files of 1.0.0, 1.1.0 record no views and functions. Whether those of these releases are still as they were is not checked.',
         ]);
+    });
+});
+
+/** A release file in the form before the releases kept what they shipped: with the checksums only. */
+const inTheFormBefore = (text: string) => text.replace('format: 2\n', '').replace('\nchecksums:', '\nsnippets:').replace(/\nobjects:[^]*$/, '\n');
+const dumped = (folder: string, name: string) => fs.readFileSync(path.join(folder, 'dumps', `${name}.sql`), 'utf8');
+
+// M7.11-AC-06
+describe('The state of a release in a walk', () => {
+    const MARK = (text: string) => [...part('add-ship-by', 'alter table orders add column ship_by date'), ...part('mark', `update orders set note = '${text}'`)];
+
+    test('is built from the snippets as the release file has them, not from the files of today', async () => {
+        const folder = await withSnippet(SHIP_BY, MARK('as 1.1.0 shipped it'), orders('ship_by date'));
+        expect(await run(['release', '1.1.0', '--ha-relevant'], folder)).toMatchObject({ code: 0, stderr: '' });
+        write(folder, file(SHIP_BY), snippet(SHIP_BY, '01JG000000000000000000000518\nchanged: Another text'.replace('0518', '05'), ...MARK('as the file is now')));
+        await withSnippet(GIFT, part('add-gift', 'alter table orders add column gift boolean'), orders('ship_by date', 'gift boolean'), folder);
+
+        const { code, stdout, stderr } = await run(['test', '--dump', 'dumps'], folder);
+
+        expect(stderr).toBe('');
+        expect(walks(stdout).filter(line => line.includes(' at 1.1.0'))).toEqual([ok('ha 1.1.0', 'at 1.1.0: baseline 1.0.0, 1 snippet, 2 parts')]);
+        expect(code).toBe(0);
+        expect(dumped(folder, 'ha-1.1.0-from-1.0.0')).toContain("'as 1.1.0 shipped it'");
+        expect(dumped(folder, 'ha-1.1.0-from-1.0.0')).not.toContain("'as the file is now'");
+        // The proof without phases runs the files of today.
+        expect(dumped(folder, '1.0.0')).toContain("'as the file is now'");
+    });
+
+    test('has the views, functions, procedures and triggers that the release file keeps, also one that schema/ no longer has: it is there while the phase start runs', async () => {
+        const folder = await atFirstRelease({ [VIEW]: TOTALS + BY_NOTE });
+        // The function stays: a script without any object leaves the objects of a database alone.
+        write(folder, VIEW, BY_NOTE);
+        const there = "do $$ begin if not exists (select 1 from pg_views where viewname = 'v_totals') then raise exception 'the view is not there'; end if; end $$";
+        await withSnippet(GIFT, native('needs-the-view', there), orders(), folder);
+
+        const { code, stdout, stderr } = await run(['test'], folder);
+
+        expect(stderr).toBe('');
+        expect(walks(stdout)).toEqual([
+            ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'),
+            ok('ha 1.0.0', 'start: 1 snippet, 1 part; 1.0.0 still works'),
+            ok('ha 1.0.0', 'views and functions of 1.0.0: as they were'),
+            ok('ha 1.0.0', 'finish: 0 snippets, 0 parts; A = finished'),
+            ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'),
+        ]);
+        expect(code).toBe(0);
+    });
+
+    test('is reached with every part of a released snippet, also one of the phase finish: the way to the release is an upgrade that ended', async () => {
+        const parts = [...part('add-ship-by', 'alter table orders add column ship_by date'), ...part('drop-note', 'alter table orders drop column note', 'finish')];
+        const folder = await withSnippet(SHIP_BY, parts, orders('ship_by date').replace(',\n  note varchar(200)', ''));
+        expect(await run(['release', '1.1.0', '--ha-relevant'], folder)).toMatchObject({ code: 0, stderr: '' });
+
+        const { code, stdout, stderr } = await run(['test'], folder);
+
+        expect(stderr).toBe('');
+        expect(walks(stdout).filter(line => line.startsWith('ha 1.1.0'))).toEqual([
+            ok('ha 1.1.0', 'at 1.1.0: baseline 1.0.0, 1 snippet, 2 parts'),
+            ok('ha 1.1.0', 'start: 0 snippets, 0 parts; 1.1.0 still works'),
+            ok('ha 1.1.0', 'finish: 0 snippets, 0 parts; A = finished'),
+            ok('ha 1.1.0', 'proven from 1.1.0 in 0.0 s'),
+        ]);
+        expect(code).toBe(0);
+    });
+
+    // M7.11-AC-09
+    test('is not known where a release file of the form before lacks a snippet that the baseline has not run: the walk fails and names the way to add it', async () => {
+        const folder = await atSecondRelease();
+        write(folder, 'releases/1.1.0.yaml', inTheFormBefore(fs.readFileSync(path.join(folder, 'releases/1.1.0.yaml'), 'utf8')));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(stdout).toContain([
+            failed('ha 1.1.0', 'at 1.1.0: the release files lack what it shipped'),
+            '  ✗ releases/1.1.0.yaml is of the form before, which does not keep the snippets of the release. Add them from the revision of the release: mig release 1.1.0 --at <revision>',
+            '  ✗ releases/1.1.0.yaml is of the form before, which does not keep the views, functions, procedures and triggers of the release. Add them from the revision of the release: mig release 1.1.0 --at <revision>',
+            '',
+        ].join('\n'));
+        expect(walks(stdout).filter(line => line.startsWith('ha 1.0.0')).at(-1)).toBe(ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'));
+        expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 2 walks of rolling upgrades failed.');
+    });
+
+    // M7.11-AC-09
+    test('needs no text of a snippet that the baseline has run, but the objects of its release', async () => {
+        const folder = await atFirstRelease();
+        write(folder, 'releases/1.0.0.yaml', inTheFormBefore(fs.readFileSync(path.join(folder, 'releases/1.0.0.yaml'), 'utf8')));
+
+        const { stdout } = await run(['test'], folder);
+
+        expect(stdout).toContain([
+            failed('ha 1.0.0', 'at 1.0.0: the release files lack what it shipped'),
+            '  ✗ releases/1.0.0.yaml is of the form before, which does not keep the views, functions, procedures and triggers of the release. Add them from the revision of the release: mig release 1.0.0 --at <revision>',
+            '',
+        ].join('\n'));
     });
 });

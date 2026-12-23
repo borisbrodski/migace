@@ -226,19 +226,19 @@
     {
       "name": "phase marker: above anything",
       "file": "migql/generators/postgresql/schema-folder.ts",
-      "text": "            if (statement.phase !== undefined && object?.kind !== 'trigger') {",
-      "replacement": "            if (false) {"
+      "text": "        if (statement.phase !== undefined && object?.kind !== 'trigger') {",
+      "replacement": "        if (false) {"
     },
     {
       "name": "phase marker: a problem above a trigger too",
       "file": "migql/generators/postgresql/schema-folder.ts",
-      "text": "            if (statement.phase !== undefined && object?.kind !== 'trigger') {",
-      "replacement": "            if (statement.phase !== undefined) {"
+      "text": "        if (statement.phase !== undefined && object?.kind !== 'trigger') {",
+      "replacement": "        if (statement.phase !== undefined) {"
     },
     {
       "name": "phase marker: the object keeps the phase",
       "file": "migql/generators/postgresql/schema-folder.ts",
-      "text": "                delete object?.phase;\n",
+      "text": "            delete object?.phase;\n",
       "replacement": ""
     }
   ]

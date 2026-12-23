@@ -28,3 +28,7 @@ migration: 20260309-1400-review-table
 **IntelliJ IDEA:** Settings, Languages & Frameworks, Schemas and DTDs, JSON Schema Mappings: add the schema file with the file pattern `*.migql.yaml`.
 
 The paths above assume that the schema was copied to `.migace/` in the project. Where the tool puts it is decided with the commands.
+
+## The schema of a release file
+
+`release.schema.json` describes a release file, `releases/<version>.yaml`: its keys, and the snippets in its list `snippets`, for which it uses `migql.schema.json` in the same folder. `mig release` writes a release file and nobody edits it, so the schema serves a tool that reads one, not completion in an editor. It is generated like the other; `npm run test:generate` rewrites it.

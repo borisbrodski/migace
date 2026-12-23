@@ -98,6 +98,7 @@ ha 1.2.1   proven from 1.2.1 in 0.8 s                       ok
 
 - The comparison is made after every part, not only at the end. A part that drops a column fails the proof even when a later part brings the column back: old instances run the whole time.
 - The proof without phases still runs once, before the walks. It is the upgrade with the application stopped.
+- The state of a release comes from the [release files](/docs/releases-and-branches/#what-a-release-keeps): its snippets in the text that was shipped, and its views, functions, procedures and triggers. A snippet that you changed afterwards runs in the walk as the release had it. A release file from before, which keeps neither, fails its walk and names `mig release <version> --at <revision>`.
 - The script names the releases of the range. Its start phase refuses a database that is at another release, see [Running the two phases](#running-the-two-phases).
 - Every walk costs time. With more releases in the range than `ha.max-releases`, 7 unless you set it, `mig test` warns and tells you to move the HA baseline.
 - The baseline of the dumps cannot be newer than the HA baseline, because every walk starts there. `mig baseline` and `mig ha-baseline` refuse a move that would break this.
@@ -118,7 +119,7 @@ ha 1.2.1   views and functions of 1.2.1: 1 changed           FAILED
     which goes when no release uses it any more.
 ```
 
-A release file from before records none. Its views and functions are not checked, and `mig test` says so.
+A release file without digests, written without `ha.enabled`, records none. Its views and functions are not checked, and `mig test` says so.
 
 ## Parts for the finish phase
 

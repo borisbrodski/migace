@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { loadProject } from '../../src/project.js';
+import { loadProject, loadSnippetTexts } from '../../src/project.js';
 import { lines, partWhen } from '../support.js';
 
 const folders: string[] = [];
@@ -175,5 +175,40 @@ describe('Checks across a project', () => {
         await project.refresh();
 
         expect(project.problems).toEqual([]);
+    });
+});
+
+// M7.11-AC-06: the snippets of a release are in its release file, and in no folder
+describe('Loading snippets that are given as texts', () => {
+    const A = snippet('20260302-0900-a', 'uid: 01JF2A6QW3ZK8M4T7R9B5X0C1D', ...DELETE);
+    const B = snippet('20260309-1400-b', 'uid: 01JF4C9S2M7H5K3P8V6N1Y0E4R', 'parts:', '  - q:', '      when: ran a.p', '      do: delete from u');
+
+    test('gives one project of them, in the order of their names, each with the checksums of its parts and under the name of its file', async () => {
+        const project = await loadSnippetTexts([B, A]);
+        const folder = await loadProject(folderWith({ '20260302-0900-a.migql.yaml': A, '20260309-1400-b.migql.yaml': B }));
+
+        expect(project.problems).toEqual([]);
+        expect(project.files).toEqual(['20260302-0900-a.migql.yaml', '20260309-1400-b.migql.yaml']);
+        expect(project.snippets.map(each => [each.file, each.archived, [...each.checksums]])).toEqual(folder.snippets.map(each => [each.file, each.archived, [...each.checksums]]));
+    });
+
+    test('checks them like the files of a folder: a reference to a snippet that is not among them is an error', async () => {
+        const project = await loadSnippetTexts([B]);
+
+        expect(project.problems.map(each => `${each.file}:${each.line}: ${each.severity}`)).toEqual(['20260309-1400-b.migql.yaml:5: error']);
+    });
+
+    test('knows no release and no project file: nothing is guarded', async () => {
+        // A project in which a release records the snippet with another checksum: for a file, the guard would warn.
+        const folder = folderWith({ 'migace.yaml': '', 'migrations/20260302-0900-a.migql.yaml': A,
+            'releases/1.0.0.yaml': lines('release: 1.0.0', 'date: 2026-03-20', 'based-on: []', 'snippets:', '  01JF2A6QW3ZK8M4T7R9B5X0C1D: { name: 20260302-0900-a, parts: { p: v1:000000000000 } }') });
+        expect((await loadProject(path.join(folder, 'migrations'))).problems.map(each => each.severity)).toEqual(['warning']);
+        const before = process.cwd();
+        process.chdir(folder);
+        try {
+            expect((await loadSnippetTexts([A.replace('delete from t', 'delete from other')])).problems).toEqual([]);
+        } finally {
+            process.chdir(before);
+        }
     });
 });

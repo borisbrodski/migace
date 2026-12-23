@@ -99,6 +99,34 @@ export async function loadProject(folder: string, options: { releases?: string, 
     return project;
 }
 
+/**
+ * Loads snippets that are given as texts, as one project: the snippets that a release shipped, which its release file
+ * holds and no folder. They are checked like the files of a folder. No release guards them: they are what was released.
+ */
+export async function loadSnippetTexts(texts: string[]): Promise<Project> {
+    const { shared, migql } = createMigqlServices(NodeFileSystem);
+    const documents = texts.map((text, index) => {
+        const name = /^(?:migration|repair):[ \t]*(\S+)/m.exec(text)?.[1] ?? `snippet-${index + 1}`;
+        // No file: the guard of released snippets looks at files only.
+        return shared.workspace.LangiumDocumentFactory.fromString(text, URI.parse(`released:/${name}${FILE_ENDING}`));
+    });
+    documents.forEach(document => shared.workspace.LangiumDocuments.addDocument(document));
+    await shared.workspace.DocumentBuilder.build(documents, { validation: true });
+    const file = (document: LangiumDocument) => document.uri.path.slice(1);
+    const loaded = [...documents].sort((a, b) => (file(a) < file(b) ? -1 : file(a) > file(b) ? 1 : 0));
+    return {
+        files: loaded.map(file),
+        snippets: loaded.map(document => ({
+            file: file(document),
+            snippet: document.parseResult.value as Snippet,
+            checksums: partChecksums(migql.parser.Lexer.tokenize(document.textDocument.getText()).tokens),
+            archived: false,
+        })),
+        problems: loaded.flatMap(document => problemsOf(document, file(document))),
+        refresh: async () => undefined,
+    };
+}
+
 function snippetFiles(folder: string): string[] {
     return fs.readdirSync(folder, { withFileTypes: true }).flatMap(entry => {
         const file = path.join(folder, entry.name);

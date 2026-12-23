@@ -1,0 +1,473 @@
+{
+  "command": "cd migql && npx vitest run test/releases test/plan/released-plan.test.ts test/plan/released-objects.test.ts test/project test/schema/release-schema.test.ts",
+  "breaks": [
+    {
+      "name": "text: the byte order mark stays",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "const lines = text.replace(/^\\ufeff/, '').replace(/\\r\\n?/g, '\\n').split('\\n');",
+      "replacement": "const lines = text.replace(/\\r\\n?/g, '\\n').split('\\n');"
+    },
+    {
+      "name": "text: Windows line ends stay",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "const lines = text.replace(/^\\ufeff/, '').replace(/\\r\\n?/g, '\\n').split('\\n');",
+      "replacement": "const lines = text.replace(/^\\ufeff/, '').split('\\n');"
+    },
+    {
+      "name": "text: empty lines before the first line stay",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "    while (blank(lines[0])) {\n        lines.shift();\n    }",
+      "replacement": ""
+    },
+    {
+      "name": "text: empty lines after the last line stay",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "    while (blank(lines.at(-1))) {\n        lines.pop();\n    }",
+      "replacement": ""
+    },
+    {
+      "name": "write: an empty line of a snippet gets spaces",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "line === '' ? '' : INSIDE + line",
+      "replacement": "INSIDE + line"
+    },
+    {
+      "name": "write: no format",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "    root.set('format', RELEASE_FORMAT);\n",
+      "replacement": ""
+    },
+    {
+      "name": "write: the snippets in the order of the map",
+      "file": "migql/src/releases/release-file.ts",
+      "text": ".sort(([a], [b]) => byCharacters(names.get(a) ?? a, names.get(b) ?? b))",
+      "replacement": ""
+    },
+    {
+      "name": "write: a statement is no block of text",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        statement.type = Scalar.BLOCK_LITERAL;\n",
+      "replacement": ""
+    },
+    {
+      "name": "read: any format passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        if (!isScalar(format) || format.value !== String(RELEASE_FORMAT)) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "read: a line that belongs to no entry passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        } else if (stray !== undefined) {",
+      "replacement": "        } else if (false) {"
+    },
+    {
+      "name": "read: an entry without a uid passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "            if (uid === undefined) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "read: a snippet twice in the list passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "            } else if (texts.has(uid)) {",
+      "replacement": "            } else if (false) {"
+    },
+    {
+      "name": "read: snippets that are a text pass",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        if (key !== 'snippets:' && key !== 'snippets: []') {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "read: an object of any kind passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": " || !OBJECT_KINDS.includes(kind)",
+      "replacement": ""
+    },
+    {
+      "name": "read: an object with one more key passes",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "item.items.length !== 3 || ",
+      "replacement": ""
+    },
+    {
+      "name": "read: a statement keeps its last line end",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "statement: statement.replace(/\\n+$/, '')",
+      "replacement": "statement"
+    },
+    {
+      "name": "read: a file of the form before has texts and objects",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        ...(formatted ? { texts, objects } : {}),",
+      "replacement": "        texts, objects,"
+    },
+    {
+      "name": "read: the lines of an entry keep their four spaces",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "entries.at(-1)!.lines.push(line.startsWith(INSIDE) ? line.slice(INSIDE.length) : '');",
+      "replacement": "entries.at(-1)!.lines.push(line);"
+    },
+    {
+      "name": "copies: an edited file stays among the files",
+      "file": "migql/src/releases/releases.ts",
+      "text": "        if (edited.length === 0) {\n            files.push({ name, file: read.file, places: read.places });\n        }",
+      "replacement": "        files.push({ name, file: read.file, places: read.places });"
+    },
+    {
+      "name": "copies: none is checked",
+      "file": "migql/src/releases/releases.ts",
+      "text": "        const edited = copyProblems(read.file, read.places);",
+      "replacement": "        const edited: Array<{ line: number, column: number, message: string }> = [];"
+    },
+    {
+      "name": "copies: a record without a copy passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "            edited(places.uids.get(uid)!, `the snippet ${record.name} (${uid}) is recorded, and the list \"snippets\" does not have it`);\n",
+      "replacement": ""
+    },
+    {
+      "name": "copies: another name passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "        if (name !== record.name) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "copies: another checksum passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "        } else if (wrong !== undefined) {",
+      "replacement": "        } else if (false) {"
+    },
+    {
+      "name": "copies: a part more passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "        } else if (more !== undefined) {",
+      "replacement": "        } else if (false) {"
+    },
+    {
+      "name": "copies: a copy without a record passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "    for (const uid of [...file.texts.keys()].filter(each => !records.has(each))) {",
+      "replacement": "    for (const uid of [] as string[]) {"
+    },
+    {
+      "name": "copies: a changed snippet is no record",
+      "file": "migql/src/releases/releases.ts",
+      "text": "    const records = new Map([...file.snippets, ...file.changed]);",
+      "replacement": "    const records = new Map([...file.snippets]);"
+    },
+    {
+      "name": "at: the oldest record of a snippet wins",
+      "file": "migql/src/releases/guard.ts",
+      "text": "this.upTo(b).length - this.upTo(a).length",
+      "replacement": "this.upTo(a).length - this.upTo(b).length"
+    },
+    {
+      "name": "at: not in the order of the names",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        return [...records.values()].sort((a, b) => byCharacters(a.name, b.name));",
+      "replacement": "        return [...records.values()];"
+    },
+    {
+      "name": "at: only the release itself",
+      "file": "migql/src/releases/guard.ts",
+      "text": "                this.byName.get(name)!.basedOn.forEach(look);\n",
+      "replacement": ""
+    },
+    {
+      "name": "records: no text",
+      "file": "migql/src/releases/guard.ts",
+      "text": "parts: entry.parts, ...(text === undefined ? {} : { text }) }] : [];",
+      "replacement": "parts: entry.parts }] : [];"
+    },
+    {
+      "name": "new release: no texts",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        listed.texts.set(snippet.uid, releasedText(snippet.text ?? ''));\n",
+      "replacement": ""
+    },
+    {
+      "name": "comparison: the shared indentation stays",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        return lines.map(line => line.slice(indentation).trimEnd());",
+      "replacement": "        return lines.map(line => line.trimEnd());"
+    },
+    {
+      "name": "comparison: spaces at the end of a line count",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        return lines.map(line => line.slice(indentation).trimEnd());",
+      "replacement": "        return lines.map(line => line.slice(indentation));"
+    },
+    {
+      "name": "comparison: never cut",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        ...changed.slice(0, COMPARISON_LINES).map(line => `    ${line}`),",
+      "replacement": "        ...changed.map(line => `    ${line}`),"
+    },
+    {
+      "name": "comparison: no count of the lines left out",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        ...(left > 0 ? [`    … ${left} more line${left === 1 ? '' : 's'}`] : []),\n",
+      "replacement": ""
+    },
+    {
+      "name": "comparison: the lines of the file first",
+      "file": "migql/src/releases/guard.ts",
+      "text": "common[i + 1][j] >= common[i][j + 1]",
+      "replacement": "common[i + 1][j] > common[i][j + 1]"
+    },
+    {
+      "name": "comparison: a heading where nothing differs",
+      "file": "migql/src/releases/guard.ts",
+      "text": "    return changed.length === 0 ? [] : [",
+      "replacement": "    return ["
+    },
+    {
+      "name": "guard: the kept text has the line of the reason",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "{ text: withoutChanged(text, snippet) }",
+      "replacement": "{ text }"
+    },
+    {
+      "name": "guard: no comparison in the message",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "const comparison = each.kind === 'edited' && part ? this.comparisonOf(part, document, releases, each.releases[0]) : [];",
+      "replacement": "const comparison: string[] = [];"
+    },
+    {
+      "name": "guard: the comparison does not look for a former name",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "        const names = [part.name, ...part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names)];\n        const released",
+      "replacement": "        const names = [part.name];\n        const released"
+    },
+    {
+      "name": "guard: the comparison takes the rest of the file",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": ".slice(of.$cstNode.range.start.line, of.$cstNode.range.end.line + 1)",
+      "replacement": ".slice(of.$cstNode.range.start.line)"
+    },
+    {
+      "name": "plan: the text of a snippet that ran is needed",
+      "file": "migql/generators/postgresql/released-plan.ts",
+      "text": "record.text === undefined && !ran.has(record.uid)",
+      "replacement": "record.text === undefined"
+    },
+    {
+      "name": "plan: missing objects are not reported",
+      "file": "migql/generators/postgresql/released-plan.ts",
+      "text": "        ...(schema ? [] : [{ release, what: 'objects' as const }]),\n",
+      "replacement": ""
+    },
+    {
+      "name": "plan: the settings of the project are dropped",
+      "file": "migql/generators/postgresql/released-plan.ts",
+      "text": "{ ...options, schemaFolder: undefined, schema }",
+      "replacement": "{ schema }"
+    },
+    {
+      "name": "plan: the objects of the release are dropped",
+      "file": "migql/generators/postgresql/released-plan.ts",
+      "text": "{ ...options, schemaFolder: undefined, schema }",
+      "replacement": "{ ...options, schemaFolder: undefined }"
+    },
+    {
+      "name": "objects: without their comments and grants",
+      "file": "migql/generators/postgresql/released-objects.ts",
+      "text": ", ...object.extras].join(';\\n\\n'),",
+      "replacement": "].join(';\\n\\n'),"
+    },
+    {
+      "name": "objects: the mark of the phase finish is lost",
+      "file": "migql/generators/postgresql/released-objects.ts",
+      "text": "${object.phase === 'finish' ? '-- @migace phase finish\\n' : ''}",
+      "replacement": ""
+    },
+    {
+      "name": "objects: the plain name",
+      "file": "migql/generators/postgresql/released-objects.ts",
+      "text": "        name: object.identity,",
+      "replacement": "        name: (object as never as { name: string }).name,"
+    },
+    {
+      "name": "texts: not in the order of the names",
+      "file": "migql/src/project.ts",
+      "text": "    const loaded = [...documents].sort((a, b) => (file(a) < file(b) ? -1 : file(a) > file(b) ? 1 : 0));",
+      "replacement": "    const loaded = [...documents];"
+    },
+    {
+      "name": "texts: files that the guard looks at",
+      "file": "migql/src/project.ts",
+      "text": "URI.parse(`released:/${name}${FILE_ENDING}`)",
+      "replacement": "URI.file(path.resolve(`${name}${FILE_ENDING}`))"
+    },
+    {
+      "name": "released: a release file with a problem does not stop",
+      "file": "cli/src/released.ts",
+      "text": "    if (releases.problems.length > 0) {",
+      "replacement": "    if (false) {",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "released: the phases of the project are not given",
+      "file": "cli/src/released.ts",
+      "text": "            ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),",
+      "replacement": "            ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version,",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "released: what the database ran is not given",
+      "file": "cli/src/released.ts",
+      "text": "        }, ran);",
+      "replacement": "        });",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: a repeated walk leaves a dump",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        if (dump) {\n            await proof.dump(database, `ha-${name}-from-${baseline.name}`);\n        }",
+      "replacement": "        await proof.dump(database, `ha-${name}-from-${baseline.name}`);",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the key does not have the checksums of the parts",
+      "file": "cli/src/ha-proof.ts",
+      "text": "state.plan.snippets.map(snippet => [snippet.uid, snippet.parts.map(each => each.checksum)])",
+      "replacement": "state.plan.snippets.map(snippet => snippet.uid)",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "path: a release that the database is newer than passes",
+      "file": "cli/src/path.ts",
+      "text": "    const lost = ledger.find(each => !has.has(each.uid));\n    if (lost) {",
+      "replacement": "    const lost = ledger.find(each => !has.has(each.uid));\n    if (false) {",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "path: no test data at a release",
+      "file": "cli/src/path.ts",
+      "text": "await proof.advance(database, label, script, undefined, state.plan,",
+      "replacement": "await proof.advance(database, label, script, undefined, undefined,",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "path: a release is read from git",
+      "file": "cli/src/test-command.ts",
+      "text": "withProjectsAt(names.filter(name => !released.has(name)), project,",
+      "replacement": "withProjectsAt(names, project,",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "path: a step without a schema is compared",
+      "file": "cli/src/test-command.ts",
+      "text": "        if (!expected) {\n            return { model, covered };\n        }\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "baseline: --release together with --at",
+      "file": "cli/src/baseline-command.ts",
+      "text": "            if (at !== undefined && release !== undefined) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "baseline: a release without a file",
+      "file": "cli/src/baseline-command.ts",
+      "text": "    if (!known.includes(release)) {",
+      "replacement": "    if (false) {",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "baseline: newer than the HA baseline",
+      "file": "cli/src/baseline-command.ts",
+      "text": "    notNewerThanHaBaseline(project, releases.at(release));\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "baseline: the reached releases are not given, for a release",
+      "file": "cli/src/baseline-command.ts",
+      "text": "reached: releases.upTo(release), choose: 'release',",
+      "replacement": "reached: undefined, choose: 'release',",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "baseline: the message speaks of a revision",
+      "file": "cli/src/baseline-command.ts",
+      "text": "reached: releases.upTo(release), choose: 'release',",
+      "replacement": "reached: releases.upTo(release), choose: 'revision',",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "release: no objects in the file",
+      "file": "cli/src/release-command.ts",
+      "text": "                objects: releaseObjectsOf(compiled.plan.objects),",
+      "replacement": "                objects: [],",
+      "command": "cd cli && npx vitest run test/released.test.ts test/release-command.test.ts test/ha-proof.test.ts"
+    },
+    {
+      "name": "release --at: a release without a file",
+      "file": "cli/src/release-command.ts",
+      "text": "                if (!existing.includes(version)) {",
+      "replacement": "                if (false) {",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
+    },
+    {
+      "name": "release --at: a complete file is written again",
+      "file": "cli/src/release-command.ts",
+      "text": "    if (release.texts !== undefined) {",
+      "replacement": "    if (false) {",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
+    },
+    {
+      "name": "release --at: another name passes",
+      "file": "cli/src/release-command.ts",
+      "text": "            } else if (snippet.name !== record.name) {",
+      "replacement": "            } else if (false) {",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
+    },
+    {
+      "name": "release --at: another checksum passes",
+      "file": "cli/src/release-command.ts",
+      "text": "            } else if (wrong !== undefined) {\n                problems.push(`the snippet ${named} gives another checksum",
+      "replacement": "            } else if (false) {\n                problems.push(`the snippet ${named} gives another checksum",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
+    },
+    {
+      "name": "release --at: a part more passes",
+      "file": "cli/src/release-command.ts",
+      "text": " ?? [...parts.keys()].find(part => !record.parts.has(part));",
+      "replacement": ";",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
+    },
+    {
+      "name": "release --at: the digests are not compared",
+      "file": "cli/src/release-command.ts",
+      "text": "            if (digests.get(name) !== digest) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
+    },
+    {
+      "name": "release --at: --dry-run writes",
+      "file": "cli/src/release-command.ts",
+      "text": "        if (!dry) {\n            writeFile(file, writeReleaseFile({ ...release, texts, objects }));\n        }",
+      "replacement": "        writeFile(file, writeReleaseFile({ ...release, texts, objects }));",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
+    },
+    {
+      "name": "release --at: no objects",
+      "file": "cli/src/release-command.ts",
+      "text": "writeReleaseFile({ ...release, texts, objects })",
+      "replacement": "writeReleaseFile({ ...release, texts, objects: [] })",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
+    },
+    {
+      "name": "release --at: the guard of today judges the revision",
+      "file": "cli/src/release-command.ts",
+      "text": "painter(project.color), false, 'off', then.revision.name);",
+      "replacement": "painter(project.color), false, 'error', then.revision.name);",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
+    }
+  ]
+}

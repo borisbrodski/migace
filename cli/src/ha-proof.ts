@@ -1,9 +1,10 @@
 import { compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type SchemaModel, stillWorks } from '@openbrod/migace-core';
-import { type ReleaseFile, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
+import { type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
 import { applied, readModel, runOn, runPhase, writeScript } from '@openbrod/migace-postgresql';
 import { count } from './compile-command.js';
 import type { Ha } from './ha.js';
 import type { Project } from './project.js';
+import { releasedState, releasesOf } from './released.js';
 import { type Baseline, ledgerSnippets, type Proof } from './test-command.js';
 
 /** What the proof of the rolling upgrades of a project works on. */
@@ -24,28 +25,22 @@ export interface RollingUpgrades {
  * The proof of the rolling upgrades: one walk for every release of the range, from every baseline of the dumps.
  * An instance of such a release can be running when the upgrade starts, so a database can be finished at it.
  *
- * A walk brings a baseline to the release, with the snippets that the release has, and keeps the schema of that
- * state. Then the script runs its phase `start`, and after every part the kept schema is compared with the schema
+ * A walk brings a baseline to the release, with the snippets as the release files have them and with the views,
+ * functions, procedures and triggers of the release, and keeps the schema of that state. Then the script runs its phase `start`, and after every part the kept schema is compared with the schema
  * of now: an application of the release must still work. Then the script runs its phase `finish`, and the result is
  * compared with `schema/`. A walk is made once: a release with the same state and the same snippets after it as
  * another one has the result of that walk.
  */
 export async function proveRollingUpgrades(input: RollingUpgrades): Promise<void> {
-    const { proof, ha, plan } = input;
-    const made = new Map<string, { release: string, passed: boolean }>();
+    const { proof, ha } = input;
+    const releases = releasesOf(input.project);
+    const made: Made = new Map();
     for (const baseline of input.baselines) {
         for (const release of ha.range) {
-            const label = `ha ${release.release}`;
-            const state = stateAt(plan, ha, release);
-            const key = JSON.stringify([baseline.name, state.snippets.map(snippet => snippet.uid), state.objects.map(object => [object.kind, object.identity, object.checksum])]);
-            const same = made.get(key);
-            if (same) {
-                proof.step(label, `the walk from ${same.release}`, same.passed);
-                continue;
+            const passed = await walk(input, baseline, release, releases, made, `ha ${release.release}`);
+            if (passed !== undefined) {
+                proof.walked(passed);
             }
-            const passed = await walk(input, baseline, release, state, label);
-            made.set(key, { release: release.release, passed });
-            proof.walked(passed);
         }
     }
     const without = ha.range.filter(release => release.definitions === undefined).map(release => release.release);
@@ -55,101 +50,118 @@ export async function proveRollingUpgrades(input: RollingUpgrades): Promise<void
     }
 }
 
-/**
- * The plan that brings a database to a release: the snippets that the release has, as the working tree has them now.
- * The older `schema/` is not kept, so of the views and functions it has those that the release records and that are
- * still the same; a trigger is in no release file.
- */
-function stateAt(plan: Plan, ha: Ha, release: ReleaseFile): Plan {
-    const upTo = snippetsUpTo(ha.files, release.release);
-    return {
-        ...plan,
-        snippets: plan.snippets.filter(snippet => upTo.has(snippet.uid)),
-        objects: plan.objects.filter(object => release.definitions?.get(nameOf(object)) === shortChecksum(object.checksum)),
-    };
-}
+/** The walks that were made, by what they started from: the baseline of the dumps and the state of the release. */
+type Made = Map<string, { release: string, passed: boolean }>;
 
 const nameOf = (object: { kind: string, identity: string }) => `${object.kind} ${object.identity}`;
 
-async function walk(input: RollingUpgrades, baseline: Baseline, release: ReleaseFile, state: Plan, label: string): Promise<boolean> {
-    const { proof, project, script, ha } = input;
+/** Whether the walk passed; nothing for a release that has the result of a walk that was made already. */
+async function walk(input: RollingUpgrades, baseline: Baseline, release: ReleaseFile, releases: ReleaseSet, made: Made, label: string): Promise<boolean | undefined> {
+    const { proof, project, ha } = input;
     const schema = project.settings.get<string>('postgresql.schema');
     const prefix = project.settings.get<string>('ledger.prefix');
     const name = release.release;
     const started = Date.now();
     const database = await input.databases.create();
+    let dump = false;
     try {
         if (!await proof.load(database, baseline, label)) {
             return false;
         }
         const upTo = snippetsUpTo(ha.files, name);
-        const beyond = (await ledgerSnippets(database, schema, prefix)).filter(each => !upTo.has(each.uid)).map(each => each.name);
+        const ledger = await ledgerSnippets(database, schema, prefix);
+        const beyond = ledger.filter(each => !upTo.has(each.uid)).map(each => each.name);
         if (beyond.length > 0) {
             return proof.step(label, `at ${name}: the baseline ${baseline.name} is newer`, false, [
                 `the baseline ${baseline.name} has run ${beyond.join(', ')}, which the release ${name} does not have.`,
                 '  Every walk starts at the baseline of the dumps. Move the HA baseline: mig ha-baseline <release>.',
             ]);
         }
-        const where = `in the walk from the release ${name}`;
-        // The way to the release is the past: the script of the state runs without a phase, as with the application stopped.
-        const reached = await runOn(database, writeScript(state), schema, prefix);
-        if (reached.failure) {
-            return proof.stopped(label, `at ${name}`, reached.failure, baseline.name, `on the way from the baseline ${baseline.name} to the release ${name}`);
+        const state = await releasedState(project, releases, name, new Set(ledger.map(each => each.uid)));
+        if (state.lacking) {
+            return proof.step(label, `at ${name}: the release files lack what it shipped`, false, state.lacking.map(line => `✗ ${line}`));
         }
-        const before = await applied(database, schema, prefix);
-        await finishedAt(database, schema, prefix, release.fingerprint!);
-        proof.step(label, `at ${name}: baseline ${baseline.name}, ${count(before.snippets, 'snippet')}, ${count(before.parts, 'part')}`, true);
-
-        const kept = await readModel(database, schema, prefix);
-        const broken: Array<{ part: string, findings: Incompatibility[] }> = [];
-        const known = new Set<string>();
-        const start = await runPhase(database, script, schema, prefix, 'start', async part => {
-            if (!part.includes(', part ')) {
-                return;
-            }
-            const findings = stillWorks(kept, await readModel(database, schema, prefix)).filter(finding => !known.has(JSON.stringify(finding)));
-            findings.forEach(finding => known.add(JSON.stringify(finding)));
-            if (findings.length > 0) {
-                broken.push({ part, findings });
-            }
-        });
-        if (start.failure) {
-            return proof.stopped(label, 'start', start.failure, baseline.name, where);
+        const key = JSON.stringify([baseline.name, state.plan.snippets.map(snippet => [snippet.uid, snippet.parts.map(each => each.checksum)]),
+            state.plan.objects.map(object => [object.kind, object.identity, object.checksum])]);
+        const same = made.get(key);
+        if (same) {
+            proof.step(label, `the walk from ${same.release}`, same.passed);
+            return undefined;
         }
-        if (broken.length > 0) {
-            return proof.step(label, `start: ${name} no longer works`, false, [
-                ...broken.flatMap(({ part, findings }) => [
-                    `✗ ${part}: an application of the release ${name} no longer works after this part`,
-                    ...findings.map(finding => `    ${finding.rule}: ${finding.message}`),
-                ]),
-                `  Instances of the release ${name} run during the phase start. A part that takes from them what they use belongs in the phase finish: add "phase: finish" to it.`,
-            ]);
-        }
-        const first = await applied(database, schema, prefix);
-        proof.step(label, `start: ${count(first.snippets, 'snippet')}, ${count(first.parts, 'part')}; ${name} still works`, true);
-        if (!objectsKept(input, release, label)) {
-            return false;
-        }
-
-        const finish = await runPhase(database, script, schema, prefix, 'finish');
-        if (finish.failure) {
-            return proof.stopped(label, 'finish', finish.failure, baseline.name, where);
-        }
-        const second = await applied(database, schema, prefix);
-        const differences = compare(input.expected, await readModel(database, schema, prefix));
-        if (differences.length > 0) {
-            return proof.step(label, `finish: ${count(differences.length, 'difference')}`, false, [
-                'A and the finished schema differ',
-                `  expected: ${project.settings.get<string>('schema')}/; actual: the baseline ${baseline.name} at the release ${name}, after the phases start and finish`,
-                ...differencesText(differences).trimEnd().split('\n').map(line => `  ${line}`),
-            ]);
-        }
-        proof.step(label, `finish: ${count(second.snippets, 'snippet')}, ${count(second.parts, 'part')}; A = finished`, true);
-        return proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);
+        dump = true;
+        const passed = await walked(input, database, baseline, release, state.plan, label, started);
+        made.set(key, { release: name, passed });
+        return passed;
     } finally {
-        await proof.dump(database, `ha-${name}-from-${baseline.name}`);
+        if (dump) {
+            await proof.dump(database, `ha-${name}-from-${baseline.name}`);
+        }
         await database.close();
     }
+}
+
+/** The walk itself, on a database that holds the baseline: to the release, through the phase `start`, through the phase `finish`. */
+async function walked(input: RollingUpgrades, database: Database, baseline: Baseline, release: ReleaseFile, state: Plan, label: string, started: number): Promise<boolean> {
+    const { proof, project, script } = input;
+    const schema = project.settings.get<string>('postgresql.schema');
+    const prefix = project.settings.get<string>('ledger.prefix');
+    const name = release.release;
+    const where = `in the walk from the release ${name}`;
+    // The way to the release is the past: the script of the state runs without a phase, as with the application stopped.
+    const reached = await runOn(database, writeScript(state), schema, prefix);
+    if (reached.failure) {
+        return proof.stopped(label, `at ${name}`, reached.failure, baseline.name, `on the way from the baseline ${baseline.name} to the release ${name}`);
+    }
+    const before = await applied(database, schema, prefix);
+    await finishedAt(database, schema, prefix, release.fingerprint!);
+    proof.step(label, `at ${name}: baseline ${baseline.name}, ${count(before.snippets, 'snippet')}, ${count(before.parts, 'part')}`, true);
+
+    const kept = await readModel(database, schema, prefix);
+    const broken: Array<{ part: string, findings: Incompatibility[] }> = [];
+    const known = new Set<string>();
+    const start = await runPhase(database, script, schema, prefix, 'start', async part => {
+        if (!part.includes(', part ')) {
+            return;
+        }
+        const findings = stillWorks(kept, await readModel(database, schema, prefix)).filter(finding => !known.has(JSON.stringify(finding)));
+        findings.forEach(finding => known.add(JSON.stringify(finding)));
+        if (findings.length > 0) {
+            broken.push({ part, findings });
+        }
+    });
+    if (start.failure) {
+        return proof.stopped(label, 'start', start.failure, baseline.name, where);
+    }
+    if (broken.length > 0) {
+        return proof.step(label, `start: ${name} no longer works`, false, [
+            ...broken.flatMap(({ part, findings }) => [
+                `✗ ${part}: an application of the release ${name} no longer works after this part`,
+                ...findings.map(finding => `    ${finding.rule}: ${finding.message}`),
+            ]),
+            `  Instances of the release ${name} run during the phase start. A part that takes from them what they use belongs in the phase finish: add "phase: finish" to it.`,
+        ]);
+    }
+    const first = await applied(database, schema, prefix);
+    proof.step(label, `start: ${count(first.snippets, 'snippet')}, ${count(first.parts, 'part')}; ${name} still works`, true);
+    if (!objectsKept(input, release, label)) {
+        return false;
+    }
+
+    const finish = await runPhase(database, script, schema, prefix, 'finish');
+    if (finish.failure) {
+        return proof.stopped(label, 'finish', finish.failure, baseline.name, where);
+    }
+    const second = await applied(database, schema, prefix);
+    const differences = compare(input.expected, await readModel(database, schema, prefix));
+    if (differences.length > 0) {
+        return proof.step(label, `finish: ${count(differences.length, 'difference')}`, false, [
+            'A and the finished schema differ',
+            `  expected: ${project.settings.get<string>('schema')}/; actual: the baseline ${baseline.name} at the release ${name}, after the phases start and finish`,
+            ...differencesText(differences).trimEnd().split('\n').map(line => `  ${line}`),
+        ]);
+    }
+    proof.step(label, `finish: ${count(second.snippets, 'snippet')}, ${count(second.parts, 'part')}; A = finished`, true);
+    return proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);
 }
 
 /**

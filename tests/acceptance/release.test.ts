@@ -36,7 +36,12 @@ describe('The guard of released snippets, with mig run as a program in a copy of
         expect(dry.code).toBe(0);
         expect(dry.stdout).toContain(`  would remove "changed:" from ${STATUS}\nNothing was written.\n`);
         expect(released.code).toBe(0);
-        expect(fs.readFileSync(path.join(folder, 'releases/1.3.0.yaml'), 'utf8')).toMatch(/\nbased-on: \[ 1\.2\.1 \]\nsnippets:\n {2}\S+: \{ name: 20260907-1000-customer-email, parts: \{ .* \} \}\nchanged:\n {2}01JG1D5R8Y3B6F9J2L4N7Q0T3W:\n {4}name: 20260518-1000-order-status\n {4}parts: \{ .* \}\n {4}reason: Orders without an id never existed\n$/);
+        expect(fs.readFileSync(path.join(folder, 'releases/1.3.0.yaml'), 'utf8')).toMatch(/\nbased-on: \[ 1\.2\.1 \]\nchecksums:\n {2}\S+: \{ name: 20260907-1000-customer-email, parts: \{ .* \} \}\nchanged:\n {2}01JG1D5R8Y3B6F9J2L4N7Q0T3W:\n {4}name: 20260518-1000-order-status\n {4}parts: \{ .* \}\n {4}reason: Orders without an id never existed\nobjects:\n/);
+        // M7.11-AC-01: the release keeps the two snippets themselves, the changed one in its new text and without the line of the reason.
+        const kept = fs.readFileSync(path.join(folder, 'releases/1.3.0.yaml'), 'utf8').split('\nsnippets:\n')[1];
+        expect(kept.split('\n').filter(line => line.startsWith('  - '))).toEqual(['  - migration: 20260518-1000-order-status', '  - migration: 20260907-1000-customer-email']);
+        expect(kept).toContain('where o.status_id is null and o.id > 0');
+        expect(kept).not.toContain('changed:');
         expect(fs.readFileSync(path.join(folder, STATUS), 'utf8')).not.toContain('changed:');
         expect(mig(['compile'], folder).stderr).not.toMatch(/released snippet/);
     });

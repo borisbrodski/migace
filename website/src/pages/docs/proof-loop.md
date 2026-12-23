@@ -105,30 +105,29 @@ The first baseline of a project is made by `mig baseline <name>`: an install of 
 When no store is on 1.0.0 any more, the baseline moves forward, to a later release. That happens rarely, perhaps once in two years.
 
 ```text
-$ mig baseline 1.2.1 --at 1.2.1
+$ mig baseline 1.2.1 --release 1.2.1
 1.0.0      loaded from baselines/1.0.0/                     ok
-1.2.1      step 1 of 1: 1.2.1 at 4c1d9e2                    ok
+1.2.1      step 1 of 1: the release 1.2.1                   ok
 1.2.1      migrated: 9 snippets, 21 parts                   ok
 1.2.1      test data: customer, order_status, orders, revi… ok
-1.2.1      compared: A = B                                  ok
 1.2.1      run again: nothing left to do                    ok
 
 wrote baselines/1.2.1/1.2.1.sql
-  the baseline 1.0.0, migrated to 1.2.1 at 4c1d9e2, which is the release 1.2.1
+  the baseline 1.0.0, migrated to the release 1.2.1 as the release files have it
   9 snippets ran: 20260302-0900-customer-loyalty, ...
   6 tables, 29 rows: book 3, customer 5, order_item 5, order_status 6, orders 8, review 2
 removed baselines/1.0.0/
 ```
 
-`--at` names a git revision: a tag, a branch or a commit id. MIG-Ace reads the project as it was then, its snippets in the text of that time and its `schema/` of that time, migrates the old baseline with it, and compares the result with that `schema/`. Only a proven result is written. So the new baseline is what a database of release 1.2.1 really looks like, also for a part that was [changed afterwards](/docs/fixing-mistakes/).
+`--release` names a release. MIG-Ace takes the snippets as the [release files](/docs/releases-and-branches/#what-a-release-keeps) have them, in the text that was shipped, migrates the old baseline with them and their test data, and gives it the views, functions, procedures and triggers of that release. So the new baseline is what a database of release 1.2.1 really looks like, also for a part that was [changed afterwards](/docs/fixing-mistakes/). No git history is read.
 
-Your working tree is not touched: the files of the revision are read out of git into a temporary folder.
+A release file keeps no tables: the tables of the new baseline are what the old baseline and the released snippets give. `mig test` then proves, as always, that this baseline reaches `schema/`.
 
-A baseline stands at a released state. In a project with release files, `--at` takes a revision at which every snippet is listed in a release file of that revision. For a commit between two releases the command stops and names the snippets that are not released there.
+`mig baseline 1.2.1 --at <revision>` is the other way. It names a git revision, a tag, a branch or a commit id, reads the project as it was then, and compares the result with the `schema/` of that revision as well. Your working tree is not touched: the files of the revision are read out of git into a temporary folder. A baseline stands at a released state: `--at` takes a revision at which every snippet is listed in a release file of that revision, and for a commit between two releases the command stops and names the snippets that are not released there.
 
 ### A baseline is a settled state
 
-A baseline should stand where the history has come to rest: a year or two back, when the problems of that time are solved. It should not stand in the middle of a series of corrections. So `mig baseline --at` and [`mig archive`](/docs/releases-and-branches/#archiving-old-snippets) look at what came after the baseline, and stop when they find a sign that it is not settled:
+A baseline should stand where the history has come to rest: a year or two back, when the problems of that time are solved. It should not stand in the middle of a series of corrections. So a move of the baseline, with `--release` or `--at`, and [`mig archive`](/docs/releases-and-branches/#archiving-old-snippets) look at what came after the baseline, and stop when they find a sign that it is not settled:
 
 - a part that the baseline skipped because its `when` was false, unless the condition is `ran …`. The part still runs on a database where the condition becomes true;
 - a snippet that came after the baseline and asks, with `ran …`, about a part that the baseline has run. That is a repair which is still to come;
@@ -136,17 +135,17 @@ A baseline should stand where the history has come to rest: a year or two back, 
 - a part that failed or is not finished in the ledger of the baseline.
 
 ```text
-$ mig baseline 1.2.0 --at 1.2.0
+$ mig baseline 1.2.0 --release 1.2.0
 ...
 The baseline 1.2.0 is not at a settled state:
   20260622-0900-repair-order-status: it comes after the baseline and asks whether 20260518-1000-order-status, part link-status ran, which the baseline has run. A repair is still to come.
   20260518-1000-order-status: the baseline has run it, and release 1.2.1, which the baseline has not reached, changes it.
-A baseline should be a settled state, with its corrections behind it. Choose an older or a later revision for it, or confirm with --accept-unsettled.
+A baseline should be a settled state, with its corrections behind it. Choose an older or a later release for it, or confirm with --accept-unsettled.
 
 Not written: the baseline 1.0.0 stays as it is.
 ```
 
-Release 1.2.0 of the bookshop is such a place: it has the [mistake of `order-status`](/docs/fixing-mistakes/), and the repair comes with 1.2.1. A baseline at 1.2.1 has no sign. If you know that the state is right, `--accept-unsettled` goes on and prints the signs as a note. `mig archive --dry-run` prints them and never stops. A first baseline, made without `--at`, is an install of the schema of now and is not checked.
+Release 1.2.0 of the bookshop is such a place: it has the [mistake of `order-status`](/docs/fixing-mistakes/), and the repair comes with 1.2.1. A baseline at 1.2.1 has no sign. If you know that the state is right, `--accept-unsettled` goes on and prints the signs as a note. `mig archive --dry-run` prints them and never stops. A first baseline is an install of the schema of now and is not checked.
 
 ### A concrete upgrade path
 
@@ -155,14 +154,12 @@ Some mistakes show only on one path: a database that ran the first version of a 
 ```text
 $ mig test --path 1.2.0,1.2.1
 1.0.0      loaded from baselines/1.0.0/                     ok
-1.2.0      step 1 of 3: 1.2.0 at 8a02f6b                    ok
+1.2.0      step 1 of 3: the release 1.2.0                   ok
 1.2.0      migrated: 8 snippets, 20 parts                   ok
 1.2.0      test data: customer, order_status, orders, revi… ok
-1.2.0      compared: A = B                                  ok
-1.2.1      step 2 of 3: 1.2.1 at 4c1d9e2                    ok
+1.2.1      step 2 of 3: the release 1.2.1                   ok
 1.2.1      migrated: 1 snippet, 1 part                      ok
 1.2.1      test data: no rows                               ok
-1.2.1      compared: A = B                                  ok
 tree       step 3 of 3: the working tree                    ok
 tree       migrated: 1 snippet, 1 part                      ok
 tree       test data: no rows                               ok
@@ -172,9 +169,9 @@ tree       run again: nothing left to do                    ok
 Proven on the path 1.0.0, 1.2.0, 1.2.1, working tree.
 ```
 
-One database goes through all steps. At each revision the script of that time runs on it and the result is compared with the `schema/` of that time. The last step is your working tree. With `--dump <folder>` the database is written after every step, so you can look at the rows in between.
+One database goes through all steps. At each release its snippets run as they were shipped, with their test data, and the views, functions, procedures and triggers become those of the release: all of it comes from the [release files](/docs/releases-and-branches/#what-a-release-keeps). The last step is your working tree, which is compared with `schema/`. With `--dump <folder>` the database is written after every step, so you can look at the rows in between.
 
-Both options need the git history. A pipeline usually runs `mig test` without them.
+A name in the path that is no release is a git revision: a tag, a branch or a commit id. Then the project as it was at that revision runs, and the result is compared with the `schema/` of that revision. Both kinds can stand in one path. Where a tag has the name of a release, write it as `tags/1.2.0` to read it from git.
 
 ## The temporary databases
 

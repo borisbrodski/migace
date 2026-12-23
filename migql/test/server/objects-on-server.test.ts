@@ -153,3 +153,61 @@ describe('Replacing objects while the application works', () => {
         expect(await run(database, changed, quick)).toContain('view v: replaced');
     });
 });
+
+// M7.11-AC-11: a view and a column, from question 123. Without rolling upgrades.
+describe('A view of an older release on a column that a snippet of a newer release changes', () => {
+    const OLDER = {
+        tables: 'create table orders (id bigint primary key, total integer not null, handled boolean, note varchar(10));\n',
+        objects: 'create view v_totals as select sum(total) as total from orders;\ncreate view v_handled as select id from orders where handled;\ncreate view v_both as select t.total, h.id from v_totals t, v_handled h;\n',
+    };
+    const CHANGE = {
+        '20260302-0900-a': SNIPPET['20260302-0900-a'],
+        '20260309-0900-b': ['parts:', '  - widen:', '      do: alter table orders alter column total type bigint', '  - drop:', '      do: alter table orders drop column handled'],
+    };
+    const NEWER = {
+        tables: 'create table orders (id bigint primary key, total bigint not null, note varchar(10));\n',
+        // The view of the totals in a new form; the view on the column that goes, and the view built on both, are gone.
+        objects: 'create view v_totals as select sum(total) as total, count(*) as orders from orders;\n',
+    };
+    const scriptOfRelease = (snippets: Record<string, string[]>, schema: { tables: string, objects: string }) =>
+        scriptWith(snippets, { schemaFolder: folderWith({ '10-tables.sql': schema.tables, '20-objects.sql': schema.objects }) });
+
+    test('upgrades: the views that use the column go before the part, the view of schema/ comes back in its new form, and the views that schema/ no longer has stay gone', async () => {
+        const database = await emptyDatabase();
+        await run(database, await scriptOfRelease(SNIPPET, OLDER));
+        const admin = await connect(database);
+        await admin.query('insert into orders (id, total, handled) select id, id, id % 2 = 0 from generate_series(1, 100) as id');
+        await admin.query('grant select on v_totals to public');
+        await admin.end();
+        const fresh = await emptyDatabase();
+        await run(fresh, await scriptOfRelease(CHANGE, NEWER));
+
+        const { failure } = await run(database, await scriptOfRelease(CHANGE, NEWER)).then(() => ({ failure: undefined }), (error: Error) => ({ failure: error.message }));
+
+        expect(failure).toBeUndefined();
+        expect(await rows(database, "select viewname from pg_views where schemaname = 'public' order by viewname")).toEqual([{ viewname: 'v_totals' }]);
+        expect(await rows(database, 'select total::text, orders::text from v_totals')).toEqual([{ total: '5050', orders: '100' }]);
+        expect(await rows(database, "select data_type from information_schema.columns where table_name = 'orders' and column_name in ('total', 'handled')")).toEqual([{ data_type: 'bigint' }]);
+        expect(await rows(database, "select has_table_privilege('public', 'v_totals', 'select') as granted")).toEqual([{ granted: true }]);
+        expect(differencesText(compare(await model(fresh), await model(database)))).toBe('');
+        // The ledger says what went, and keeps the definition of a view that does not come back.
+        const log = await rows(database, "select event, part, message from mig_log where event in ('view dropped', 'views dropped') order by id");
+        expect(log.map(each => `${each.event} at ${each.part}: ${String(each.message).split(' as ')[0]}`)).toEqual([
+            'view dropped at widen: create view public.v_both',
+            'views dropped at widen: v_totals, v_both',
+            'view dropped at drop: create view public.v_handled',
+            'views dropped at drop: v_handled',
+        ]);
+    });
+
+    test('runs a second time and does nothing', async () => {
+        const database = await emptyDatabase();
+        await run(database, await scriptOfRelease(SNIPPET, OLDER));
+        await run(database, await scriptOfRelease(CHANGE, NEWER));
+        const before = await rows(database, 'select count(*)::integer as runs from mig_part_run');
+
+        await run(database, await scriptOfRelease(CHANGE, NEWER));
+
+        expect(await rows(database, 'select count(*)::integer as runs from mig_part_run')).toEqual(before);
+    });
+});

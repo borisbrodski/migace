@@ -10,11 +10,34 @@ const MIGRATIONS = fs.readdirSync(path.join(BOOKSHOP, 'migrations')).sort();
 const file = (slug: string) => MIGRATIONS.find(name => name.endsWith(`-${slug}.migql.yaml`))!;
 const STATUS = file('order-status');
 const REASON = 'Status values were matched exactly; now case and spaces are ignored';
+const VIEWS = 'schema/110-views.sql';
+const FUNCTIONS = 'schema/120-functions.sql';
+const bookshop = (name: string) => fs.readFileSync(path.join(BOOKSHOP, name), 'utf8');
+
+/**
+ * The views and functions that the bookshop had up to 1.1.1, which are those of its baseline 1.0.0: the totals of the
+ * orders without the day of the last order, no view of the best customers, and no procedure that cancels open orders,
+ * since the table of the statuses came with 1.2.0.
+ */
+function objectsBefore(): Record<string, string> {
+    const views = bookshop(VIEWS);
+    const functions = bookshop(FUNCTIONS);
+    const before = {
+        [VIEWS]: views.slice(0, views.indexOf('-- Built on v_order_totals')).replace('sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n', 'sum(o.total_cents) as total_cents\n').trimEnd() + '\n',
+        [FUNCTIONS]: functions.slice(0, functions.indexOf('-- Called by a nightly job')).trimEnd() + '\n',
+    };
+    expect(before[VIEWS]).not.toContain('last_order_at');
+    expect(before[VIEWS].match(/create view/g)).toHaveLength(1);
+    expect(before[FUNCTIONS]).toContain('create trigger');
+    expect(before[FUNCTIONS]).not.toContain('create procedure');
+    return before;
+}
 
 /**
  * The history of the bookshop, as the website tells it, made again with `mig release`:
  * 1.1.0, the hotfix 1.1.1 on the 1.1 line, 1.2.0 on the main line, and 1.2.1 after the merge of the 1.1 line,
  * which corrects the released snippet order-status. The snippet customer-email is not released yet.
+ * The views and functions of today came with 1.2.0.
  */
 async function history(): Promise<string> {
     const folder = bookshopCopy();
@@ -32,6 +55,9 @@ async function history(): Promise<string> {
         return run.stdout;
     };
 
+    const objects = (files: Record<string, string>) => Object.entries(files).forEach(([name, text]) => fs.writeFileSync(path.join(folder, name), text));
+
+    objects(objectsBefore());
     add('customer-loyalty', 'review-table');
     await release('1.1.0', new Date(2026, 2, 20));
 
@@ -42,6 +68,7 @@ async function history(): Promise<string> {
     fs.rmSync(path.join(releases, '1.1.1.yaml'));
 
     // The main line does not know 1.1.1 yet. Its order-status compares the status exactly, which is the mistake.
+    objects({ [VIEWS]: bookshop(VIEWS), [FUNCTIONS]: bookshop(FUNCTIONS) });
     add('order-status', 'orders-ship-by', 'book-price-check', 'book-title-search', 'order-total-bigint');
     const corrected = fs.readFileSync(path.join(migrations, STATUS), 'utf8');
     expect(corrected).toContain('where s.code = upper(trim(o.status)))');

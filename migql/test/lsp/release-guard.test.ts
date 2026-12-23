@@ -143,7 +143,7 @@ describe('The language server and a released snippet', () => {
 
         const { diagnostics, actions } = await inEditor(folder);
 
-        expect(diagnostics.map(each => `${each.severity} ${each.code} ${String(each.message).slice(-68)}`)).toEqual([`${DiagnosticSeverity.Warning} ${RELEASED_PART} The reason is missing: write it behind "changed:", or undo the edit.`]);
+        expect(diagnostics.map(each => `${each.severity} ${each.code} ${String(each.message).split('\n')[0].slice(-68)}`)).toEqual([`${DiagnosticSeverity.Warning} ${RELEASED_PART} The reason is missing: write it behind "changed:", or undo the edit.`]);
         expect(actions).toEqual([]);
     });
 

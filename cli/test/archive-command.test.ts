@@ -420,6 +420,6 @@ describe('mig archive and a baseline that is not at a settled state', () => {
 
         expect(code).toBe(0);
         expect(stdout + stderr).not.toContain('settled');
-        expect((await mig(['baseline', 'other', '--accept-unsettled'], { cwd: folder }))).toMatchObject({ code: 2, stderr: 'mig baseline: --keep, --from and --accept-unsettled belong to --at <revision>, which moves the baseline.\n' });
+        expect((await mig(['baseline', 'other', '--accept-unsettled'], { cwd: folder }))).toMatchObject({ code: 2, stderr: 'mig baseline: --keep, --from and --accept-unsettled belong to --release <release> or --at <revision>, which move the baseline.\n' });
     });
 });

@@ -39,11 +39,11 @@ export function unsettledNote(baseline: string, signs: UnsettledSign[]): string[
 }
 
 /** The signs as the message of a command that stops. */
-export function unsettledStop(baseline: string, signs: UnsettledSign[]): string {
+export function unsettledStop(baseline: string, signs: UnsettledSign[], choose: 'release' | 'revision' = 'revision'): string {
     return [
         `The baseline ${baseline} is not at a settled state:`,
         ...signs.map(sign => `  ${signText(sign)}`),
-        `A baseline should be a settled state, with its corrections behind it. Choose an older or a later revision for it, or confirm with --${ACCEPT_UNSETTLED.name}.`,
+        `A baseline should be a settled state, with its corrections behind it. Choose an older or a later ${choose} for it, or confirm with --${ACCEPT_UNSETTLED.name}.`,
         '',
     ].join('\n');
 }

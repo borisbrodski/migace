@@ -27,7 +27,7 @@ A project is a folder with a file `migace.yaml`; an empty file is a valid one. E
 
 ## Editors
 
-`schemas/migql.schema.json` in this package is a JSON Schema for snippet files (`*.migql.yaml`). An editor with YAML support can use it for completion and checks.
+`schemas/migql.schema.json` in this package is a JSON Schema for snippet files (`*.migql.yaml`). An editor with YAML support can use it for completion and checks. `schemas/release.schema.json` next to it describes a release file (`releases/<version>.yaml`), which `mig release` writes and nobody edits.
 
 ## More
 

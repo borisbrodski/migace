@@ -190,13 +190,13 @@
     {
       "name": "read: an unknown key passes",
       "file": "migql/src/releases/release-file.ts",
-      "text": "        if (!KEYS.includes(key)) {",
+      "text": "        if (!keys.includes(key)) {",
       "replacement": "        if (false) {"
     },
     {
       "name": "read: a missing key passes",
       "file": "migql/src/releases/release-file.ts",
-      "text": "        if (!values.has(key)) {\n            problems.push({ line: 1, column: 1, message: `The key \"${key}\" is missing.` });",
+      "text": "        if (!values.has(key) && !(key === 'snippets' && listAt >= 0)) {\n            problems.push({ line: 1, column: 1, message: `The key \"${key}\" is missing.` });",
       "replacement": "        if (false) {\n            problems.push({ line: 1, column: 1, message: `The key \"${key}\" is missing.` });"
     },
     {

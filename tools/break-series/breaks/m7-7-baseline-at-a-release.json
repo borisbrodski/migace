@@ -22,7 +22,7 @@
     {
       "name": "baseline: the reached releases are not given",
       "file": "cli/src/baseline-command.ts",
-      "text": "await signsOf(project, database, released?.reached);",
+      "text": "await signsOf(project, database, move.reached);",
       "replacement": "await signsOf(project, database);"
     },
     {

@@ -2,14 +2,16 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@openbrod/migace-core';
 import { fingerprintOf, writeScript } from '@openbrod/migace-postgresql';
-import { guardSnippets, readReleaseFile, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, shortChecksum, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@openbrod/migace-migql';
+import { guardSnippets, readReleaseFile, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, releaseObjectsOf, shortChecksum, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@openbrod/migace-migql';
+import { sameChecksum } from '@openbrod/migace-migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import type { Environment } from './environment.js';
 import { compiledOf, count, shownPath, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { haOf, rangeWarning } from './ha.js';
 import { painter } from './paint.js';
-import { PROJECT_OPTIONS, projectOf } from './project.js';
+import { withProjectsAt } from './path.js';
+import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 
 /** What a release takes from outside: the day. A test gives its own. */
 export interface ReleaseSources {
@@ -18,7 +20,8 @@ export interface ReleaseSources {
 
 /**
  * `mig release <version>`: writes the file of the release, which lists the snippets that are new or changed with the
- * checksums of their parts, and the fingerprint of the script of the release. It compiles the project and does not prove it; the proof is `mig test`, which the release
+ * checksums of their parts, holds these snippets and the views, functions, procedures and triggers of `schema/`, and
+ * has the fingerprint of the script of the release. It compiles the project and does not prove it; the proof is `mig test`, which the release
  * build runs before. The findings of the guard of released snippets are errors here.
  */
 export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSources = { now: () => new Date() }): Command {
@@ -31,6 +34,7 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             { name: 'dry-run', description: 'Does every check and prints what would be written. Writes and changes no file.' },
             { name: HA_RELEVANT, description: 'With ha.enabled: instances of this release can be running when the next upgrade starts. On a release that has its file, changes the key.' },
             { name: NOT_HA_RELEVANT, description: 'With ha.enabled: no instance of this release runs when the next upgrade starts, such as a release for a test environment only.' },
+            { name: AT, value: 'revision', description: 'On a release that has its file in the form before: adds the snippets and the views and functions of the release, read from this git revision.' },
         ],
         async run(invocation: Invocation) {
             const { args, environment, options } = invocation;
@@ -46,6 +50,13 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             const shown = (file: string) => shownPath(project.settings.folder, file);
             const file = path.join(project.releases, version + RELEASE_ENDING);
             const existing = fs.existsSync(project.releases) ? fs.readdirSync(project.releases).filter(name => name.endsWith(RELEASE_ENDING)).map(name => name.slice(0, -RELEASE_ENDING.length)) : [];
+            const at = options.get(AT) as string | undefined;
+            if (at !== undefined) {
+                if (!existing.includes(version)) {
+                    throw new UsageError(`--${AT} completes the file of a release that exists, and there is no ${shown(file)}. Without --${AT}, mig release writes the release of the working tree.`);
+                }
+                return await completed(version, at, file, shown(file), project, databases, invocation);
+            }
             const ha = project.settings.get<boolean>('ha.enabled');
             const given = givenRelevance(options, ha);
             if (existing.includes(version) && given !== undefined) {
@@ -75,9 +86,12 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             // must leave each as it is while instances of this release run.
             const definitions = new Map(compiled.plan.objects.filter(object => object.kind !== 'trigger')
                 .map(object => [`${object.kind} ${object.identity}`, shortChecksum(object.checksum)]));
+            // The release keeps what it ships: its snippets as their files have them, and the views, functions, procedures
+            // and triggers of schema/. A database of this release can be built again from the release files alone.
             const release: ReleaseFile = {
                 release: version, date: dayOf(sources.now()), fingerprint, ...listed,
                 ...(haRelevant === undefined ? {} : { haRelevant, definitions }),
+                objects: releaseObjectsOf(compiled.plan.objects),
             };
             const migrations = project.folder('migrations');
             // The snippets that say why they changed: the release records the change, so the line has done its work.
@@ -117,8 +131,79 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
     };
 }
 
+const AT = 'at';
 const HA_RELEVANT = 'ha-relevant';
 const NOT_HA_RELEVANT = 'not-ha-relevant';
+
+/**
+ * `mig release <version> --at <revision>`: completes a release file of the form before, which has checksums only.
+ * The snippets and the views, functions, procedures and triggers are read from the project at the revision that the
+ * user names; nothing looks for the revision. Every snippet must give the checksums that the file records, and every
+ * view and function the digest, where the file has digests: only then the revision is the release, and the file is
+ * written again with what it shipped. Nothing else of it changes.
+ */
+async function completed(version: string, at: string, file: string, shown: string, project: Project, databases: DatabaseProvider, invocation: Invocation): Promise<number> {
+    const { stdout, stderr } = invocation.environment;
+    const read = readReleaseFile(fs.readFileSync(file, 'utf8'));
+    if (!read.file) {
+        throw new UsageError(`${shown} cannot be read: ${read.problems[0]?.message ?? 'it is no release file'}`);
+    }
+    const release = read.file;
+    if (release.texts !== undefined) {
+        stdout.write(`${shown} keeps its snippets and its views, functions, procedures and triggers already.\n`);
+        return EXIT.done;
+    }
+    return await withProjectsAt([at], project, invocation, databases, async ([then]) => {
+        // The project at the revision is history: the guard of released snippets is not asked.
+        const compiled = await compiledOf(then.project, then.invocation, painter(project.color), false, 'off', then.revision.name);
+        if (!compiled) {
+            return EXIT.problem;
+        }
+        const snippets = new Map(guardSnippets(compiled.loaded.snippets).map(each => [each.uid, each]));
+        const problems: string[] = [];
+        const texts = new Map<string, string>();
+        for (const [uid, record] of [...release.snippets, ...release.changed]) {
+            const snippet = snippets.get(uid);
+            const named = `${record.name} (${uid})`;
+            const parts = new Map(snippet?.parts.map(part => [part.name, part.checksum]));
+            const wrong = [...record.parts].find(([part, checksum]) => !parts.has(part) || !sameChecksum(checksum, parts.get(part)!))?.[0] ?? [...parts.keys()].find(part => !record.parts.has(part));
+            if (!snippet) {
+                problems.push(`the revision has no snippet ${named}, which ${shown} records`);
+            } else if (snippet.name !== record.name) {
+                problems.push(`the snippet ${named} has the name ${snippet.name} at the revision`);
+            } else if (wrong !== undefined) {
+                problems.push(`the snippet ${named} gives another checksum for the part "${wrong}" than ${shown} records`);
+            } else {
+                texts.set(uid, snippet.text!);
+            }
+        }
+        const digests = new Map(compiled.plan.objects.map(object => [`${object.kind} ${object.identity}`, shortChecksum(object.checksum)]));
+        for (const [name, digest] of release.definitions ?? []) {
+            if (digests.get(name) !== digest) {
+                problems.push(digests.has(name) ? `the ${name} has another definition than ${shown} records` : `the revision has no ${name}, which ${shown} records`);
+            }
+        }
+        if (problems.length > 0) {
+            stderr.write([`mig release: the revision ${then.revision.name} is not the release ${version}:`, ...problems.map(problem => `  ${problem}`),
+                'Nothing was changed. Give the revision at which the release was made, such as its tag.', ''].join('\n'));
+            return EXIT.problem;
+        }
+        const objects = releaseObjectsOf(compiled.plan.objects);
+        const dry = invocation.options.has('dry-run');
+        if (!dry) {
+            writeFile(file, writeReleaseFile({ ...release, texts, objects }));
+        }
+        stdout.write([
+            `${dry ? 'would complete' : 'completed'} ${shown} from ${then.revision.name} at ${then.revision.short}`,
+            `  ${count(texts.size, 'snippet')}`,
+            ...[...release.snippets, ...release.changed].map(([, record]) => `    ${record.name}, ${count(record.parts.size, 'part')}`),
+            `  ${objects.length} view${objects.length === 1 ? '' : 's'}, function${objects.length === 1 ? '' : 's'}, procedure${objects.length === 1 ? '' : 's'} or trigger${objects.length === 1 ? '' : 's'}`,
+            ...(dry ? ['Nothing was written.'] : []),
+            '',
+        ].join('\n'));
+        return EXIT.done;
+    });
+}
 
 /** What the two options say about the release, or nothing without them. They are for a project with rolling upgrades. */
 function givenRelevance(options: Invocation['options'], ha: boolean): boolean | undefined {

@@ -7,12 +7,13 @@ import { count, expectedSchema, failureText, planOf, slashes, writeFile } from '
 import { UsageError } from './errors.js';
 import { notNewerThanHaBaseline } from './ha.js';
 import { type Painter, painter } from './paint.js';
-import { startOf, stepAt, withProjectsAt } from './path.js';
+import { startOf, stepAt, stepAtRelease, type Stepped, withProjectsAt } from './path.js';
 import { configuredModel, type LanguageModel, LlmFailed } from './llm.js';
 import { contextBuilder, earlierDescriptions } from './llm-context.js';
 import { plainColumns, questionFor, rowsOf, SYSTEM } from './llm-rows.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
-import { readReleases } from '@openbrod/migace-migql';
+import { readReleases, RELEASE_ENDING } from '@openbrod/migace-migql';
+import { releasesOf } from './released.js';
 import { ACCEPT_UNSETTLED, atRelease, notAtRelease, signsOf, unsettledNote, unsettledStop } from './settled.js';
 import { Proof } from './test-command.js';
 
@@ -30,10 +31,11 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             { name: 'replace', description: 'Makes a baseline again whose name exists already.' },
             { name: 'no-llm', description: 'Makes the baseline without an LLM, also when llm.endpoint is set.' },
             { name: 'llm-rows', value: 'number', description: 'The number of rows per table that the LLM writes; default 5, at most 100.' },
+            { name: 'release', value: 'release', description: 'Moves the baseline to a release: migrates the baseline that exists with the snippets as the release files have them, and saves the dump with the views and functions of the release.' },
             { name: 'at', value: 'revision', description: 'Moves the baseline: migrates the baseline that exists with the project as it was at this git revision, proves it, and saves the dump.' },
-            { name: 'from', value: 'baseline', description: 'With --at: the baseline to start from, where the project has several.' },
-            { name: 'keep', description: 'With --at: keeps the old baseline.' },
-            { ...ACCEPT_UNSETTLED, description: `With --at: ${ACCEPT_UNSETTLED.description.charAt(0).toLowerCase()}${ACCEPT_UNSETTLED.description.slice(1)}` },
+            { name: 'from', value: 'baseline', description: 'With --release or --at: the baseline to start from, where the project has several.' },
+            { name: 'keep', description: 'With --release or --at: keeps the old baseline.' },
+            { ...ACCEPT_UNSETTLED, description: `With --release or --at: ${ACCEPT_UNSETTLED.description.charAt(0).toLowerCase()}${ACCEPT_UNSETTLED.description.slice(1)}` },
         ],
         async run(invocation: Invocation) {
             const [name] = invocation.args;
@@ -48,11 +50,18 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             }
             const paint = painter(project.color);
             const at = invocation.options.get('at') as string | undefined;
+            const release = invocation.options.get('release') as string | undefined;
+            if (at !== undefined && release !== undefined) {
+                throw new UsageError('give one of --release and --at, not both: --release reads the release files, --at reads a revision of git.');
+            }
+            if (release !== undefined) {
+                return await movedToRelease(name, release, project, databases, invocation, paint);
+            }
             if (at !== undefined) {
                 return await moved(name, at, project, databases, invocation, paint);
             }
             if (invocation.options.has('keep') || invocation.options.has('from') || invocation.options.has(ACCEPT_UNSETTLED.name)) {
-                throw new UsageError(`--keep, --from and --${ACCEPT_UNSETTLED.name} belong to --at <revision>, which moves the baseline.`);
+                throw new UsageError(`--keep, --from and --${ACCEPT_UNSETTLED.name} belong to --release <release> or --at <revision>, which move the baseline.`);
             }
             const llm = languageModel(project, invocation);
             const plan = await planOf(project, invocation, paint);
@@ -151,17 +160,47 @@ async function fixedTimes(database: Database, schema: string, prefix: string): P
     }
 }
 
+/** The baseline that a move starts from. */
+const NONE_TO_MOVE = 'there is no baseline to move. Without --release and --at, mig baseline makes one of the schema of now.';
+
+/**
+ * `mig baseline <name> --release <release>`: moves the baseline to a release, from the release files alone. The
+ * baseline that exists is migrated with the snippets as the releases shipped them, with their test data, and gets
+ * the views, functions, procedures and triggers of the release. No `schema/` of the release exists, so its tables
+ * are not compared; the tables are what the baseline and the released snippets give. No git and no LLM is asked.
+ */
+async function movedToRelease(name: string, release: string, project: Project, databases: DatabaseProvider, invocation: Invocation, paint: Painter): Promise<number> {
+    const old = startOf(project, invocation.options.get('from') as string | undefined, NONE_TO_MOVE);
+    const releases = releasesOf(project);
+    const known = releases.files.map(file => file.release);
+    if (!known.includes(release)) {
+        throw new UsageError(`there is no release ${release}: ${path.basename(project.releases)}/${release}${RELEASE_ENDING} does not exist.${known.length > 0 ? ` The releases: ${known.join(', ')}.` : ''}`);
+    }
+    // A baseline at the release has run every snippet that the release has.
+    notNewerThanHaBaseline(project, releases.at(release));
+    const proof = new Proof(project, databases, invocation, paint, undefined);
+    const database = await databases.create();
+    try {
+        const loaded = await proof.load(database, old);
+        const before = loaded ? await ledgerNames(database, project) : [];
+        const stepped = loaded ? await stepAtRelease(proof, database, project, releases, release, { step: 1, steps: 1 }) : undefined;
+        return await saved({
+            name, old, project, at: project, database, proof, stepped, before, invocation, paint,
+            target: `the release ${release}`, how: `the release ${release} as the release files have it`, reached: releases.upTo(release), choose: 'release',
+        });
+    } finally {
+        await database.close();
+    }
+}
+
 /**
  * `mig baseline <name> --at <revision>`: moves the baseline. The baseline that exists is migrated with the script of
  * the project as it was at the revision, with the test data of the snippets that run, and compared with the
- * `schema/` of that revision. Only a proven result is written; then the old baseline goes, unless `--keep` is given.
- * No LLM is asked: the rows are those of the old baseline and of the test data.
+ * `schema/` of that revision. No LLM is asked: the rows are those of the old baseline and of the test data.
  */
 async function moved(name: string, at: string, project: Project, databases: DatabaseProvider, invocation: Invocation, paint: Painter): Promise<number> {
-    const { stdout } = invocation.environment;
-    const old = startOf(project, invocation.options.get('from') as string | undefined, 'there is no baseline to move. Without --at, mig baseline makes one of the schema of now.');
+    const old = startOf(project, invocation.options.get('from') as string | undefined, NONE_TO_MOVE);
     const proof = new Proof(project, databases, invocation, paint, undefined);
-    const shown = (file: string) => slashes(path.relative(project.settings.folder, file));
     return await withProjectsAt([at], project, invocation, databases, async ([then]) => {
         // In a project with releases a baseline stands at a release. A project without release files has no such rule.
         const released = readReleases(project.releases).files.length > 0 ? await atRelease(then.project) : undefined;
@@ -173,61 +212,105 @@ async function moved(name: string, at: string, project: Project, databases: Data
         // A baseline at the revision has run every snippet that a release of the revision lists.
         const atRevision = readReleases(then.project.releases).set;
         notNewerThanHaBaseline(project, atRevision.uids().map(uid => ({ uid, name: atRevision.records(uid).at(-1)!.name })));
-        const schema = then.project.settings.get<string>('postgresql.schema');
-        const prefix = then.project.settings.get<string>('ledger.prefix');
-        const snippets = async (database: Database) => (await database.query(`select name from ${quoted(schema)}.${quoted(`${prefix}snippet`)} order by name`)).map(row => String(row.name));
         const database = await databases.create();
         try {
             const loaded = await proof.load(database, old);
-            const before = loaded ? await snippets(database) : [];
+            const before = loaded ? await ledgerNames(database, then.project) : [];
             const stepped = loaded ? await stepAt(proof, database, then, paint, { step: 1, steps: 1 }) : undefined;
-            const proven = stepped !== undefined && await proof.again(database, stepped.label, stepped.script, stepped.model, then.project) && stepped.covered;
-            proof.notes();
-            if (!proven) {
-                stdout.write(`\n${paint('error', 'Not written')}: the baseline ${old.name} could not be migrated to ${then.revision.name}. It stays as it is.\n`);
-                return EXIT.problem;
-            }
-            // Seen from the working tree: what came after the revision says whether the history has come to rest there.
-            const signs = await signsOf(project, database, released?.reached);
-            if (signs.length > 0 && !invocation.options.has(ACCEPT_UNSETTLED.name)) {
-                invocation.environment.stderr.write(`\n${unsettledStop(name, signs)}`);
-                stdout.write(`\n${paint('error', 'Not written')}: the baseline ${old.name} stays as it is.\n`);
-                return EXIT.problem;
-            }
-            await fixedTimes(database, schema, prefix);
-            const ran = (await snippets(database)).filter(snippet => !before.includes(snippet));
-            const rows: string[] = [];
-            let total = 0;
-            for (const table of [...stepped.model.tables].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
-                const [{ rows: number }] = await database.query(`select count(*)::integer as rows from ${quoted(schema)}.${quoted(table.name)}`);
-                rows.push(`${table.name} ${String(number)}`);
-                total += Number(number);
-            }
-            const folder = path.join(project.settings.folder, project.settings.get<string>('baselines'), name);
-            const file = path.join(folder, `${name}.sql`);
-            const dump = await database.dump();
-            fs.rmSync(folder, { recursive: true, force: true });
-            writeFile(file, dump);
-            const oldFolder = path.dirname(old.files[0]);
-            const removed = !invocation.options.has('keep') && path.resolve(oldFolder) !== path.resolve(folder);
-            if (removed) {
-                fs.rmSync(oldFolder, { recursive: true });
-            }
-            stdout.write([
-                '',
-                ...unsettledNote(name, signs),
-                `wrote ${shown(file)}`,
-                `  the baseline ${old.name}, migrated to ${then.revision.name} at ${then.revision.short}${released ? `, which is the release ${list(released.heads)}` : ''}`,
-                `  ${count(ran.length, 'snippet')} ran${ran.length > 0 ? `: ${ran.join(', ')}` : ''}`,
-                `  ${count(rows.length, 'table')}, ${count(total, 'row')}: ${rows.join(', ')}`,
-                ...(removed ? [`removed ${shown(oldFolder)}/`] : []),
-                '',
-            ].join('\n'));
-            return EXIT.done;
+            return await saved({
+                name, old, project, at: then.project, database, proof, stepped, before, invocation, paint,
+                target: then.revision.name, how: `${then.revision.name} at ${then.revision.short}${released ? `, which is the release ${list(released.heads)}` : ''}`,
+                reached: released?.reached, choose: 'revision',
+            });
         } finally {
             await database.close();
         }
     });
+}
+
+/** The names of the snippets that the ledger of a database records. */
+async function ledgerNames(database: Database, project: Project): Promise<string[]> {
+    const [schema, prefix] = [project.settings.get<string>('postgresql.schema'), project.settings.get<string>('ledger.prefix')];
+    return (await database.query(`select name from ${quoted(schema)}.${quoted(`${prefix}snippet`)} order by name`)).map(row => String(row.name));
+}
+
+/** What a move of the baseline has made, for its last steps. */
+interface Move {
+    name: string;
+    old: ReturnType<typeof startOf>;
+    /** The project of the working tree, and the project whose script ran: the same, or the project at a revision. */
+    project: Project;
+    at: Project;
+    database: Database;
+    proof: Proof;
+    /** The step that brought the database to its new state; nothing when it failed. */
+    stepped: Stepped | undefined;
+    /** The snippets that the ledger had before the step. */
+    before: string[];
+    invocation: Invocation;
+    paint: Painter;
+    /** Where the baseline went: for a message that it could not go there, and for the line of what was written. */
+    target: string;
+    how: string;
+    /** The releases that the baseline stands at now, where that is known. */
+    reached: string[] | undefined;
+    /** What the author chooses another one of, when the state is not settled. */
+    choose: 'release' | 'revision';
+}
+
+/**
+ * The end of a move: the script runs a second time and must do nothing, the new state must be a settled one, and
+ * only then the dump is written and the old baseline goes, unless `--keep` is given.
+ */
+async function saved(move: Move): Promise<number> {
+    const { name, old, project, database, proof, stepped, invocation, paint } = move;
+    const { stdout } = invocation.environment;
+    const schema = move.at.settings.get<string>('postgresql.schema');
+    const prefix = move.at.settings.get<string>('ledger.prefix');
+    const shown = (file: string) => slashes(path.relative(project.settings.folder, file));
+    const proven = stepped !== undefined && await proof.again(database, stepped.label, stepped.script, stepped.model, move.at) && stepped.covered;
+    proof.notes();
+    if (!proven) {
+        stdout.write(`\n${paint('error', 'Not written')}: the baseline ${old.name} could not be migrated to ${move.target}. It stays as it is.\n`);
+        return EXIT.problem;
+    }
+    // Seen from the working tree: what came after the new state says whether the history has come to rest there.
+    const signs = await signsOf(project, database, move.reached);
+    if (signs.length > 0 && !invocation.options.has(ACCEPT_UNSETTLED.name)) {
+        invocation.environment.stderr.write(`\n${unsettledStop(name, signs, move.choose)}`);
+        stdout.write(`\n${paint('error', 'Not written')}: the baseline ${old.name} stays as it is.\n`);
+        return EXIT.problem;
+    }
+    await fixedTimes(database, schema, prefix);
+    const ran = (await ledgerNames(database, move.at)).filter(snippet => !move.before.includes(snippet));
+    const rows: string[] = [];
+    let total = 0;
+    for (const table of [...stepped.model.tables].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+        const [{ rows: number }] = await database.query(`select count(*)::integer as rows from ${quoted(schema)}.${quoted(table.name)}`);
+        rows.push(`${table.name} ${String(number)}`);
+        total += Number(number);
+    }
+    const folder = path.join(project.settings.folder, project.settings.get<string>('baselines'), name);
+    const file = path.join(folder, `${name}.sql`);
+    const dump = await database.dump();
+    fs.rmSync(folder, { recursive: true, force: true });
+    writeFile(file, dump);
+    const oldFolder = path.dirname(old.files[0]);
+    const removed = !invocation.options.has('keep') && path.resolve(oldFolder) !== path.resolve(folder);
+    if (removed) {
+        fs.rmSync(oldFolder, { recursive: true });
+    }
+    stdout.write([
+        '',
+        ...unsettledNote(name, signs),
+        `wrote ${shown(file)}`,
+        `  the baseline ${old.name}, migrated to ${move.how}`,
+        `  ${count(ran.length, 'snippet')} ran${ran.length > 0 ? `: ${ran.join(', ')}` : ''}`,
+        `  ${count(rows.length, 'table')}, ${count(total, 'row')}: ${rows.join(', ')}`,
+        ...(removed ? [`removed ${shown(oldFolder)}/`] : []),
+        '',
+    ].join('\n'));
+    return EXIT.done;
 }
 
 function list(names: string[]): string {

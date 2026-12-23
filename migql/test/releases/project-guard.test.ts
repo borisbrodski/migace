@@ -73,8 +73,37 @@ describe('The guard of released snippets in a project', () => {
         const { problems } = await load(folder);
 
         expect(shown(problems)).toEqual(['20260518-1000-order-status.migql.yaml:6:5: warning: The part "link-status" of the released snippet 20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) '
-            + 'differs from what release 1.2.0 shipped. Undo the edit, or if the change is intended add "changed: <reason>" to the snippet.']);
+            + 'differs from what release 1.2.0 shipped. Undo the edit, or if the change is intended add "changed: <reason>" to the snippet.\n'
+            + '  release 1.2.0 (-) and the file (+):\n'
+            + '    -     do: update orders set status_id = 1 where status_id is null\n'
+            + '    +     do: update orders set status_id = 2 where status_id is null']);
         expect(problems.map(each => each.code)).toEqual([RELEASED_PART]);
+    });
+
+    // M7.11-AC-05
+    test('compares an edited part that got another name with the part of its former name, and one of a block of several lines line by line', async () => {
+        const block = (value: number) => ['      do: |', '        update orders', `        set status_id = ${value}`, '        where status_id is null'];
+        const folder = await released('parts:', ...ADD, LINK[0], ...block(1));
+        write(folder, { [ORDERS]: orders('parts:', ...ADD, '  - set-status:', '      former-names: [link-status]', ...block(2)) });
+
+        const { problems } = await load(folder);
+
+        expect(problems.map(each => each.message.split('\n').slice(1))).toEqual([[
+            '  release 1.2.0 (-) and the file (+):', '    - - link-status:', '    + - set-status:', '    +     former-names: [link-status]', '    -       set status_id = 1', '    +       set status_id = 2',
+        ]]);
+    });
+
+    // M7.11-AC-05
+    test('shows no comparison where the release file is of the form before, which does not have the snippet', async () => {
+        const folder = await released(...PARTS);
+        const file = path.join(folder, 'releases/1.2.0.yaml');
+        const checksums = /^ {2}01JG1D5R8Y3B6F9J2L4N7Q0T3W: .*$/m.exec(fs.readFileSync(file, 'utf8'))![0];
+        fs.writeFileSync(file, lines('release: 1.2.0', 'date: 2026-03-20', 'based-on: []', 'snippets:', checksums));
+        write(folder, { [ORDERS]: orders('parts:', ...ADD, LINK[0], '      do: update orders set status_id = 2 where status_id is null') });
+
+        const { problems } = await load(folder);
+
+        expect(problems.map(each => each.message)).toEqual([expect.stringMatching(/^The part "link-status" .* to the snippet\.$/)]);
     });
 
     // M7.1-AC-11
@@ -122,7 +151,7 @@ describe('The guard of released snippets in a project', () => {
 
         const { problems } = await load(folder);
 
-        expect(shown(problems)).toEqual(['../releases/1.2.0.yaml:6:3: error: The snippet 20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) is gone: release 1.2.0 shipped it, '
+        expect(shown(problems)).toEqual(['../releases/1.2.0.yaml:7:3: error: The snippet 20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) is gone: release 1.2.0 shipped it, '
             + 'and no snippet file has this uid. A released snippet is never deleted. Put the file back, and give it "retired: <reason>" if it must not run any more.']);
         expect(problems[0].code).toBe(RELEASED_SNIPPET_GONE);
     });
@@ -173,7 +202,7 @@ describe('The guard of released snippets in a project', () => {
 
         const { problems } = await load(folder);
 
-        expect(problems.map(each => `${each.severity} ${each.code}: ${each.message}`)).toEqual([`warning ${RELEASED_PART}: The part "link-status" of the released snippet 20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) `
+        expect(problems.map(each => `${each.severity} ${each.code}: ${each.message.split('\n')[0]}`)).toEqual([`warning ${RELEASED_PART}: The part "link-status" of the released snippet 20260518-1000-order-status (01JG1D5R8Y3B6F9J2L4N7Q0T3W) `
             + 'differs from what release 1.2.0 shipped. The reason is missing: write it behind "changed:", or undo the edit.']);
     });
 
@@ -297,7 +326,10 @@ describe('The guard of released snippets in a project', () => {
 
         expect(problems).toHaveLength(5);
         for (const problem of problems) {
-            expect(problem.message).toMatch(/Released parts of 5 snippets differ at once\. If nobody edited them, this may be a defect of MIG-Ace in the rule v1 of the checksums: please report it\.$/);
+            expect(problem.message.split('\n')).toEqual([
+                expect.stringMatching(/Released parts of 5 snippets differ at once\. If nobody edited them, this may be a defect of MIG-Ace in the rule v1 of the checksums: please report it\.$/),
+                '  release 1.0.0 (-) and the file (+):', '    -     do: delete from orders', '    +     do: delete from orders where id > 0',
+            ]);
         }
     });
 });

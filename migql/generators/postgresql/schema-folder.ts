@@ -56,30 +56,34 @@ type Statement = { stmt: Node, stmt_location?: number, stmt_len?: number };
 export function readSchemaFolder(folder: string): SchemaFolder {
     const result: SchemaFolder = { install: [], objects: [], extensions: [], problems: [] };
     const files = fs.readdirSync(folder).filter(file => file.endsWith('.sql')).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    let order = 0;
     for (const file of files) {
-        const text = fs.readFileSync(path.join(folder, file), 'utf8');
-        let statements: Array<{ line: number, sql: string, stmt: Node }>;
-        try {
-            statements = parsed(text);
-        } catch (error) {
-            result.problems.push(`${file}:${(error as Error).message.replace(/^(\d+): /, '$1: PostgreSQL cannot read this file: ')}`);
-            continue;
-        }
-        for (const { line, sql: written, stmt } of statements) {
-            const sql = written.replace(PHASE_FINISH, '');
-            const statement: SchemaStatement = { file, line, order: order++, sql, checksum: objectChecksum(sql), ...(sql === written ? {} : { phase: 'finish' as const }) };
-            const objects = result.objects.length;
-            classify(statement, stmt, result);
-            const object = result.objects.length > objects ? result.objects[objects] : undefined;
-            if (statement.phase !== undefined && object?.kind !== 'trigger') {
-                result.problems.push(`${file}:${line}: the comment "-- @migace phase finish" stands above ${object ? `the ${object.kind} ${object.identity}` : 'a statement that is no trigger'}. `
-                    + 'Only a trigger takes it: a rolling upgrade replaces the trigger in its phase finish.');
-                delete object?.phase;
-            }
-        }
+        readSchemaText(result, file, fs.readFileSync(path.join(folder, file), 'utf8'));
     }
     return result;
+}
+
+/** Reads the statements of one text, as a file of `schema/` has them, and adds them to what was read before. `file` names the text in a message. */
+export function readSchemaText(result: SchemaFolder, file: string, text: string): void {
+    let order = result.install.length + result.objects.length + result.objects.reduce((sum, object) => sum + object.extras.length, 0) + result.extensions.length;
+    let statements: Array<{ line: number, sql: string, stmt: Node }>;
+    try {
+        statements = parsed(text);
+    } catch (error) {
+        result.problems.push(`${file}:${(error as Error).message.replace(/^(\d+): /, '$1: PostgreSQL cannot read this file: ')}`);
+        return;
+    }
+    for (const { line, sql: written, stmt } of statements) {
+        const sql = written.replace(PHASE_FINISH, '');
+        const statement: SchemaStatement = { file, line, order: order++, sql, checksum: objectChecksum(sql), ...(sql === written ? {} : { phase: 'finish' as const }) };
+        const objects = result.objects.length;
+        classify(statement, stmt, result);
+        const object = result.objects.length > objects ? result.objects[objects] : undefined;
+        if (statement.phase !== undefined && object?.kind !== 'trigger') {
+            result.problems.push(`${file}:${line}: the comment "-- @migace phase finish" stands above ${object ? `the ${object.kind} ${object.identity}` : 'a statement that is no trigger'}. `
+                + 'Only a trigger takes it: a rolling upgrade replaces the trigger in its phase finish.');
+            delete object?.phase;
+        }
+    }
 }
 
 /**

@@ -70,8 +70,8 @@
     {
       "name": "path: a database that is newer is not refused",
       "file": "cli/src/path.ts",
-      "text": "    if (lost) {",
-      "replacement": "    if (false) {"
+      "text": "    const lost = ran.find(row => !known.has(String(row.uid)));\n    if (lost) {",
+      "replacement": "    const lost = ran.find(row => !known.has(String(row.uid)));\n    if (false) {"
     },
     {
       "name": "path: the dump keeps the / of a revision",
@@ -94,7 +94,7 @@
     {
       "name": "path: a failed step does not end the path",
       "file": "cli/src/test-command.ts",
-      "text": "                if (!stepped?.covered) {\n                    return failed(index + 1, at.revision.name);\n                }",
+      "text": "                if (!stepped?.covered) {\n                    return failed(index + 1, name);\n                }",
       "replacement": ""
     },
     {
@@ -106,14 +106,14 @@
     {
       "name": "path: no dump after a step",
       "file": "cli/src/test-command.ts",
-      "text": "                await proof.dump(database, dumpName(index + 1, at.revision.name));",
+      "text": "                await proof.dump(database, dumpName(index + 1, name));",
       "replacement": ""
     },
     {
       "name": "baseline --at: written although not proven",
       "file": "cli/src/baseline-command.ts",
-      "text": "            if (!proven) {\n                stdout.write(`\\n${paint('error', 'Not written')}",
-      "replacement": "            if (false) {\n                stdout.write(`\\n${paint('error', 'Not written')}"
+      "text": "    if (!proven) {\n        stdout.write(`\\n${paint('error', 'Not written')}",
+      "replacement": "    if (false) {\n        stdout.write(`\\n${paint('error', 'Not written')}"
     },
     {
       "name": "baseline --at: the old baseline always goes",
@@ -124,19 +124,19 @@
     {
       "name": "baseline --at: the old baseline always stays",
       "file": "cli/src/baseline-command.ts",
-      "text": "            if (removed) {\n                fs.rmSync(oldFolder, { recursive: true });\n            }",
+      "text": "    if (removed) {\n        fs.rmSync(oldFolder, { recursive: true });\n    }",
       "replacement": ""
     },
     {
       "name": "baseline --at: the times of the run stay in the ledger",
       "file": "cli/src/baseline-command.ts",
-      "text": "            await fixedTimes(database, schema, prefix);\n            const ran",
-      "replacement": "            const ran"
+      "text": "    await fixedTimes(database, schema, prefix);\n    const ran",
+      "replacement": "    const ran"
     },
     {
       "name": "baseline --at: every snippet of the ledger is said to have run",
       "file": "cli/src/baseline-command.ts",
-      "text": ".filter(snippet => !before.includes(snippet));",
+      "text": ".filter(snippet => !move.before.includes(snippet));",
       "replacement": ";"
     },
     {

@@ -9,8 +9,9 @@ import { UsageError } from './errors.js';
 import { haOf, rangeWarning } from './ha.js';
 import { proveRollingUpgrades } from './ha-proof.js';
 import { type Painter, painter } from './paint.js';
-import { dumpName, startOf, stepAt, stepWith, withProjectsAt } from './path.js';
+import { dumpName, startOf, stepAt, stepAtRelease, stepWith, withProjectsAt } from './path.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
+import { releasesOf } from './released.js';
 
 type RunFailure = NonNullable<RunResult['failure']> & { hint?: string };
 
@@ -30,7 +31,7 @@ export function testCommand(databases: DatabaseProvider): Command {
             { name: 'from', value: 'name', description: 'Proves this one baseline, besides the expected schema and the install.' },
             { ...OUTPUT, description: `The file to which the proven script is written, with its fingerprint file next to it. ${OUTPUT.description.split('. ')[1]}` },
             { name: 'dump', value: 'folder', description: 'Writes every database of the proof, as it is at the end, as a dump into the folder.' },
-            { name: 'path', value: 'revisions', description: 'Replays one upgrade path: the project as it was at each git revision, in the given order, then the working tree. Revisions with commas between them.' },
+            { name: 'path', value: 'releases', description: 'Replays one upgrade path: each release, from the release files, in the given order, then the working tree. Releases with commas between them; a name that is no release is a git revision.' },
         ],
         async run(invocation: Invocation) {
             const project = await projectOf(invocation, databases);
@@ -82,20 +83,25 @@ export function testCommand(databases: DatabaseProvider): Command {
 }
 
 /**
- * `mig test --path`: one upgrade path, replayed. The baseline is loaded once; the script of the project at each
- * revision runs on it in turn, each compared with the `schema/` of its revision; then the script of the working
- * tree, which is also run a second time. An install on an empty database is no part of a path.
+ * `mig test --path`: one upgrade path, replayed. The baseline is loaded once. For a release, the snippets run as the
+ * release files have them, and the views, functions, procedures and triggers become those of the release; no git is
+ * asked. A name that is no release is a git revision: the script of the project at the revision runs and is compared
+ * with the `schema/` of the revision. Then comes the script of the working tree, which is also run a second time.
+ * An install on an empty database is no part of a path.
  */
 async function replay(written: string, project: Project, proof: Proof, databases: DatabaseProvider, invocation: Invocation, paint: Painter): Promise<boolean> {
     const names = written.split(',').map(name => name.trim());
     if (names.some(name => name === '')) {
-        throw new UsageError('--path takes one revision or several with commas between them: --path 1.2.0,1.3.0.');
+        throw new UsageError('--path takes one release or several with commas between them: --path 1.2.0,1.3.0.');
     }
     const baseline = startOf(project, invocation.options.get('from') as string | undefined,
         'there is no baseline to start the path from. A baseline is a dump of a database of an earlier release; mig baseline makes one.');
     const steps = names.length + 1;
     const { stdout } = invocation.environment;
-    return await withProjectsAt(names, project, invocation, databases, async projects => {
+    const releases = releasesOf(project);
+    const released = new Set(releases.files.map(file => file.release));
+    // Only for a name that is no release is the history of git read.
+    return await withProjectsAt(names.filter(name => !released.has(name)), project, invocation, databases, async projects => {
         // The working tree is no history: the guard of released snippets stops the proof there, before the first step.
         const plan = await planOf(project, invocation, paint, true, 'error');
         if (!plan) {
@@ -112,11 +118,13 @@ async function replay(written: string, project: Project, proof: Proof, databases
                 stdout.write(`\n${paint('error', 'Not proven')}: the baseline ${baseline.name} could not be loaded.\n`);
                 return false;
             }
-            for (const [index, at] of projects.entries()) {
-                const stepped = await stepAt(proof, database, at, paint, { step: index + 1, steps });
-                await proof.dump(database, dumpName(index + 1, at.revision.name));
+            for (const [index, name] of names.entries()) {
+                const place = { step: index + 1, steps };
+                const at = projects.find(each => each.revision.name === name);
+                const stepped = at ? await stepAt(proof, database, at, paint, place) : await stepAtRelease(proof, database, project, releases, name, place);
+                await proof.dump(database, dumpName(index + 1, name));
                 if (!stepped?.covered) {
-                    return failed(index + 1, at.revision.name);
+                    return failed(index + 1, name);
                 }
             }
             const expected = await proof.expected(project, { label: 'tree', text: `step ${steps} of ${steps}: the working tree` });
@@ -364,11 +372,12 @@ export class Proof {
     }
 
     /**
-     * Runs the script on a database, with the test data of the plan where one is given, and compares the result with A.
+     * Runs the script on a database, with the test data of the plan where one is given, and compares the result with A,
+     * where there is an A: the state of a release has no `schema/` to compare with.
      * Nothing when the run or the comparison failed. `covered` is false when a test row is missing: that fails the proof,
      * and the steps after it are still reported.
      */
-    async advance(database: Database, label: string, script: string, expected: SchemaModel, plan: Plan | undefined,
+    async advance(database: Database, label: string, script: string, expected: SchemaModel | undefined, plan: Plan | undefined,
         texts: { verb: string, side: string, actual: string, expected?: string, where?: string }, project: Project = this.project): Promise<{ model: SchemaModel, covered: boolean } | undefined> {
         const schema = project.settings.get<string>('postgresql.schema');
         const prefix = project.settings.get<string>('ledger.prefix');
@@ -383,6 +392,9 @@ export class Proof {
         const covered = !plan || this.line(label, `test data: ${run.tables.length > 0 ? run.tables.join(', ') : 'no rows'}`, run.coverage.length === 0,
             run.coverage.flatMap(problem => problem.split('\n').map((line, index) => (index === 0 ? `✗ ${line}` : line))), run.notes.map(note => `  note: ${note}`));
         const model = await readModel(database, schema, prefix);
+        if (!expected) {
+            return { model, covered };
+        }
         this.notCompared = mergeNotCompared([this.notCompared, await readNotCompared(database, schema, prefix)]);
         const differences = compare(expected, model);
         if (differences.length > 0) {

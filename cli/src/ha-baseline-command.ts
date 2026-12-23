@@ -1,7 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@openbrod/migace-core';
-import { haRange, readReleases, RELEASE_ENDING, type ReleaseFile, statementsOf } from '@openbrod/migace-migql';
+import { haRange, RELEASE_ENDING, type ReleaseFile, statementsOf } from '@openbrod/migace-migql';
+import { releasesOf } from './released.js';
 import { loadStatements, withoutRestrict } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { UsageError } from './errors.js';
@@ -29,7 +30,7 @@ export function haBaselineCommand(databases: DatabaseProvider): Command {
             if (!project.settings.get<boolean>('ha.enabled')) {
                 throw new UsageError(`the HA baseline is for a project with ha.enabled: true in ${PROJECT_FILE}.`);
             }
-            const files = readReleases(project.releases).files.map(each => each.file);
+            const files = releasesOf(project).files;
             const shown = (release: string) => `${path.basename(project.releases)}/${release}${RELEASE_ENDING}`;
             const relevant = files.filter(file => file.haRelevant === true).map(file => file.release);
             const [release] = args;

@@ -64,7 +64,12 @@ $ mig test
 migrations/20260518-1000-order-status.migql.yaml:32:5: error: The part "link-status" of the
 released snippet 20260518-1000-order-status differs from what release 1.2.0 shipped. Undo the
 edit, or if the change is intended add "changed: <reason>" to the snippet.
+  release 1.2.0 (-) and the file (+):
+    -                          where s.code = o.status)
+    +                          where s.code = upper(trim(o.status)))
 ```
+
+The lines below the message show what changed: the release file keeps the snippet as it was shipped, and MIG-Ace compares the part with it.
 
 The editor offers a quick fix that adds `changed:` for you. The reason is yours to write: without a text, the report stays.
 
@@ -108,7 +113,7 @@ The repair is possible because release 1.2.0 kept the old `status` column. Remov
 $ mig test --path 1.2.0,1.2.1
 ```
 
-At the revision `1.2.0` the old version of `link-status` runs. At `1.2.1` the corrected version is skipped, because the part already ran, and the repair part corrects the orders. See [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path).
+At the release `1.2.0` the old version of `link-status` runs: its release file kept the snippet as it was shipped. At `1.2.1` the corrected version is skipped, because the part already ran, and the repair part corrects the orders. See [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path).
 
 ## When a repair cannot be automatic
 

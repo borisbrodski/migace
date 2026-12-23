@@ -16,7 +16,7 @@ import { generateSteps } from './index.js';
 import { name } from './names.js';
 import { batched } from './statements.js';
 import { testRowsOf, writesOf } from './testdata.js';
-import { readSchemaFolder, type SchemaObject, type SchemaStatement } from './schema-folder.js';
+import { readSchemaFolder, type SchemaFolder, type SchemaObject, type SchemaStatement } from './schema-folder.js';
 import { callProblems, DEFAULT_POSTGRESQL_VERSION } from './calls.js';
 import { limits, objectsUsedBy, sqlOf, viewsGoneFor } from './schema-uses.js';
 
@@ -71,6 +71,8 @@ export interface CompileOptions {
     ledgerPrefix?: string;
     /** The folder with the schema that the application expects: `schema/` of the project. Without it, a plan installs nothing and has no objects. */
     schemaFolder?: string;
+    /** The schema that the application expects, where it was read already and comes from no folder: the objects that a release file keeps. */
+    schema?: SchemaFolder;
     /** The lowest major version of PostgreSQL that the project runs on. A part may call only its functions. Default: the version of PGlite. */
     postgresqlVersion?: number;
     /** The project upgrades while older instances of the application run (`ha.enabled`): its parts have phases. Default: no. */
@@ -114,7 +116,7 @@ export async function compileProject(project: Project, options: CompileOptions =
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
-    const schema = options.schemaFolder ? readSchemaFolder(options.schemaFolder) : { install: [], objects: [], extensions: [], problems: [] };
+    const schema = options.schema ?? (options.schemaFolder ? readSchemaFolder(options.schemaFolder) : { install: [], objects: [], extensions: [], problems: [] });
     problems.push(...schema.problems.map(inSchema));
     const findings = limits(schema).map(finding => inSchema(finding.slice('schema/'.length)));
     const triggers = options.ha ? options.triggers : undefined;

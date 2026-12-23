@@ -46,8 +46,8 @@
     {
       "name": "guard: a changed record has no name",
       "file": "migql/src/releases/guard.ts",
-      "text": "return entry ? [{ release: file.release, name: entry.name, parts: entry.parts }] : [];",
-      "replacement": "return entry ? [{ release: file.release, name: '', parts: entry.parts }] : [];"
+      "text": "return entry ? [{ release: file.release, uid, name: entry.name, parts: entry.parts, ...(text === undefined ? {} : { text }) }] : [];",
+      "replacement": "return entry ? [{ release: file.release, uid, name: '', parts: entry.parts, ...(text === undefined ? {} : { text }) }] : [];"
     },
     {
       "name": "message: without the uid",

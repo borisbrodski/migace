@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { statementsOf } from '@openbrod/migace-migql';
 import { loadStatements, PGLITE } from '@openbrod/migace-postgresql';
 import { TestRepository } from './git-support.js';
-import { BOOKSHOP, mig, temporaryFolder } from './support.js';
+import { BOOKSHOP, bookshopCopy, mig, temporaryFolder } from './support.js';
 
 const STATUS = 'migrations/20260518-1000-order-status.migql.yaml';
 const REPAIR = 'migrations/20260622-0900-repair-order-status.migql.yaml';
@@ -38,6 +38,8 @@ function history(after: (repository: TestRepository) => void = () => undefined):
     repository.commit('Release 1.2.1', '1.2.1');
     repository.write({ [STATUS]: bookshop(STATUS), [EMAIL]: bookshop(EMAIL), [TABLES]: bookshop(TABLES) });
     repository.commit('Release 1.3.0', '1.3.0');
+    // A path takes a name that is a release from the release files. The tags with a v are names of git only.
+    ['1.2.0', '1.2.1', '1.3.0'].forEach(tag => repository.git('tag', `v${tag}`, tag));
     after(repository);
     return repository;
 }
@@ -65,30 +67,30 @@ describe('mig test --path', () => {
         const repository = history();
         const before = repository.state();
 
-        const { code, stdout, stderr } = await run(repository, ['test', '--path', '1.2.0,1.2.1,1.3.0']);
+        const { code, stdout, stderr } = await run(repository, ['test', '--path', 'v1.2.0,v1.2.1,v1.3.0']);
 
         expect(stderr).not.toContain(': error: ');
         expect(code).toBe(0);
         expect(steps(stdout)).toEqual([
             row('1.0.0', 'loaded from baselines/1.0.0/'),
-            row('1.2.0', `step 1 of 4: 1.2.0 at ${short(repository, '1.2.0')}`),
-            row('1.2.0', 'migrated: 8 snippets, 20 parts'),
-            row('1.2.0', 'test data: customer, order_status, orders, revi…'),
-            row('1.2.0', 'compared: A = B'),
-            row('1.2.1', `step 2 of 4: 1.2.1 at ${short(repository, '1.2.1')}`),
-            row('1.2.1', 'migrated: 1 snippet, 1 part'),
-            row('1.2.1', 'test data: no rows'),
-            row('1.2.1', 'compared: A = B'),
-            row('1.3.0', `step 3 of 4: 1.3.0 at ${short(repository, '1.3.0')}`),
-            row('1.3.0', 'migrated: 1 snippet, 1 part'),
-            row('1.3.0', 'test data: no rows'),
-            row('1.3.0', 'compared: A = B'),
+            row('v1.2.0', `step 1 of 4: v1.2.0 at ${short(repository, '1.2.0')}`),
+            row('v1.2.0', 'migrated: 8 snippets, 20 parts'),
+            row('v1.2.0', 'test data: customer, order_status, orders, revi…'),
+            row('v1.2.0', 'compared: A = B'),
+            row('v1.2.1', `step 2 of 4: v1.2.1 at ${short(repository, '1.2.1')}`),
+            row('v1.2.1', 'migrated: 1 snippet, 1 part'),
+            row('v1.2.1', 'test data: no rows'),
+            row('v1.2.1', 'compared: A = B'),
+            row('v1.3.0', `step 3 of 4: v1.3.0 at ${short(repository, '1.3.0')}`),
+            row('v1.3.0', 'migrated: 1 snippet, 1 part'),
+            row('v1.3.0', 'test data: no rows'),
+            row('v1.3.0', 'compared: A = B'),
             row('tree', 'step 4 of 4: the working tree'),
             row('tree', 'migrated: 0 snippets, 0 parts'),
             row('tree', 'test data: no rows'),
             row('tree', 'compared: A = B'),
             row('tree', 'run again: nothing left to do'),
-            'Proven on the path 1.0.0, 1.2.0, 1.2.1, 1.3.0, working tree.',
+            'Proven on the path 1.0.0, v1.2.0, v1.2.1, v1.3.0, working tree.',
         ]);
         // M7.2-AC-03: the replay leaves the repository as it was, but for the script of the working tree and its fingerprint file,
         // which the command writes as mig compile does.
@@ -104,24 +106,74 @@ describe('mig test --path', () => {
         const temporary = temporaryFolder();
         const runIn = (args: string[]) => mig(args, { cwd: repository.folder, env: repository.env, temporary });
 
-        expect((await runIn(['test', '--path', '1.2.0,1.2.1'])).code).toBe(0);
+        expect((await runIn(['test', '--path', 'v1.2.0,v1.2.1'])).code).toBe(0);
         expect(fs.readdirSync(temporary)).toEqual([]);
-        expect((await runIn(['test', '--path', '1.3.0,1.2.0'])).code).toBe(1);
+        expect((await runIn(['test', '--path', 'v1.3.0,v1.2.0'])).code).toBe(1);
         expect(fs.readdirSync(temporary)).toEqual([]);
-        expect((await runIn(['test', '--path', '1.2.0,9.9.9'])).code).toBe(2);
+        expect((await runIn(['test', '--path', 'v1.2.0,9.9.9'])).code).toBe(2);
         expect(fs.readdirSync(temporary)).toEqual([]);
         expect((await runIn(['baseline', 'moved', '--at', '1.2.1'])).code).toBe(0);
         expect(fs.readdirSync(temporary)).toEqual([]);
+    });
+
+    // M7.11-AC-07
+    test('mixes releases and revisions: a release is replayed from the release files, a name that is no release from git', async () => {
+        const repository = history();
+
+        const { code, stdout, stderr } = await run(repository, ['test', '--path', '1.1.0,1.2.0,v1.2.1,v1.3.0']);
+
+        expect(stderr).not.toContain(': error: ');
+        expect(steps(stdout)).toEqual([
+            row('1.0.0', 'loaded from baselines/1.0.0/'),
+            row('1.1.0', 'step 1 of 5: the release 1.1.0'),
+            row('1.1.0', 'migrated: 2 snippets, 7 parts'),
+            row('1.1.0', 'test data: customer, review'),
+            row('1.2.0', 'step 2 of 5: the release 1.2.0'),
+            row('1.2.0', 'migrated: 6 snippets, 13 parts'),
+            row('1.2.0', 'test data: order_status, orders'),
+            row('v1.2.1', `step 3 of 5: v1.2.1 at ${short(repository, '1.2.1')}`),
+            row('v1.2.1', 'migrated: 1 snippet, 1 part'),
+            row('v1.2.1', 'test data: no rows'),
+            row('v1.2.1', 'compared: A = B'),
+            row('v1.3.0', `step 4 of 5: v1.3.0 at ${short(repository, '1.3.0')}`),
+            row('v1.3.0', 'migrated: 1 snippet, 1 part'),
+            row('v1.3.0', 'test data: no rows'),
+            row('v1.3.0', 'compared: A = B'),
+            row('tree', 'step 5 of 5: the working tree'),
+            row('tree', 'migrated: 0 snippets, 0 parts'),
+            row('tree', 'test data: no rows'),
+            row('tree', 'compared: A = B'),
+            row('tree', 'run again: nothing left to do'),
+            'Proven on the path 1.0.0, 1.1.0, 1.2.0, v1.2.1, v1.3.0, working tree.',
+        ]);
+        expect(code).toBe(0);
+    });
+
+    // M7.11-AC-07: the bookshop from its release files alone, along both of its release lines
+    test.each([['1.1.0,1.1.1,1.2.1'], ['1.1.0,1.2.0,1.2.1']])('replays the releases %s of the bookshop without git, each with the views and functions of its release', async releases => {
+        const folder = bookshopCopy();
+        const dumps = temporaryFolder();
+
+        const { code, stdout, stderr } = await mig(['test', '--path', releases, '--dump', dumps], { cwd: folder, env: { PATH: path.join(dumps, 'no-git') } });
+
+        expect(stderr).not.toContain(': error: ');
+        expect(steps(stdout).at(-1)).toBe(`Proven on the path 1.0.0, ${releases.split(',').join(', ')}, working tree.`);
+        expect(code).toBe(0);
+        // Up to 1.1.1 the bookshop had the totals without the day of the last order, and no view of the best customers.
+        const first = fs.readFileSync(path.join(dumps, '1-1.1.0.sql'), 'utf8');
+        const last = fs.readFileSync(path.join(dumps, '3-1.2.1.sql'), 'utf8');
+        expect([first.includes('last_order_at'), first.includes('v_top_customers'), first.includes('cancel_open_orders')]).toEqual([false, false, false]);
+        expect([last.includes('last_order_at'), last.includes('v_top_customers'), last.includes('cancel_open_orders')]).toEqual([true, true, true]);
     });
 
     // M7.2-AC-21
     test('works with one revision, and has no install on an empty database', async () => {
         const repository = history();
 
-        const { code, stdout } = await run(repository, ['test', '--path', '1.2.1']);
+        const { code, stdout } = await run(repository, ['test', '--path', 'v1.2.1']);
 
         expect(code).toBe(0);
-        expect(steps(stdout).map(line => line.split(/ {2,}/)[0])).toEqual(['1.0.0', '1.2.1', '1.2.1', '1.2.1', '1.2.1', 'tree', 'tree', 'tree', 'tree', 'tree', 'Proven on the path 1.0.0, 1.2.1, working tree.']);
+        expect(steps(stdout).map(line => line.split(/ {2,}/)[0])).toEqual(['1.0.0', 'v1.2.1', 'v1.2.1', 'v1.2.1', 'v1.2.1', 'tree', 'tree', 'tree', 'tree', 'tree', 'Proven on the path 1.0.0, v1.2.1, working tree.']);
         expect(stdout).not.toContain('install');
     });
 
@@ -132,16 +184,16 @@ describe('mig test --path', () => {
         const repair = "select state from public.mig_part_run where part = 'relink'";
         const unknown = "select count(*)::integer as orders from public.orders where status_id = (select id from public.order_status where code = 'UNKNOWN') and upper(trim(status)) in (select code from public.order_status)";
 
-        const onPath = await run(repository, ['test', '--path', '1.2.0,1.2.1,1.3.0', '--dump', path.join(dumps, 'path')]);
+        const onPath = await run(repository, ['test', '--path', 'v1.2.0,v1.2.1,v1.3.0', '--dump', path.join(dumps, 'path')]);
         const direct = await run(repository, ['test', '--dump', path.join(dumps, 'direct')]);
 
         expect([onPath.code, direct.code]).toEqual([0, 0]);
         // After the release with the mistake, orders with a known status are UNKNOWN, and the repair part is not there yet.
-        expect((await inDump(path.join(dumps, 'path/1-1.2.0.sql'), unknown))[0].orders).toBeGreaterThan(0);
+        expect((await inDump(path.join(dumps, 'path/1-v1.2.0.sql'), unknown))[0].orders).toBeGreaterThan(0);
         // At 1.2.1 the corrected part is skipped, because its old version ran. Only the repair part runs, and it corrects the orders.
-        expect(await inDump(path.join(dumps, 'path/2-1.2.1.sql'), repair)).toEqual([{ state: 'done' }]);
-        expect(await inDump(path.join(dumps, 'path/2-1.2.1.sql'), unknown)).toEqual([{ orders: 0 }]);
-        expect(await inDump(path.join(dumps, 'path/2-1.2.1.sql'), "select count(*)::integer as versions from (select distinct checksum from public.mig_part_run where part = 'link-status') as v")).toEqual([{ versions: 1 }]);
+        expect(await inDump(path.join(dumps, 'path/2-v1.2.1.sql'), repair)).toEqual([{ state: 'done' }]);
+        expect(await inDump(path.join(dumps, 'path/2-v1.2.1.sql'), unknown)).toEqual([{ orders: 0 }]);
+        expect(await inDump(path.join(dumps, 'path/2-v1.2.1.sql'), "select count(*)::integer as versions from (select distinct checksum from public.mig_part_run where part = 'link-status') as v")).toEqual([{ versions: 1 }]);
         // Without the path the corrected part runs, and no order is left for the repair part. Both ways end equal to schema/.
         expect(await inDump(path.join(dumps, 'direct/1.0.0.sql'), unknown)).toEqual([{ orders: 0 }]);
         expect(await inDump(path.join(dumps, 'path/4-tree.sql'), unknown)).toEqual([{ orders: 0 }]);
@@ -153,9 +205,9 @@ describe('mig test --path', () => {
         repository.git('branch', 'release/1.2', '1.2.1');
         const dumps = temporaryFolder();
 
-        await run(repository, ['test', '--path', '1.2.0,release/1.2', '--dump', dumps]);
+        await run(repository, ['test', '--path', 'v1.2.0,release/1.2', '--dump', dumps]);
 
-        expect(fs.readdirSync(dumps).sort()).toEqual(['1-1.2.0.sql', '2-release-1.2.sql', '3-tree.sql']);
+        expect(fs.readdirSync(dumps).sort()).toEqual(['1-v1.2.0.sql', '2-release-1.2.sql', '3-tree.sql']);
     });
 
     // M7.2-AC-13: at a revision a part has the checksum of its text of then
@@ -164,7 +216,7 @@ describe('mig test --path', () => {
         const dumps = temporaryFolder();
         const checksum = "select checksum from public.mig_part_run where part = 'link-status' and state = 'done'";
 
-        await run(repository, ['test', '--path', '1.2.0', '--dump', path.join(dumps, 'path')]);
+        await run(repository, ['test', '--path', 'v1.2.0', '--dump', path.join(dumps, 'path')]);
         await run(repository, ['test', '--dump', path.join(dumps, 'direct')]);
 
         const old = (await inDump(path.join(dumps, 'path/2-tree.sql'), checksum))[0].checksum as string;
@@ -183,7 +235,7 @@ describe('mig test --path', () => {
         repository.commit('A snippet that fails');
         repository.git('checkout', '--quiet', 'main');
 
-        const { code, stdout } = await run(repository, ['test', '--path', '1.2.0,broken,1.3.0']);
+        const { code, stdout } = await run(repository, ['test', '--path', 'v1.2.0,broken,v1.3.0']);
 
         expect(code).toBe(1);
         expect(steps(stdout).slice(5)).toEqual([
@@ -214,13 +266,13 @@ describe('mig test --path', () => {
     test('refuses a path that goes back in history: a step whose project lacks a snippet that the database has run', async () => {
         const repository = history();
 
-        const { code, stdout } = await run(repository, ['test', '--path', '1.3.0,1.2.0']);
+        const { code, stdout } = await run(repository, ['test', '--path', 'v1.3.0,v1.2.0']);
 
         expect(code).toBe(1);
-        expect(stdout).toContain([row('1.2.0', 'migrated: stopped', 'FAILED'),
-            '  ✗ the database has run the snippet 20260622-0900-repair-order-status, which the project at 1.2.0 does not have.',
+        expect(stdout).toContain([row('v1.2.0', 'migrated: stopped', 'FAILED'),
+            '  ✗ the database has run the snippet 20260622-0900-repair-order-status, which the project at v1.2.0 does not have.',
             '    The database is newer than this revision: a path goes forward in history.', ''].join('\n'));
-        expect(stdout).toMatch(/\nNot proven: the path failed at step 2 of 3, 1\.2\.0\.\n$/);
+        expect(stdout).toMatch(/\nNot proven: the path failed at step 2 of 3, v1\.2\.0\.\n$/);
     });
 
     // M7.2-AC-05
@@ -231,7 +283,7 @@ describe('mig test --path', () => {
         repository.commit('A snippet with an error');
         repository.git('checkout', '--quiet', 'main');
 
-        const { code, stderr, stdout } = await run(repository, ['test', '--path', '1.2.0,wrong']);
+        const { code, stderr, stdout } = await run(repository, ['test', '--path', 'v1.2.0,wrong']);
 
         expect(code).toBe(1);
         expect(stderr).toMatch(/^wrong:migrations\/20260622-0900-repair-order-status\.migql\.yaml:\d+:\d+: error: /m);
@@ -242,7 +294,7 @@ describe('mig test --path', () => {
     test('does not apply the guard of released snippets to a project at a revision: it is history', async () => {
         const repository = history();
 
-        const { code, stderr } = await run(repository, ['test', '--path', '1.2.0,1.2.1']);
+        const { code, stderr } = await run(repository, ['test', '--path', 'v1.2.0,v1.2.1']);
 
         // At 1.2.0 the release file 1.2.1 lists a snippet that has no file yet, and at 1.2.1 a snippet has "changed:".
         expect(code).toBe(0);
@@ -253,7 +305,7 @@ describe('mig test --path', () => {
     test('applies the guard to the working tree, before the first step', async () => {
         const repository = history(each => each.write({ [STATUS]: bookshop(STATUS).replace('where o.status_id is null', 'where o.status_id is null and o.id > 0') }));
 
-        const { code, stdout, stderr } = await run(repository, ['test', '--path', '1.2.0']);
+        const { code, stdout, stderr } = await run(repository, ['test', '--path', 'v1.2.0']);
 
         expect(code).toBe(1);
         expect(stdout).toBe('');
@@ -264,9 +316,9 @@ describe('mig test --path', () => {
     test('ends with exit code 2 for a revision that git does not know, before any step', async () => {
         const repository = history();
 
-        expect(await run(repository, ['test', '--path', '1.2.0,9.9.9'])).toEqual({ code: 2, stdout: '', stderr: 'mig test: git knows no revision "9.9.9". A revision is a tag, a branch or a commit id.\n' });
-        expect((await run(repository, ['test', '--path', ''])).stderr).toBe('mig test: --path takes one revision or several with commas between them: --path 1.2.0,1.3.0.\n');
-        expect((await run(repository, ['test', '--path', '1.2.0,,1.3.0'])).code).toBe(2);
+        expect(await run(repository, ['test', '--path', 'v1.2.0,9.9.9'])).toEqual({ code: 2, stdout: '', stderr: 'mig test: git knows no revision "9.9.9". A revision is a tag, a branch or a commit id.\n' });
+        expect((await run(repository, ['test', '--path', ''])).stderr).toBe('mig test: --path takes one release or several with commas between them: --path 1.2.0,1.3.0.\n');
+        expect((await run(repository, ['test', '--path', 'v1.2.0,,v1.3.0'])).code).toBe(2);
     });
 
     // M7.2-AC-04
@@ -305,8 +357,8 @@ describe('mig test --path', () => {
     test('needs --from when the project has more than one baseline, and lists them', async () => {
         const repository = history(each => fs.cpSync(path.join(each.folder, 'baselines/1.0.0'), path.join(each.folder, 'baselines/copy'), { recursive: true }));
 
-        const without = await run(repository, ['test', '--path', '1.2.0']);
-        const withFrom = await run(repository, ['test', '--path', '1.3.0', '--from', 'copy']);
+        const without = await run(repository, ['test', '--path', 'v1.2.0']);
+        const withFrom = await run(repository, ['test', '--path', 'v1.3.0', '--from', 'copy']);
 
         expect(without).toEqual({ code: 2, stdout: '', stderr: 'mig test: the project has several baselines: 1.0.0, copy. Name the one to start from: --from <baseline>.\n' });
         expect(withFrom.code).toBe(0);
@@ -563,7 +615,7 @@ describe('mig baseline --at', () => {
     test('needs a baseline to move', async () => {
         const repository = history(each => each.remove('baselines'));
 
-        expect(await run(repository, ['baseline', '1.2.1', '--at', '1.2.1'])).toEqual({ code: 2, stdout: '', stderr: 'mig baseline: there is no baseline to move. Without --at, mig baseline makes one of the schema of now.\n' });
+        expect(await run(repository, ['baseline', '1.2.1', '--at', '1.2.1'])).toEqual({ code: 2, stdout: '', stderr: 'mig baseline: there is no baseline to move. Without --release and --at, mig baseline makes one of the schema of now.\n' });
     });
 
     // M7.2-AC-10
@@ -637,7 +689,7 @@ describe('mig baseline --at', () => {
     test('takes --keep, --from only together with --at', async () => {
         const repository = history();
 
-        expect((await run(repository, ['baseline', '1.4.0', '--keep'])).stderr).toBe('mig baseline: --keep, --from and --accept-unsettled belong to --at <revision>, which moves the baseline.\n');
+        expect((await run(repository, ['baseline', '1.4.0', '--keep'])).stderr).toBe('mig baseline: --keep, --from and --accept-unsettled belong to --release <release> or --at <revision>, which move the baseline.\n');
         expect((await run(repository, ['baseline', '1.4.0', '--from', '1.0.0'])).code).toBe(2);
     });
 

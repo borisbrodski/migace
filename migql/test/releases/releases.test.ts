@@ -2,6 +2,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
+import { checksumsOfText } from '../../src/checksum/of-text.js';
+import { type ReleasedSnippet, shortChecksum, writeReleaseFile } from '../../src/releases/release-file.js';
 import { readReleases } from '../../src/releases/releases.js';
 import { lines } from '../support.js';
 
@@ -91,5 +93,83 @@ describe('The release files of a folder', () => {
         const releases = readReleases(folderWith({ '1.yaml': release('1', ['2']), '2.yaml': release('2', ['1']) }));
 
         expect(shown(releases.problems)).toEqual(['1.yaml:3:12: The release 1 builds on the release 2, which builds on the release 1 again.', '2.yaml:3:12: The release 2 builds on the release 1, which builds on the release 2 again.']);
+    });
+});
+
+describe('A release file with its snippets', () => {
+    const LOYALTY = '01JF2A6QW3ZK8M4T7R9B5X0C1D';
+    const REVIEW = '01JF4C9S2M7H5K3P8V6N1Y0E4R';
+    const TEXTS: Record<string, string> = {
+        [LOYALTY]: lines('migration: 20260302-0900-customer-loyalty', `uid: ${LOYALTY}`, 'parts:', '  - add-column:', '      do: alter table customer add column loyalty_points integer',
+            '  - fill-existing:', '      do: update customer set loyalty_points = 0'),
+        [REVIEW]: lines('migration: 20260309-1400-review-table', `uid: ${REVIEW}`, 'parts:', '  - create-table:', '      do: create table review (id bigint not null)'),
+    };
+    const recorded = (uid: string): ReleasedSnippet => ({
+        name: /^migration: (\S+)/.exec(TEXTS[uid])![1], parts: new Map([...checksumsOfText(TEXTS[uid])].map(([part, checksum]) => [part, shortChecksum(checksum)])),
+    });
+    /** The release 1.1.0 with the two snippets, written by the tool, and then edited as a person could. */
+    const written = (edit: (text: string) => string = text => text, changed: string[] = []) => edit(writeReleaseFile({
+        release: '1.1.0', date: '2026-03-20', basedOn: [],
+        snippets: new Map([LOYALTY, REVIEW].filter(uid => !changed.includes(uid)).map(uid => [uid, recorded(uid)])),
+        changed: new Map(changed.map(uid => [uid, { ...recorded(uid), reason: 'A reason' }])),
+        texts: new Map(Object.entries(TEXTS)),
+    }));
+    const NEVER = 'A release file is written by "mig release" and never edited.';
+
+    // M7.11-AC-02
+    test('is read with the text of every snippet, which the records of the snippet carry', () => {
+        const releases = readReleases(folderWith({ '1.1.0.yaml': written() }));
+
+        expect(releases.problems).toEqual([]);
+        expect(releases.set.records(LOYALTY)).toEqual([{ release: '1.1.0', uid: LOYALTY, ...recorded(LOYALTY), text: TEXTS[LOYALTY] }]);
+    });
+
+    test('of the form before is read as before: its records have no text', () => {
+        const releases = readReleases(folderWith({ '1.0.0.yaml': release('1.0.0', [], 'A: { name: 20260302-0900-a, parts: { p: v1:9f3e21ab77c0 } }') }));
+
+        expect(releases.set.records('A')).toEqual([{ release: '1.0.0', uid: 'A', name: '20260302-0900-a', parts: new Map([['p', 'v1:9f3e21ab77c0']]) }]);
+    });
+
+    // M7.11-AC-04
+    test('whose copy of a snippet does not give a recorded checksum was edited: an error with the file, the snippet and the part', () => {
+        const releases = readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace('set loyalty_points = 0', 'set loyalty_points = 1')) }));
+
+        expect(shown(releases.problems)).toEqual([`1.1.0.yaml:11:5: The release file was edited: its copy of the snippet 20260302-0900-customer-loyalty (${LOYALTY}) `
+            + `does not give the recorded checksum of the part "fill-existing". ${NEVER}`]);
+        expect(releases.files).toEqual([]);
+    });
+
+    // M7.11-AC-04
+    test('is as it was written when only a comment or a space of a copy differs: the checksums are those of the parts', () => {
+        const releases = readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace('set loyalty_points = 0', 'set   loyalty_points = 0   # nobody has points')) }));
+
+        expect(releases.problems).toEqual([]);
+    });
+
+    // M7.11-AC-04
+    test.each([
+        ['a part more', (text: string) => text.replace('      - fill-existing:', '      - one-more:\n          do: delete from customer\n      - fill-existing:'), '11:5', 'has the part "one-more", which the file does not record'],
+        ['a part less', (text: string) => text.replace('      - fill-existing:\n          do: update customer set loyalty_points = 0\n', ''), '11:5', 'has no part "fill-existing"'],
+        ['another name', (text: string) => text.replace('migration: 20260302-0900-customer-loyalty', 'migration: 20260302-0800-customer-loyalty'), '11:5', 'has the name 20260302-0800-customer-loyalty'],
+    ])('whose copy of a snippet has %s was edited', (_, edit, place, what) => {
+        const releases = readReleases(folderWith({ '1.1.0.yaml': written(edit) }));
+
+        expect(shown(releases.problems)).toEqual([`1.1.0.yaml:${place}: The release file was edited: its copy of the snippet 20260302-0900-customer-loyalty (${LOYALTY}) ${what}. ${NEVER}`]);
+    });
+
+    // M7.11-AC-04
+    test('lacks a snippet that it records, or has one that it does not record: an error at the record, and at the copy', () => {
+        const without = readReleases(folderWith({ '1.1.0.yaml': written(text => text.slice(0, text.indexOf('  - migration: 20260309-1400-review-table'))) }));
+        const more = readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace(/^ {2}01JF4C.*\n/m, '')) }));
+
+        expect(shown(without.problems)).toEqual([`1.1.0.yaml:8:3: The release file was edited: the snippet 20260309-1400-review-table (${REVIEW}) is recorded, and the list "snippets" does not have it. ${NEVER}`]);
+        expect(shown(more.problems)).toEqual([`1.1.0.yaml:17:5: The release file was edited: the list "snippets" has the snippet ${REVIEW}, which the file does not record. ${NEVER}`]);
+    });
+
+    // M7.11 choice 1
+    test('has the copy of a snippet that changed on purpose in the same list, and checks it in the same way', () => {
+        expect(readReleases(folderWith({ '1.1.0.yaml': written(undefined, [LOYALTY]) })).problems).toEqual([]);
+        expect(shown(readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace('set loyalty_points = 0', 'set loyalty_points = 1'), [LOYALTY]) })).problems))
+            .toEqual([expect.stringContaining('does not give the recorded checksum of the part "fill-existing"')]);
     });
 });

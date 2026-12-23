@@ -221,8 +221,8 @@
     {
       "name": "release: the full checksum as the digest",
       "file": "cli/src/release-command.ts",
-      "text": ".map(object => [`${object.kind} ${object.identity}`, shortChecksum(object.checksum)]));",
-      "replacement": ".map(object => [`${object.kind} ${object.identity}`, object.checksum]));",
+      "text": "const definitions = new Map(compiled.plan.objects.filter(object => object.kind !== 'trigger')\n                .map(object => [`${object.kind} ${object.identity}`, shortChecksum(object.checksum)]));",
+      "replacement": "const definitions = new Map(compiled.plan.objects.filter(object => object.kind !== 'trigger')\n                .map(object => [`${object.kind} ${object.identity}`, object.checksum]));",
       "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
     },
     {
@@ -312,43 +312,22 @@
     {
       "name": "walk: every walk is made",
       "file": "cli/src/ha-proof.ts",
-      "text": "            if (same) {",
-      "replacement": "            if (false) {",
+      "text": "        if (same) {",
+      "replacement": "        if (false) {",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
       "name": "walk: the walk of another baseline counts as the same",
       "file": "cli/src/ha-proof.ts",
-      "text": "            const key = JSON.stringify([baseline.name, state.snippets.map(snippet => snippet.uid),",
-      "replacement": "            const key = JSON.stringify([state.snippets.map(snippet => snippet.uid),",
+      "text": "        const key = JSON.stringify([baseline.name, state.plan.snippets.map(snippet => [snippet.uid, snippet.parts.map(each => each.checksum)]),",
+      "replacement": "        const key = JSON.stringify([state.plan.snippets.map(snippet => [snippet.uid, snippet.parts.map(each => each.checksum)]),",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
       "name": "walk: the same walk for every release",
       "file": "cli/src/ha-proof.ts",
-      "text": "            const key = JSON.stringify([baseline.name, state.snippets.map(snippet => snippet.uid), state.objects.map(object => [object.kind, object.identity, object.checksum])]);",
-      "replacement": "            const key = JSON.stringify([baseline.name]);",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
-    },
-    {
-      "name": "walk: the state of a release has every snippet",
-      "file": "cli/src/ha-proof.ts",
-      "text": "        snippets: plan.snippets.filter(snippet => upTo.has(snippet.uid)),",
-      "replacement": "        snippets: plan.snippets,",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
-    },
-    {
-      "name": "walk: the state of a release has no view and no function",
-      "file": "cli/src/ha-proof.ts",
-      "text": "        objects: plan.objects.filter(object => release.definitions?.get(nameOf(object)) === shortChecksum(object.checksum)),",
-      "replacement": "        objects: [],",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
-    },
-    {
-      "name": "walk: the state of a release has every view and function of now",
-      "file": "cli/src/ha-proof.ts",
-      "text": "        objects: plan.objects.filter(object => release.definitions?.get(nameOf(object)) === shortChecksum(object.checksum)),",
-      "replacement": "        objects: plan.objects,",
+      "text": "        const key = JSON.stringify([baseline.name, state.plan.snippets.map(snippet => [snippet.uid, snippet.parts.map(each => each.checksum)]),\n            state.plan.objects.map(object => [object.kind, object.identity, object.checksum])]);",
+      "replacement": "        const key = JSON.stringify([baseline.name]);",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
@@ -361,15 +340,15 @@
     {
       "name": "walk: the database is not made one of the release",
       "file": "cli/src/ha-proof.ts",
-      "text": "        await finishedAt(database, schema, prefix, release.fingerprint!);\n",
+      "text": "    await finishedAt(database, schema, prefix, release.fingerprint!);\n",
       "replacement": "",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
       "name": "walk: no comparison after a part",
       "file": "cli/src/ha-proof.ts",
-      "text": "            const findings = stillWorks(kept, await readModel(database, schema, prefix)).filter(finding => !known.has(JSON.stringify(finding)));",
-      "replacement": "            const findings: Incompatibility[] = [];",
+      "text": "        const findings = stillWorks(kept, await readModel(database, schema, prefix)).filter(finding => !known.has(JSON.stringify(finding)));",
+      "replacement": "        const findings: Incompatibility[] = [];",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
@@ -382,29 +361,29 @@
     {
       "name": "walk: the comparison is with the schema before the part",
       "file": "cli/src/ha-proof.ts",
-      "text": "            findings.forEach(finding => known.add(JSON.stringify(finding)));\n",
+      "text": "        findings.forEach(finding => known.add(JSON.stringify(finding)));\n",
       "replacement": "",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
       "name": "walk: a part that fails in the phase start",
       "file": "cli/src/ha-proof.ts",
-      "text": "        if (start.failure) {",
-      "replacement": "        if (false) {",
+      "text": "    if (start.failure) {",
+      "replacement": "    if (false) {",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
       "name": "walk: a broken release does not fail the walk",
       "file": "cli/src/ha-proof.ts",
-      "text": "        if (broken.length > 0) {",
-      "replacement": "        if (false) {",
+      "text": "    if (broken.length > 0) {",
+      "replacement": "    if (false) {",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
       "name": "walk: changed views and functions do not fail the walk",
       "file": "cli/src/ha-proof.ts",
-      "text": "        if (!objectsKept(input, release, label)) {\n            return false;\n        }",
-      "replacement": "        objectsKept(input, release, label);",
+      "text": "    if (!objectsKept(input, release, label)) {\n        return false;\n    }",
+      "replacement": "    objectsKept(input, release, label);",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
@@ -417,29 +396,29 @@
     {
       "name": "walk: a part that fails in the phase finish",
       "file": "cli/src/ha-proof.ts",
-      "text": "        if (finish.failure) {",
-      "replacement": "        if (false) {",
+      "text": "    if (finish.failure) {",
+      "replacement": "    if (false) {",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
       "name": "walk: no comparison with schema/ at the end",
       "file": "cli/src/ha-proof.ts",
-      "text": "        if (differences.length > 0) {",
-      "replacement": "        if (false) {",
+      "text": "    if (differences.length > 0) {",
+      "replacement": "    if (false) {",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
       "name": "walk: the comparison at the end is with the kept schema",
       "file": "cli/src/ha-proof.ts",
-      "text": "        const differences = compare(input.expected, await readModel(database, schema, prefix));",
-      "replacement": "        const differences = compare(input.expected, input.expected);",
+      "text": "    const differences = compare(input.expected, await readModel(database, schema, prefix));",
+      "replacement": "    const differences = compare(input.expected, input.expected);",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
       "name": "walk: no time",
       "file": "cli/src/ha-proof.ts",
-      "text": "        return proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);",
-      "replacement": "        return proof.step(label, `proven from ${name}`, true);",
+      "text": "    return proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);",
+      "replacement": "    return proof.step(label, `proven from ${name}`, true);",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {

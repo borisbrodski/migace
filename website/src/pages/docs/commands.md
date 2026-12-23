@@ -66,9 +66,9 @@ Runs the [proof loop](/docs/proof-loop/): from every baseline, and as an install
 | `--from 1.0.0` | Proves this one baseline only. Faster while you work on a snippet. |
 | `--dump <folder>` | Writes every database of the proof as a dump into the folder, so you can look into it. |
 | `--output <file>` | Where the proven script is written, with its fingerprint file next to it. Default: `build/migace/migration-script-pg.sql` in the project folder. |
-| `--path 1.2.0,1.2.1` | Replays one upgrade path: the project as it was at each git revision, in this order, then the working tree. See [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path). |
+| `--path 1.2.0,1.2.1` | Replays one upgrade path: each release in this order, as its [release file](/docs/releases-and-branches/#what-a-release-keeps) has it, then the working tree. A name that is no release is a git revision. See [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path). |
 
-The command ends with an error if any step fails, so it fits into CI as it is. `--path` reads the git history; a pipeline with a shallow clone runs `mig test` without it.
+The command ends with an error if any step fails, so it fits into CI as it is. A path of releases reads the release files and needs no git history, so it runs in a pipeline with a shallow clone.
 
 ## `mig baseline`
 
@@ -78,16 +78,17 @@ wrote baselines/1.3.0/1.3.0.sql
   6 tables, 9 rows: book, customer, order_item, order_status, orders, review
 ```
 
-Makes a [baseline](/docs/proof-loop/#baselines-where-the-migration-starts): a dump of a database with its ledger and with rows. Without `--at` it is an install of the schema of now, the first baseline of a project.
+Makes a [baseline](/docs/proof-loop/#baselines-where-the-migration-starts): a dump of a database with its ledger and with rows. Without `--release` and `--at` it is an install of the schema of now, the first baseline of a project.
 
 | Option | Meaning |
 |---|---|
-| `--at <revision>` | Moves the baseline to a release: in a project with release files the revision must be a released state, with every snippet of it in a release file. Moves the baseline. The baseline that exists is migrated with the project as it was at this git revision, a tag, a branch or a commit id, and proven against the `schema/` of that revision. Then the dump is written and the old baseline is removed. |
-| `--from <baseline>` | With `--at`: the baseline to start from, where the project has several. |
-| `--keep` | With `--at`: keeps the old baseline. |
-| `--accept-unsettled` | With `--at`: writes the baseline although it is [not at a settled state](/docs/proof-loop/#a-baseline-is-a-settled-state). |
+| `--release <release>` | Moves the baseline to a release, from the [release files](/docs/releases-and-branches/#what-a-release-keeps): the baseline that exists is migrated with the snippets as the releases shipped them, with their test data, and gets the views, functions, procedures and triggers of the release. Then the dump is written and the old baseline is removed. No git is needed. |
+| `--at <revision>` | Moves the baseline with the project as it was at a git revision, a tag, a branch or a commit id, and proves it against the `schema/` of that revision. In a project with release files the revision must be a released state, with every snippet of it in a release file. |
+| `--from <baseline>` | With `--release` or `--at`: the baseline to start from, where the project has several. |
+| `--keep` | With `--release` or `--at`: keeps the old baseline. |
+| `--accept-unsettled` | With `--release` or `--at`: writes the baseline although it is [not at a settled state](/docs/proof-loop/#a-baseline-is-a-settled-state). |
 | `--replace` | Makes a baseline again whose name exists already. |
-| `--no-llm`, `--llm-rows <n>` | Without `--at`: whether an [LLM](/docs/configuration/) adds realistic rows, and how many per table. |
+| `--no-llm`, `--llm-rows <n>` | For a first baseline: whether an [LLM](/docs/configuration/) adds realistic rows, and how many per table. |
 
 ## `mig compile`
 
@@ -126,6 +127,7 @@ Run it in your release build, after `mig test`, and commit the file it writes. I
 | `--dry-run` | Does every check and prints what would be written, with the fingerprint. Writes and changes no file. Run it early in a pipeline, so that a release does not stop half way. |
 | `--ha-relevant` | With `ha.enabled`: instances of this release can be running when the next upgrade starts. The release file gets `ha-relevant: true`. On a release that has its file, the option changes the key and nothing else. |
 | `--not-ha-relevant` | With `ha.enabled`: no instance of this release runs when the next upgrade starts, for example a release that only reached a test environment. |
+| `--at <revision>` | On a release whose file an older MIG-Ace wrote: adds the snippets and the views and functions of the release, read from this git revision. See [a release file from before](/docs/releases-and-branches/#a-release-file-from-before). |
 
 - A version is any name that can be a file name: `1.10.0`, `2024-Q3`, `r47b`. MIG-Ace does not compare versions.
 - The command compiles the project and does not prove it. The proof is `mig test`.

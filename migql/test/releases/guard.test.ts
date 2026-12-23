@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { guard, type GuardFinding, type GuardSnippet, MANY_SNIPPETS, messageOf, ReleaseSet, toRelease } from '../../src/releases/guard.js';
+import { comparisonOf, guard, type GuardFinding, type GuardSnippet, MANY_SNIPPETS, messageOf, ReleaseSet, toRelease } from '../../src/releases/guard.js';
 import type { ReleaseFile } from '../../src/releases/release-file.js';
 
 const sum = (text: string) => `v1:${text.padEnd(64, '0')}`;
@@ -79,6 +79,48 @@ describe('The releases of a project', () => {
         expect(set.heads()).toEqual(['3']);
         expect(set.current('A').map(each => each.release)).toEqual(['1']);
         expect(set.current('B')).toEqual([]);
+    });
+});
+
+describe('What a database at a release has run', () => {
+    const at = (set: ReleaseSet, name: string) => set.at(name).map(each => `${each.name.slice(-1)} of ${each.release}`);
+
+    // M7.11 choice 2
+    test('is every snippet of the release and of those it builds on, each as its newest release on that way has it, in the order of the names', () => {
+        const set = new ReleaseSet([
+            release('1.0.0', [], { B: { p: 'bb' }, A: { p: 'aa' } }),
+            release('1.1.0', ['1.0.0'], { C: { p: 'cc' } }, { A: { p: 'a2' } }),
+            release('1.2.0', ['1.1.0'], {}, { A: { p: 'a3' } }),
+        ]);
+
+        expect(at(set, '1.0.0')).toEqual(['a of 1.0.0', 'b of 1.0.0']);
+        expect(at(set, '1.1.0')).toEqual(['a of 1.1.0', 'b of 1.0.0', 'c of 1.1.0']);
+        expect(at(set, '1.2.0')).toEqual(['a of 1.2.0', 'b of 1.0.0', 'c of 1.1.0']);
+        expect(at(set, '0.9.0')).toEqual([]);
+    });
+
+    test('has nothing of a release line that the release does not build on', () => {
+        const set = new ReleaseSet([release('1.0.0', [], { A: { p: 'aa' } }), release('1.0.1', ['1.0.0'], { B: { p: 'bb' } }), release('1.1.0', ['1.0.0'], { C: { p: 'cc' } })]);
+
+        expect(at(set, '1.1.0')).toEqual(['a of 1.0.0', 'c of 1.1.0']);
+    });
+
+    test('takes, after a merge, the record of the line that changed the snippet, whichever line is named first', () => {
+        const lines = (basedOn: string[]) => new ReleaseSet([
+            release('1.0.0', [], { A: { p: 'aa' } }),
+            release('1.0.1', ['1.0.0'], { B: { p: 'bb' } }),
+            release('1.1.0', ['1.0.0'], {}, { A: { p: 'a2' } }),
+            release('1.1.1', basedOn),
+        ]);
+
+        expect(at(lines(['1.0.1', '1.1.0']), '1.1.1')).toEqual(['a of 1.1.0', 'b of 1.0.1']);
+        expect(at(lines(['1.1.0', '1.0.1']), '1.1.1')).toEqual(['a of 1.1.0', 'b of 1.0.1']);
+    });
+
+    test('is read to an end where releases build on each other in a ring', () => {
+        const set = new ReleaseSet([release('1', ['2'], { A: { p: 'aa' } }), release('2', ['1'])]);
+
+        expect(at(set, '2')).toEqual(['a of 1']);
     });
 });
 
@@ -309,6 +351,49 @@ describe('The message of a finding of the guard', () => {
         expect(messageOf({ ...edited, many: 7 }, a)).toBe('The part "one" of the released snippet 20260302-0900-a (A) differs from what release 1.0.0 shipped. '
             + 'Undo the edit, or if the change is intended add "changed: <reason>" to the snippet. '
             + 'Released parts of 7 snippets differ at once. If nobody edited them, this may be a defect of MIG-Ace in the rule v1 of the checksums: please report it.');
+    });
+});
+
+// M7.11-AC-05
+describe('The comparison of a released part with the part as its file has it', () => {
+    const RELEASED = ['- link-status:', '    doc: Sets the status.', '    do: |', '      update orders', '      set status_id = 1', '      where status_id is null'];
+
+    test('shows the lines that only the release has with -, and those that only the file has with +, in the order of the part', () => {
+        const now = ['- link-status:', '    doc: Sets the status.', '    do: |', '      update orders o', '      set status_id = 2', '      where status_id is null', '    batch: 100'];
+
+        expect(comparisonOf('1.2.0', RELEASED, now)).toEqual([
+            '  release 1.2.0 (-) and the file (+):',
+            '    -       update orders',
+            '    -       set status_id = 1',
+            '    +       update orders o',
+            '    +       set status_id = 2',
+            '    +     batch: 100',
+        ]);
+    });
+
+    test('takes the indentation that all lines share away, and does not count spaces at the end of a line', () => {
+        const indented = (lines: string[]) => lines.map(line => `      ${line}  `);
+
+        expect(comparisonOf('1.2.0', indented(RELEASED), indented(RELEASED.map(line => line.replace('= 1', '= 2'))))).toEqual([
+            '  release 1.2.0 (-) and the file (+):',
+            '    -       set status_id = 1',
+            '    +       set status_id = 2',
+        ]);
+    });
+
+    test('is nothing where no line differs', () => {
+        expect(comparisonOf('1.2.0', RELEASED, RELEASED.map(line => `  ${line}`))).toEqual([]);
+    });
+
+    test('is cut after twelve lines, with the number of the lines that are left out', () => {
+        const long = (text: string) => Array.from({ length: 10 }, (_, index) => `${text} ${index}`);
+
+        const lines = comparisonOf('1.2.0', long('old'), long('new'));
+
+        expect(lines).toHaveLength(14);
+        expect(lines.slice(10)).toEqual(['    - old 9', '    + new 0', '    + new 1', '    … 8 more lines']);
+        expect(comparisonOf('1.2.0', long('old').slice(0, 6), long('new').slice(0, 6))).toHaveLength(13);
+        expect(comparisonOf('1.2.0', long('old').slice(0, 7), long('new').slice(0, 6)).at(-1)).toBe('    … 1 more line');
     });
 });
 

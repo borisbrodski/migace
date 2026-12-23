@@ -1,18 +1,21 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Database, DatabaseProvider, Plan, SchemaModel } from '@openbrod/migace-core';
+import { type ReleaseSet, snippetsUpTo } from '@openbrod/migace-migql';
 import { writeScript } from '@openbrod/migace-postgresql';
 import type { Invocation } from './command.js';
 import { planOf } from './compile-command.js';
 import { UsageError } from './errors.js';
 import type { Painter } from './paint.js';
 import { type Project, projectOf } from './project.js';
+import { releasedState } from './released.js';
 import { filesAt, resolveRevision, type Revision } from './revision.js';
-import { type Baseline, findBaselines, type Proof } from './test-command.js';
+import { type Baseline, findBaselines, ledgerSnippets, type Proof } from './test-command.js';
 
 /**
- * An upgrade path through the history of a project: one database, on which the script of the project at each
- * revision runs in turn. `mig test --path` replays a path to the working tree; `mig baseline --at` takes one step.
+ * An upgrade path through the history of a project: one database, on which the script of each step runs in turn.
+ * A step is a release, read from the release files, or the project at a git revision. `mig test --path` replays a
+ * path to the working tree; `mig baseline --release` and `mig baseline --at` take one step.
  */
 
 /** The project as it was at a revision, in a folder of its own. */
@@ -131,6 +134,36 @@ export async function stepWith(proof: Proof, database: Database, label: string, 
     const script = writeScript(plan);
     const advanced = await proof.advance(database, label, script, expected.model, plan,
         { verb: 'migrated', side: 'B', actual: `the database after step ${texts.step}`, expected: texts.expected, where: 'on the database of the path' }, project);
+    return advanced ? { label, script, ...advanced } : undefined;
+}
+
+/**
+ * One step of a path to a release, from the release files: runs the snippets as the releases shipped them, with their
+ * test data, and brings the views, functions, procedures and triggers to those of the release. No `schema/` of the
+ * release exists, so its tables are not compared. Nothing when the step failed; its report is written.
+ */
+export async function stepAtRelease(proof: Proof, database: Database, project: Project, releases: ReleaseSet, release: string, place: { step: number, steps: number }):
+    Promise<Stepped | undefined> {
+    const label = labelOf(release);
+    const text = `step ${place.step} of ${place.steps}: the release ${release}`;
+    const ledger = await ledgerSnippets(database, project.settings.get('postgresql.schema'), project.settings.get('ledger.prefix'));
+    const state = await releasedState(project, releases, release, new Set(ledger.map(each => each.uid)));
+    if (state.lacking) {
+        proof.step(label, text, false, state.lacking.map(line => `✗ ${line}`));
+        return undefined;
+    }
+    proof.step(label, text, true);
+    const has = snippetsUpTo(releases.files, release);
+    const lost = ledger.find(each => !has.has(each.uid));
+    if (lost) {
+        proof.step(label, 'migrated: stopped', false, [
+            `the database has run the snippet ${lost.name}, which the release ${release} does not have.`,
+            '  The database is newer than this release: a path goes forward in history.',
+        ]);
+        return undefined;
+    }
+    const script = writeScript(state.plan);
+    const advanced = await proof.advance(database, label, script, undefined, state.plan, { verb: 'migrated', side: 'B', actual: `the database after step ${place.step}`, where: 'on the database of the path' });
     return advanced ? { label, script, ...advanced } : undefined;
 }
 

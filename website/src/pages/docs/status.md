@@ -61,6 +61,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | [Installing](/docs/first-run/) on an empty database | Built |
 | Adopting a database that existed before | Designed, after the first version |
 | [Release files](/docs/releases-and-branches/): `mig release <version>` writes one per release, `--dry-run` checks without writing | Built |
+| A release file [keeps what the release shipped](/docs/releases-and-branches/#what-a-release-keeps): the snippets as their files had them, and the views, functions, procedures and triggers; a copy that was edited stops every command; `mig release <version> --at <revision>` completes a file from before | Built |
 | Protection of released snippets: an edit is a warning while you work and an error in `mig test` and `mig release`; [`changed: <reason>`](/docs/fixing-mistakes/) allows it | Built |
 | A release fails when a snippet of an older release is gone | Built for the release files in the tree; a release on a branch that was never merged is not found yet |
 | The order of snippets by release line, and the proof of every upgrade path between releases | Designed |
@@ -101,11 +102,11 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | The fingerprint of the script in the row of every run | Built |
 | The [check at the start of an application](/docs/running-migrations/#the-check-at-application-start): `MigAceCheck.forSchema(dataSource, "public").verify()` in a small library of its own, and `MigAce.forSchema(…).migrateIfRequired()` in the runner; the script writes the state of its run into the meta table | Built, not published |
 | A released snippet whose file is gone stops every command that builds the script | Built |
-| The check that a [baseline is a settled state](/docs/proof-loop/#a-baseline-is-a-settled-state), in `mig baseline --at` and `mig archive`, with `--accept-unsettled` | Built |
+| The check that a [baseline is a settled state](/docs/proof-loop/#a-baseline-is-a-settled-state), in `mig baseline --release`, `mig baseline --at` and `mig archive`, with `--accept-unsettled` | Built |
 | Other names of functions in [statements](/docs/statements/#values-and-expressions): `len`, `char_length`, `substr`, `nvl`, `ifnull`, `ucase`, `lcase`; `mig make` writes the spelling that the project uses most | Built |
 | The name of a released snippet in the release file; a released snippet with another name is [reported like an edit](/docs/fixing-mistakes/#moving-a-snippet) | Built |
 | A baseline stands at a release: `mig baseline --at` refuses a revision with a snippet that no release lists | Built |
-| [Moving the baseline](/docs/proof-loop/#moving-the-baseline) with `mig baseline --at <revision>`, and [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path) with `mig test --path` | Built |
+| [Moving the baseline](/docs/proof-loop/#moving-the-baseline) with `mig baseline --release <release>`, and [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path) with `mig test --path`, both from the release files without git; `mig baseline --at <revision>` and a git revision in a path read the project from git | Built |
 | [`mig archive`](/docs/releases-and-branches/#archiving-old-snippets): the snippets that the baseline records move to `archive/<year>/`, and the script leaves them out | Built |
 | The other [commands](/docs/commands/): `mig ls` | Designed |
 

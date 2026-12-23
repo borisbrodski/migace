@@ -22,7 +22,7 @@
     {
       "name": "baseline: no note",
       "file": "cli/src/baseline-command.ts",
-      "text": "                ...unsettledNote(name, signs),\n",
+      "text": "        ...unsettledNote(name, signs),\n",
       "replacement": ""
     }
   ]

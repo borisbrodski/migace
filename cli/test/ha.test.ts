@@ -119,7 +119,7 @@ describe('The HA baseline', () => {
     test.each(['compile', 'test', 'release'])('is needed once a release is relevant: mig %s stops and names mig ha-baseline', async command => {
         const folder = project();
         await run(['release', '1.0.0', '--ha-relevant'], folder);
-        write(folder, 'releases/1.0.1.yaml', read(folder, 'releases/1.0.0.yaml').replace('release: 1.0.0', 'release: 1.0.1').replace('based-on: []', 'based-on: [ 1.0.0 ]').replace(/snippets:[^]*$/, 'snippets: {}\n'));
+        write(folder, 'releases/1.0.1.yaml', read(folder, 'releases/1.0.0.yaml').replace('release: 1.0.0', 'release: 1.0.1').replace('based-on: []', 'based-on: [ 1.0.0 ]').replace(/checksums:[^]*?\n(?=definitions:|objects:)/, 'checksums: {}\n').replace(/snippets:[^]*$/, 'snippets: []\n'));
 
         const { code, stderr } = await run(command === 'release' ? ['release', '1.1.0', '--ha-relevant'] : [command], folder);
 
@@ -267,7 +267,7 @@ describe('mig ha-baseline', () => {
     test('without a release prints the HA baseline and the releases of the range', async () => {
         const folder = await released();
         write(folder, 'releases/1.2.0.yaml', read(folder, 'releases/1.1.0.yaml').replace('release: 1.1.0', 'release: 1.2.0').replace('based-on: [ 1.0.0 ]', 'based-on: [ 1.1.0 ]')
-            .replace('ha-relevant: true\n', '').replace(/snippets:[^]*$/, 'snippets: {}\n'));
+            .replace('ha-relevant: true\n', '').replace(/checksums:[^]*?\n(?=definitions:|objects:)/, 'checksums: {}\n').replace(/snippets:[^]*$/, 'snippets: []\n'));
 
         const { code, stdout } = await run(['ha-baseline'], folder);
 
@@ -407,7 +407,7 @@ describe('The releases of a rolling upgrade, for a project at a revision', () =>
     test('stop nothing: what is not known is left out', async () => {
         const folder = await released();
         write(folder, 'releases/1.2.0.yaml', read(folder, 'releases/1.1.0.yaml').replace('release: 1.1.0', 'release: 1.2.0').replace('based-on: [ 1.0.0 ]', 'based-on: [ 1.1.0 ]')
-            .replace('ha-relevant: true\n', '').replace(/snippets:[^]*$/, 'snippets: {}\n'));
+            .replace('ha-relevant: true\n', '').replace(/checksums:[^]*?\n(?=definitions:|objects:)/, 'checksums: {}\n').replace(/snippets:[^]*$/, 'snippets: []\n'));
         write(folder, 'releases/1.0.0.yaml', read(folder, 'releases/1.0.0.yaml').replace(/^fingerprint: .*\n/m, ''));
         const names = (settings: Record<string, unknown>, history: boolean) => haOf(at(folder, { 'ha.enabled': true, ...settings }), history)?.range.map(file => file.release);
 

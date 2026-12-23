@@ -1,7 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { checksumsOfText } from '../checksum/of-text.js';
 import { ReleaseSet } from './guard.js';
-import { readReleaseFile, type ReleaseFile, type ReleasePlaces } from './release-file.js';
+import { readReleaseFile, type ReleaseFile, type ReleasePlace, type ReleasePlaces, sameChecksum } from './release-file.js';
 
 export const RELEASE_ENDING = '.yaml';
 
@@ -41,7 +42,11 @@ export function readReleases(folder: string): Releases {
             problems.push({ file: name, ...read.places.release, message: `The file ${name} is the release ${version}, and "release" says ${read.file.release}. A release file is written by "mig release" and not renamed.` });
             continue;
         }
-        files.push({ name, file: read.file, places: read.places });
+        const edited = copyProblems(read.file, read.places);
+        problems.push(...edited.map(problem => ({ file: name, ...problem })));
+        if (edited.length === 0) {
+            files.push({ name, file: read.file, places: read.places });
+        }
     }
     const byName = new Map(files.map(each => [each.file.release, each.file]));
     for (const { name, file, places } of files) {
@@ -66,4 +71,42 @@ function buildsOn(byName: Map<string, ReleaseFile>, from: string, target: string
     }
     seen.add(from);
     return (byName.get(from)?.basedOn ?? []).some(each => buildsOn(byName, each, target, seen));
+}
+
+/**
+ * A release file holds a copy of every snippet that it records, and the checksums guard the copy: a copy that does not
+ * give them, a record without a copy and a copy without a record each say that somebody edited the file.
+ * A file of the form before has no copies and nothing to check.
+ */
+function copyProblems(file: ReleaseFile, places: ReleasePlaces): Array<ReleasePlace & { message: string }> {
+    if (file.texts === undefined) {
+        return [];
+    }
+    const problems: Array<ReleasePlace & { message: string }> = [];
+    const edited = (place: ReleasePlace, what: string) => problems.push({ ...place, message: `The release file was edited: ${what}. A release file is written by "mig release" and never edited.` });
+    const records = new Map([...file.snippets, ...file.changed]);
+    for (const [uid, record] of records) {
+        const text = file.texts.get(uid);
+        const copy = `its copy of the snippet ${record.name} (${uid})`;
+        if (text === undefined) {
+            edited(places.uids.get(uid)!, `the snippet ${record.name} (${uid}) is recorded, and the list "snippets" does not have it`);
+            continue;
+        }
+        const place = places.texts.get(uid)!;
+        const name = /^(?:migration|repair):[ \t]*(\S+)/m.exec(text)?.[1];
+        const checksums = checksumsOfText(text);
+        const more = [...checksums.keys()].find(part => !record.parts.has(part));
+        const wrong = [...record.parts].find(([part, checksum]) => !checksums.has(part) || !sameChecksum(checksum, checksums.get(part)!))?.[0];
+        if (name !== record.name) {
+            edited(place, `${copy} has the name ${name ?? ''}`);
+        } else if (wrong !== undefined) {
+            edited(place, checksums.has(wrong) ? `${copy} does not give the recorded checksum of the part "${wrong}"` : `${copy} has no part "${wrong}"`);
+        } else if (more !== undefined) {
+            edited(place, `${copy} has the part "${more}", which the file does not record`);
+        }
+    }
+    for (const uid of [...file.texts.keys()].filter(each => !records.has(each))) {
+        edited(places.texts.get(uid)!, `the list "snippets" has the snippet ${uid}, which the file does not record`);
+    }
+    return problems;
 }

@@ -52,6 +52,7 @@ const { metafile } = await build({
 copy('cli/bin/mig.mjs', 'bin/mig.mjs');
 copy('cli/bin/node-version.mjs', 'bin/node-version.mjs');
 copy('migql/schema/migql.schema.json', 'schemas/migql.schema.json');
+copy('migql/schema/release.schema.json', 'schemas/release.schema.json');
 copy('LICENSE', 'LICENSE');
 copy('LICENSE-GENERATED-OUTPUT.md', 'LICENSE-GENERATED-OUTPUT.md');
 copy('NOTICE', 'NOTICE');

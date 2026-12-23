@@ -1,5 +1,5 @@
 import type { Checksum } from '../checksum/checksum.js';
-import { type ReleasedSnippet, type ReleaseFile, sameChecksum, shortChecksum } from './release-file.js';
+import { type ReleasedSnippet, releasedText, type ReleaseFile, sameChecksum, shortChecksum } from './release-file.js';
 
 /**
  * The guard of released snippets. A released snippet may have run at a customer, so an edit of it must not go
@@ -15,14 +15,19 @@ export interface GuardSnippet {
     parts: Array<{ name: string, formerNames: string[], checksum: Checksum }>;
     /** The text of `changed:`, empty when the key stands alone. Nothing when the snippet has no such key. */
     changed?: string;
+    /** The text of the file of the snippet, without its `changed:`: what a release keeps of it. */
+    text?: string;
 }
 
 /** What one release file says about a snippet. */
 export interface ReleasedRecord {
     release: string;
+    uid: string;
     /** The name of the snippet at that release. */
     name: string;
     parts: Map<string, string>;
+    /** The snippet as its file had it at that release. A release file of the form before has none. */
+    text?: string;
 }
 
 interface AtPart {
@@ -105,9 +110,41 @@ export class ReleaseSet {
         return [...found.values()];
     }
 
+    /**
+     * What a database at a release has run: every snippet of the release and of the releases it builds on, each with
+     * its newest record on that way, in the order of the names. After a merge, the record of a release wins over
+     * those of the releases that it builds on.
+     */
+    at(release: string): ReleasedRecord[] {
+        const below = this.upTo(release);
+        const records = new Map<string, ReleasedRecord>();
+        // From the releases that build on the most others down: the first record of a snippet is its newest.
+        for (const name of [...below].sort((a, b) => this.upTo(b).length - this.upTo(a).length || byCharacters(a, b))) {
+            const file = this.byName.get(name)!;
+            for (const uid of [...file.snippets.keys(), ...file.changed.keys()].filter(each => !records.has(each))) {
+                records.set(uid, this.own(file, uid)[0]);
+            }
+        }
+        return [...records.values()].sort((a, b) => byCharacters(a.name, b.name));
+    }
+
+    /** A release that has a file, and every release that it builds on, directly or through others: what a database at the release has reached. */
+    upTo(release: string): string[] {
+        const seen = new Set<string>();
+        const look = (name: string) => {
+            if (this.byName.has(name) && !seen.has(name)) {
+                seen.add(name);
+                this.byName.get(name)!.basedOn.forEach(look);
+            }
+        };
+        look(release);
+        return [...seen];
+    }
+
     private own(file: ReleaseFile, uid: string): ReleasedRecord[] {
         const entry = file.snippets.get(uid) ?? file.changed.get(uid);
-        return entry ? [{ release: file.release, name: entry.name, parts: entry.parts }] : [];
+        const text = file.texts?.get(uid);
+        return entry ? [{ release: file.release, uid, name: entry.name, parts: entry.parts, ...(text === undefined ? {} : { text }) }] : [];
     }
 }
 
@@ -205,13 +242,54 @@ export function messageOf(finding: GuardFinding, snippet?: GuardSnippet): string
     return `${what} ${wayOut}${many}`;
 }
 
+/** The number of lines that the comparison of a part shows at most. */
+const COMPARISON_LINES = 12;
+
+/**
+ * The comparison of a released part with the part as its file has it, for the message of an edited part: the lines
+ * that only the release has with `-`, those that only the file has with `+`, in the order of the part. The
+ * indentation that all lines share and spaces at the end of a line do not count. A long comparison is cut.
+ */
+export function comparisonOf(release: string, released: string[], now: string[]): string[] {
+    const [before, after] = [released, now].map(lines => {
+        const indentation = Math.min(...lines.filter(line => line.trim() !== '').map(line => line.length - line.trimStart().length));
+        return lines.map(line => line.slice(indentation).trimEnd());
+    });
+    // The longest run of lines that both have, from each place on.
+    const common = Array.from({ length: before.length + 1 }, () => new Array<number>(after.length + 1).fill(0));
+    for (let i = before.length - 1; i >= 0; i--) {
+        for (let j = after.length - 1; j >= 0; j--) {
+            common[i][j] = before[i] === after[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+        }
+    }
+    const changed: string[] = [];
+    for (let i = 0, j = 0; i < before.length || j < after.length;) {
+        if (i < before.length && j < after.length && before[i] === after[j]) {
+            i++;
+            j++;
+        } else if (j >= after.length || (i < before.length && common[i + 1][j] >= common[i][j + 1])) {
+            changed.push(`- ${before[i++]}`);
+        } else {
+            changed.push(`+ ${after[j++]}`);
+        }
+    }
+    const left = changed.length - COMPARISON_LINES;
+    return changed.length === 0 ? [] : [
+        `  release ${release} (-) and the file (+):`,
+        ...changed.slice(0, COMPARISON_LINES).map(line => `    ${line}`),
+        ...(left > 0 ? [`    … ${left} more line${left === 1 ? '' : 's'}`] : []),
+    ];
+}
+
 function list(names: string[]): string {
     return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-/** What a new release lists: the releases it builds on, the snippets that are new, and those that were changed on purpose. */
-export function toRelease(snippets: GuardSnippet[], releases: ReleaseSet): Pick<ReleaseFile, 'basedOn' | 'snippets' | 'changed'> {
-    const listed = { basedOn: releases.heads(), snippets: new Map<string, ReleasedSnippet>(), changed: new Map<string, ReleasedSnippet & { reason: string }>() };
+/** What a new release lists: the releases it builds on, the snippets that are new, those that were changed on purpose, and the text of each of them. */
+export function toRelease(snippets: GuardSnippet[], releases: ReleaseSet): Required<Pick<ReleaseFile, 'basedOn' | 'snippets' | 'changed' | 'texts'>> {
+    const listed = {
+        basedOn: releases.heads(), snippets: new Map<string, ReleasedSnippet>(), changed: new Map<string, ReleasedSnippet & { reason: string }>(), texts: new Map<string, string>(),
+    };
     const excused = new Set(guard(snippets, releases).filter(each => 'excused' in each && each.excused).map(each => each.uid));
     for (const snippet of [...snippets].sort((a, b) => byCharacters(a.name, b.name))) {
         const parts = new Map(snippet.parts.map(part => [part.name, shortChecksum(part.checksum)]));
@@ -221,6 +299,7 @@ export function toRelease(snippets: GuardSnippet[], releases: ReleaseSet): Pick<
         if (current.length > 0 && current.every(record => record.name === snippet.name && written(record.parts) === written(parts))) {
             continue;
         }
+        listed.texts.set(snippet.uid, releasedText(snippet.text ?? ''));
         if (excused.has(snippet.uid)) {
             listed.changed.set(snippet.uid, { name: snippet.name, parts, reason: snippet.changed!.trim() });
         } else {

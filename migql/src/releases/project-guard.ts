@@ -3,10 +3,10 @@ import * as path from 'node:path';
 import { type AstNode, DocumentState, type LangiumDocument, type LangiumDocuments, URI } from 'langium';
 import { parse } from 'yaml';
 import { type Checksum, partChecksums } from '../checksum/checksum.js';
-import { isChangedEntry, isFormerNamesEntry, isUidEntry, type Snippet } from '../generated/ast.js';
+import { isChangedEntry, isFormerNamesEntry, isUidEntry, type Part, type Snippet } from '../generated/ast.js';
 import type { MigqlServices } from '../migql-module.js';
 import { nameEntry, partsOf } from '../model/snippet.js';
-import { guard, type GuardFinding, type GuardSnippet, messageOf } from './guard.js';
+import { comparisonOf, guard, type GuardFinding, type GuardSnippet, messageOf } from './guard.js';
 import { readReleases, type Releases } from './releases.js';
 
 /** The code of a finding of the guard: a warning while the author works, an error in the proof and in a release. */
@@ -27,6 +27,7 @@ export function guardSnippetOf(snippet: Snippet, checksums: Map<string, Checksum
         return undefined;
     }
     const changed = snippet.entries.find(isChangedEntry);
+    const text = snippet.$document?.textDocument.getText();
     return {
         uid, name,
         parts: partsOf(snippet).map(part => ({
@@ -35,6 +36,7 @@ export function guardSnippetOf(snippet: Snippet, checksums: Map<string, Checksum
             checksum: checksums.get(part.name) ?? '',
         })),
         ...(changed ? { changed: changed.reason ?? '' } : {}),
+        ...(text === undefined ? {} : { text: withoutChanged(text, snippet) }),
     };
 }
 
@@ -103,7 +105,7 @@ export class ReleaseGuard {
         if (folder === undefined || uid === undefined) {
             return [];
         }
-        const { findings, snippets } = this.guardedOf(folder);
+        const { findings, snippets, releases } = this.guardedOf(folder);
         const name = nameEntry(snippet)?.name;
         // Two files with one uid have an error of their own; the findings stand at the file whose name they carry.
         const own = snippets.get(uid);
@@ -114,8 +116,25 @@ export class ReleaseGuard {
             }
             // A missing part has no place of its own: its finding stands at the name of the snippet.
             const part = 'part' in each ? partsOf(snippet).find(part => part.name === each.part) : undefined;
-            return { severity: 'warning', message, code: RELEASED_PART, node: part ?? nameEntry(snippet)!, property: 'name' };
+            const comparison = each.kind === 'edited' && part ? this.comparisonOf(part, document, releases, each.releases[0]) : [];
+            return { severity: 'warning', message: [message, ...comparison].join('\n'), code: RELEASED_PART, node: part ?? nameEntry(snippet)!, property: 'name' };
         });
+    }
+
+    /**
+     * What changed in an edited part: its lines in the release file against its lines in the snippet file. Nothing
+     * where the release file is of the form before and does not have the snippet.
+     */
+    private comparisonOf(part: Part, document: LangiumDocument, releases: Releases, release: string): string[] {
+        const snippet = document.parseResult.value as Snippet;
+        const text = releases.set.records(snippet.entries.find(isUidEntry)!.value).find(record => record.release === release)?.text;
+        if (text === undefined) {
+            return [];
+        }
+        const names = [part.name, ...part.entries.filter(isFormerNamesEntry).flatMap(entry => entry.names)];
+        const released = partsOf(this.services.parser.LangiumParser.parse<Snippet>(text).value).find(each => names.includes(each.name));
+        const linesOf = (of: Part | undefined, all: string) => (of?.$cstNode ? all.split(/\r?\n/).slice(of.$cstNode.range.start.line, of.$cstNode.range.end.line + 1) : []);
+        return comparisonOf(release, linesOf(released, text), linesOf(part, document.textDocument.getText()));
     }
 
     /** The snippets that a release lists and that no file has: one finding at each release that has the newest record. */

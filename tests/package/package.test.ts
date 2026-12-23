@@ -68,12 +68,15 @@ describe('The package migace', () => {
 
         expect(held.filter(file => !file.startsWith('out/'))).toEqual([
             'LICENSE', 'LICENSE-GENERATED-OUTPUT.md', 'NOTICE', 'README.md', 'THIRD-PARTY-LICENSES.txt',
-            'bin/mig.mjs', 'bin/node-version.mjs', 'npm-shrinkwrap.json', 'package.json', 'schemas/migql.schema.json',
+            'bin/mig.mjs', 'bin/node-version.mjs', 'npm-shrinkwrap.json', 'package.json', 'schemas/migql.schema.json', 'schemas/release.schema.json',
         ]);
         expect(held.filter(file => file.startsWith('out/')).map(file => file.replace(/-[A-Z0-9]{8}\.js$/, '-<hash>.js'))).toEqual(['out/chunk-<hash>.js', 'out/main-<hash>.js', 'out/start.js']);
         expect(held.filter(file => /\.map$|\.test\.|\.ts$|vault|website/i.test(file))).toEqual([]);
         expect(fs.readFileSync(path.join(installed, 'README.md'), 'utf8')).toMatch(/^# migace\n/);
-        expect(fs.readFileSync(path.join(installed, 'schemas/migql.schema.json'), 'utf8')).toBe(fs.readFileSync(path.join(ROOT, 'migql/schema/migql.schema.json'), 'utf8'));
+        // The schema of a release file names the schema of a snippet by its file: the two stand in one folder.
+        for (const schema of ['migql.schema.json', 'release.schema.json']) {
+            expect(fs.readFileSync(path.join(installed, 'schemas', schema), 'utf8')).toBe(fs.readFileSync(path.join(ROOT, 'migql/schema', schema), 'utf8'));
+        }
     });
 
     test('names the licences of the code that is bundled into it', () => {
