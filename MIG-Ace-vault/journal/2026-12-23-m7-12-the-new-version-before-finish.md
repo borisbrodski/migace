@@ -133,6 +133,10 @@ The file is `tools/break-series/breaks/m7-12-phases.json`, 83 breaks: 17 in `cor
 
 After these changes all 83 are noticed. The older files `m7-3`, `m7-9` name lines that this milestone changed; their texts were brought up to date.
 
+## Found by the workflow
+
+The workflow of the commit failed on Windows, in one test of the tools: the test of the check for every database made its folder under `/tmp`, which Windows does not have. It uses the temporary folder of the system now, as every other test does. Linux and macOS passed; the rest of the run on Windows passed too.
+
 ## For the owner
 
 Questions 129 to 132 in [Open questions](../questions/open-questions.md).

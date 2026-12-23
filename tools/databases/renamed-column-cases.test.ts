@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
@@ -16,7 +17,7 @@ describe('The cases of a renamed column', () => {
     });
 
     test('are missed for a database without a run, and for a run that does not play the list', () => {
-        const folder = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? '/tmp'), 'migace-databases-'));
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-databases-'));
         try {
             fs.mkdirSync(path.join(folder, 'generators/postgresql'), { recursive: true });
             fs.mkdirSync(path.join(folder, 'generators/oracle'), { recursive: true });
