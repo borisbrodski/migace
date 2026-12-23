@@ -108,6 +108,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | Git, more exactly | Git is not given up all the way. Searching a history for earlier versions of something is too tricky; a tagged commit can be found and read easily. So the releases are the source, and reading a project at a named revision stays possible. This corrects the row "122 No reading from git" above. |
 | 123 The objects of a release | (b): the release file keeps the text of the views, functions, procedures and triggers of its `schema/`. A moved baseline and the walks get them from there, which lets MIG-Ace rebuild and test different migrations much more realistically. |
 
+| 121 A prepared statement of an older instance | The guide describes the three cures with their costs and recommends `autosave=conservative` first. The start check does not warn about the settings of the connection in the prototype; the documentation is enough. The page of safe changes carries the condition in its table, next to "add a column". |
+| Savepoints, more exactly | MIG-Ace itself uses no savepoints. The application or its driver may use them when they know what they are doing. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

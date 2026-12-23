@@ -46,6 +46,8 @@ Corrections:
 - **M7.12-AC-11** The stop for a database that is older than the baseline explains it: this database is older than the oldest version that this version of the application can upgrade; install an older version of the application first, the message names the release of the baseline, upgrade to it, then install this one again. The same text is in the guide.
 - **M7.12-AC-12** In the phase `finish`, a view, function or procedure that `schema/` no longer has is dropped before the `finish` parts run. A test on a real PostgreSQL: the older release has a view on a column; the newer one has neither. `start` leaves both, `finish` removes both and ends.
 
+- **M7.12-AC-13** From question 121: the guide for rolling upgrades describes the three cures for a prepared statement that fails after `start` adds a column, each with its cost: `autosave=conservative`, recommended first; `prepareThreshold=0`; keys from a sequence. The page of safe changes has the condition in its table, in the row of "add a column". The start check does not look at the settings of the connection.
+
 ## What to write down
 
 What the copy of a rename does to a large table: time and locks, measured on a real server with a million rows, in the journal.
