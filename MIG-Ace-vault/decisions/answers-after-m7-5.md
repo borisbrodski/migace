@@ -100,6 +100,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 119 Activating HA | Tried on an empty project, and on a busy one with retired snippets, active snippets, and releases between the baseline and the HA baseline. |
 | 115b Less trust in git | The owner feels that MIG-Ace relies on git too much: a history can be rewritten or squashed. The idea: the release file keeps the whole text of the released snippets. Question 122. |
 
+| 122 The released snippets | They are kept in one file for a release, and no file carries the name of a snippet, so that opening a snippet by name in an editor never opens a released copy. The form: the release file itself is the YAML file, with its keys first and the snippets as the entries of the list `snippets`, each with its whole content. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
