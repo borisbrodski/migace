@@ -23,6 +23,19 @@ async function ordersDatabase(orders: number): Promise<string> {
     return name;
 }
 
+/** Ends when a session of the database has waited for a lock and has stopped waiting again: its lock timeout has passed. */
+async function waitedForALockAndGaveUp(database: string): Promise<void> {
+    const watcher: pg.Client = await connect(database);
+    const waits = async () => (await watcher.query(`select count(*)::integer as sessions from pg_locks l join pg_stat_activity a on a.pid = l.pid
+        where not l.granted and a.datname = current_database()`)).rows[0].sessions > 0;
+    for (const expected of [true, false]) {
+        while (await waits() !== expected) {
+            await sleep(10);
+        }
+    }
+    await watcher.end();
+}
+
 const touch = (batch?: string) => scriptWith({
     '20260302-0900-a': ['parts:', '  - touch:', '      do: update orders set touched = touched + 1', ...(batch ? [`      ${batch}`] : [])],
 });
@@ -67,9 +80,10 @@ describe('A batch on a real server', () => {
         const holder: pg.Client = await connect(database);
         await holder.query("set application_name = 'bookshop-report'");
         await holder.query('begin; select * from orders where id = 25 for update');
-        const running = run(database, await touch('batch: 10 by id'), { lock_timeout: '200ms', lock_pause: '100ms', lock_attempts: '20' });
+        const running = run(database, await touch('batch: 10 by id'), { lock_timeout: '200ms', lock_pause: '100ms', lock_attempts: '200' });
 
-        await sleep(800);
+        // The lock is given up when the run has waited for it and has given up once, however long a slow computer takes to get there.
+        await waitedForALockAndGaveUp(database);
         await holder.query('commit');
         const notices = await running;
 
@@ -77,7 +91,7 @@ describe('A batch on a real server', () => {
             '20260302-0900-a, part touch: portion 1, 10 rows so far', '20260302-0900-a, part touch: portion 2, 20 rows so far',
             '20260302-0900-a, part touch: portion 3, 30 rows so far',
         ]);
-        expect(notices.some(notice => notice.startsWith('20260302-0900-a, part touch: no lock within 200ms, attempt 1 of 20'))).toBe(true);
+        expect(notices.some(notice => notice.startsWith('20260302-0900-a, part touch: no lock within 200ms, attempt 1 of 200'))).toBe(true);
         expect(await rows(database, 'select touched, count(*)::integer as orders from orders group by touched')).toEqual([{ touched: 1, orders: 30 }]);
         expect((await rows(database, "select state from mig_part_run order by id")).map(row => row.state).at(-1)).toBe('done');
     });
