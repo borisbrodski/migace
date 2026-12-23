@@ -48,6 +48,8 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.11 Releases keep what they shipped | The release file holds the content of its snippets and the text of its views, functions, procedures and triggers; the proof, the guard and a moved baseline read from it. | spec written |
 | M7.12 The new version before `finish` | `schema/ <= started` and test rows after `start`; a rename and a drop of a column over the two phases, with a trigger of MIG-Ace and a test for every database. | spec written; after M7.11 |
 | M7.13 Switching rolling upgrades on and off | Tried on three projects, a journal of what went wrong, a manual that is tested. | spec written; after M7.12 |
+| M7.14 Ways to run `start` in a cluster | An init container in every pod, `start` by hand with pods that wait, or a Job; a failed `start` leaves the older version able to start. | spec written; after M7.13 |
+| M10.1 Two views of the documentation | The website shows MIG-Ace from the view of the developer and from the view of the host, each in its own words. | decided 23 December; spec to write |
 | M8.1 VS Code | The extension, the schemas in the project, names from the exact state of a part. | after M9.1; spec to write |
 | M8.2 IntelliJ IDEA, M8.3 Eclipse | The language server in the other editors. | after M8.1 |
 | M9.1 npm package | `npm install migace` gives the command `mig`. One version for every artifact. | done |

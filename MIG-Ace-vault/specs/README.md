@@ -49,6 +49,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.11 Releases keep what they shipped](m7-11-releases-keep-what-they-shipped.md) | open; next |
 | [M7.12 The new version before `finish`](m7-12-the-new-version-before-finish.md) | open; after M7.11 |
 | [M7.13 Switching rolling upgrades on and off](m7-13-switching-rolling-upgrades-on-and-off.md) | open; after M7.12 |
+| [M7.14 Ways to run `start` in a cluster](m7-14-ways-to-run-start.md) | open; after M7.13 |
 | [M9.1 The npm package](m9-1-npm-package.md) | done; see the [journal](../journal/2026-12-22-m9-1-npm-package.md). The name is [reserved](../journal/2026-12-19-npm-name-reserved.md) |
 | [M9.2 The start check for Java applications](m9-2-start-check-for-java.md) | done; see the [journal](../journal/2026-12-22-m9-2-start-check-for-java.md) |
 | [M9.3 The Gradle plugin](m9-3-gradle-plugin.md) | done, before M9.2; see the [journal](../journal/2026-12-22-m9-3-gradle-plugin.md) |

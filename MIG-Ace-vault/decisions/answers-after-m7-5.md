@@ -111,6 +111,10 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 121 A prepared statement of an older instance | The guide describes the three cures with their costs and recommends `autosave=conservative` first. The start check does not warn about the settings of the connection in the prototype; the documentation is enough. The page of safe changes carries the condition in its table, next to "add a column". |
 | Savepoints, more exactly | MIG-Ace itself uses no savepoints. The application or its driver may use them when they know what they are doing. |
 
+| 117 Who runs `start` in a cluster | An init container in every pod is the first way. The time limit of a rollout is no concern, and that every init container needs the right to change the schema is no problem: the pods are clones. A second way for hosts: no container has that right, and `start` is run by hand at the best point in time, without any time limit. The Job is offered as an option. All ways are supported and documented well. |
+| A failed migration with HA | In every way: when the migration script fails in HA mode, it leaves the ledger so that earlier releases within the HA baseline can start again, and it does not disturb the running applications. |
+| Two views of the documentation | The documentation shows MIG-Ace from two views: that of the developer and that of the host. Many things are described twice, in other words and with another accent. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
