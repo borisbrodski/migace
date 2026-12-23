@@ -50,6 +50,10 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.12 The new version before `finish`](m7-12-the-new-version-before-finish.md) | open; next |
 | [M7.13 Switching rolling upgrades on and off](m7-13-switching-rolling-upgrades-on-and-off.md) | open; after M7.12 |
 | [M7.14 Ways to run `start` in a cluster](m7-14-ways-to-run-start.md) | open; after M7.13 |
+| [M7.15 Corrections after the review of M7.11](m7-15-corrections.md) | open; before M7.12 goes on |
+| [M8.1 The VS Code extension and the schemas in the project](m8-1-vscode-extension-and-schemas.md) | open |
+| [M8.2 Names from the state of a part](m8-2-names-from-the-state-of-a-part.md) | open; after M8.1 |
+| [M10.1 Two views of the documentation](m10-1-two-views-of-the-documentation.md) | open; the two first pages go to the owner first |
 | [M9.1 The npm package](m9-1-npm-package.md) | done; see the [journal](../journal/2026-12-22-m9-1-npm-package.md). The name is [reserved](../journal/2026-12-19-npm-name-reserved.md) |
 | [M9.2 The start check for Java applications](m9-2-start-check-for-java.md) | done; see the [journal](../journal/2026-12-22-m9-2-start-check-for-java.md) |
 | [M9.3 The Gradle plugin](m9-3-gradle-plugin.md) | done, before M9.2; see the [journal](../journal/2026-12-22-m9-3-gradle-plugin.md) |
