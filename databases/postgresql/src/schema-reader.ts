@@ -81,7 +81,13 @@ export class PostgresqlSchemaReader implements SchemaReader {
         const columns = (await inSchema(catalog.COLUMNS)).filter(ofApplication);
         const constraints = (await inSchema(catalog.CONSTRAINTS)).filter(ofApplication);
         const indexes = (await inSchema(catalog.INDEXES)).filter(ofApplication);
-        const triggers = (await inSchema(catalog.TRIGGERS)).filter(ofApplication);
+        // A trigger of MIG-Ace keeps the two columns of a rename the same between the phases of a rolling upgrade. It and
+        // its function carry the prefix of the ledger and are no part of the schema; the pair of columns is.
+        const ofMigAce = (row: Row) => text(row.name).startsWith(this.ledgerPrefix);
+        const allTriggers = (await inSchema(catalog.TRIGGERS)).filter(ofApplication);
+        const triggers = allTriggers.filter(row => !ofMigAce(row));
+        const synced = allTriggers.filter(ofMigAce).map(row => ({ table: text(row.table), arguments: row.arguments ? list(row.arguments) : [] }))
+            .filter(each => each.arguments.length === 2).map(each => ({ table: each.table, from: each.arguments[0], to: each.arguments[1] }));
         const of = (rows: Row[], table: unknown) => rows.filter(row => row.table === table);
 
         return {
@@ -111,10 +117,11 @@ export class PostgresqlSchemaReader implements SchemaReader {
                 indexes: of(indexes, row.name).map(index),
                 ...optional('comment', textOrNothing(row.comment)),
             })),
-            routines: (await inSchema(catalog.ROUTINES)).map(routine),
+            routines: (await inSchema(catalog.ROUTINES)).filter(row => !ofMigAce(row)).map(routine),
             enums: (await inSchema(catalog.ENUMS)).map((row): EnumType => ({ name: text(row.name), labels: list(row.labels) })),
             domains: (await inSchema(catalog.DOMAINS)).map(domain),
             extensions: (await this.query(catalog.EXTENSIONS)).map(row => ({ name: text(row.name) })),
+            ...(synced.length > 0 ? { synced } : {}),
         };
     }
 }

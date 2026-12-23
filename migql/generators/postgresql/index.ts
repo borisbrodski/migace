@@ -1,14 +1,14 @@
 import type { GeneratorManager } from 'langium-tools/generator';
 import type { ColumnValue, InsertEntry, Part, Snippet, UpsertEntry } from '../../src/generated/ast.js';
-import { isActionEntry, isDoEntry, isInsertEntry, isIntoEntry, isKeyEntry, isNativeEntry, isRowsEntry, isUpsertEntry, isValuesEntry } from '../../src/generated/ast.js';
+import { isActionEntry, isAlterTable, isDoEntry, isDropColumn, isInsertEntry, isIntoEntry, isKeyEntry, isNativeEntry, isRowsEntry, isUpsertEntry, isValuesEntry } from '../../src/generated/ast.js';
 import { nameEntry, partsOf } from '../../src/model/snippet.js';
 import { action } from './actions.js';
 import { conditionsOf } from './conditions.js';
 import { expression } from './expressions.js';
 import { name } from './names.js';
-import { NotGeneratedYet, statement, type Step } from './statements.js';
+import { type Context, dropColumnInPhases, NotGeneratedYet, statement, type Step } from './statements.js';
 
-export { NotGeneratedYet, type Step };
+export { type Context, NotGeneratedYet, type Step };
 
 const DIALECT = 'postgresql';
 
@@ -51,13 +51,17 @@ export function generatePart(part: Part): string {
  *
  * A generator translates. It never adds syntax, and the same part always gives the same statements.
  */
-export function generateSteps(part: Part): Step[] {
+export function generateSteps(part: Part, context: Context = {}): Step[] {
     for (const entry of part.entries) {
         if (isDoEntry(entry)) {
-            return [statement(entry.statement)];
+            const written = entry.statement;
+            if (context.phases && isAlterTable(written) && isDropColumn(written.action)) {
+                return dropColumnInPhases(written.table, written.action.column);
+            }
+            return [statement(written)];
         }
         if (isActionEntry(entry)) {
-            return action(entry);
+            return action(entry, context);
         }
         if (isInsertEntry(entry)) {
             return [{ sql: insert(part, entry) }];

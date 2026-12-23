@@ -175,14 +175,14 @@
     {
       "name": "test-data-run 1: current = undefined; await writer.complete();",
       "file": "databases/postgresql/src/test-data-run.ts",
-      "text": "            current = undefined;\n            await writer.complete();",
-      "replacement": "            await writer.complete();",
+      "text": "        current = undefined;\n        await writer.complete();",
+      "replacement": "        await writer.complete();",
       "command": "cd databases/postgresql && npx vitest run test/test-data-run"
     },
     {
       "name": "test-data-run 2: await writer.complete().catch(() => undefined);",
       "file": "databases/postgresql/src/test-data-run.ts",
-      "text": "            await writer.complete().catch(() => undefined);\n",
+      "text": "        await writer.complete().catch(() => undefined);\n",
       "replacement": "",
       "command": "cd databases/postgresql && npx vitest run test/test-data-run"
     },

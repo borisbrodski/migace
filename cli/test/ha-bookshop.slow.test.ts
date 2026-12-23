@@ -18,7 +18,7 @@ const replaced = (text: string, from: string | RegExp, to: string) => {
 
 /**
  * The bookshop as a project with rolling upgrades: every release can be running, and a rolling upgrade is proven
- * from `baseline` on. The one snippet after the last release renames a column; here it does so in the phase finish.
+ * from `baseline` on. The one snippet after the last release renames a column, which MigQL does in two phases.
  */
 function rollingBookshop(baseline = '1.2.1'): string {
     const folder = bookshopCopy();
@@ -26,7 +26,6 @@ function rollingBookshop(baseline = '1.2.1'): string {
     for (const release of RELEASES) {
         edit(folder, `releases/${release}.yaml`, text => replaced(text, /^based-on:/m, 'ha-relevant: true\nbased-on:'));
     }
-    edit(folder, EMAIL, text => replaced(text, /(column-rename: .*\n)/, '$1      phase: finish\n'));
     return folder;
 }
 
@@ -63,13 +62,17 @@ const walk = (stdout: string) => stdout.split('\n').filter(line => line.startsWi
 /** The findings below the failed step of a walk: the lines with a rule. */
 const findings = (stdout: string) => stdout.split('\n').filter(line => /^ {6}[a-z-]+: /.test(line)).map(line => line.trim());
 
+const AT = ['ha 1.2.1   at 1.2.1: baseline 1.0.0, 9 snippets, 21 parts: ok', expect.stringMatching(/^ha 1\.2\.1 {3}test data up to 1\.2\.1: customer, order_status, …: ok$/)];
 const PASSED = [
-    'ha 1.2.1   at 1.2.1: baseline 1.0.0, 9 snippets, 21 parts: ok',
+    ...AT,
     expect.stringMatching(/^ha 1\.2\.1 {3}start: \d snippets?, \d parts?; 1\.2\.1 still works: ok$/),
+    expect.stringMatching(/^ha 1\.2\.1 {3}start: the new version works; test data: .*: ok$/),
     expect.stringMatching(/^ha 1\.2\.1 {3}finish: \d snippets?, \d parts?; A = finished: ok$/),
     'ha 1.2.1   proven from 1.2.1 in 0.0 s: ok',
 ];
-const BROKEN = ['ha 1.2.1   at 1.2.1: baseline 1.0.0, 9 snippets, 21 parts: ok', 'ha 1.2.1   start: 1.2.1 no longer works: FAILED'];
+const BROKEN = [...AT, 'ha 1.2.1   start: 1.2.1 no longer works: FAILED'];
+/** The rename of the bookshop as one statement of PostgreSQL, which no phase splits: a part that breaks the release before. */
+const plainRename = (folder: string) => edit(folder, EMAIL, text => replaced(text, / {6}column-rename: .*\n/, '      native:\n        postgresql: alter table customer rename column mail to email\n'));
 
 const DROP_REVIEW: Case = {
     parts: ['drop table review'],
@@ -78,13 +81,15 @@ const DROP_REVIEW: Case = {
 
 // M7.9-AC-08: the rules of the table in the design, each with a snippet of the bookshop
 describe('The proof of a rolling upgrade of the bookshop', () => {
-    test('passes with the bookshop as it is, when the column of the customer is renamed in the phase finish', async () => {
+    // M7.12-AC-08: the rename of the bookshop, written once, in a project with rolling upgrades
+    test('passes with the bookshop as it is: its snippet after the last release renames the column of the customer, and MigQL does it in two phases', async () => {
         const { code, stdout, stderr } = await mig(['test'], { cwd: rollingBookshop() });
 
         expect(stderr).not.toContain(': error: ');
         expect(walk(stdout)).toEqual([
-            'ha 1.2.1   at 1.2.1: baseline 1.0.0, 9 snippets, 21 parts: ok',
-            'ha 1.2.1   start: 0 snippets, 0 parts; 1.2.1 still works: ok',
+            ...AT,
+            'ha 1.2.1   start: 1 snippet, 1 part; 1.2.1 still works: ok',
+            'ha 1.2.1   start: the new version works; test data: no rows: ok',
             'ha 1.2.1   finish: 1 snippet, 1 part; A = finished: ok',
             'ha 1.2.1   proven from 1.2.1 in 0.0 s: ok',
         ]);
@@ -93,9 +98,9 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
     });
 
     describe('fails when a part of the phase start', () => {
-        test('renames a column: the old name is gone', async () => {
+        test('renames a column with one plain statement: the old name is gone', async () => {
             const folder = rollingBookshop();
-            edit(folder, EMAIL, text => replaced(text, '      phase: finish\n', ''));
+            plainRename(folder);
 
             const { code, stdout } = await mig(['test'], { cwd: folder });
 
@@ -118,7 +123,8 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
         });
 
         test('drops a column', async () => {
-            const { stdout } = await mig(['test'], { cwd: withCase({ parts: ['alter table review drop column review_text'], schema: [TABLES, '  review_text varchar(2000),\n', ''] }) });
+            // In a native part: the drop of MigQL carries both phases and breaks nothing.
+            const { stdout } = await mig(['test'], { cwd: withCase({ parts: ['alter table review drop column review_text'], schema: [TABLES, '  review_text varchar(2000),\n', ''], native: true }) });
 
             expect(walk(stdout)).toEqual(BROKEN);
             expect(findings(stdout)).toEqual(['column-gone: The column review.review_text is gone.']);
@@ -217,7 +223,7 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
 
         const { code, stdout } = await mig(['test'], { cwd: folder });
 
-        expect(walk(stdout)).toEqual([PASSED[0], 'ha 1.2.1   start: 0 snippets, 0 parts; 1.2.1 still works: ok', 'ha 1.2.1   finish: 2 snippets, 2 parts; A = finished: ok', PASSED[3]]);
+        expect(walk(stdout)).toEqual([...AT, 'ha 1.2.1   start: 1 snippet, 1 part; 1.2.1 still works: ok', PASSED[3], 'ha 1.2.1   finish: 2 snippets, 2 parts; A = finished: ok', PASSED[5]]);
         expect(code).toBe(0);
     });
 
@@ -226,13 +232,13 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
         const { code, stdout } = await mig(['test'], { cwd: rollingBookshop('1.1.0') });
 
         expect(code).toBe(1);
-        expect(walk(stdout).filter(line => !line.includes(' at 1.'))).toEqual([
+        expect(walk(stdout).filter(line => !line.includes(' at 1.') && !line.includes('test data up to') && !line.includes('the new version works'))).toEqual([
             'ha 1.1.0   start: 1.1.0 no longer works: FAILED',
             'ha 1.1.1   start: 1.1.1 no longer works: FAILED',
-            'ha 1.2.0   start: 1 snippet, 1 part; 1.2.0 still works: ok',
+            'ha 1.2.0   start: 2 snippets, 2 parts; 1.2.0 still works: ok',
             'ha 1.2.0   finish: 1 snippet, 1 part; A = finished: ok',
             'ha 1.2.0   proven from 1.2.0 in 0.0 s: ok',
-            'ha 1.2.1   start: 0 snippets, 0 parts; 1.2.1 still works: ok',
+            'ha 1.2.1   start: 1 snippet, 1 part; 1.2.1 still works: ok',
             'ha 1.2.1   finish: 1 snippet, 1 part; A = finished: ok',
             'ha 1.2.1   proven from 1.2.1 in 0.0 s: ok',
         ]);

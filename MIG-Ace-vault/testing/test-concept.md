@@ -125,6 +125,7 @@ To be confirmed in the first milestone. **[open]**
 | M4 Script | script runtime on real PostgreSQL; fault injection; the client contract suite |
 | M5 Proof loop | the bookshop as system test; install against migrate |
 | M7 Releases and phases | upgrade-path simulation |
+| M7.12 A renamed column | the cases that every database plays on a real server: `RENAMED_COLUMN_CASES` in `core/`, a run in the server stage for each folder of `migql/generators/`, and a test of the tools that fails when a database has none |
 
 ## Open
 

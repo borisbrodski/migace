@@ -208,6 +208,30 @@ describe('mig archive', () => {
         expect(after).toContain("select pg_temp.migace_archived(array['01JG0000000000000000000001', '01JG0000000000000000000002']::text[], ");
     });
 
+    // M7.12-AC-11
+    test('lets the script say which release to install first on a database that is too old: the oldest release that has every archived snippet', async () => {
+        const script = 'build/migace/migration-script-pg.sql';
+        const plain = await project();
+        const released = await project();
+        // The two snippets of the baseline were released as 1.0.0 and 1.1.0; the snippet after the baseline as 1.2.0.
+        const later = { [STATUS]: read(released, STATUS), [PAID]: read(released, PAID) };
+        Object.keys(later).forEach(file => fs.rmSync(path.join(released, file)));
+        for (const [version, file] of [['1.0.0', undefined], ['1.1.0', STATUS], ['1.2.0', PAID]] as const) {
+            if (file) {
+                write(released, file, later[file]);
+            }
+            expect((await mig(['release', version], { cwd: released })).code).toBe(0);
+        }
+        for (const folder of [plain, released]) {
+            expect((await mig(['archive'], { cwd: folder })).code).toBe(0);
+            expect((await mig(['compile'], { cwd: folder })).code).toBe(0);
+        }
+
+        expect(read(released, script)).toContain("'01JG0000000000000000000002']::text[], array['20250302-0900-order-note', '20260518-1000-order-status']::text[], 'the release 1.1.0')");
+        // A project without release files cannot name one.
+        expect(read(plain, script)).toContain("::text[], 'one that still has this snippet')");
+    });
+
     // M7.3-AC-07
     test('leaves a project whose install records the archived snippets as included: a baseline made afterwards has them', async () => {
         const folder = await project();

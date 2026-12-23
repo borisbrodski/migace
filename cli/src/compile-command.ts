@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Database, DatabaseProvider, Plan, PlanHa, SchemaModel } from '@openbrod/migace-core';
-import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readSchemaFolder, RELEASED_PART } from '@openbrod/migace-migql';
+import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readReleases, readSchemaFolder, RELEASED_PART } from '@openbrod/migace-migql';
 import { CHANGED_WITHOUT_EFFECT } from '@openbrod/migace-migql';
 import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation, type Option } from './command.js';
@@ -109,6 +109,8 @@ export async function compiledOf(project: Project, invocation: Invocation, paint
         compiled = await compileProject(loaded, {
             schemaFolder, ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),
             compatible: ha && compatibleOf(ha),
+            // A project at a revision is history: its script is run by the proof on a database that is not too old.
+            ...(guard === 'off' ? {} : { releases: readReleases(project.releases).set }),
             triggers: { track: project.settings.get('ha.triggers.track'), allowed: project.settings.get('ha.triggers.allowed'), unknown: project.settings.get('ha.triggers.unknown') },
         });
         if (ha) {

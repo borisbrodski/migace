@@ -6,4 +6,4 @@ export { PGLITE } from './pglite-database.js';
 export { applied, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, readNotCompared, runOn, runPhase, secondRun, StatementFailed, withoutRestrict, type RunResult, type SecondRun, type SqlStatement } from './proof.js';
 export { startTemporaryServer, type Connection, type TemporaryServer, type TemporaryServerOptions } from './temporary-server.js';
 export { computedColumns, RowRefused, rowWriter, type RowRequest, type RowWriter } from './test-rows.js';
-export { runWithTestData, type TestDataResult } from './test-data-run.js';
+export { insertTestRows, type RefusedRow, runWithTestData, type TestDataResult } from './test-data-run.js';

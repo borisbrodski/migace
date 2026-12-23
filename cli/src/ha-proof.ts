@@ -1,6 +1,6 @@
 import { compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type SchemaModel, stillWorks } from '@openbrod/migace-core';
 import { type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
-import { applied, readModel, runOn, runPhase, writeScript } from '@openbrod/migace-postgresql';
+import { applied, insertTestRows, readModel, runPhase, runWithTestData, writeScript } from '@openbrod/migace-postgresql';
 import { count } from './compile-command.js';
 import type { Ha } from './ha.js';
 import type { Project } from './project.js';
@@ -108,13 +108,17 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     const name = release.release;
     const where = `in the walk from the release ${name}`;
     // The way to the release is the past: the script of the state runs without a phase, as with the application stopped.
-    const reached = await runOn(database, writeScript(state), schema, prefix);
+    // Its snippets insert their test rows, as in the proof without phases: these are rows that an older version wrote.
+    const reached = await runWithTestData(database, writeScript(state), state, schema, prefix);
     if (reached.failure) {
         return proof.stopped(label, `at ${name}`, reached.failure, baseline.name, `on the way from the baseline ${baseline.name} to the release ${name}`);
     }
     const before = await applied(database, schema, prefix);
     await finishedAt(database, schema, prefix, release.fingerprint!);
     proof.step(label, `at ${name}: baseline ${baseline.name}, ${count(before.snippets, 'snippet')}, ${count(before.parts, 'part')}`, true);
+    const covered = proof.step(label, `test data up to ${name}: ${reached.tables.length > 0 ? reached.tables.join(', ') : 'no rows'}`, reached.coverage.length === 0,
+        reached.coverage.flatMap(problem => problem.split('\n').map((line, index) => (index === 0 ? `✗ ${line}` : line))), reached.notes.map(note => `  note: ${note}`));
+    const there = new Set((await ledgerSnippets(database, schema, prefix)).map(each => each.uid));
 
     const kept = await readModel(database, schema, prefix);
     const broken: Array<{ part: string, findings: Incompatibility[] }> = [];
@@ -143,6 +147,9 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     }
     const first = await applied(database, schema, prefix);
     proof.step(label, `start: ${count(first.snippets, 'snippet')}, ${count(first.parts, 'part')}; ${name} still works`, true);
+    if (!await newVersionWorks(input, database, input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label)) {
+        return false;
+    }
     if (!objectsKept(input, release, label)) {
         return false;
     }
@@ -161,7 +168,41 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
         ]);
     }
     proof.step(label, `finish: ${count(second.snippets, 'snippet')}, ${count(second.parts, 'part')}; A = finished`, true);
-    return proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);
+    // A missing test row on the way to the release fails the walk; its other steps were still reported.
+    return covered && proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);
+}
+
+/**
+ * Between the two phases the new version of the application runs too. Two things show that it works there. What
+ * `schema/` has must be in the database after the phase `start`, by the rules of `stillWorks`, seen from the new
+ * version. And the test rows of the snippets that came after the release must be accepted, written as the new
+ * version writes them: with the columns that `schema/` has, and without the ones that only the older version knows.
+ */
+async function newVersionWorks(input: RollingUpgrades, database: Database, later: Plan['snippets'], release: string, label: string): Promise<boolean> {
+    const { proof, project, expected } = input;
+    const schema = project.settings.get<string>('postgresql.schema');
+    const prefix = project.settings.get<string>('ledger.prefix');
+    const misfits = stillWorks(expected, await readModel(database, schema, prefix), 'newer');
+    const columns = new Map(expected.tables.map(table => [table.name, new Set(table.columns.map(column => column.name))]));
+    // A table that schema/ does not have is written by no row of the new version; if an entry names one, the database answers.
+    const rows = await insertTestRows(database, schema, later, (table, column) => columns.get(table)?.has(column) ?? true);
+    if (misfits.length === 0 && !rows.refused) {
+        return proof.step(label, `start: the new version works; test data: ${rows.tables.length > 0 ? rows.tables.join(', ') : 'no rows'}`, true);
+    }
+    const refused = rows.refused;
+    return proof.step(label, 'start: the new version does not work yet', false, [
+        ...(misfits.length === 0 ? [] : [
+            `✗ ${project.settings.get<string>('schema')}/ does not fit the database after the phase start, in the walk from the release ${release}`,
+            ...misfits.map(finding => `    ${finding.rule}, ${finding.object}: ${finding.message}`),
+        ]),
+        ...(refused === undefined ? [] : [
+            `✗ ${refused.label}, table ${refused.table}: the new version could not write this row before finish, in the walk from the release ${release}`,
+            ...(refused.statement ?? '').split('\n').filter(line => line.length > 0).map(line => `    ${line}`),
+            `    ERROR: ${refused.message}`,
+        ]),
+        '  Instances of the new version run from the phase start on, before the phase finish. What schema/ has must be there after start: a part that brings it is of the phase start.',
+        '  What only the older version has must not stop a write of the new one: a mandatory column that schema/ no longer has loses that rule in the phase start.',
+    ]);
 }
 
 /**

@@ -10,6 +10,11 @@ export interface Plan {
     snippets: PlanSnippet[];
     /** The archived snippets, in the order of their names. Not there in a project without an archive. */
     archived?: PlanArchived[];
+    /**
+     * With archived snippets, where the release files say it: the oldest releases that have every archived snippet,
+     * which is where the baseline stands. The message of a run on a database that is older names them.
+     */
+    oldestReleases?: string[];
     /** What a new database gets: the statements of the schema folder that are no replaceable object, in order. */
     install: PlanStatement[];
     /** Views, functions, procedures and triggers, in the order of the files. Every run brings them up to date after the snippets. */
@@ -153,6 +158,12 @@ export interface PlanStep {
     cleanup?: string;
     /** The columns, as `table.column`, that the step drops or gives another type. Views that use them are dropped before it. */
     columns?: string[];
+    /**
+     * Set for a step of the phase `finish` in a part of the phase `start`: an action that carries both phases, such as
+     * the drop or the rename of a column in a project with rolling upgrades. A run of the phase `start` ends the part
+     * before this step, and a run of the phase `finish` goes on with it.
+     */
+    phase?: 'finish';
 }
 
 export interface PlanCondition {

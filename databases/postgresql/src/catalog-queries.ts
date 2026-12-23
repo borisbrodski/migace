@@ -66,6 +66,10 @@ export const INDEXES = `
 /** Triggers that the author created. Triggers behind foreign keys are internal. */
 export const TRIGGERS = `
     select c.relname as "table", t.tgname as name, t.tgtype::integer as type,
+           -- The arguments of the trigger, as texts: the catalog keeps them with a zero byte after each.
+           (select json_agg(convert_from(argument, 'UTF8') order by position)::text
+            from regexp_split_to_table(encode(t.tgargs, 'hex'), '00') with ordinality as each (hex, position), decode(each.hex, 'hex') as argument
+            where each.hex <> '') as arguments,
            p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as function,
            pg_get_triggerdef(t.oid, true) as definition
     from pg_trigger t

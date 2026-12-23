@@ -46,7 +46,7 @@
     {
       "name": "ha: a release that does not say whether it is relevant",
       "file": "cli/src/ha.ts",
-      "text": "    if (range.undecided.length > 0) {",
+      "text": "    if (undecided.length > 0 && !history) {",
       "replacement": "    if (false) {",
       "command": "cd cli && npx vitest run test/ha.test.ts"
     },
@@ -417,8 +417,8 @@
     {
       "name": "walk: no time",
       "file": "cli/src/ha-proof.ts",
-      "text": "    return proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);",
-      "replacement": "    return proof.step(label, `proven from ${name}`, true);",
+      "text": "    return covered && proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);",
+      "replacement": "    return covered && proof.step(label, `proven from ${name}`, true);",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {

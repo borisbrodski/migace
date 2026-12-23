@@ -141,6 +141,20 @@ export class ReleaseSet {
         return [...seen];
     }
 
+    /**
+     * The oldest releases that have every one of the given snippets: each has them all, and builds on no other release
+     * that has. A baseline that has run just these snippets stands there. Two after two release lines brought the last
+     * of them; none for no snippet and for a snippet that no release has.
+     */
+    oldestWith(uids: string[]): string[] {
+        const has = (release: string) => {
+            const listed = new Set(this.upTo(release).flatMap(name => [...this.byName.get(name)!.snippets.keys(), ...this.byName.get(name)!.changed.keys()]));
+            return uids.every(uid => listed.has(uid));
+        };
+        const all = uids.length === 0 ? [] : this.files.map(file => file.release).filter(has);
+        return all.filter(release => !this.upTo(release).some(below => below !== release && all.includes(below))).sort(byCharacters);
+    }
+
     private own(file: ReleaseFile, uid: string): ReleasedRecord[] {
         const entry = file.snippets.get(uid) ?? file.changed.get(uid);
         const text = file.texts?.get(uid);

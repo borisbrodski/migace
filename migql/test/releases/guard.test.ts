@@ -124,6 +124,32 @@ describe('What a database at a release has run', () => {
     });
 });
 
+// M7.12-AC-11
+describe('The oldest release that has given snippets', () => {
+    const set = new ReleaseSet([
+        release('1.0.0', [], { A: { p: 'aa' } }),
+        release('1.1.0', ['1.0.0'], { B: { p: 'bb' } }),
+        release('1.1.1', ['1.1.0'], { C: { p: 'cc' } }),
+        release('1.2.0', ['1.1.0'], { C: { p: 'cc' }, D: { p: 'dd' } }),
+        release('1.2.1', ['1.1.1', '1.2.0']),
+    ]);
+
+    test('is the first release on its line that has them all: the release at which a baseline with these snippets stands', () => {
+        expect(set.oldestWith(['A'])).toEqual(['1.0.0']);
+        expect(set.oldestWith(['B', 'A'])).toEqual(['1.1.0']);
+        expect(set.oldestWith(['A', 'B', 'D'])).toEqual(['1.2.0']);
+    });
+
+    test('are two where two release lines each have them first', () => {
+        expect(set.oldestWith(['C'])).toEqual(['1.1.1', '1.2.0']);
+    });
+
+    test('is none for no snippet, and for a snippet that no release has', () => {
+        expect(set.oldestWith([])).toEqual([]);
+        expect(set.oldestWith(['A', 'Z'])).toEqual([]);
+    });
+});
+
 describe('The guard of released snippets', () => {
     const set = new ReleaseSet([release('1.0.0', [], { A: { one: 'a1', two: 'a2' } })]);
 

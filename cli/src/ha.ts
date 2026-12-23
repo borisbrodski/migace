@@ -17,9 +17,9 @@ export interface Ha {
 
 /**
  * The releases of the rolling upgrades of a project; nothing for a project without `ha.enabled`. Nothing is assumed:
- * a relevant release without an HA baseline, an HA baseline that is no relevant release, and a release from it on
- * that does not say whether it is relevant, each stop the command. A project at a git revision is history: there
- * nothing stops, and what is not known is left out.
+ * a release file that does not say whether the release is relevant, wherever it stands, a relevant release without
+ * an HA baseline, and an HA baseline that is no relevant release each stop the command. A project at a git revision
+ * is history: there nothing stops, and what is not known is left out.
  */
 export function haOf(project: Project, history = false): Ha | undefined {
     if (!project.settings.get<boolean>('ha.enabled')) {
@@ -29,6 +29,11 @@ export function haOf(project: Project, history = false): Ha | undefined {
     const baseline = project.settings.get<string | undefined>('ha.baseline');
     const shown = (release: string) => `${path.basename(project.releases)}/${release}${RELEASE_ENDING}`;
     const set = 'Set it with: mig ha-baseline <release>.';
+    const undecided = files.filter(file => file.haRelevant === undefined).map(file => file.release);
+    if (undecided.length > 0 && !history) {
+        throw new UsageError(undecided.map(release => `${shown(release)} does not say whether instances of the release can be running when the next upgrade starts. `
+            + `Set it with: mig release ${release} --ha-relevant, or: mig release ${release} --not-ha-relevant.`).join('\n'));
+    }
     if (baseline === undefined) {
         const relevant = files.filter(file => file.haRelevant === true).map(file => file.release);
         if (relevant.length > 0 && !history) {
@@ -49,10 +54,6 @@ export function haOf(project: Project, history = false): Ha | undefined {
     if (named.haRelevant !== true) {
         throw new UsageError(`${where}: ha.baseline names the release ${baseline}, which ${named.haRelevant === false ? 'has ha-relevant: false' : 'does not say ha-relevant'}: `
             + `no instance of it runs when an upgrade starts. ${set}`);
-    }
-    if (range.undecided.length > 0) {
-        throw new UsageError(range.undecided.map(release => `${shown(release)} does not say whether instances of the release can be running when the next upgrade starts. `
-            + `Set it with: mig release ${release} --ha-relevant, or: mig release ${release} --not-ha-relevant.`).join('\n'));
     }
     const without = range.releases.find(file => file.fingerprint === undefined);
     if (without) {

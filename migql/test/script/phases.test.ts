@@ -463,6 +463,41 @@ describe('Views, functions and triggers in the two phases', () => {
         expect((await run(newer, { schema: schema(), phase: 'finish' })).filter(notice => /: (created|replaced|dropped)$/.test(notice))).toEqual([]);
     });
 
+    // M7.12-AC-12
+    test('finish drops what schema/ no longer has before its parts run: a view and a function on a column that a finish part drops do not stop it', async () => {
+        const KEPT = 'create view v_kept as select id from t_a;\n';
+        const ON_THE_COLUMN = 'create view v_on_old as select old_a from t_a;\ncreate function f_on_old() returns bigint language sql begin atomic select count(old_a) from t_a; end;\n';
+        const DROP = { ...BEFORE, '20260302-0900-a': ['parts:', '  - drop:', '      do: alter table t_a drop column old_a', '      phase: finish'] };
+        const script = (snippets: Record<string, string[]>, objects: string, options: object) =>
+            scriptWith(snippets, { ...options, schemaFolder: folderWith({ '10-tables.sql': TABLE, '20-objects.sql': objects }) });
+        await bookshop(...TABLES);
+        const older = await script(BEFORE, KEPT + ON_THE_COLUMN, { ha: true });
+        await run(older);
+        const newer = await script(DROP, KEPT, { ha: true, compatible: [fingerprintOf(older)!] });
+        const there = async () => (await rows("select to_regclass('v_on_old') is not null as view, to_regprocedure('f_on_old()') is not null as function"))[0];
+
+        await run(newer, { schema: schema(), phase: 'start' });
+        expect(await there()).toEqual({ view: true, function: true });
+        const notices = await run(newer, { schema: schema(), phase: 'finish' });
+
+        expect(notices.filter(notice => /: dropped$|: done$|FAILED/.test(notice))).toEqual(['view v_on_old: dropped', 'function f_on_old(): dropped', '20260302-0900-a, part drop: done']);
+        expect(await there()).toEqual({ view: false, function: false });
+        expect(await columns('t_a')).toEqual(['id', 'r']);
+    });
+
+    test('a finish that has nothing left drops nothing before its parts, and a script without any object has no such step', async () => {
+        await bookshop(...TABLES);
+        const older = await withObjects(OLDER, { ha: true });
+        await run(older);
+        const newer = await withObjects(NEWER, { ha: true, compatible: [fingerprintOf(older)!] });
+        await run(newer, { schema: schema(), phase: 'start' });
+        await run(newer, { schema: schema(), phase: 'finish' });
+
+        expect((await run(newer, { schema: schema(), phase: 'finish' })).filter(notice => /: dropped$/.test(notice))).toEqual([]);
+        expect(await scriptWith(BEFORE, { ha: true })).not.toContain('select pg_temp.migace_objects_gone(');
+        expect(newer).toContain('select pg_temp.migace_objects_gone(');
+    });
+
     test('a run without a phase brings all of them up to date at once, as a script without phases does', async () => {
         await bookshop(...TABLES);
         const older = await withObjects(OLDER, { ha: true });
@@ -475,6 +510,64 @@ describe('Views, functions and triggers in the two phases', () => {
 });
 
 // Found by deliberate breaks of the code.
+// M7.12-AC-07: an action that carries both phases is one part with steps of each
+describe('A part with steps of both phases', () => {
+    const DROP = {
+        ...BEFORE,
+        '20260302-0900-a': ['parts:', '  - drop:', '      do: alter table t_a drop column old_a', '  - add:', '      do: alter table t_a add column new_a integer'],
+    };
+    const script = async () => scriptWith(DROP, { ha: true, compatible: [fingerprintOf(await before())!] });
+    const mandatory = async () => (await rows(`select is_nullable from information_schema.columns where table_schema = '${schema()}' and table_name = 't_a' and column_name = 'old_a'`)).map(row => row.is_nullable);
+    const stepsDone = async () => (await rows("select part, step, steps from mig_part_run where snippet_name = '20260302-0900-a' and state = 'done' order by id")).map(row => `${row.part} ${row.step}/${row.steps}`);
+    const snippetState = async () => (await rows("select state from mig_snippet where name = '20260302-0900-a'")).map(row => row.state);
+    const prepared = async () => {
+        await finishedBefore();
+        await exec('alter table t_a alter column old_a set not null');
+    };
+
+    test('runs its start steps in the phase start, with the start parts after it, and its finish steps in the phase finish', async () => {
+        await prepared();
+
+        const started = await run(await script(), { schema: schema(), phase: 'start' });
+
+        expect(done(started)).toEqual(['20260302-0900-a, part add: done']);
+        expect(await stepsDone()).toEqual(['drop 1/2', 'add 1/1']);
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r', 'new_a']);
+        expect(await mandatory()).toEqual(['YES']);
+        expect(await snippetState()).not.toEqual(['done']);
+
+        const finished = await run(await script(), { schema: schema(), phase: 'finish' });
+
+        expect(done(finished)).toEqual(['20260302-0900-a, part drop: done']);
+        expect(await stepsDone()).toEqual(['drop 1/2', 'add 1/1', 'drop 2/2']);
+        expect(await columns('t_a')).toEqual(['id', 'r', 'new_a']);
+        expect(await snippetState()).toEqual(['done']);
+    });
+
+    test('runs whole in a run without a phase, and a second run of each phase does nothing', async () => {
+        await prepared();
+
+        const all = await run(await script());
+
+        expect(done(all)).toEqual(['20260302-0900-a, part drop: done', '20260302-0900-a, part add: done']);
+        expect(await stepsDone()).toEqual(['drop 1/2', 'drop 2/2', 'add 1/1']);
+        expect(await columns('t_a')).toEqual(['id', 'r', 'new_a']);
+        expect(done(await run(await script(), { schema: schema(), phase: 'start' }))).toEqual([]);
+        expect(done(await run(await script(), { schema: schema(), phase: 'finish' }))).toEqual([]);
+        expect(await stepsDone()).toHaveLength(3);
+    });
+
+    test('goes on at its finish step after a start that was run twice', async () => {
+        await prepared();
+        await run(await script(), { schema: schema(), phase: 'start' });
+        await run(await script(), { schema: schema(), phase: 'start' });
+
+        await run(await script(), { schema: schema(), phase: 'finish' });
+
+        expect(await stepsDone()).toEqual(['drop 1/2', 'add 1/1', 'drop 2/2']);
+    });
+});
+
 describe('Phases: cases that a break of the code showed', () => {
     test('a database whose last run without phases failed is at no state of an upgrade: start does not run on it', async () => {
         await bookshop(...TABLES);

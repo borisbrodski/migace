@@ -317,6 +317,8 @@ describe('The commands that read what a release shipped', () => {
         write(folder, 'migace.yaml', 'ha:\n  enabled: true\n  baseline: 1.2.0\n  triggers:\n    track: false\n');
         write(folder, VIEWS, view('id, ship_by, total'));
         const commands = [
+            ['release', '1.0.0', '--not-ha-relevant'],
+            ['release', '1.1.0', '--not-ha-relevant'],
             ['release', '1.2.0', '--ha-relevant'],
             ['compile'],
             ['test'],
@@ -332,9 +334,11 @@ describe('The commands that read what a release shipped', () => {
         }
 
         expect(results.map(({ command, code, stderr }) => ({ command, code, stderr }))).toEqual(commands.map(command => ({ command: command.join(' '), code: 0, stderr: '' })));
-        expect(steps(results[2].stdout).filter(line => line.startsWith('ha '))).toEqual([
+        expect(steps(results[4].stdout).filter(line => line.startsWith('ha '))).toEqual([
             ok('ha 1.2.0', 'at 1.2.0: baseline 1.0.0, 1 snippet, 2 parts'),
+            ok('ha 1.2.0', 'test data up to 1.2.0: orders'),
             ok('ha 1.2.0', 'start: 1 snippet, 1 part; 1.2.0 still works'),
+            ok('ha 1.2.0', 'start: the new version works; test data: orders'),
             expect.stringMatching(/^ha 1\.2\.0 +finish: 0 snippets, 0 parts; A = finished +ok$/),
             expect.stringMatching(/^ha 1\.2\.0 +proven from 1\.2\.0 in \d+\.\d s +ok$/),
         ]);

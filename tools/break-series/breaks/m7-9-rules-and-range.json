@@ -28,8 +28,8 @@
     {
       "name": "still works: a default may go",
       "file": "core/src/schema/still-works.ts",
-      "text": "...(!column.nullable && hasValue(column) && needsValue(other)\n",
-      "replacement": "...(!column.nullable && hasValue(column) && needsValue(other) && false\n"
+      "text": "...(!column.nullable && hasValue(column) && needsValue(other) ? [finding('default-gone'",
+      "replacement": "...(!column.nullable && hasValue(column) && needsValue(other) && false ? [finding('default-gone'"
     },
     {
       "name": "still works: every new column is a finding",

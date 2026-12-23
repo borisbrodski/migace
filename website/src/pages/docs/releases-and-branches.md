@@ -203,6 +203,7 @@ moved 9 snippets, which the baseline 1.2.1 records as run
 - All active snippets are in one folder, `migrations/`. The archived ones are in `archive/`, in a folder per year. Where a file is says whether it is in the script.
 - You do not choose the snippets. The baseline does: it stands at the oldest version in production, so every database has run what it records.
 - The migration script no longer carries the archived snippets. It still knows them by their `uid`: a database that has not run one of them is older than the oldest version the script supports, and the run stops before it changes anything.
+- The message of that stop says what to do: "This database is older than the oldest version that this version of the application can upgrade: its ledger does not have the snippet 20260302-0900-customer-loyalty, which is archived. Install an older version of the application first, the release 1.2.1, and upgrade the database with it. Then install this version again." The release is the one at which the baseline stands; MIG-Ace takes it from the release files.
 - A new database is installed from the [schema folder](/docs/desired-schema/), and its ledger records the archived snippets like all others.
 - Archived snippets are still read. Their names stay taken, other snippets may refer to them, and a released one is still [protected](/docs/fixing-mistakes/).
 

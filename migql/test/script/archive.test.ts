@@ -22,7 +22,7 @@ describe('A script of a project with archived snippets', () => {
 
         expect(script).not.toContain('add column a');
         expect(script.match(/UID1/g)).toHaveLength(1);
-        expect(script).toContain("select pg_temp.migace_archived(array['UID1', 'UID0']::text[], array['20250301-0900-old', '20240101-0900-older']::text[])");
+        expect(script).toContain("select pg_temp.migace_archived(array['UID1', 'UID0']::text[], array['20250301-0900-old', '20240101-0900-older']::text[], 'one that still has this snippet')");
     });
 
     test('of a project without an archive is the script of before', async () => {
@@ -38,12 +38,27 @@ describe('A script of a project with archived snippets', () => {
 
         const { error, notices } = await runFailing(await archivedScript());
 
-        expect(error).toBe('This database is older than the oldest version that this script supports: its ledger does not have the snippet 20250301-0900-old, which is archived. '
-            + 'Upgrade the database first with a release that still has this snippet.');
+        // M7.12-AC-11: the message says what to do.
+        expect(error).toBe('This database is older than the oldest version that this version of the application can upgrade: its ledger does not have the snippet 20250301-0900-old, which is archived. '
+            + 'Install an older version of the application first, one that still has this snippet, and upgrade the database with it. Then install this version again.');
         expect(notices).toEqual([`FAILED: ${error}`, 'Stopped. Nothing after the failed part was run.']);
         expect(await columns()).toEqual([]);
         expect(await rows('select count(*)::integer as parts from mig_part_run')).toEqual([{ parts: 0 }]);
         expect(await rows("select event, message from mig_log where event = 'failed'")).toEqual([{ event: 'failed', message: error }]);
+    });
+
+    // M7.12-AC-11
+    test('names the release to install first, where the plan knows the oldest release that has every archived snippet', async () => {
+        await bookshop();
+        const plan = await planOf(projectWith(NEW));
+        const archived = [{ uid: 'UID1', name: '20250301-0900-old' }];
+        const advice = async (oldestReleases: string[]) => (await runFailing(writeScript({ ...plan, archived, oldestReleases }))).error.split('which is archived. ')[1];
+
+        expect(await advice(['1.2.1'])).toBe('Install an older version of the application first, the release 1.2.1, and upgrade the database with it. Then install this version again.');
+        expect(await advice(['1.1.1', "1.2.0's"])).toBe("Install an older version of the application first, the release 1.1.1 or 1.2.0's, and upgrade the database with it. Then install this version again.");
+        expect(await advice([])).toContain('one that still has this snippet');
+        // Without archived snippets the script has no such stop, and no name of a release.
+        expect(writeScript({ ...plan, oldestReleases: ['1.2.1'] })).toBe(writeScript(plan));
     });
 
     // M7.3-AC-06

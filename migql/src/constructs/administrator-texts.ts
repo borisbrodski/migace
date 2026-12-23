@@ -34,3 +34,12 @@ export const ADMINISTRATOR_TEXTS: Record<string, string> = {
     "update": "Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.",
     "upsert": "Inserts and updates rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it writes until the part commits. It finds an existing row by the unique index of its key and reads no other rows. After a failure the transaction is rolled back and no row has changed.",
 };
+
+/**
+ * For the constructs that are generated in two phases in a project with rolling upgrades: what each phase does.
+ * From the section `For administrators, in a rolling upgrade`.
+ */
+export const ADMINISTRATOR_TEXTS_IN_PHASES: Record<string, string> = {
+    "alter-table-drop-column": "In the phase start the column only loses its mandatory rule, under an ACCESS EXCLUSIVE lock on the table held for a moment, so that the new version of the application can write rows without it while the older version still uses it. In the phase finish the column is marked as dropped in the catalog, again under a lock held for a moment, and its values are gone. After a failure the step is rolled back and runs again in the next run of its phase.",
+    "column-rename": "In the phase start the table gets the column a second time under the new name, a trigger of MIG-Ace that keeps both the same for every write, and a copy of the values in portions, each of which locks its rows until it ends; then the mandatory rule, and the constraints and indexes of the old column again on the new one, where the build of an index blocks writes to the table. In the phase finish the trigger and the old column go under an ACCESS EXCLUSIVE lock held for a moment, and the copies get the names of the originals. A step that failed is rolled back and runs again; the copy leaves alone what it has copied.",
+};

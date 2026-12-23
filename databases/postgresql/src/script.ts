@@ -76,6 +76,7 @@ export function writeScript(plan: Plan): string {
         ...start(plan),
         ...archivedSections(plan),
         ...installSections(plan),
+        ...goneObjectSections(plan),
         ...plan.snippets.flatMap(snippet => snippetSections(snippet, ha)),
         ...objectSections(plan),
         ...finish(),
@@ -269,7 +270,8 @@ function snippetStatements(snippet: PlanSnippet, ha: boolean): Section[] {
 /**
  * The snippets that left the script, because their files are in the archive. Every database that the project supports
  * has run them. So a run refuses a database whose ledger lacks one of them, before the first part and without a
- * change: that database is older than the oldest version that this script supports. An install records them as
+ * change: that database is older than the oldest version that this script can upgrade, and the message says which
+ * version of the application to install first. An install records them as
  * included, like the snippets of the script. A plan without archived snippets has no such section.
  */
 function archivedSections(plan: Plan): Section[] {
@@ -278,8 +280,11 @@ function archivedSections(plan: Plan): Section[] {
         return [];
     }
     const t = (name: string) => `${SCHEMA}.${plan.ledgerPrefix}${name}`;
+    // Which version to install first: the release at which the baseline stands, where the release files say it.
+    const oldest = plan.oldestReleases ?? [];
+    const first = oldest.length === 0 ? 'one that still has this snippet' : `the release ${oldest.join(' or ')}`;
     return [
-        inSchema(`create or replace function pg_temp.migace_archived(p_uids text[], p_names text[]) returns void language plpgsql as $migace$
+        inSchema(`create or replace function pg_temp.migace_archived(p_uids text[], p_names text[], p_first text) returns void language plpgsql as $migace$
 declare
     v_missing text;
     v_message text;
@@ -299,14 +304,14 @@ begin
     if v_missing is null then
         return;
     end if;
-    v_message := format('This database is older than the oldest version that this script supports: its ledger does not have the snippet %s, which is archived. '
-        || 'Upgrade the database first with a release that still has this snippet.', v_missing);
+    v_message := format('This database is older than the oldest version that this version of the application can upgrade: its ledger does not have the snippet %s, which is archived. '
+        || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);
     perform set_config('migace.failed', v_message, false);
     perform pg_temp.migace_log('failed', null, null, null, v_message);
     raise notice 'FAILED: %', v_message;
 end
 $migace$`),
-        statement(`select pg_temp.migace_archived(${list(archived.map(each => each.uid))}, ${list(archived.map(each => each.name))})`),
+        statement(`select pg_temp.migace_archived(${list(archived.map(each => each.uid))}, ${list(archived.map(each => each.name))}, ${literal(first)})`),
     ];
 }
 
@@ -351,6 +356,54 @@ function objectSections(plan: Plan): Section[] {
     ];
 }
 
+/**
+ * The statements of a function of the script that drop what the ledger installed and the script no longer has: triggers,
+ * then views, then functions and procedures. `p_script` names the objects of the script.
+ */
+function dropGone(t: (name: string) => string): string {
+    return `        for v_row in select o.identity from ${t('object')} o where o.kind = 'trigger' and ('trigger ' || o.identity) <> all(p_script) order by o.identity loop
+            execute format('drop trigger if exists %I on %s', split_part(v_row.identity, ' on ', 1), pg_temp.migace_qualified(split_part(v_row.identity, ' on ', 2)));
+            perform pg_temp.migace_dropped('trigger', v_row.identity);
+        end loop;
+        -- A view that another view of the list is built on goes after it.
+        v_views := array(select o.identity from ${t('object')} o where o.kind = 'view' and ('view ' || o.identity) <> all(p_script) order by o.identity);
+        while cardinality(v_views) > 0 loop
+            v_left := array[]::text[];
+            foreach v_name in array v_views loop
+                begin
+                    execute format('drop view if exists %s', pg_temp.migace_qualified(v_name));
+                    perform pg_temp.migace_dropped('view', v_name);
+                exception when dependent_objects_still_exist then
+                    get stacked diagnostics v_message = message_text, v_detail = pg_exception_detail;
+                    v_left := v_left || v_name;
+                end;
+            end loop;
+            if cardinality(v_left) = cardinality(v_views) then
+                raise exception using message = v_message || ': ' || replace(v_detail, E'\\n', '; '), errcode = '2BP01';
+            end if;
+            v_views := v_left;
+        end loop;
+        for v_row in select o.kind, o.identity from ${t('object')} o where o.kind in ('function', 'procedure') and (o.kind || ' ' || o.identity) <> all(p_script)
+                order by o.identity loop
+            execute format('drop %s if exists %s', v_row.kind, pg_temp.migace_routine(split_part(v_row.identity, '(', 1), v_row.identity));
+            perform pg_temp.migace_dropped(v_row.kind, v_row.identity);
+        end loop;
+`;
+}
+
+/**
+ * In a script with phases, before the snippets: the phase finish drops the views, functions, procedures and triggers
+ * that the script no longer has before its parts run. One of them may use a column that a finish part drops, and
+ * PostgreSQL refuses to drop a column that a view or a function with a body in SQL uses. A script without objects
+ * leaves them all alone, here as at its end.
+ */
+function goneObjectSections(plan: Plan): Section[] {
+    if (!plan.ha || plan.objects.length === 0) {
+        return [];
+    }
+    return [statement(`select pg_temp.migace_objects_gone(${list(plan.objects.map(object => `${object.kind} ${object.identity}`))})`)];
+}
+
 /** A function or a procedure gets its new body without being dropped: `create` becomes `create or replace`. */
 function orReplace(object: PlanObject): string | undefined {
     if (object.kind !== 'function' && object.kind !== 'procedure') {
@@ -377,7 +430,16 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
     const doc = textOfLines(aboutPart(part));
     // A part that stops the run has no statement. It is one step that fails with the message of the author.
     const steps: Array<PlanStep | undefined> = part.stop === undefined ? part.steps : [undefined];
-    return steps.flatMap((step, index): Section[] => {
+    // A part of the phase start can end with steps of the phase finish: the script says so around them.
+    const ownPhase = part.phase ?? 'start';
+    const phaseOf = (index: number) => steps[index]?.phase ?? ownPhase;
+    return steps.flatMap((step, index): Section[] => [
+        ...(index > 0 && phaseOf(index) !== phaseOf(index - 1) ? [partsOfPhase(phaseOf(index))] : []),
+        ...stepSections(step, index),
+        ...(index === steps.length - 1 && phaseOf(index) !== ownPhase ? [partsOfPhase(ownPhase)] : []),
+    ]);
+
+    function stepSections(step: PlanStep | undefined, index: number): Section[] {
         const position = `${index + 1}, ${steps.length}`;
         const before = `${conditions(when)},\n    ${conditions(part.verifyBefore)}`;
         const after = conditions(part.verifyAfter);
@@ -406,7 +468,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
             { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former}, ${doc})` },
             { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list(step?.columns ?? [])}, ${range})` },
         ];
-    });
+    }
 }
 
 /** Stands for the schema of the run in the text of a statement, until the statement puts the name in. */
@@ -1374,34 +1436,7 @@ ${ha ? `    -- Nothing is dropped while older instances of the application may u
     end if;
 ` : ''}    -- What the ledger installed and the script no longer has goes: triggers, then views, then functions and procedures.
     begin
-        for v_row in select o.identity from ${t('object')} o where o.kind = 'trigger' and ('trigger ' || o.identity) <> all(p_script) order by o.identity loop
-            execute format('drop trigger if exists %I on %s', split_part(v_row.identity, ' on ', 1), pg_temp.migace_qualified(split_part(v_row.identity, ' on ', 2)));
-            perform pg_temp.migace_dropped('trigger', v_row.identity);
-        end loop;
-        -- A view that another view of the list is built on goes after it.
-        v_views := array(select o.identity from ${t('object')} o where o.kind = 'view' and ('view ' || o.identity) <> all(p_script) order by o.identity);
-        while cardinality(v_views) > 0 loop
-            v_left := array[]::text[];
-            foreach v_name in array v_views loop
-                begin
-                    execute format('drop view if exists %s', pg_temp.migace_qualified(v_name));
-                    perform pg_temp.migace_dropped('view', v_name);
-                exception when dependent_objects_still_exist then
-                    get stacked diagnostics v_message = message_text, v_detail = pg_exception_detail;
-                    v_left := v_left || v_name;
-                end;
-            end loop;
-            if cardinality(v_left) = cardinality(v_views) then
-                raise exception using message = v_message || ': ' || replace(v_detail, E'\\n', '; '), errcode = '2BP01';
-            end if;
-            v_views := v_left;
-        end loop;
-        for v_row in select o.kind, o.identity from ${t('object')} o where o.kind in ('function', 'procedure') and (o.kind || ' ' || o.identity) <> all(p_script)
-                order by o.identity loop
-            execute format('drop %s if exists %s', v_row.kind, pg_temp.migace_routine(split_part(v_row.identity, '(', 1), v_row.identity));
-            perform pg_temp.migace_dropped(v_row.kind, v_row.identity);
-        end loop;
-    exception when others then
+${dropGone(t)}    exception when others then
         get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
         perform pg_temp.migace_fail('${OBJECTS}', 'objects', 'drop', '', 1, 1, null, v_started, v_code, v_message, v_detail, v_context);
         return;
@@ -1430,6 +1465,31 @@ ${ha ? `    -- Nothing is dropped while older instances of the application may u
         v_counts.created, v_counts.replaced, v_counts.dropped, cardinality(p_script) - v_counts.created - v_counts.replaced;
 end
 $migace$`,
+        ...(ha ? [`create or replace function pg_temp.migace_objects_gone(p_script text[]) returns void language plpgsql as $migace$
+declare
+    v_row record;
+    v_views text[];
+    v_left text[];
+    v_name text;
+    v_started timestamptz := clock_timestamp();
+    v_code text;
+    v_message text;
+    v_detail text;
+    v_context text;
+begin
+    perform set_config('migace.try', '', false);
+    -- Only the phase finish drops before its parts: what schema/ no longer has may use what a finish part takes away,
+    -- and no older instance of the application is left to use it. A whole run drops at its end, as a script without phases does.
+    if current_setting('migace.failed') <> '' or ${WHOLE_RUN} or current_setting('migace.phase') <> 'finish' then
+        return;
+    end if;
+    begin
+${dropGone(t)}    exception when others then
+        get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
+        perform pg_temp.migace_fail('${OBJECTS}', 'objects', 'drop', '', 1, 1, null, v_started, v_code, v_message, v_detail, v_context);
+    end;
+end
+$migace$`] : []),
         `create or replace function pg_temp.migace_finish() returns void language plpgsql as $migace$
 declare
     v_run bigint := nullif(current_setting('migace.run'), '')::bigint;

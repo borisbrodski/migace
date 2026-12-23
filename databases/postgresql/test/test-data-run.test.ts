@@ -3,7 +3,7 @@ import type { Database, Plan, PlanPart, PlanSnippet, PlanTestRow } from '@openbr
 import { PGLITE } from '../src/pglite-database.js';
 import { readModel, runOn } from '../src/proof.js';
 import { writeScript } from '../src/script.js';
-import { runWithTestData } from '../src/test-data-run.js';
+import { insertTestRows, runWithTestData } from '../src/test-data-run.js';
 
 const opened: Database[] = [];
 
@@ -165,6 +165,65 @@ describe('A test row that PostgreSQL refuses', () => {
             message: 'new row for relation "orders" violates check constraint "ck_status"',
             hint: 'The check constraint ck_status refused the generated value of status: give this column a value in the entry.',
         });
+    });
+});
+
+// M7.12-AC-03: the rows that the new version of an application writes between the two phases of a rolling upgrade
+describe('The test rows of snippets, inserted without a run', () => {
+    const later = (name: string, ...rows: PlanTestRow[]) => snippet(name, [part('p', 'select 1')], rows);
+    const everything = () => true;
+
+    test('are the rows of testdata, in the order of the snippets, and the result names their tables; a row of testdata-before belongs to no such moment', async () => {
+        const database = await baseline('create table review (id bigint primary key, stars integer not null)');
+
+        const result = await insertTestRows(database, 'public', [
+            later('20260302-0900-a', rowOf('after', 'orders', 'all', { status: { sql: "'after a'" } }), rowOf('before', 'orders', 'all', { status: { sql: "'before a'" } })),
+            later('20260309-0900-b', rowOf('after', 'review', 'all', { stars: { sql: '5' } })),
+            later('20260310-0900-c'),
+        ], everything);
+
+        expect(result).toEqual({ tables: ['orders', 'review'] });
+        expect((await statuses(database)).map(row => row.status)).toEqual(['PAID', 'after a']);
+        expect(await database.query('select stars from review')).toEqual([{ stars: 5 }]);
+    });
+
+    test('are written as an application writes that knows some columns only: a column it does not know gets no value, and the database decides', async () => {
+        const database = await baseline('alter table orders add column note text', "alter table orders add column kind text default 'plain'", 'alter table orders add column old_code text');
+        const knows = (table: string, column: string) => table !== 'orders' || !['note', 'old_code'].includes(column);
+
+        // The entry names old_code itself: what an entry gives is written, whoever knows the column.
+        await insertTestRows(database, 'public', [later('20260302-0900-a', rowOf('after', 'orders', 'all', { status: { sql: "'new'" }, old_code: { sql: "'given'" } }))], knows);
+        await insertTestRows(database, 'public', [later('20260302-0900-b', rowOf('after', 'orders', 'all', { status: { sql: "'all'" } }))], everything);
+
+        expect(await database.query('select status, note, kind, old_code from orders where id <> 1 order by status')).toEqual([
+            { status: 'all', note: 'notenotenotenotenotenotenoteno', kind: 'plain', old_code: 'old_codeold_codeold_codeold_co' },
+            { status: 'new', note: null, kind: 'plain', old_code: 'given' },
+        ]);
+    });
+
+    test('stop at the first row that the database refuses: the snippet, the place of the entry, the table, the statement and the message', async () => {
+        const database = await baseline('alter table orders add column total integer', 'update orders set total = 1', 'alter table orders alter column total set not null');
+        // The application does not know the mandatory column: its insert leaves it out.
+        const knows = (_table: string, column: string) => column !== 'total';
+
+        const result = await insertTestRows(database, 'public', [
+            later('20260302-0900-a', rowOf('after', 'orders', 'all', { status: { sql: "'first'" }, total: { sql: '5' } })),
+            later('20260309-0900-b', rowOf('after', 'orders', 'all', { status: { sql: "'second'" } })),
+            later('20260310-0900-c', rowOf('after', 'orders', 'all', { status: { sql: "'third'" }, total: { sql: '5' } })),
+        ], knows);
+
+        expect(result).toEqual({
+            tables: ['orders'],
+            refused: {
+                snippet: '20260309-0900-b', table: 'orders',
+                label: '20260309-0900-b, the test row at migrations/x.migql.yaml:9',
+                statement: expect.stringMatching(/^insert into "public"\."orders" \("id", "status"\)/),
+                message: expect.stringContaining('null value in column "total"'),
+            },
+        });
+        expect((await statuses(database)).map(row => row.status)).toEqual(['PAID', 'first']);
+        // No transaction is left open.
+        expect(await database.query("select count(*)::integer as open from pg_stat_activity where pid = pg_backend_pid() and state = 'idle in transaction'")).toEqual([{ open: 0 }]);
     });
 });
 

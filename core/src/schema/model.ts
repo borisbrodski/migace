@@ -15,6 +15,19 @@ export interface SchemaModel {
     enums: EnumType[];
     domains: Domain[];
     extensions: Extension[];
+    /**
+     * Only in a database between the two phases of a rolling upgrade that renames a column: the pairs of columns that
+     * a trigger of MIG-Ace keeps the same. The trigger and its function are no part of the model. A comparison of two
+     * schemas does not look at this; the comparison for an application that knows one column of a pair does.
+     */
+    synced?: SyncedColumns[];
+}
+
+/** Two columns of a table that hold the same value in every row: the old and the new name of a column that is being renamed. */
+export interface SyncedColumns {
+    table: string;
+    from: string;
+    to: string;
 }
 
 export interface Table {

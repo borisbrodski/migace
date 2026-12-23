@@ -9,7 +9,10 @@ const snippet = (name: string, uid: string, ...parts: string[]) => [
     `migration: ${name}`, `uid: ${uid}`, 'parts:', ...parts, 'testdata:', '  - table: orders', '    fill: all', '  - table: orders', '    fill: required',
 ].join('\n') + '\n';
 const part = (name: string, sql: string, phase?: 'finish') => [`  - ${name}:`, `      do: ${sql}`, ...(phase ? [`      phase: ${phase}`] : [])];
-/** A part in the SQL of PostgreSQL, for what MigQL has no statement. */
+/**
+ * A part in the SQL of PostgreSQL, for what MigQL has no statement. A drop of a column is written so here where a test
+ * needs a part of the phase start that breaks the release before: MigQL's own drop carries both phases and breaks nothing.
+ */
 const native = (name: string, sql: string, phase?: 'finish') => [`  - ${name}:`, '      native:', `        postgresql: ${sql}`, ...(phase ? [`      phase: ${phase}`] : [])];
 const NOTE = snippet('20260302-0900-order-note', '01JG0000000000000000000001', ...part('add-note', 'alter table orders add column note varchar(200)'));
 const SHIP_BY = '20260518-1000-order-ship-by';
@@ -93,7 +96,9 @@ describe('mig test in a project with rolling upgrades', () => {
             ok('1.0.0', 'compared: A = B'),
             ok('1.0.0', 'run again: nothing left to do'),
             ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'),
+            ok('ha 1.0.0', 'test data up to 1.0.0: orders'),
             ok('ha 1.0.0', 'start: 1 snippet, 1 part; 1.0.0 still works'),
+            ok('ha 1.0.0', 'start: the new version works; test data: orders'),
             ok('ha 1.0.0', 'finish: 0 snippets, 0 parts; A = finished'),
             ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'),
             ok('install', 'installed on an empty database'),
@@ -106,7 +111,7 @@ describe('mig test in a project with rolling upgrades', () => {
 
     // M7.9-AC-07
     test('fails when a part of the phase start takes away what the release uses: it names the release, the snippet and its part, the rule and the object, and the phase finish', async () => {
-        const folder = await withSnippet(SHIP_BY, part('drop-note', 'alter table orders drop column note'), orders().replace(',\n  note varchar(200)', ''));
+        const folder = await withSnippet(SHIP_BY, native('drop-note', 'alter table orders drop column note'), orders().replace(',\n  note varchar(200)', ''));
 
         const { code, stdout } = await run(['test'], folder);
 
@@ -120,7 +125,9 @@ describe('mig test in a project with rolling upgrades', () => {
         ].join('\n'));
         // The proof without phases passes: the schema at the end is the one of schema/.
         expect(steps(stdout)).toContain(ok('1.0.0', 'compared: A = B'));
-        expect(steps(stdout).filter(line => line.startsWith('ha '))).toEqual([ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'), failed('ha 1.0.0', 'start: 1.0.0 no longer works')]);
+        expect(steps(stdout).filter(line => line.startsWith('ha '))).toEqual([
+            ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'), ok('ha 1.0.0', 'test data up to 1.0.0: orders'), failed('ha 1.0.0', 'start: 1.0.0 no longer works'),
+        ]);
         expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 1 walk of a rolling upgrade failed.');
     });
 
@@ -133,7 +140,9 @@ describe('mig test in a project with rolling upgrades', () => {
 
         expect(steps(stdout).filter(line => line.startsWith('ha '))).toEqual([
             ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'),
+            ok('ha 1.0.0', 'test data up to 1.0.0: orders'),
             ok('ha 1.0.0', 'start: 1 snippet, 1 part; 1.0.0 still works'),
+            ok('ha 1.0.0', 'start: the new version works; test data: orders'),
             ok('ha 1.0.0', 'finish: 1 snippet, 1 part; A = finished'),
             ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'),
         ]);
@@ -142,7 +151,7 @@ describe('mig test in a project with rolling upgrades', () => {
 
     // M7.9-AC-09
     test('fails when a part of the phase start drops a column and a later one adds it again, although the schema at the end of the pass would pass', async () => {
-        const folder = await withSnippet(SHIP_BY, part('drop-note', 'alter table orders drop column note'), orders());
+        const folder = await withSnippet(SHIP_BY, native('drop-note', 'alter table orders drop column note'), orders());
         await withSnippet(GIFT, part('add-note-again', 'alter table orders add column note varchar(200)'), orders(), folder);
 
         const { code, stdout } = await run(['test'], folder);
@@ -155,7 +164,7 @@ describe('mig test in a project with rolling upgrades', () => {
     });
 
     test('names every part that breaks something with what it broke, once', async () => {
-        const folder = await withSnippet(SHIP_BY, [...part('drop-note', 'alter table orders drop column note'), ...part('drop-total', 'alter table orders drop column total')],
+        const folder = await withSnippet(SHIP_BY, [...native('drop-note', 'alter table orders drop column note'), ...native('drop-total', 'alter table orders drop column total')],
             'create table orders (\n  id bigint primary key\n);\n');
 
         const { stdout } = await run(['test'], folder);
@@ -203,7 +212,9 @@ describe('The phase finish of a walk', () => {
         expect(steps(stdout)).toContain(ok('1.0.0', 'compared: A = B'));
         expect(steps(stdout).filter(line => line.startsWith('ha '))).toEqual([
             ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'),
+            ok('ha 1.0.0', 'test data up to 1.0.0: orders'),
             ok('ha 1.0.0', 'start: 1 snippet, 1 part; 1.0.0 still works'),
+            ok('ha 1.0.0', 'start: the new version works; test data: orders'),
             failed('ha 1.0.0', 'finish: stopped'),
         ]);
         expect(stdout).toContain('  ✗ 20260518-1000-order-ship-by, part total-not-999 failed in the walk from the release 1.0.0\n');
@@ -250,11 +261,15 @@ describe('The walks of mig test', () => {
         expect(stderr).toBe('');
         expect(walks(stdout)).toEqual([
             ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'),
+            ok('ha 1.0.0', 'test data up to 1.0.0: orders'),
             ok('ha 1.0.0', 'start: 2 snippets, 2 parts; 1.0.0 still works'),
+            ok('ha 1.0.0', 'start: the new version works; test data: orders'),
             ok('ha 1.0.0', 'finish: 0 snippets, 0 parts; A = finished'),
             ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'),
             ok('ha 1.1.0', 'at 1.1.0: baseline 1.0.0, 1 snippet, 1 part'),
+            ok('ha 1.1.0', 'test data up to 1.1.0: orders'),
             ok('ha 1.1.0', 'start: 1 snippet, 1 part; 1.1.0 still works'),
+            ok('ha 1.1.0', 'start: the new version works; test data: orders'),
             ok('ha 1.1.0', 'finish: 0 snippets, 0 parts; A = finished'),
             ok('ha 1.1.0', 'proven from 1.1.0 in 0.0 s'),
         ]);
@@ -264,13 +279,14 @@ describe('The walks of mig test', () => {
 
     test('name the release that a part breaks: a column of the second release is nothing that the first one uses', async () => {
         const folder = await atSecondRelease();
-        await withSnippet(GIFT, part('drop-ship-by', 'alter table orders drop column ship_by'), orders(), folder);
+        await withSnippet(GIFT, native('drop-ship-by', 'alter table orders drop column ship_by'), orders(), folder);
 
         const { code, stdout } = await run(['test'], folder);
 
         expect(code).toBe(1);
-        expect(walks(stdout).filter(line => !line.includes(' at 1.'))).toEqual([
+        expect(walks(stdout).filter(line => !line.includes(' at 1.') && !line.includes('test data up to'))).toEqual([
             ok('ha 1.0.0', 'start: 2 snippets, 2 parts; 1.0.0 still works'),
+            ok('ha 1.0.0', 'start: the new version works; test data: orders'),
             ok('ha 1.0.0', 'finish: 0 snippets, 0 parts; A = finished'),
             ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'),
             failed('ha 1.1.0', 'start: 1.1.0 no longer works'),
@@ -284,7 +300,7 @@ describe('The walks of mig test', () => {
         const folder = await atSecondRelease();
         // A release without a snippet of its own: for the proof a database at it is one at the release before.
         expect((await run(['release', '1.1.1', '--ha-relevant'], folder)).code).toBe(0);
-        await withSnippet(GIFT, part('drop-ship-by', 'alter table orders drop column ship_by'), orders(), folder);
+        await withSnippet(GIFT, native('drop-ship-by', 'alter table orders drop column ship_by'), orders(), folder);
 
         const { stdout } = await run(['test', '--dump', 'dumps'], folder);
 
@@ -418,10 +434,11 @@ describe('The views and functions of a release', () => {
 
         const { stdout } = await run(['test'], folder);
 
-        expect(walks(stdout).filter(line => !line.includes(' at 1.') && !line.includes('views and functions'))).toEqual([
+        expect(walks(stdout).filter(line => !line.includes(' at 1.') && !line.includes('test data up to') && !line.includes('views and functions'))).toEqual([
             failed('ha 1.0.0', 'start: stopped'),
             failed('ha 1.1.0', 'start: stopped'),
             ok('ha 1.2.0', 'start: 1 snippet, 1 part; 1.2.0 still works'),
+            ok('ha 1.2.0', 'start: the new version works; test data: orders'),
             ok('ha 1.2.0', 'finish: 0 snippets, 0 parts; A = finished'),
             ok('ha 1.2.0', 'proven from 1.2.0 in 0.0 s'),
         ]);
@@ -483,7 +500,9 @@ describe('The state of a release in a walk', () => {
         expect(stderr).toBe('');
         expect(walks(stdout)).toEqual([
             ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'),
+            ok('ha 1.0.0', 'test data up to 1.0.0: orders'),
             ok('ha 1.0.0', 'start: 1 snippet, 1 part; 1.0.0 still works'),
+            ok('ha 1.0.0', 'start: the new version works; test data: orders'),
             ok('ha 1.0.0', 'views and functions of 1.0.0: as they were'),
             ok('ha 1.0.0', 'finish: 0 snippets, 0 parts; A = finished'),
             ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'),
@@ -501,7 +520,9 @@ describe('The state of a release in a walk', () => {
         expect(stderr).toBe('');
         expect(walks(stdout).filter(line => line.startsWith('ha 1.1.0'))).toEqual([
             ok('ha 1.1.0', 'at 1.1.0: baseline 1.0.0, 1 snippet, 2 parts'),
+            ok('ha 1.1.0', 'test data up to 1.1.0: orders'),
             ok('ha 1.1.0', 'start: 0 snippets, 0 parts; 1.1.0 still works'),
+            ok('ha 1.1.0', 'start: the new version works; test data: no rows'),
             ok('ha 1.1.0', 'finish: 0 snippets, 0 parts; A = finished'),
             ok('ha 1.1.0', 'proven from 1.1.0 in 0.0 s'),
         ]);
@@ -538,5 +559,239 @@ describe('The state of a release in a walk', () => {
             '  ✗ releases/1.0.0.yaml is of the form before, which does not keep the views, functions, procedures and triggers of the release. Add them from the revision of the release: mig release 1.0.0 --at <revision>',
             '',
         ].join('\n'));
+    });
+});
+
+const ADVICE = [
+    '    Instances of the new version run from the phase start on, before the phase finish. What schema/ has must be there after start: a part that brings it is of the phase start.',
+    '    What only the older version has must not stop a write of the new one: a mandatory column that schema/ no longer has loses that rule in the phase start.',
+];
+
+// M7.12-AC-01
+describe('The new version of the application, between the two phases', () => {
+    test('must find what schema/ has after the phase start: a part that brings a column of schema/ only in the phase finish fails the walk, with the release, the rule and the object', async () => {
+        const folder = await withSnippet(GIFT, part('add-gift', 'alter table orders add column gift boolean', 'finish'), orders('gift boolean'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(stdout).toContain([
+            ok('ha 1.0.0', 'start: 0 snippets, 0 parts; 1.0.0 still works'),
+            failed('ha 1.0.0', 'start: the new version does not work yet'),
+            '  ✗ schema/ does not fit the database after the phase start, in the walk from the release 1.0.0',
+            '      column-gone, column orders.gift: The column orders.gift is not there yet.',
+            ...ADVICE,
+            '',
+        ].join('\n'));
+        expect(walks(stdout).at(-1)).toBe(failed('ha 1.0.0', 'start: the new version does not work yet'));
+        expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 1 walk of a rolling upgrade failed.');
+    });
+
+    test('is compared in every walk, each with its own release', async () => {
+        const folder = await atSecondRelease();
+        await withSnippet(GIFT, part('add-gift', 'alter table orders add column gift boolean', 'finish'), orders('ship_by date', 'gift boolean'), folder);
+
+        const { stdout } = await run(['test'], folder);
+
+        expect(stdout).toContain('  ✗ schema/ does not fit the database after the phase start, in the walk from the release 1.0.0\n');
+        expect(stdout).toContain('  ✗ schema/ does not fit the database after the phase start, in the walk from the release 1.1.0\n');
+        expect(steps(stdout).at(-1)).toBe('Not proven: 2 of 2 walks of rolling upgrades failed.');
+    });
+});
+
+// M7.12-AC-02
+describe('The test data on the way to the release of a walk', () => {
+    test('is that of the snippets up to the release, as the release files have it: the rows are there while the phases run', async () => {
+        const rows = ['testdata:', '  - table: orders', '    fill: all', "    row: { note: 'written by 1.1.0' }", '  - table: orders', '    fill: required'];
+        const folder = await atFirstRelease();
+        write(folder, file(SHIP_BY), [`migration: ${SHIP_BY}`, 'uid: 01JG0000000000000000000005', 'parts:', ...part('add-ship-by', 'alter table orders add column ship_by date'), ...rows, ''].join('\n'));
+        write(folder, TABLES, orders('ship_by date'));
+        expect(await run(['release', '1.1.0', '--ha-relevant'], folder)).toMatchObject({ code: 0, stderr: '' });
+        await withSnippet(GIFT, part('add-gift', 'alter table orders add column gift boolean'), orders('ship_by date', 'gift boolean'), folder);
+
+        const { code, stdout } = await run(['test', '--dump', 'dumps'], folder);
+
+        expect(walks(stdout).filter(line => line.includes('test data up to'))).toEqual([ok('ha 1.0.0', 'test data up to 1.0.0: orders'), ok('ha 1.1.0', 'test data up to 1.1.0: orders')]);
+        expect(code).toBe(0);
+        expect(dumped(folder, 'ha-1.1.0-from-1.0.0')).toContain("'written by 1.1.0'");
+    });
+
+    test('must cover what the snippets change, as in the proof without phases: a walk whose release has a snippet without its rows fails, and its other steps are still reported', async () => {
+        const folder = await atSecondRelease();
+        const release = path.join(folder, 'releases/1.1.0.yaml');
+        const uncovered = fs.readFileSync(release, 'utf8').replace(/\n {4}testdata:\n {6}- table: orders\n {8}fill: all\n {6}- table: orders\n {8}fill: required\n/, '\n');
+        expect(uncovered).not.toContain('testdata');
+        fs.writeFileSync(release, uncovered);
+        await withSnippet(GIFT, part('add-gift', 'alter table orders add column gift boolean'), orders('ship_by date', 'gift boolean'), folder);
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(walks(stdout).filter(line => line.startsWith('ha 1.1.0'))).toEqual([
+            ok('ha 1.1.0', 'at 1.1.0: baseline 1.0.0, 1 snippet, 1 part'),
+            failed('ha 1.1.0', 'test data up to 1.1.0: orders'),
+            ok('ha 1.1.0', 'start: 1 snippet, 1 part; 1.1.0 still works'),
+            ok('ha 1.1.0', 'start: the new version works; test data: orders'),
+            ok('ha 1.1.0', 'finish: 0 snippets, 0 parts; A = finished'),
+        ]);
+        expect(stdout).toContain('  ✗ orders has no row with a value in every column\n');
+        expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 2 walks of rolling upgrades failed.');
+    });
+});
+
+// M7.12-AC-03, M7.12-AC-04
+describe('The test rows of the snippets after the release of a walk', () => {
+    test('are inserted at the end of the phase start, as the new version writes them, and are there when the phase finish runs', async () => {
+        const rows = ['testdata:', '  - table: orders', '    fill: all', "    row: { note: 'written before finish' }", '  - table: orders', '    fill: required'];
+        const folder = await atFirstRelease();
+        write(folder, file(GIFT), [`migration: ${GIFT}`, 'uid: 01JG0000000000000000000006', 'parts:', ...part('add-gift', 'alter table orders add column gift boolean'),
+            ...part('fill-gift', 'update orders set gift = false where gift is null', 'finish'), ...rows, ''].join('\n'));
+        write(folder, TABLES, orders('gift boolean'));
+
+        const { code, stdout } = await run(['test', '--dump', 'dumps'], folder);
+
+        expect(walks(stdout)).toEqual([
+            ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'),
+            ok('ha 1.0.0', 'test data up to 1.0.0: orders'),
+            ok('ha 1.0.0', 'start: 1 snippet, 1 part; 1.0.0 still works'),
+            ok('ha 1.0.0', 'start: the new version works; test data: orders'),
+            ok('ha 1.0.0', 'finish: 1 snippet, 1 part; A = finished'),
+            ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'),
+        ]);
+        expect(code).toBe(0);
+        // The row of the new version was there when the part of the phase finish ran: its gift is set.
+        const written = /^INSERT INTO public\.orders VALUES \((.*'written before finish'.*)\);$/m.exec(dumped(folder, 'ha-1.0.0-from-1.0.0'))![1];
+        expect(written).not.toContain('NULL');
+    });
+
+    test('fail the walk when the database refuses one although schema/ fits: the report has the row, and no word of the schema', async () => {
+        const rows = ['testdata:', '  - table: orders', '    fill: all', '    row: { id: 77 }', '  - table: orders', '    fill: required', '    row: { id: 77 }'];
+        const folder = await atFirstRelease();
+        write(folder, file(GIFT), [`migration: ${GIFT}`, 'uid: 01JG0000000000000000000006', 'parts:', ...part('add-gift', 'alter table orders add column gift boolean'), ...rows, ''].join('\n'));
+        write(folder, TABLES, orders('gift boolean'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        const report = stdout.slice(stdout.indexOf(failed('ha 1.0.0', 'start: the new version does not work yet'))).split('\n');
+        expect(report.slice(0, 4)).toEqual([
+            failed('ha 1.0.0', 'start: the new version does not work yet'),
+            `  ✗ ${GIFT}, the test row at ${GIFT}.migql.yaml:10, table orders: the new version could not write this row before finish, in the walk from the release 1.0.0`,
+            expect.stringMatching(/^ {6}insert into "public"\."orders" /),
+            '      ERROR: duplicate key value violates unique constraint "orders_pkey"',
+        ]);
+        expect(report.join('\n')).not.toContain('does not fit the database after the phase start');
+    });
+
+    test('of a table that schema/ does not have are written with every column: schema/ says nothing about what the new version knows of it', async () => {
+        // A table that one snippet creates and a later one drops again at finish: between the phases it is there, and schema/ never has it.
+        const folder = await atFirstRelease();
+        write(folder, file(GIFT), [`migration: ${GIFT}`, 'uid: 01JG0000000000000000000006', 'parts:', ...part('create-wish', 'create table wish (id bigint primary key, title varchar(50) not null)'),
+            'testdata:', '  - table: wish', '    fill: all', ''].join('\n'));
+        write(folder, file('20260701-0900-no-wish'), ['migration: 20260701-0900-no-wish', 'uid: 01JG0000000000000000000007', 'parts:', ...part('drop-wish', 'drop table wish', 'finish'), ''].join('\n'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(walks(stdout).filter(line => line.includes('the new version'))).toEqual([ok('ha 1.0.0', 'start: the new version works; test data: wish')]);
+        expect(code).toBe(0);
+    });
+
+    // M7.12-AC-04
+    test('fail the walk when the database refuses one: a plain drop of a mandatory column in the phase finish leaves a column that the new version does not write', async () => {
+        const folder = await withSnippet(GIFT, part('drop-total', 'alter table orders drop column total', 'finish'), orders().replace('\n  total integer not null,', ''));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        const report = stdout.slice(stdout.indexOf(failed('ha 1.0.0', 'start: the new version does not work yet')));
+        expect(report.split('\n').slice(0, 8)).toEqual([
+            failed('ha 1.0.0', 'start: the new version does not work yet'),
+            '  ✗ schema/ does not fit the database after the phase start, in the walk from the release 1.0.0',
+            '      new-mandatory-column, column orders.total: The column orders.total, which schema/ does not have, takes no empty value and has no default. An insert of the new version does not know the column.',
+            `  ✗ ${GIFT}, the test row at ${GIFT}.migql.yaml:8, table orders: the new version could not write this row before finish, in the walk from the release 1.0.0`,
+            expect.stringMatching(/^ {6}insert into "public"\."orders" \("id", "note"\) values /),
+            expect.stringMatching(/^ {6}ERROR: null value in column "total" of relation "orders" violates not-null constraint$/),
+            ...ADVICE,
+        ]);
+        // The proof without phases passes: only a rolling upgrade has the time between the two phases.
+        expect(steps(stdout)).toContain(ok('1.0.0', 'compared: A = B'));
+    });
+});
+
+// M7.12-AC-07, M7.12-AC-04
+describe('The drop of a mandatory column in a project with rolling upgrades', () => {
+    test('passes the proof when it is written without a phase: the mandatory rule goes at start, so the new version writes rows without the column, and the column goes at finish', async () => {
+        const folder = await withSnippet(GIFT, part('drop-total', 'alter table orders drop column total'), orders().replace('\n  total integer not null,', ''));
+
+        const { code, stdout, stderr } = await run(['test', '--dump', 'dumps'], folder);
+
+        expect(stderr).toBe('');
+        expect(walks(stdout)).toEqual([
+            ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'),
+            ok('ha 1.0.0', 'test data up to 1.0.0: orders'),
+            ok('ha 1.0.0', 'start: 1 snippet, 1 part; 1.0.0 still works'),
+            ok('ha 1.0.0', 'start: the new version works; test data: orders'),
+            ok('ha 1.0.0', 'finish: 1 snippet, 1 part; A = finished'),
+            ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'),
+        ]);
+        expect(code).toBe(0);
+        const table = /CREATE TABLE public\.orders \(([^;]*)\);/.exec(dumped(folder, 'ha-1.0.0-from-1.0.0'))![1];
+        expect([table.includes('note'), table.includes('total')]).toEqual([true, false]);
+    });
+});
+
+// M7.12-AC-08, M7.12-AC-05
+describe('The rename of a mandatory column in a project with rolling upgrades', () => {
+    const RENAME = ['  - rename-total:', '      column-rename: { table: orders, from: total, to: amount }'];
+    const renamed = () => orders().replace('total integer not null', 'amount integer not null');
+
+    test('passes the proof: the release before still works after every part, the new version works before finish with its rows, and finish leaves schema/', async () => {
+        const folder = await withSnippet(GIFT, RENAME, renamed());
+
+        const { code, stdout, stderr } = await run(['test', '--dump', 'dumps'], folder);
+
+        expect(stderr).toBe('');
+        expect(steps(stdout)).toEqual([
+            ...MAIN,
+            ok('1.0.0', 'migrated: 1 snippet, 1 part'),
+            ok('1.0.0', 'test data: orders'),
+            ok('1.0.0', 'compared: A = B'),
+            ok('1.0.0', 'run again: nothing left to do'),
+            ok('ha 1.0.0', 'at 1.0.0: baseline 1.0.0, 0 snippets, 0 parts'),
+            ok('ha 1.0.0', 'test data up to 1.0.0: orders'),
+            ok('ha 1.0.0', 'start: 1 snippet, 1 part; 1.0.0 still works'),
+            ok('ha 1.0.0', 'start: the new version works; test data: orders'),
+            ok('ha 1.0.0', 'finish: 1 snippet, 1 part; A = finished'),
+            ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'),
+            ok('install', 'installed on an empty database'),
+            ok('install', 'compared: A = installed'),
+            ok('install', 'run again: nothing left to do'),
+            'Proven with 1 baseline and 1 walk of a rolling upgrade.',
+        ]);
+        expect(code).toBe(0);
+        // Nothing of MIG-Ace is left behind, and every row has its amount: those of the older version and those of the new one.
+        const dump = dumped(folder, 'ha-1.0.0-from-1.0.0');
+        expect(dump).not.toMatch(/CREATE (TRIGGER|FUNCTION) (public\.)?mig_sync_|CONSTRAINT mig_n_|INDEX mig_n_/);
+        expect(/CREATE TABLE public\.orders \(([^;]*)\);/.exec(dump)![1]).toMatch(/amount integer NOT NULL/);
+    });
+
+    test('is proven from every release of the range', async () => {
+        const folder = await atSecondRelease();
+        await withSnippet(GIFT, RENAME, renamed().replace('\n);', ',\n  ship_by date\n);'), folder);
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(walks(stdout).filter(line => line.includes('proven from'))).toEqual([ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'), ok('ha 1.1.0', 'proven from 1.1.0 in 0.0 s')]);
+        expect(code).toBe(0);
+    });
+
+    test('written with "phase: finish" is an error of the build that says to leave the phase out', async () => {
+        const folder = await withSnippet(GIFT, [...RENAME, '      phase: finish'], renamed());
+
+        const { code, stderr } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(stderr).toBe(`migrations/${GIFT}.migql.yaml:4:5: error: column-rename carries both phases: at start it adds the new column and keeps the two the same, at finish it drops the old one. `
+            + 'Leave "phase: finish" out. A plain rename in one phase would break the older or the new version of the application.\n');
     });
 });

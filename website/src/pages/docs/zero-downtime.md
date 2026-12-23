@@ -21,8 +21,8 @@ If you stop the application for every upgrade, you can skip this page. Started w
 | Change in the start phase | Old version keeps working? |
 |---|---|
 | Add a table | yes |
-| Add an optional column | yes |
-| Add a mandatory column with a default value | yes |
+| Add an optional column | yes, when the old version survives a [prepared statement whose result changes](#a-prepared-statement-whose-result-changes) |
+| Add a mandatory column with a default value | yes, with the same condition |
 | Add an index that is not unique | yes |
 | Remove a constraint | yes |
 | Make a mandatory column optional | yes |
@@ -37,13 +37,35 @@ If you stop the application for every upgrade, you can skip this page. Started w
 
 A change with **no** is still possible. It belongs in the finish phase, when the old version is gone.
 
-**One thing the old version must be ready for: a prepared statement whose result changes.** When the start phase adds a column, PostgreSQL refuses a statement that a running instance has prepared and that returns all columns of the table, once per connection: `ERROR: cached plan must not change result type`. Hibernate runs into it with an `insert` into a table whose key the database generates, because the JDBC driver reads the key with `RETURNING *`; a `select *` does the same. The driver has a setting for it. With `autosave=conservative` in the address of the database it prepares the statement again and repeats it, and no request fails:
+Two of them MigQL splits over the two phases by itself, so that you write them once and without a phase: [`column-rename`](#renaming-a-column) and [`drop column`](#dropping-a-column).
+
+The new version has a table of its own. It runs before the finish phase too, so what it needs must be there after the start phase:
+
+| After the start phase | New version works? |
+|---|---|
+| A table, a column, a value of an enum or a sequence of `schema/` is still missing | **no**, the part that brings it belongs in the start phase |
+| A column has another type than in `schema/` | **no** |
+| A mandatory column without a default that `schema/` no longer has is still there | **no**, the new version cannot insert a row |
+| A constraint that `schema/` no longer has is still there | **no**, a write of the new version may break it |
+| A column, a table or an index that `schema/` no longer has is still there, and nothing forces a write to know it | yes |
+
+### A prepared statement whose result changes
+
+One thing the old version must be ready for when the start phase adds a column. PostgreSQL refuses a statement that a running instance has prepared and that returns all columns of the table, once per connection: `ERROR: cached plan must not change result type`. Hibernate runs into it with an `insert` into a table whose key the database generates, because the JDBC driver reads the key with `RETURNING *`; a `select *` does the same.
+
+The test of MIG-Ace on a cluster found this: a few writes of the old pods failed in the second after the start phase. No comparison of schemas can show it, and the start-up check of MIG-Ace does not look at the settings of your connection. There are three cures. Choose one for every application that upgrades while it runs.
+
+| Cure | How | What it costs |
+|---|---|---|
+| `autosave=conservative`, the one to try first | A setting of the JDBC driver, in the address of the database. The driver prepares the statement again and repeats it, and no request fails. | Inside a transaction the driver sets a savepoint before every statement, to be able to repeat it. That is one more round trip per statement in a transaction. |
+| `prepareThreshold=0` | A setting of the driver too. No statement is prepared on the server, so no plan can go stale. | Every statement is planned again each time it runs. |
+| Keys from a sequence | The application takes the key from a sequence before the insert, in place of an identity column. The driver then needs no `RETURNING *`. | A change of the entities and of the schema. A `select *` of your own can still fail. |
 
 ```text
 jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative
 ```
 
-The test of MIG-Ace on a cluster found this: without the setting, a few writes of the old pods failed in the second after the start phase. No comparison of schemas can show it, so set it in every application that upgrades while it runs.
+MIG-Ace itself sets no savepoint, in the script or in its checks. What your application or its driver does with savepoints is yours to decide.
 
 ## MIG-Ace proves this for you
 
@@ -64,9 +86,10 @@ MIG-Ace assumes nothing here. With `ha.enabled`, a release without the key and a
 
 The releases with `ha-relevant: true` from the HA baseline on are the **range**. A database can be at any of them when the upgrade starts, so `mig test` makes one **walk** for each:
 
-1. It brings the baseline to the release, and remembers the schema of that state.
-2. It runs the start phase of the script. After every part it compares: does an application that was written for the remembered schema still work? The table above is what it checks.
-3. It runs the finish phase and compares the result with `schema/`, which must be equal.
+1. It brings the baseline to the release, with the test rows of the snippets up to it, and remembers the schema of that state. The rows are those that the old version wrote.
+2. It runs the start phase of the script. After every part it compares: does an application that was written for the remembered schema still work? The first table above is what it checks.
+3. At the end of the start phase it looks at the new version: does `schema/` find what it needs in the database, by the second table above? And it inserts the test rows of the snippets that came after the release, as the new version writes them: with the columns of `schema/` and without the ones that only the old version knows. A row that the database refuses fails the proof.
+4. It runs the finish phase and compares the result with `schema/`, which must be equal.
 
 The comparison looks at the schema that the script really leaves. So it holds for native SQL too, and nothing has to guess what a statement does.
 
@@ -78,9 +101,10 @@ schema A   built from schema/                               ok
 1.0.0      compared: A = B                                  ok
 1.0.0      run again: nothing left to do                    ok
 ha 1.2.1   at 1.2.1: baseline 1.0.0, 9 snippets, 21 parts   ok
+ha 1.2.1   test data up to 1.2.1: customer, order_status, … ok
 ha 1.2.1   start: 1.2.1 no longer works                     FAILED
-  ✗ 20260907-1000-customer-email, part rename-mail: an application of the release 1.2.1 no longer works after this part
-      column-gone: The column customer.mail is gone.
+  ✗ 20260914-0900-order-note, part note-mandatory: an application of the release 1.2.1 no longer works after this part
+      no-longer-empty: The column orders.note no longer takes an empty value. The application may write one.
     Instances of the release 1.2.1 run during the phase start. A part that takes from them
     what they use belongs in the phase finish: add "phase: finish" to it.
 
@@ -91,9 +115,25 @@ With the part in the finish phase, the walk passes and says how long it took:
 
 ```text
 ha 1.2.1   at 1.2.1: baseline 1.0.0, 9 snippets, 21 parts   ok
+ha 1.2.1   test data up to 1.2.1: customer, order_status, … ok
 ha 1.2.1   start: 0 snippets, 0 parts; 1.2.1 still works    ok
+ha 1.2.1   start: the new version works; test data: orders  ok
 ha 1.2.1   finish: 1 snippet, 1 part; A = finished          ok
 ha 1.2.1   proven from 1.2.1 in 0.8 s                       ok
+```
+
+When the new version cannot work before the finish phase, the walk says why. Here a part that adds a column of `schema/` was put into the finish phase, and a mandatory column that `schema/` no longer has is dropped there with the plain form:
+
+```text
+ha 1.2.1   start: the new version does not work yet         FAILED
+  ✗ schema/ does not fit the database after the phase start, in the walk from the release 1.2.1
+      column-gone, column orders.gift: The column orders.gift is not there yet.
+      new-mandatory-column, column orders.fax: The column orders.fax, which schema/ does not have, takes no empty value and has no default. An insert of the new version does not know the column.
+  ✗ 20260914-0900-order-gift, the test row at 20260914-0900-order-gift.migql.yaml:14, table orders: the new version could not write this row before finish, in the walk from the release 1.2.1
+      insert into "public"."orders" ("id", "customer_id", "note") values (...)
+      ERROR: null value in column "fax" of relation "orders" violates not-null constraint
+    Instances of the new version run from the phase start on, before the phase finish. What schema/ has must be there after start: a part that brings it is of the phase start.
+    What only the older version has must not stop a write of the new one: a mandatory column that schema/ no longer has loses that rule in the phase start.
 ```
 
 - The comparison is made after every part, not only at the end. A part that drops a column fails the proof even when a later part brings the column back: old instances run the whole time.
@@ -102,7 +142,8 @@ ha 1.2.1   proven from 1.2.1 in 0.8 s                       ok
 - The script names the releases of the range. Its start phase refuses a database that is at another release, see [Running the two phases](#running-the-two-phases).
 - Every walk costs time. With more releases in the range than `ha.max-releases`, 7 unless you set it, `mig test` warns and tells you to move the HA baseline.
 - The baseline of the dumps cannot be newer than the HA baseline, because every walk starts there. `mig baseline` and `mig ha-baseline` refuse a move that would break this.
-- The proof shows that the structure fits. It does not show that the data fits: when the new version writes `email` and the old one reads `mail`, the two columns must be kept equal between start and finish.
+- The proof shows that the structure fits, and that the test rows of both versions are accepted. For a column under two names it relies on what keeps the two equal: [`column-rename`](#renaming-a-column) brings a trigger for it, and a list of cases proves that trigger on a real server. Two columns that you add and fill yourself are yours to keep equal.
+- A row of `testdata-before` belongs to the moment before its snippet. A walk does not insert those of the later snippets: between the phases the database is at no such moment.
 
 ### Views and functions
 
@@ -126,9 +167,9 @@ A release file without digests, written without `ha.enabled`, records none. Its 
 A part that the old version cannot live with gets one more line:
 
 ```yaml
-  - drop-fax:
+  - note-mandatory:
       phase: finish
-      do: alter table customer drop column fax
+      column-set-not-null: { table: orders, column: note }
 ```
 
 It runs only in the finish phase, when the old version is gone. `mig make` writes this line itself when it generates such a part.
@@ -137,6 +178,22 @@ It runs only in the finish phase, when the old version is gone. `mig make` write
 - A part without the line is of the phase `start`. You can also write `phase: start`.
 - Inside one snippet the start parts come first. A start part behind a finish part is an error that names both.
 - The phase is part of what a part is: moving a released part to the other phase counts as an [edit](/docs/fixing-mistakes/).
+
+## Dropping a column
+
+```yaml
+  - drop-fax:
+      do: alter table customer drop column fax
+```
+
+In a project with rolling upgrades this part needs no phase. MigQL splits it:
+
+| Phase | What happens |
+|---|---|
+| Start | The column loses its mandatory rule. The new version, which does not know the column, can insert rows; the old version still reads and writes it. |
+| Finish | The column is dropped. |
+
+Written with `phase: finish`, the part is the plain drop, all of it in the finish phase. That is right for a column that may be empty or has a default. For a mandatory column without a default the proof fails, as shown above: the new version cannot insert before finish.
 
 ## Renaming a column
 
@@ -157,10 +214,29 @@ MIG-Ace splits it over the two phases:
 
 | Phase | What happens |
 |---|---|
-| Start | The new column `email` is added, and the existing values are copied in batches. Both columns are kept in step: a write to `mail` by version 1.2.0 also arrives in `email`, and the other way round. |
-| Finish | The link between the columns is removed, and `mail` is dropped. |
+| Start | The new column `email` is added, with the type of `mail`. A trigger of MIG-Ace keeps both in step: a write to `mail` by version 1.2.0 also arrives in `email`, and the other way round. The existing values are copied in portions. `email` becomes mandatory where `mail` is, and the unique constraints, foreign keys, check constraints and indexes of `mail` are made again on `email`. |
+| Finish | The trigger is removed, the default moves to `email`, `mail` is dropped, and the constraints and indexes get the names that those of `mail` had. |
 
-Version 1.3.0 of the application uses `email`. Version 1.2.0 keeps using `mail`. Both work until you finish.
+Version 1.3.0 of the application uses `email`. Version 1.2.0 keeps using `mail`. Both work until you finish. After the finish phase the table is what a plain rename leaves, so the same snippet serves a project with rolling upgrades and one without.
+
+- **Both columns can be mandatory.** Each version inserts with its own column only, and the trigger fills the other one before the database checks the rule.
+- **The trigger belongs to MIG-Ace.** Its name starts with the prefix of the ledger, `mig_sync_customer_mail`. It is in no `schema/`, the [list of your triggers](#triggers) does not know it, and no comparison reports it.
+- **The proof knows the pair.** For the old version the new column is not a "mandatory column it does not know", and for the new version the old one is not.
+- **Write it without a phase.** `column-rename` with `phase: finish` is an error of the build: the action is in both phases already.
+- **What it cannot rename this way:** a column of the primary key, a column that a foreign key of another table refers to, an identity column, and a column that the database computes. The start phase stops at its first step and says so. Rename such a column with the application stopped, in a native part.
+- **A change of a type** is not an action of its own yet. Add a column of the new type, fill it, and drop the old one in a later release; the proof tells you when a part is in the wrong phase.
+
+What it costs, measured on PostgreSQL 14 with a table of a million rows, 111 MB, while another session wrote to the table all the time:
+
+| Step | Time | What a write of the old version saw |
+|---|---|---|
+| The new column, the trigger | 14 ms | nothing |
+| The copy of the values | 20 s | 63,000 writes got through; the longest waited 99 ms, for the portion that held its row |
+| The mandatory rule | 0.2 s | nothing |
+| The copies of a unique constraint and of an index | 1.5 s | writes waited for the whole 1.5 s: PostgreSQL builds an index under a lock that blocks writes |
+| The finish phase | 50 ms | |
+
+The table had twice its size afterwards, because the copy writes every row once; the space comes back with the next vacuum. Your own triggers on the table fire for every row that the copy writes.
 
 ## Running the two phases
 
@@ -192,7 +268,7 @@ Views, functions and triggers follow the same idea:
 |---|---|---|
 | A new view or function | created | |
 | A view or function that changed | stays as the old version uses it | replaced |
-| A view, function or trigger that `schema/` no longer has | stays | dropped |
+| A view, function or trigger that `schema/` no longer has | stays | dropped, before the finish parts run: it may use a column that one of them drops |
 | A trigger that changed | replaced | |
 | A trigger with the comment `-- @migace phase finish` above it | stays | replaced |
 

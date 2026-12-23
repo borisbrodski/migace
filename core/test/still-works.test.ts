@@ -172,3 +172,166 @@ describe('An application written for a schema still works on a later one', () =>
         }).map(text => text.split(':')[0])).toEqual(['type-changed', 'column-gone', 'new-constraint', 'sequence-gone']);
     });
 });
+
+// M7.12-AC-01: schema/ <= started, the owner's ">=". The same rules, seen from the new version of the application.
+describe('The new version of an application works on the database before the phase finish', () => {
+    /** What the new version, written for the bookshop, would miss on a database that is not there yet. */
+    const before = (notYet: (model: SchemaModel) => void) => {
+        const started = bookshop();
+        notYet(started);
+        return stillWorks(bookshop(), started, 'newer').map(each => `${each.rule}: ${each.message}`);
+    };
+
+    test('when the database has everything that schema/ has', () => {
+        expect(stillWorks(bookshop(), bookshop(), 'newer')).toEqual([]);
+        // What the database still has and schema/ no longer has does not disturb, as long as a write need not know it.
+        expect(before(model => {
+            orders(model).columns.push({ name: 'old_note', type: 'text', nullable: true });
+            model.tables.push(table('old_table', [{ name: 'id', type: 'bigint', nullable: false }]));
+        })).toEqual([]);
+    });
+
+    test('not when a table, a column, a value of an enum or a sequence that schema/ has is not there yet: the part that brings it belongs in the phase start', () => {
+        expect(before(model => { model.tables.shift(); })).toEqual(['table-gone: The table customer is not there yet.']);
+        expect(before(model => { customer(model).columns.pop(); })).toEqual(['column-gone: The column customer.mail is not there yet.']);
+        expect(before(model => { model.sequences = []; })).toEqual(['sequence-gone: The sequence bookshop_seq is not there yet.']);
+        const expected = { ...bookshop(), enums: [{ name: 'order_state', labels: ['open', 'paid'] }, { name: 'cover', labels: ['hard'] }] };
+        const started = { ...bookshop(), enums: [{ name: 'order_state', labels: ['open'] }] };
+        expect(stillWorks(expected, started, 'newer').map(each => `${each.rule}: ${each.message}`)).toEqual([
+            "enum-value-gone: The value 'paid' of the enum order_state is not there yet.",
+            'enum-gone: The enum cover is not there yet.',
+        ]);
+    });
+
+    test('not when a column has another type than in schema/, takes no empty value yet, or has no default yet', () => {
+        expect(before(model => { column(model, 'total_cents').type = 'bigint'; }))
+            .toEqual(['type-changed: The column orders.total_cents has the type bigint. In schema/ it has the type integer.']);
+        expect(before(model => { customer(model).columns[2].nullable = false; }))
+            .toEqual(['no-longer-empty: The column customer.mail takes no empty value yet. The new version may write one.']);
+        expect(before(model => { delete column(model, 'status').default; }))
+            .toEqual(['default-gone: The column orders.status has no default yet and takes no empty value. An insert of the new version may rely on the default.']);
+    });
+
+    // M7.12-AC-04: a plain drop of a mandatory column in the phase finish
+    test('not when the database still has a mandatory column without a default that schema/ no longer has: an insert of the new version leaves it out', () => {
+        expect(before(model => { orders(model).columns.push({ name: 'note', type: 'text', nullable: false }); }))
+            .toEqual(['new-mandatory-column: The column orders.note, which schema/ does not have, takes no empty value and has no default. An insert of the new version does not know the column.']);
+    });
+
+    test('not when the database still has a constraint that schema/ no longer has', () => {
+        expect(before(model => { orders(model).checks.push({ name: 'ck_orders_status', expression: "(status <> '')" }); }))
+            .toEqual(['new-constraint: The table orders still has the check constraint ck_orders_status, which schema/ does not have. A write of the new version may break it.']);
+    });
+
+    test('with the same rules and the same objects as for the older version: only the words differ', () => {
+        const change = (model: SchemaModel) => {
+            model.sequences = [];
+            orders(model).checks.push({ name: 'ck_new', expression: '(id > 0)' });
+            orders(model).columns.shift();
+            customer(model).columns[1].type = 'text';
+        };
+        const [older, newer] = (['older', 'newer'] as const).map(side => {
+            const changed = bookshop();
+            change(changed);
+            return stillWorks(bookshop(), changed, side);
+        });
+
+        expect(newer.map(({ rule, object }) => ({ rule, object }))).toEqual(older.map(({ rule, object }) => ({ rule, object })));
+        expect(newer.map(each => each.message)).not.toEqual(older.map(each => each.message));
+        expect(stillWorks(bookshop(), bookshop())).toEqual(stillWorks(bookshop(), bookshop(), 'older'));
+    });
+});
+
+// M7.12 choice 2: a pair of columns that a trigger of MIG-Ace keeps the same, between the phases of a rename
+describe('A column that is being renamed, with its old and its new name side by side', () => {
+    /** The orders with the mandatory column `status` under both names, as the phase start of a rename leaves them: the copy of every constraint and index too. */
+    const between = (synced = true): SchemaModel => {
+        const model = bookshop();
+        const table = orders(model);
+        table.columns.push({ name: 'state', type: 'character varying', typeDetails: '20', nullable: false });
+        table.checks.push({ name: 'ck_orders_status', expression: "((status)::text <> ''::text)" }, { name: 'mig_n_1', expression: "((state)::text <> ''::text)" });
+        table.uniques.push({ name: 'uq_orders_status', columns: ['customer_id', 'status'] }, { name: 'mig_n_2', columns: ['customer_id', 'state'] });
+        const toStatus = { target: 'status_list', targetColumns: ['code'], onUpdate: 'no action', onDelete: 'no action' } as const;
+        table.foreignKeys.push({ name: 'fk_orders_status', columns: ['status'], ...toStatus }, { name: 'mig_n_4', columns: ['state'], ...toStatus });
+        table.indexes.push({ name: 'ux_status', unique: true, method: 'btree', columns: ['lower((status)::text)'], condition: "((status)::text <> 'x'::text)" },
+            { name: 'mig_n_3', unique: true, method: 'btree', columns: ['lower((state)::text)'], condition: "((state)::text <> 'x'::text)" });
+        return synced ? { ...model, synced: [{ table: 'orders', from: 'status', to: 'state' }] } : model;
+    };
+    /** What the release before has: the old name, with its constraints. */
+    const older = (): SchemaModel => {
+        const model = between(false);
+        const table = orders(model);
+        table.columns = table.columns.filter(each => each.name !== 'state');
+        table.checks = table.checks.filter(each => !each.name.startsWith('mig_n_'));
+        table.uniques = table.uniques.filter(each => !each.name.startsWith('mig_n_'));
+        table.foreignKeys = table.foreignKeys.filter(each => !each.name.startsWith('mig_n_'));
+        table.indexes = table.indexes.filter(each => !each.name.startsWith('mig_n_'));
+        return model;
+    };
+    /** What schema/ has: the new name, with the default and the constraints under their names. */
+    const newer = (): SchemaModel => {
+        const model = older();
+        const table = orders(model);
+        table.columns.find(each => each.name === 'status')!.name = 'state';
+        table.checks.find(each => each.name === 'ck_orders_status')!.expression = "((state)::text <> ''::text)";
+        table.uniques.find(each => each.name === 'uq_orders_status')!.columns = ['customer_id', 'state'];
+        table.foreignKeys.find(each => each.name === 'fk_orders_status')!.columns = ['state'];
+        Object.assign(table.indexes.find(each => each.name === 'ux_status')!, { columns: ['lower((state)::text)'], condition: "((state)::text <> 'x'::text)" });
+        return model;
+    };
+    const rules = (findings: ReturnType<typeof stillWorks>) => findings.map(each => `${each.rule}: ${each.object}`);
+
+    test('is fine for the older version, which knows the old name: the new column and the copies of its constraints are those of the old one', () => {
+        expect(stillWorks(older(), between())).toEqual([]);
+    });
+
+    test('is fine for the new version, which knows the new name: the old column is filled by the trigger, and the new one has the default of the old', () => {
+        expect(stillWorks(newer(), between(), 'newer')).toEqual([]);
+    });
+
+    test('is not fine without the trigger: then the one version cannot fill the mandatory column of the other', () => {
+        expect(rules(stillWorks(older(), between(false)))).toEqual([
+            'new-mandatory-column: column orders.state', 'new-constraint: constraint orders.mig_n_2', 'new-constraint: constraint orders.mig_n_4', 'new-constraint: constraint orders.mig_n_1',
+            'new-constraint: constraint orders.mig_n_3',
+        ]);
+        expect(rules(stillWorks(newer(), between(false), 'newer'))).toEqual([
+            // The old column has a default, so an insert of the new version passes it; the new column has none yet.
+            'default-gone: column orders.state',
+            'new-constraint: constraint orders.uq_orders_status', 'new-constraint: constraint orders.fk_orders_status', 'new-constraint: constraint orders.ck_orders_status',
+            'new-constraint: constraint orders.ux_status',
+        ]);
+    });
+
+    test('excuses nothing else: another mandatory column and another constraint are findings as before', () => {
+        const more = between();
+        orders(more).columns.push({ name: 'note', type: 'text', nullable: false });
+        orders(more).checks.push({ name: 'ck_state_long', expression: '(length((state)::text) > 2)' });
+
+        expect(rules(stillWorks(older(), more))).toEqual(['new-mandatory-column: column orders.note', 'new-constraint: constraint orders.ck_state_long']);
+        expect(rules(stillWorks(newer(), more, 'newer'))).toEqual(['new-mandatory-column: column orders.note', 'new-constraint: constraint orders.ck_state_long']);
+    });
+
+    test('counts only for the version that knows one of the two names: an application that knows both, or neither, is compared as always', () => {
+        // The older version of a later walk has both columns already: nothing is hidden from it.
+        expect(stillWorks(between(false), between())).toEqual([]);
+        const neither = older();
+        orders(neither).columns = orders(neither).columns.filter(each => each.name !== 'status');
+        orders(neither).checks = orders(neither).checks.filter(each => each.name !== 'ck_orders_status');
+        orders(neither).uniques = [];
+        orders(neither).foreignKeys = orders(neither).foreignKeys.filter(each => each.name !== 'fk_orders_status');
+        orders(neither).indexes = orders(neither).indexes.filter(each => each.name !== 'ux_status');
+        expect(rules(stillWorks(neither, between())).filter(rule => rule.startsWith('new-mandatory-column'))).toEqual(['new-mandatory-column: column orders.state']);
+    });
+
+    test('names a column in a constraint only as a whole word: a column whose name contains the other name is another column', () => {
+        // Two columns that the release before has too, with a check each: their names start and end with the new name of the pair.
+        const withMore = (model: SchemaModel) => {
+            orders(model).columns.push({ name: 'state_note', type: 'text', nullable: true }, { name: 'restate', type: 'text', nullable: true });
+            orders(model).checks.push({ name: 'ck_note', expression: "((state_note)::text <> ''::text)" }, { name: 'ck_restate', expression: "((restate)::text <> ''::text)" });
+            return model;
+        };
+
+        expect(rules(stillWorks(withMore(older()), withMore(between())))).toEqual([]);
+    });
+});
+

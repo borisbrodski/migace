@@ -3,14 +3,16 @@ import { loadModule, parseSync } from 'libpg-query';
 import { type AstNode, GrammarUtils } from 'langium';
 import type { BatchEntry, ExpectRowsEntry, Part } from '../../src/generated/ast.js';
 import {
-    isAlterColumn, isAlterTable, isBatchEntry, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
+    isActionEntry, isAlterColumn, isAlterTable, isBatchEntry, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
     isDocEntry, isNativeEntry, isRetiredEntry, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
 } from '../../src/generated/ast.js';
-import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
+import { ADMINISTRATOR_TEXTS, ADMINISTRATOR_TEXTS_IN_PHASES } from '../../src/constructs/administrator-texts.js';
 import { constructOf } from '../../src/constructs/construct-of.js';
+import { actionName, asName, parameter } from '../../src/actions/parameters.js';
 import { boundsOf } from '../../src/expect-rows.js';
 import { nameEntry, partsOf, phaseOf, slugOf } from '../../src/model/snippet.js';
 import type { Project, ProjectSnippet } from '../../src/project.js';
+import type { ReleaseSet } from '../../src/releases/guard.js';
 import { conditionsOf } from './conditions.js';
 import { generateSteps } from './index.js';
 import { name } from './names.js';
@@ -73,6 +75,8 @@ export interface CompileOptions {
     schemaFolder?: string;
     /** The schema that the application expects, where it was read already and comes from no folder: the objects that a release file keeps. */
     schema?: SchemaFolder;
+    /** The release files of the project, for a plan with archived snippets: its message for a database that is too old names the release to install first. */
+    releases?: ReleaseSet;
     /** The lowest major version of PostgreSQL that the project runs on. A part may call only its functions. Default: the version of PGlite. */
     postgresqlVersion?: number;
     /** The project upgrades while older instances of the application run (`ha.enabled`): its parts have phases. Default: no. */
@@ -135,7 +139,7 @@ export async function compileProject(project: Project, options: CompileOptions =
     });
     const snippets = project.snippets.filter(each => !each.archived)
         .sort(byName)
-        .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, options.ha ?? false));
+        .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_' }));
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
@@ -149,6 +153,7 @@ export async function compileProject(project: Project, options: CompileOptions =
         ledgerPrefix: options.ledgerPrefix ?? 'mig_',
         snippets: snippets.filter((snippet): snippet is PlanSnippet => snippet !== undefined),
         ...(archived.length > 0 ? { archived } : {}),
+        ...(archived.length > 0 && options.releases ? { oldestReleases: options.releases.oldestWith(archived.map(each => each.uid)) } : {}),
         install: schema.install.map(plain),
         objects: schema.objects.map(plain),
         extensions: schema.extensions,
@@ -163,7 +168,7 @@ function compareNames(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function compileSnippet(source: ProjectSnippet, problems: Message[], objects: SchemaObject[], findings: Message[], version: number, ha: boolean): PlanSnippet | undefined {
+function compileSnippet(source: ProjectSnippet, problems: Message[], objects: SchemaObject[], findings: Message[], version: number, phases: Phases): PlanSnippet | undefined {
     const snippet = source.snippet;
     const uid = snippet.entries.find(isUidEntry)?.value;
     if (!uid) {
@@ -173,14 +178,17 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
     const doc = snippet.entries.find(isDocEntry)?.text.trimEnd();
     const testRows = testRowsOf(snippet, source.file);
     const partPlace = (part: Part) => placeOf(source, part, `${source.file}, part "${part.name}"`);
-    const parts = partsOf(snippet).map(part => attempt(() => inPhase(compilePart(part, source.checksums.get(part.name) ?? ''), part, ha), problems, partPlace(part)));
+    const parts = partsOf(snippet).map(part => attempt(() => inPhase(compilePart(part, source.checksums.get(part.name) ?? '', phases), part, phases.ha), problems, partPlace(part)));
     partsOf(snippet).forEach((part, index) => {
         const compiled = parts[index];
         if (!compiled) {
             return;
         }
         const place = partPlace(part);
-        problems.push(...problemsOfCompiled(compiled, objects, version).map(problem => at(place, problem)));
+        // The steps of a rename in two phases are code of MIG-Ace, which asks the catalog and builds its statements there:
+        // the rules for what an author writes into a part are not for them.
+        const ownCode = compiled.steps.some(step => step.phase !== undefined) && isRename(part);
+        problems.push(...(ownCode ? [] : problemsOfCompiled(compiled, objects, version)).map(problem => at(place, problem)));
         const gone = viewsGoneFor(compiled.steps.flatMap(step => step.columns ?? []), objects);
         if (gone.length > 0) {
             findings.push(at(place, `the views ${gone.join(', ')} go for a time: a run drops them before this part and creates them again at its end. ` +
@@ -230,6 +238,14 @@ function attempt<T>(compile: () => T, problems: Message[], place: Place): T | un
     }
 }
 
+const isRename = (part: Part) => part.entries.some(entry => isActionEntry(entry) && actionName(entry) === 'column-rename');
+
+/** Whether the project upgrades while older instances of the application run, and the prefix of what MIG-Ace creates for the time between its phases. */
+interface Phases {
+    ha: boolean;
+    prefix: string;
+}
+
 /** The compiled part with its phase. Only a project that upgrades while the application runs has a phase `finish`. */
 function inPhase(compiled: PlanPart, part: Part, ha: boolean): PlanPart {
     if (phaseOf(part) === 'start') {
@@ -238,10 +254,14 @@ function inPhase(compiled: PlanPart, part: Part, ha: boolean): PlanPart {
     if (!ha) {
         throw new Error('phase: finish needs ha.enabled: true in migace.yaml. Without it a run does everything at once, and the phase of a part has no meaning.');
     }
+    if (isRename(part)) {
+        throw new Error('column-rename carries both phases: at start it adds the new column and keeps the two the same, at finish it drops the old one. Leave "phase: finish" out. '
+            + 'A plain rename in one phase would break the older or the new version of the application.');
+    }
     return { ...compiled, phase: 'finish' };
 }
 
-function compilePart(part: Part, checksum: string): PlanPart {
+function compilePart(part: Part, checksum: string, phases: Phases = { ha: false, prefix: 'mig_' }): PlanPart {
     const todo = part.entries.find(isTodoEntry);
     if (todo) {
         throw new Error(`a todo is left: ${todo.text}`);
@@ -254,7 +274,10 @@ function compilePart(part: Part, checksum: string): PlanPart {
     const stop = part.entries.find(isStopEntry);
     const doc = part.entries.find(isDocEntry)?.text.trimEnd();
     const construct = retired === undefined && stop === undefined ? constructOf(part) : undefined;
-    const administratorText = construct === undefined ? undefined : ADMINISTRATOR_TEXTS[construct];
+    const steps = stop ? [] : stepsOf(part, phases);
+    // An action that carries both phases does something else than its plain form, and says so.
+    const inPhases = steps.some(step => step.phase !== undefined);
+    const administratorText = construct === undefined ? undefined : (inPhases ? ADMINISTRATOR_TEXTS_IN_PHASES[construct] : undefined) ?? ADMINISTRATOR_TEXTS[construct];
     return {
         name: part.name,
         checksum,
@@ -266,7 +289,7 @@ function compilePart(part: Part, checksum: string): PlanPart {
         ...(stop ? { stop: stop.message.trimEnd() } : {}),
         ...(expectRows ? { expectRows: rangeOf(expectRows, part) } : {}),
         ...(batch ? { batch } : {}),
-        steps: stop ? [] : stepsOf(part).map(step => (batch ? { ...step, outsideTransaction: true } : step)),
+        steps: steps.map(step => (batch ? { ...step, outsideTransaction: true } : step)),
     };
 }
 
@@ -299,16 +322,20 @@ function changesRows(part: Part): boolean {
         || isInsert(statement) || isUpdate(statement) || isDelete(statement);
 }
 
-function stepsOf(part: Part): PlanPart['steps'] {
-    const steps = generateSteps(part);
+function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
+    // A part that the author put into the phase finish is generated plain: all of it runs there.
+    const steps = generateSteps(part, { phases: phases.ha && phaseOf(part) === 'start', prefix: phases.prefix });
+    const inPhases = steps.some(step => step.phase !== undefined);
     if (part.entries.some(isNativeEntry)) {
         checkIsOneStatement(steps[0].sql);
     }
-    const columns = columnsChangedBy(part);
+    const columns = [...columnsChangedBy(part), ...(inPhases ? columnsRenamedBy(part) : [])];
     return steps.map(step => ({
         sql: step.sql, outsideTransaction: step.outsideTransaction ?? false,
         ...(step.cleanup ? { cleanup: step.cleanup } : {}),
-        ...(columns.length > 0 ? { columns } : {}),
+        // The views that use a column go right before the step that takes it away, which is the last one of an action in two phases.
+        ...(columns.length > 0 && (!inPhases || step.phase === 'finish') ? { columns } : {}),
+        ...(step.phase ? { phase: step.phase } : {}),
     }));
 }
 
@@ -321,6 +348,12 @@ function columnsChangedBy(part: Part): string[] {
     const action = statement.action;
     const changed = isDropColumn(action) || (isAlterColumn(action) && isSetType(action.change));
     return changed ? [`${statement.table}.${action.column}`] : [];
+}
+
+/** The column that a rename in two phases drops at its end, as `table.column`: a view that still uses it goes before that step. */
+function columnsRenamedBy(part: Part): string[] {
+    const rename = part.entries.filter(isActionEntry).find(entry => actionName(entry) === 'column-rename');
+    return rename ? [`${asName(parameter(rename, 'table'))}.${asName(parameter(rename, 'from'))}`] : [];
 }
 
 /** Native SQL is sent as one statement. Whether it is one is asked of PostgreSQL's own parser. */

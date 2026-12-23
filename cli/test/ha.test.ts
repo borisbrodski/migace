@@ -145,6 +145,41 @@ describe('The HA baseline', () => {
             + 'Set it with: mig ha-baseline <release>.\n');
     });
 
+    // M7.12-AC-10, question 111: nothing is assumed about a release, wherever it stands
+    test.each(['test', 'release', 'compile'])('a release file without the status stops mig %s also when it is older than the HA baseline, and when no HA baseline is set', async command => {
+        const withStatus = async (folder: string) => run(command === 'release' ? ['release', '1.2.0', '--ha-relevant'] : [command], folder);
+        const SAYS = (release: string) => `releases/${release}.yaml does not say whether instances of the release can be running when the next upgrade starts. `
+            + `Set it with: mig release ${release} --ha-relevant, or: mig release ${release} --not-ha-relevant.`;
+        // Older than the HA baseline.
+        const older = await released();
+        write(older, 'migace.yaml', withBaseline('1.1.0'));
+        write(older, 'releases/1.0.0.yaml', read(older, 'releases/1.0.0.yaml').replace('ha-relevant: true\n', ''));
+        write(older, 'migrations/20260601-0900-order-gift.migql.yaml', GIFT);
+        // No HA baseline, and no release that is relevant: two files without the status.
+        const none = project();
+        await run(['release', '1.0.0', '--not-ha-relevant'], none);
+        write(none, 'releases/1.0.0.yaml', read(none, 'releases/1.0.0.yaml').replace('ha-relevant: false\n', ''));
+        write(none, 'releases/1.0.1.yaml', read(none, 'releases/1.0.0.yaml').replace('release: 1.0.0', 'release: 1.0.1').replace('based-on: []', 'based-on: [ 1.0.0 ]').replace(/checksums:[^]*?\n(?=definitions:|objects:)/, 'checksums: {}\n').replace(/snippets:[^]*$/, 'snippets: []\n'));
+
+        expect(await withStatus(older)).toMatchObject({ code: 2, stderr: `mig ${command}: ${SAYS('1.0.0')}\n` });
+        expect(await withStatus(none)).toMatchObject({ code: 2, stderr: `mig ${command}: ${SAYS('1.0.0')}\n${SAYS('1.0.1')}\n` });
+    });
+
+    // M7.12-AC-10
+    test.each(['test', 'compile'])('a project without a release, or with none that is relevant, goes on in mig %s without an HA baseline', async command => {
+        const without = project();
+        const notRelevant = project();
+        expect((await run(['release', '1.0.0', '--not-ha-relevant'], notRelevant)).code).toBe(0);
+        // The proof needs a baseline of the dumps; these projects have none, so their one snippet is taken out for mig test.
+        for (const folder of command === 'test' ? [without, notRelevant] : []) {
+            fs.rmSync(path.join(folder, 'migrations/20260302-0900-order-note.migql.yaml'));
+            fs.rmSync(path.join(folder, 'releases'), { recursive: true, force: true });
+        }
+
+        expect((await run([command], without)).code).toBe(0);
+        expect((await run([command], notRelevant)).code).toBe(0);
+    });
+
     // M7.9-AC-03
     test.each(['test', 'release', 'compile'])('a release file from it on that does not say whether the release is relevant stops mig %s, with the file and the command that sets the key', async command => {
         const folder = await released();
@@ -160,14 +195,6 @@ describe('The HA baseline', () => {
         expect((await run(['release', '1.1.0', '--ha-relevant'], folder)).code).toBe(0);
         // The key gets its place in the file, as mig release writes it.
         expect(read(folder, 'releases/1.1.0.yaml')).toContain('\nha-relevant: true\nbased-on: [ 1.0.0 ]\n');
-        expect((await run(['compile'], folder)).code).toBe(0);
-    });
-
-    test('a release file before it need not say it', async () => {
-        const folder = await released();
-        write(folder, 'migace.yaml', withBaseline('1.1.0'));
-        write(folder, 'releases/1.0.0.yaml', read(folder, 'releases/1.0.0.yaml').replace('ha-relevant: true\n', ''));
-
         expect((await run(['compile'], folder)).code).toBe(0);
     });
 
@@ -416,7 +443,8 @@ describe('The releases of a rolling upgrade, for a project at a revision', () =>
         expect(names({ 'ha.baseline': '2.0.0' }, true)).toEqual([]);
         expect(names({}, true)).toEqual([]);
         expect(() => names({ 'ha.baseline': '1.0.0' }, false)).toThrow('releases/1.2.0.yaml does not say whether');
-        expect(() => names({}, false)).toThrow('ha.baseline is not set');
+        // Without an HA baseline the release without the status stops first: nothing is assumed about it.
+        expect(() => names({}, false)).toThrow('releases/1.2.0.yaml does not say whether');
         expect(haOf(at(folder, { 'ha.enabled': false, 'ha.baseline': '1.0.0' }), true)).toBeUndefined();
     });
 });

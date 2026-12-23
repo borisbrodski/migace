@@ -15,6 +15,31 @@ export interface Step {
     outsideTransaction?: boolean;
     /** For a statement outside a transaction: what removes the rest of a failed attempt, such as an invalid index. */
     cleanup?: string;
+    /** Set for a step that belongs in the phase `finish` of a rolling upgrade, in a part whose other steps are of the phase `start`. */
+    phase?: 'finish';
+}
+
+/**
+ * What a generator knows of the project, besides the part. With `phases`, the project upgrades while older instances
+ * of the application run and the part has no phase of its own: an operation that breaks them is then generated in
+ * its form for both phases.
+ */
+export interface Context {
+    phases?: boolean;
+    /** The prefix of the names of the ledger tables. What MIG-Ace creates for the time between the phases carries it. Default: `mig_`. */
+    prefix?: string;
+}
+
+/**
+ * The drop of a column in a rolling upgrade. The new version of the application does not know the column, so its
+ * inserts leave it out: the mandatory rule goes at `start`. The older version still reads and writes the column, so
+ * the column itself goes at `finish`.
+ */
+export function dropColumnInPhases(table: string, column: string): Step[] {
+    return [
+        { sql: `alter table ${name(table)} alter column ${name(column)} drop not null` },
+        { sql: `alter table ${name(table)} drop column ${name(column)}`, phase: 'finish' },
+    ];
 }
 
 /**

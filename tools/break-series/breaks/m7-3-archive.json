@@ -88,14 +88,14 @@
     {
       "name": "script: a missing archived snippet does not stop the run",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        || 'Upgrade the database first with a release that still has this snippet.', v_missing);\n    perform set_config('migace.failed', v_message, false);\n    perform pg_temp.migace_log('failed', null, null, null, v_message);\n    raise notice 'FAILED: %', v_message;",
-      "replacement": "        || 'Upgrade the database first with a release that still has this snippet.', v_missing);\n    raise notice 'FAILED: %', v_message;"
+      "text": "        || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);\n    perform set_config('migace.failed', v_message, false);\n    perform pg_temp.migace_log('failed', null, null, null, v_message);\n    raise notice 'FAILED: %', v_message;",
+      "replacement": "        || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);\n    raise notice 'FAILED: %', v_message;"
     },
     {
       "name": "script: the failure is not in the log",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        || 'Upgrade the database first with a release that still has this snippet.', v_missing);\n    perform set_config('migace.failed', v_message, false);\n    perform pg_temp.migace_log('failed', null, null, null, v_message);\n",
-      "replacement": "        || 'Upgrade the database first with a release that still has this snippet.', v_missing);\n    perform set_config('migace.failed', v_message, false);\n"
+      "text": "        || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);\n    perform set_config('migace.failed', v_message, false);\n    perform pg_temp.migace_log('failed', null, null, null, v_message);\n",
+      "replacement": "        || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);\n    perform set_config('migace.failed', v_message, false);\n"
     },
     {
       "name": "archive: a dry run moves",

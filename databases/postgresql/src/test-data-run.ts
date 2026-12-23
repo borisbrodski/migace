@@ -1,7 +1,7 @@
 import { canBeEmpty, type Database, type Plan, type PlanSnippet, type PlanTestRow, type SchemaModel, type Table } from '@openbrod/migace-core';
 import { failureOf, readModel, type RunResult } from './proof.js';
 import { runScript, ScriptFailed } from './runner.js';
-import { RowRefused, rowWriter } from './test-rows.js';
+import { RowRefused, type RowWriter, rowWriter } from './test-rows.js';
 
 /**
  * A run of the script with the test data of the proof. The script is not changed: it is sent statement by statement,
@@ -20,9 +20,67 @@ export interface TestDataResult extends RunResult {
 }
 
 class RowFailed extends Error {
-    constructor(readonly failure: NonNullable<TestDataResult['failure']>) {
+    constructor(readonly failure: NonNullable<TestDataResult['failure']>, readonly table: string) {
         super(failure.message);
     }
+}
+
+/**
+ * Inserts the rows that a snippet has for one moment. The names of their tables are added to `tables`. A row that
+ * the database refuses ends in a `RowFailed`, with no transaction left open.
+ */
+async function insertRows(writer: RowWriter, snippet: PlanSnippet, moment: 'before' | 'after', tables: Set<string>): Promise<void> {
+    const all = (snippet.testData ?? []).filter(each => each.moment === moment);
+    let current: PlanTestRow | undefined;
+    try {
+        for (const row of all) {
+            current = row;
+            await writer.insert(row);
+            tables.add(row.table);
+        }
+        current = undefined;
+        await writer.complete();
+    } catch (error) {
+        if (!(error instanceof RowRefused)) {
+            throw error;
+        }
+        const row = current ?? all.find(each => each === error.row)!;
+        // The rows before the refused one may wait in a transaction: it ends here, with or without them.
+        await writer.complete().catch(() => undefined);
+        throw new RowFailed({
+            label: `${snippet.name}, the test row at ${row.file}:${row.line}`, message: error.message,
+            ...(error.statement ? { statement: error.statement } : {}), ...(error.hint ? { hint: error.hint } : {}),
+        }, row.table);
+    }
+}
+
+/** A test row that the database refused, outside a run. */
+export type RefusedRow = NonNullable<TestDataResult['failure']> & { snippet: string, table: string };
+
+/**
+ * Inserts the rows of `testdata` of the snippets into a database as it is, without a run of a script, in the order
+ * of the snippets. The proof of a rolling upgrade does this between the two phases: these are rows that the new
+ * version of the application writes while the phase `finish` has not run. So a row is written as that version
+ * writes it: with the values of its entry, and with generated values only for the columns that `knows` says the
+ * application knows; every other column is left to the database. A row of `testdata-before` is one for the moment
+ * before its snippet, which a database between the phases is not at. The first row that the database refuses ends
+ * it and is returned.
+ */
+export async function insertTestRows(database: Database, schema: string, snippets: PlanSnippet[], knows: (table: string, column: string) => boolean):
+    Promise<{ tables: string[], refused?: RefusedRow }> {
+    const writer = rowWriter(database, schema, knows);
+    const tables = new Set<string>();
+    for (const snippet of snippets) {
+        try {
+            await insertRows(writer, snippet, 'after', tables);
+        } catch (error) {
+            if (!(error instanceof RowFailed)) {
+                throw error;
+            }
+            return { tables: [...tables].sort(), refused: { ...error.failure, snippet: snippet.name, table: error.table } };
+        }
+    }
+    return { tables: [...tables].sort() };
 }
 
 const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
@@ -40,30 +98,7 @@ export async function runWithTestData(database: Database, script: string, plan: 
     let current: { snippet: PlanSnippet, before: SchemaModel } | undefined;
     let stopped = false;
 
-    const insert = async (snippet: PlanSnippet, moment: 'before' | 'after') => {
-        const all = (snippet.testData ?? []).filter(each => each.moment === moment);
-        let current: PlanTestRow | undefined;
-        try {
-            for (const row of all) {
-                current = row;
-                await writer.insert(row);
-                tables.add(row.table);
-            }
-            current = undefined;
-            await writer.complete();
-        } catch (error) {
-            if (!(error instanceof RowRefused)) {
-                throw error;
-            }
-            const row = current ?? all.find(each => each === error.row)!;
-            // The rows before the refused one may wait in a transaction: it ends here, with or without them.
-            await writer.complete().catch(() => undefined);
-            throw new RowFailed({
-                label: `${snippet.name}, the test row at ${row.file}:${row.line}`, message: error.message,
-                ...(error.statement ? { statement: error.statement } : {}), ...(error.hint ? { hint: error.hint } : {}),
-            });
-        }
-    };
+    const insert = (snippet: PlanSnippet, moment: 'before' | 'after') => insertRows(writer, snippet, moment, tables);
     const leave = async () => {
         if (current) {
             const { snippet, before } = current;

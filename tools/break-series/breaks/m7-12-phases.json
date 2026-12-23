@@ -1,0 +1,586 @@
+{
+  "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts",
+  "breaks": [
+    {
+      "name": "still works: the new version is told in the words of the older one",
+      "file": "core/src/schema/still-works.ts",
+      "text": "    const words = WORDS[side];",
+      "replacement": "    const words = WORDS.older;",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: not looked at",
+      "file": "core/src/schema/still-works.ts",
+      "text": "    const now = withOneOfEachPair(old, written);",
+      "replacement": "    const now = written;",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: also for an application that knows both names",
+      "file": "core/src/schema/still-works.ts",
+      "text": "        if (knows(pair.table, known) && !knows(pair.table, hidden)) {",
+      "replacement": "        if (knows(pair.table, known)) {",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: also for an application that knows neither name",
+      "file": "core/src/schema/still-works.ts",
+      "text": "        if (knows(pair.table, known) && !knows(pair.table, hidden)) {",
+      "replacement": "        if (!knows(pair.table, hidden)) {",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: the default of the other column does not count",
+      "file": "core/src/schema/still-works.ts",
+      "text": "            .map(column => (column.name === known && column.default === undefined && other?.default !== undefined ? { ...column, default: other.default } : column)),",
+      "replacement": "            .map(column => column),",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: the column that the application does not know stays",
+      "file": "core/src/schema/still-works.ts",
+      "text": "        columns: table.columns.filter(column => column.name !== hidden)",
+      "replacement": "        columns: table.columns",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: a unique constraint keeps the name of the other column",
+      "file": "core/src/schema/still-works.ts",
+      "text": "        uniques: table.uniques.map(each => ({ ...each, columns: each.columns.map(renamed) })),",
+      "replacement": "        uniques: table.uniques,",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: a foreign key keeps the name of the other column",
+      "file": "core/src/schema/still-works.ts",
+      "text": "        foreignKeys: table.foreignKeys.map(each => ({ ...each, columns: each.columns.map(renamed) })),",
+      "replacement": "        foreignKeys: table.foreignKeys,",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: a check constraint keeps the name of the other column",
+      "file": "core/src/schema/still-works.ts",
+      "text": "        checks: table.checks.map(each => ({ ...each, expression: inText(each.expression) })),",
+      "replacement": "        checks: table.checks,",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: an index keeps the name of the other column",
+      "file": "core/src/schema/still-works.ts",
+      "text": "        indexes: table.indexes.map(each => ({ ...each, columns: each.columns.map(inText), ...(each.condition === undefined ? {} : { condition: inText(each.condition) }) })),",
+      "replacement": "        indexes: table.indexes,",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: the condition of an index keeps the name of the other column",
+      "file": "core/src/schema/still-works.ts",
+      "text": "columns: each.columns.map(inText), ...(each.condition === undefined ? {} : { condition: inText(each.condition) }) })),",
+      "replacement": "columns: each.columns.map(inText) })),",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: a part of a longer name is replaced",
+      "file": "core/src/schema/still-works.ts",
+      "text": "(?![\\\\w\"$])`, 'g');",
+      "replacement": "`, 'g');",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "pair: the end of a longer name is replaced",
+      "file": "core/src/schema/still-works.ts",
+      "text": "new RegExp(`(?<![\\\\w\"$])${identifier(hidden)",
+      "replacement": "new RegExp(`${identifier(hidden)",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "cases: the copy always runs before the writes",
+      "file": "core/src/database/renamed-column-cases.ts",
+      "text": "    if (given.copy === 'before') {\n        await stage.copy();\n    }",
+      "replacement": "    await stage.copy();",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "cases: the copy never runs while the versions write",
+      "file": "core/src/database/renamed-column-cases.ts",
+      "text": "        const copying = given.copy === 'during' ? stage.copy() : undefined;",
+      "replacement": "        const copying = given.copy === 'during' ? await stage.copy() : undefined;",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "cases: the first session commits before the second arrives",
+      "file": "core/src/database/renamed-column-cases.ts",
+      "text": "                const waiting = sessions[second.by].write(second);\n                await new Promise(resolve => setTimeout(resolve, ARRIVAL));\n                await sessions[first.by].commit();\n                await waiting;",
+      "replacement": "                await sessions[first.by].commit();\n                await sessions[second.by].write(second);",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "cases: the first of two sessions has no transaction",
+      "file": "core/src/database/renamed-column-cases.ts",
+      "text": "                await sessions[first.by].begin();\n",
+      "replacement": "",
+      "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
+    },
+    {
+      "name": "rows: a column that the writer does not know is filled",
+      "file": "databases/postgresql/src/test-rows.ts",
+      "text": "                } else if (!knows(row.table, column.name) || column.computed ||",
+      "replacement": "                } else if (column.computed ||",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
+    },
+    {
+      "name": "rows: the rows of testdata-before in place of those of testdata",
+      "file": "databases/postgresql/src/test-data-run.ts",
+      "text": "            await insertRows(writer, snippet, 'after', tables);",
+      "replacement": "            await insertRows(writer, snippet, 'before', tables);",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
+    },
+    {
+      "name": "rows: a refused row does not end it",
+      "file": "databases/postgresql/src/test-data-run.ts",
+      "text": "            return { tables: [...tables].sort(), refused: { ...error.failure, snippet: snippet.name, table: error.table } };",
+      "replacement": "            continue;",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
+    },
+    {
+      "name": "rows: the refused row has no table",
+      "file": "databases/postgresql/src/test-data-run.ts",
+      "text": "refused: { ...error.failure, snippet: snippet.name, table: error.table } };",
+      "replacement": "refused: { ...error.failure, snippet: snippet.name, table: '' } };",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
+    },
+    {
+      "name": "reader: the trigger of MIG-Ace is in the model",
+      "file": "databases/postgresql/src/schema-reader.ts",
+      "text": "        const triggers = allTriggers.filter(row => !ofMigAce(row));",
+      "replacement": "        const triggers = allTriggers;",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
+    },
+    {
+      "name": "reader: the function of MIG-Ace is in the model",
+      "file": "databases/postgresql/src/schema-reader.ts",
+      "text": ".filter(row => !ofMigAce(row)).map(routine),",
+      "replacement": ".map(routine),",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
+    },
+    {
+      "name": "reader: no pairs of columns",
+      "file": "databases/postgresql/src/schema-reader.ts",
+      "text": "            ...(synced.length > 0 ? { synced } : {}),\n",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
+    },
+    {
+      "name": "reader: the pair the other way round",
+      "file": "databases/postgresql/src/schema-reader.ts",
+      "text": "from: each.arguments[0], to: each.arguments[1] }));",
+      "replacement": "from: each.arguments[1], to: each.arguments[0] }));",
+      "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
+    },
+    {
+      "name": "script: what is gone is dropped first in the phase start too",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "or ${WHOLE_RUN} or current_setting('migace.phase') <> 'finish' then",
+      "replacement": "or ${WHOLE_RUN} then",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "script: a script without objects drops first too",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if (!plan.ha || plan.objects.length === 0) {",
+      "replacement": "    if (!plan.ha) {",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "script: nothing is dropped before the finish parts",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        ...goneObjectSections(plan),\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "script: no change of the phase before the finish steps of a part",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        ...(index > 0 && phaseOf(index) !== phaseOf(index - 1) ? [partsOfPhase(phaseOf(index))] : []),\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "script: the phase is not set back after the finish steps of a part",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        ...(index === steps.length - 1 && phaseOf(index) !== ownPhase ? [partsOfPhase(ownPhase)] : []),\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "script: the message for an older database never names a release",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    const first = oldest.length === 0 ? 'one that still has this snippet' : `the release ${oldest.join(' or ')}`;",
+      "replacement": "    const first = 'one that still has this snippet';",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "drop: never in two phases",
+      "file": "migql/generators/postgresql/index.ts",
+      "text": "            if (context.phases && isAlterTable(written) && isDropColumn(written.action)) {",
+      "replacement": "            if (false) {",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "drop: in two phases also with a phase of its own",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "{ phases: phases.ha && phaseOf(part) === 'start', prefix: phases.prefix }",
+      "replacement": "{ phases: phases.ha, prefix: phases.prefix }",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "steps: the views go before every step",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        ...(columns.length > 0 && (!inPhases || step.phase === 'finish') ? { columns } : {}),",
+      "replacement": "        ...(columns.length > 0 ? { columns } : {}),",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "steps: the phase of a step is lost",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        ...(step.phase ? { phase: step.phase } : {}),\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: phase finish is taken",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    if (isRename(part)) {\n        throw new Error('column-rename carries both phases",
+      "replacement": "    if (false) {\n        throw new Error('column-rename carries both phases",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: the rules for an author judge the steps of MIG-Ace",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "problems.push(...(ownCode ? [] : problemsOfCompiled(compiled, objects, version)).map(problem => at(place, problem)));",
+      "replacement": "problems.push(...problemsOfCompiled(compiled, objects, version).map(problem => at(place, problem)));",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: the plain rename drops the views of the column",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "...(inPhases ? columnsRenamedBy(part) : [])",
+      "replacement": "...columnsRenamedBy(part)",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: the text for administrators of the plain form",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "(inPhases ? ADMINISTRATOR_TEXTS_IN_PHASES[construct] : undefined) ?? ",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: the prefix of the ledger is not given",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "{ phases: phases.ha && phaseOf(part) === 'start', prefix: phases.prefix }",
+      "replacement": "{ phases: phases.ha && phaseOf(part) === 'start' }",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "plan: no release to install first",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        ...(archived.length > 0 && options.releases ? { oldestReleases: options.releases.oldestWith(archived.map(each => each.uid)) } : {}),\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "releases: every release that has the snippets, not the oldest",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        return all.filter(release => !this.upTo(release).some(below => below !== release && all.includes(below))).sort(byCharacters);",
+      "replacement": "        return all.sort(byCharacters);",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "releases: every release has no snippets",
+      "file": "migql/src/releases/guard.ts",
+      "text": "        const all = uids.length === 0 ? [] : this.files.map(file => file.release).filter(has);",
+      "replacement": "        const all = this.files.map(file => file.release).filter(has);",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "trigger: on insert the old column wins when it has a value",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                `        if new.${b} is not null then`,\n                `            new.${a} := new.${b};`,\n                '        else',\n                `            new.${b} := new.${a};`,",
+      "replacement": "                `        if new.${a} is null then`,\n                `            new.${a} := new.${b};`,\n                '        else',\n                `            new.${b} := new.${a};`,",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "trigger: an update of the old column is not followed",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                `    elsif new.${a} is distinct from old.${a} then`,\n                `        new.${b} := new.${a};`,\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "trigger: an update of the new column is not followed",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                `    elsif new.${b} is distinct from old.${b} then`,\n                `        new.${a} := new.${b};`,\n                `    elsif new.${a} is distinct from old.${a} then`,",
+      "replacement": "                `    elsif new.${a} is distinct from old.${a} then`,",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "trigger: without the two columns as its arguments",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "execute function ${name(sync)}(${text(from)}, ${text(to)})` },",
+      "replacement": "execute function ${name(sync)}()` },",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "copy: without the sweep at its end",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                `    update ${name(table)} set ${b} = ${a} where ${b} is distinct from ${a};`,\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "copy: the portions copy nothing",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "and ctid < format('(%s,0)', v_from + ${COPY_BLOCKS})::tid and ${b} is distinct from ${a};`,",
+      "replacement": "and ctid < format('(%s,0)', v_from + ${COPY_BLOCKS})::tid and false;`,",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: never mandatory",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "block(['begin', `    if ${mandatory} then`,",
+      "replacement": "block(['begin', '    if false then',",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: mandatory also where the old column is not",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "block(['begin', `    if ${mandatory} then`,",
+      "replacement": "block(['begin', '    if true then',",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: the comment is not copied",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            '    if v_old.comment is not null then',",
+      "replacement": "            '    if false then',",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: the collation is not copied",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            `    execute format('alter table %s add column %I %s%s', ${relation}, ${text(to)}, v_old.type, v_old.collation);`,",
+      "replacement": "            `    execute format('alter table %s add column %I %s', ${relation}, ${text(to)}, v_old.type);`,",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: no copy of a foreign key",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            `            where c.conrelid = ${relation} and c.contype in ('u', 'f', 'c') and v_old = any(c.conkey) order by c.conname loop`,",
+      "replacement": "            `            where c.conrelid = ${relation} and c.contype in ('u', 'c') and v_old = any(c.conkey) order by c.conname loop`,",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: no copy of a check constraint",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            `            where c.conrelid = ${relation} and c.contype in ('u', 'f', 'c') and v_old = any(c.conkey) order by c.conname loop`,",
+      "replacement": "            `            where c.conrelid = ${relation} and c.contype in ('u', 'f') and v_old = any(c.conkey) order by c.conname loop`,",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "rename: an index is found by its plain columns only",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "    const usesOldColumn = `exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = i.indexrelid `\n        + `and d.refclassid = 'pg_class'::regclass and d.refobjid = ${relation} and d.refobjsubid = v_old)`;",
+      "replacement": "    const usesOldColumn = 'v_old = any(i.indkey::smallint[])';",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "finish: the default stays behind",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                '    if v_default is not null then',",
+      "replacement": "                '    if false then',",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "finish: the sequence goes with the old column",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "where d.refobjid = ${relation} and d.refobjsubid = v_old and d.deptype = 'a' loop`,",
+      "replacement": "where d.refobjid = ${relation} and d.refobjsubid = v_old and d.deptype = 'a' and false loop`,",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "finish: the copies of the indexes keep their names",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                `        execute format('alter index %I rename to %I', ${copyName('v_name')}, v_name);`,",
+      "replacement": "                '        null;',",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "finish: the copies of the constraints keep their names",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                `        execute format('alter table %s rename constraint %I to %I', ${relation}, ${copyName('v_name')}, v_name);`,",
+      "replacement": "                '        null;',",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "finish: the function of the trigger stays",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                `    drop function ${name(sync)}();`,\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "refusal: a column of the primary key is renamed",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            `    if exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.contype = 'p' and ${attribute(from)} = any(c.conkey)) then`,",
+      "replacement": "            `    if false then`,",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "refusal: a column that another table refers to is renamed",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            `    if exists (select 1 from pg_constraint c where c.confrelid = ${relation} and c.contype = 'f' and ${attribute(from)} = any(c.confkey)) then`,",
+      "replacement": "            `    if false then`,",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "refusal: an identity column is renamed",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            '    if v_old.identity or v_old.generated then',",
+      "replacement": "            '    if false then',",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "refusal: a new name that is taken",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            `    if ${attribute(to)} is not null then`,",
+      "replacement": "            '    if false then',",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "names: a long name is not shortened",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "    return full.length <= 56 ? full : `${full.slice(0, 47)}_${digest(full)}`;",
+      "replacement": "    return full;",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "names: two long names get the same digest",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "    return full.length <= 56 ? full : `${full.slice(0, 47)}_${digest(full)}`;",
+      "replacement": "    return full.length <= 56 ? full : `${full.slice(0, 47)}_${digest(table)}`;",
+      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
+    },
+    {
+      "name": "walk: missing test rows on the way to the release pass",
+      "file": "cli/src/ha-proof.ts",
+      "text": "    return covered && proof.step(label, `proven from",
+      "replacement": "    return proof.step(label, `proven from",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "walk: the coverage on the way to the release is not looked at",
+      "file": "cli/src/ha-proof.ts",
+      "text": "reached.tables.length > 0 ? reached.tables.join(', ') : 'no rows'}`, reached.coverage.length === 0,",
+      "replacement": "reached.tables.length > 0 ? reached.tables.join(', ') : 'no rows'}`, true,",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "walk: the new version is not looked at",
+      "file": "cli/src/ha-proof.ts",
+      "text": "    if (!await newVersionWorks(input, database, input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label)) {\n        return false;\n    }\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "walk: the rows of every snippet are those of the new version",
+      "file": "cli/src/ha-proof.ts",
+      "text": "input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label)",
+      "replacement": "input.plan.snippets, name, label)",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "walk: what schema/ misses after start passes",
+      "file": "cli/src/ha-proof.ts",
+      "text": "    if (misfits.length === 0 && !rows.refused) {",
+      "replacement": "    if (!rows.refused) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "walk: a refused row of the new version passes",
+      "file": "cli/src/ha-proof.ts",
+      "text": "    if (misfits.length === 0 && !rows.refused) {",
+      "replacement": "    if (misfits.length === 0) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "walk: schema/ is compared in the words of the older version",
+      "file": "cli/src/ha-proof.ts",
+      "text": "stillWorks(expected, await readModel(database, schema, prefix), 'newer')",
+      "replacement": "stillWorks(expected, await readModel(database, schema, prefix))",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "walk: the new version writes every column of the database",
+      "file": "cli/src/ha-proof.ts",
+      "text": "(table, column) => columns.get(table)?.has(column) ?? true);",
+      "replacement": "() => true);",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "walk: the new version writes no column of a table that schema/ lacks",
+      "file": "cli/src/ha-proof.ts",
+      "text": "(table, column) => columns.get(table)?.has(column) ?? true);",
+      "replacement": "(table, column) => columns.get(table)?.has(column) ?? false);",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "ha: a release without the status stops only without a history, never",
+      "file": "cli/src/ha.ts",
+      "text": "    if (undecided.length > 0 && !history) {",
+      "replacement": "    if (undecided.length > 0) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "compile: the release files are not given to the plan",
+      "file": "cli/src/compile-command.ts",
+      "text": "            ...(guard === 'off' ? {} : { releases: readReleases(project.releases).set }),\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+    },
+    {
+      "name": "runs: a file is enough",
+      "file": "tools/databases/runs.mjs",
+      "text": "    return plays ? undefined : `${database}: ${path.basename(file)} does not play every case of RENAMED_COLUMN_CASES with playRenamedColumnCase.`;",
+      "replacement": "    return undefined;",
+      "command": "npx vitest run --config tools/vitest.config.ts databases"
+    },
+    {
+      "name": "runs: playing one case is enough",
+      "file": "tools/databases/runs.mjs",
+      "text": "    const plays = /RENAMED_COLUMN_CASES\\s*\\.map\\(/.test(text) && /playRenamedColumnCase\\(/.test(text);",
+      "replacement": "    const plays = /playRenamedColumnCase\\(/.test(text);",
+      "command": "npx vitest run --config tools/vitest.config.ts databases"
+    },
+    {
+      "name": "runs: naming the list is enough",
+      "file": "tools/databases/runs.mjs",
+      "text": "    const plays = /RENAMED_COLUMN_CASES\\s*\\.map\\(/.test(text) && /playRenamedColumnCase\\(/.test(text);",
+      "replacement": "    const plays = /RENAMED_COLUMN_CASES\\s*\\.map\\(/.test(text);",
+      "command": "npx vitest run --config tools/vitest.config.ts databases"
+    },
+    {
+      "name": "runs: a database without a file passes",
+      "file": "tools/databases/runs.mjs",
+      "text": "    if (!fs.existsSync(file)) {",
+      "replacement": "    if (false) {",
+      "command": "npx vitest run --config tools/vitest.config.ts databases"
+    },
+    {
+      "name": "runs: files count as databases",
+      "file": "tools/databases/runs.mjs",
+      "text": ".filter(entry => entry.isDirectory())",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts databases"
+    }
+  ]
+}

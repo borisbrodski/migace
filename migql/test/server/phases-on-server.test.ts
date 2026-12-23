@@ -3,11 +3,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { fingerprintOf, LIMITS } from '@openbrod/migace-postgresql';
+import { folderWith } from '../plan/project-folder.js';
 import { scriptWith } from '../script/support.js';
 import { hasJdk, programArguments, programStarted } from './java-program.js';
 import { useServer } from './support.js';
 
 const { bookshop, connect, run, rows, server } = useServer();
+let databases = 0;
 
 /** The release before, and the upgrade: each snippet has a part that is safe for older instances and one that breaks them. */
 const BEFORE = { '20260301-0900-r': ['parts:', '  - p:', '      do: alter table book add column r integer'] };
@@ -93,5 +95,39 @@ describe('While the phase start runs', () => {
         expect(rounds).toBeGreaterThan(3);
         expect(longest).toBeLessThan(limit);
         expect(await phase(database)).toEqual([`started ${fingerprintOf(upgrade)}`]);
+    });
+});
+
+// M7.12-AC-12
+describe('A view and a function that schema/ no longer has, on a column that a finish part drops', () => {
+    const TABLES = 'create table orders (id bigint primary key, total integer not null, handled boolean, note varchar(10));\n';
+    const KEPT = 'create function f_total() returns bigint language sql begin atomic select sum(total) from orders; end;\n';
+    // PostgreSQL knows that these two use the column: it refuses to drop the column while they exist.
+    const GONE = 'create view v_handled as select id from orders where handled;\n'
+        + 'create function f_handled() returns bigint language sql begin atomic select count(*) from orders where handled; end;\n';
+    const A = { '20260302-0900-a': ['parts:', '  - p:', '      do: alter table orders add column note varchar(10)'] };
+    const DROP = { ...A, '20260309-0900-b': ['parts:', '  - drop:', '      do: alter table orders drop column handled', '      phase: finish'] };
+    const schema = (tables: string, objects: string) => folderWith({ '10-tables.sql': tables, '20-objects.sql': objects });
+    const objects = (database: string) => rows(database, "select viewname as name from pg_views where schemaname = 'public' union all "
+        + "select proname from pg_proc where pronamespace = 'public'::regnamespace order by name").then(found => found.map(row => row.name));
+
+    test('start leaves both, and finish removes both before its parts run, and ends', async () => {
+        const older = await scriptWith(A, { ha: true, schemaFolder: schema(TABLES, KEPT + GONE) });
+        const newer = await scriptWith(DROP, { ha: true, compatible: [fingerprintOf(older)!], schemaFolder: schema(TABLES.replace(' handled boolean,', ''), KEPT) });
+        const database = `gone_objects_${++databases}`;
+        await server().createDatabase(database);
+        await run(database, older);
+        expect(await objects(database)).toEqual(['f_handled', 'f_total', 'v_handled']);
+
+        await run(database, newer, { phase: 'start' });
+        expect(await objects(database)).toEqual(['f_handled', 'f_total', 'v_handled']);
+        const notices = await run(database, newer, { phase: 'finish' });
+
+        expect(notices.filter(notice => /: dropped$|: done$|FAILED/.test(notice))).toEqual(['view v_handled: dropped', 'function f_handled(): dropped', '20260309-0900-b, part drop: done']);
+        expect(await objects(database)).toEqual(['f_total']);
+        expect(await rows(database, "select column_name from information_schema.columns where table_name = 'orders' and column_name = 'handled'")).toEqual([]);
+        expect(await phase(database)).toEqual([`finished ${fingerprintOf(newer)}`]);
+        // A second finish has nothing left to do.
+        expect((await run(database, newer, { phase: 'finish' })).filter(notice => /: dropped$|: done$|FAILED/.test(notice))).toEqual([]);
     });
 });

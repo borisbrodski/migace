@@ -81,6 +81,50 @@ describe('Reading tables and columns', () => {
     });
 });
 
+// M7.12 choices 1 and 2: what MIG-Ace creates for the time between the two phases of a rolling upgrade
+describe('Reading a table whose column a rolling upgrade renames', () => {
+    const BETWEEN = [
+        'create table customer (id bigint primary key, mail text, email text)',
+        'create function mig_sync_customer_mail() returns trigger language plpgsql as $$ begin return new; end $$',
+        "create trigger mig_sync_customer_mail before insert or update on customer for each row execute function mig_sync_customer_mail('mail', 'email')",
+        'create function audit() returns trigger language plpgsql as $$ begin return new; end $$',
+        'create trigger customer_audit after update on customer for each row execute function audit()',
+    ];
+
+    test('leaves the trigger of MIG-Ace and its function out: they are in no schema/, and no comparison sees them', async () => {
+        const model = await modelOf(...BETWEEN);
+
+        expect(model.tables[0].triggers.map(trigger => trigger.name)).toEqual(['customer_audit']);
+        expect(model.routines.map(routine => routine.name)).toEqual(['audit']);
+    });
+
+    test('says which two columns the trigger keeps the same: the old one and the new one, as the trigger names them', async () => {
+        expect((await modelOf(...BETWEEN)).synced).toEqual([{ table: 'customer', from: 'mail', to: 'email' }]);
+        expect(await modelOf('create table customer (id bigint primary key, mail text)')).not.toHaveProperty('synced');
+    });
+
+    test('knows the trigger by the prefix of the ledger', async () => {
+        const schema = await schemaWith(...BETWEEN);
+
+        const other = await read(schema, { ledgerPrefix: 'lg_' });
+
+        expect(other.tables[0].triggers.map(trigger => trigger.name)).toEqual(['customer_audit', 'mig_sync_customer_mail']);
+        expect(other.routines.map(routine => routine.name)).toEqual(['audit', 'mig_sync_customer_mail']);
+        expect(other).not.toHaveProperty('synced');
+    });
+
+    test('takes two pairs of one table, and names with characters that need quotes', async () => {
+        const model = await modelOf(
+            'create table "Order" (id bigint primary key, "Mail" text, "E mail" text, a text, b text)',
+            'create function "mig_sync_Order_Mail"() returns trigger language plpgsql as $$ begin return new; end $$',
+            `create trigger "mig_sync_Order_Mail" before insert or update on "Order" for each row execute function "mig_sync_Order_Mail"('Mail', 'E mail')`,
+            'create function mig_sync_order_a() returns trigger language plpgsql as $$ begin return new; end $$',
+            `create trigger mig_sync_order_a before insert or update on "Order" for each row execute function mig_sync_order_a('a', 'b')`);
+
+        expect(model.synced).toEqual([{ table: 'Order', from: 'Mail', to: 'E mail' }, { table: 'Order', from: 'a', to: 'b' }]);
+    });
+});
+
 // M2-AC-17
 describe('Reading constraints', () => {
     test('a primary key and a unique constraint with their columns in order', async () => {

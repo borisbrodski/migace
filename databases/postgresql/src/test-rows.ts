@@ -91,7 +91,7 @@ const isValue = (given: RowRequest['values'][string] | undefined) => given !== u
 
 const LARGEST: Record<string, bigint> = { int2: 32767n, int4: 2147483647n, int8: 9223372036854775807n };
 
-export function rowWriter(database: Database, schema: string): RowWriter {
+export function rowWriter(database: Database, schema: string, knows: (table: string, column: string) => boolean = () => true): RowWriter {
     const named = new Map<string, DatabaseRow>();
     const taken = new Map<string, number>();
     const waiting: Waiting[] = [];
@@ -270,7 +270,8 @@ export function rowWriter(database: Database, schema: string): RowWriter {
                         throw new RowRefused(`"any" stands for a row of the referenced table, and the column ${column.name} of ${row.table} has no foreign key.`);
                     }
                     values.set(column.name, await reference(key, column, 'nth' in given ? given.nth : 0));
-                } else if (column.computed || (column.defaulted && (row.fill === 'all' || column.mandatory))) {
+                } else if (!knows(row.table, column.name) || column.computed || (column.defaulted && (row.fill === 'all' || column.mandatory))) {
+                    // A column that the writer of the row does not know is left to the database, like one that the database fills.
                     continue;
                 } else if (row.fill === 'required' && !column.mandatory) {
                     values.set(column.name, 'null');
