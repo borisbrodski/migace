@@ -34,6 +34,14 @@ Each is **[direction]**; names are provisional.
 - **M7.14-AC-07** The same without a cluster, in the server stage: after a failed `start`, the check of each release of the range passes, and that of the new release refuses with the snippet and the part.
 - **M7.14-AC-08** The check of the setup at `start` (M7.10-AC-07) knows the way: with `init-container` it runs in a pod of the application and finds its own workload.
 
+A failed `finish`, and an empty database, from the owner's answers of 23 December:
+
+- **M7.14-AC-09** On a cluster and in the server stage: `finish` of the second release fails in a part in the middle. The pods of the second release go on serving without an error; one of them is deleted and its replacement becomes ready. After the cause is removed, `finish` goes on at that part. A pod of the first release stays refused from the mark `finishing` on, because `finish` may already have removed what it needs; the guide says so.
+- **M7.14-AC-10** The install into an empty database (no ledger and no objects, built with M4.6) is controlled by a parameter of the run, `migace.install`, which the runners take as `--install`. **[decided]** that there is a parameter; its values and default are **[direction]**: without it, a run on an empty database changes nothing and stops with a message that names the database, says that it is empty, and names the parameter; with it, the run installs. A database with a ledger ignores the parameter. The reason for this default: an upgrade that is pointed at a wrong, empty database must not quietly build a new schema that the application then starts on without its data.
+- **M7.14-AC-11** The Java API has the same: `migrateIfRequired()` and `migrateStart()` do not install unless the caller allowed it, with `.installIfEmpty()` on the builder. The start check on an empty database says that the database is empty and how an install is allowed.
+- **M7.14-AC-12** The chart passes `--install` on `helm install` and not on `helm upgrade`, and a value can force either. The samples and the tests that install say so explicitly.
+- **M7.14-AC-13** The proof of `mig test` installs as before; this parameter is for runs on a database of a user.
+
 ## What to write down
 
 How long a pod of the new version waits in each way, and what a host sees while it waits.

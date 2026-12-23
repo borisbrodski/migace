@@ -115,6 +115,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | A failed migration with HA | In every way: when the migration script fails in HA mode, it leaves the ledger so that earlier releases within the HA baseline can start again, and it does not disturb the running applications. |
 | Two views of the documentation | The documentation shows MIG-Ace from two views: that of the developer and that of the host. Many things are described twice, in other words and with another accent. |
 
+| A failed `finish` | The same as for a failed `start`: it does not disturb the running applications, and they can start again. |
+| An empty database | Starting from scratch is supported: the application carries the CREATE scripts that `mig test` uses, and they run when the database is empty (no ledger, no tables). A parameter of the call controls it. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
