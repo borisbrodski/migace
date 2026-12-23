@@ -9,7 +9,7 @@ import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
 import { loadProject } from '../../src/project.js';
 import { toRelease } from '../../src/releases/guard.js';
 import { guardSnippets } from '../../src/releases/project-guard.js';
-import { writeReleaseFile } from '../../src/releases/release-file.js';
+import { readReleaseFile, writeReleaseFile } from '../../src/releases/release-file.js';
 import { readReleases } from '../../src/releases/releases.js';
 import { lines } from '../support.js';
 import { folderWith } from './project-folder.js';
@@ -131,7 +131,8 @@ describe('The plan that brings a database to a release', () => {
         await release(folder, '1.1.0');
         const file = path.join(folder, 'releases/1.1.0.yaml');
         // A view of the release that a snippet names: the build refuses it, as it does for the working tree.
-        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('objects: []', lines('objects:', '  - kind: view', '    name: customer', '    statement: create view customer as select 1 as id').trimEnd()));
+        const released = readReleaseFile(fs.readFileSync(file, 'utf8')).file!;
+        fs.writeFileSync(file, writeReleaseFile({ ...released, objects: [{ kind: 'view', name: 'customer', statement: 'create view customer as select 1 as id' }] }));
 
         await expect(releasedPlan(releasesOf(folder), '1.1.0')).rejects.toThrow(PlanError);
     });
@@ -178,5 +179,46 @@ describe('A snippet that is read back from a release file', () => {
             expect(records.find(record => `${record.name}.migql.yaml` === name)?.text, name).toBe(written);
         }
         expect(records.every(record => record.text!.includes('\n  # The parts, in their order.\n') && record.text!.startsWith('# yaml-language-server: '))).toBe(true);
+    });
+});
+
+// M7.15-AC-07
+describe('The plan of a release whose schema/ lost its last object', () => {
+    async function withoutObjects(): Promise<string> {
+        const folder = folderWith({ [LOYALTY]: loyalty('alter table customer add column loyalty_points integer'), [VIEWS]: 'create view v_customer as select id from customer;\n' });
+        await release(folder, '1.1.0');
+        write(folder, { [REVIEW]: review, [VIEWS]: '' });
+        await release(folder, '1.2.0');
+        await release(folder, '1.3.0');
+        return folder;
+    }
+
+    test('says that a release before it shipped objects, so that its script drops what the ledger records', async () => {
+        const releases = releasesOf(await withoutObjects());
+
+        expect((await releasedPlan(releases, '1.2.0')).plan).toMatchObject({ objects: [], shippedObjects: true });
+        expect((await releasedPlan(releases, '1.3.0')).plan).toMatchObject({ objects: [], shippedObjects: true });
+    });
+
+    test('does not say so of a release that has objects for the first time after it', async () => {
+        const folder = folderWith({ [LOYALTY]: loyalty('alter table customer add column loyalty_points integer'), [VIEWS]: '' });
+        await release(folder, '1.1.0');
+        write(folder, { [VIEWS]: 'create view v_customer as select id from customer;\n' });
+        await release(folder, '1.2.0');
+
+        expect((await releasedPlan(releasesOf(folder), '1.1.0')).plan?.shippedObjects).toBeUndefined();
+    });
+});
+
+// M7.15-AC-03: found in the walks of the bookshop
+describe('The plan of a release in a project with rolling upgrades', () => {
+    test('is built also when a released snippet takes a view away for a time: the way to a release is the past, and no rolling upgrade runs it', async () => {
+        const folder = folderWith({ [LOYALTY]: loyalty('alter table customer alter column loyalty_points type bigint'), [VIEWS]: 'create view v_points as select sum(loyalty_points) as points from customer;\n' });
+        await release(folder, '1.1.0');
+
+        const { plan, lacking } = await releasedPlan(releasesOf(folder), '1.1.0', { ha: true });
+
+        expect(lacking).toEqual([]);
+        expect(plan!.snippets.map(snippet => snippet.name)).toEqual(['20260302-0900-customer-loyalty']);
     });
 });

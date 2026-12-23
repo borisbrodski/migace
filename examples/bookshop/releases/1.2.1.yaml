@@ -2,7 +2,7 @@
 format: 2
 release: 1.2.1
 date: 2026-06-25
-fingerprint: s1:2ee9899bd3c6fa44fb806ca42146509849775a4b14fdb690a329371941b3f27b
+fingerprint: s1:0b51314791f4c9fa08e3ddafcf2475ba5ba6436bd2f5a3108c81dbc0be9c224b
 based-on: [ 1.1.1, 1.2.0 ]
 checksums:
   01JG8T3B6X9D2F5H7K1M4Q0W8Z: { name: 20260622-0900-repair-order-status, parts: { relink: v1:7d3bbcfc0382 } }
@@ -11,6 +11,14 @@ changed:
     name: 20260518-1000-order-status
     parts: { create-status-table: v1:06fe85072a15, add-statuses: v1:e2211f271180, add-status-id: v1:cf0b54d57065, link-status: v1:8586bf7e6c8c, default-unknown: v1:17a5ddc83b5f, status-fk: v1:5ba567981c8f, status-mandatory: v1:6d47f209123e }
     reason: Status values were matched exactly; now case and spaces are ignored
+digests:
+  01JG1D5R8Y3B6F9J2L4N7Q0T3W: t1:41b952cd0cd7
+  01JG8T3B6X9D2F5H7K1M4Q0W8Z: t1:46fb27804795
+  view v_order_totals: t1:25ce9ca51da7
+  view v_top_customers: t1:509bc1ebb8a0
+  function refresh_order_total(): t1:b93332d357d8
+  trigger trg_order_item_total on order_item: t1:2b60c1f25f09
+  procedure cancel_open_orders(interval): t1:84512a1d4229
 objects:
   - kind: view
     name: v_order_totals

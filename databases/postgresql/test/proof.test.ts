@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Database, Plan, PlanPart } from '@openbrod/migace-core';
 import { PGLITE } from '../src/pglite-database.js';
-import { applied, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
+import { applied, takenAway, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
 import { writeScript } from '../src/script.js';
 
 const opened: Database[] = [];
@@ -129,6 +129,31 @@ describe('A run of the script', () => {
         expect(result.notices).toContain('20260302-0900-a, part note: done');
         expect(await applied(target, 'public', 'mig_')).toEqual({ snippets: 1, parts: 1 });
         expect((await readModel(target, 'public', 'mig_')).tables.map(table => table.name)).toEqual(['orders']);
+    });
+
+    // M7.15-AC-03
+    test('says what it took away before a part: the views, and the functions and procedures, that used a column of the part', async () => {
+        const target = await baseline();
+        await target.send('create view v_totals as select sum(total) as total from orders; create function has_total() returns boolean begin atomic select exists (select 1 from orders where total > 0); end');
+        const widen: PlanPart = { ...part('widen', 'alter table orders alter column total type bigint'), steps: [{ sql: 'alter table orders alter column total type bigint', outsideTransaction: false, columns: ['orders.total'] }] };
+
+        expect((await runOn(target, script([part('note', 'alter table orders add column note text'), widen]), 'public')).failure).toBeUndefined();
+
+        expect(await takenAway(target, 'public', 'mig_')).toEqual([
+            { snippet: '20260302-0900-a', part: 'widen', what: 'views', names: 'v_totals' },
+            { snippet: '20260302-0900-a', part: 'widen', what: 'functions and procedures', names: 'has_total()' },
+        ]);
+    });
+
+    test('took nothing away when no part changed a column that something uses, and the run before does not count', async () => {
+        const target = await baseline();
+        await target.send('create view v_totals as select sum(total) as total from orders');
+        const widen: PlanPart = { ...part('widen', 'alter table orders alter column total type bigint'), steps: [{ sql: 'alter table orders alter column total type bigint', outsideTransaction: false, columns: ['orders.total'] }] };
+        await runOn(target, script([widen]), 'public');
+
+        await runOn(target, script([widen, part('note', 'alter table orders add column note text')]), 'public');
+
+        expect(await takenAway(target, 'public', 'mig_')).toEqual([]);
     });
 
     test('that fails names the snippet, the part, the statement and the message of PostgreSQL', async () => {

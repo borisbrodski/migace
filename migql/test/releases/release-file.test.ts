@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
-import { readReleaseFile, type ReleaseFile, sameChecksum, shortChecksum, versionProblem, writeReleaseFile } from '../../src/releases/release-file.js';
+import { readReleaseFile, type ReleaseFile, sameChecksum, shortChecksum, textDigest, versionProblem, writeReleaseFile } from '../../src/releases/release-file.js';
 import { lines } from '../support.js';
 
 const FULL = `v1:9f3e21ab77c0${'5'.repeat(52)}`;
@@ -240,6 +240,7 @@ describe('Reading a release file', () => {
             basedOn: [{ line: 4, column: 13 }, { line: 4, column: 20 }],
             uids: new Map([['A', { line: 6, column: 3 }], ['B', { line: 8, column: 3 }]]),
             texts: new Map(),
+            objects: [],
         });
     });
 
@@ -260,10 +261,11 @@ describe('Reading a release file', () => {
     // M7.1-AC-15, M7.7-AC-01
     test.each([
         ['what is no YAML', lines('release: [1', 'date: 2026-03-20'), /^2:\d+: /],
-        ['a list in place of the file', lines('- release'), /^1:1: A release file has the keys format, release, date, fingerprint, ha-relevant, based-on, checksums, changed, definitions, objects and snippets\.$/],
-        ['an empty file', '', /^1:1: A release file has the keys format, release, date, fingerprint, ha-relevant, based-on, checksums, changed, definitions, objects and snippets\.$/],
+        ['a list in place of the file', lines('- release'), /^1:1: A release file has the keys format, release, date, fingerprint, ha-relevant, based-on, checksums, changed, definitions, digests, objects and snippets\.$/],
+        ['an empty file', '', /^1:1: A release file has the keys format, release, date, fingerprint, ha-relevant, based-on, checksums, changed, definitions, digests, objects and snippets\.$/],
         ['a missing key', lines('release: 1', 'date: 2026-03-20', 'snippets: {}'), /^1:1: The key "based-on" is missing\.$/],
-        ['an unknown key', lines(...HEAD, 'snippets: {}', 'more: 1'), /^5:1: A release file has no key "more"\. Its keys: release, date, fingerprint, ha-relevant, based-on, snippets, changed, definitions\.$/],
+        // M7.15-AC-06: the keys of the form that "mig release" writes, also for a file of the form before
+        ['an unknown key', lines(...HEAD, 'snippets: {}', 'more: 1'), /^5:1: A release file has no key "more"\. Its keys: format, release, date, fingerprint, ha-relevant, based-on, checksums, changed, definitions, digests, objects, snippets\.$/],
         ['a date that is none', lines('release: 1', 'date: yesterday', 'based-on: []', 'snippets: {}'), /^2:7: The date is written as 2026-03-20\.$/],
         ['a release that is a list', lines('release: [1]', 'date: 2026-03-20', 'based-on: []', 'snippets: {}'), /^1:10: "release" takes the name of the release\.$/],
         ['based-on that is no list', lines('release: 1', 'date: 2026-03-20', 'based-on: 0.9', 'snippets: {}'), /^3:11: "based-on" takes a list of releases: \[1\.0\.0\]\.$/],
@@ -317,6 +319,8 @@ describe('A release file with what it shipped', () => {
 
         expect(text.split('\n').slice(6)).toEqual([
             `  ${UID}: { name: ${LOYALTY}, parts: { p: v1:9f3e21ab77c0 } }`,
+            'digests:',
+            `  ${UID}: ${textDigest(SNIPPET)}`,
             'objects: []',
             'snippets:',
             `  - migration: ${LOYALTY}`,
@@ -366,6 +370,8 @@ describe('A release file with what it shipped', () => {
         ['empty lines before the first and after the last line', `\n\n${SNIPPET}\n  \n`, SNIPPET],
         ['a line of spaces inside a block text', SNIPPET.replace('alter table customer\n', 'alter table customer\n   \n'), SNIPPET.replace('alter table customer\n', 'alter table customer\n   \n')],
         ['a byte order mark', `\ufeff${SNIPPET}`, SNIPPET],
+        // M7.15-AC-04: the digest of the text found that these spaces were lost
+        ['spaces at the end of its last line', `${SNIPPET.trimEnd()}   \n`, `${SNIPPET.trimEnd()}   \n`],
     ])('keeps a snippet with %s', (_, written, read) => {
         const text = writeReleaseFile(shipped([[UID, written]]));
 
@@ -376,7 +382,7 @@ describe('A release file with what it shipped', () => {
     test('says where every snippet stands in the list', () => {
         const text = writeReleaseFile(shipped([[UID, SNIPPET], ['01JG8T3B6X9D2F5H7K1M4Q0W8Z', OTHER]]));
 
-        expect(readReleaseFile(text).places!.texts).toEqual(new Map([[UID, { line: 11, column: 5 }], ['01JG8T3B6X9D2F5H7K1M4Q0W8Z', { line: 23, column: 5 }]]));
+        expect(readReleaseFile(text).places!.texts).toEqual(new Map([[UID, { line: 14, column: 5 }], ['01JG8T3B6X9D2F5H7K1M4Q0W8Z', { line: 26, column: 5 }]]));
     });
 
     const HEAD = ['format: 2', 'release: 1', 'date: 2026-03-20', 'based-on: []', 'checksums: {}', 'objects: []'];
@@ -397,6 +403,55 @@ describe('A release file with what it shipped', () => {
         expect(problems.map(each => `${each.line}:${each.column}: ${each.message}`)).toEqual([message]);
     });
 
+    // M7.15-AC-04
+    describe('and the digests of its texts', () => {
+        const VIEW_TEXT = 'create view v_customer as select id from customer';
+        const withBoth = () => writeReleaseFile(shipped([[UID, SNIPPET]], { objects: [{ kind: 'view', name: 'v_customer', statement: VIEW_TEXT }] }));
+
+        test('records under "digests" the digest of the text of every snippet, by its uid, and of every object, by its kind and name', () => {
+            const text = withBoth().split('\n');
+
+            expect(text.slice(text.indexOf('digests:'), text.indexOf('objects:'))).toEqual(['digests:', `  ${UID}: ${textDigest(SNIPPET)}`, `  view v_customer: ${textDigest(VIEW_TEXT)}`]);
+            expect(textDigest(SNIPPET)).toMatch(/^t1:[0-9a-f]{12}$/);
+        });
+
+        test('is the digest of the text as the file keeps it: every character counts, the line ends of a system do not', () => {
+            expect(textDigest(SNIPPET.replace('# Empty at first.', '# Empty at first'))).not.toBe(textDigest(SNIPPET));
+            expect(writeReleaseFile(shipped([[UID, SNIPPET.replace(/\n/g, '\r\n')]]))).toBe(writeReleaseFile(shipped([[UID, SNIPPET]])));
+        });
+
+        test('are read with their places', () => {
+            const { digests, problems } = readReleaseFile(withBoth());
+
+            expect(problems).toEqual([]);
+            expect(digests).toEqual(new Map([[UID, { digest: textDigest(SNIPPET), line: 9, column: 31 }], ['view v_customer', { digest: textDigest(VIEW_TEXT), line: 10, column: 20 }]]));
+        });
+
+        test('are not written for a release without a snippet and without an object, and read as none', () => {
+            const text = writeReleaseFile(release());
+
+            expect(text).not.toContain('digests');
+            expect(readReleaseFile(text).digests).toEqual(new Map());
+        });
+
+        test.each([
+            ['digests that are a list', 'digests: []', '6:10: "digests" takes the digest of the text of every snippet, by its uid, and of every object, by its kind and name: { view v_order_totals: t1:9f3e21ab77c0 }.'],
+            ['a digest that is a checksum of a part', 'digests: { A: v1:9f3e21ab77c0 }', '6:15: The digest of A is written with its rule and at least 12 digits: t1:9f3e21ab77c0.'],
+            ['a digest without a value', 'digests: { A: }', '6:15: The digest of A is written with its rule and at least 12 digits: t1:9f3e21ab77c0.'],
+        ])('refuses %s', (_, digests, message) => {
+            const { file, problems } = readReleaseFile(lines('format: 2', 'release: 1', 'date: 2026-03-20', 'based-on: []', 'checksums: {}', digests, 'objects: []', 'snippets: []'));
+
+            expect(file).toBeUndefined();
+            expect(problems.map(each => `${each.line}:${each.column}: ${each.message}`)).toEqual([message]);
+        });
+
+        test('are no key of a file of the form before', () => {
+            const { problems } = readReleaseFile(lines('release: 1', 'date: 2026-03-20', 'based-on: []', 'snippets: {}', 'digests: {}'));
+
+            expect(problems.map(each => each.message)).toEqual([expect.stringContaining('A release file has no key "digests".')]);
+        });
+    });
+
     const VIEW = lines('-- The orders of a customer, added up.', 'create view v_order_totals as', '  select o.customer_id, count(*) as orders', '  from orders o', '  group by o.customer_id').trimEnd();
     const FUNCTION = lines('create function f() returns integer', 'language plpgsql as $$', 'begin', '', '  return 1;', 'end $$;', '', "comment on function f() is 'One'").trimEnd();
 
@@ -407,6 +462,9 @@ describe('A release file with what it shipped', () => {
 
         expect(text.split('\n').slice(5)).toEqual([
             'checksums: {}',
+            'digests:',
+            `  view v_order_totals: ${textDigest(VIEW)}`,
+            `  function f(): ${textDigest(FUNCTION)}`,
             'objects:',
             '  - kind: view',
             '    name: v_order_totals',
@@ -437,7 +495,7 @@ describe('A release file with what it shipped', () => {
         const objects = [{ kind: 'trigger', name: 'trg on orders', statement: 'create trigger trg before insert on orders for each row execute function check_row()' }];
         const text = writeReleaseFile(release({ objects }));
 
-        expect(text.split('\n').slice(6, 11)).toEqual([
+        expect(text.split('\n').slice(8, 13)).toEqual([
             'objects:', '  - kind: trigger', '    name: trg on orders', '    statement: |', '      create trigger trg before insert on orders for each row execute function check_row()',
         ]);
         expect(readReleaseFile(text).file!.objects).toEqual(objects);

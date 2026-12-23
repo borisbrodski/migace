@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
+import { readReleaseFile, writeReleaseFile } from '@openbrod/migace-migql';
 import { folderWith, mig } from './support.js';
 
 /**
@@ -35,7 +36,7 @@ const steps = (stdout: string) => stdout.split('\n').filter(line => /^\S/.test(l
 const ok = (label: string, text: string) => `${label.padEnd(10)} ${text.padEnd(48)} ok`;
 const failed = (label: string, text: string) => `${label.padEnd(10)} ${text.padEnd(48)} FAILED`;
 /** A release file in the form before the releases kept what they shipped: with the checksums only. */
-const inTheFormBefore = (text: string) => text.replace('format: 2\n', '').replace('\nchecksums:', '\nsnippets:').replace(/\nobjects:[^]*$/, '\n');
+const inTheFormBefore = (text: string) => text.replace('format: 2\n', '').replace('\nchecksums:', '\nsnippets:').replace(/\n(?:digests|objects):[^]*$/, '\n');
 
 let template: Promise<string> | undefined;
 
@@ -77,6 +78,111 @@ afterAll(async () => {
     if (template) {
         fs.rmSync(await template, { recursive: true, force: true });
     }
+});
+
+// M7.15-AC-02
+describe('mig test and the newest release', () => {
+    const fromRelease = (stdout: string) => steps(stdout).filter(line => line.startsWith('at '));
+
+    test('makes one more upgrade after the baseline: from a database as the newest release left it, built from the release files, to the working tree', async () => {
+        const folder = await project();
+
+        const { code, stdout, stderr } = await run(['test', '--dump', 'dumps'], folder);
+
+        expect(stderr).toBe('');
+        expect(fromRelease(stdout)).toEqual([
+            ok('at 1.2.0', 'the release 1.2.0 on baseline 1.0.0'),
+            ok('at 1.2.0', 'migrated: 1 snippet, 1 part'),
+            ok('at 1.2.0', 'test data: orders'),
+            ok('at 1.2.0', 'compared: A = B'),
+            ok('at 1.2.0', 'run again: nothing left to do'),
+        ]);
+        // After the baseline, before the install.
+        const labels = steps(stdout).map(line => line.split(/ {2,}/)[0]).filter((label, index, all) => label !== all[index - 1]);
+        expect(labels.slice(0, 4)).toEqual(['schema A', '1.0.0', 'at 1.2.0', 'install']);
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+        expect(code).toBe(0);
+        expect(read(folder, 'dumps/release-1.2.0-from-1.0.0.sql')).toMatch(/CREATE VIEW public\.v_orders AS\s+SELECT id,\s+gift\s+FROM/);
+        // The snippets on the way to the release insert their test rows, as in the upgrade from the baseline. This database had one
+        // run more, and every run inserts the two rows of the snippet that the baseline holds as included.
+        const orders = (dump: string) => read(folder, `dumps/${dump}.sql`).split('\n').filter(line => line.startsWith('INSERT INTO public.orders ')).length;
+        expect([orders('1.0.0'), orders('release-1.2.0-from-1.0.0')]).toEqual([8, 10]);
+    });
+
+    /** A project whose release 1.1.0 has an object on the total of an order, which the baseline 1.0.0 does not have; after it, the total gets another type. */
+    async function widened(object: string): Promise<string> {
+        const folder = folderWith({ 'migace.yaml': '', [TABLES]: orders(), [file(NOTE)]: snippet(NOTE, '01JG0000000000000000000001', ...part('add-note', 'alter table orders add column note varchar(200)')) });
+        const done = async (...args: string[]) => expect(await run(args, folder), args.join(' ')).toMatchObject({ code: 0, stderr: '' });
+        await done('baseline', '1.0.0', '--no-llm');
+        await done('release', '1.0.0');
+        write(folder, VIEWS, object);
+        await done('release', '1.1.0');
+        write(folder, TABLES, orders().replace('total integer', 'total bigint'));
+        write(folder, file(GIFT), snippet(GIFT, '01JG0000000000000000000003', ...part('widen-total', 'alter table orders alter column total type bigint')));
+        return folder;
+    }
+
+    // The probe of the review of M7.11: without M7.15-AC-01 the part fails here, and only here.
+    test('proves a change of the type of a column that a procedure of the newest release uses in a body that PostgreSQL knows', async () => {
+        const folder = await widened('create procedure cancel_small() begin atomic delete from orders where total < 10; end;\n');
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(fromRelease(stdout).slice(0, 2)).toEqual([ok('at 1.1.0', 'the release 1.1.0 on baseline 1.0.0'), ok('at 1.1.0', 'migrated: 1 snippet, 1 part')]);
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+        expect(code).toBe(0);
+    });
+
+    test('fails when the upgrade from the newest release fails, though the upgrade from the baseline passes: a trigger of the release names the column', async () => {
+        const folder = await widened([
+            'create function note_total() returns trigger language plpgsql as $$ begin return new; end $$;',
+            'create trigger trg_total before update of total on orders for each row execute function note_total();', '',
+        ].join('\n'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(steps(stdout).filter(line => line.startsWith('1.0.0')).at(-1)).toBe(ok('1.0.0', 'run again: nothing left to do'));
+        expect(fromRelease(stdout)).toEqual([ok('at 1.1.0', 'the release 1.1.0 on baseline 1.0.0'), failed('at 1.1.0', 'migrated: stopped')]);
+        expect(stdout).toContain([
+            `  ✗ ${GIFT}, part widen-total failed on a database of the release 1.1.0`,
+            '    alter table orders alter column total type bigint',
+            '    ERROR: cannot alter type of a column used in a trigger definition',
+        ].join('\n'));
+        expect(steps(stdout).at(-1)).toBe('Not proven: the upgrade from the release 1.1.0 failed.');
+    });
+
+    test('is not made from a release file of the form before, which does not keep what the release shipped: a note says so', async () => {
+        const folder = await project();
+        write(folder, 'releases/1.2.0.yaml', inTheFormBefore(read(folder, 'releases/1.2.0.yaml')));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(fromRelease(stdout)).toEqual([]);
+        expect(stdout).toContain('note: the upgrade from the release 1.2.0 is not proven: releases/1.2.0.yaml is of the form before, which does not keep the snippets of the release. '
+            + 'Add them from the revision of the release: mig release 1.2.0 --at <revision>\n');
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+        expect(code).toBe(0);
+    });
+
+    test('is not made to a newest release that the baseline is beyond: a second release line that lacks a snippet of the baseline', async () => {
+        const folder = await project();
+        // A release that builds on nothing and has no snippet: the baseline 1.0.0 has run one, and there is no way back.
+        write(folder, 'releases/0.9.1.yaml', writeReleaseFile({ release: '0.9.1', date: '2026-03-20', basedOn: [], snippets: new Map(), changed: new Map(), objects: [] }));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(fromRelease(stdout).map(line => line.split(/ {2,}/)[0]).filter((label, index, all) => label !== all[index - 1])).toEqual(['at 1.2.0']);
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+        expect(code).toBe(0);
+    });
+
+    test('is not made in a project without a release', async () => {
+        const folder = await project();
+        fs.rmSync(path.join(folder, 'releases'), { recursive: true });
+
+        expect(fromRelease((await run(['test'], folder)).stdout)).toEqual([]);
+    });
 });
 
 // M7.11-AC-07, M7.11-AC-10
@@ -147,7 +253,8 @@ describe('mig test --path with releases', () => {
         const release = path.join(folder, 'releases/1.1.0.yaml');
         const uncovered = read(folder, 'releases/1.1.0.yaml').replace(/\n {4}testdata:\n {6}- table: orders\n {8}fill: all\n {6}- table: orders\n {8}fill: required\n/, '\n');
         expect(uncovered).not.toContain('testdata');
-        fs.writeFileSync(release, uncovered);
+        // Written again by the tool, as a release of the snippet without its rows: an edit by hand would be found.
+        fs.writeFileSync(release, writeReleaseFile(readReleaseFile(uncovered).file!));
 
         const { code, stdout } = await run(['test', '--path', '1.1.0'], folder);
 
@@ -339,6 +446,8 @@ describe('The commands that read what a release shipped', () => {
             ok('ha 1.2.0', 'test data up to 1.2.0: orders'),
             ok('ha 1.2.0', 'start: 1 snippet, 1 part; 1.2.0 still works'),
             ok('ha 1.2.0', 'start: the new version works; test data: orders'),
+            // M7.15-AC-05: the release was made without rolling upgrades; the digests follow from the objects that its file keeps.
+            ok('ha 1.2.0', 'views and functions of 1.2.0: as they were'),
             expect.stringMatching(/^ha 1\.2\.0 +finish: 0 snippets, 0 parts; A = finished +ok$/),
             expect.stringMatching(/^ha 1\.2\.0 +proven from 1\.2\.0 in \d+\.\d s +ok$/),
         ]);
@@ -349,7 +458,7 @@ describe('The commands that read what a release shipped', () => {
 
 // M7.11-AC-04
 describe('A release file that was edited', () => {
-    const EDITED = 'releases/1.1.0.yaml:15:5: error: The release file was edited: its copy of the snippet 20260518-1000-order-ship-by (01JG0000000000000000000002) '
+    const EDITED = 'releases/1.1.0.yaml:18:5: error: The release file was edited: its copy of the snippet 20260518-1000-order-ship-by (01JG0000000000000000000002) '
         + 'does not give the recorded checksum of the part "mark". A release file is written by "mig release" and never edited.\n';
 
     test.each([

@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
+import { readReleaseFile, writeReleaseFile } from '@openbrod/migace-migql';
 import { folderWith, mig } from './support.js';
 
 /** A snippet with its parts, and a full and a minimal row for the table of the orders: the proof wants both after a snippet that changes the table. */
@@ -105,6 +106,21 @@ describe('mig test in a project with rolling upgrades', () => {
             ok('install', 'compared: A = installed'),
             ok('install', 'run again: nothing left to do'),
             'Proven with 1 baseline and 1 walk of a rolling upgrade.',
+        ]);
+        expect(code).toBe(0);
+    });
+
+    // M7.15-AC-02: the walk from a release of the range is its upgrade, as the list above shows; another newest release gets the plain one
+    test('makes the upgrade from the newest release without phases, when no instance of it runs and so no walk starts there', async () => {
+        const folder = await withSnippet(SHIP_BY, part('add-ship-by', 'alter table orders add column ship_by date'), orders('ship_by date'));
+        expect((await run(['release', '1.1.0', '--not-ha-relevant'], folder)).code).toBe(0);
+        await withSnippet(GIFT, part('add-gift', 'alter table orders add column gift boolean'), orders('ship_by date', 'gift boolean'), folder);
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(steps(stdout).filter(line => line.startsWith('at 1.1.0'))).toEqual([
+            ok('at 1.1.0', 'the release 1.1.0 on baseline 1.0.0'), ok('at 1.1.0', 'migrated: 1 snippet, 1 part'), ok('at 1.1.0', 'test data: orders'),
+            ok('at 1.1.0', 'compared: A = B'), ok('at 1.1.0', 'run again: nothing left to do'),
         ]);
         expect(code).toBe(0);
     });
@@ -445,26 +461,111 @@ describe('The views and functions of a release', () => {
         expect(stdout).toContain('  ✗ 20260601-0900-order-gift, part needs-the-view failed in the walk from the release 1.1.0\n');
     });
 
-    // M7.9 choice 5
-    test('are not checked for a release file that records none, and mig test says so once', async () => {
+    // M7.9 choice 5, M7.15-AC-05: only a file of the form before has neither digests nor the objects that they follow from
+    test('are not checked for a release file of the form before that records none, and mig test says so once', async () => {
         const folder = await atSecondRelease({ [VIEW]: TOTALS });
         for (const release of ['1.0.0', '1.1.0']) {
-            write(folder, `releases/${release}.yaml`, fs.readFileSync(path.join(folder, `releases/${release}.yaml`), 'utf8').replace(/definitions:[^]*?\n(?=objects:)/, ''));
+            write(folder, `releases/${release}.yaml`, inTheFormBefore(fs.readFileSync(path.join(folder, `releases/${release}.yaml`), 'utf8').replace(/definitions:[^]*?\n(?=digests:)/, '')));
         }
         write(folder, VIEW, TOTALS.replace('sum(total)', 'sum(total) * 100'));
 
-        const { code, stdout } = await run(['test'], folder);
+        const { stdout } = await run(['test'], folder);
 
-        expect(code).toBe(0);
         expect(stdout).not.toContain('views and functions of');
         expect(stdout.split('\n').filter(line => line.startsWith('note: the release file'))).toEqual([
             'note: the release files of 1.0.0, 1.1.0 record no views and functions. Whether those of these releases are still as they were is not checked.',
         ]);
     });
+
+    // M7.15-AC-05
+    test('are checked for a release that was made without rolling upgrades too: the digests follow from the objects that its file keeps', async () => {
+        const folder = await atSecondRelease({ [VIEW]: TOTALS });
+        for (const release of ['1.0.0', '1.1.0']) {
+            write(folder, `releases/${release}.yaml`, fs.readFileSync(path.join(folder, `releases/${release}.yaml`), 'utf8').replace(/definitions:[^]*?\n(?=digests:)/, ''));
+        }
+        write(folder, VIEW, TOTALS.replace('sum(total)', 'sum(total) * 100'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(walks(stdout).filter(line => line.includes('views and functions of'))).toEqual([
+            failed('ha 1.0.0', 'views and functions of 1.0.0: 1 changed'), failed('ha 1.1.0', 'views and functions of 1.1.0: 1 changed'),
+        ]);
+        expect(stdout).not.toContain('note: the release file');
+    });
+});
+
+// M7.15-AC-03
+describe('A part that takes a view or a function of the release away', () => {
+    const ZERO = 'create procedure zero_totals() begin atomic update orders set total = 0; end;\n';
+
+    test('fails the walk: instances of the release run during the phase and would miss them; the report names the part and the objects', async () => {
+        // The release has a view and a procedure on the total. schema/ has them no longer, so the build of the script sees nothing: only the run does.
+        const folder = await atFirstRelease({ [VIEW]: TOTALS + ZERO });
+        write(folder, VIEW, '');
+        await withSnippet(GIFT, part('widen-total', 'alter table orders alter column total type bigint'), orders().replace('total integer', 'total bigint'), folder);
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(walks(stdout).filter(line => line.includes('start: '))).toEqual([
+            failed('ha 1.0.0', 'start: views or functions go for a time'),
+            failed('ha 1.0.0', 'start: 1.0.0 no longer works'),
+        ]);
+        expect(stdout).toContain([
+            failed('ha 1.0.0', 'start: views or functions go for a time'),
+            `  ✗ ${GIFT}, part widen-total: the views v_totals go before this part, in the walk from the release 1.0.0`,
+            `  ✗ ${GIFT}, part widen-total: the functions and procedures zero_totals() go before this part, in the walk from the release 1.0.0`,
+            '    The application runs during the phase start and would miss them: a run brings back what schema/ has only at its end.',
+            '    Change the column in a way that leaves them, such as a new column next to the old one, or take them out of schema/ a release earlier.',
+            '',
+        ].join('\n'));
+    });
+
+    test('is an error of mig compile for a snippet that a rolling upgrade can run, and a warning for a snippet that the HA baseline has', async () => {
+        // A project that released the widening of the total, with a view on it, before it switched rolling upgrades on.
+        const folder = folderWith({ 'migace.yaml': '', [TABLES]: orders().replace('total integer', 'total bigint'), [VIEW]: TOTALS, [file('20260302-0900-order-note')]: NOTE,
+            [file(SHIP_BY)]: snippet(SHIP_BY, '01JG0000000000000000000018', ...part('widen-total', 'alter table orders alter column total type bigint')) });
+        for (const command of [['baseline', '1.0.0', '--no-llm'], ['release', '1.0.0']]) {
+            expect(await run(command, folder)).toMatchObject({ code: 0 });
+        }
+        write(folder, 'migace.yaml', 'ha:\n  enabled: true\n');
+        // While no release is relevant there is no HA baseline: a rolling upgrade can only start at a release that is still to come, which has the snippet.
+        expect(await run(['release', '1.0.0', '--not-ha-relevant'], folder)).toMatchObject({ code: 0 });
+        const before = await run(['compile'], folder);
+        expect(before.code).toBe(0);
+        expect(before.stderr).toMatch(/order-ship-by\.migql\.yaml:\d+:\d+: warning: the views v_totals go for a time/);
+        for (const command of [['release', '1.0.0', '--ha-relevant'], ['ha-baseline', '1.0.0']]) {
+            expect(await run(command, folder)).toMatchObject({ code: 0 });
+        }
+
+        const released = await run(['compile'], folder);
+
+        // No rolling upgrade runs the snippet: every database of one is at 1.0.0 or later, and has it.
+        expect(released.code).toBe(0);
+        expect(released.stderr).toMatch(/order-ship-by\.migql\.yaml:\d+:\d+: warning: the views v_totals go for a time: .* An application that reads them meanwhile gets an error\.\n/);
+
+        await withSnippet(GIFT, part('widen-more', 'alter table orders alter column total type numeric(20)'), orders().replace('total integer', 'total numeric(20)'), folder);
+        const later = await run(['compile'], folder);
+
+        expect(later.code).toBe(1);
+        expect(later.stderr).toMatch(/order-gift\.migql\.yaml:\d+:\d+: error: the views v_totals go for a time: .* In a rolling upgrade the application runs during the run and would miss them\./);
+        expect(later.stderr).not.toContain('order-ship-by');
+    });
+
+    test('is no finding where nothing goes: the walk of a part that changes a column that nothing uses reports no such step', async () => {
+        const folder = await atFirstRelease({ [VIEW]: TOTALS + ZERO });
+        await withSnippet(GIFT, part('add-gift', 'alter table orders add column gift boolean'), orders('gift boolean'), folder);
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(stdout).not.toContain('go for a time');
+        expect(code).toBe(0);
+    });
 });
 
 /** A release file in the form before the releases kept what they shipped: with the checksums only. */
-const inTheFormBefore = (text: string) => text.replace('format: 2\n', '').replace('\nchecksums:', '\nsnippets:').replace(/\nobjects:[^]*$/, '\n');
+const inTheFormBefore = (text: string) => text.replace('format: 2\n', '').replace('\nchecksums:', '\nsnippets:').replace(/\n(?:digests|objects):[^]*$/, '\n');
 const dumped = (folder: string, name: string) => fs.readFileSync(path.join(folder, 'dumps', `${name}.sql`), 'utf8');
 
 // M7.11-AC-06
@@ -621,7 +722,8 @@ describe('The test data on the way to the release of a walk', () => {
         const release = path.join(folder, 'releases/1.1.0.yaml');
         const uncovered = fs.readFileSync(release, 'utf8').replace(/\n {4}testdata:\n {6}- table: orders\n {8}fill: all\n {6}- table: orders\n {8}fill: required\n/, '\n');
         expect(uncovered).not.toContain('testdata');
-        fs.writeFileSync(release, uncovered);
+        // Written again by the tool, as a release of the snippet without its rows: an edit by hand would be found.
+        fs.writeFileSync(release, writeReleaseFile(readReleaseFile(uncovered).file!));
         await withSnippet(GIFT, part('add-gift', 'alter table orders add column gift boolean'), orders('ship_by date', 'gift boolean'), folder);
 
         const { code, stdout } = await run(['test'], folder);

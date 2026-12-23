@@ -67,6 +67,8 @@ const PASSED = [
     ...AT,
     expect.stringMatching(/^ha 1\.2\.1 {3}start: \d snippets?, \d parts?; 1\.2\.1 still works: ok$/),
     expect.stringMatching(/^ha 1\.2\.1 {3}start: the new version works; test data: .*: ok$/),
+    // M7.15-AC-05: the releases of the bookshop were made without rolling upgrades; the digests follow from their objects.
+    'ha 1.2.1   views and functions of 1.2.1: as they were: ok',
     expect.stringMatching(/^ha 1\.2\.1 {3}finish: \d snippets?, \d parts?; A = finished: ok$/),
     'ha 1.2.1   proven from 1.2.1 in 0.0 s: ok',
 ];
@@ -90,10 +92,11 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
             ...AT,
             'ha 1.2.1   start: 1 snippet, 1 part; 1.2.1 still works: ok',
             'ha 1.2.1   start: the new version works; test data: no rows: ok',
+            'ha 1.2.1   views and functions of 1.2.1: as they were: ok',
             'ha 1.2.1   finish: 1 snippet, 1 part; A = finished: ok',
             'ha 1.2.1   proven from 1.2.1 in 0.0 s: ok',
         ]);
-        expect(stdout).toContain('note: the release file of 1.2.1 records no views and functions. Whether those of this release are still as they were is not checked.\n');
+        expect(stdout).not.toContain('note: the release file');
         expect(code).toBe(0);
     });
 
@@ -223,31 +226,35 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
 
         const { code, stdout } = await mig(['test'], { cwd: folder });
 
-        expect(walk(stdout)).toEqual([...AT, 'ha 1.2.1   start: 1 snippet, 1 part; 1.2.1 still works: ok', PASSED[3], 'ha 1.2.1   finish: 2 snippets, 2 parts; A = finished: ok', PASSED[5]]);
+        expect(walk(stdout)).toEqual([...AT, 'ha 1.2.1   start: 1 snippet, 1 part; 1.2.1 still works: ok', PASSED[3], PASSED[4], 'ha 1.2.1   finish: 2 snippets, 2 parts; A = finished: ok', PASSED[6]]);
         expect(code).toBe(0);
     });
 
-    // M7.9-AC-07: a walk for each release of the range. The snippets of the bookshop were written without phases.
-    test('from its first release on names, for each release, the parts of the later releases that an instance of it would not survive', async () => {
-        const { code, stdout } = await mig(['test'], { cwd: rollingBookshop('1.1.0') });
+    // M7.15-AC-03: the bookshop widened the total of an order in 1.2.0, and two views use that column.
+    test('from its first release on stops at the build of the script: a snippet after that release takes views away for a time', async () => {
+        const { code, stdout, stderr } = await mig(['test'], { cwd: rollingBookshop('1.1.0') });
 
         expect(code).toBe(1);
+        expect(stderr).toMatch(/migrations\/20260615-0900-order-total-bigint\.migql\.yaml:\d+:\d+: error: the views v_order_totals, v_top_customers go for a time: .* mig ha-baseline <release>\.\n/);
+        expect(walk(stdout)).toEqual([]);
+    });
+
+    // M7.9-AC-07: a walk for each release of the range
+    test('from the release 1.2.0 on makes a walk for each release that can be running, and the older snippet is a warning: no rolling upgrade runs it', async () => {
+        const { code, stdout, stderr } = await mig(['test'], { cwd: rollingBookshop('1.2.0') });
+
+        expect(stderr).toMatch(/order-total-bigint\.migql\.yaml:\d+:\d+: warning: the views v_order_totals, v_top_customers go for a time/);
         expect(walk(stdout).filter(line => !line.includes(' at 1.') && !line.includes('test data up to') && !line.includes('the new version works'))).toEqual([
-            'ha 1.1.0   start: 1.1.0 no longer works: FAILED',
-            'ha 1.1.1   start: 1.1.1 no longer works: FAILED',
             'ha 1.2.0   start: 2 snippets, 2 parts; 1.2.0 still works: ok',
+            'ha 1.2.0   views and functions of 1.2.0: as they were: ok',
             'ha 1.2.0   finish: 1 snippet, 1 part; A = finished: ok',
             'ha 1.2.0   proven from 1.2.0 in 0.0 s: ok',
             'ha 1.2.1   start: 1 snippet, 1 part; 1.2.1 still works: ok',
+            'ha 1.2.1   views and functions of 1.2.1: as they were: ok',
             'ha 1.2.1   finish: 1 snippet, 1 part; A = finished: ok',
             'ha 1.2.1   proven from 1.2.1 in 0.0 s: ok',
         ]);
-        expect([...new Set(findings(stdout))]).toEqual([
-            'new-constraint: The table orders has the new foreign key fk_orders_status. A write of the application may break it.',
-            'new-mandatory-column: The new column orders.status_id takes no empty value and has no default. An insert of the application does not know the column.',
-            'new-constraint: The table book has the new check constraint ck_book_price. A write of the application may break it.',
-            'type-changed: The column orders.total_cents has the type bigint. It had the type integer.',
-        ]);
-        expect(stdout.split('\n').at(-2)).toBe('Not proven: 2 of 4 walks of rolling upgrades failed.');
+        expect(stdout.split('\n').at(-2)).toBe('Proven with 1 baseline and 2 walks of rolling upgrades.');
+        expect(code).toBe(0);
     });
 });

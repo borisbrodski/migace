@@ -90,6 +90,10 @@ describe('mig release', () => {
             'checksums:',
             `  ${NOTE_UID}: \\{ name: 20260302-0900-order-note, parts: \\{ add-note: ${CHECKSUM} \\} \\}`,
             `  ${STATUS_UID}: \\{ name: 20260518-1000-order-status, parts: \\{ add-column: ${CHECKSUM}, link-status: ${CHECKSUM} \\} \\}`,
+            // M7.15-AC-04
+            'digests:',
+            `  ${NOTE_UID}: t1:[0-9a-f]{12}`,
+            `  ${STATUS_UID}: t1:[0-9a-f]{12}`,
             'objects: \\[\\]',
             'snippets:',
             '  - migration: 20260302-0900-order-note',
@@ -143,7 +147,7 @@ describe('mig release', () => {
 
         const { stdout } = await run(['release', '1.1.0'], folder);
 
-        expect(read(folder, 'releases/1.1.0.yaml')).toMatch(new RegExp(`\nbased-on: \\[ 1\\.0\\.0 \\]\nchecksums:\n  01JH0000000000000000000000: \\{ name: 20260601-0900-more, parts: \\{ p: ${CHECKSUM} \\} \\}\nobjects: \\[\\]\nsnippets:\n  - migration: 20260601-0900-more\n`));
+        expect(read(folder, 'releases/1.1.0.yaml')).toMatch(new RegExp(`\nbased-on: \\[ 1\\.0\\.0 \\]\nchecksums:\n  01JH0000000000000000000000: \\{ name: 20260601-0900-more, parts: \\{ p: ${CHECKSUM} \\} \\}\ndigests:\n  01JH0000000000000000000000: t1:[0-9a-f]{12}\nobjects: \\[\\]\nsnippets:\n  - migration: 20260601-0900-more\n`));
         // M7.11 choice 2: a release has the snippets that are new in it, and no copy of what an earlier release has.
         expect(read(folder, 'releases/1.1.0.yaml')).not.toContain('order-note');
         expect(plain(stdout)).toBe('wrote releases/1.1.0.yaml\n  builds on 1.0.0\n  1 new snippet\n    20260601-0900-more, 1 part\n');
@@ -589,6 +593,8 @@ describe('mig release and an intended change', () => {
             '    name: 20260518-1000-order-status',
             `    parts: \\{ add-column: ${CHECKSUM}, link-status: ${CHECKSUM}, more: ${CHECKSUM} \\}`,
             `    reason: ${REASON}`,
+            'digests:',
+            `  ${STATUS_UID}: t1:[0-9a-f]{12}`,
             'objects: \\[\\]',
             'snippets:',
             '  - migration: 20260518-1000-order-status',
@@ -615,7 +621,7 @@ describe('mig release and an intended change', () => {
 
         const { stdout } = await run(['release', '1.0.1'], folder);
 
-        expect(read(folder, 'releases/1.0.1.yaml')).toMatch(/\n {4}reason: \|-?\n {6}Status 1 was wrong for old orders\.\n {6}They get status 2\.\nobjects: /);
+        expect(read(folder, 'releases/1.0.1.yaml')).toMatch(/\n {4}reason: \|-?\n {6}Status 1 was wrong for old orders\.\n {6}They get status 2\.\ndigests:\n/);
         expect(stdout).toContain('\n      reason: Status 1 was wrong for old orders.\n              They get status 2.\n');
         expect(read(folder, STATUS)).toBe(status('parts:', ...ADD_STATUS, ...LINK_2));
     });
@@ -801,7 +807,7 @@ describe('mig release in a project with rolling upgrades', () => {
             expect(released.stderr).toBe('');
             expect(released.code).toBe(0);
         }
-        const definitions = (each: string) => read(each, 'releases/1.0.0.yaml').split('definitions:\n')[1].split('\nobjects:')[0].split('\n');
+        const definitions = (each: string) => read(each, 'releases/1.0.0.yaml').split('definitions:\n')[1].split('\ndigests:')[0].split('\n');
 
         expect(definitions(folder).map(line => line.replace(/v1:[0-9a-f]{12}$/, 'v1:…'))).toEqual(['  view v_totals: v1:…', '  function f_total(bigint): v1:…', '  function check_row(): v1:…']);
         // White space and comments do not change a digest; another body does.

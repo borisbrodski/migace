@@ -20,7 +20,7 @@ import { batched } from './statements.js';
 import { testRowsOf, writesOf } from './testdata.js';
 import { readSchemaFolder, type SchemaFolder, type SchemaObject, type SchemaStatement } from './schema-folder.js';
 import { callProblems, DEFAULT_POSTGRESQL_VERSION } from './calls.js';
-import { limits, objectsUsedBy, sqlOf, viewsGoneFor } from './schema-uses.js';
+import { limits, objectsUsedBy, sqlOf, routinesGoneFor, viewsGoneFor } from './schema-uses.js';
 
 /**
  * A problem or a finding of the build, with its place. `file` is relative to the folder of the snippets or, for `schema`,
@@ -84,6 +84,11 @@ export interface CompileOptions {
     /** With `ha`: the fingerprints of the releases from which the phase `start` of the script may run. Default: none. */
     compatible?: string[];
     /**
+     * With `ha`: the `uid` of every snippet that the HA baseline has. Every database of a rolling upgrade has run them,
+     * so no rolling upgrade runs them, and what holds while the application runs does not hold for them. Default: none.
+     */
+    ranBeforeRolling?: ReadonlySet<string>;
+    /**
      * With `ha`: how the triggers of `schema/` are looked at. No comparison shows that a trigger is right for the old
      * and the new instances of a rolling upgrade, so every trigger that the project has not accepted is reported.
      * Default: none is.
@@ -139,7 +144,7 @@ export async function compileProject(project: Project, options: CompileOptions =
     });
     const snippets = project.snippets.filter(each => !each.archived)
         .sort(byName)
-        .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_' }));
+        .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling }));
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
@@ -154,6 +159,7 @@ export async function compileProject(project: Project, options: CompileOptions =
         snippets: snippets.filter((snippet): snippet is PlanSnippet => snippet !== undefined),
         ...(archived.length > 0 ? { archived } : {}),
         ...(archived.length > 0 && options.releases ? { oldestReleases: options.releases.oldestWith(archived.map(each => each.uid)) } : {}),
+        ...(options.releases?.shippedObjects() ? { shippedObjects: true as const } : {}),
         install: schema.install.map(plain),
         objects: schema.objects.map(plain),
         extensions: schema.extensions,
@@ -162,6 +168,11 @@ export async function compileProject(project: Project, options: CompileOptions =
     };
     return { plan, findings };
 }
+
+/** Why a view or a function that goes for a time is an error with rolling upgrades, and what the author can do. */
+export const GONE_IN_A_ROLLING_UPGRADE = 'In a rolling upgrade the application runs during the run and would miss them. '
+    + 'Change the column in a way that leaves them, such as a new column next to the old one, or take them out of schema/ a release earlier. '
+    + 'If no instance of a release without this snippet runs any more, move the HA baseline behind it: mig ha-baseline <release>.';
 
 /** Snippets run in the order of their names. The order depends on the characters only, never on a locale. */
 function compareNames(a: string, b: string): number {
@@ -189,11 +200,18 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         // the rules for what an author writes into a part are not for them.
         const ownCode = compiled.steps.some(step => step.phase !== undefined) && isRename(part);
         problems.push(...(ownCode ? [] : problemsOfCompiled(compiled, objects, version)).map(problem => at(place, problem)));
-        const gone = viewsGoneFor(compiled.steps.flatMap(step => step.columns ?? []), objects);
-        if (gone.length > 0) {
-            findings.push(at(place, `the views ${gone.join(', ')} go for a time: a run drops them before this part and creates them again at its end. ` +
-                'An application that reads them meanwhile gets an error.'));
-        }
+        const columns = compiled.steps.flatMap(step => step.columns ?? []);
+        // Without rolling upgrades the application is stopped or bears the gap: a warning. With them it runs during the
+        // run, in both phases, and would miss what goes: an error, unless no rolling upgrade ever runs this snippet.
+        const rolling = phases.ha && !phases.ranBefore?.has(uid ?? '');
+        const goes = (what: string, names: string[], use: string) => {
+            if (names.length > 0) {
+                (rolling ? problems : findings).push(at(place, `the ${what} ${names.join(', ')} go for a time: a run drops them before this part and creates them again at its end. ` +
+                    (rolling ? GONE_IN_A_ROLLING_UPGRADE : `An application that ${use} them meanwhile gets an error.`)));
+            }
+        };
+        goes('views', viewsGoneFor(columns, objects), 'reads');
+        goes('functions and procedures', routinesGoneFor(columns, objects).map(routine => routine.substring(routine.indexOf(' ') + 1)), 'calls');
     });
     return {
         uid: uid ?? '',
@@ -244,6 +262,8 @@ const isRename = (part: Part) => part.entries.some(entry => isActionEntry(entry)
 interface Phases {
     ha: boolean;
     prefix: string;
+    /** The snippets that no rolling upgrade runs. */
+    ranBefore?: ReadonlySet<string>;
 }
 
 /** The compiled part with its phase. Only a project that upgrades while the application runs has a phase `finish`. */

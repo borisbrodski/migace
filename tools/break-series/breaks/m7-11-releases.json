@@ -46,8 +46,8 @@
     {
       "name": "write: a statement without its last line end, which is no block of text",
       "file": "migql/src/releases/release-file.ts",
-      "text": "statement: `${object.statement}\\n` }))));",
-      "replacement": "statement: object.statement }))));"
+      "text": "statement: `${statementOf(object)}\\n` }))));",
+      "replacement": "statement: statementOf(object) }))));"
     },
     {
       "name": "read: any format passes",
@@ -118,7 +118,7 @@
     {
       "name": "copies: none is checked",
       "file": "migql/src/releases/releases.ts",
-      "text": "        const edited = copyProblems(read.file, read.places);",
+      "text": "        const edited = copyProblems(read.file, read.places, read.digests ?? new Map());",
       "replacement": "        const edited: Array<{ line: number, column: number, message: string }> = [];"
     },
     {
@@ -262,14 +262,14 @@
     {
       "name": "plan: the settings of the project are dropped",
       "file": "migql/generators/postgresql/released-plan.ts",
-      "text": "{ ...options, schemaFolder: undefined, schema }",
-      "replacement": "{ schema }"
+      "text": "{ ...options, schemaFolder: undefined, schema, releases: reached, ranBeforeRolling }",
+      "replacement": "{ schema, releases: reached, ranBeforeRolling }"
     },
     {
       "name": "plan: the objects of the release are dropped",
       "file": "migql/generators/postgresql/released-plan.ts",
-      "text": "{ ...options, schemaFolder: undefined, schema }",
-      "replacement": "{ ...options, schemaFolder: undefined }"
+      "text": "{ ...options, schemaFolder: undefined, schema, releases: reached, ranBeforeRolling }",
+      "replacement": "{ ...options, schemaFolder: undefined, releases: reached, ranBeforeRolling }"
     },
     {
       "name": "objects: without their comments and grants",

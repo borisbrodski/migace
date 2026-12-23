@@ -39,6 +39,11 @@ based-on: []
 checksums:
   01JF2A6QW3ZK8M4T7R9B5X0C1D: { name: 20260302-0900-customer-loyalty, parts: { add-column: v1:46ef9d6135ed, fill-existing: v1:1c27a3e76c95, make-mandatory: v1:a57b154477dd } }
   01JF4C9S2M7H5K3P8V6N1Y0E4R: { name: 20260309-1400-review-table, parts: { create-table: v1:fcd7c809cf3d, fk-book: v1:426a7335bcdb, fk-customer: v1:1b3fe3a75f4f, index-book: v1:3e42da17ec5e } }
+digests:
+  01JF2A6QW3ZK8M4T7R9B5X0C1D: t1:5d0a2c9e41b7
+  01JF4C9S2M7H5K3P8V6N1Y0E4R: t1:0f6b83d2a9c4
+  view v_order_totals: t1:b71e4a905c3d
+  # ... one for the function and one for the trigger
 objects:
   - kind: view
     name: v_order_totals
@@ -67,6 +72,7 @@ Commit this file. You never edit it by hand.
 - **`based-on`** names the releases this one builds on. MIG-Ace finds them: the releases in your tree that no other release builds on.
 - **A version is any name** that can be a file name: `1.10.0`, `2024-Q3`, `r47b`. MIG-Ace does not read or compare versions. Which release came before which is in `based-on`.
 - **`mig release 1.1.0 --dry-run`** does every check and prints what would be written, without writing. Run it early in your pipeline.
+- **`digests`** guard the texts of the file: one digest for every snippet of `snippets`, and one for every entry of `objects`. The checksums guard what a database runs. The digests guard every character, a comment and a `doc` too. A file whose text does not give its digest was edited by hand, and every command stops and names the place.
 - **`format`** is the form of the file. A newer MIG-Ace that changes the form says so here, and an older one refuses the file with a clear message.
 - **With rolling upgrades** (`ha.enabled`) the file has two more keys: `ha-relevant`, which says whether instances of the release can be running when the next upgrade starts, and `definitions`, the views and functions of the release with a digest of each. See [Zero-downtime changes](/docs/zero-downtime/#mig-ace-proves-this-for-you).
 

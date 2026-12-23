@@ -183,3 +183,24 @@ export async function applied(database: Database, schema: string, prefix: string
         `and snippet_uid not like '@%'`);
     return { snippets: Number(row.snippets), parts: Number(row.parts) };
 }
+
+/** What a run took away before a part, to bring back what `schema/` has at its end. */
+export interface TakenAway {
+    snippet: string;
+    part: string;
+    what: 'views' | 'functions and procedures';
+    /** The names, with commas between them, as the ledger records them. */
+    names: string;
+}
+
+/**
+ * The views, functions and procedures that the last run dropped before a part, because they used a column that the
+ * part drops or gives another type. An application that runs during that run misses them until its end.
+ */
+export async function takenAway(database: Database, schema: string, prefix: string): Promise<TakenAway[]> {
+    const rows = await database.query(`select snippet_name, part, event, message from ${quoted(schema)}.${quoted(`${prefix}log`)} ` +
+        `where run_id = (select max(id) from ${quoted(schema)}.${quoted(`${prefix}run`)}) and event in ('views dropped', 'routines dropped') order by id`);
+    return rows.map(row => ({
+        snippet: String(row.snippet_name), part: String(row.part), what: row.event === 'views dropped' ? 'views' : 'functions and procedures', names: String(row.message),
+    }));
+}

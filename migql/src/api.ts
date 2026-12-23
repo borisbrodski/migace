@@ -2,7 +2,7 @@
 export { loadProject, loadSnippetTexts, type Problem, type Project, type ProjectSnippet } from './project.js';
 export { compilePlan, compileProject, PlanError, type CompileOptions, type Message } from '../generators/postgresql/plan.js';
 export { readSchemaFolder, statementsOf, type SchemaFolder, type SchemaObject, type SchemaStatement } from '../generators/postgresql/schema-folder.js';
-export { releaseObjectsOf, schemaOfRelease } from '../generators/postgresql/released-objects.js';
+export { definitionsOf, definitionsOfObjects, releaseObjectsOf, schemaOfRelease } from '../generators/postgresql/released-objects.js';
 export { releasedPlan, type ReleasedPlan } from '../generators/postgresql/released-plan.js';
 export { columnsOfCheck, valueForChecks } from '../generators/postgresql/check-values.js';
 export { ADMINISTRATOR_TEXTS } from './constructs/administrator-texts.js';

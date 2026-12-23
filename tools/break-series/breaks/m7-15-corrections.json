@@ -1,0 +1,520 @@
+{
+  "command": "cd migql && npx vitest run test/script/objects.test.ts",
+  "breaks": [
+    {
+      "name": "using: a routine is not found",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "            and d.classid in ('pg_rewrite'::regclass, 'pg_proc'::regclass)",
+      "replacement": "            and d.classid in ('pg_rewrite'::regclass)"
+    },
+    {
+      "name": "using: only what uses the column itself",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "(not f.top or d.refobjsubid = p_attnum)",
+      "replacement": "(f.top and d.refobjsubid = p_attnum)"
+    },
+    {
+      "name": "using: any column of the table",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "(not f.top or d.refobjsubid = p_attnum)",
+      "replacement": "true"
+    },
+    {
+      "name": "clear: the permissions of a routine are not kept",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "values (v_routine.kind, v_routine.identity, null, pg_temp.migace_routine_grants(v_routine.oid))",
+      "replacement": "values (v_routine.kind, v_routine.identity, null, null)"
+    },
+    {
+      "name": "grants: execute taken from public is not kept",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "where p.oid = p_routine and p.proacl is not null and not exists",
+      "replacement": "where p.oid = p_routine and p.proacl is null and not exists"
+    },
+    {
+      "name": "grants: a grant to a role is not kept",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "where p.oid = p_routine and a.grantee not in (0, p.proowner)",
+      "replacement": "where p.oid = p_routine and a.grantee not in (0, p.proowner) and false"
+    },
+    {
+      "name": "clear: a routine that is not in the script is not written into the log",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "perform pg_temp.migace_log('routine dropped', p_snippet, p_part, null,",
+      "replacement": "perform pg_temp.migace_log('routine gone', p_snippet, p_part, null,"
+    },
+    {
+      "name": "clear: the permissions of a routine that does not come back are not in the log",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "rtrim(pg_get_functiondef(v_routine.oid), E'; \\\\n') || coalesce(E';\\\\n' || pg_temp.migace_routine_grants(v_routine.oid), ''));",
+      "replacement": "rtrim(pg_get_functiondef(v_routine.oid), E'; \\\\n'));"
+    },
+    {
+      "name": "clear: no word about a routine that does not come back",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "raise notice '%, part %: the % % uses a column that this part changes.",
+      "replacement": "raise debug '%, part %: the % % uses a column that this part changes."
+    },
+    {
+      "name": "clear: a routine goes with what is built on it",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "|| array(select 'drop ' || pg_temp.migace_routine_label(p.oid, true) from pg_proc p",
+      "replacement": "|| array(select 'drop ' || pg_temp.migace_routine_label(p.oid, true) || ' cascade' from pg_proc p"
+    },
+    {
+      "name": "clear: no second try for what another of the list is built on",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if cardinality(v_left) = cardinality(v_drops) then\n            raise exception using message = v_message || ': ' || replace(v_detail, E'\\\\n', '; '), errcode = '2BP01';\n        end if;\n        v_drops := v_left;\n    end loop;\nend",
+      "replacement": "        if cardinality(v_left) > 0 then\n            raise exception using message = v_message || ': ' || replace(v_detail, E'\\\\n', '; '), errcode = '2BP01';\n        end if;\n        v_drops := v_left;\n    end loop;\nend"
+    },
+    {
+      "name": "clear: the routines are not named in the ledger",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "perform pg_temp.migace_log('routines dropped', p_snippet, p_part, null, array_to_string(v_gone, ', '));",
+      "replacement": "perform pg_temp.migace_log('routines dropped', p_snippet, p_part, null, '');",
+      "command": "cd migql && npx vitest run test/script/objects.test.ts && cd ../databases/postgresql && npx vitest run test/proof.test.ts"
+    },
+    {
+      "name": "end: a view that went before a part is dropped again",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "if pg_temp.migace_object_exists('view', v_name, v_name, null) then",
+      "replacement": "if true then"
+    },
+    {
+      "name": "end: a routine that went before a part is dropped again",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "if pg_temp.migace_object_exists(v_row.kind, split_part(v_row.identity, '(', 1), v_row.identity, null) then",
+      "replacement": "if true then"
+    },
+    {
+      "name": "script: the routines of the script are not named",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "set_config('migace.routines', ${literal(routinesOf(plan))}, false)",
+      "replacement": "set_config('migace.routines', '[]', false)"
+    },
+    {
+      "name": "script: the setting of the routines stays in the session",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "'replace_objects', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',",
+      "replacement": "'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint',",
+      "command": "cd migql && npx vitest run test/script/behaviour.test.ts test/script/objects.test.ts && cd ../databases/postgresql && npx vitest run test/contract.test.ts"
+    },
+    {
+      "name": "server: a routine is not found",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "            and d.classid in ('pg_rewrite'::regclass, 'pg_proc'::regclass)",
+      "replacement": "            and d.classid in ('pg_rewrite'::regclass)",
+      "command": "cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/objects-on-server.test.ts"
+    },
+    {
+      "name": "the probe of the review: a routine is not found",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "            and d.classid in ('pg_rewrite'::regclass, 'pg_proc'::regclass)",
+      "replacement": "            and d.classid in ('pg_rewrite'::regclass)",
+      "command": "cd cli && npx vitest run test/released.test.ts"
+    },
+    {
+      "name": "goes: only views",
+      "file": "migql/generators/postgresql/schema-uses.ts",
+      "text": "const users = objects.filter(object => object.kind !== 'trigger')",
+      "replacement": "const users = objects.filter(object => object.kind === 'view')",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "goes: nothing that calls a routine",
+      "file": "migql/generators/postgresql/schema-uses.ts",
+      "text": " || each.names.functions.some(called => routines.has(called))",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "goes: the columns of an update are not seen",
+      "file": "migql/generators/postgresql/schema-uses.ts",
+      "text": "(fields.UpdateStmt as { targetList?: Node[] } | undefined)?.targetList ?? insert?.cols ?? []",
+      "replacement": "insert?.cols ?? []",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "goes: the columns of an insert are not seen",
+      "file": "migql/generators/postgresql/schema-uses.ts",
+      "text": "(fields.UpdateStmt as { targetList?: Node[] } | undefined)?.targetList ?? insert?.cols ?? []",
+      "replacement": "(fields.UpdateStmt as { targetList?: Node[] } | undefined)?.targetList ?? []",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "goes: an insert without columns writes none",
+      "file": "migql/generators/postgresql/schema-uses.ts",
+      "text": ", ...(insert && !insert.cols ? ['*'] : []));",
+      "replacement": ");",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "goes: a routine is named without its kind in the list of the views",
+      "file": "migql/generators/postgresql/schema-uses.ts",
+      "text": "return goneFor(columns, objects).filter(object => object.kind === 'view').map(view => view.name);",
+      "replacement": "return goneFor(columns, objects).map(view => view.name);",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "compile: a warning with rolling upgrades too",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "(rolling ? problems : findings).push(",
+      "replacement": "findings.push(",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "compile: an error without rolling upgrades",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "(rolling ? problems : findings).push(",
+      "replacement": "problems.push(",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "compile: an error for a snippet that the HA baseline has",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "const rolling = phases.ha && !phases.ranBefore?.has(uid ?? '');",
+      "replacement": "const rolling = phases.ha;",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "compile: the snippets of the HA baseline do not reach the parts",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": ", ranBefore: options.ranBeforeRolling }));",
+      "replacement": " }));",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "released plan: its snippets are those of a rolling upgrade",
+      "file": "migql/generators/postgresql/released-plan.ts",
+      "text": "releases: reached, ranBeforeRolling })).plan",
+      "replacement": "releases: reached })).plan",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "commands: the snippets of the HA baseline are not given",
+      "file": "cli/src/compile-command.ts",
+      "text": "            ranBeforeRolling: ha && ranBeforeRolling(ha),\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "commands: without an HA baseline every snippet can roll",
+      "file": "cli/src/ha.ts",
+      "text": "    return ha.baseline === undefined\n        ? new Set(ha.files.flatMap(file => [...file.snippets.keys(), ...file.changed.keys()]))",
+      "replacement": "    return ha.baseline === undefined\n        ? new Set<string>()",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts"
+    },
+    {
+      "name": "objects: a script without objects never drops",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if (plan.objects.length === 0 && !plan.shippedObjects) {\n        return [];\n    }\n    return [\n        ...plan.objects.map(",
+      "replacement": "    if (plan.objects.length === 0) {\n        return [];\n    }\n    return [\n        ...plan.objects.map("
+    },
+    {
+      "name": "objects: a script without objects never drops before the finish parts",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if (!plan.ha || (plan.objects.length === 0 && !plan.shippedObjects)) {",
+      "replacement": "    if (!plan.ha || plan.objects.length === 0) {"
+    },
+    {
+      "name": "objects: an empty list is no list",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "return plan.objects.length === 0 ? 'array[]::text[]' : list(",
+      "replacement": "return plan.objects.length === 0 ? 'null::text[]' : list("
+    },
+    {
+      "name": "plan: every project with releases shipped objects",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "...(options.releases?.shippedObjects() ? { shippedObjects: true as const } : {}),",
+      "replacement": "...(options.releases ? { shippedObjects: true as const } : {}),",
+      "command": "cd migql && npx vitest run test/script/objects.test.ts"
+    },
+    {
+      "name": "releases: the objects of a release do not count",
+      "file": "migql/src/releases/guard.ts",
+      "text": "return this.files.some(file => (file.objects?.length ?? 0) > 0 || (file.definitions?.size ?? 0) > 0);",
+      "replacement": "return this.files.some(file => (file.definitions?.size ?? 0) > 0);",
+      "command": "cd migql && npx vitest run test/releases/guard.test.ts"
+    },
+    {
+      "name": "releases: the digests of a file of the form before do not count",
+      "file": "migql/src/releases/guard.ts",
+      "text": "return this.files.some(file => (file.objects?.length ?? 0) > 0 || (file.definitions?.size ?? 0) > 0);",
+      "replacement": "return this.files.some(file => (file.objects?.length ?? 0) > 0);",
+      "command": "cd migql && npx vitest run test/releases/guard.test.ts"
+    },
+    {
+      "name": "released plan: a later release counts too",
+      "file": "migql/generators/postgresql/released-plan.ts",
+      "text": "new ReleaseSet(releases.files.filter(each => releases.upTo(release).includes(each.release)))",
+      "replacement": "new ReleaseSet(releases.files)",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "digest: of nothing",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "return `t1:${createHash('sha256').update(text, 'utf8')",
+      "replacement": "return `t1:${createHash('sha256').update('', 'utf8')",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "digest: every text gives it",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "return recorded.startsWith('t1:') && createHash(",
+      "replacement": "return recorded.startsWith('t1:') || createHash(",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "write: no digest of a snippet",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        ...texts.map(([uid, text]): [string, string] => [uid, textDigest(releasedText(text))]),\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "write: no digest of an object",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "        ...(file.objects ?? []).map((object): [string, string] => [objectLabel(object), textDigest(statementOf(object))]),\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "write: the digest of the text before its line ends are evened out",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "[uid, textDigest(releasedText(text))]",
+      "replacement": "[uid, textDigest(text)]",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "write: the spaces at the end of the last line are lost",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "return releasedText(text).replace(/\\n$/, '').split('\\n').map(",
+      "replacement": "return releasedText(text).trimEnd().split('\\n').map(",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "write: digests for a release without texts",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "    if (digests.size > 0) {\n        root.set('digests', document.createNode(digests));\n    }",
+      "replacement": "    root.set('digests', document.createNode(digests));",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "read: any text as a digest",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "if (digest === undefined || !DIGEST.test(digest)) {\n                problem((pair.value ?? pair.key) as Node, `The digest of ${name} is written with its rule and at least 12 digits: t1:",
+      "replacement": "if (digest === undefined) {\n                problem((pair.value ?? pair.key) as Node, `The digest of ${name} is written with its rule and at least 12 digits: t1:",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "read: digests that are no map",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "if (digestsNode !== undefined && !isMap(digestsNode)) {",
+      "replacement": "if (false) {",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "read: an unknown key names the keys of the form before",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "Its keys: ${KEYS.join(', ')}.",
+      "replacement": "Its keys: ${keys.join(', ')}.",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "read: the place of an object is that of the list",
+      "file": "migql/src/releases/release-file.ts",
+      "text": "objectPlaces.push(place(item.range![0]));",
+      "replacement": "objectPlaces.push(place(objectsNode.range![0]));",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "check: a copy without a digest passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "        } else if (!digests.has(uid)) {\n            edited(place, `${copy} has no digest under \"digests\"`);\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "check: a copy with another text passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "} else if (!sameDigest(digests.get(uid)!.digest, text)) {",
+      "replacement": "} else if (!digests.has(uid)) {",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "check: an object without a digest passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "        if (recorded === undefined) {\n            edited(places.objects[index], `the ${objectLabel(object)} has no digest under \"digests\"`);\n        } else if (",
+      "replacement": "        if (recorded !== undefined && ",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "check: an object with another statement passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "} else if (!sameDigest(recorded.digest, object.statement)) {",
+      "replacement": "} else if (!recorded) {",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "check: a digest of nothing passes",
+      "file": "migql/src/releases/releases.ts",
+      "text": "for (const [name, recorded] of [...digests].filter(([each]) => !known.has(each))) {",
+      "replacement": "for (const [name, recorded] of [...digests].filter(() => false)) {",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "check: the digest of a record without a copy is a second finding",
+      "file": "migql/src/releases/releases.ts",
+      "text": "const known = new Set([...records.keys(), ...file.texts.keys(), ...objects.map(objectLabel)]);",
+      "replacement": "const known = new Set([...file.texts.keys(), ...objects.map(objectLabel)]);",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "definitions: not from the objects",
+      "file": "migql/generators/postgresql/released-objects.ts",
+      "text": "return file.definitions ?? definitionsOfObjects(schemaOfRelease(file)?.objects);",
+      "replacement": "return file.definitions;",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "definitions: those of the objects before those of the file",
+      "file": "migql/generators/postgresql/released-objects.ts",
+      "text": "return file.definitions ?? definitionsOfObjects(schemaOfRelease(file)?.objects);",
+      "replacement": "return definitionsOfObjects(schemaOfRelease(file)?.objects) ?? file.definitions;",
+      "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
+    },
+    {
+      "name": "walk: the digests of the file only",
+      "file": "cli/src/ha-proof.ts",
+      "text": "    const definitions = definitionsOf(release);",
+      "replacement": "    const definitions = release.definitions;",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: the note also for a file with objects",
+      "file": "cli/src/ha-proof.ts",
+      "text": "ha.range.filter(release => definitionsOf(release) === undefined)",
+      "replacement": "ha.range.filter(release => release.definitions === undefined)",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "proof: no upgrade from the newest release",
+      "file": "cli/src/test-command.ts",
+      "text": "await proveFromReleases({ proof, project, databases, baselines: proven,",
+      "replacement": "await proveFromReleases({ proof, project, databases, baselines: [],",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "proof: also from a baseline that failed",
+      "file": "cli/src/test-command.ts",
+      "text": "await proveFromReleases({ proof, project, databases, baselines: proven,",
+      "replacement": "await proveFromReleases({ proof, project, databases, baselines,",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "proof: also from a release that a walk covers",
+      "file": "cli/src/test-command.ts",
+      "text": "covered: new Set(ha ? ha.range.map(file => file.release) : [])",
+      "replacement": "covered: new Set<string>()",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "proof: a failed upgrade from a release is not named",
+      "file": "cli/src/test-command.ts",
+      "text": "...(this.failedReleases.length === 1 ? [`the upgrade from the release ${this.failedReleases[0]} failed`] : []),",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "release proof: a failure does not count",
+      "file": "cli/src/release-proof.ts",
+      "text": "proof.released(release, await upgraded(input, database, baseline, release, state.plan, label));",
+      "replacement": "await upgraded(input, database, baseline, release, state.plan, label);",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "release proof: the state of the release is not built",
+      "file": "cli/src/release-proof.ts",
+      "text": "const reached = await runWithTestData(database, writeScript(state), state, schema, prefix);",
+      "replacement": "const reached: { failure?: undefined } = {};",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "release proof: the state has no test rows",
+      "file": "cli/src/release-proof.ts",
+      "text": "const reached = await runWithTestData(database, writeScript(state), state, schema, prefix);",
+      "replacement": "const reached = await runWithTestData(database, writeScript(state), { ...state, snippets: state.snippets.map(snippet => ({ ...snippet, testData: undefined })) }, schema, prefix);",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "release proof: from a baseline that is beyond the release too",
+      "file": "cli/src/release-proof.ts",
+      "text": "if (ledger.some(each => !upTo.has(each.uid))) {",
+      "replacement": "if (ledger.some(() => false)) {",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "release proof: no note for a release file of the form before",
+      "file": "cli/src/release-proof.ts",
+      "text": "proof.note(`note: the upgrade from the release ${release} is not proven: ${state.lacking[0]}`);",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "release proof: the second run is not made",
+      "file": "cli/src/release-proof.ts",
+      "text": "return advanced !== undefined && await proof.again(database, label, input.script, advanced.model) && advanced.covered;",
+      "replacement": "return advanced !== undefined && advanced.covered;",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "release proof: no dump of its database",
+      "file": "cli/src/release-proof.ts",
+      "text": "await proof.dump(database, `release-${release}-from-${baseline.name}`);",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "release proof: only the first newest release",
+      "file": "cli/src/release-proof.ts",
+      "text": "for (const release of releases.heads().filter(name => !input.covered.has(name))) {",
+      "replacement": "for (const release of releases.heads().filter(name => !input.covered.has(name)).slice(0, 1)) {",
+      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+    },
+    {
+      "name": "walk: what a phase took away passes",
+      "file": "cli/src/ha-proof.ts",
+      "text": "return gone.length === 0 || proof.step(label, `${phase}: views or functions go for a time`, false, [",
+      "replacement": "return true || proof.step(label, `${phase}: views or functions go for a time`, false, [",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "walk: what the phase start took away is not looked at",
+      "file": "cli/src/ha-proof.ts",
+      "text": "const nothingMissed = await nothingTakenAway(input, database, 'start', name, label);",
+      "replacement": "const nothingMissed = true;",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "taken away: of every run",
+      "file": "databases/postgresql/src/proof.ts",
+      "text": "`where run_id = (select max(id) from ${quoted(schema)}.${quoted(`${prefix}run`)}) and event in ('views dropped', 'routines dropped') order by id`",
+      "replacement": "`where event in ('views dropped', 'routines dropped') order by id`",
+      "command": "cd databases/postgresql && npx vitest run test/proof.test.ts"
+    },
+    {
+      "name": "taken away: only views",
+      "file": "databases/postgresql/src/proof.ts",
+      "text": "and event in ('views dropped', 'routines dropped') order by id`",
+      "replacement": "and event in ('views dropped') order by id`",
+      "command": "cd databases/postgresql && npx vitest run test/proof.test.ts"
+    },
+    {
+      "name": "taken away: the kinds change places",
+      "file": "databases/postgresql/src/proof.ts",
+      "text": "what: row.event === 'views dropped' ? 'views' : 'functions and procedures'",
+      "replacement": "what: row.event !== 'views dropped' ? 'views' : 'functions and procedures'",
+      "command": "cd databases/postgresql && npx vitest run test/proof.test.ts"
+    }
+  ]
+}

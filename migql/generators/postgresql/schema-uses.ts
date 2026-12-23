@@ -14,7 +14,7 @@ type Node = unknown;
 interface Names {
     relations: string[];
     functions: string[];
-    /** The last names of the column references, and `*` for a reference to all columns. */
+    /** The last names of the column references, `*` for a reference to all columns, and the columns that an update or an insert writes. */
     columns: string[];
 }
 
@@ -51,6 +51,11 @@ export function namesIn(sql: string): Names {
             const last = (fields.fields as Array<{ String?: { sval: string }, A_Star?: unknown }>).at(-1);
             names.columns.push(last?.A_Star !== undefined ? '*' : last?.String?.sval ?? '');
         }
+        // The columns that a statement writes are targets with a name, where a select has the names of its results.
+        // An insert that names no column writes them all.
+        const insert = fields.InsertStmt as { cols?: Node[] } | undefined;
+        const written = (fields.UpdateStmt as { targetList?: Node[] } | undefined)?.targetList ?? insert?.cols ?? [];
+        names.columns.push(...written.map(target => (target as { ResTarget?: { name?: string } }).ResTarget?.name ?? ''), ...(insert && !insert.cols ? ['*'] : []));
         Object.values(fields).forEach(walk);
     };
     walk(tree);
@@ -86,19 +91,36 @@ export function objectsUsedBy(part: PlanPart, objects: SchemaObject[]): string[]
  * and the views built on them. In the order of the files.
  */
 export function viewsGoneFor(columns: string[], objects: SchemaObject[]): string[] {
-    const views = objects.filter(object => object.kind === 'view').map(view => ({ view, names: namesIn(view.sql) }));
-    const gone = new Set<string>();
+    return goneFor(columns, objects).filter(object => object.kind === 'view').map(view => view.name);
+}
+
+/**
+ * The functions and procedures of the schema folder that go with them, as "function total_of(bigint)": PostgreSQL
+ * knows what a body uses that is written as `begin atomic` or `return`, and refuses the step while one uses the column.
+ * A body that is a text is nothing to PostgreSQL, and such a routine stays.
+ */
+export function routinesGoneFor(columns: string[], objects: SchemaObject[]): string[] {
+    return goneFor(columns, objects).filter(object => object.kind !== 'view').map(routine => `${routine.kind} ${routine.identity}`);
+}
+
+/** The views and routines that use one of the columns, and what is built on them: a view on a view, a call of a function. */
+function goneFor(columns: string[], objects: SchemaObject[]): SchemaObject[] {
+    const users = objects.filter(object => object.kind !== 'trigger').map(object => ({ object, names: namesIn(object.sql) }));
+    const gone = new Set<SchemaObject>();
     for (const column of columns) {
         const [table, name] = [column.substring(0, column.indexOf('.')), column.substring(column.indexOf('.') + 1)];
-        views.filter(each => each.names.relations.includes(table) && (each.names.columns.includes(name) || each.names.columns.includes('*')))
-            .forEach(each => gone.add(each.view.name));
+        users.filter(each => each.names.relations.includes(table) && (each.names.columns.includes(name) || each.names.columns.includes('*')))
+            .forEach(each => gone.add(each.object));
     }
     let size = -1;
     while (gone.size !== size) {
         size = gone.size;
-        views.filter(each => each.names.relations.some(relation => gone.has(relation))).forEach(each => gone.add(each.view.name));
+        const views = new Set([...gone].filter(object => object.kind === 'view').map(view => view.name));
+        const routines = new Set([...gone].filter(object => object.kind !== 'view').map(routine => routine.name));
+        users.filter(each => each.names.relations.some(relation => views.has(relation)) || each.names.functions.some(called => routines.has(called)))
+            .forEach(each => gone.add(each.object));
     }
-    return views.map(each => each.view.name).filter(name => gone.has(name));
+    return objects.filter(object => gone.has(object));
 }
 
 /**

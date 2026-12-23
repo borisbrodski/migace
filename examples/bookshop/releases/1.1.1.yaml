@@ -2,10 +2,15 @@
 format: 2
 release: 1.1.1
 date: 2026-04-02
-fingerprint: s1:795c797e35914c07c84fdea197e90ba047fe3852e852755fdebfe6cc60b808f5
+fingerprint: s1:c4f70f67a8c7e1cb6fad801c277a1571ff11f3273e51264b348969006148af66
 based-on: [ 1.1.0 ]
 checksums:
   01JFM8W1Y3A5C7E9G1J3L5N7Q9: { name: 20260401-0830-orders-customer-index, parts: { index: v1:09382d5a6d84 } }
+digests:
+  01JFM8W1Y3A5C7E9G1J3L5N7Q9: t1:6403f983995f
+  view v_order_totals: t1:e1885605ef15
+  function refresh_order_total(): t1:b93332d357d8
+  trigger trg_order_item_total on order_item: t1:2b60c1f25f09
 objects:
   - kind: view
     name: v_order_totals

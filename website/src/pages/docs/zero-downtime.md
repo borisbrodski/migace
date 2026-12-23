@@ -160,7 +160,29 @@ ha 1.2.1   views and functions of 1.2.1: 1 changed           FAILED
     which goes when no release uses it any more.
 ```
 
-A release file without digests, written without `ha.enabled`, records none. Its views and functions are not checked, and `mig test` says so.
+A release that was made without `ha.enabled` records no such digests. They follow from the views and functions that its release file keeps under `objects`, so this release is checked too. Only a release file of the older form, which keeps neither, is not checked, and `mig test` says so.
+
+A view or function must not go for a time either. PostgreSQL refuses to drop a column, or to change its type, while a view or a function with a body in SQL uses it. Without rolling upgrades a run drops such an object before the part and creates it again at its end. With `ha.enabled` the application runs during that time, so `mig compile` refuses the part:
+
+```text
+migrations/20260615-0900-order-total-bigint.migql.yaml, part "widen-total": error: the views v_order_totals,
+  v_top_customers go for a time: a run drops them before this part and creates them again at its end.
+  In a rolling upgrade the application runs during the run and would miss them. Change the column in a way
+  that leaves them, such as a new column next to the old one, or take them out of schema/ a release earlier.
+  If no instance of a release without this snippet runs any more, move the HA baseline behind it:
+  mig ha-baseline <release>.
+```
+
+The error is for the snippets that a rolling upgrade can run. A snippet that the HA baseline already has runs in no rolling upgrade: every database of one has it. For such a snippet the finding stays a warning. So a project that switches `ha.enabled` on is not stopped by what it shipped long ago.
+
+`mig compile` sees the objects of `schema/`. A view that only the running release has is seen by the walk of that release, which reads from the ledger what the run took away:
+
+```text
+ha 1.2.1   start: views or functions go for a time           FAILED
+  ✗ 20260615-0900-order-total-bigint, part widen-total: the views v_order_totals go before this part,
+    in the walk from the release 1.2.1
+    The application runs during the phase start and would miss them: a run brings back what schema/ has only at its end.
+```
 
 ## Parts for the finish phase
 

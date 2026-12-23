@@ -76,6 +76,14 @@ export class ReleaseSet {
         return this.files.map(file => file.release).filter(name => !built.has(name)).sort(byCharacters);
     }
 
+    /**
+     * Whether a release shipped a view, a function, a procedure or a trigger. The script of a project whose `schema/`
+     * has none any more still drops what the ledger records; that of a project that never had one says nothing of objects.
+     */
+    shippedObjects(): boolean {
+        return this.files.some(file => (file.objects?.length ?? 0) > 0 || (file.definitions?.size ?? 0) > 0);
+    }
+
     /** The `uid` of every snippet that a release lists, in the order of the characters. */
     uids(): string[] {
         return [...new Set(this.files.flatMap(file => [...file.snippets.keys(), ...file.changed.keys()]))].sort(byCharacters);

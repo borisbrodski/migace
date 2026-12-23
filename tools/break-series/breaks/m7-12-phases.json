@@ -186,7 +186,7 @@
     {
       "name": "script: a script without objects drops first too",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    if (!plan.ha || plan.objects.length === 0) {",
+      "text": "    if (!plan.ha || (plan.objects.length === 0 && !plan.shippedObjects)) {",
       "replacement": "    if (!plan.ha) {",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },

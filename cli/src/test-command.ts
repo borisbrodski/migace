@@ -8,6 +8,7 @@ import { count, expectedSchema, failureText, notComparedLines, OUTPUT, planOf, s
 import { UsageError } from './errors.js';
 import { haOf, rangeWarning } from './ha.js';
 import { proveRollingUpgrades } from './ha-proof.js';
+import { proveFromReleases } from './release-proof.js';
 import { type Painter, painter } from './paint.js';
 import { dumpName, startOf, stepAt, stepAtRelease, stepWith, withProjectsAt } from './path.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
@@ -70,9 +71,15 @@ export function testCommand(databases: DatabaseProvider): Command {
             }
             const script = writeScript(plan);
             writeScriptFiles(script, project, invocation, plan.ha);
+            const proven: Baseline[] = [];
             for (const baseline of baselines) {
-                await proof.baseline(baseline, script, plan, expected.model);
+                if (await proof.baseline(baseline, script, plan, expected.model)) {
+                    proven.push(baseline);
+                }
             }
+            // Only from a baseline whose own upgrade passed: what fails there would fail here again, and be reported twice.
+            // A walk of a rolling upgrade starts at a release too, and goes through the phases: that release is proven there.
+            await proveFromReleases({ proof, project, databases, baselines: proven, plan, script, expected: expected.model, covered: new Set(ha ? ha.range.map(file => file.release) : []) });
             if (ha) {
                 await proveRollingUpgrades({ proof, project, databases, ha, baselines, plan, script, expected: expected.model });
             }
@@ -188,6 +195,8 @@ const TEXT_WIDTH = 48;
 /** The steps of one proof and its report: one line per step, the details of a failed step below its line. */
 export class Proof {
     private failedBaselines = 0;
+    /** The releases from which the upgrade to the working tree failed. */
+    private readonly failedReleases: string[] = [];
     private installFailed = false;
     private walks = 0;
     private failedWalks = 0;
@@ -227,7 +236,8 @@ export class Proof {
         }
     }
 
-    async baseline(baseline: Baseline, script: string, plan: Plan, expected: SchemaModel): Promise<void> {
+    /** The proof of one baseline. The result is whether it passed. */
+    async baseline(baseline: Baseline, script: string, plan: Plan, expected: SchemaModel): Promise<boolean> {
         const database = await this.databases.create();
         try {
             const proven = await this.load(database, baseline)
@@ -235,6 +245,7 @@ export class Proof {
                 && await this.migrate(database, baseline.name, script, expected, 'migrated', 'B', `baseline ${baseline.name} after the migration`, plan);
             await this.dump(database, baseline.name);
             this.failedBaselines += proven ? 0 : 1;
+            return proven;
         } finally {
             await database.close();
         }
@@ -287,6 +298,13 @@ export class Proof {
         this.invocation.environment.stdout.write(`${text}\n`);
     }
 
+    /** Counts an upgrade from a release, which has reported its own steps. */
+    released(release: string, passed: boolean): void {
+        if (!passed && !this.failedReleases.includes(release)) {
+            this.failedReleases.push(release);
+        }
+    }
+
     /** Counts a walk of the proof of a rolling upgrade, which has reported its own steps. */
     walked(passed: boolean): void {
         this.walks += 1;
@@ -298,6 +316,8 @@ export class Proof {
         const { stdout } = this.invocation.environment;
         const reasons = [
             ...(this.failedBaselines > 0 ? [`${this.failedBaselines} of ${count(baselines, 'baseline')} failed`] : []),
+            ...(this.failedReleases.length === 1 ? [`the upgrade from the release ${this.failedReleases[0]} failed`] : []),
+            ...(this.failedReleases.length > 1 ? [`the upgrades from the releases ${this.failedReleases.join(', ')} failed`] : []),
             ...(this.failedWalks > 0 ? [`${this.failedWalks} of ${walksText(this.walks)} failed`] : []),
             ...(this.installFailed ? ['the install failed'] : []),
         ];

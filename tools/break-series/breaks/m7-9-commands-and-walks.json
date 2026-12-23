@@ -213,17 +213,17 @@
     },
     {
       "name": "release: a trigger among the definitions",
-      "file": "cli/src/release-command.ts",
-      "text": "            const definitions = new Map(compiled.plan.objects.filter(object => object.kind !== 'trigger')",
-      "replacement": "            const definitions = new Map(compiled.plan.objects",
-      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+      "file": "migql/generators/postgresql/released-objects.ts",
+      "text": "new Map(objects.filter(object => object.kind !== 'trigger').map(object => [",
+      "replacement": "new Map(objects.map(object => [",
+      "command": "cd migql && npx vitest run test/plan/released-objects.test.ts"
     },
     {
       "name": "release: the full checksum as the digest",
-      "file": "cli/src/release-command.ts",
-      "text": "const definitions = new Map(compiled.plan.objects.filter(object => object.kind !== 'trigger')\n                .map(object => [`${object.kind} ${object.identity}`, shortChecksum(object.checksum)]));",
-      "replacement": "const definitions = new Map(compiled.plan.objects.filter(object => object.kind !== 'trigger')\n                .map(object => [`${object.kind} ${object.identity}`, object.checksum]));",
-      "command": "cd cli && npx vitest run test/release-command.test.ts -t \"rolling upgrades\""
+      "file": "migql/generators/postgresql/released-objects.ts",
+      "text": "shortChecksum(object.checksum as Checksum)]));",
+      "replacement": "object.checksum]));",
+      "command": "cd migql && npx vitest run test/plan/released-objects.test.ts"
     },
     {
       "name": "release: the two options without ha.enabled",
@@ -445,8 +445,8 @@
     {
       "name": "walk: a line for a release without views and functions",
       "file": "cli/src/ha-proof.ts",
-      "text": "    if (release.definitions === undefined || release.definitions.size === 0) {",
-      "replacement": "    if (release.definitions === undefined) {",
+      "text": "    if (definitions === undefined || definitions.size === 0) {",
+      "replacement": "    if (definitions === undefined) {",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {

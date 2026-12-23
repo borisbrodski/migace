@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { checksumsOfText } from '../checksum/of-text.js';
 import { ReleaseSet } from './guard.js';
-import { readReleaseFile, type ReleaseFile, type ReleasePlace, type ReleasePlaces, sameChecksum } from './release-file.js';
+import { objectLabel, readReleaseFile, type ReleaseDigests, type ReleaseFile, type ReleasePlace, type ReleasePlaces, sameChecksum, sameDigest } from './release-file.js';
 
 export const RELEASE_ENDING = '.yaml';
 
@@ -42,7 +42,7 @@ export function readReleases(folder: string): Releases {
             problems.push({ file: name, ...read.places.release, message: `The file ${name} is the release ${version}, and "release" says ${read.file.release}. A release file is written by "mig release" and not renamed.` });
             continue;
         }
-        const edited = copyProblems(read.file, read.places);
+        const edited = copyProblems(read.file, read.places, read.digests ?? new Map());
         problems.push(...edited.map(problem => ({ file: name, ...problem })));
         if (edited.length === 0) {
             files.push({ name, file: read.file, places: read.places });
@@ -75,10 +75,11 @@ function buildsOn(byName: Map<string, ReleaseFile>, from: string, target: string
 
 /**
  * A release file holds a copy of every snippet that it records, and the checksums guard the copy: a copy that does not
- * give them, a record without a copy and a copy without a record each say that somebody edited the file.
+ * give them, a record without a copy and a copy without a record each say that somebody edited the file. The digests
+ * guard every character of a copy and of the statement of an object, a comment and a `doc` too.
  * A file of the form before has no copies and nothing to check.
  */
-function copyProblems(file: ReleaseFile, places: ReleasePlaces): Array<ReleasePlace & { message: string }> {
+function copyProblems(file: ReleaseFile, places: ReleasePlaces, digests: ReleaseDigests): Array<ReleasePlace & { message: string }> {
     if (file.texts === undefined) {
         return [];
     }
@@ -103,10 +104,28 @@ function copyProblems(file: ReleaseFile, places: ReleasePlaces): Array<ReleasePl
             edited(place, checksums.has(wrong) ? `${copy} does not give the recorded checksum of the part "${wrong}"` : `${copy} has no part "${wrong}"`);
         } else if (more !== undefined) {
             edited(place, `${copy} has the part "${more}", which the file does not record`);
+        } else if (!digests.has(uid)) {
+            edited(place, `${copy} has no digest under "digests"`);
+        } else if (!sameDigest(digests.get(uid)!.digest, text)) {
+            edited(place, `${copy} does not give the recorded digest of its text`);
         }
     }
     for (const uid of [...file.texts.keys()].filter(each => !records.has(each))) {
         edited(places.texts.get(uid)!, `the list "snippets" has the snippet ${uid}, which the file does not record`);
+    }
+    const objects = file.objects ?? [];
+    objects.forEach((object, index) => {
+        const recorded = digests.get(objectLabel(object));
+        if (recorded === undefined) {
+            edited(places.objects[index], `the ${objectLabel(object)} has no digest under "digests"`);
+        } else if (!sameDigest(recorded.digest, object.statement)) {
+            edited(places.objects[index], `the statement of the ${objectLabel(object)} does not give its recorded digest`);
+        }
+    });
+    // A record without its copy is reported above: its digest is no second finding.
+    const known = new Set([...records.keys(), ...file.texts.keys(), ...objects.map(objectLabel)]);
+    for (const [name, recorded] of [...digests].filter(([each]) => !known.has(each))) {
+        edited({ line: recorded.line, column: places.digests?.column ?? recorded.column }, `"digests" has ${name}, which the file does not have`);
     }
     return problems;
 }

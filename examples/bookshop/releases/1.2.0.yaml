@@ -2,7 +2,7 @@
 format: 2
 release: 1.2.0
 date: 2026-06-17
-fingerprint: s1:0939a34b6bb8690e65e94e17b3c3d0cfde06ca6a7399dd6ee3710390009128c1
+fingerprint: s1:24a388da5a5462b2bb879e2504c06826d2504f7d4fd190b48450d1e7712e2778
 based-on: [ 1.1.0 ]
 checksums:
   01JFM8W1Y3A5C7E9G1J3L5N7Q9: { name: 20260401-0830-orders-customer-index, parts: { index: v1:09382d5a6d84 } }
@@ -11,6 +11,18 @@ checksums:
   01JG3A1D4G7K0N3R6U9X2B5E8H: { name: 20260601-0900-book-price-check, parts: { price-not-negative: v1:472f26484747 } }
   01JG3N7V4C8Q1S6W9Y2A5E0H3K: { name: 20260608-1500-book-title-search, parts: { title-lower-index: v1:bbf78688dda3 } }
   01JG5R2T8V3X6Z9B1D4F7H0K2M: { name: 20260615-0900-order-total-bigint, parts: { widen-total: v1:4650afd17cd9 } }
+digests:
+  01JFM8W1Y3A5C7E9G1J3L5N7Q9: t1:6403f983995f
+  01JG1D5R8Y3B6F9J2L4N7Q0T3W: t1:10d7eacc771e
+  01JG2K8T5W1Z4C7F0H3M6P9S2V: t1:63509c5513d6
+  01JG3A1D4G7K0N3R6U9X2B5E8H: t1:b097c3c1fc1d
+  01JG3N7V4C8Q1S6W9Y2A5E0H3K: t1:19d8088e903f
+  01JG5R2T8V3X6Z9B1D4F7H0K2M: t1:888b7d461a59
+  view v_order_totals: t1:25ce9ca51da7
+  view v_top_customers: t1:509bc1ebb8a0
+  function refresh_order_total(): t1:b93332d357d8
+  trigger trg_order_item_total on order_item: t1:2b60c1f25f09
+  procedure cancel_open_orders(interval): t1:84512a1d4229
 objects:
   - kind: view
     name: v_order_totals

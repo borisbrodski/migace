@@ -2,9 +2,9 @@ import { fileURLToPath } from 'node:url';
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
 import type { PlanPart } from '@openbrod/migace-core';
-import { compilePlan, PlanError } from '../../generators/postgresql/plan.js';
+import { type CompileOptions, compilePlan, PlanError } from '../../generators/postgresql/plan.js';
 import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
-import { limits, namesIn, objectsUsedBy, viewsGoneFor } from '../../generators/postgresql/schema-uses.js';
+import { limits, namesIn, objectsUsedBy, routinesGoneFor, viewsGoneFor } from '../../generators/postgresql/schema-uses.js';
 import { loadProject } from '../../src/project.js';
 import { folderWith, projectWith } from './project-folder.js';
 
@@ -19,9 +19,9 @@ const SCHEMA = {
     ].join('\n'),
 };
 
-async function problemsOf(lines: string[], schema: Record<string, string> = SCHEMA): Promise<string[]> {
+async function problemsOf(lines: string[], schema: Record<string, string> = SCHEMA, options: CompileOptions = {}): Promise<string[]> {
     try {
-        await compilePlan(await loadProject(projectWith({ '20260302-0900-a': lines })), { schemaFolder: folderWith(schema) });
+        await compilePlan(await loadProject(projectWith({ '20260302-0900-a': lines })), { schemaFolder: folderWith(schema), ...options });
         return [];
     } catch (error) {
         return error instanceof PlanError ? error.problems : [String(error)];
@@ -119,6 +119,57 @@ describe('A part that makes views go for a time', () => {
     });
 });
 
+// M7.15-AC-01
+describe('A part that makes functions and procedures go for a time', () => {
+    const schema = {
+        ...SCHEMA,
+        '120-functions.sql': [
+            'create function order_count(c bigint) returns bigint language sql as $$ select count(*) from orders where customer_id = c $$;',
+            'create function total_of(c bigint) returns bigint begin atomic select sum(total_cents) from orders where customer_id = c; end;',
+            'create procedure free_orders() begin atomic update orders set total_cents = 0; end;',
+        ].join('\n'),
+    };
+
+    test('is reported with their names, next to the views: those with a body that PostgreSQL knows, never one whose body is a text', async () => {
+        expect(await findingsOf(['parts:', '  - p:', '      do: alter table orders alter column total_cents type bigint'], schema)).toEqual([
+            '20260302-0900-a.migql.yaml, part "p": the views v_order_totals go for a time: a run drops them before this part and creates them again at its end. ' +
+                'An application that reads them meanwhile gets an error.',
+            '20260302-0900-a.migql.yaml, part "p": the functions and procedures total_of(bigint), free_orders() go for a time: a run drops them before this part and creates them again at its end. ' +
+                'An application that calls them meanwhile gets an error.',
+        ]);
+    });
+
+    test('a part that changes a column that only a body as a text names is not reported', async () => {
+        expect(await findingsOf(['parts:', '  - p:', '      do: alter table orders alter column id type numeric(20)'], schema)).toEqual([]);
+    });
+
+    // M7.15-AC-03
+    test('is an error in a project with rolling upgrades, for the views and for the functions and procedures: the application runs meanwhile', async () => {
+        const widen = ['parts:', '  - p:', '      do: alter table orders alter column total_cents type bigint'];
+        const WHY = 'In a rolling upgrade the application runs during the run and would miss them. Change the column in a way that leaves them, such as a new column next to the old one, '
+            + 'or take them out of schema/ a release earlier. If no instance of a release without this snippet runs any more, move the HA baseline behind it: mig ha-baseline <release>.';
+
+        expect(await problemsOf(widen, schema, { ha: true })).toEqual([
+            `20260302-0900-a.migql.yaml, part "p": the views v_order_totals go for a time: a run drops them before this part and creates them again at its end. ${WHY}`,
+            `20260302-0900-a.migql.yaml, part "p": the functions and procedures total_of(bigint), free_orders() go for a time: a run drops them before this part and creates them again at its end. ${WHY}`,
+        ]);
+        expect(await problemsOf([...widen, '      phase: finish'], schema, { ha: true })).toHaveLength(2);
+        expect(await problemsOf(widen, schema)).toEqual([]);
+    });
+
+    // M7.15-AC-03: found with the bookshop, whose widening of the order total is older than any rolling upgrade
+    test('stays a warning for a snippet that the HA baseline has: every database of a rolling upgrade has run it, with the application stopped or not there yet', async () => {
+        const widen = ['parts:', '  - p:', '      do: alter table orders alter column total_cents type bigint'];
+        const compiled = (ranBeforeRolling: string[]) => loadProject(projectWith({ '20260302-0900-a': widen })).then(project => compilePlan(project, { schemaFolder: folderWith(schema), ha: true, ranBeforeRolling: new Set(ranBeforeRolling) }));
+
+        expect((await compiled(['UID1'])).findings).toEqual([
+            expect.stringMatching(/^20260302-0900-a\.migql\.yaml, part "p": the views v_order_totals go for a time: .* An application that reads them meanwhile gets an error\.$/),
+            expect.stringMatching(/^20260302-0900-a\.migql\.yaml, part "p": the functions and procedures .* An application that calls them meanwhile gets an error\.$/),
+        ]);
+        await expect(compiled(['UID2'])).rejects.toThrow(PlanError);
+    });
+});
+
 const objectsOf = (sql: string) => readSchemaFolder(folderWith({ '10.sql': sql }));
 const partWith = (sql: string): PlanPart => ({ name: 'p', checksum: 'v1:x', verifyBefore: [], verifyAfter: [], steps: [{ sql, outsideTransaction: false }] });
 
@@ -156,6 +207,44 @@ describe('The views that go for a time', () => {
         ].join('\n'));
 
         expect(viewsGoneFor(['orders.total_cents'], objects)).toEqual(['v_all']);
+    });
+});
+
+describe('The functions and procedures that go for a time', () => {
+    const SQL = [
+        'create table orders (id bigint, total_cents integer, note text, handled boolean);',
+        'create table audit (id bigint, total_cents integer);',
+        'create function f_text() returns bigint language sql as $$ select sum(total_cents) from orders $$;',
+        'create function f_sum() returns bigint begin atomic select sum(total_cents) from orders; end;',
+        'create function f_return() returns bigint return (select max(o.total_cents) from orders o);',
+        'create function f_other() returns bigint return (select max(total_cents) from audit);',
+        'create procedure p_update() begin atomic update orders set note = null; end;',
+        "create procedure p_insert() begin atomic insert into orders (id, handled) values (1, true); end;",
+        'create procedure p_all() begin atomic insert into audit select id, 0 from (select * from orders) o; end;',
+        'create procedure p_row() begin atomic insert into orders values (1, 2, null, true); end;',
+        'create view v_sum as select f_sum() as total;',
+        'create function f_on_view() returns bigint return (select total from v_sum);',
+        'create function f_on_function(p bigint) returns bigint return f_on_view() + p;',
+        'create view v_on_function as select f_on_function(1) as total;',
+    ].join('\n');
+
+    test('are those whose body names the table and the column, or all its columns, and those built on them through views and calls', () => {
+        const { objects } = objectsOf(SQL);
+
+        expect(routinesGoneFor(['orders.total_cents'], objects)).toEqual(['function f_sum()', 'function f_return()', 'procedure p_all()', 'procedure p_row()', 'function f_on_view()', 'function f_on_function(bigint)']);
+        expect(viewsGoneFor(['orders.total_cents'], objects)).toEqual(['v_sum', 'v_on_function']);
+    });
+
+    test('include one that writes the column: in the list of an update, in the columns of an insert, and in an insert that names no column and so writes all', () => {
+        const { objects } = objectsOf(SQL);
+
+        expect(routinesGoneFor(['orders.note'], objects)).toEqual(['procedure p_update()', 'procedure p_all()', 'procedure p_row()']);
+        expect(routinesGoneFor(['orders.handled'], objects)).toEqual(['procedure p_insert()', 'procedure p_all()', 'procedure p_row()']);
+        expect(routinesGoneFor(['audit.id'], objects)).toEqual(['procedure p_all()']);
+    });
+
+    test('are none for a column of a table that no body names, whatever the name of the column', () => {
+        expect(routinesGoneFor(['book.total_cents'], objectsOf(`create table book (id bigint, total_cents integer);\n${SQL}`).objects)).toEqual([]);
     });
 });
 

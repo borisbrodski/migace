@@ -49,7 +49,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.12 The new version before `finish` | `schema/ <= started` and test rows after `start`; a rename and a drop of a column over the two phases, with a trigger of MIG-Ace and a test for every database. | done; questions 129 to 132 |
 | M7.13 Switching rolling upgrades on and off | Tried on three projects, a journal of what went wrong, a manual that is tested. | spec written; next |
 | M7.14 Ways to run `start` in a cluster | An init container in every pod, `start` by hand with pods that wait, or a Job; a failed `start` leaves the older version able to start. | spec written; after M7.13 |
-| M7.15 Corrections after the review of M7.11 | Functions and procedures that use a changed column, the proof from the newest release, digests for every text of a release file. | spec written; before M7.12 goes on |
+| M7.15 Corrections after the review of M7.11 | Functions and procedures that use a changed column, the proof from the newest release, digests for every text of a release file. | done; questions 133 to 136 |
 | M10.1 Two views of the documentation | The website shows MIG-Ace from the view of the developer and from the view of the host, each in its own words. | spec written; the two first pages go to the owner first |
 | M8.1 The VS Code extension and the schemas in the project | One extension with the language server, the schemas in `.migace/schemas/`, quick fixes, the simple checks for rolling upgrades. | spec written |
 | M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | spec written; after M8.1 |

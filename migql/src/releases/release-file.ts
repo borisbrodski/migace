@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Document, isMap, isScalar, isSeq, LineCounter, type Node, parseDocument, type Scalar, YAMLMap, YAMLSeq } from 'yaml';
 import type { Checksum } from '../checksum/checksum.js';
 
@@ -84,17 +85,28 @@ export interface ReleasePlaces {
     uids: Map<string, ReleasePlace>;
     /** Where the text of every snippet starts in the list `snippets`, by its `uid`. */
     texts: Map<string, ReleasePlace>;
+    /** Where every entry of `objects` starts, in their order. */
+    objects: ReleasePlace[];
+    /** The key `digests`, where the file has it. */
+    digests?: ReleasePlace;
 }
+
+/**
+ * The digests that a release file records of its texts: of the copy of every snippet, by its `uid`, and of the statement
+ * of every object, by its kind and name. Each with the place where the file says it.
+ */
+export type ReleaseDigests = Map<string, ReleasePlace & { digest: string }>;
 
 const DIGITS = 12;
 const CHECKSUM = /^v\d+:[0-9a-f]{12,64}$/;
+const DIGEST = /^t\d+:[0-9a-f]{12,64}$/;
 const FINGERPRINT = /^s\d+:[0-9a-f]{64}$/;
 /** The form that `mig release` writes. */
 export const RELEASE_FORMAT = 2;
-const KEYS = ['format', 'release', 'date', 'fingerprint', 'ha-relevant', 'based-on', 'checksums', 'changed', 'definitions', 'objects', 'snippets'];
+const KEYS = ['format', 'release', 'date', 'fingerprint', 'ha-relevant', 'based-on', 'checksums', 'changed', 'definitions', 'digests', 'objects', 'snippets'];
 /** The keys of the form before: the checksums stood under `snippets`. */
 const KEYS_BEFORE = ['release', 'date', 'fingerprint', 'ha-relevant', 'based-on', 'snippets', 'changed', 'definitions'];
-const OPTIONAL = ['fingerprint', 'ha-relevant', 'changed', 'definitions'];
+const OPTIONAL = ['fingerprint', 'ha-relevant', 'changed', 'definitions', 'digests'];
 const OBJECT_KINDS = ['view', 'function', 'procedure', 'trigger'];
 const ENTRY = '  - ';
 const INSIDE = '    ';
@@ -115,9 +127,30 @@ export function releasedText(text: string): string {
     return `${lines.join('\n')}\n`;
 }
 
+/**
+ * The digest of a text that a release file keeps, with its rule: of the copy of a snippet, or of the statement of an
+ * object. Every character counts, a comment as much as a statement: the checksums of the parts guard what a database
+ * runs, and this digest guards the text. A file whose text does not give it was edited.
+ */
+export function textDigest(text: string): string {
+    return `t1:${createHash('sha256').update(text, 'utf8').digest('hex').slice(0, DIGITS)}`;
+}
+
+/** The statement of an object as a release file keeps and digests it: without the empty lines after its end. */
+const statementOf = (object: ReleaseObject) => object.statement.replace(/\n+$/, '');
+
+/** How the digests name an object: by its kind and name, as `definitions` does. */
+export const objectLabel = (object: Pick<ReleaseObject, 'kind' | 'name'>) => `${object.kind} ${object.name}`;
+
+/** Whether a text gives the digest that a release file records for it: the same rule, and the same digits as far as they are written. */
+export function sameDigest(recorded: string, text: string): boolean {
+    return recorded.startsWith('t1:') && createHash('sha256').update(text, 'utf8').digest('hex').startsWith(recorded.slice(3));
+}
+
 /** A snippet as an entry of the list `snippets`: its lines, moved in. */
 function entryOf(text: string): string {
-    return releasedText(text).trimEnd().split('\n').map((line, index) => (index === 0 ? ENTRY + line : line === '' ? '' : INSIDE + line)).join('\n');
+    // Only the line end after the last line goes: the spaces of that line are text of the snippet.
+    return releasedText(text).replace(/\n$/, '').split('\n').map((line, index) => (index === 0 ? ENTRY + line : line === '' ? '' : INSIDE + line)).join('\n');
 }
 
 /** A checksum as a release file has it: with its rule, so that a later rule can be told apart, and 12 digits. */
@@ -191,11 +224,19 @@ export function writeReleaseFile(file: ReleaseFile): string {
     if (file.definitions !== undefined) {
         root.set('definitions', document.createNode(file.definitions));
     }
-    // A text that ends with a line end is written as a block: the statement of every object, also one of a single line.
-    root.set('objects', document.createNode((file.objects ?? []).map(object => ({ ...object, statement: `${object.statement}\n` }))));
     // The snippets are no values of this document: each is the text of its file, moved in, so that no comment is lost.
     const names = new Map([...file.snippets, ...file.changed].map(([uid, entry]) => [uid, entry.name]));
-    const entries = [...(file.texts ?? [])].sort(([a], [b]) => byCharacters(names.get(a) ?? a, names.get(b) ?? b)).map(([, text]) => `${entryOf(text)}\n`);
+    const texts = [...(file.texts ?? [])].sort(([a], [b]) => byCharacters(names.get(a) ?? a, names.get(b) ?? b));
+    const digests = new Map([
+        ...texts.map(([uid, text]): [string, string] => [uid, textDigest(releasedText(text))]),
+        ...(file.objects ?? []).map((object): [string, string] => [objectLabel(object), textDigest(statementOf(object))]),
+    ]);
+    if (digests.size > 0) {
+        root.set('digests', document.createNode(digests));
+    }
+    // A text that ends with a line end is written as a block: the statement of every object, also one of a single line.
+    root.set('objects', document.createNode((file.objects ?? []).map(object => ({ ...object, statement: `${statementOf(object)}\n` }))));
+    const entries = texts.map(([, text]) => `${entryOf(text)}\n`);
     return `# Written by "mig release". Do not edit this file.\n${document.toString({ lineWidth: 0, flowCollectionPadding: true })}`
         + (entries.length === 0 ? 'snippets: []\n' : `snippets:\n${entries.join('')}`);
 }
@@ -221,7 +262,7 @@ function entriesOf(lines: string[], first: number): { entries: Array<{ line: num
 }
 
 /** Reads the text of a release file. A file with a problem gives no content. */
-export function readReleaseFile(written: string): { file?: ReleaseFile, places?: ReleasePlaces, problems: ReleaseFileProblem[] } {
+export function readReleaseFile(written: string): { file?: ReleaseFile, places?: ReleasePlaces, digests?: ReleaseDigests, problems: ReleaseFileProblem[] } {
     const all = written.replace(/\r\n?/g, '\n').split('\n');
     // The file with the snippets ends with their list. What stands before it is YAML with short values; the form before is YAML all through.
     const formatted = all.some(line => line.startsWith('format:'));
@@ -254,7 +295,7 @@ export function readReleaseFile(written: string): { file?: ReleaseFile, places?:
     for (const pair of root.items) {
         const key = (pair.key as Scalar).value as string;
         if (!keys.includes(key)) {
-            problem(pair.key as Node, `A release file has no key "${key}". Its keys: ${keys.join(', ')}.`);
+            problem(pair.key as Node, `A release file has no key "${key}". Its keys: ${KEYS.join(', ')}.`);
         }
         values.set(key, pair.value as Node | null);
     }
@@ -396,7 +437,23 @@ export function readReleaseFile(written: string): { file?: ReleaseFile, places?:
             definitions.set(name, digest);
         }
     }
+    const digests: ReleaseDigests = new Map();
+    const digestsNode = values.get('digests');
+    if (digestsNode !== undefined && !isMap(digestsNode)) {
+        problem(digestsNode, '"digests" takes the digest of the text of every snippet, by its uid, and of every object, by its kind and name: { view v_order_totals: t1:9f3e21ab77c0 }.');
+    } else if (isMap(digestsNode)) {
+        for (const pair of digestsNode.items) {
+            const name = textOf(pair.key as Node) ?? '';
+            const digest = textOf(pair.value as Node);
+            if (digest === undefined || !DIGEST.test(digest)) {
+                problem((pair.value ?? pair.key) as Node, `The digest of ${name} is written with its rule and at least 12 digits: t1:9f3e21ab77c0.`);
+                continue;
+            }
+            digests.set(name, { digest, ...place((pair.value as Node).range![0]) });
+        }
+    }
     const objects: ReleaseObject[] = [];
+    const objectPlaces: ReleasePlace[] = [];
     const objectsNode = values.get('objects');
     if (formatted && !isSeq(objectsNode)) {
         problem(objectsNode, '"objects" takes the list of the views, functions, procedures and triggers of the release, each with "kind", "name" and "statement".');
@@ -408,6 +465,7 @@ export function readReleaseFile(written: string): { file?: ReleaseFile, places?:
                 continue;
             }
             objects.push({ kind, name, statement: statement.replace(/\n+$/, '') });
+            objectPlaces.push(place(item.range![0]));
         }
     }
     if (problems.length > 0) {
@@ -418,6 +476,8 @@ export function readReleaseFile(written: string): { file?: ReleaseFile, places?:
         basedOn: (basedOnNode as YAMLSeq).items.map(each => place((each as Node).range![0])),
         uids,
         texts: textPlaces,
+        objects: objectPlaces,
+        ...(isMap(digestsNode) && digestsNode.items.length > 0 ? { digests: place(((digestsNode.items[0].key) as Node).range![0]) } : {}),
     };
     const file: ReleaseFile = {
         ...(formatted ? { format: RELEASE_FORMAT } : {}),
@@ -425,5 +485,5 @@ export function readReleaseFile(written: string): { file?: ReleaseFile, places?:
         ...(relevant === undefined ? {} : { haRelevant: relevant === 'true' }), ...(definitions === undefined ? {} : { definitions }),
         ...(formatted ? { texts, objects } : {}),
     };
-    return { file, places, problems: [] };
+    return { file, places, digests, problems: [] };
 }

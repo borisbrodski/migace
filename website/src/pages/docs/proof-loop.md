@@ -100,6 +100,22 @@ baselines/1.0.0/1.0.0.sql
 
 The first baseline of a project is made by `mig baseline <name>`: an install of the schema of now, with rows. Add a real, anonymised dump where the shape of real data matters.
 
+### The newest release is a start too
+
+A baseline is old on purpose, so it can be older than a view or a procedure that every database of today has. The proof from the baseline never meets such an object. A procedure of release 1.2.1 that uses a column, and a new snippet that changes the type of that column, would meet for the first time at a customer.
+
+So `mig test` makes one more upgrade for every baseline. It brings the baseline to the newest release, with the snippets and the views, functions, procedures and triggers as the [release files](/docs/releases-and-branches/#what-a-release-keeps) have them. On that database it runs the script of the working tree and compares the result with `schema/`:
+
+```text
+at 1.2.1   the release 1.2.1 on baseline 1.0.0              ok
+at 1.2.1   migrated: 1 snippet, 1 part                      ok
+at 1.2.1   test data: no rows                               ok
+at 1.2.1   compared: A = B                                  ok
+at 1.2.1   run again: nothing left to do                    ok
+```
+
+A project without a release has no such upgrade. After two release lines there are two newest releases, and each is a start. With [rolling upgrades](/docs/zero-downtime/), the walk from a release that can be running is this upgrade, in two phases.
+
 ### Moving the baseline
 
 When no store is on 1.0.0 any more, the baseline moves forward, to a later release. That happens rarely, perhaps once in two years.

@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { releaseObjectsOf, schemaOfRelease } from '../../generators/postgresql/released-objects.js';
+import { definitionsOf, releaseObjectsOf, schemaOfRelease } from '../../generators/postgresql/released-objects.js';
 import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
-import { readReleaseFile, writeReleaseFile } from '../../src/releases/release-file.js';
+import { readReleaseFile, type ReleaseFile, shortChecksum, writeReleaseFile } from '../../src/releases/release-file.js';
 import { lines } from '../support.js';
 import { folderWith } from './project-folder.js';
 
@@ -70,5 +70,37 @@ describe('The views, functions, procedures and triggers of a release', () => {
             '-- @migace phase finish', 'create trigger trg before insert on t for each row execute function touch();') });
 
         expect(throughAReleaseFile(folder).map(object => object.phase)).toEqual([undefined, 'finish']);
+    });
+});
+
+// M7.15-AC-05
+describe('The digests of the definitions of a release, which the proof of rolling upgrades compares', () => {
+    const folder = () => folderWith({ '10.sql': lines(
+        'create table t (id bigint);',
+        'create view v as select id from t;',
+        'create function f(a integer) returns integer language sql as $$ select a + 1 $$;',
+        'create procedure p() language sql as $$ delete from t $$;',
+        'create function tf() returns trigger language plpgsql as $$ begin return new; end $$;',
+        'create trigger trg before insert on t for each row execute function tf();',
+    ) });
+    const release = (more: Partial<ReleaseFile>): ReleaseFile => ({ release: '1.2.0', date: '2026-03-20', basedOn: [], snippets: new Map(), changed: new Map(), ...more });
+
+    test('are those that the file records under "definitions"', () => {
+        const definitions = new Map([['view v', 'v1:9f3e21ab77c0']]);
+
+        expect(definitionsOf(release({ definitions, objects: releaseObjectsOf(readSchemaFolder(folder()).objects) }))).toBe(definitions);
+    });
+
+    test('follow from the objects of a file that records none: what "mig release" writes with rolling upgrades, for every view, function and procedure and for no trigger', () => {
+        const { objects } = readSchemaFolder(folder());
+
+        expect(definitionsOf(release({ objects: releaseObjectsOf(objects) }))).toEqual(new Map([
+            ['view v', shortChecksum(objects[0].checksum)], ['function f(integer)', shortChecksum(objects[1].checksum)],
+            ['procedure p()', shortChecksum(objects[2].checksum)], ['function tf()', shortChecksum(objects[3].checksum)],
+        ]));
+    });
+
+    test('are not known for a file of the form before that records none', () => {
+        expect(definitionsOf(release({}))).toBeUndefined();
     });
 });

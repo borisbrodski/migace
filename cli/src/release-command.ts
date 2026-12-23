@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@openbrod/migace-core';
 import { fingerprintOf, writeScript } from '@openbrod/migace-postgresql';
-import { guardSnippets, readReleaseFile, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, releaseObjectsOf, shortChecksum, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@openbrod/migace-migql';
+import { definitionsOfObjects, guardSnippets, readReleaseFile, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, releaseObjectsOf, shortChecksum, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@openbrod/migace-migql';
 import { sameChecksum } from '@openbrod/migace-migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import type { Environment } from './environment.js';
@@ -84,8 +84,7 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             const fingerprint = fingerprintOf(writeScript(compiled.plan))!;
             // With rolling upgrades the release keeps the digest of every view, function and procedure: a later upgrade
             // must leave each as it is while instances of this release run.
-            const definitions = new Map(compiled.plan.objects.filter(object => object.kind !== 'trigger')
-                .map(object => [`${object.kind} ${object.identity}`, shortChecksum(object.checksum)]));
+            const definitions = definitionsOfObjects(compiled.plan.objects);
             // The release keeps what it ships: its snippets as their files have them, and the views, functions, procedures
             // and triggers of schema/. A database of this release can be built again from the release files alone.
             const release: ReleaseFile = {

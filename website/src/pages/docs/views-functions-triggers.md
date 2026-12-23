@@ -137,7 +137,13 @@ Views, functions and triggers
   v_order_totals        created
 ```
 
-In this one case the view is missing for a short time. If your application has to stay available during upgrades, `mig test` reports it. See [Zero-downtime changes](/docs/zero-downtime/).
+In this one case the view is missing for a short time. `mig compile` warns about it. If your application has to stay available during upgrades (`ha.enabled`), the warning is an error. See [Zero-downtime changes](/docs/zero-downtime/#views-and-functions).
+
+The same holds for a function or a procedure whose body PostgreSQL knows: one written with `begin atomic`, or with `return`. PostgreSQL records which columns such a body uses, and refuses the change of the column as it does for a view. The bookshop has one, `cancel_open_orders`. MIG-Ace drops it before the part and creates it again at the end of the run, with the permissions it had, together with the views and functions that are built on it. A function whose body is a text between `$$` is nothing to PostgreSQL until it is called, and stays.
+
+An object that is not in your schema folder, such as a view of an administrator, does not come back. The run says so, and writes its definition into the log of the ledger.
+
+Other things can use a column too: a rule, a policy, a trigger with `when` or `update of`, a generated column. MIG-Ace does not take those away. PostgreSQL refuses the part, and its message names what uses the column. Change it with a snippet first.
 
 ## Removing and renaming
 

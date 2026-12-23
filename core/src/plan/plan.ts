@@ -19,6 +19,11 @@ export interface Plan {
     install: PlanStatement[];
     /** Views, functions, procedures and triggers, in the order of the files. Every run brings them up to date after the snippets. */
     objects: PlanObject[];
+    /**
+     * A release of the project had views, functions, procedures or triggers. A script without objects then still drops
+     * what the ledger records as installed; without this, it leaves every object alone.
+     */
+    shippedObjects?: true;
     /** The extensions that the schema needs. A run stops before it changes anything when one is missing. */
     extensions: string[];
     /** What the build reports without stopping: limits of this version and findings for upgrades without downtime. */

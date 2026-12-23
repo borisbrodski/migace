@@ -2,11 +2,17 @@
 format: 2
 release: 1.1.0
 date: 2026-03-20
-fingerprint: s1:19df1321242062827a6e80ef0ab62e3b80d1db9ded4bc8c74af32d86862d2c6a
+fingerprint: s1:25de58dc0b7118161e9b8004d917b88d2c31e7833107f65593dc6d71b9487d73
 based-on: []
 checksums:
   01JF2A6QW3ZK8M4T7R9B5X0C1D: { name: 20260302-0900-customer-loyalty, parts: { add-column: v1:46ef9d6135ed, fill-existing: v1:1c27a3e76c95, make-mandatory: v1:a57b154477dd } }
   01JF4C9S2M7H5K3P8V6N1Y0E4R: { name: 20260309-1400-review-table, parts: { create-table: v1:fcd7c809cf3d, fk-book: v1:426a7335bcdb, fk-customer: v1:1b3fe3a75f4f, index-book: v1:3e42da17ec5e } }
+digests:
+  01JF2A6QW3ZK8M4T7R9B5X0C1D: t1:7c056e17b3d2
+  01JF4C9S2M7H5K3P8V6N1Y0E4R: t1:dd3125874b68
+  view v_order_totals: t1:e1885605ef15
+  function refresh_order_total(): t1:b93332d357d8
+  trigger trg_order_item_total on order_item: t1:2b60c1f25f09
 objects:
   - kind: view
     name: v_order_totals

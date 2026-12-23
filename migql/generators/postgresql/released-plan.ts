@@ -1,6 +1,6 @@
 import type { Plan } from '@openbrod/migace-core';
 import { loadSnippetTexts } from '../../src/project.js';
-import type { ReleaseSet } from '../../src/releases/guard.js';
+import { ReleaseSet } from '../../src/releases/guard.js';
 import { type CompileOptions, compileProject } from './plan.js';
 import { schemaOfRelease } from './released-objects.js';
 
@@ -32,5 +32,9 @@ export async function releasedPlan(releases: ReleaseSet, release: string, option
         return { lacking };
     }
     const loaded = await loadSnippetTexts(records.flatMap(record => record.text ?? []));
-    return { plan: (await compileProject(loaded, { ...options, schemaFolder: undefined, schema })).plan, lacking };
+    // What the release and the releases before it shipped: a release after it says nothing about a database at this one.
+    const reached = new ReleaseSet(releases.files.filter(each => releases.upTo(release).includes(each.release)));
+    // The way to a release is the past: no rolling upgrade runs its snippets, whatever they take away for a time.
+    const ranBeforeRolling = new Set(records.map(record => record.uid));
+    return { plan: (await compileProject(loaded, { ...options, schemaFolder: undefined, schema, releases: reached, ranBeforeRolling })).plan, lacking };
 }

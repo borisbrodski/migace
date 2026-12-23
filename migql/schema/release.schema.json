@@ -118,6 +118,14 @@
         "pattern": "^v\\d+:[0-9a-f]{12,64}$"
       }
     },
+    "digests": {
+      "description": "The digest of the text of every snippet of the list \"snippets\", by its uid, and of the statement of every object, by its kind and name.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^t\\d+:[0-9a-f]{12,64}$"
+      }
+    },
     "objects": {
       "description": "The views, functions, procedures and triggers that schema/ had at the release, in the order of its files.",
       "type": "array",

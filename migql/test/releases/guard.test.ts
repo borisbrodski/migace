@@ -150,6 +150,24 @@ describe('The oldest release that has given snippets', () => {
     });
 });
 
+// M7.15-AC-07
+describe('Whether a project ever shipped a view, function, procedure or trigger', () => {
+    const view = { kind: 'view', name: 'v_totals', statement: 'create view v_totals as select 1 as one;' };
+
+    test('is read from the objects of its release files, of any release', () => {
+        expect(new ReleaseSet([{ ...release('1.0.0', []), objects: [view] }, { ...release('1.1.0', ['1.0.0']), objects: [] }]).shippedObjects()).toBe(true);
+    });
+
+    test('is read from the digests of a release file of the form before', () => {
+        expect(new ReleaseSet([{ ...release('1.0.0', []), definitions: new Map([['view v_totals', 'd1']]) }]).shippedObjects()).toBe(true);
+    });
+
+    test('is no for releases without any, and for no release', () => {
+        expect(new ReleaseSet([{ ...release('1.0.0', []), objects: [], definitions: new Map() }, release('1.1.0', ['1.0.0'])]).shippedObjects()).toBe(false);
+        expect(new ReleaseSet([]).shippedObjects()).toBe(false);
+    });
+});
+
 describe('The guard of released snippets', () => {
     const set = new ReleaseSet([release('1.0.0', [], { A: { one: 'a1', two: 'a2' } })]);
 

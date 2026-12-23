@@ -7,6 +7,8 @@ import { folderWith } from '../plan/project-folder.js';
 import { fingerprintOf, LEDGER_FORMAT, readModel, runOn } from '@openbrod/migace-postgresql';
 import { bookshopBaseline, emptyDatabase } from './proof-support.js';
 import { baseline, BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf, scriptWith } from './support.js';
+import type { CompileOptions } from '../../generators/postgresql/plan.js';
+import { ReleaseSet } from '../../src/releases/guard.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const { bare, run, runFailing, rows, exec, schema } = createScriptDatabase();
@@ -383,6 +385,39 @@ describe('Replacing objects', () => {
     });
 });
 
+// M7.15-AC-07, question 126
+describe('The last objects that leave schema/', () => {
+    const shipped = new ReleaseSet([{ release: '1.0.0', date: '2026-03-20', basedOn: [], snippets: new Map(), changed: new Map(), objects: [{ kind: 'view', name: 'v_a', statement: 'create view v_a as select 1 as one;' }] }]);
+    const none = (options: CompileOptions = {}) => scriptWith(SNIPPET, { schemaFolder: folderWith({ '10-tables.sql': TABLES.replace('total integer', 'total integer, note varchar(10)') }), ...options });
+
+    test('are dropped by the script of a project whose release files have objects: the ledger says what it installed', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS, {}));
+
+        const notices = await run(await none({ releases: shipped }));
+
+        expect(objectNotices(notices)).toEqual(['trigger trg on order_item: dropped', 'view v_b: dropped', 'view v_a: dropped', 'function f(): dropped', 'procedure p(): dropped', 'function tf(): dropped',
+            'Views, functions, procedures and triggers: 0 created, 0 replaced, 6 dropped, 0 left alone.']);
+        expect(await identifiers()).toEqual({});
+        expect(await rows('select count(*)::integer as objects from mig_object')).toEqual([{ objects: 0 }]);
+    });
+
+    test('have both statements in a script with phases: the one before the parts of the phase finish, and the one at the end', async () => {
+        const script = await none({ releases: shipped, ha: true });
+
+        expect(script).toContain('select pg_temp.migace_objects_gone(array[]::text[])');
+        expect(script).toContain('select pg_temp.migace_objects_end(array[]::text[])');
+    });
+
+    test('leave the script of a project that never had an object as it was: it has no statement for objects', async () => {
+        const never = new ReleaseSet([{ release: '1.0.0', date: '2026-03-20', basedOn: [], snippets: new Map(), changed: new Map(), objects: [] }]);
+
+        expect(await none({ releases: never })).toBe(await none());
+        expect(await none()).not.toContain('select pg_temp.migace_objects_end(');
+        expect(await none({ releases: never, ha: true })).not.toContain('select pg_temp.migace_objects_gone(');
+    });
+});
+
 describe('Views that block a change of a column', () => {
     const WIDEN = { '20260302-0900-a': ['parts:', '  - widen:', '      do: alter table orders alter column total type bigint'] };
 
@@ -437,5 +472,128 @@ describe('Views that block a change of a column', () => {
         await runFailing(await scriptWithObjects(OBJECTS, { '20260302-0900-a': ['parts:', '  - widen:', '      do: alter table orders alter column total type date'] }));
 
         expect(Object.keys(await identifiers()).filter(name => name.startsWith('view')).sort()).toEqual(['view v_a', 'view v_b']);
+    });
+});
+
+// M7.15-AC-01
+describe('Functions and procedures with a body that PostgreSQL knows, which block a change of a column', () => {
+    const WIDEN = { '20260302-0900-a': ['parts:', '  - widen:', '      do: alter table orders alter column total type bigint'] };
+    const ROUTINES = [
+        'create function has_total() returns boolean begin atomic select exists (select 1 from orders where total > 0); end;',
+        'create procedure zero_totals() begin atomic update orders set total = 0; end;',
+        'create view v_has as select has_total() as yes;',
+        'create function seen() returns boolean return (select yes from v_has);',
+        'create function plain_total() returns bigint language sql as $$ select sum(total) from orders $$;',
+    ].join('\n');
+    const routines = async () => Object.keys(await identifiers()).filter(name => !name.startsWith('trigger')).sort();
+    const ALL = ['routine has_total', 'routine plain_total', 'routine seen', 'routine zero_totals', 'view v_has'];
+
+    test('go before the part, with the views and the functions built on them, and come back at the end of the run, with the permissions they had', async () => {
+        await bare();
+        await run(await scriptWithObjects(ROUTINES, {}));
+        await exec('revoke execute on function has_total() from public');
+        await exec("do $$ begin create role shop_reader; exception when duplicate_object then null; end $$");
+        await exec('grant execute on function has_total() to shop_reader');
+        await exec('grant select on v_has to public');
+        const before = await identifiers();
+
+        const notices = await run(await scriptWithObjects(ROUTINES, WIDEN));
+
+        expect(notices.slice(0, 3)).toEqual([
+            '20260302-0900-a, part widen: the views v_has go for a time. Those of schema/ are created again at the end of the run.',
+            '20260302-0900-a, part widen: the functions and procedures has_total(), seen(), zero_totals() go for a time. Those of schema/ are created again at the end of the run.',
+            '20260302-0900-a, part widen: done',
+        ]);
+        expect(objectNotices(notices)).toEqual(['function has_total(): created', 'procedure zero_totals(): created', 'view v_has: created', 'function seen(): created',
+            'Views, functions, procedures and triggers: 4 created, 0 replaced, 0 dropped, 1 left alone.']);
+        expect(await rows(`select has_function_privilege('public', 'has_total()', 'execute') as has_total, has_function_privilege('shop_reader', 'has_total()', 'execute') as reader,
+            has_function_privilege('public', 'zero_totals()', 'execute') as zero_totals,
+            has_function_privilege('public', 'seen()', 'execute') as seen, has_table_privilege('public', 'v_has', 'select') as v_has`))
+            .toEqual([{ has_total: false, reader: true, zero_totals: true, seen: true, v_has: true }]);
+        // The body of the other function is a text for PostgreSQL: nothing ties it to the column, and it stays.
+        expect((await identifiers())['routine plain_total']).toBe(before['routine plain_total']);
+        expect(await rows('select identity, saved_grants from mig_object where saved_grants is not null')).toEqual([]);
+    });
+
+    test('one that uses another column of the table stays, and so does a view on another column', async () => {
+        const others = `${ROUTINES}\ncreate function count_ids() returns bigint begin atomic select count(id) from orders; end;\ncreate view v_ids as select id from orders;`;
+        await bare();
+        await run(await scriptWithObjects(others, {}));
+        const before = await identifiers();
+
+        const notices = await run(await scriptWithObjects(others, WIDEN));
+
+        expect(notices.filter(notice => notice.includes('go for a time')).join('\n')).not.toMatch(/count_ids|v_ids/);
+        const after = await identifiers();
+        expect([after['routine count_ids'], after['view v_ids']]).toEqual([before['routine count_ids'], before['view v_ids']]);
+    });
+
+    test('one that is not in the script is named, and its definition is written into the log with its permissions', async () => {
+        await bare();
+        await run(await scriptWithObjects(ROUTINES, {}));
+        await exec('create function admin_total() returns bigint begin atomic select sum(total) from orders; end');
+        await exec('revoke execute on function admin_total() from public');
+
+        const notices = await run(await scriptWithObjects(ROUTINES, WIDEN));
+
+        expect(notices).toContain('20260302-0900-a, part widen: the function admin_total() uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.');
+        expect(notices).toContain('20260302-0900-a, part widen: the functions and procedures admin_total(), has_total(), seen(), zero_totals() go for a time. Those of schema/ are created again at the end of the run.');
+        const [{ message }] = await rows("select message from mig_log where event = 'routine dropped'");
+        expect(message).toMatch(/^CREATE OR REPLACE FUNCTION "?shop_\d+"?\.admin_total\(\)[^]*BEGIN ATOMIC[^]*;\nrevoke execute on function "?shop_\d+"?\.admin_total\(\) from public$/);
+        expect(await routines()).toEqual(ALL);
+    });
+
+    test('one that the script no longer has goes before the part that drops its column, with its definition in the log, and leaves the ledger at the end', async () => {
+        await bare();
+        await run(await scriptWithObjects(ROUTINES, {}));
+        const without = ROUTINES.split('\n').filter(line => !/has_total|zero_totals|v_has|seen/.test(line)).join('\n').replace('sum(total)', 'count(*)');
+        const dropped = scriptWith({ '20260302-0900-a': ['parts:', '  - drop-total:', '      do: alter table orders drop column total'] },
+            { schemaFolder: folderWith({ '10-tables.sql': TABLES.replace(', total integer', ''), '20-objects.sql': without }) });
+
+        const notices = await run(await dropped);
+
+        expect(notices.filter(notice => notice.includes('not in schema/')).map(notice => notice.split(' uses ')[0])).toEqual([
+            '20260302-0900-a, part drop-total: the view v_has', '20260302-0900-a, part drop-total: the function has_total()',
+            '20260302-0900-a, part drop-total: the function seen()', '20260302-0900-a, part drop-total: the procedure zero_totals()',
+        ]);
+        expect(objectNotices(notices)).toEqual(['function plain_total(): replaced', 'view v_has: dropped', 'function has_total(): dropped', 'function seen(): dropped', 'procedure zero_totals(): dropped',
+            'Views, functions, procedures and triggers: 0 created, 1 replaced, 4 dropped, 0 left alone.']);
+        expect(await routines()).toEqual(['routine plain_total']);
+        expect(await rows('select kind, identity from mig_object order by identity')).toEqual([{ kind: 'function', identity: 'plain_total()' }]);
+    });
+
+    test('the change runs in the same transaction as the drop: when it fails, they are still there', async () => {
+        await bare();
+        await run(await scriptWithObjects(ROUTINES, {}));
+        const before = await identifiers();
+
+        await runFailing(await scriptWithObjects(ROUTINES, { '20260302-0900-a': ['parts:', '  - widen:', '      do: alter table orders alter column total type date'] }));
+
+        expect(await identifiers()).toEqual(before);
+    });
+
+    test('a run that fails after the drop leaves them missing; the next run creates them', async () => {
+        await bare();
+        await run(await scriptWithObjects(ROUTINES, {}));
+        const failing = { ...WIDEN, '20260303-0900-b': ['parts:', '  - broken:', '      do: delete from no_such_table'] };
+
+        await runFailing(await scriptWithObjects(ROUTINES, failing));
+        expect(await routines()).toEqual(['routine plain_total']);
+
+        await exec('create table no_such_table (id bigint)');
+        await run(await scriptWithObjects(ROUTINES, failing));
+        expect(await routines()).toEqual(ALL);
+    });
+
+    test('one that something else is built on, such as a default of a column, stops the part: PostgreSQL names what depends on it, and nothing goes', async () => {
+        await bare();
+        await run(await scriptWithObjects(ROUTINES, {}));
+        await exec('alter table order_item alter column price set default (case when has_total() then 1 else 0 end)');
+        const before = await identifiers();
+
+        const { error } = await runFailing(await scriptWithObjects(ROUTINES, WIDEN));
+
+        expect(error).toContain('cannot drop function has_total() because other objects depend on it: default value for column price of table order_item depends on function has_total()');
+        expect(await identifiers()).toEqual(before);
     });
 });

@@ -38,7 +38,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout',
-    'failed', 'failed_at', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint',
+    'failed', 'failed_at', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
 /** The snippet under which the statements of an install are recorded in the ledger. */
@@ -339,10 +339,11 @@ function installSections(plan: Plan): Section[] {
 /**
  * After the snippets: every view, function, procedure and trigger of the schema folder, in the order of the files.
  * The ledger knows the checksum of what it installed; only what changed or is missing is replaced. Then the objects
- * that the ledger has and the script no longer has are dropped. A script without objects leaves them all alone.
+ * that the ledger has and the script no longer has are dropped. The script of a project that never had an object
+ * leaves them all alone; where a release had one, a script without objects still drops what the ledger records.
  */
 function objectSections(plan: Plan): Section[] {
-    if (plan.objects.length === 0) {
+    if (plan.objects.length === 0 && !plan.shippedObjects) {
         return [];
     }
     return [
@@ -352,7 +353,7 @@ function objectSections(plan: Plan): Section[] {
             // A script with phases says for every object whether it waits for the phase finish.
             sql: `select pg_temp.migace_object(${literal(object.kind)}, ${literal(object.name)}, ${literal(object.identity)}, ${literal(object.table)}, ${literal(object.checksum)},\n    ${literal(object.sql)},\n    ${literal(orReplace(object))},\n    ${list(object.extras)}${plan.ha ? `, ${literal(object.phase ?? 'start')}` : ''})`,
         })),
-        statement(`select pg_temp.migace_objects_end(${list(plan.objects.map(object => `${object.kind} ${object.identity}`))})`),
+        statement(`select pg_temp.migace_objects_end(${objectList(plan)})`),
     ];
 }
 
@@ -371,7 +372,10 @@ function dropGone(t: (name: string) => string): string {
             v_left := array[]::text[];
             foreach v_name in array v_views loop
                 begin
-                    execute format('drop view if exists %s', pg_temp.migace_qualified(v_name));
+                    -- What went before a part, or by hand, is only taken out of the ledger.
+                    if pg_temp.migace_object_exists('view', v_name, v_name, null) then
+                        execute format('drop view %s', pg_temp.migace_qualified(v_name));
+                    end if;
                     perform pg_temp.migace_dropped('view', v_name);
                 exception when dependent_objects_still_exist then
                     get stacked diagnostics v_message = message_text, v_detail = pg_exception_detail;
@@ -385,7 +389,9 @@ function dropGone(t: (name: string) => string): string {
         end loop;
         for v_row in select o.kind, o.identity from ${t('object')} o where o.kind in ('function', 'procedure') and (o.kind || ' ' || o.identity) <> all(p_script)
                 order by o.identity loop
-            execute format('drop %s if exists %s', v_row.kind, pg_temp.migace_routine(split_part(v_row.identity, '(', 1), v_row.identity));
+            if pg_temp.migace_object_exists(v_row.kind, split_part(v_row.identity, '(', 1), v_row.identity, null) then
+                execute format('drop %s %s', v_row.kind, pg_temp.migace_routine(split_part(v_row.identity, '(', 1), v_row.identity));
+            end if;
             perform pg_temp.migace_dropped(v_row.kind, v_row.identity);
         end loop;
 `;
@@ -394,14 +400,19 @@ function dropGone(t: (name: string) => string): string {
 /**
  * In a script with phases, before the snippets: the phase finish drops the views, functions, procedures and triggers
  * that the script no longer has before its parts run. One of them may use a column that a finish part drops, and
- * PostgreSQL refuses to drop a column that a view or a function with a body in SQL uses. A script without objects
- * leaves them all alone, here as at its end.
+ * PostgreSQL refuses to drop a column that a view or a function with a body in SQL uses. The script of a project
+ * that never had an object leaves them all alone, here as at its end.
  */
 function goneObjectSections(plan: Plan): Section[] {
-    if (!plan.ha || plan.objects.length === 0) {
+    if (!plan.ha || (plan.objects.length === 0 && !plan.shippedObjects)) {
         return [];
     }
-    return [statement(`select pg_temp.migace_objects_gone(${list(plan.objects.map(object => `${object.kind} ${object.identity}`))})`)];
+    return [statement(`select pg_temp.migace_objects_gone(${objectList(plan)})`)];
+}
+
+/** The objects of the script, as the ledger names them. A list without any is an empty array: null would compare with nothing. */
+function objectList(plan: Plan): string {
+    return plan.objects.length === 0 ? 'array[]::text[]' : list(plan.objects.map(object => `${object.kind} ${object.identity}`));
 }
 
 /** A function or a procedure gets its new body without being dropped: `create` becomes `create or replace`. */
@@ -410,6 +421,11 @@ function orReplace(object: PlanObject): string | undefined {
         return undefined;
     }
     return object.sql.replace(/^((?:\s*--[^\n]*\n)*\s*create)(?!\s+or\s+replace\b)/i, '$1 or replace');
+}
+
+/** The functions and procedures of the script, as a JSON text: one that had to go before a part comes back at the end of the run. */
+function routinesOf(plan: Plan): string {
+    return JSON.stringify(plan.objects.filter(object => object.kind === 'function' || object.kind === 'procedure').map(object => `${object.kind} ${object.identity}`));
 }
 
 /** The views of the script, as a JSON text: a view that had to go for another reason is created again from it. */
@@ -554,7 +570,7 @@ $migace$`)] : []),
     where trim(name) <> ''), false)`),
         statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false)`),
-        statement(`select set_config('migace.views', ${literal(viewsOf(plan))}, false)`),
+        statement(`select set_config('migace.views', ${literal(viewsOf(plan))}, false), set_config('migace.routines', ${literal(routinesOf(plan))}, false)`),
         // One run at a time. A run that waits here must not hold a transaction open: "create index concurrently" of the run
         // that has the lock waits for every older transaction, and the two would wait for each other. So the wait is a loop
         // that ends its transaction before every pause.
@@ -1228,25 +1244,67 @@ begin
     end if;
 end
 $migace$`,
+        `create or replace function pg_temp.migace_routine_label(p_routine oid, p_qualified boolean) returns text language sql as $migace$
+    -- A function or a procedure as the ledger and a statement name it: "function total_of(bigint)".
+    select case p.prokind when 'p' then 'procedure ' else 'function ' end || case when p_qualified then pg_temp.migace_qualified(p.proname) else p.proname::text end
+        || '(' || oidvectortypes(p.proargtypes) || ')'
+    from pg_proc p where p.oid = p_routine
+$migace$`,
+        `create or replace function pg_temp.migace_routine_grants(p_routine oid) returns text language sql as $migace$
+    -- The permissions on a function or a procedure that differ from those of a new one, as statements that set them again.
+    select string_agg(line, E'\\n' order by position, line) from (
+        select 1 as position, format('revoke execute on %s from public', pg_temp.migace_routine_label(p.oid, true)) as line from pg_proc p
+        where p.oid = p_routine and p.proacl is not null and not exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0)
+        union all
+        select 2, format('grant execute on %s to %s', pg_temp.migace_routine_label(p.oid, true), quote_ident(pg_get_userbyid(a.grantee))) from pg_proc p, aclexplode(p.proacl) a
+        where p.oid = p_routine and a.grantee not in (0, p.proowner)
+    ) as lines
+$migace$`,
+        `create or replace function pg_temp.migace_using(p_relation oid, p_attnum integer) returns table (class oid, object oid) language sql as $migace$
+    -- What PostgreSQL ties to a column and a run can take away and bring back: the views that use it, the functions and
+    -- procedures whose body PostgreSQL knows (begin atomic, or return), and the views and routines built on those.
+    with recursive found (class, object, top) as (
+        select 'pg_class'::regclass::oid, p_relation, true
+        union
+        select u.class, u.object, false from found f
+        join pg_depend d on d.refclassid = f.class and d.refobjid = f.object and (not f.top or d.refobjsubid = p_attnum)
+            and d.classid in ('pg_rewrite'::regclass, 'pg_proc'::regclass)
+        left join pg_rewrite r on d.classid = 'pg_rewrite'::regclass and r.oid = d.objid
+        left join pg_class v on v.oid = r.ev_class and v.relkind in ('v', 'm')
+        cross join lateral (select case when d.classid = 'pg_proc'::regclass then d.classid else 'pg_class'::regclass end::oid as class,
+            case when d.classid = 'pg_proc'::regclass then d.objid else v.oid end as object) u
+        where u.object is not null and (u.class, u.object) is distinct from (f.class, f.object)
+    )
+    select class, object from found where not top
+$migace$`,
         `create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
 declare
     v_column text;
     v_table oid;
     v_attnum integer;
     v_views oid[] := array[]::oid[];
+    v_routines oid[] := array[]::oid[];
     v_view record;
+    v_routine record;
     v_known jsonb := current_setting('migace.views')::jsonb;
+    v_script jsonb := current_setting('migace.routines')::jsonb;
     v_gone text[] := array[]::text[];
+    v_left text[];
+    v_drops text[];
+    v_drop text;
+    v_message text;
+    v_detail text;
 begin
     foreach v_column in array p_columns loop
         v_table := to_regclass(pg_temp.migace_qualified(split_part(v_column, '.', 1)));
         select a.attnum into v_attnum from pg_attribute a
         where a.attrelid = v_table and a.attname = substr(v_column, length(split_part(v_column, '.', 1)) + 2) and a.attnum > 0 and not a.attisdropped;
         if v_attnum is not null then
-            v_views := v_views || array(select pg_temp.migace_views_using(v_table, v_attnum));
+            v_views := v_views || array(select u.object from pg_temp.migace_using(v_table, v_attnum) u where u.class = 'pg_class'::regclass);
+            v_routines := v_routines || array(select u.object from pg_temp.migace_using(v_table, v_attnum) u where u.class = 'pg_proc'::regclass);
         end if;
     end loop;
-    if cardinality(v_views) = 0 then
+    if cardinality(v_views) = 0 and cardinality(v_routines) = 0 then
         return;
     end if;
     perform pg_temp.migace_no_materialized(v_views, 'a column that this part changes');
@@ -1264,11 +1322,50 @@ begin
                 p_snippet, p_part, v_view.relname;
         end if;
     end loop;
-    for v_view in select c.oid from pg_class c where c.oid = any(v_views) order by c.oid desc loop
-        execute format('drop view if exists %s cascade', v_view.oid::regclass);
+    if cardinality(v_views) > 0 then
+        perform pg_temp.migace_log('views dropped', p_snippet, p_part, null, array_to_string(v_gone, ', '));
+        raise notice '%, part %: the views % go for a time. Those of schema/ are created again at the end of the run.', p_snippet, p_part, array_to_string(v_gone, ', ');
+    end if;
+    v_gone := array[]::text[];
+    for v_routine in select p.oid, split_part(pg_temp.migace_routine_label(p.oid, false), ' ', 1) as kind,
+            substr(pg_temp.migace_routine_label(p.oid, false), strpos(pg_temp.migace_routine_label(p.oid, false), ' ') + 1) as identity
+            from pg_proc p where p.oid = any(v_routines) order by 3 loop
+        v_gone := v_gone || v_routine.identity;
+        if v_script ? (v_routine.kind || ' ' || v_routine.identity) then
+            -- A function or a procedure of the script comes back at the end of the run too, with the permissions it had.
+            insert into ${t('object')} (kind, identity, checksum, saved_grants) values (v_routine.kind, v_routine.identity, null, pg_temp.migace_routine_grants(v_routine.oid))
+            on conflict (kind, identity) do update set saved_grants = excluded.saved_grants;
+        else
+            perform pg_temp.migace_log('routine dropped', p_snippet, p_part, null,
+                rtrim(pg_get_functiondef(v_routine.oid), E'; \\n') || coalesce(E';\\n' || pg_temp.migace_routine_grants(v_routine.oid), ''));
+            raise notice '%, part %: the % % uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.',
+                p_snippet, p_part, v_routine.kind, v_routine.identity;
+        end if;
     end loop;
-    perform pg_temp.migace_log('views dropped', p_snippet, p_part, null, array_to_string(v_gone, ', '));
-    raise notice '%, part %: the views % go for a time. Those of schema/ are created again at the end of the run.', p_snippet, p_part, array_to_string(v_gone, ', ');
+    if cardinality(v_routines) > 0 then
+        perform pg_temp.migace_log('routines dropped', p_snippet, p_part, null, array_to_string(v_gone, ', '));
+        raise notice '%, part %: the functions and procedures % go for a time. Those of schema/ are created again at the end of the run.',
+            p_snippet, p_part, array_to_string(v_gone, ', ');
+    end if;
+    -- One of them may be built on another: what nothing of the list is built on goes first. Nothing else goes with them:
+    -- when something else is built on one, such as a default of a column, PostgreSQL refuses and the part stops.
+    v_drops := array(select format('drop view %s', c.oid::regclass) from pg_class c where c.oid = any(v_views) order by c.oid desc)
+        || array(select 'drop ' || pg_temp.migace_routine_label(p.oid, true) from pg_proc p where p.oid = any(v_routines) order by p.oid desc);
+    while cardinality(v_drops) > 0 loop
+        v_left := array[]::text[];
+        foreach v_drop in array v_drops loop
+            begin
+                execute v_drop;
+            exception when dependent_objects_still_exist then
+                get stacked diagnostics v_message = message_text, v_detail = pg_exception_detail;
+                v_left := v_left || v_drop;
+            end;
+        end loop;
+        if cardinality(v_left) = cardinality(v_drops) then
+            raise exception using message = v_message || ': ' || replace(v_detail, E'\\n', '; '), errcode = '2BP01';
+        end if;
+        v_drops := v_left;
+    end loop;
 end
 $migace$`,
         `create or replace function pg_temp.migace_replace_view(p_name text, p_sql text) returns void language plpgsql as $migace$

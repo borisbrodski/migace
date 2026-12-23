@@ -113,6 +113,7 @@ describe('A release file with its snippets', () => {
         snippets: new Map([LOYALTY, REVIEW].filter(uid => !changed.includes(uid)).map(uid => [uid, recorded(uid)])),
         changed: new Map(changed.map(uid => [uid, { ...recorded(uid), reason: 'A reason' }])),
         texts: new Map(Object.entries(TEXTS)),
+        objects: [{ kind: 'view', name: 'v_customer', statement: 'create view v_customer as select id from customer' }],
     }));
     const NEVER = 'A release file is written by "mig release" and never edited.';
 
@@ -134,23 +135,48 @@ describe('A release file with its snippets', () => {
     test('whose copy of a snippet does not give a recorded checksum was edited: an error with the file, the snippet and the part', () => {
         const releases = readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace('set loyalty_points = 0', 'set loyalty_points = 1')) }));
 
-        expect(shown(releases.problems)).toEqual([`1.1.0.yaml:11:5: The release file was edited: its copy of the snippet 20260302-0900-customer-loyalty (${LOYALTY}) `
+        expect(shown(releases.problems)).toEqual([`1.1.0.yaml:19:5: The release file was edited: its copy of the snippet 20260302-0900-customer-loyalty (${LOYALTY}) `
             + `does not give the recorded checksum of the part "fill-existing". ${NEVER}`]);
         expect(releases.files).toEqual([]);
     });
 
-    // M7.11-AC-04
-    test('is as it was written when only a comment or a space of a copy differs: the checksums are those of the parts', () => {
-        const releases = readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace('set loyalty_points = 0', 'set   loyalty_points = 0   # nobody has points')) }));
+    // M7.15-AC-04: the checksums are those of the parts; the digest is that of the whole text
+    test.each([
+        ['a comment and a space', (text: string) => text.replace('set loyalty_points = 0', 'set   loyalty_points = 0   # nobody has points')],
+        ['a doc', (text: string) => text.replace('      - fill-existing:\n', '      - fill-existing:\n          doc: Nobody has points yet.\n')],
+        ['a comment before its first line', (text: string) => text.replace('  - migration: 20260302-0900-customer-loyalty\n', '  - # The points of a customer.\n    migration: 20260302-0900-customer-loyalty\n')],
+    ])('whose copy of a snippet differs in %s only was edited too: its text does not give the recorded digest', (_, edit) => {
+        const releases = readReleases(folderWith({ '1.1.0.yaml': written(edit) }));
 
-        expect(releases.problems).toEqual([]);
+        expect(shown(releases.problems)).toEqual([`1.1.0.yaml:19:5: The release file was edited: its copy of the snippet 20260302-0900-customer-loyalty (${LOYALTY}) `
+            + `does not give the recorded digest of its text. ${NEVER}`]);
+        expect(releases.files).toEqual([]);
+    });
+
+    // M7.15-AC-04
+    test('whose statement of an object differs from what was written was edited: an error with the file and the object', () => {
+        const releases = readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace('select id from customer', 'select id, name from customer')) }));
+
+        expect(shown(releases.problems)).toEqual([`1.1.0.yaml:14:5: The release file was edited: the statement of the view v_customer does not give its recorded digest. ${NEVER}`]);
+    });
+
+    // M7.15-AC-04
+    test('that lost a digest, or has one for what it does not have, was edited', () => {
+        const without = readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace(/^ {2}view v_customer: t1:.*\n/m, '').replace(new RegExp(`^  ${REVIEW}: t1:.*\\n`, 'm'), '')) }));
+        const more = readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace('digests:\n', 'digests:\n  view v_gone: t1:9f3e21ab77c0\n')) }));
+
+        expect(shown(without.problems)).toEqual([
+            `1.1.0.yaml:24:5: The release file was edited: its copy of the snippet 20260309-1400-review-table (${REVIEW}) has no digest under "digests". ${NEVER}`,
+            `1.1.0.yaml:12:5: The release file was edited: the view v_customer has no digest under "digests". ${NEVER}`,
+        ]);
+        expect(shown(more.problems)).toEqual([`1.1.0.yaml:10:3: The release file was edited: "digests" has view v_gone, which the file does not have. ${NEVER}`]);
     });
 
     // M7.11-AC-04
     test.each([
-        ['a part more', (text: string) => text.replace('      - fill-existing:', '      - one-more:\n          do: delete from customer\n      - fill-existing:'), '11:5', 'has the part "one-more", which the file does not record'],
-        ['a part less', (text: string) => text.replace('      - fill-existing:\n          do: update customer set loyalty_points = 0\n', ''), '11:5', 'has no part "fill-existing"'],
-        ['another name', (text: string) => text.replace('migration: 20260302-0900-customer-loyalty', 'migration: 20260302-0800-customer-loyalty'), '11:5', 'has the name 20260302-0800-customer-loyalty'],
+        ['a part more', (text: string) => text.replace('      - fill-existing:', '      - one-more:\n          do: delete from customer\n      - fill-existing:'), '19:5', 'has the part "one-more", which the file does not record'],
+        ['a part less', (text: string) => text.replace('      - fill-existing:\n          do: update customer set loyalty_points = 0\n', ''), '19:5', 'has no part "fill-existing"'],
+        ['another name', (text: string) => text.replace('migration: 20260302-0900-customer-loyalty', 'migration: 20260302-0800-customer-loyalty'), '19:5', 'has the name 20260302-0800-customer-loyalty'],
     ])('whose copy of a snippet has %s was edited', (_, edit, place, what) => {
         const releases = readReleases(folderWith({ '1.1.0.yaml': written(edit) }));
 
@@ -163,7 +189,7 @@ describe('A release file with its snippets', () => {
         const more = readReleases(folderWith({ '1.1.0.yaml': written(text => text.replace(/^ {2}01JF4C.*\n/m, '')) }));
 
         expect(shown(without.problems)).toEqual([`1.1.0.yaml:8:3: The release file was edited: the snippet 20260309-1400-review-table (${REVIEW}) is recorded, and the list "snippets" does not have it. ${NEVER}`]);
-        expect(shown(more.problems)).toEqual([`1.1.0.yaml:17:5: The release file was edited: the list "snippets" has the snippet ${REVIEW}, which the file does not record. ${NEVER}`]);
+        expect(shown(more.problems)).toEqual([`1.1.0.yaml:25:5: The release file was edited: the list "snippets" has the snippet ${REVIEW}, which the file does not record. ${NEVER}`]);
     });
 
     // M7.11 choice 1

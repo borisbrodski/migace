@@ -27,6 +27,12 @@ describe('mig test in the bookshop', () => {
             '1.0.0      test data: customer, order_status, orders, revi… ok',
             '1.0.0      compared: A = B                                  ok',
             '1.0.0      run again: nothing left to do                    ok',
+            // M7.15-AC-02: one more upgrade, from the newest release as the release files have it
+            'at 1.2.1   the release 1.2.1 on baseline 1.0.0              ok',
+            'at 1.2.1   migrated: 1 snippet, 1 part                      ok',
+            'at 1.2.1   test data: no rows                               ok',
+            'at 1.2.1   compared: A = B                                  ok',
+            'at 1.2.1   run again: nothing left to do                    ok',
             'install    installed on an empty database                   ok',
             'install    compared: A = installed                          ok',
             'install    run again: nothing left to do                    ok',
@@ -317,7 +323,7 @@ describe('The options of mig test', () => {
 
         expect((await mig(['test', '--dump', dumps], { cwd: folder })).code).toBe(0);
 
-        expect(fs.readdirSync(dumps).sort()).toEqual(['1.0.0.sql', 'expected.sql', 'install.sql']);
+        expect(fs.readdirSync(dumps).sort()).toEqual(['1.0.0.sql', 'expected.sql', 'install.sql', 'release-1.2.1-from-1.0.0.sql']);
         const database = await PGLITE.create();
         try {
             await loadStatements(database, statementsOf(fs.readFileSync(path.join(dumps, '1.0.0.sql'), 'utf8')).map(each => ({ ...each, file: '1.0.0.sql' })));

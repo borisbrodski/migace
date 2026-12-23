@@ -76,8 +76,8 @@
     {
       "name": "script: the setting of the fingerprint stays in the session",
       "file": "databases/postgresql/src/script.ts",
-      "text": "'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint',",
-      "replacement": "'replace_objects', 'mode', 'views', 'part_doc',"
+      "text": "'replace_objects', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',",
+      "replacement": "'replace_objects', 'mode', 'views', 'routines', 'part_doc',"
     },
     {
       "name": "runner: the fingerprint line is a marker",
@@ -190,8 +190,8 @@
     {
       "name": "release file: the fingerprint must be there",
       "file": "migql/src/releases/release-file.ts",
-      "text": "const OPTIONAL = ['fingerprint', 'ha-relevant', 'changed', 'definitions'];",
-      "replacement": "const OPTIONAL = ['ha-relevant', 'changed', 'definitions'];"
+      "text": "const OPTIONAL = ['fingerprint', 'ha-relevant', 'changed', 'definitions', 'digests'];",
+      "replacement": "const OPTIONAL = ['ha-relevant', 'changed', 'definitions', 'digests'];"
     },
     {
       "name": "release file: any fingerprint is read",

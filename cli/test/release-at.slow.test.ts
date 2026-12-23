@@ -18,7 +18,7 @@ const VIEWS = 'schema/20-views.sql';
 const orders = (...more: string[]) => `create table orders (\n  id bigint primary key,\n  total integer not null,\n  note varchar(200)${more.map(each => `,\n  ${each}`).join('')}\n);\n`;
 const view = (columns: string) => `-- What the shop shows of an order.\ncreate view v_orders as select ${columns} from orders;\ncomment on view v_orders is 'For the shop';\n`;
 /** A release file in the form before the releases kept what they shipped: with the checksums only. */
-const inTheFormBefore = (text: string) => text.replace('format: 2\n', '').replace('\nchecksums:', '\nsnippets:').replace(/\nobjects:[^]*$/, '\n');
+const inTheFormBefore = (text: string) => text.replace('format: 2\n', '').replace('\nchecksums:', '\nsnippets:').replace(/\n(?:digests|objects):[^]*$/, '\n');
 
 const run = (repository: TestRepository, args: string[]) => mig(args, { cwd: repository.folder, env: repository.env });
 const read = (repository: TestRepository, name: string) => fs.readFileSync(path.join(repository.folder, name), 'utf8');

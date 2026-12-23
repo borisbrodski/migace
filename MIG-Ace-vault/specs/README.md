@@ -50,7 +50,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.12 The new version before `finish`](m7-12-the-new-version-before-finish.md) | done; questions 129 to 132; see the [journal](../journal/2026-12-23-m7-12-the-new-version-before-finish.md) |
 | [M7.13 Switching rolling upgrades on and off](m7-13-switching-rolling-upgrades-on-and-off.md) | open; next |
 | [M7.14 Ways to run `start` in a cluster](m7-14-ways-to-run-start.md) | open; after M7.13 |
-| [M7.15 Corrections after the review of M7.11](m7-15-corrections.md) | open; before M7.12 goes on |
+| [M7.15 Corrections after the review of M7.11](m7-15-corrections.md) | done, after M7.12; questions 133 to 136; see the [journal](../journal/2026-12-23-m7-15-corrections.md) |
 | [M8.1 The VS Code extension and the schemas in the project](m8-1-vscode-extension-and-schemas.md) | open |
 | [M8.2 Names from the state of a part](m8-2-names-from-the-state-of-a-part.md) | open; after M8.1 |
 | [M10.1 Two views of the documentation](m10-1-two-views-of-the-documentation.md) | open; the two first pages go to the owner first |

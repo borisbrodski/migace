@@ -1,6 +1,6 @@
 import { compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type SchemaModel, stillWorks } from '@openbrod/migace-core';
-import { type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
-import { applied, insertTestRows, readModel, runPhase, runWithTestData, writeScript } from '@openbrod/migace-postgresql';
+import { definitionsOf, type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
+import { applied, insertTestRows, readModel, runPhase, runWithTestData, takenAway, writeScript } from '@openbrod/migace-postgresql';
 import { count } from './compile-command.js';
 import type { Ha } from './ha.js';
 import type { Project } from './project.js';
@@ -43,7 +43,7 @@ export async function proveRollingUpgrades(input: RollingUpgrades): Promise<void
             }
         }
     }
-    const without = ha.range.filter(release => release.definitions === undefined).map(release => release.release);
+    const without = ha.range.filter(release => definitionsOf(release) === undefined).map(release => release.release);
     if (without.length > 0) {
         proof.note(`note: the release file${without.length === 1 ? '' : 's'} of ${without.join(', ')} ${without.length === 1 ? 'records' : 'record'} no views and functions. `
             + `Whether those of ${without.length === 1 ? 'this release' : 'these releases'} are still as they were is not checked.`);
@@ -136,6 +136,7 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     if (start.failure) {
         return proof.stopped(label, 'start', start.failure, baseline.name, where);
     }
+    const nothingMissed = await nothingTakenAway(input, database, 'start', name, label);
     if (broken.length > 0) {
         return proof.step(label, `start: ${name} no longer works`, false, [
             ...broken.flatMap(({ part, findings }) => [
@@ -144,6 +145,9 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
             ]),
             `  Instances of the release ${name} run during the phase start. A part that takes from them what they use belongs in the phase finish: add "phase: finish" to it.`,
         ]);
+    }
+    if (!nothingMissed) {
+        return false;
     }
     const first = await applied(database, schema, prefix);
     proof.step(label, `start: ${count(first.snippets, 'snippet')}, ${count(first.parts, 'part')}; ${name} still works`, true);
@@ -158,6 +162,9 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     if (finish.failure) {
         return proof.stopped(label, 'finish', finish.failure, baseline.name, where);
     }
+    if (!await nothingTakenAway(input, database, 'finish', name, label)) {
+        return false;
+    }
     const second = await applied(database, schema, prefix);
     const differences = compare(input.expected, await readModel(database, schema, prefix));
     if (differences.length > 0) {
@@ -170,6 +177,22 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     proof.step(label, `finish: ${count(second.snippets, 'snippet')}, ${count(second.parts, 'part')}; A = finished`, true);
     // A missing test row on the way to the release fails the walk; its other steps were still reported.
     return covered && proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);
+}
+
+/**
+ * A run drops the views, functions and procedures that use a column before the part that drops the column or gives
+ * it another type, and brings back what `schema/` has at its end. With the application stopped that is a gap nobody
+ * sees. In a rolling upgrade the application runs during both phases and would miss them. The build of the script
+ * reports what `schema/` shows; here the run itself says what it took away, also of what only the release had.
+ */
+async function nothingTakenAway(input: RollingUpgrades, database: Database, phase: 'start' | 'finish', release: string, label: string): Promise<boolean> {
+    const { proof, project } = input;
+    const gone = await takenAway(database, project.settings.get<string>('postgresql.schema'), project.settings.get<string>('ledger.prefix'));
+    return gone.length === 0 || proof.step(label, `${phase}: views or functions go for a time`, false, [
+        ...gone.map(each => `✗ ${each.snippet}, part ${each.part}: the ${each.what} ${each.names} go before this part, in the walk from the release ${release}`),
+        `  The application runs during the phase ${phase} and would miss them: a run brings back what ${project.settings.get<string>('schema')}/ has only at its end.`,
+        '  Change the column in a way that leaves them, such as a new column next to the old one, or take them out of schema/ a release earlier.',
+    ]);
 }
 
 /**
@@ -219,11 +242,13 @@ async function finishedAt(database: Database, schema: string, prefix: string, fi
  * definition still, or be gone from `schema/`: then it stays until the phase `finish` drops it.
  */
 function objectsKept(input: RollingUpgrades, release: ReleaseFile, label: string): boolean {
-    if (release.definitions === undefined || release.definitions.size === 0) {
+    // A release that was made without rolling upgrades records no digests: they follow from the objects that its file keeps.
+    const definitions = definitionsOf(release);
+    if (definitions === undefined || definitions.size === 0) {
         return true;
     }
     const now = new Map(input.plan.objects.map(object => [nameOf(object), shortChecksum(object.checksum)]));
-    const changed = [...release.definitions].filter(([name, digest]) => now.has(name) && now.get(name) !== digest).map(([name]) => name);
+    const changed = [...definitions].filter(([name, digest]) => now.has(name) && now.get(name) !== digest).map(([name]) => name);
     const text = `views and functions of ${release.release}`;
     if (changed.length === 0) {
         return input.proof.step(label, `${text}: as they were`, true);

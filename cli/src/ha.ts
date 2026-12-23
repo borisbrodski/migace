@@ -118,3 +118,14 @@ export function notNewerThanHaBaseline(project: Project, snippets: Array<{ uid: 
             + 'The proof starts every walk at the baseline of the dumps. Move the HA baseline first: mig ha-baseline <release>.');
     }
 }
+
+/**
+ * The snippets that no rolling upgrade runs: every database of a rolling upgrade is at the HA baseline or later, and
+ * has run what that release has. While no release is relevant, no rolling upgrade can start from a release of today;
+ * the first one starts at a release that is still to come, which has every snippet that is released now.
+ */
+export function ranBeforeRolling(ha: Ha): Set<string> {
+    return ha.baseline === undefined
+        ? new Set(ha.files.flatMap(file => [...file.snippets.keys(), ...file.changed.keys()]))
+        : snippetsUpTo(ha.files, ha.baseline);
+}

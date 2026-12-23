@@ -220,7 +220,8 @@ describe('mig archive', () => {
             if (file) {
                 write(released, file, later[file]);
             }
-            expect((await mig(['release', version], { cwd: released })).code).toBe(0);
+            const done = await mig(['release', version], { cwd: released });
+            expect(done.code, done.stderr + done.stdout).toBe(0);
         }
         for (const folder of [plain, released]) {
             expect((await mig(['archive'], { cwd: folder })).code).toBe(0);

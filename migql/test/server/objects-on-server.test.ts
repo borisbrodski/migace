@@ -211,3 +211,76 @@ describe('A view of an older release on a column that a snippet of a newer relea
         expect(await rows(database, 'select count(*)::integer as runs from mig_part_run')).toEqual(before);
     });
 });
+
+// M7.15-AC-01: the probe of the review of M7.11. Without rolling upgrades.
+describe('A procedure of an older release, with a body that PostgreSQL knows, on a column that a snippet of a newer release changes', () => {
+    const OLDER = {
+        tables: 'create table orders (id bigint primary key, total integer not null, handled boolean, note varchar(10));\n',
+        objects: [
+            'create procedure cancel_small() begin atomic delete from orders where total < 10; end;',
+            'create function open_orders() returns bigint begin atomic select count(*) from orders where not handled; end;',
+            'create view v_open as select open_orders() as orders;',
+            'create procedure handle_all() begin atomic update orders set handled = true; end;',
+            '',
+        ].join('\n'),
+    };
+    const CHANGE = {
+        '20260302-0900-a': SNIPPET['20260302-0900-a'],
+        '20260309-0900-b': ['parts:', '  - widen:', '      do: alter table orders alter column total type bigint', '  - drop:', '      do: alter table orders drop column handled'],
+    };
+    const NEWER = {
+        tables: 'create table orders (id bigint primary key, total bigint not null, note varchar(10));\n',
+        // The procedure on the column with the new type stays as it is; what used the column that goes is gone.
+        objects: 'create procedure cancel_small() begin atomic delete from orders where total < 10; end;\n',
+    };
+    const scriptOfRelease = (snippets: Record<string, string[]>, schema: { tables: string, objects: string }) =>
+        scriptWith(snippets, { schemaFolder: folderWith({ '10-tables.sql': schema.tables, '20-objects.sql': schema.objects }) });
+    const routines = (database: string) => rows(database, "select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace order by p.proname").then(found => found.map(each => each.proname));
+
+    test('upgrades: the procedure goes before the part and comes back with the permissions it had, and what schema/ no longer has stays gone; the result is an installed database', async () => {
+        const database = await emptyDatabase();
+        await run(database, await scriptOfRelease(SNIPPET, OLDER));
+        const admin = await connect(database);
+        await admin.query('insert into orders (id, total, handled) select id, id, id % 2 = 0 from generate_series(1, 100) as id');
+        await admin.query('revoke execute on procedure cancel_small() from public');
+        await admin.end();
+        const fresh = await emptyDatabase();
+        await run(fresh, await scriptOfRelease(CHANGE, NEWER));
+
+        const { failure } = await run(database, await scriptOfRelease(CHANGE, NEWER)).then(() => ({ failure: undefined }), (error: Error) => ({ failure: error.message }));
+
+        expect(failure).toBeUndefined();
+        expect(await routines(database)).toEqual(['cancel_small']);
+        expect(await rows(database, "select viewname from pg_views where schemaname = 'public'")).toEqual([]);
+        expect(await rows(database, "select data_type from information_schema.columns where table_name = 'orders' and column_name in ('total', 'handled')")).toEqual([{ data_type: 'bigint' }]);
+        expect(await rows(database, "select has_function_privilege('public', 'cancel_small()', 'execute') as granted")).toEqual([{ granted: false }]);
+        expect(differencesText(compare(await model(fresh), await model(database)))).toBe('');
+        const admin2 = await connect(database);
+        await admin2.query('call cancel_small()');
+        await admin2.end();
+        expect(await rows(database, 'select count(*)::integer as orders from orders')).toEqual([{ orders: 91 }]);
+        const log = await rows(database, "select event, part, message from mig_log where event in ('view dropped', 'views dropped', 'routine dropped', 'routines dropped') order by id");
+        expect(log.map(each => `${each.event} at ${each.part}: ${String(each.message).split(/\n| as /)[0]}`)).toEqual([
+            'routines dropped at widen: cancel_small()',
+            'view dropped at drop: create view public.v_open',
+            'views dropped at drop: v_open',
+            'routine dropped at drop: CREATE OR REPLACE PROCEDURE public.handle_all()',
+            'routine dropped at drop: CREATE OR REPLACE FUNCTION public.open_orders()',
+            'routines dropped at drop: handle_all(), open_orders()',
+        ]);
+        expect(await rows(database, 'select kind, identity from mig_object order by identity')).toEqual([{ kind: 'procedure', identity: 'cancel_small()' }]);
+    });
+
+    test('runs a second time and does nothing', async () => {
+        const database = await emptyDatabase();
+        await run(database, await scriptOfRelease(SNIPPET, OLDER));
+        await run(database, await scriptOfRelease(CHANGE, NEWER));
+        const before = await rows(database, "select p.oid::text from pg_proc p where p.pronamespace = 'public'::regnamespace");
+        const parts = await rows(database, 'select count(*)::integer as runs from mig_part_run');
+
+        await run(database, await scriptOfRelease(CHANGE, NEWER));
+
+        expect(await rows(database, "select p.oid::text from pg_proc p where p.pronamespace = 'public'::regnamespace")).toEqual(before);
+        expect(await rows(database, 'select count(*)::integer as runs from mig_part_run')).toEqual(parts);
+    });
+});
