@@ -92,6 +92,7 @@ public class DatabaseMigration {
 - The schema may be left out: `MigAce.forSchema(dataSource)` uses the schema of the connection.
 - The call also takes a JDBC `Connection`. It leaves the connection open and gives it back with the autocommit setting it had.
 - A part that fails is a `MigrationFailedException`. A schema that is not right afterwards is a `SchemaOutOfDateException`.
+- An empty database is installed only when the application says so: `MigAce.forSchema(dataSource).installIfEmpty().migrateIfRequired()`. Without that call a migration on an empty database stops and changes nothing, so an application that is pointed at a wrong, empty database does not start on a new schema without its data. See [New and existing databases](/docs/first-run/#a-new-empty-database).
 
 The library does not depend on JPA. With an `EntityManager`, take the connection from it:
 
@@ -132,6 +133,17 @@ Fingerprint s1:4be1…07c2 recorded.
 ```
 
 With `--packed` in place of the script file, the program takes the script and its fingerprint file from the class path, at `META-INF/migace/`, as an application does at its start. Put the JAR of your application on the class path for that.
+
+| Option | What it does |
+|---|---|
+| `--install` | Allows the run to install the schema into an [empty database](/docs/first-run/#a-new-empty-database). Without it a run on an empty database stops. |
+| `--phase start`, `--phase finish` | One phase of a [rolling upgrade](/docs/zero-downtime/#running-the-two-phases). Without it the run does everything. |
+| `--check` | Sends nothing: the [check at the start](#the-check-at-application-start) of an application, as a command. |
+| `--wait` | The same check, again and again every two seconds, until the database suits the script. It prints one line when it starts to wait and one for every change of what it sees. `--wait-timeout <seconds>` gives the wait a limit. A [pod that waits](/docs/kubernetes/#a-pod-that-waits) for a migration by hand runs this. |
+| `--always` | Sends the script also when the database holds its fingerprint already. |
+| `--param <name>=<value>` | Another parameter of the run, such as a [limit](#limits). |
+
+A part that runs long shows its progress while it runs: the notices of the database are printed when they arrive.
 
 The password is read from the environment variable `MIGACE_PASSWORD`. Without it, the program asks. There is no option for a password, and no output ever shows one. The JDBC driver of your database is not part of the runner; put it on the class path as shown.
 

@@ -4,9 +4,9 @@ What a project needs for rolling upgrades of its schema in Kubernetes and OpenSh
 
 | Folder | Content |
 |---|---|
-| `chart/migace/` | The Helm library chart: the Job of `start`, the CronJob and the Job of `finish`, the ServiceAccount, the Role and the RoleBinding, and the helpers `migace.podLabels`, `migace.podAnnotations` and `migace.env` for a pod template. |
-| `example/bookshop/` | A chart of the bookshop that uses the library chart. The tests render it. |
-| `plain/` | The same objects as plain YAML, for a project without Helm. They are the rendering of the example, written by `node tools/kubernetes/render.mjs`. |
+| `chart/migace/` | The Helm library chart. The value `migace.start` says who runs the phase `start`: an init container in every pod of the application (`init-container`, the default), a host by hand while the pods wait (`manual`), or a Job that Helm runs before the release (`job`). Beside it: the CronJob and the Job of `finish`, the ServiceAccount, the Role and the RoleBinding, and the helpers `migace.podLabels`, `migace.podAnnotations`, `migace.env`, `migace.initContainers` and `migace.serviceAccountName` for a pod template. |
+| `example/bookshop/` | A chart of the bookshop that uses the library chart, with two ready sets of values: `values-automated.yaml` (the pods migrate themselves) and `values-manual.yaml` (no container may change the schema). The tests render it. |
+| `plain/` | The objects of the default way as plain YAML, for a project without Helm. They are the rendering of the example, written by `node tools/kubernetes/render.mjs`. |
 
 The runner that asks the cluster is the Java runner, `clients/java/`: `ClusterCheck`, `ClusterAccess` and the options `--namespaces`, `--no-cluster-check` and `--strict-setup` of its program.
 
@@ -15,7 +15,7 @@ The runner that asks the cluster is the Java runner, `clients/java/`: `ClusterCh
 1. Give the setup a name: `name: bookshop` in `migace.yaml`.
 2. In the pod template of every workload that uses the schema, set the label `migace.openbrod.org/setup`, the annotation `migace.openbrod.org/fingerprint`, and the two variables that hand them to the container. `plain/deployment.yaml` shows all four.
 3. Apply `plain/rbac.yaml` once.
-4. For an upgrade: create the Job of `plain/start-job.yaml` with the new image, wait for it, roll out the new version, and wait for the rollout.
+4. For an upgrade: roll out the new version, and wait for the rollout. The init container of `plain/deployment.yaml` runs the phase start in the first new pod. On a first install it carries `--install`, which allows the run to install an empty database; take the option out for every later version.
 5. Then start the phase finish: `kubectl create job bookshop-finish-1 --from=cronjob/bookshop-migace-finish`, from the CronJob of `plain/finish-cronjob.yaml`.
 
 In the files, replace the names, the image, the fingerprint and the address of the database with yours. The fingerprint is the value `fingerprint` of the JSON file that the build writes next to the migration script.
@@ -37,10 +37,11 @@ npm run test:cluster:docker
 ```
 
 - It starts Kubernetes as one container, k3s in a pinned version, runs the tests there, and removes everything: the container with its volumes, the images of the tests, the kubeconfig, the builds of the sample, and every image that Docker did not have before. Also after a failure and after Ctrl+C.
-- It needs Docker, `kubectl`, `helm`, a JDK and the network, about 3 GB of memory, and about ten minutes.
+- It needs Docker, `kubectl`, `helm`, a JDK and the network, about 3 GB of memory, and about twenty-five minutes: the tests themselves take eighteen.
 - It touches no kubeconfig of yours: the one of its cluster is in a temporary folder.
 - A full disk is no problem as long as some gigabytes are free: the cluster is started with limits for the disk that fit the computer of a developer.
 - Arguments go to the test runner: `node tools/cluster/in-docker.mjs -t "finish"`.
+- `tests/cluster/ways.test.ts` plays a first install, an upgrade, a `start` and a `finish` that fail, the refusals and the removal in each of the three ways, and writes what a host types and what is printed into `build/cluster-report/<way>.txt`.
 
 **On a cluster of your own:**
 

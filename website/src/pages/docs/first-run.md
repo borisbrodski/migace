@@ -22,7 +22,7 @@ A fourth store, Lakeside Books, starts with release 1.4.0 of the bookshop. Its d
 ```text
 $ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main \
     --url jdbc:postgresql://db.lakeside.example/bookshop --user bookshop_owner \
-    migration-script-pg.sql
+    --install migration-script-pg.sql
 
 Empty database. Installing release 1.4.0.
   ledger tables                   created
@@ -31,6 +31,16 @@ Empty database. Installing release 1.4.0.
   14 snippets                     recorded as included
 Fingerprint s1:4be1…07c2 recorded.
 ```
+
+**`--install` says that the empty database is meant.** Without it, a run on an empty database stops and changes nothing:
+
+```text
+The schema public of the database bookshop is empty: it has no ledger of MIG-Ace and no table. This run does not install a new schema
+there, and changes nothing. If this is the database that the application is to start on, allow the install: the parameter install=yes,
+which a runner takes as --install and the Java API as installIfEmpty().
+```
+
+An upgrade is easily pointed at a wrong database: a typing mistake in an address, a fresh volume in place of the old one. Such a database is empty, and a run that installed it without a word would give the application a new schema to start on, without its data. So the install is your decision. In Java it is `MigAce.forSchema(dataSource).installIfEmpty().migrateIfRequired()`; the [chart](/docs/kubernetes/#a-first-install) gives it on `helm install`. A database that has a ledger ignores it.
 
 Three things happened:
 

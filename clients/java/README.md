@@ -78,6 +78,9 @@ On Windows the separator of the class path is `;`. The JDBC driver is not part o
 | `--schema <schema>` | The schema of the migration. Default: the schema of the session. |
 | `--param <name>=<value>` | Another parameter of the run, for example `lock_timeout=10s`. May be given several times. A name that the script does not know stops the run before it changes anything. |
 | `--always` | Sends the script also to a database that holds its fingerprint. |
+| `--install` | Allows the run to install the schema into an empty database: no ledger and no table. Without it a run on an empty database changes nothing and stops. In the API: `MigAce.forSchema(…).installIfEmpty()`. |
+| `--wait` | Sends nothing: runs the check of `--check` again and again, every two seconds, until the database suits the script, and ends then. One line when it starts to wait, and one for every change of what it sees. An init container of a pod whose database a host migrates runs this. |
+| `--wait-timeout <seconds>` | With `--wait`: gives up after this many seconds, with the exit code 1. Without it the wait has no limit. |
 | `--phase <phase>` | `start` or `finish`, for an upgrade while older instances of the application run. Without it, or with `all`, the run does everything. Only a script with phases knows it. |
 | `--check` | Sends nothing: compares the fingerprint file next to the script with the fingerprint that the database holds, as `MigAceCheck` does. Exit code 1 when the schema is not at the state of the script. |
 | `--packed` | In place of the script file: takes the script and its fingerprint file from the class path, at `META-INF/migace/`, as `migrateIfRequired()` does. |

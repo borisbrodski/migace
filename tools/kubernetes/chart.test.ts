@@ -191,6 +191,13 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start in an init
     });
 
     // M7.14-AC-08: the check of the setup runs in a pod of the application, which asks the cluster with the account of the chart
+    test('is the way of a chart that does not name one', () => {
+        const objects = rendered({ 'migace.start': null });
+
+        expect(one(objects, 'Deployment').spec.template.spec.initContainers.map((container: { name: string }) => container.name)).toEqual(['migace-start']);
+        expect(objects.filter(object => object.kind === 'Job')).toEqual([]);
+    });
+
     test('lets the pod of the application ask the cluster: it runs with the service account of the chart, and the init container gets the switches of the phase start', () => {
         const objects = rendered({ 'migace.strictSetup': true, 'migace.namespaces': ['reports'] });
         const { spec } = one(objects, 'Deployment').spec.template;

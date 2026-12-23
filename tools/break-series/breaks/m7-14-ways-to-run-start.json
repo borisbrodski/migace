@@ -1,0 +1,295 @@
+{
+  "command": "cd migql && npx vitest run test/script/objects.test.ts",
+  "breaks": [
+    {
+      "name": "install: an empty schema is installed without the permission",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if coalesce(current_setting('migace.install', true), '') <> 'yes' then",
+      "replacement": "        if false then"
+    },
+    {
+      "name": "install: any value of the parameter allows it",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if coalesce(current_setting('migace.install', true), '') <> 'yes' then",
+      "replacement": "        if coalesce(current_setting('migace.install', true), '') = '' then"
+    },
+    {
+      "name": "install: the stop does not name the database",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "                ${RUN_SCHEMA}, current_database()), false);",
+      "replacement": "                ${RUN_SCHEMA}, 'this one'), false);"
+    },
+    {
+      "name": "install: the script does not know the parameter",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "...Object.keys(LIMITS), 'replace_objects', 'install'];",
+      "replacement": "...Object.keys(LIMITS), 'replace_objects'];"
+    },
+    {
+      "name": "install: the setting stays in the session",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',",
+      "replacement": "'replace_objects', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',",
+      "command": "cd migql && npx vitest run test/script/behaviour.test.ts test/script/objects.test.ts && cd ../databases/postgresql && npx vitest run test/contract.test.ts"
+    },
+    {
+      "name": "proof: its runs may not install",
+      "file": "databases/postgresql/src/proof.ts",
+      "text": "export const INSTALLS = { install: 'yes' };",
+      "replacement": "export const INSTALLS = {};",
+      "command": "cd cli && npx vitest run test/test-command.test.ts"
+    },
+    {
+      "name": "runner: --install is another parameter",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                parameters.put(\"install\", \"yes\");",
+      "replacement": "                parameters.put(\"install\", \"no\");",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
+    },
+    {
+      "name": "api: installIfEmpty allows nothing",
+      "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+      "text": "        parameters.put(\"install\", \"yes\");\n        return this;",
+      "replacement": "        return this;",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\""
+    },
+    {
+      "name": "check: an empty schema is one without a ledger",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "+ \" and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'empty' end\"",
+      "replacement": "+ \" and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'no ledger' end\"",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: the message of an empty schema is never given",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (\"empty\".equals(answer)) {",
+      "replacement": "        if (\"none\".equals(answer)) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: a schema with views only is empty",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "+ \" and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'empty' end\"",
+      "replacement": "+ \" and k.relkind in ('r')) then 'no ledger' else 'empty' end\"",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "wait: no pause between two checks",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                    pause.milliseconds(WAIT_PAUSE);\n",
+      "replacement": "",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
+    },
+    {
+      "name": "wait: a line for every check",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                    if (!now.equals(seen)) {",
+      "replacement": "                    if (now != null) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
+    },
+    {
+      "name": "wait: the first line reads like the later ones",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "(seen == null ? \"Waiting until the database suits this release. Now: \" : \"Still waiting. Now: \")",
+      "replacement": "(\"Still waiting. Now: \")",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
+    },
+    {
+      "name": "wait: the limit is a thousand seconds late",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                    if (waitTimeout != null && waited >= waitTimeout) {",
+      "replacement": "                    if (waitTimeout != null && waited >= waitTimeout + 1000) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
+    },
+    {
+      "name": "wait: the password in what it prints",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "now = secrets.hide((e instanceof SQLException ? \"No connection to the database: \" : \"\") + e.getMessage());",
+      "replacement": "now = (e instanceof SQLException ? \"No connection to the database: \" : \"\") + e.getMessage();",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
+    },
+    {
+      "name": "wait: a database that cannot be reached ends the wait",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                        if (!wait) {\n                            throw e;",
+      "replacement": "                        if (!wait || e instanceof SQLException) {\n                            throw e;",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
+    },
+    {
+      "name": "wait: a limit without a wait is taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": " || waitTimeout != null && !wait) {",
+      "replacement": ") {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
+    },
+    {
+      "name": "wait: any text as the limit",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                if (!value.matches(\"\\\\d{1,9}\")) {",
+      "replacement": "                if (value.isEmpty()) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
+    },
+    {
+      "name": "notices: only when the statement has ended",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "            WATCHER.schedule(look, progressPause, progressPause);\n",
+      "replacement": "",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceTest\""
+    },
+    {
+      "name": "notices: each one again with every look",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                    passedOn = index;\n",
+      "replacement": "",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceTest\""
+    },
+    {
+      "name": "notices: what the watcher has not seen is lost",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "            look.cancel();\n            passOn();",
+      "replacement": "            look.cancel();",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceTest\" --tests \"*ContractTest\""
+    },
+    {
+      "name": "notices on a real server: only when the statement has ended",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "            WATCHER.schedule(look, progressPause, progressPause);\n",
+      "replacement": "",
+      "command": "node tools/java.mjs jar copyDriver && cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/java-runner.test.ts -t \"prints a notice of a statement that runs long\""
+    },
+    {
+      "name": "check: no word that the database is being finished",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (phase != null && phase.startsWith(\"finishing \")) {",
+      "replacement": "        if (phase != null && phase.startsWith(\"never \")) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: the failure of the phase finish is not named",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "(phaseRun.startsWith(\"failed\") ? \", and it failed\" + where(phaseRun) : \"\")",
+      "replacement": "\"\"",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: the first phase start of a database is not named when it fails",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (phaseRun.startsWith(\"failed\")) {",
+      "replacement": "        if (phase != null && phaseRun.startsWith(\"failed\")) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check on a real server: no word that the database is being finished",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (phase != null && phase.startsWith(\"finishing \")) {",
+      "replacement": "        if (phase != null && phase.startsWith(\"never \")) {",
+      "command": "node tools/java.mjs jar copyDriver && cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/java-runner.test.ts -t \"fails in the middle\""
+    },
+    {
+      "name": "chart: the Job is the default way",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- $way := .Values.migace.start | default \"init-container\" -}}",
+      "replacement": "{{- $way := .Values.migace.start | default \"job\" -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: any word is a way",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if not (has $way (list \"init-container\" \"manual\" \"job\")) -}}",
+      "replacement": "{{- if not $way -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: by hand, the CronJob of finish stays",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if and (ne $way \"manual\") (include \"migace.rolling\" .) }}",
+      "replacement": "{{- if (include \"migace.rolling\" .) }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: without rolling upgrades, the phase finish stays",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if and (ne $way \"manual\") (include \"migace.rolling\" .) }}",
+      "replacement": "{{- if (ne $way \"manual\") }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the Job of start in every way",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if eq $way \"job\" }}\n---\n{{ include \"migace.startJob\" . }}",
+      "replacement": "{{- if $way }}\n---\n{{ include \"migace.startJob\" . }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: an upgrade may install",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if or (eq $install \"always\") (and (eq $install \"auto\") .Release.IsInstall) }}yes{{ end -}}",
+      "replacement": "{{- if or (eq $install \"always\") (eq $install \"auto\") }}yes{{ end -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: always does not install",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if or (eq $install \"always\") (and (eq $install \"auto\") .Release.IsInstall) }}yes{{ end -}}",
+      "replacement": "{{- if (and (eq $install \"auto\") .Release.IsInstall) }}yes{{ end -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: any word for the install",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if not (has $install (list \"auto\" \"always\" \"never\")) -}}",
+      "replacement": "{{- if not $install -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the phase finish may install",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "  {{- if and (ne .run \"finish\") (include \"migace.installs\" .root) }}",
+      "replacement": "  {{- if (include \"migace.installs\" .root) }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: a pod waits with the Secret of the user that migrates",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- $secret := ternary ($wait.passwordSecret | default dict) ($database.passwordSecret | default dict) $waits -}}",
+      "replacement": "{{- $secret := ($database.passwordSecret | default dict) -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: a pod waits with the user that migrates",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "  {{- if $waits }}\n  - {{ required \"migace.wait.user",
+      "replacement": "  {{- if not $database }}\n  - {{ required \"migace.wait.user",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: by hand, the pod has the service account",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if eq (include \"migace.start\" .) \"init-container\" }}{{ include \"migace.name\" . }}{{ end -}}",
+      "replacement": "{{ include \"migace.name\" . }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the init container runs the whole script",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "- name: migace-start\n  {{- include \"migace.container\" (dict \"root\" . \"run\" (ternary \"start\" \"whole\" (ne (include \"migace.rolling\" .) \"\"))) | nindent 2 }}",
+      "replacement": "- name: migace-start\n  {{- include \"migace.container\" (dict \"root\" . \"run\" \"whole\") | nindent 2 }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the wait has no limit to take",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "  {{- with $wait.timeout }}\n  - --wait-timeout\n  - {{ . | quote }}\n  {{- end }}\n",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: a pod that waits migrates",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "- name: migace-wait\n  {{- include \"migace.container\" (dict \"root\" . \"run\" \"wait\") | nindent 2 }}",
+      "replacement": "- name: migace-wait\n  {{- include \"migace.container\" (dict \"root\" . \"run\" \"start\") | nindent 2 }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    }
+  ]
+}

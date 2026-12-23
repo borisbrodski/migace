@@ -13,7 +13,7 @@ Read [Rolling upgrades in Kubernetes](/docs/kubernetes/) first.
 
 A pod without a special permission runs under the security context constraint `restricted-v2`:
 
-| Rule of OpenShift | The Jobs of the chart |
+| Rule of OpenShift | The containers of the chart: the init container and the Jobs |
 |---|---|
 | The user id comes from the range of the project. A pod cannot choose it. | They name no user id. They only say `runAsNonRoot: true`. The user of your image is replaced. |
 | No root. | The runner needs none. |
@@ -21,15 +21,16 @@ A pod without a special permission runs under the security context constraint `r
 | The seccomp profile of the runtime. | `seccompProfile: RuntimeDefault`. |
 | Only some kinds of volumes. | One `emptyDir` for `/tmp`, and the root file system is read only. |
 
-So the Jobs need no SecurityContextConstraints of their own, and no administrator of the cluster.
+So the init container and the Jobs need no SecurityContextConstraints of their own, and no administrator of the cluster.
 
-**Your image must fit too.** The Jobs use the image of your application. An image that expects one fixed user, or writes outside `/tmp`, fails under these rules, whatever MIG-Ace does. A Java image usually fits; set `-Djava.io.tmpdir=/tmp` if a library writes elsewhere.
+**Your image must fit too.** They use the image of your application. An image that expects one fixed user, or writes outside `/tmp`, fails under these rules, whatever MIG-Ace does. A Java image usually fits; set `-Djava.io.tmpdir=/tmp` if a library writes elsewhere.
 
 ## Rights
 
 The chart creates a ServiceAccount, a Role and a RoleBinding in the project of the release. The Role allows `get` and `list` on pods, deployments and stateful sets. The user who installs the chart needs the right to create a Role in that project; the role `admin` of a project has it.
 
 - There is no ClusterRole and no right outside the project.
+- With `migace.start: init-container`, the default, the pods of your application run with this ServiceAccount, because their init container asks the cluster. With `manual` and `job` they keep the ServiceAccount they had.
 - For every project in `migace.namespaces` the chart creates the same Role there. You need `admin` in that project too.
 
 ## DeploymentConfig

@@ -12,7 +12,7 @@ export const K3S_IMAGE = 'rancher/k3s:v1.34.1-k3s1';
 /** The images that a run pulls into Docker. Those that were not there before are removed at the end. */
 export const PULLED = [K3S_IMAGE, 'eclipse-temurin:21-jre'];
 /** The images that the tests build, one for each release of the sample. */
-export const BUILT = ['migace-test-bookshop:first', 'migace-test-bookshop:second'];
+export const BUILT = ['migace-test-bookshop:first', 'migace-test-bookshop:second', 'migace-test-bookshop:third'];
 
 /**
  * Kubernetes counts free disk in percent, and below 10 % it starts no pod. The disk of a developer is often fuller

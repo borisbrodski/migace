@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/Doc.astro
 title: Rolling upgrades in Kubernetes
-description: The chart of MIG-Ace for Kubernetes - the start phase before the rollout, the finish phase when you say so, and a check of the cluster that stops finish while an older pod is left.
+description: The chart of MIG-Ace for Kubernetes - three ways to run the start phase, the finish phase when you say so, a check of the cluster that stops finish while an older pod is left, and what happens when a migration fails.
 lead: A rolling upgrade has a start phase before the new pods come and a finish phase when the old ones are gone. This page shows how the two phases attach to a rollout in Kubernetes, and how MIG-Ace makes sure that finish does not run too early.
 ---
 
@@ -13,12 +13,48 @@ MIG-Ace has a Helm chart to include in the chart of your application, a library 
 
 | Piece | What it does |
 |---|---|
-| A Job for `start` | Helm runs it before it installs or upgrades your release, and waits for it. The first new pod finds a schema that has the start parts. |
+| The phase `start`, in one of three ways | An init container in every pod of your application, a host by hand, or a Job of Helm. [You choose](#who-runs-start). |
 | A CronJob for `finish` | It never runs by itself. You start the finish phase from it when the rollout is over. |
-| A ServiceAccount, a Role, a RoleBinding | The two Jobs may list the pods, deployments and stateful sets of the namespace. Nothing else, and nothing for the whole cluster. |
-| Three helpers | They write a label, an annotation and two variables into the pod template of your application. |
+| A ServiceAccount, a Role, a RoleBinding | The runner in a pod may list the pods, deployments and stateful sets of the namespace. Nothing else, nothing for the whole cluster, and nothing of the database. |
+| Helpers | They write a label, an annotation, two variables and the init container into the pod template of your application. |
 
-Projects without Helm find the same objects as plain YAML in `clients/kubernetes/plain/`.
+Projects without Helm find the objects of the first way as plain YAML in `clients/kubernetes/plain/`.
+
+## Who runs start
+
+The value `migace.start` says who runs the phase `start`.
+
+| `migace.start` | Who migrates | For whom |
+|---|---|---|
+| `init-container`, the default | An init container in every pod of the application. The first pod of a new release runs the phase; the others find the work done. | A simple cluster. Nothing to remember: a pod that starts has a database that suits it. Every pod carries the access that may change the schema; the pods are clones of each other anyway. |
+| `manual` | Nobody in the cluster. A host runs `start` and `finish` at the time of their choice. A pod of a new release waits in an init container until `start` has run. | A complicated environment, or an application with high stakes. No object of the chart may change the schema, and no step has a time limit. |
+| `job` | A Job that Helm runs before it installs or upgrades the release. | A pipeline that wants the migration as one step of `helm upgrade`. Helm waits for the Job, so its time limit is that of `helm upgrade`. |
+
+The phase `finish` is the same in all three: it is always your deliberate call.
+
+The example has two ready sets of values, `values-automated.yaml` for the first way and `values-manual.yaml` for the second.
+
+### A pod that waits
+
+With `manual`, the init container runs nothing but the [check at the start](/docs/running-migrations/#the-check-at-application-start), again and again, until the database suits the release of the pod. It uses a user of the database that may read the meta table of the ledger and nothing else:
+
+```sql
+create role bookshop_reader login password '...';
+grant select on mig_meta to bookshop_reader;
+```
+
+The meta table exists from the first install on, so the grant is a step after it. Until then the pod says that it may not read the table, and names the grant it needs.
+
+So a new pod is not ready before somebody ran `start`, and it does not restart in a loop. Its log says what it waits for, with one line for every change:
+
+```text
+$ kubectl logs bookshop-7d9c5b6f4-x2x8k -c migace-wait
+Waiting until the database suits this release. Now: The schema "public" is not at the state of this application: the database holds
+the fingerprint s1:7a01…, and this build has s1:0ea3…. Run the migration script of this build first.
+The schema "public" is up to date: s1:0ea3….
+```
+
+`migace.wait.timeout` gives the wait a limit in seconds. By default it has none.
 
 ## The marks of a pod
 
@@ -81,10 +117,14 @@ migace:
 |---|---|---|
 | `migace.setup` | The `name` of `migace.yaml`. | required |
 | `migace.fingerprint` | The fingerprint of the migration script that the image holds: the `fingerprint` of the JSON file that the build writes next to the script. Your release build sets it. | required |
-| `migace.image` | The image of the two Jobs. It holds the runner, the JDBC driver and the script; the image of your application does. | required |
+| `migace.image` | The image of the runner. It holds the runner, the JDBC driver and the script; the image of your application does. | required |
+| `migace.start` | [Who runs the phase `start`](#who-runs-start): `init-container`, `manual` or `job`. | `init-container` |
+| `migace.rolling` | `false`: the project has no rolling upgrades (`ha.enabled`). The script runs whole, and there is no phase `finish`. | `true` |
+| `migace.install` | Whether a run may [install an empty database](#a-first-install): `auto`, `always` or `never`. | `auto` |
 | `migace.command` | How the image starts the runner. | `java -cp /app/lib/* org.openbrod.migace.Main` |
-| `migace.database.url`, `user`, `schema` | The database, as JDBC knows it. Give your application `autosave=conservative` in its address: see [why](/docs/zero-downtime/#which-changes-are-safe). | `url` and `user` required |
-| `migace.database.passwordSecret` | The Secret with the password, and its key. The password is never an argument. | key `password` |
+| `migace.database.url`, `user`, `schema` | The database, as JDBC knows it, with the user that may change the schema. Give your application `autosave=conservative` in its address: see [why](/docs/zero-downtime/#which-changes-are-safe). | `url` and `user` required |
+| `migace.database.passwordSecret` | The Secret with the password of that user, and its key. The password is never an argument. With `manual`, nothing of the chart reads it. | key `password` |
+| `migace.wait.user`, `passwordSecret`, `timeout` | With `manual`: the user with which a pod waits, its Secret, and a limit of the wait in seconds. | required with `manual`; no limit |
 | `migace.namespaces` | More namespaces with pods that use the schema. | none |
 | `migace.finish.run` | `true`: Helm runs `finish` after this upgrade. | `false` |
 | `migace.clusterCheck` | `false`: `finish` does not ask the cluster. | `true` |
@@ -96,6 +136,22 @@ One more file of your chart includes everything:
 # templates/migace.yaml of your chart
 {{ include "migace.resources" . }}
 ```
+
+And the pod template of your application gets the init container, and the service account with which it asks the cluster:
+
+```yml
+# templates/deployment.yaml of your chart
+    spec:
+      {{- with include "migace.serviceAccountName" . }}
+      serviceAccountName: {{ . }}
+      {{- end }}
+      {{- with include "migace.initContainers" . }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
+```
+
+The pod needs a volume named `tmp` at `/tmp`. Your application has an access of its own to the database, which can be a user with fewer rights than the one that migrates. With `job` there is no init container.
 
 A Spring Boot application is one JAR with its libraries inside. There the runner starts through the launcher of Spring Boot:
 
@@ -111,8 +167,8 @@ $ helm upgrade bookshop ./bookshop --set image=registry.example.org/bookshop:1.3
     --set migace.image=registry.example.org/bookshop:1.3.0 --set migace.fingerprint=s1:0ea3…
 ```
 
-1. Helm creates the Job of `start` and waits for it. Old pods serve meanwhile.
-2. Helm rolls out the new pods. Old and new pods run side by side on the started schema.
+1. Helm rolls out the new pods. The init container of the first one runs `start`; old pods serve meanwhile. With `job`, Helm runs the Job of `start` first and waits for it. With `manual`, the new pods wait until you have run `start`.
+2. Old and new pods run side by side on the started schema.
 3. When the rollout is over, you start `finish`:
 
 ```text
@@ -121,7 +177,105 @@ $ kubectl create job bookshop-finish-1 --from=cronjob/bookshop-migace-finish
 $ kubectl wait --for=condition=complete job/bookshop-finish-1
 ```
 
+Every Job needs a name of its own: `bookshop-finish-2` for the next try. The Jobs go away with the CronJob.
+
+`helm upgrade` without `--wait` returns when the objects are changed, before a pod has migrated. Watch the rollout with `kubectl rollout status deployment/bookshop`, and read the run in the log of the init container: `kubectl logs <pod> -c migace-start`. With `manual`, do not give `--wait` to Helm: it would wait for the pods, which wait for you.
+
 Until you run `finish`, you can go back: `helm rollback` brings the old pods back, and the schema still works for them.
+
+## A first install
+
+A run on an empty database installs the schema only when it is told to. An upgrade that is pointed at a wrong, empty database must not quietly build a new schema, on which the application would then start without its data. Without the permission the run stops and changes nothing:
+
+```text
+The schema public of the database bookshop is empty: it has no ledger of MIG-Ace and no table. This run does not install a new schema
+there, and changes nothing. If this is the database that the application is to start on, allow the install: the parameter install=yes,
+which a runner takes as --install and the Java API as installIfEmpty().
+```
+
+The chart gives the permission on `helm install` and not on `helm upgrade`. `migace.install: always` or `never` is for a release that comes into the cluster in another way than its name says, such as an application that is installed over a database that exists. With `manual` you give it yourself: `--install` in the first run.
+
+## Running start and finish by hand
+
+With `migace.start: manual`, a host runs the two phases. Neither has a time limit, and a long part shows its progress while it runs: a copy of a column says so after each portion.
+
+**From a pod that you start in the cluster.** The image of the application holds the runner and the script. The pod runs with the service account of the chart, so `finish` can ask the cluster:
+
+```yml
+# start-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bookshop-start-1-4-0
+spec:
+  restartPolicy: Never
+  serviceAccountName: bookshop-migace
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: migace
+      image: registry.example.org/bookshop:1.4.0
+      command: ["java", "-cp", "/app/lib/*", "org.openbrod.migace.Main"]
+      args: ["--url", "jdbc:postgresql://postgresql:5432/bookshop", "--user", "bookshop", "--schema", "public", "--phase", "start", "--packed"]
+      env:
+        - name: MIGACE_PASSWORD
+          valueFrom: { secretKeyRef: { name: bookshop-database, key: password } }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: ["ALL"] }
+      volumeMounts:
+        - { name: tmp, mountPath: /tmp }
+  volumes:
+    - { name: tmp, emptyDir: {} }
+```
+
+```text
+$ kubectl apply -f start-pod.yaml
+$ kubectl logs -f bookshop-start-1-4-0
+```
+
+For `finish`, the same pod with `--phase finish`. For the first install, without a phase and with `--install`.
+
+A pod that you started stays in the namespace with its log when it has ended, also after `helm uninstall`. Delete it when you have read the log: `kubectl delete pod bookshop-start-1-4-0`. A name is free again only then, so a second try needs the pod deleted or another name.
+
+**The user of the application.** With `manual` the application usually connects with a user that may not change the schema. That user needs its rights on every table that a migration creates. Give them once, as default privileges of the user that migrates:
+
+```sql
+alter default privileges for role bookshop in schema public grant select, insert, update, delete on tables to bookshop_app;
+alter default privileges for role bookshop in schema public grant usage, select on sequences to bookshop_app;
+```
+
+**From a computer outside the cluster**, with the JAR of the runner, the JDBC driver, the script of the release and a connection to the database:
+
+```text
+$ export MIGACE_PASSWORD=...
+$ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main --url jdbc:postgresql://db.example.org:5432/bookshop --user bookshop --phase start migration-script-pg.sql
+```
+
+Outside the cluster nobody asks whether an older pod is left, and `finish` says so in its first line. Make sure of it yourself: `kubectl rollout status deployment/bookshop`.
+
+## When a migration fails
+
+A migration that fails does not disturb the application that runs.
+
+**`start` fails in a part.** The pods of the older release go on serving. One of them that restarts, or a replacement of one that was deleted, starts and becomes ready: for the older release the database is as it was. A pod of the new release does not become ready, and its log names the snippet and the part. With `init-container` that log is the run that failed, in the container `migace-start`, and `kubectl get pods` shows the pod as `Init:Error`, with a count of restarts that grows. Kubernetes starts the container again and again; just after a restart its log is still empty, and `kubectl logs <pod> -c migace-start --previous` has the try before. With `manual` the pod that waits says it:
+
+```text
+Still waiting. Now: The phase start of a migration script on the schema "public" failed: 20261223-0900-book-indexes, part shop-customer.
+Repair what that run reported, then run the phase start of the migration script of this build.
+```
+
+Remove the cause and run `start` again: it goes on at the part that failed. With `init-container` the init container of the new pod starts again by itself, after a pause that grows; delete the pod if you do not want to wait. With `job`, run `helm upgrade` again. With `manual`, run `start` again.
+
+**`finish` fails in a part.** The pods of the new release go on serving, and a replacement of one of them becomes ready. Remove the cause and run `finish` again. A pod of the older release does not start any more from the moment `finish` has begun, also when it failed: `finish` may already have removed what that release needs. So a rollback is no way out of a failed `finish`; repairing it is.
+
+```text
+The schema "public" is being finished at s1:0ea3…: the phase finish of that migration script has begun, and it failed:
+20261223-0900-book-indexes, part archive-customer. This build has s1:7a01…. A release that is older than the one that is being
+finished does not start any more: the phase finish may already have removed what it needs.
+```
 
 ## What finish checks
 
@@ -160,7 +314,7 @@ Name every namespace in `migace.namespaces`. For what is left, `finish` stays wh
 
 ## The security of the Jobs
 
-The Jobs run under the level `restricted` of pod security:
+The Jobs and the init containers run under the level `restricted` of pod security:
 
 - any user id, and not root,
 - no capability and no way to gain one,
@@ -168,6 +322,6 @@ The Jobs run under the level `restricted` of pod security:
 
 The runner is one Java program and needs nothing more. Your image must name a user that is not root, by its number: `USER 10001` in its Dockerfile. The chart names no user id itself, so that OpenShift can give the pod one of its own; plain Kubernetes then takes the one of the image, and refuses a pod whose image names none. The Role is in your namespace: `get` and `list` on pods, deployments and stateful sets. For another namespace of `migace.namespaces` the chart creates the same Role there, and you need the right to create it.
 
-Helm creates the ServiceAccount, the Role and the RoleBinding before the Job of `start`, as hooks. `helm uninstall` leaves hooks behind; remove them with `kubectl delete serviceaccount,role,rolebinding bookshop-migace`.
+Helm creates the ServiceAccount, the Role and the RoleBinding before the release, as hooks: the Job of `start` and the first pod need them. `helm uninstall` leaves hooks behind; remove them with `kubectl delete serviceaccount,role,rolebinding bookshop-migace`. With `migace.start: job`, the Job of `start` of the last upgrade is a hook too and stays with its pod and its log: `kubectl delete job bookshop-migace-start`. The Jobs of `finish` that you created from the CronJob go with the CronJob.
 
 See also [OpenShift](/docs/openshift/).

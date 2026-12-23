@@ -33,6 +33,7 @@ describe('mig test in the bookshop', () => {
             'at 1.2.1   test data: no rows                               ok',
             'at 1.2.1   compared: A = B                                  ok',
             'at 1.2.1   run again: nothing left to do                    ok',
+            // M7.14-AC-13: the proof builds its own databases and installs without being told
             'install    installed on an empty database                   ok',
             'install    compared: A = installed                          ok',
             'install    run again: nothing left to do                    ok',

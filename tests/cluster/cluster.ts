@@ -25,7 +25,12 @@ function must(program: string, args: string[], input?: string): string {
 
 /** The namespace of one run of the tests. It enforces the level "restricted" of pod security, as OpenShift does by default. */
 export class Namespace {
-    readonly name = `migace-test-${Date.now().toString(36)}`;
+    readonly name: string;
+
+    /** `suffix` tells the namespaces of one run apart: several of them can be made in the same millisecond. */
+    constructor(suffix = '') {
+        this.name = `migace-test-${Date.now().toString(36)}${suffix}`;
+    }
 
     create(): void {
         must('kubectl', ['create', 'namespace', this.name]);

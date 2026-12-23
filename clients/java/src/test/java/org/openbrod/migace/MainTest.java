@@ -286,6 +286,16 @@ class MainTest {
 
     // M7.14-AC-02
     @Test
+    void aLimitOfTheWaitWithoutAWaitIsAMistakeOfTheCall() {
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--wait-timeout", "5", script.toString());
+
+        assertEquals(2, code);
+        assertTrue(output().startsWith("Usage: java"), output());
+        assertTrue(driver.database.sent.isEmpty(), "nothing is sent");
+    }
+
+    // M7.14-AC-02
+    @Test
     void theOptionWaitTimeoutTakesANumberOfSecondsAndTheHelpNamesBothOptions() {
         int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--wait", "--wait-timeout", "soon", script.toString());
 

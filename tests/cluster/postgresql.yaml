@@ -57,7 +57,8 @@ spec:
             - containerPort: 5432
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "bookshop", "-d", "bookshop"]
+              # Over TCP: while the image sets the database up, a first server answers on the socket only, and is stopped again.
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "bookshop", "-d", "bookshop"]
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
