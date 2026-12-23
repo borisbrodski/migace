@@ -118,6 +118,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | A failed `finish` | The same as for a failed `start`: it does not disturb the running applications, and they can start again. |
 | An empty database | Starting from scratch is supported: the application carries the CREATE scripts that `mig test` uses, and they run when the database is empty (no ledger, no tables). A parameter of the call controls it. |
 
+| 118 The choices of the chart | Not decided from a description. The owner wants to see them in action: the coder tries the scenarios, finds the best way or lays out a broader basis for the decision. |
+| Two kinds of operation | In a simple Kubernetes system MIG-Ace takes work from the hosts by automating. In a complicated environment or an application with high stakes, every step is done by hand. Both are documented and supported. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

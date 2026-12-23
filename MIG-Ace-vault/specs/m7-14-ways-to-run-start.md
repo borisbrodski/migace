@@ -42,6 +42,15 @@ A failed `finish`, and an empty database, from the owner's answers of 23 Decembe
 - **M7.14-AC-12** The chart passes `--install` on `helm install` and not on `helm upgrade`, and a value can force either. The samples and the tests that install say so explicitly.
 - **M7.14-AC-13** The proof of `mig test` installs as before; this parameter is for runs on a database of a user.
 
+## Scenarios for the owner
+
+The owner decides the open choices of the chart (question 118) after seeing them in action, and wants two kinds of operation supported: an automated one for a simple cluster, and one where a host does every step by hand. **[decided]**
+
+- **M7.14-AC-14** The chart has two ready sets of values, provisionally `values-automated.yaml` (the init container migrates, `finish` is one command, the veto of the cluster is on) and `values-manual.yaml` (no container may change the schema, the pods wait, a host runs `start` and `finish`). Both run the upgrade of the sample on a cluster in the tests.
+- **M7.14-AC-15** A report for the owner in the journal, made from real runs on the cluster, not from memory. For each scenario it has the commands a host types and the output as it was printed, shortened only where it repeats. The scenarios: a first install; an upgrade that goes well; `start` fails in the middle; `finish` is called too early and is refused; `finish` fails in the middle; an old pod starts after `finish`; the application is removed again and what is left in the namespace. Each scenario once with the automated and once with the manual set, and the first install and the removal also with the Job.
+- **M7.14-AC-16** For each open point of question 118 the report shows the ways side by side in that output: the refused `finish` with fingerprints and with the names of releases; the first install with and without the check of the setup; what stays after `helm uninstall` and the command that removes it. It ends with what the coder would choose and why, and changes nothing of these points before the owner answered.
+- **M7.14-AC-17** The report says for every step whether a person had to know something that no message and no page told them.
+
 ## What to write down
 
 How long a pod of the new version waits in each way, and what a host sees while it waits.
