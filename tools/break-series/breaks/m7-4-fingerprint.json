@@ -76,8 +76,8 @@
     {
       "name": "script: the setting of the fingerprint stays in the session",
       "file": "databases/postgresql/src/script.ts",
-      "text": "'replace_objects', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',",
-      "replacement": "'replace_objects', 'mode', 'views', 'routines', 'part_doc',"
+      "text": "'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',",
+      "replacement": "'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc',"
     },
     {
       "name": "runner: the fingerprint line is a marker",

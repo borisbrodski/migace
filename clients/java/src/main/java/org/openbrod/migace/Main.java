@@ -36,8 +36,11 @@ public final class Main {
         "  --schema <schema>       the schema of the migration; default: the schema of the session",
         "  --param <name>=<value>  another parameter of the run; may be given several times",
         "  --always                sends the script also when the database holds its fingerprint already",
+        "  --install               allows the run to install the schema into an empty database; without it a run on an empty database stops",
         "  --phase <phase>         start or finish, for an upgrade while older instances of the application run; without it the run does everything",
         "  --check                 sends nothing: compares the fingerprint file of the script with the fingerprint that the database holds",
+        "  --wait                  sends nothing: runs the check of --check again and again until the database suits the script, and ends then",
+        "  --wait-timeout <s>      with --wait: gives up after this many seconds, with the exit code 1; without it the wait has no limit",
         "  --packed                takes the script and its fingerprint file from the class path, at META-INF/migace/, as an application does at its start",
         "  --namespaces <a,b>      with --phase in a cluster: more namespaces whose pods use the schema, beside the one of this run",
         "  --no-cluster-check      with --phase finish in a cluster: does not ask the cluster whether older instances of the application still run",
@@ -54,6 +57,17 @@ public final class Main {
         System.exit(run(args, System.getenv(), System.out, System.err,
             console == null ? null : () -> new String(console.readPassword("Password: "))));
     }
+
+    /** The pause between two checks of a waiting run, in milliseconds. */
+    static final long WAIT_PAUSE = 2000;
+
+    /** How a waiting run pauses. A test does not sleep. */
+    interface Pause {
+        void milliseconds(long millis) throws InterruptedException;
+    }
+
+    static Pause pause = Thread::sleep;
+    static java.util.function.LongSupplier clock = System::currentTimeMillis;
 
     /** Asks the person at the keyboard for the password. */
     interface PasswordPrompt {
@@ -72,6 +86,8 @@ public final class Main {
         Map<String, String> parameters = new LinkedHashMap<>();
         boolean always = false;
         boolean check = false;
+        boolean wait = false;
+        Long waitTimeout = null;
         boolean packed = false;
         boolean clusterCheck = true;
         boolean strictSetup = false;
@@ -110,8 +126,22 @@ public final class Main {
                 strictSetup = true;
             } else if (argument.equals("--always")) {
                 always = true;
+            } else if (argument.equals("--install")) {
+                parameters.put("install", "yes");
             } else if (argument.equals("--check")) {
                 check = true;
+            } else if (argument.equals("--wait")) {
+                // To wait is to check until the check passes.
+                wait = true;
+                check = true;
+            } else if (argument.equals("--wait-timeout") && value != null) {
+                if (!value.matches("\\d{1,9}")) {
+                    err.println("--wait-timeout takes a number of seconds, not \"" + value + "\".");
+                    err.println(USAGE);
+                    return 2;
+                }
+                waitTimeout = Long.parseLong(value);
+                index++;
             } else if (argument.equals("--packed")) {
                 packed = true;
             } else if (!argument.startsWith("--") && scriptFile == null) {
@@ -123,7 +153,7 @@ public final class Main {
             }
         }
         // The packed script is sent only when it is required, and a check sends nothing: neither goes with --always.
-        if (url == null || user == null || packed == (scriptFile != null) || always && (packed || check)) {
+        if (url == null || user == null || packed == (scriptFile != null) || always && (packed || check) || waitTimeout != null && !wait) {
             err.println(USAGE);
             return 2;
         }
@@ -165,11 +195,33 @@ public final class Main {
                     }
                     file = new String(Files.readAllBytes(fingerprintFile), StandardCharsets.UTF_8);
                 }
-                try (Connection connection = DriverManager.getConnection(url, properties)) {
-                    // The program is a step of a deployment, no instance of the application: in a pod it carries no marks.
-                    MigAceCheck.forSchema(connection, schema).fingerprintFile(file).environment(environment::get).asAJob().verify();
+                // A waiting run is the init container of a pod whose database somebody else migrates: it holds the pod back
+                // until the database suits the script, and says what it sees. It needs no right but to read the meta table.
+                long started = clock.getAsLong();
+                String seen = null;
+                while (true) {
+                    String now;
+                    try (Connection connection = DriverManager.getConnection(url, properties)) {
+                        // The program is a step of a deployment, no instance of the application: in a pod it carries no marks.
+                        MigAceCheck.forSchema(connection, schema).fingerprintFile(file).environment(environment::get).asAJob().verify();
+                        return 0;
+                    } catch (SQLException | SchemaCheckException e) {
+                        if (!wait) {
+                            throw e;
+                        }
+                        now = secrets.hide((e instanceof SQLException ? "No connection to the database: " : "") + e.getMessage());
+                    }
+                    if (!now.equals(seen)) {
+                        out.println((seen == null ? "Waiting until the database suits this release. Now: " : "Still waiting. Now: ") + now);
+                        seen = now;
+                    }
+                    long waited = (clock.getAsLong() - started) / 1000;
+                    if (waitTimeout != null && waited >= waitTimeout) {
+                        err.println("Waited " + waited + " s, and the database does not suit this release: " + now);
+                        return 1;
+                    }
+                    pause.milliseconds(WAIT_PAUSE);
                 }
-                return 0;
             }
             // In a cluster, a run of one phase looks at the pods of its setup. The setup and the fingerprint are those of the fingerprint file.
             String phase = parameters.get("phase");
@@ -229,6 +281,10 @@ public final class Main {
         } catch (IOException e) {
             err.println("The script file \"" + scriptFile + "\" cannot be read: " + e.getMessage());
             return 2;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            err.println("The wait was interrupted.");
+            return 1;
         } catch (SQLException e) {
             err.println(secrets.hide("No connection to the database: " + e.getMessage()));
             return 1;

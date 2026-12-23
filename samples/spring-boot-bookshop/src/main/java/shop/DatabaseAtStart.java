@@ -25,9 +25,14 @@ public class DatabaseAtStart implements BeanPostProcessor {
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) {
         if (bean instanceof DataSource dataSource) {
-            if ("check".equals(environment.getProperty("bookshop.database", "migrate"))) {
+            String database = environment.getProperty("bookshop.database", "migrate");
+            if ("check".equals(database)) {
                 // An application that something else migrates, such as a step of the deployment: it only refuses a wrong schema.
                 MigAceCheck.forSchema(dataSource).verify();
+            } else if ("install".equals(database)) {
+                // The first start on a new database. An install is said out loud: an application that is pointed
+                // at a wrong, empty database must not build a new schema and start on it without its data.
+                MigAce.forSchema(dataSource).installIfEmpty().migrateIfRequired();
             } else {
                 MigAce.forSchema(dataSource).migrateIfRequired();
             }

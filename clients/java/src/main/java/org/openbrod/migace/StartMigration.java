@@ -92,6 +92,17 @@ public final class StartMigration {
     }
 
     /**
+     * Allows the migration to install the schema when the database is empty: no ledger of MIG-Ace and no table.
+     * Without this call a migration on an empty database changes nothing and fails with a message that says so:
+     * an application that is pointed at a wrong, empty database must not quietly build a new schema and start on
+     * it without its data. A database with a ledger is migrated as always, with or without this call.
+     */
+    public StartMigration installIfEmpty() {
+        parameters.put("install", "yes");
+        return this;
+    }
+
+    /**
      * The phase start of an upgrade while older instances of the application still run: the parts of the script that
      * are safe for them. An application that migrates at its own start during a rolling upgrade calls this. Then it
      * verifies: the application of this build may work on a database that is started at its fingerprint.

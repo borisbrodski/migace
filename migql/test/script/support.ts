@@ -48,7 +48,7 @@ export function createScriptDatabase() {
         schema = `shop_${++count}`;
         await database.exec(`create schema ${schema}`);
         // A baseline carries its ledger: a schema with tables and without a ledger is not taken over by a run.
-        await runChecked(emptyLedgerScript(ledgerPrefix), { schema }, []);
+        await runChecked(emptyLedgerScript(ledgerPrefix), { schema, install: 'yes' }, []);
         await database.exec(`delete from ${schema}.${ledgerPrefix}run; delete from ${schema}.${ledgerPrefix}log; set search_path to ${schema}, public;`);
         for (const statement of sql) {
             await database.exec(statement);
@@ -80,7 +80,7 @@ export function createScriptDatabase() {
         }
     };
     const sessionState = async () => (await query(SESSION_STATE))[0];
-    const run = async (script: string, parameters: Record<string, string> = { schema }): Promise<string[]> => {
+    const run = async (script: string, parameters: Record<string, string> = { schema, install: 'yes' }): Promise<string[]> => {
         const notices: string[] = [];
         await runChecked(script, parameters, notices);
         return notices;
@@ -120,7 +120,7 @@ export function createScriptDatabase() {
          * Sends a script as a launcher does that has the fingerprint file of the script: it asks the database first.
          * Returns the notices and the statements that the script got; the parameters and the question are not among them.
          */
-        launch: async (script: string, parameters: Record<string, string> = { schema }, options: RunOptions = {}): Promise<{ notices: string[], statements: number }> => {
+        launch: async (script: string, parameters: Record<string, string> = { schema, install: 'yes' }, options: RunOptions = {}): Promise<{ notices: string[], statements: number }> => {
             const notices: string[] = [];
             let statements = 0;
             await runChecked(script, parameters, notices, {
@@ -136,7 +136,7 @@ export function createScriptDatabase() {
          * Sends the start of a script, as a session does that is lost in the middle: the end of the script, which gives the
          * session back, never comes. The session of the tests is cleaned by hand afterwards.
          */
-        interrupted: async (start: string, parameters: Record<string, string> = { schema }): Promise<void> => {
+        interrupted: async (start: string, parameters: Record<string, string> = { schema, install: 'yes' }): Promise<void> => {
             await runScript(start, send, { parameters, onNotice: () => undefined });
             await database.exec(`select pg_advisory_unlock_all(); set search_path to public; reset lock_timeout; reset statement_timeout;
                 select set_config('migace.' || name, '', false) from unnest(array[${[...RUN_SETTINGS, 'phase', 'part_phase', 'phase_done'].map(name => `'${name}'`).join(', ')}]) as name;
@@ -147,7 +147,7 @@ export function createScriptDatabase() {
                 end $$`);
         },
         /** Runs a script that must fail. Returns the message of the error and the notices before it. */
-        runFailing: async (script: string, parameters: Record<string, string> = { schema }): Promise<{ error: string, notices: string[] }> => {
+        runFailing: async (script: string, parameters: Record<string, string> = { schema, install: 'yes' }): Promise<{ error: string, notices: string[] }> => {
             const notices: string[] = [];
             try {
                 await runChecked(script, parameters, notices);

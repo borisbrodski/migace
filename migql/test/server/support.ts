@@ -14,7 +14,8 @@ async function release100() {
 }
 
 /** The parameters of a run of the bookshop: its schema. */
-export const RUN_PARAMETERS = { schema: 'public' };
+/** The tests run on databases that they made themselves, and many of them install: every run may. */
+export const RUN_PARAMETERS = { schema: 'public', install: 'yes' };
 
 type Row = Record<string, unknown>;
 

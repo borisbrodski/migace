@@ -89,7 +89,7 @@ describe.runIf(process.platform === 'linux')('The rolling upgrade of the Spring 
         const [oldJar, newJar] = [applicationJar(first()), applicationJar(second())];
         const [oldFingerprint, newFingerprint] = [packed(first()).fingerprint, packed(second()).fingerprint];
         const address = await database('rolling');
-        expect((await runner(oldJar, address)).code).toBe(0);
+        expect((await runner(oldJar, address, '--install')).code).toBe(0);
         const old = await startApplication(oldJar, address, CHECK);
         try {
             const first = await post(old.address, BOOK);
@@ -136,7 +136,7 @@ describe.runIf(process.platform === 'linux')('The rolling upgrade of the Spring 
     test('in a pod, the application starts only with the two variables of its marks', async () => {
         const jar = applicationJar(second());
         const address = await database('marks');
-        expect((await runner(jar, address)).code).toBe(0);
+        expect((await runner(jar, address, '--install')).code).toBe(0);
         const pod = { KUBERNETES_SERVICE_HOST: '10.96.0.1' };
 
         const without = await withVariables(pod, () => runApplication(jar, address, CHECK));

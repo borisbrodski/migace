@@ -1,7 +1,7 @@
 -- @migace script format=1
 -- @migace statement
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:4a53f73091bcafc0481a7b03cbd9d99cbe0c08ba15b736a2c5dbef6ebef7bc58
+-- @migace fingerprint s1:9248ff39ff7aea9019ae0e573ca36a81fbf7ee17d4a0087f83a7c3f93e9b04a7
 $migace_fingerprint$, false)
 -- @migace stored-fingerprint
 select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint
@@ -19,9 +19,9 @@ declare
 begin
     select string_agg(format('"%s"', trim(name)), ', ') into v_unknown
     from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name
-    where trim(name) <> '' and trim(name) <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'replace_objects']::text[]);
+    where trim(name) <> '' and trim(name) <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'replace_objects', 'install']::text[]);
     if v_unknown is not null then
-        raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout, replace_objects.', v_unknown;
+        raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout, replace_objects, install.', v_unknown;
     end if;
 end
 $migace$
@@ -134,6 +134,15 @@ begin
             perform set_config('migace.failed', format('This schema has objects and no ledger of MIG-Ace: %s%s. ' ||
                 'Adopting such a database is not available yet. This run changes nothing.',
                 array_to_string(v_objects[1:10], ', '), case when cardinality(v_objects) > 10 then format(' and %s more', cardinality(v_objects) - 10) else '' end), false);
+            return;
+        end if;
+        -- An empty schema is installed only when the caller allows it. An upgrade that is pointed at a wrong, empty
+        -- database must not quietly build a new schema, on which the application would start without its data.
+        if coalesce(current_setting('migace.install', true), '') <> 'yes' then
+            perform set_config('migace.failed', format('The schema %s of the database %s is empty: it has no ledger of MIG-Ace and no table. ' ||
+                'This run does not install a new schema there, and changes nothing. ' ||
+                'If this is the database that the application is to start on, allow the install: the parameter install=yes, which a runner takes as --install and the Java API as installIfEmpty().',
+                current_setting('migace.run_schema'), current_database()), false);
             return;
         end if;
         v_mode := 'install';
@@ -2002,4 +2011,4 @@ begin
 end
 $migace$
 -- @migace statement
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'failed_at', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'failed_at', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name

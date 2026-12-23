@@ -1,5 +1,5 @@
 import { canBeEmpty, type Database, type Plan, type PlanSnippet, type PlanTestRow, type SchemaModel, type Table } from '@openbrod/migace-core';
-import { failureOf, readModel, type RunResult } from './proof.js';
+import { failureOf, INSTALLS, readModel, type RunResult } from './proof.js';
 import { runScript, ScriptFailed } from './runner.js';
 import { RowRefused, type RowWriter, rowWriter } from './test-rows.js';
 
@@ -114,7 +114,7 @@ export async function runWithTestData(database: Database, script: string, plan: 
 
     try {
         await runScript(script, (sql, onNotice) => database.send(sql, onNotice), {
-            parameters: { schema },
+            parameters: { schema, ...INSTALLS },
             onNotice: notice => notices.push(notice),
             beforeStatement: async label => {
                 if (label === undefined || stopped) {

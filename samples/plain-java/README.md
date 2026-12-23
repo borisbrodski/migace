@@ -27,14 +27,14 @@ The runner is for the step that migrates, the check for the application. The app
 
 ```sh
 npm install
-./migrate.sh jdbc:postgresql://localhost:5432/bookshop bookshop_owner
+./migrate.sh jdbc:postgresql://localhost:5432/bookshop bookshop_owner --install
 ./run.sh jdbc:postgresql://localhost:5432/bookshop bookshop_app
 ```
 
-`migrate.sh` on an empty database installs the schema. `run.sh` on a database that was not migrated ends with the message of the check:
+`migrate.sh` with `--install` installs the schema into an empty database. Without it a run on an empty database stops and changes nothing; leave it out for every later run. `run.sh` on a database that was not migrated ends with the message of the check:
 
 ```text
-The schema of the connection has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.
+The schema of the connection is empty: it has no ledger of MIG-Ace and no table. Nothing is installed there unless the caller allows it: MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, or the runner with --install.
 ```
 
 MIG-Ace is not published yet. The test of the samples in the repository of MIG-Ace fills `lib/` and installs the command from the staging folder.

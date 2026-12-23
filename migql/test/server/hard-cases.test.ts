@@ -47,7 +47,7 @@ describe('Two runs at the same time', () => {
         const admin = await connect(database);
         await admin.query(`create schema ${first}; create schema ${second}`);
         for (const schema of [first, second]) {
-            await runScript(emptyLedgerScript(), executeOn(admin), { parameters: { schema } });
+            await runScript(emptyLedgerScript(), executeOn(admin), { parameters: { schema, install: 'yes' } });
             await admin.query(`create table ${schema}.customer (id bigint primary key)`);
         }
         const slow = await scriptWith({ '20260302-0900-a': ['parts:', '  - slow:', '      native:', '        postgresql: select pg_sleep(2)'] });
@@ -332,7 +332,7 @@ describe('Roles', () => {
             create role app_${suffix} login nosuperuser;
             create schema shop authorization owner_${suffix};`);
         const owner = await connect(database, `owner_${suffix}`);
-        await runScript(emptyLedgerScript(), executeOn(owner), { parameters: { schema: 'shop' } });
+        await runScript(emptyLedgerScript(), executeOn(owner), { parameters: { schema: 'shop', install: 'yes' } });
         await owner.query('create table shop.customer (id bigint primary key, name varchar(100), mail varchar(255))');
         const script = await scriptWith({ '20260302-0900-a': [
             'parts:', '  - mandatory:', '      column-set-not-null: { table: customer, column: name }',
@@ -340,7 +340,7 @@ describe('Roles', () => {
         ] });
 
         const notices: string[] = [];
-        await runScript(script, executeOn(owner), { parameters: { schema: 'shop' }, onNotice: notice => notices.push(notice) });
+        await runScript(script, executeOn(owner), { parameters: { schema: 'shop', install: 'yes' }, onNotice: notice => notices.push(notice) });
 
         expect(notices).toEqual(['20260302-0900-a, part mandatory: done', '20260302-0900-a, part index: done', 'Done: 5 steps ran.']);
         expect(await rows(database, `select rolsuper from pg_roles where rolname = 'owner_${suffix}'`)).toEqual([{ rolsuper: false }]);

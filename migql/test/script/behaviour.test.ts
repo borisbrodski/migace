@@ -240,7 +240,7 @@ describe('Limits', () => {
 
         const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), lock_timout: '1s' });
 
-        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout, replace_objects.');
+        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout, replace_objects, install.');
         expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);
     });
 

@@ -6,6 +6,8 @@ import { applicationJar, type DatabaseAddress, entriesOf, firstState, gradle, MA
 
 const SAMPLE = 'spring-boot-bookshop';
 const BOOK = { title: 'The Trial', author: 'Franz Kafka', priceCents: 1290 };
+/** The first start on a new database: the application is told that it may install. */
+const INSTALL = '--bookshop.database=install';
 
 /** The builds of the two states of the sample. Each is made once, in a copy outside the repository. */
 const built: { first?: string, second?: string } = {};
@@ -114,8 +116,17 @@ describe.runIf(process.platform === 'linux')('The Spring Boot sample on a real P
     }
 
     // M9.4-AC-05, M9.4-AC-08
-    test('the application installs an empty database at its start, Hibernate finds the schema that it expects, and a request reads a book', async () => {
-        const application = await startApplication(applicationJar(second()), await database());
+    // M7.14-AC-11, M7.14-AC-12
+    test('the application does not install an empty database unless it is told to: it ends, and says how an install is allowed', async () => {
+        const refused = await runApplication(applicationJar(second()), await database());
+
+        expect(refused.code).not.toBe(0);
+        expect(refused.log).toContain('is empty: it has no ledger of MIG-Ace and no table.');
+        expect(refused.log).toContain('allow the install: the parameter install=yes, which a runner takes as --install and the Java API as installIfEmpty().');
+    });
+
+    test('the application installs an empty database at its start when it is told to, Hibernate finds the schema that it expects, and a request reads a book', async () => {
+        const application = await startApplication(applicationJar(second()), await database(), INSTALL);
         try {
             expect(application.log()).toContain('Installed. Every snippet is recorded as included.');
             expect(application.log()).toMatch(/The schema of the connection is up to date: s1:[0-9a-f]{64}\./);
@@ -131,7 +142,7 @@ describe.runIf(process.platform === 'linux')('The Spring Boot sample on a real P
     // M9.4-AC-06, M9.4-AC-08
     test('the upgrade: the second state migrates the database of the first at its start, and the rows of the first are still there', async () => {
         const address = await database();
-        const before = await startApplication(applicationJar(first()), address);
+        const before = await startApplication(applicationJar(first()), address, INSTALL);
         let id: unknown;
         try {
             id = (await post(before.address, BOOK)).id;
@@ -163,7 +174,7 @@ describe.runIf(process.platform === 'linux')('The Spring Boot sample on a real P
     // M9.4-AC-07
     test('the refusal: an application that only checks does not start on the database of the state before', async () => {
         const address = await database();
-        const before = await startApplication(applicationJar(first()), address);
+        const before = await startApplication(applicationJar(first()), address, INSTALL);
         await before.stop();
 
         const refused = await runApplication(applicationJar(second()), address, '--bookshop.database=check');

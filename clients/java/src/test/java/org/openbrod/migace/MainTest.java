@@ -15,9 +15,11 @@ import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.DriverPropertyInfo;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Logger;
@@ -71,6 +73,8 @@ class MainTest {
     @AfterEach
     void removeTheDriver() throws SQLException {
         DriverManager.deregisterDriver(driver);
+        Main.pause = Thread::sleep;
+        Main.clock = System::currentTimeMillis;
     }
 
     private int run(Map<String, String> environment, String... args) {
@@ -109,6 +113,7 @@ class MainTest {
     }
 
     private static final String FINGERPRINT = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
+    private static final String OTHER = "s1:cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34";
     private static final String FILE = "{\n  \"fingerprint\": \"" + FINGERPRINT + "\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 2\n}\n";
 
     // M7.6-AC-05
@@ -219,6 +224,77 @@ class MainTest {
         assertEquals(1, driver.database.sent.size());
     }
 
+    // M7.14-AC-02
+    @Test
+    void theOptionWaitRunsTheCheckAgainAndAgainUntilItPassesAndPrintsOneLineWhenItStartsToWaitAndOneForEachChange() throws IOException {
+        Files.write(folder.resolve("migration-script-pg.json"), FILE.getBytes(StandardCharsets.UTF_8));
+        // Another release, twice; then the phase start of this release runs and fails; then it has run.
+        driver.database.answers.add(meta(OTHER, "done"));
+        driver.database.answers.add(meta(OTHER, "done"));
+        driver.database.answers.add(meta(OTHER, "failed: 20260302-0900-a, part p"));
+        driver.database.answers.add(meta(FINGERPRINT, "done"));
+        List<Long> pauses = new ArrayList<>();
+        Main.pause = pauses::add;
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--wait", script.toString());
+
+        assertEquals(0, code, output());
+        assertEquals(String.join(System.lineSeparator(),
+            "Waiting until the database suits this release. Now: The schema of the connection is not at the state of this application: the database holds the fingerprint "
+                + OTHER + ", and this build has " + FINGERPRINT + ". Run the migration script of this build first.",
+            "Still waiting. Now: The last run of the migration script on the schema of the connection failed: 20260302-0900-a, part p. "
+                + "Repair what that run reported, then run the migration script of this build.",
+            "The schema of the connection is up to date: " + FINGERPRINT + ".", ""), output());
+        assertEquals(Arrays.asList(2000L, 2000L, 2000L), pauses);
+        // Nothing but the select of the check, four times: a waiting pod needs no right to change anything.
+        assertEquals(4, driver.database.sent.size());
+        assertTrue(driver.database.sent.stream().allMatch(sql -> sql.startsWith("select key, value from")), driver.database.sent.toString());
+    }
+
+    // M7.14-AC-02
+    @Test
+    void theOptionWaitAlsoWaitsForADatabaseThatCannotBeReachedYetAndHidesThePassword() throws IOException {
+        Files.write(folder.resolve("migration-script-pg.json"), FILE.getBytes(StandardCharsets.UTF_8));
+        driver.refuse = true;
+        driver.database.answers.add(meta(FINGERPRINT, "done"));
+        Main.pause = millis -> driver.refuse = false;
+
+        int code = run(Collections.singletonMap("MIGACE_PASSWORD", "s3cret"), "--url", "jdbc:scripted:shop", "--user", "reader", "--wait", script.toString());
+
+        assertEquals(0, code, output());
+        assertTrue(output().startsWith("Waiting until the database suits this release. Now: No connection to the database: Cannot connect to jdbc:scripted:shop with password=***"), output());
+    }
+
+    // M7.14-AC-02
+    @Test
+    void theOptionWaitTimeoutEndsTheWaitWithTheCodeOneAndTheLastStateAndWithoutItTheWaitHasNoLimit() throws IOException {
+        Files.write(folder.resolve("migration-script-pg.json"), FILE.getBytes(StandardCharsets.UTF_8));
+        for (int index = 0; index < 10; index++) {
+            driver.database.answers.add(meta(OTHER, "done"));
+        }
+        long[] now = {0};
+        Main.clock = () -> now[0];
+        Main.pause = millis -> now[0] += millis;
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--wait", "--wait-timeout", "5", script.toString());
+
+        assertEquals(1, code, output());
+        assertTrue(output().endsWith("Waited 6 s, and the database does not suit this release: The schema of the connection is not at the state of this application: the database holds the fingerprint "
+            + OTHER + ", and this build has " + FINGERPRINT + ". Run the migration script of this build first." + System.lineSeparator()), output());
+        assertEquals(4, driver.database.sent.size());
+    }
+
+    // M7.14-AC-02
+    @Test
+    void theOptionWaitTimeoutTakesANumberOfSecondsAndTheHelpNamesBothOptions() {
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--wait", "--wait-timeout", "soon", script.toString());
+
+        assertEquals(2, code);
+        assertTrue(output().startsWith("--wait-timeout takes a number of seconds, not \"soon\"." + System.lineSeparator() + "Usage: java"), output());
+        assertTrue(output().contains("  --wait                  sends nothing: runs the check of --check again and again until the database suits the script, and ends then"), output());
+        assertTrue(output().contains("  --wait-timeout <s>      with --wait: gives up after this many seconds, with the exit code 1; without it the wait has no limit"), output());
+    }
+
     // M9.2-AC-02
     @Test
     void theOptionCheckNeedsTheFingerprintFileNextToTheScript() {
@@ -281,6 +357,17 @@ class MainTest {
             assertTrue(output().contains("Usage: java -cp migace-runner.jar"), output());
             assertTrue(driver.database.sent.isEmpty());
         }
+    }
+
+    // M7.14-AC-10
+    @Test
+    void theOptionInstallIsTheParameterThatAllowsAnInstallIntoAnEmptyDatabase() {
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", "--install", script.toString());
+
+        assertEquals(0, code, output());
+        assertEquals(Arrays.asList("select set_config('migace.install', 'yes', false)", "select set_config('migace.parameters', 'install', false)", "select 1"), driver.database.sent);
+        run(Collections.emptyMap());
+        assertTrue(output().contains("  --install               allows the run to install the schema into an empty database; without it a run on an empty database stops"), output());
     }
 
     // M7.8-AC-03

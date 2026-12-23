@@ -3,6 +3,12 @@ import { runScript, ScriptFailed } from './runner.js';
 import { PostgresqlSchemaReader, type NotCompared } from './schema-reader.js';
 
 /**
+ * The proof builds its databases itself, each from nothing: its runs may install. A run on a database of a user installs
+ * only when the caller allows it.
+ */
+export const INSTALLS = { install: 'yes' };
+
+/**
  * The steps of the proof loop on PostgreSQL, each on a database of the interface of `core/`: build the expected schema,
  * load a baseline, run the script, read the model. The proof loop and the tests of MIG-Ace use the same steps.
  */
@@ -91,7 +97,7 @@ export function readNotCompared(database: Database, schema: string, prefix: stri
 export async function runOn(database: Database, script: string, schema: string, prefix = 'mig_'): Promise<RunResult> {
     const notices: string[] = [];
     try {
-        await runScript(script, (sql, onNotice) => database.send(sql, onNotice), { parameters: { schema }, onNotice: notice => notices.push(notice) });
+        await runScript(script, (sql, onNotice) => database.send(sql, onNotice), { parameters: { schema, ...INSTALLS }, onNotice: notice => notices.push(notice) });
         return { notices };
     } catch (error) {
         if (!(error instanceof ScriptFailed)) {
@@ -125,7 +131,7 @@ export async function runPhase(database: Database, script: string, schema: strin
     };
     try {
         await runScript(script, (sql, onNotice) => database.send(sql, onNotice), {
-            parameters: { schema, phase },
+            parameters: { schema, phase, ...INSTALLS },
             onNotice: notice => notices.push(notice),
             beforeStatement: async label => {
                 if (label !== current) {

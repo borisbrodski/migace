@@ -459,8 +459,8 @@
     {
       "name": "walk: the phase is not given to the script",
       "file": "databases/postgresql/src/proof.ts",
-      "text": "            parameters: { schema, phase },",
-      "replacement": "            parameters: { schema },",
+      "text": "            parameters: { schema, phase, ...INSTALLS },",
+      "replacement": "            parameters: { schema, ...INSTALLS },",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {

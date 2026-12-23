@@ -95,8 +95,8 @@
     {
       "name": "script: the setting of the routines stays in the session",
       "file": "databases/postgresql/src/script.ts",
-      "text": "'replace_objects', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',",
-      "replacement": "'replace_objects', 'mode', 'views', 'part_doc', 'fingerprint',",
+      "text": "'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',",
+      "replacement": "'replace_objects', 'install', 'mode', 'views', 'part_doc', 'fingerprint',",
       "command": "cd migql && npx vitest run test/script/behaviour.test.ts test/script/objects.test.ts && cd ../databases/postgresql && npx vitest run test/contract.test.ts"
     },
     {

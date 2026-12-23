@@ -40,10 +40,48 @@ const objectNotices = (notices: string[]) => notices.filter(notice => /^(view|fu
 
 // M4.6-AC-17
 describe('A run that finds no ledger', () => {
-    test('installs an empty schema', async () => {
+    // M7.14-AC-10
+    test('installs an empty schema when the caller allows it with the parameter install', async () => {
         await bare();
 
-        await run(await scriptWithObjects(OBJECTS));
+        await run(await scriptWithObjects(OBJECTS), { schema: schema(), install: 'yes' });
+
+        expect(await rows("select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
+    });
+
+    // M7.14-AC-10: an upgrade that is pointed at a wrong, empty database must not quietly build a schema without the data
+    test.each([
+        ['no parameter', {}],
+        ['the parameter with another value', { install: 'no' }],
+        ['the parameter without a value', { install: '' }],
+    ])('stops on an empty schema with %s: it names the database and the schema, says that they are empty, names the parameter, and changes nothing', async (_, more) => {
+        await bare();
+
+        const { error } = await runFailing(await scriptWithObjects(OBJECTS), { schema: schema(), ...more });
+
+        const [{ database }] = await rows('select current_database() as database');
+        expect(error).toBe(`The schema ${schema()} of the database ${database} is empty: it has no ledger of MIG-Ace and no table. This run does not install a new schema there, and changes nothing. `
+            + 'If this is the database that the application is to start on, allow the install: the parameter install=yes, which a runner takes as --install and the Java API as installIfEmpty().');
+        expect(await rows(`select count(*)::integer as relations from pg_class c where c.relnamespace = '${schema()}'::regnamespace`)).toEqual([{ relations: 0 }]);
+    });
+
+    test('ignores the parameter on a database that has a ledger: there is nothing to install', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS), { schema: schema(), install: 'yes' });
+        const added = { '20260302-0900-a': SNIPPET['20260302-0900-a'], '20260303-0900-b': ['parts:', '  - p:', '      do: alter table orders add column gift boolean'] };
+
+        const notices = await run(await scriptWith(added, { schemaFolder: folderWith({ '10-tables.sql': TABLES.replace('total integer', 'total integer, gift boolean'), '20-objects.sql': OBJECTS }) }), { schema: schema() });
+
+        expect(notices).toContain('20260303-0900-b, part p: done');
+    });
+
+    test('goes on with an install that failed in the middle, with or without the parameter: the ledger is there', async () => {
+        await bare();
+        const broken = scriptWith(SNIPPET, { schemaFolder: folderWith({ '10-tables.sql': `${TABLES}create table other (id bigint references missing);\n` }) });
+        await runFailing(await broken, { schema: schema(), install: 'yes' });
+        await exec('create table missing (id bigint primary key)');
+
+        await run(await broken, { schema: schema() });
 
         expect(await rows("select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
     });
@@ -164,7 +202,7 @@ describe('An install', () => {
         await run(await scriptWithObjects(OBJECTS));
         await bare();
 
-        await run(await scriptWithObjects(OBJECTS), { schema: schema(), extra_schemas: first });
+        await run(await scriptWithObjects(OBJECTS), { schema: schema(), extra_schemas: first, install: 'yes' });
 
         expect(await rows("select value from mig_meta where key = 'install'")).toEqual([{ value: 'done' }]);
         expect(await rows(`select count(*)::integer as runs from ${first}.mig_run`)).toEqual([{ runs: 1 }]);
@@ -216,7 +254,8 @@ describe('A ledger of format 1', () => {
             await exec(statement);
         }
         // What the script of format 1 left: a database migrated by M4.4 and M4.5.
-        await run(fs.readFileSync(path.join(HERE, 'fixtures', 'bookshop-script-format-1.sql'), 'utf8'));
+        // That script is older than the parameter install, and installs nothing here: the tables are there.
+        await run(fs.readFileSync(path.join(HERE, 'fixtures', 'bookshop-script-format-1.sql'), 'utf8'), { schema: schema() });
         expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '1' }]);
 
         const notices = await run(await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA }));

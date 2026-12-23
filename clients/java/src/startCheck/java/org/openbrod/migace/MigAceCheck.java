@@ -241,7 +241,11 @@ public final class MigAceCheck {
      * along its search path; {@code to_regclass} gives nothing for a name that is not found.
      */
     private String question(String table) {
-        String ofTheTable = "when c.oid is null then 'no ledger' when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end ";
+        // A schema without the table and without any table, view or sequence is empty: nothing was ever installed there.
+        String namespace = schema == null ? "(select n.oid from pg_catalog.pg_namespace n where n.nspname = current_schema())" : "s.oid";
+        String ofTheTable = "when c.oid is null then case when exists (select 1 from pg_catalog.pg_class k where k.relnamespace = " + namespace
+            + " and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'empty' end"
+            + " when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end ";
         if (schema == null) {
             return "select case " + ofTheTable + "from (select to_regclass(" + text(quoted(table)) + ") as oid) c";
         }
@@ -258,6 +262,12 @@ public final class MigAceCheck {
     private void judgeTheLedger(String answer, String table) {
         if ("there".equals(answer)) {
             return;
+        }
+        if ("empty".equals(answer)) {
+            // An install is a decision of the caller: an application that is pointed at a wrong, empty database must not build a new one.
+            throw new SchemaOutOfDateException("The schema " + name() + " is empty: it has no ledger of MIG-Ace and no table. "
+                + "Nothing is installed there unless the caller allows it: MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, "
+                + "or the runner with --install.");
         }
         if ("no ledger".equals(answer)) {
             // The table or the schema is not there: no script of MIG-Ace has run on this schema.

@@ -148,9 +148,14 @@ public class DatabaseAtStart implements BeanPostProcessor {
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) {
         if (bean instanceof DataSource dataSource) {
-            if ("check".equals(environment.getProperty("bookshop.database", "migrate"))) {
+            String database = environment.getProperty("bookshop.database", "migrate");
+            if ("check".equals(database)) {
                 // An application that something else migrates, such as a step of the deployment: it only refuses a wrong schema.
                 MigAceCheck.forSchema(dataSource).verify();
+            } else if ("install".equals(database)) {
+                // The first start on a new database. An install is said out loud: an application that is pointed
+                // at a wrong, empty database must not build a new schema and start on it without its data.
+                MigAce.forSchema(dataSource).installIfEmpty().migrateIfRequired();
             } else {
                 MigAce.forSchema(dataSource).migrateIfRequired();
             }
@@ -162,7 +167,7 @@ public class DatabaseAtStart implements BeanPostProcessor {
 
 - The data source is the first thing of the application that reaches the database, and Hibernate needs it. The migration runs when the data source is ready, so Hibernate already finds the new schema.
 - `migrateIfRequired()` reads the script from the JAR, asks the database for its [fingerprint](/docs/desired-schema/#the-fingerprint), sends the script only when it is needed, and then verifies. See [Running migrations](/docs/running-migrations/#at-application-start).
-- An empty database is installed by the same call.
+- An empty database is installed only when the application says so: `installIfEmpty()`, here with `bookshop.database=install` at the first start. Without it the call stops on an empty database and changes nothing. An application that is pointed at a wrong, empty database must not quietly build a new schema and start on it without its data.
 - With `bookshop.database=check` the application only verifies. That is for a deployment that migrates in a step of its own.
 
 Hibernate changes nothing in the database. It only validates:

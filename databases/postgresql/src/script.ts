@@ -29,7 +29,7 @@ export const LIMITS = {
 };
 
 /** The parameters that a run accepts. A name that is not here stops the run. */
-export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'replace_objects'];
+export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'replace_objects', 'install'];
 
 /**
  * Every session setting that a run sets: the parameters, and what the script keeps for itself.
@@ -38,7 +38,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout',
-    'failed', 'failed_at', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
+    'failed', 'failed_at', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
 /** The snippet under which the statements of an install are recorded in the ledger. */
@@ -667,6 +667,15 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
             perform set_config('migace.failed', format('This schema has objects and no ledger of MIG-Ace: %s%s. ' ||
                 'Adopting such a database is not available yet. This run changes nothing.',
                 array_to_string(v_objects[1:10], ', '), case when cardinality(v_objects) > 10 then format(' and %s more', cardinality(v_objects) - 10) else '' end), false);
+            return;
+        end if;
+        -- An empty schema is installed only when the caller allows it. An upgrade that is pointed at a wrong, empty
+        -- database must not quietly build a new schema, on which the application would start without its data.
+        if coalesce(current_setting('migace.install', true), '') <> 'yes' then
+            perform set_config('migace.failed', format('The schema %s of the database %s is empty: it has no ledger of MIG-Ace and no table. ' ||
+                'This run does not install a new schema there, and changes nothing. ' ||
+                'If this is the database that the application is to start on, allow the install: the parameter install=yes, which a runner takes as --install and the Java API as installIfEmpty().',
+                ${RUN_SCHEMA}, current_database()), false);
             return;
         end if;
         v_mode := 'install';

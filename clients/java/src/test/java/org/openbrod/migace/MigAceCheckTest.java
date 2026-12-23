@@ -52,7 +52,8 @@ class MigAceCheckTest {
         MigAceCheck.forSchema(database.connection(), "public").fingerprintFile(FILE).verify();
 
         assertEquals(Arrays.asList("select case when s.oid is null then 'no ledger' when not has_schema_privilege(s.oid, 'usage') then 'no usage' "
-            + "when c.oid is null then 'no ledger' when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
+            + "when c.oid is null then case when exists (select 1 from pg_catalog.pg_class k where k.relnamespace = s.oid and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'empty' end "
+            + "when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
             + "from (select 1) one left join pg_catalog.pg_namespace s on s.nspname = 'public' "
             + "left join pg_catalog.pg_class c on c.relnamespace = s.oid and c.relname = 'mig_meta'"), database.asked);
         assertEquals(Arrays.asList("select key, value from \"public\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
@@ -67,7 +68,9 @@ class MigAceCheckTest {
         MigAceCheck.forSchema(database.connection()).fingerprintFile(FILE).verify();
 
         // Without a schema the catalog is asked as the connection finds a table: along its search path.
-        assertEquals(Arrays.asList("select case when c.oid is null then 'no ledger' when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
+        assertEquals(Arrays.asList("select case when c.oid is null then case when exists (select 1 from pg_catalog.pg_class k where k.relnamespace = "
+            + "(select n.oid from pg_catalog.pg_namespace n where n.nspname = current_schema()) and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'empty' end "
+            + "when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
             + "from (select to_regclass('\"mig_meta\"') as oid) c"), database.asked);
         assertEquals(Arrays.asList("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
     }
@@ -96,6 +99,19 @@ class MigAceCheckTest {
 
         assertEquals("The schema \"shop\" is not at the state of this application: the database holds the fingerprint " + OTHER
             + ", and this build has " + BUILT + ". Run the migration script of this build first.", failure.getMessage());
+    }
+
+    // M7.14-AC-11
+    @Test
+    void anEmptySchemaIsOutOfDateWithTheWayToAllowAnInstall() {
+        ScriptedDatabase database = holding(BUILT, "done");
+        database.ledger = "empty";
+
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertEquals("The schema \"shop\" is empty: it has no ledger of MIG-Ace and no table. Nothing is installed there unless the caller allows it: "
+            + "MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, or the runner with --install.", failure.getMessage());
+        assertEquals(new ArrayList<String>(), database.sent);
     }
 
     // M9.2-AC-02

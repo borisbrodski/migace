@@ -144,7 +144,8 @@ describe.skipIf(!hasJdk)('The start check on a real server', () => {
 
         // A table that is not there, and a schema that is not there.
         expect(inATransaction(empty, 'public')).toEqual([
-            'check: SchemaOutOfDateException: The schema "public" has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.', written]);
+            // M7.14-AC-11: an empty schema is told apart from one that has tables and no ledger.
+            'check: SchemaOutOfDateException: The schema "public" is empty: it has no ledger of MIG-Ace and no table. Nothing is installed there unless the caller allows it: MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, or the runner with --install.', written]);
         expect(inATransaction(empty, 'no_such_schema')).toEqual([
             'check: SchemaOutOfDateException: The schema "no_such_schema" has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.', written]);
         // A user who may not read the table, and one who may not use the schema.
@@ -169,7 +170,10 @@ describe.skipIf(!hasJdk)('The start check on a real server', () => {
 
         const withoutLedger = check(empty);
         expect(withoutLedger.status).toBe(1);
-        expect(withoutLedger.stderr.trim()).toBe('The schema "public" has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.');
+        expect(withoutLedger.stderr.trim()).toBe('The schema "public" is empty: it has no ledger of MIG-Ace and no table. Nothing is installed there unless the caller allows it: MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, or the runner with --install.');
+        // With a table and no ledger the schema is not empty: no script of MIG-Ace has run there.
+        await rows(empty, 'create table stranger (id bigint)');
+        expect(check(empty).stderr.trim()).toBe('The schema "public" has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.');
 
         // The bookshop of release 1.0.0 has a ledger and no run: it holds no fingerprint.
         const before = check(await bookshop());

@@ -146,6 +146,24 @@ class StartMigrationTest {
             "select set_config('migace.parameters', 'schema,lock_timeout', false)"), database.sent.subList(0, 3));
     }
 
+    // M7.14-AC-11
+    @Test
+    void anInstallIntoAnEmptyDatabaseIsAllowedByTheCallerAndNotOtherwise() {
+        ScriptedDatabase allowed = answering(ANY, ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        MigAce.forSchema(allowed.connection(), "shop").installIfEmpty().migrateIfRequired();
+        assertEquals(Arrays.asList(
+            "select set_config('migace.schema', 'shop', false)",
+            "select set_config('migace.install', 'yes', false)",
+            "select set_config('migace.parameters', 'schema,install', false)"), allowed.sent.subList(0, 3));
+
+        ScriptedDatabase plain = answering(ANY, ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        MigAce.forSchema(plain.connection(), "shop").migrateStart();
+        assertEquals(Arrays.asList(
+            "select set_config('migace.schema', 'shop', false)",
+            "select set_config('migace.phase', 'start', false)",
+            "select set_config('migace.parameters', 'schema,phase', false)"), plain.sent.subList(0, 3));
+    }
+
     // M7.8-AC-03
     @Test
     void migrateStartAndMigrateFinishSendTheScriptWithItsPhase() {

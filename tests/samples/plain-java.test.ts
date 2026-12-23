@@ -45,9 +45,14 @@ describe.runIf(process.platform === 'linux')('The plain Java sample on a real Po
         await server.createDatabase('plain_untouched');
         const { host, port, user } = server.connection('plain_migrated');
         const url = (database: string) => `jdbc:postgresql://${host}:${port}/${database}`;
-        const script = (name: string, database: string) => spawnSync(path.join(folder, name), [url(database), user], { cwd: folder, encoding: 'utf8' });
+        const script = (name: string, database: string, ...more: string[]) => spawnSync(path.join(folder, name), [url(database), user, ...more], { cwd: folder, encoding: 'utf8' });
 
-        const migrated = script('migrate.sh', 'plain_migrated');
+        // M7.14-AC-12: without --install a run on an empty database stops and changes nothing.
+        const stopped = script('migrate.sh', 'plain_migrated');
+        expect(stopped.status).toBe(1);
+        expect(stopped.stderr).toContain('is empty: it has no ledger of MIG-Ace and no table.');
+
+        const migrated = script('migrate.sh', 'plain_migrated', '--install');
 
         expect(migrated.stderr).toBe('');
         expect(migrated.status).toBe(0);
@@ -63,7 +68,8 @@ describe.runIf(process.platform === 'linux')('The plain Java sample on a real Po
 
         const refused = script('run.sh', 'plain_untouched');
         expect(refused.status).toBe(1);
-        expect(refused.stderr.trim()).toBe('The schema of the connection has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.');
+        expect(refused.stderr.trim()).toBe('The schema of the connection is empty: it has no ledger of MIG-Ace and no table. Nothing is installed there unless the caller allows it: '
+            + 'MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, or the runner with --install.');
         expect(refused.stdout).toBe('');
     });
 });
