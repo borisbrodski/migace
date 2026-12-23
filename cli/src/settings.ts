@@ -22,6 +22,10 @@ export interface Definition {
     show?(value: unknown): string;
     /** A secret is never written in the project file, which is committed. */
     secret?: true;
+    /** What the setting is for: one or two sentences, which an editor shows. */
+    doc: string;
+    /** The JSON Schema of a value in a file: it takes what `check` takes. */
+    schema: Record<string, unknown>;
 }
 
 export interface Setting {
@@ -39,8 +43,10 @@ class WrongValue extends Error { }
 
 const OLDEST_SUPPORTED = 15;
 
-const folder = (name: string): Definition => ({
+const folder = (name: string, doc: string): Definition => ({
     name, kind: 'project', default: name,
+    doc: `${doc} A folder, relative to the project folder.`,
+    schema: { type: 'string', pattern: '\\S' },
     check: value => {
         if (typeof value !== 'string' || value.trim() === '') {
             throw new WrongValue(`${name} takes a folder, relative to the project folder.`);
@@ -54,6 +60,8 @@ export const DEFINITIONS: Definition[] = [
     {
         // The name of the setup: every workload of a cluster that uses the schema carries it as the value of a label.
         name: 'name', kind: 'project', default: undefined,
+        doc: 'The name of the setup. In a cluster, every workload that uses the schema carries it as the value of the label migace.openbrod.org/setup.',
+        schema: { type: 'string', pattern: '^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$' },
         check: value => {
             if (typeof value !== 'string' || !/^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$/.test(value)) {
                 throw new WrongValue('name takes the name of the setup, such as bookshop: at most 63 letters, digits, "-", "_" and ".", with a letter or a digit at both ends.');
@@ -64,6 +72,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'dialects', kind: 'project', default: ['postgresql'],
+        doc: 'The databases of the project. This version knows postgresql.',
+        schema: { type: 'array', items: { const: 'postgresql' } },
         check: value => {
             if (!Array.isArray(value)) {
                 throw new WrongValue('dialects takes a list: dialects: [postgresql].');
@@ -78,6 +88,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'postgresql.version', kind: 'project', default: undefined,
+        doc: 'The lowest major version of PostgreSQL in production. Default: the version in which MIG-Ace proves.',
+        schema: { type: 'integer', minimum: OLDEST_SUPPORTED },
         check: value => {
             if (typeof value !== 'number' || !Number.isInteger(value)) {
                 throw new WrongValue('postgresql.version takes a whole number, the major version of PostgreSQL in production, such as 16.');
@@ -90,6 +102,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'postgresql.schema', kind: 'project', default: 'public',
+        doc: 'The schema of the database in which the migrations work.',
+        schema: { type: 'string', minLength: 1 },
         check: value => {
             if (typeof value !== 'string' || value === '') {
                 throw new WrongValue('postgresql.schema takes a name.');
@@ -97,13 +111,15 @@ export const DEFINITIONS: Definition[] = [
             return value;
         },
     },
-    folder('schema'),
-    folder('migrations'),
-    folder('baselines'),
-    folder('releases'),
-    folder('archive'),
+    folder('schema', 'The desired schema: the files that say how the database is to be.'),
+    folder('migrations', 'The snippets.'),
+    folder('baselines', 'The baselines: the dumps of released states from which upgrades are proven.'),
+    folder('releases', 'The release files.'),
+    folder('archive', 'The archived snippets.'),
     {
         name: 'ledger.prefix', kind: 'project', default: 'mig_',
+        doc: 'The start of the names of the tables of the ledger: small letters, digits and _, and no digit first.',
+        schema: { type: 'string', pattern: '^[a-z_][a-z0-9_]*$' },
         check: value => {
             // The script names the tables of the ledger without quotes: the database keeps them in small letters.
             if (typeof value !== 'string' || !/^[a-z_][a-z0-9_]*$/.test(value)) {
@@ -115,6 +131,8 @@ export const DEFINITIONS: Definition[] = [
     {
         // Upgrades while older instances of the application run: the phases of a part and of a run.
         name: 'ha.enabled', kind: 'project', default: false,
+        doc: 'Whether an upgrade runs while older instances of the application run: in the phases start and finish.',
+        schema: { type: 'boolean' },
         check: value => {
             if (typeof value !== 'boolean') {
                 throw new WrongValue('ha.enabled takes true or false.');
@@ -125,6 +143,8 @@ export const DEFINITIONS: Definition[] = [
     {
         // The oldest release from which a rolling upgrade is proven. mig ha-baseline moves it.
         name: 'ha.baseline', kind: 'project', default: undefined,
+        doc: 'The oldest release from which a rolling upgrade is proven, as a text: "1.10". mig ha-baseline sets it.',
+        schema: { type: 'string' },
         check: value => {
             if (typeof value === 'number') {
                 // YAML reads 1.10 as the number 1.1: the release that was meant is lost.
@@ -140,6 +160,8 @@ export const DEFINITIONS: Definition[] = [
     {
         // More releases than this between the HA baseline and the newest one are a warning: each is a walk of the proof.
         name: 'ha.max-releases', kind: 'project', default: 7,
+        doc: 'More releases than this between the HA baseline and the newest release are a warning: each is a walk of the proof.',
+        schema: { type: 'integer', minimum: 1 },
         check: value => {
             if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
                 throw new WrongValue('ha.max-releases takes a whole number above 0.');
@@ -149,6 +171,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'ha.triggers.track', kind: 'project', default: true,
+        doc: 'With ha.enabled, whether MIG-Ace looks at every trigger of schema/.',
+        schema: { type: 'boolean' },
         check: value => {
             if (typeof value !== 'boolean') {
                 throw new WrongValue('ha.triggers.track takes true or false.');
@@ -159,6 +183,8 @@ export const DEFINITIONS: Definition[] = [
     {
         // The triggers that the project has looked at and accepts in a rolling upgrade.
         name: 'ha.triggers.allowed', kind: 'project', default: [],
+        doc: 'The names of the triggers that the project has looked at and accepts in a rolling upgrade.',
+        schema: { type: 'array', items: { type: 'string' } },
         check: value => {
             if (!Array.isArray(value) || value.some(each => typeof each !== 'string')) {
                 throw new WrongValue('ha.triggers.allowed takes a list of names of triggers: ha.triggers.allowed: [audit_book].');
@@ -169,6 +195,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'ha.triggers.unknown', kind: 'project', default: 'warning',
+        doc: 'How a trigger that is not on the list is reported.',
+        schema: { enum: ['ignore', 'warning', 'error'] },
         check: value => {
             if (value !== 'ignore' && value !== 'warning' && value !== 'error') {
                 throw new WrongValue('ha.triggers.unknown takes ignore, warning or error.');
@@ -178,6 +206,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'color', kind: 'machine', default: 'auto',
+        doc: 'Colours in the output. auto: on a terminal without NO_COLOR.',
+        schema: { enum: ['auto', 'always', 'never'] },
         check: value => {
             if (value !== 'auto' && value !== 'always' && value !== 'never') {
                 throw new WrongValue('color takes auto, always or never.');
@@ -187,6 +217,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'llm.endpoint', kind: 'machine', default: undefined,
+        doc: 'The address of the LLM that names and groups generated snippets and writes realistic test rows, such as http://localhost:8080/v1. Only the schema is sent to it, never a row.',
+        schema: { type: 'string', pattern: '^(https?://\\S+|file:\\S+)$' },
         check: value => {
             if (typeof value !== 'string' || !/^(https?:\/\/\S+|file:\S+)$/.test(value)) {
                 throw new WrongValue('llm.endpoint takes the address of a server, such as http://localhost:8080/v1, or file: and a file of answers.');
@@ -197,6 +229,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'llm.model', kind: 'machine', default: undefined,
+        doc: 'The name of the model of the LLM.',
+        schema: { type: 'string', minLength: 1 },
         check: value => {
             if (typeof value !== 'string' || value === '') {
                 throw new WrongValue('llm.model takes the name of a model of the server.');
@@ -207,6 +241,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'llm.api-key', kind: 'machine', default: undefined, secret: true,
+        doc: 'The key of the LLM. It never stands in a committed file.',
+        schema: { type: 'string', minLength: 1 },
         check: value => {
             if (typeof value !== 'string' || value === '') {
                 throw new WrongValue('llm.api-key takes the key of the server.');
@@ -217,6 +253,8 @@ export const DEFINITIONS: Definition[] = [
     },
     {
         name: 'llm.timeout', kind: 'machine', default: 300,
+        doc: 'How many seconds MIG-Ace waits for one answer of the LLM.',
+        schema: { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'string', pattern: '^0*[1-9]\\d*$' }] },
         check: value => {
             const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
             if (typeof number !== 'number' || !Number.isInteger(number) || number <= 0) {
@@ -228,6 +266,8 @@ export const DEFINITIONS: Definition[] = [
     {
         // The length of the context of the model in tokens. A quarter of it is kept free for the answer.
         name: 'llm.context-length', kind: 'machine', default: 8000,
+        doc: 'How many tokens the LLM takes, 1000 or more. MIG-Ace sends as much of the schema as fits.',
+        schema: { anyOf: [{ type: 'integer', minimum: 1000 }, { type: 'string', pattern: '^0*[1-9]\\d{3,}$' }] },
         check: value => {
             const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
             if (typeof number !== 'number' || !Number.isInteger(number) || number < 1000) {
@@ -239,6 +279,8 @@ export const DEFINITIONS: Definition[] = [
     {
         // The doc of a part that mig make writes: the sentence of the change, or the text for administrators of its construct too.
         name: 'make.doc', kind: 'machine', default: 'short',
+        doc: 'How much mig make writes into the doc of a part. short: one sentence that says what the part changes. full: the text for administrators too.',
+        schema: { enum: ['short', 'full'] },
         check: value => {
             if (value !== 'short' && value !== 'full') {
                 throw new WrongValue('make.doc takes short or full.');
@@ -253,10 +295,19 @@ const NOT_BUILT = [
     'upgrade-from', 'reference-tables', 'proxy', 'batch', 'postgresql.server', 'postgresql.binaries',
 ];
 
-/** The keys that group settings below them. */
 /** The keys that hold settings below them, at every depth: `postgresql`, `ha`, `ha.triggers`. */
 const GROUPS = new Set([...DEFINITIONS.map(each => each.name), ...NOT_BUILT]
     .flatMap(name => name.split('.').slice(0, -1).map((_, depth, parts) => parts.slice(0, depth + 1).join('.'))));
+
+/** What each group of settings is about, for an editor. */
+export const GROUP_DOCS: Record<string, string> = {
+    'postgresql': 'The settings of PostgreSQL.',
+    'ledger': 'The settings of the ledger: the tables in which a database records what ran.',
+    'ha': 'The settings of rolling upgrades.',
+    'ha.triggers': 'How the proof of a rolling upgrade treats the triggers of schema/.',
+    'llm': 'The LLM that names generated snippets and writes realistic test rows.',
+    'make': 'The settings of mig make.',
+};
 
 export const PROJECT_FILE = 'migace.yaml';
 export const LOCAL_FILE = 'migace.local.yaml';

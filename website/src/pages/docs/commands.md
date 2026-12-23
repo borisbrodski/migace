@@ -17,6 +17,7 @@ lead: MIG-Ace has a handful of commands. With the Gradle plugin, most of them ar
 | `mig archive` | | Moves the snippets that every database has run into the archive. |
 | `mig ha-baseline [release]` | | Names the oldest release from which a rolling upgrade is proven, or shows it. |
 | `mig config` | `migConfig` | Shows the settings in use and where each one comes from. |
+| `mig schemas` | | Writes the JSON Schemas of the files of MIG-Ace into the project, for editors. |
 | `mig ls` | | Starts the language server for editors. |
 
 A task takes the arguments of its command behind `--args`: `./gradlew migRelease --args="1.3.0 --dry-run"`. See [The Gradle plugin](/docs/gradle-plugin/).
@@ -172,6 +173,41 @@ Moves the snippets that the baseline records as run from `migrations/` into `arc
 ## `mig config`
 
 Prints every setting MIG-Ace will use, and the file or variable it comes from. See [Configuration](/docs/configuration/).
+
+## `mig schemas`
+
+Writes one [JSON Schema](https://json-schema.org) for each kind of file of MIG-Ace into the folder `.migace/schemas/` of the project. Commit the folder. With these files an editor validates and completes a snippet, `migace.yaml` or a release file without a network and without the MIG-Ace extension; see [Editor support](/docs/editor-support/#without-the-extension).
+
+| File | The schema of |
+|---|---|
+| `migql.schema.json` | a snippet, `*.migql.yaml` |
+| `migace.schema.json` | the project file, `migace.yaml` |
+| `migace.local.schema.json` | the local file, `migace.local.yaml` |
+| `user.schema.json` | the user file |
+| `release.schema.json` | a release file |
+| `fingerprint.schema.json` | the fingerprint file next to the migration script |
+
+```text
+$ mig schemas
+wrote .migace/schemas/fingerprint.schema.json
+wrote .migace/schemas/migace.local.schema.json
+wrote .migace/schemas/migace.schema.json
+wrote .migace/schemas/migql.schema.json
+wrote .migace/schemas/release.schema.json
+wrote .migace/schemas/user.schema.json
+```
+
+The command writes only what is missing or different, and nothing when the files are as they should be.
+
+| Option | Meaning |
+|---|---|
+| `--check` | Writes nothing. Ends with exit code 1 when a schema is missing or not as this version of MIG-Ace writes it. For a build that wants the committed schemas to be current. |
+
+You rarely call it yourself. `mig make`, `mig release` and `mig compile` put a reference to the schema into the files they write, and write the schemas when the project has none. After an update of MIG-Ace every command reminds you:
+
+```text
+warning: the schemas in .migace/schemas/ are of MIG-Ace 0.3.0, and this is MIG-Ace 0.4.0. Write them again: mig schemas
+```
 
 ## The runner
 

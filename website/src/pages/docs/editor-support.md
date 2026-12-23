@@ -76,12 +76,16 @@ The editor also keeps a small PostgreSQL in memory. It runs the statement you ar
 
 Snippet files end in `.migql.yaml` and are valid YAML. Any editor shows them with YAML colours.
 
-For basic help without the MIG-Ace extension, point your editor's YAML support at the MIG-Ace schema. It then completes the keys of the file format and shows their documentation. Statements inside `do` are plain text in this mode.
+For basic help without the MIG-Ace extension, the project holds a JSON Schema for every file of MIG-Ace, in `.migace/schemas/`. [`mig schemas`](/docs/commands/#mig-schemas) writes them, and you commit them, so they work without a network. A YAML editor then completes the keys of the file format, shows their documentation and reports a wrong or unknown key. Statements inside `do` are plain text in this mode.
+
+An editor finds the schema of a file through a reference in the file. `mig make` writes it as the first line of a snippet, `mig release` into the release file, and `mig compile` into the fingerprint file as the key `$schema`:
 
 ```yaml
-# yaml-language-server: $schema=./.migace/schema.json
+# yaml-language-server: $schema=../.migace/schemas/migql.schema.json
 migration: 20260309-1400-review-table
 ```
+
+The path is relative to the file. The YAML support of VS Code, IntelliJ IDEA, Neovim and others reads this line. Add it yourself to a snippet you write by hand, and to `migace.yaml` with `$schema=.migace/schemas/migace.schema.json`.
 
 ## How it is built
 

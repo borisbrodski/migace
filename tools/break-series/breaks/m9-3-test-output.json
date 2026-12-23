@@ -10,14 +10,14 @@
     {
       "name": "mig test: no fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name')));\n    return { file, fingerprint };",
+      "text": "    writeFile(fingerprintFileOf(file),\n        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name'), schema));\n    return { file, fingerprint };",
       "replacement": "    return { file, fingerprint };"
     },
     {
       "name": "mig test: the fingerprint file names the default script",
       "file": "cli/src/compile-command.ts",
-      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name')));\n    return",
-      "replacement": "fingerprintFile(fingerprint, path.basename(DEFAULT_SCRIPT), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name')));\n    return"
+      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name'), schema));\n    return",
+      "replacement": "fingerprintFile(fingerprint, path.basename(DEFAULT_SCRIPT), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name'), schema));\n    return"
     },
     {
       "name": "the script goes to the build folder although --output names a file",

@@ -3,7 +3,9 @@ import * as path from 'node:path';
 import type { DatabaseProvider } from '@openbrod/migace-core';
 import { UsageError } from './errors.js';
 import type { Invocation, Option } from './command.js';
+import { schemasWarning } from './schemas.js';
 import { readSettings, type Settings } from './settings.js';
+import { version } from './version.js';
 
 /** The options of every command that works on a project. */
 export const PROJECT_OPTIONS: Option[] = [
@@ -27,8 +29,11 @@ export interface Project {
     folder(name: 'schema' | 'migrations' | 'baselines'): string;
 }
 
-/** `more` names the options of the command that give a machine setting: the option, and the setting it gives. */
-export async function projectOf(invocation: Invocation, databases: DatabaseProvider, more: Record<string, string> = {}): Promise<Project> {
+/**
+ * `more` names the options of the command that give a machine setting: the option, and the setting it gives. Every
+ * command warns about schemas of another version of MIG-Ace; the command that writes them leaves that out with `schemas`.
+ */
+export async function projectOf(invocation: Invocation, databases: DatabaseProvider, more: Record<string, string> = {}, schemas: 'warn' | 'quiet' = 'warn'): Promise<Project> {
     const { environment, options } = invocation;
     const given = new Map<string, string>();
     for (const [option, setting] of Object.entries({ color: 'color', ...more })) {
@@ -41,6 +46,10 @@ export async function projectOf(invocation: Invocation, databases: DatabaseProvi
     const production = settings.get<number>('postgresql.version');
     if (production !== engine.majorVersion) {
         environment.stderr.write(`warning: production runs PostgreSQL ${production}; MIG-Ace proves on ${engine.text}\n`);
+    }
+    const stale = schemas === 'warn' ? schemasWarning(settings.folder, version()) : undefined;
+    if (stale !== undefined) {
+        environment.stderr.write(`warning: ${stale}\n`);
     }
     const color = settings.get<string>('color');
     return {

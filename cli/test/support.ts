@@ -101,7 +101,7 @@ export async function mig(args: string[], options: RunOptions = {}): Promise<Res
     return { code, stdout, stderr };
 }
 
-/** The text of a snippet without its doc entries, which another test compares, and without its uid. */
+/** The text of a snippet without its doc entries and its line for editors, which other tests compare, and without its uid. */
 export function withoutDocs(text: string): string {
     const lines = text.split('\n');
     const kept: string[] = [];
@@ -115,5 +115,5 @@ export function withoutDocs(text: string): string {
             index++;
         }
     }
-    return kept.filter(line => !line.startsWith('uid: ')).join('\n');
+    return kept.filter(line => !line.startsWith('uid: ') && !line.startsWith('# yaml-language-server: ')).join('\n');
 }

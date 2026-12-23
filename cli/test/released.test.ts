@@ -496,7 +496,7 @@ describe('The commands that read what a release shipped', () => {
 
 // M7.11-AC-04
 describe('A release file that was edited', () => {
-    const EDITED = 'releases/1.1.0.yaml:18:5: error: The release file was edited: its copy of the snippet 20260518-1000-order-ship-by (01JG0000000000000000000002) '
+    const EDITED = 'releases/1.1.0.yaml:19:5: error: The release file was edited: its copy of the snippet 20260518-1000-order-ship-by (01JG0000000000000000000002) '
         + 'does not give the recorded checksum of the part "mark". A release file is written by "mig release" and never edited.\n';
 
     test.each([

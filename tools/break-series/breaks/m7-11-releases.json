@@ -451,15 +451,15 @@
     {
       "name": "release --at: --dry-run writes",
       "file": "cli/src/release-command.ts",
-      "text": "        if (!dry) {\n            writeFile(file, writeReleaseFile({ ...release, texts, objects }));\n        }",
-      "replacement": "        writeFile(file, writeReleaseFile({ ...release, texts, objects }));",
+      "text": "        if (!dry) {\n            writeFile(file, releaseText(project, file, { ...release, texts, objects }));\n        }",
+      "replacement": "        writeFile(file, releaseText(project, file, { ...release, texts, objects }));",
       "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
     },
     {
       "name": "release --at: no objects",
       "file": "cli/src/release-command.ts",
-      "text": "writeReleaseFile({ ...release, texts, objects })",
-      "replacement": "writeReleaseFile({ ...release, texts, objects: [] })",
+      "text": "releaseText(project, file, { ...release, texts, objects })",
+      "replacement": "releaseText(project, file, { ...release, texts, objects: [] })",
       "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/release-at.slow.test.ts"
     },
     {

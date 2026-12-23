@@ -1,0 +1,346 @@
+{
+  "command": "cd cli && npx vitest run test/schemas.test.ts test/schemas-files.test.ts",
+  "breaks": [
+    {
+      "name": "settings schema: the project file takes a secret",
+      "file": "cli/src/schemas.ts",
+      "text": "        holds: definition => !definition.secret,",
+      "replacement": "        holds: () => true,"
+    },
+    {
+      "name": "settings schema: the local file takes a setting of the project",
+      "file": "cli/src/schemas.ts",
+      "text": "        description: 'The settings of this computer for one project. The file stands next to the project file and is not committed.',\n        holds: definition => definition.kind === 'machine',",
+      "replacement": "        description: 'The settings of this computer for one project. The file stands next to the project file and is not committed.',\n        holds: () => true,"
+    },
+    {
+      "name": "settings schema: the user file takes a setting of the project",
+      "file": "cli/src/schemas.ts",
+      "text": "        description: 'The settings of this computer for every project of the user.',\n        holds: definition => definition.kind === 'machine',",
+      "replacement": "        description: 'The settings of this computer for every project of the user.',\n        holds: () => true,"
+    },
+    {
+      "name": "settings schema: a group must have something below it",
+      "file": "cli/src/schemas.ts",
+      "text": "type: ['object', 'null'], ...group(`${prefix}${key}.`)",
+      "replacement": "type: 'object', ...group(`${prefix}${key}.`)"
+    },
+    {
+      "name": "settings schema: an empty file is refused",
+      "file": "cli/src/schemas.ts",
+      "text": "return { $schema: DRAFT, title, description, type: ['object', 'null'], ...group('') };",
+      "replacement": "return { $schema: DRAFT, title, description, type: 'object', ...group('') };"
+    },
+    {
+      "name": "settings schema: no default",
+      "file": "cli/src/schemas.ts",
+      "text": ", ...(definition.default === undefined ? {} : { default: definition.default }) };",
+      "replacement": " };"
+    },
+    {
+      "name": "settings schema: a group without its description",
+      "file": "cli/src/schemas.ts",
+      "text": "{ description: GROUP_DOCS[`${prefix}${key}`], type:",
+      "replacement": "{ type:"
+    },
+    {
+      "name": "settings schema: any key",
+      "file": "cli/src/schemas.ts",
+      "text": "        return { properties, additionalProperties: false };",
+      "replacement": "        return { properties, additionalProperties: true };"
+    },
+    {
+      "name": "settings schema: a setting without its description",
+      "file": "cli/src/schemas.ts",
+      "text": "properties[key] = { description: definition.doc, ...definition.schema,",
+      "replacement": "properties[key] = { ...definition.schema,"
+    },
+    {
+      "name": "settings schema: the title of the local file",
+      "file": "cli/src/schemas.ts",
+      "text": "title: `MIG-Ace local file, ${LOCAL_FILE}`",
+      "replacement": "title: `MIG-Ace project file, ${LOCAL_FILE}`"
+    },
+    {
+      "name": "a setting: postgresql.version takes any whole number",
+      "file": "cli/src/settings.ts",
+      "text": "schema: { type: 'integer', minimum: OLDEST_SUPPORTED },",
+      "replacement": "schema: { type: 'integer' },"
+    },
+    {
+      "name": "a setting: a folder can be blank",
+      "file": "cli/src/settings.ts",
+      "text": "schema: { type: 'string', pattern: '\\\\S' },",
+      "replacement": "schema: { type: 'string' },"
+    },
+    {
+      "name": "a setting: the timeout as a text can be 0",
+      "file": "cli/src/settings.ts",
+      "text": "pattern: '^0*[1-9]\\\\d*$'",
+      "replacement": "pattern: '^\\\\d+$'"
+    },
+    {
+      "name": "a setting: the context length as a text can be short",
+      "file": "cli/src/settings.ts",
+      "text": "pattern: '^0*[1-9]\\\\d{3,}$'",
+      "replacement": "pattern: '^0*[1-9]\\\\d*$'"
+    },
+    {
+      "name": "a setting: dialects takes any database",
+      "file": "cli/src/settings.ts",
+      "text": "schema: { type: 'array', items: { const: 'postgresql' } },",
+      "replacement": "schema: { type: 'array', items: { type: 'string' } },"
+    },
+    {
+      "name": "a setting: ha.baseline takes a number",
+      "file": "cli/src/settings.ts",
+      "text": "sets it.',\n        schema: { type: 'string' },",
+      "replacement": "sets it.',\n        schema: { type: ['string', 'number'] },"
+    },
+    {
+      "name": "schemas: no line that says which version wrote them",
+      "file": "cli/src/schemas.ts",
+      "text": "JSON.stringify({ $schema, $comment: writtenBy(version), ...rest }, null, 2)",
+      "replacement": "JSON.stringify({ $schema, ...rest }, null, 2)",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "schemas: in the order of the kinds",
+      "file": "cli/src/schemas.ts",
+      "text": "\n        .sort(([one], [other]) => (one < other ? -1 : 1)));",
+      "replacement": ");",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "schemas: a changed file counts as right",
+      "file": "cli/src/schemas.ts",
+      "text": "return fs.readFileSync(at, 'utf8') === text ? [] : [{ file, problem: 'different' }];",
+      "replacement": "return [];",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "schemas: a missing file counts as changed",
+      "file": "cli/src/schemas.ts",
+      "text": "            return [{ file, problem: 'missing' }];",
+      "replacement": "            return [{ file, problem: 'different' }];",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "schemas: every file is written every time",
+      "file": "cli/src/schemas.ts",
+      "text": "    const files = schemaProblems(project, version).map(each => each.file);",
+      "replacement": "    const files = [...texts.keys()];",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "schemas: the fingerprint file may not name its schema",
+      "file": "cli/src/schemas.ts",
+      "text": "            $schema: {\n                type: 'string',",
+      "replacement": "            schema: {\n                type: 'string',",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "schemas: the project file has the schema of the local file",
+      "file": "cli/src/schemas.ts",
+      "text": "        project: settingsSchema('project'),",
+      "replacement": "        project: settingsSchema('local'),",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts test/schemas-files.test.ts"
+    },
+    {
+      "name": "schemas: the snippet schema is that of a release file",
+      "file": "cli/src/schemas.ts",
+      "text": "        snippet: snippetSchema(),",
+      "replacement": "        snippet: releaseFileSchema(),",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts test/schemas-files.test.ts"
+    },
+    {
+      "name": "command: --check says nothing when all is right",
+      "file": "cli/src/schemas-command.ts",
+      "text": "                stdout.write(upToDate);\n                return EXIT.done;",
+      "replacement": "                return EXIT.done;",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "command: --check finds nothing",
+      "file": "cli/src/schemas-command.ts",
+      "text": "                if (problems.length > 0) {",
+      "replacement": "                if (problems.length > 99) {",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "command: --check ends with 0",
+      "file": "cli/src/schemas-command.ts",
+      "text": "                    return EXIT.problem;",
+      "replacement": "                    return EXIT.done;",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "command: it warns about what it is about to write",
+      "file": "cli/src/schemas-command.ts",
+      "text": "projectOf(invocation, databases, {}, 'quiet')",
+      "replacement": "projectOf(invocation, databases, {}, 'warn')",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "warning: never",
+      "file": "cli/src/project.ts",
+      "text": "    const stale = schemas === 'warn' ? schemasWarning(settings.folder, version()) : undefined;",
+      "replacement": "    const stale = undefined as string | undefined;",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "warning: only when every file is of another version",
+      "file": "cli/src/schemas.ts",
+      "text": "    if (other.length === 0) {",
+      "replacement": "    if (other.length < versions.length || other.length === 0) {",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "warning: a file that names no version is fine",
+      "file": "cli/src/schemas.ts",
+      "text": "    const other = versions.filter(each => each !== version);",
+      "replacement": "    const other = versions.filter(each => each !== version && each !== undefined);",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "warning: a file that names no version reads as a version",
+      "file": "cli/src/schemas.ts",
+      "text": "other.includes(undefined) ? `not those of this MIG-Ace, ${version}`",
+      "replacement": "other.includes(null as never) ? `not those of this MIG-Ace, ${version}`",
+      "command": "cd cli && npx vitest run test/schemas-command.test.ts"
+    },
+    {
+      "name": "reference: also for a file outside the project",
+      "file": "cli/src/schemas.ts",
+      "text": "    if (inside.startsWith('..') || path.isAbsolute(inside)) {\n        return undefined;\n    }\n    return path.relative(folder,",
+      "replacement": "    return path.relative(folder,",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "reference: from the project folder",
+      "file": "cli/src/schemas.ts",
+      "text": "    return path.relative(folder, path.join(project, SCHEMAS_FOLDER, SCHEMA_FILES[kind]))",
+      "replacement": "    return path.relative(project, path.join(project, SCHEMAS_FOLDER, SCHEMA_FILES[kind]))",
+      "command": "cd cli && npx vitest run test/compile.test.ts test/release-command.test.ts"
+    },
+    {
+      "name": "reference: the line of another tool",
+      "file": "cli/src/schemas.ts",
+      "text": "    return `# yaml-language-server: $schema=${reference}\\n`;",
+      "replacement": "    return `# yaml-server: $schema=${reference}\\n`;",
+      "command": "cd cli && npx vitest run test/release-command.test.ts test/make-command.test.ts"
+    },
+    {
+      "name": "ensure: only when every schema is missing",
+      "file": "cli/src/schemas.ts",
+      "text": "    if (Object.values(SCHEMA_FILES).some(file => !fs.existsSync(",
+      "replacement": "    if (Object.values(SCHEMA_FILES).every(file => !fs.existsSync(",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "ensure: always",
+      "file": "cli/src/schemas.ts",
+      "text": "    if (Object.values(SCHEMA_FILES).some(file => !fs.existsSync(path.join(project, SCHEMAS_FOLDER, file)))) {\n        writeSchemas(project, version);\n    }",
+      "replacement": "    writeSchemas(project, version);",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "compile: no reference in the fingerprint file",
+      "file": "cli/src/compile-command.ts",
+      "text": "const file = { ...(schema === undefined ? {} : { $schema: schema }), fingerprint,",
+      "replacement": "const file = { fingerprint,",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "compile: the reference stands last",
+      "file": "cli/src/compile-command.ts",
+      "text": "const file = { ...(schema === undefined ? {} : { $schema: schema }), fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT };",
+      "replacement": "const file = { fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT, ...(schema === undefined ? {} : { $schema: schema }) };",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "compile: writes no schemas",
+      "file": "cli/src/compile-command.ts",
+      "text": "    if (schema !== undefined) {\n        ensureSchemas(project.settings.folder, version());\n    }\n    writeFile(fingerprintFileOf(file),",
+      "replacement": "    writeFile(fingerprintFileOf(file),",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "compile: writes schemas for a file outside the project",
+      "file": "cli/src/compile-command.ts",
+      "text": "    if (schema !== undefined) {\n        ensureSchemas(project.settings.folder, version());\n    }\n    writeFile(fingerprintFileOf(file),",
+      "replacement": "    ensureSchemas(project.settings.folder, version());\n    writeFile(fingerprintFileOf(file),",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "make: no reference in a snippet",
+      "file": "cli/src/make-command.ts",
+      "text": "`${schema === undefined ? '' : yamlSchemaLine(schema)}${snippetText(",
+      "replacement": "`${snippetText(",
+      "command": "cd cli && npx vitest run test/make-command.test.ts"
+    },
+    {
+      "name": "make: writes no schemas",
+      "file": "cli/src/make-command.ts",
+      "text": "    if (schema !== undefined && snippets.length > 0) {\n        ensureSchemas(project.settings.folder, toolVersion());\n    }\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/make-command.test.ts"
+    },
+    {
+      "name": "release: the reference is the first line",
+      "file": "cli/src/release-command.ts",
+      "text": "    const head = text.indexOf('\\n') + 1;",
+      "replacement": "    const head = 0;",
+      "command": "cd cli && npx vitest run test/release-command.test.ts"
+    },
+    {
+      "name": "release: no reference",
+      "file": "cli/src/release-command.ts",
+      "text": "    return `${text.slice(0, head)}${yamlSchemaLine(schema)}${text.slice(head)}`;",
+      "replacement": "    return text;",
+      "command": "cd cli && npx vitest run test/release-command.test.ts"
+    },
+    {
+      "name": "release: writes no schemas",
+      "file": "cli/src/release-command.ts",
+      "text": "    ensureSchemas(project.settings.folder, toolVersion());\n    const head",
+      "replacement": "    const head",
+      "command": "cd cli && npx vitest run test/release-command.test.ts"
+    },
+    {
+      "name": "release: --dry-run writes the schemas",
+      "file": "cli/src/release-command.ts",
+      "text": "            if (!dry) {\n                // The release file first:",
+      "replacement": "            releaseText(project, file, release);\n            if (!dry) {\n                // The release file first:",
+      "command": "cd cli && npx vitest run test/release-command.test.ts"
+    },
+    {
+      "name": "migql: the schema of a snippet is empty",
+      "file": "migql/src/schema/yaml-schema.ts",
+      "text": "    return yamlSchema(createMigqlServices(EmptyFileSystem).migql.Grammar);",
+      "replacement": "    return {};",
+      "command": "cd migql && npx vitest run test/schema/api-schemas.test.ts"
+    },
+    {
+      "name": "version tool: the schemas keep the version before",
+      "file": "tools/version/version.mjs",
+      "text": "`$1${version}$2`));\n        }\n    }",
+      "replacement": "`$1$2`));\n        }\n    }",
+      "command": "npx vitest run --config tools/vitest.config.ts version"
+    },
+    {
+      "name": "version tool: a project with schemas is forgotten",
+      "file": "tools/version/version.mjs",
+      "text": "export const SCHEMA_PROJECTS = ['examples/bookshop', 'samples/plain-java/migace', 'samples/spring-boot-bookshop/src/main/migace'];",
+      "replacement": "export const SCHEMA_PROJECTS = ['examples/bookshop', 'samples/plain-java/migace'];",
+      "command": "npx vitest run --config tools/vitest.config.ts version"
+    },
+    {
+      "name": "java: a key of the fingerprint file is a plain word",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/FingerprintFile.java",
+      "text": "    private static final String PAIR = TEXT + \"\\\\s*:\\\\s*(?:\"",
+      "replacement": "    private static final String PAIR = \"\\\"([a-z-]+)\\\"\" + \"\\\\s*:\\\\s*(?:\"",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+    }
+  ]
+}

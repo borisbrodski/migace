@@ -330,6 +330,16 @@ class MigAceCheckTest {
         assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(holding(OTHER, "done").connection(), "shop").fingerprintFile(withList).verify());
     }
 
+    // M8.1-AC-02
+    @Test
+    void theFingerprintFileCanNameItsSchemaForEditorsWhichTheCheckReadsOver() {
+        String withSchema = FILE.replace("{\n", "{\n  \"$schema\": \"../../.migace/schemas/fingerprint.schema.json\",\n");
+
+        assertTrue(withSchema.contains("$schema"));
+        MigAceCheck.forSchema(holding(BUILT, "done").connection(), "shop").fingerprintFile(withSchema).verify();
+        assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(holding(OTHER, "done").connection(), "shop").fingerprintFile(withSchema).verify());
+    }
+
     // M9.2-AC-01, M9.2-AC-02
     @Test
     void theFingerprintFileIsReadFromTheClassPathWhereTheBuildOfTheApplicationPutsIt() {

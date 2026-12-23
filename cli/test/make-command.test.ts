@@ -51,6 +51,7 @@ describe('mig make with a new column', () => {
         expect(stderr.split('\n').filter(line => line.includes(': warning: '))).toHaveLength(1);
         expect(newFiles(folder)).toEqual(['20261206-0905-customer.migql.yaml']);
         expect(fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer.migql.yaml'), 'utf8')).toBe([
+            '# yaml-language-server: $schema=../.migace/schemas/migql.schema.json',
             'migration: 20261206-0905-customer',
             'uid: 01TESTUID00000000000000001',
             'doc: Adds the column customer.phone',
@@ -349,4 +350,40 @@ describe('mig make and the spelling of a function', () => {
 
         expect(written(folder)).toMatch(/\n {8}check: \(coalesce\(stock, 0\) >= 0\)\n/i);
     });
+});
+
+// M8.1-AC-02
+describe('The reference to the schema in a snippet that mig make writes', () => {
+    const PHONE = `${LOYALTY_LINE}  phone         varchar(30),\n`;
+    const SNIPPET = '20261206-0905-customer.migql.yaml';
+    const schemas = (folder: string) => path.join(folder, '.migace', 'schemas');
+
+    test('is the first line, with the path from the folder of the snippet; the schemas are written when they are missing', async () => {
+        const folder = changedBookshop(LOYALTY_LINE, PHONE);
+        fs.rmSync(path.join(folder, '.migace'), { recursive: true, force: true });
+
+        const { code } = await make([], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(fs.readFileSync(path.join(folder, 'migrations', SNIPPET), 'utf8').split('\n').slice(0, 2)).toEqual([
+            '# yaml-language-server: $schema=../.migace/schemas/migql.schema.json',
+            'migration: 20261206-0905-customer',
+        ]);
+        expect(fs.readdirSync(schemas(folder))).toHaveLength(6);
+    }, 120_000);
+
+    test('follows the folder of the snippets, and schemas that are there stay as they are', async () => {
+        const folder = changedBookshop(LOYALTY_LINE, PHONE);
+        fs.mkdirSync(path.join(folder, 'db'));
+        fs.renameSync(path.join(folder, 'migrations'), path.join(folder, 'db', 'changes'));
+        fs.appendFileSync(path.join(folder, 'migace.yaml'), 'migrations: db/changes\n');
+        await mig(['schemas'], { cwd: folder });
+        fs.writeFileSync(path.join(schemas(folder), 'user.schema.json'), '{}\n');
+
+        const { code } = await make([], { cwd: folder });
+
+        expect(code).toBe(0);
+        expect(fs.readFileSync(path.join(folder, 'db', 'changes', SNIPPET), 'utf8').split('\n')[0]).toBe('# yaml-language-server: $schema=../../.migace/schemas/migql.schema.json');
+        expect(fs.readFileSync(path.join(schemas(folder), 'user.schema.json'), 'utf8')).toBe('{}\n');
+    }, 120_000);
 });

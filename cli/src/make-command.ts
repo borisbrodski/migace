@@ -20,6 +20,8 @@ import { NoValueForCheck, passingEntries } from './make/passing-rows.js';
 import { BATCH, terminalQuestions } from './make/questions.js';
 import { painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
+import { ensureSchemas, schemaReference, yamlSchemaLine } from './schemas.js';
+import { version as toolVersion } from './version.js';
 import { type Baseline, findBaselines, Proof } from './test-command.js';
 
 /** The clock and the source of uids. The tests give fixed ones. */
@@ -88,9 +90,14 @@ function write(project: Project, snippets: GeneratedSnippet[], sources: MakeSour
     const existing = [folder, ...(fs.existsSync(project.archive) ? [project.archive] : [])].flatMap(each => fs.readdirSync(each, { recursive: true, encoding: 'utf8' }))
         .map(file => /(\d{8}-\d{4})-[^/\\]*\.migql\.yaml$/.exec(file)?.[1]).filter(stamp => stamp !== undefined);
     const stamps = stampsFor(sources.now(), existing, snippets.length);
+    // An editor finds the schema of a snippet by the first line of the file.
+    const schema = schemaReference(project.settings.folder, folder, 'snippet');
+    if (schema !== undefined && snippets.length > 0) {
+        ensureSchemas(project.settings.folder, toolVersion());
+    }
     return snippets.map((snippet, index) => {
         const file = path.join(folder, fileName(stamps[index], snippet.name));
-        fs.writeFileSync(file, snippetText(snippet, `${stamps[index]}-${snippet.name}`, sources.uid()), { flag: 'wx' });
+        fs.writeFileSync(file, `${schema === undefined ? '' : yamlSchemaLine(schema)}${snippetText(snippet, `${stamps[index]}-${snippet.name}`, sources.uid())}`, { flag: 'wx' });
         return { snippet, shown: slashes(path.relative(project.settings.folder, file)) };
     });
 }

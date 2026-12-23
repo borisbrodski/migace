@@ -1,11 +1,17 @@
-import { AstUtils, type Grammar, GrammarAST } from 'langium';
+import { AstUtils, EmptyFileSystem, type Grammar, GrammarAST } from 'langium';
 import { type Action, ACTIONS, type ParameterKind } from '../actions/catalogue.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { BOUNDS } from '../expect-rows.js';
 import { commentOf } from '../grammar-comments.js';
 import { type Context, type KeySpec, partBody, snippetContext } from '../lexer/envelope-schema.js';
+import { createMigqlServices } from '../migql-module.js';
 
 type Schema = Record<string, unknown>;
+
+/** The JSON Schema of a snippet, from the grammar that this package was built with. */
+export function snippetSchema(): Schema {
+    return yamlSchema(createMigqlServices(EmptyFileSystem).migql.Grammar);
+}
 
 /** One value on a line: a text, a number, `true`, `false` or nothing. A statement is a text for the schema. */
 const SINGLE_VALUE: Schema = { type: ['string', 'number', 'boolean', 'null'] };

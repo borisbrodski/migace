@@ -12,6 +12,8 @@ import { haOf, rangeWarning } from './ha.js';
 import { painter } from './paint.js';
 import { withProjectsAt } from './path.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
+import { ensureSchemas, schemaReference, yamlSchemaLine } from './schemas.js';
+import { version as toolVersion } from './version.js';
 
 /** What a release takes from outside: the day. A test gives its own. */
 export interface ReleaseSources {
@@ -99,7 +101,7 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
             const dry = options.has('dry-run');
             if (!dry) {
                 // The release file first: a run that stops after it leaves a project that the guard still passes.
-                writeFile(file, writeReleaseFile(release));
+                writeFile(file, releaseText(project, file, release));
                 for (const each of compiled.loaded.snippets) {
                     const snippetFile = path.join(migrations, each.file);
                     if (changed.includes(snippetFile)) {
@@ -190,7 +192,7 @@ async function completed(version: string, at: string, file: string, shown: strin
         const objects = releaseObjectsOf(compiled.plan.objects);
         const dry = invocation.options.has('dry-run');
         if (!dry) {
-            writeFile(file, writeReleaseFile({ ...release, texts, objects }));
+            writeFile(file, releaseText(project, file, { ...release, texts, objects }));
         }
         stdout.write([
             `${dry ? 'would complete' : 'completed'} ${shown} from ${then.revision.name} at ${then.revision.short}`,
@@ -254,4 +256,19 @@ function dayOf(date: Date): string {
 
 function list(names: string[]): string {
     return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/**
+ * The text of a release file, with the line by which an editor finds its schema behind the line that says who wrote the
+ * file. The schemas are written when the project lacks one.
+ */
+function releaseText(project: Project, file: string, release: ReleaseFile): string {
+    const text = writeReleaseFile(release);
+    const schema = schemaReference(project.settings.folder, path.dirname(file), 'release');
+    if (schema === undefined) {
+        return text;
+    }
+    ensureSchemas(project.settings.folder, toolVersion());
+    const head = text.indexOf('\n') + 1;
+    return `${text.slice(0, head)}${yamlSchemaLine(schema)}${text.slice(head)}`;
 }

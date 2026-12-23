@@ -7,6 +7,7 @@ import { configCommand } from './config-command.js';
 import { haBaselineCommand } from './ha-baseline-command.js';
 import { makeCommand } from './make-command.js';
 import { releaseCommand } from './release-command.js';
+import { schemasCommand } from './schemas-command.js';
 import { testCommand } from './test-command.js';
 import type { Environment } from './environment.js';
 import { UsageError } from './errors.js';
@@ -35,6 +36,7 @@ export const COMMANDS: Command[] = [
     releaseCommand(PGLITE),
     archiveCommand(PGLITE),
     haBaselineCommand(PGLITE),
+    schemasCommand(PGLITE),
     notBuilt('ls', 'Lists the snippets and their state.'),
 ];
 

@@ -74,7 +74,9 @@ describe('mig test in the bookshop', () => {
 
         expect(code).toBe(0);
         expect(fs.readFileSync(path.join(folder, 'out/proven.sql'), 'utf8')).toBe(compiled[0]);
-        expect(fs.readFileSync(path.join(folder, 'out/proven.json'), 'utf8')).toBe(compiled[1].replace('migration-script-pg.sql', 'proven.sql'));
+        // The file names its script, and the way from its folder to the schemas of the project.
+        expect(fs.readFileSync(path.join(folder, 'out/proven.json'), 'utf8'))
+            .toBe(compiled[1].replace('migration-script-pg.sql', 'proven.sql').replace('"../../.migace/schemas/', '"../.migace/schemas/'));
         expect(fs.existsSync(path.join(folder, 'build'))).toBe(false);
 
         await mig(['test'], { cwd: folder });

@@ -6,6 +6,9 @@ import * as path from 'node:path';
 /** The packages of the workspace, by their folders. */
 export const PACKAGES = ['core', 'migql', 'databases/postgresql', 'cli'];
 
+/** The projects of the repository that hold the schemas of `mig schemas`: each schema says which version wrote it. */
+export const SCHEMA_PROJECTS = ['examples/bookshop', 'samples/plain-java/migace', 'samples/spring-boot-bookshop/src/main/migace'];
+
 const VERSION = /^\d+\.\d+\.\d+(-dev)?$/;
 
 /** The version of the repository at a folder. */
@@ -18,7 +21,7 @@ export function mavenVersion(version) {
     return version.replace(/-dev$/, '-SNAPSHOT');
 }
 
-/** Writes another version into version.txt, every package of the workspace, the lock of the dependencies, and the chart for Kubernetes. */
+/** Writes another version into version.txt, every package of the workspace, the lock of the dependencies, the chart for Kubernetes, and the schemas of the projects of the repository. */
 export function writeVersion(root, version) {
     if (!VERSION.test(version)) {
         throw new Error(`"${version}" is no version of MIG-Ace. Write three numbers, such as 0.1.0, or 0.2.0-dev between two releases.`);
@@ -42,5 +45,13 @@ export function writeVersion(root, version) {
     };
     inChart('chart/migace/Chart.yaml', /^(version: ).*$/m);
     inChart('example/bookshop/Chart.yaml', /^( {2}- name: migace\n {4}version: ).*$/m);
+    // A schema of a project names the version that wrote it; a project with schemas of another version gets a warning.
+    for (const project of SCHEMA_PROJECTS) {
+        const folder = path.join(root, project, '.migace/schemas');
+        for (const file of fs.existsSync(folder) ? fs.readdirSync(folder).filter(each => each.endsWith('.schema.json')) : []) {
+            const schema = path.join(folder, file);
+            fs.writeFileSync(schema, fs.readFileSync(schema, 'utf8').replace(/^( {2}"\$comment": "Written by \\"mig schemas\\" of MIG-Ace )\S+(\. )/m, `$1${version}$2`));
+        }
+    }
     fs.writeFileSync(path.join(root, 'version.txt'), `${version}\n`);
 }

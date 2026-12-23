@@ -51,7 +51,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.13 Switching rolling upgrades on and off](m7-13-switching-rolling-upgrades-on-and-off.md) | done; the commands of question 119 wait for the owner; see the [journal](../journal/2026-12-23-m7-13-switching-rolling-upgrades-on-and-off.md) |
 | [M7.14 Ways to run `start` in a cluster](m7-14-ways-to-run-start.md) | done; question 118 waits for the owner, who has the report in the [journal](../journal/2026-12-23-m7-14-ways-to-run-start.md#report-for-the-owner) |
 | [M7.15 Corrections after the review of M7.11](m7-15-corrections.md) | done, after M7.12; questions 133 to 136; see the [journal](../journal/2026-12-23-m7-15-corrections.md) |
-| [M8.1 The VS Code extension and the schemas in the project](m8-1-vscode-extension-and-schemas.md) | open |
+| [M8.1 The VS Code extension and the schemas in the project](m8-1-vscode-extension-and-schemas.md) | in work: the schemas are built (AC-01 to AC-04), the extension is next; see the [journal](../journal/2026-12-24-m8-1-vscode-extension-and-schemas.md) |
 | [M8.2 Names from the state of a part](m8-2-names-from-the-state-of-a-part.md) | open; after M8.1 |
 | [M10.1 Two views of the documentation](m10-1-two-views-of-the-documentation.md) | open; the two first pages go to the owner first |
 | [M9.1 The npm package](m9-1-npm-package.md) | done; see the [journal](../journal/2026-12-22-m9-1-npm-package.md). The name is [reserved](../journal/2026-12-19-npm-name-reserved.md) |

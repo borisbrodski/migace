@@ -11,6 +11,10 @@
   ],
   "additionalProperties": false,
   "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Where an editor finds the JSON Schema of this file: a path relative to the file, written by mig compile."
+    },
     "fingerprint": {
       "type": "string",
       "pattern": "^s1:[0-9a-f]{64}$",

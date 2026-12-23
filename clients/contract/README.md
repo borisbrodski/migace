@@ -77,10 +77,11 @@ A script with phases knows the parameter `phase`: `start`, `finish` or `all`, an
 
 ## The fingerprint file
 
-A build writes a JSON file next to the script, with the name of the script and `.json` in place of `.sql`. An application reads the fingerprint that it expects from this file and compares it with the value of the key `fingerprint` in the meta table of the ledger. `fingerprint-file.schema.json` is the schema of the file.
+A build writes a JSON file next to the script, with the name of the script and `.json` in place of `.sql`. An application reads the fingerprint that it expects from this file and compares it with the value of the key `fingerprint` in the meta table of the ledger. `fingerprint-file.schema.json` is the schema of the file; it is a copy of the one that `mig schemas` writes into a project, and a test keeps the two the same.
 
 | Key | Meaning |
 |---|---|
+| `$schema` | Only in a file that stands inside the project folder: where an editor finds the schema of the file, as a path relative to the file. A reader reads over it. |
 | `fingerprint` | `s1:` and the SHA-256 digest, in hexadecimal digits, of the script without its fingerprint line and the line end of that line. |
 | `script` | The file name of the script, without a folder. |
 | `ledger-prefix` | The start of the names of the tables of the ledger: small letters, digits and `_`. The meta table is `<ledger-prefix>meta`. |

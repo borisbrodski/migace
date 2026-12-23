@@ -145,7 +145,7 @@ describe('mig compile', () => {
 
         const script = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
         const text = fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8');
-        expect(text).toBe(`{\n  "fingerprint": "${fingerprintOf(script)}",\n  "script": "migration-script-pg.sql",\n  "ledger-prefix": "mig_",\n  "format": 2\n}\n`);
+        expect(text).toBe(`{\n  "$schema": "../../.migace/schemas/fingerprint.schema.json",\n  "fingerprint": "${fingerprintOf(script)}",\n  "script": "migration-script-pg.sql",\n  "ledger-prefix": "mig_",\n  "format": 2\n}\n`);
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(JSON.parse(text)), JSON.stringify(valid.errors)).toBe(true);
         expect(valid({ fingerprint: 'abc', script: 'a.sql', 'ledger-prefix': 'mig_', format: 2 })).toBe(false);
@@ -191,7 +191,7 @@ describe('mig compile', () => {
         expect(code).toBe(0);
         expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8').split('\n')[0]).toBe('-- @migace script format=2');
         const file = JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8')) as Record<string, unknown>;
-        expect(Object.keys(file)).toEqual(['fingerprint', 'script', 'ledger-prefix', 'compatible', 'format']);
+        expect(Object.keys(file)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'compatible', 'format']);
         expect(file.compatible).toEqual([]);
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(file), JSON.stringify(valid.errors)).toBe(true);
@@ -211,7 +211,7 @@ describe('mig compile', () => {
         await mig(['compile'], { cwd: plain });
 
         const file = JSON.parse(fs.readFileSync(path.join(named, 'build/migace/migration-script-pg.json'), 'utf8')) as Record<string, unknown>;
-        expect(Object.keys(file)).toEqual(['fingerprint', 'script', 'ledger-prefix', 'name', 'compatible', 'format']);
+        expect(Object.keys(file)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'name', 'compatible', 'format']);
         expect(file.name).toBe('bookshop');
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(file), JSON.stringify(valid.errors)).toBe(true);
@@ -221,7 +221,7 @@ describe('mig compile', () => {
 
         const withoutPhases = project({ 'migace.yaml': 'name: bookshop\n' });
         await mig(['compile'], { cwd: withoutPhases });
-        expect(Object.keys(JSON.parse(fs.readFileSync(path.join(withoutPhases, 'build/migace/migration-script-pg.json'), 'utf8')) as object)).toEqual(['fingerprint', 'script', 'ledger-prefix', 'name', 'format']);
+        expect(Object.keys(JSON.parse(fs.readFileSync(path.join(withoutPhases, 'build/migace/migration-script-pg.json'), 'utf8')) as object)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'name', 'format']);
     });
 
     // The database keeps a name without quotes in small letters. A prefix with a capital letter would name tables that a reader does not find.
@@ -364,3 +364,49 @@ describe('The bookshop', () => {
 async function libraryScript(folder: string, ledgerPrefix: string): Promise<string> {
     return writeScript(await compilePlan(await loadProject(path.join(folder, 'migrations')), { schemaFolder: path.join(folder, 'schema'), ledgerPrefix }));
 }
+
+// M8.1-AC-02
+describe('The reference to the schema in the fingerprint file', () => {
+    const fingerprintFile = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+
+    test('is the path from the folder of the file, and the schemas are written when they are missing', async () => {
+        const folder = project();
+
+        await mig(['compile', '--output', 'out/deep/down/script.sql'], { cwd: folder });
+
+        expect(fingerprintFile(path.join(folder, 'out/deep/down/script.json')).$schema).toBe('../../../.migace/schemas/fingerprint.schema.json');
+        expect(fs.readdirSync(path.join(folder, '.migace/schemas'))).toHaveLength(6);
+    });
+
+    test('a project that lacks one schema gets it; with all of them there, none is touched', async () => {
+        const folder = project();
+        await mig(['schemas'], { cwd: folder });
+        const schemas = path.join(folder, '.migace/schemas');
+        fs.rmSync(path.join(schemas, 'user.schema.json'));
+
+        await mig(['compile'], { cwd: folder });
+        expect(fs.readdirSync(schemas)).toHaveLength(6);
+
+        fs.writeFileSync(path.join(schemas, 'user.schema.json'), '{}\n');
+        await mig(['compile'], { cwd: folder });
+        expect(fs.readFileSync(path.join(schemas, 'user.schema.json'), 'utf8')).toBe('{}\n');
+    });
+
+    test('a file outside the project has none, and no schema is written for it', async () => {
+        const folder = project();
+        const outside = folderWith({});
+
+        await mig(['compile', '--output', path.join(outside, 'script.sql')], { cwd: folder });
+
+        expect(Object.keys(fingerprintFile(path.join(outside, 'script.json')))).toEqual(['fingerprint', 'script', 'ledger-prefix', 'format']);
+        expect(exists(folder, '.migace')).toBe(false);
+    });
+
+    test('a compile that fails writes no schema', async () => {
+        const folder = project({ 'migrations/20260303-0900-b.migql.yaml': SNIPPET('20260303-0900-b', '01JG0000000000000000000002', '  - p:', '      do: update orders set total = ?') });
+
+        expect((await mig(['compile'], { cwd: folder })).code).toBe(1);
+
+        expect(exists(folder, '.migace')).toBe(false);
+    });
+});

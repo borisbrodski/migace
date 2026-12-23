@@ -24,7 +24,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 | [Actions](/docs/actions/): the five of the first catalogue | Built |
 | [Conditions](/docs/conditions/) on the schema, on data and on the history, and names under `let` | Built |
 | `verify-before`, `verify-after`, `stop`, [native SQL](/docs/native-sql/) | Built |
-| A YAML schema for snippet files, for editors without the MIG-Ace extension | Built |
+| A JSON Schema for every YAML and JSON file of MIG-Ace, as files of the project: [`mig schemas`](/docs/commands/#mig-schemas) writes them into `.migace/schemas/`, and `mig make`, `mig release` and `mig compile` put a reference to them into the files they write, for editors without the MIG-Ace extension and without a network | Built; every file of the bookshop and of the samples is validated against them with a plain validator |
 | Conditions on parts only, `retired` on a single part | Built |
 | [Types](/docs/statements/#types) with names of several words, and their short names | Built |
 | What happens to a deleted row: `on delete` of a foreign key | Built |

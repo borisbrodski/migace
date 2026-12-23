@@ -8,6 +8,8 @@ import { type Command, EXIT, type Invocation, type Option } from './command.js';
 import { atItsRelease, compatibleNamesOf, compatibleOf, haOf, ranBeforeRolling } from './ha.js';
 import { type Painter, painter } from './paint.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
+import { ensureSchemas, FINGERPRINT_FILE_FORMAT, schemaReference } from './schemas.js';
+import { version } from './version.js';
 
 export const DEFAULT_SCRIPT = 'build/migace/migration-script-pg.sql';
 
@@ -52,12 +54,14 @@ export function writeScriptFiles(script: string, project: Project, invocation: I
     const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);
     const fingerprint = fingerprintOf(script)!;
     writeFile(file, script);
-    writeFile(fingerprintFileOf(file), fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name')));
+    const schema = schemaReference(project.settings.folder, path.dirname(file), 'fingerprint');
+    if (schema !== undefined) {
+        ensureSchemas(project.settings.folder, version());
+    }
+    writeFile(fingerprintFileOf(file),
+        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name'), schema));
     return { file, fingerprint };
 }
-
-/** The version of the form of the fingerprint file. */
-const FINGERPRINT_FILE_FORMAT = 2;
 
 /** The file that gives the fingerprint of a script to an application: the name of the script with `.json` in place of `.sql`. */
 export function fingerprintFileOf(script: string): string {
@@ -65,12 +69,13 @@ export function fingerprintFileOf(script: string): string {
 }
 
 /**
- * The text of the fingerprint file: its keys in a fixed order, as `clients/contract/fingerprint-file.schema.json` says.
- * With the prefix of the ledger, a reader finds the meta table that holds the fingerprint of the database.
+ * The text of the fingerprint file: its keys in a fixed order, as `fingerprintFileSchema` says. With the prefix of the
+ * ledger, a reader finds the meta table that holds the fingerprint of the database. `schema` is where an editor finds
+ * the schema of the file, relative to it.
  */
-export function fingerprintFile(fingerprint: string, script: string, ledgerPrefix: string, compatible?: string[], name?: string): string {
+export function fingerprintFile(fingerprint: string, script: string, ledgerPrefix: string, compatible?: string[], name?: string, schema?: string): string {
     // A script with phases names the releases from which its phase start may run. A script without phases has no such list.
-    const file = { fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT };
+    const file = { ...(schema === undefined ? {} : { $schema: schema }), fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT };
     return `${JSON.stringify(file, undefined, 2)}\n`;
 }
 
