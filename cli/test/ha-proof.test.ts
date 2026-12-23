@@ -286,10 +286,30 @@ describe('The walks of mig test', () => {
         expect((await run(['release', '1.1.1', '--ha-relevant'], folder)).code).toBe(0);
         await withSnippet(GIFT, part('drop-ship-by', 'alter table orders drop column ship_by'), orders(), folder);
 
-        const { stdout } = await run(['test'], folder);
+        const { stdout } = await run(['test', '--dump', 'dumps'], folder);
 
         expect(walks(stdout).slice(-2)).toEqual([failed('ha 1.1.0', 'start: 1.1.0 no longer works'), failed('ha 1.1.1', 'the walk from 1.1.0')]);
         expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 2 walks of rolling upgrades failed.');
+        // A walk that was not made leaves no database.
+        expect(fs.readdirSync(path.join(folder, 'dumps')).filter(name => name.startsWith('ha-'))).toEqual(['ha-1.0.0-from-1.0.0.sql', 'ha-1.1.0-from-1.0.0.sql']);
+    });
+
+    // M7.11-AC-06
+    test('are made for two releases with the same snippets in another text: a release that changed a snippet is another state', async () => {
+        const MARK = (text: string) => [...part('add-ship-by', 'alter table orders add column ship_by date'), ...part('mark', `update orders set note = '${text}'`)];
+        const folder = await withSnippet(SHIP_BY, MARK('as 1.1.0 shipped it'), orders('ship_by date'));
+        expect((await run(['release', '1.1.0', '--ha-relevant'], folder)).code).toBe(0);
+        write(folder, file(SHIP_BY), snippet(SHIP_BY, '01JG00000000000000000000' + '05\nchanged: Another text', ...MARK('as 1.2.0 shipped it')));
+        expect(await run(['release', '1.2.0', '--ha-relevant'], folder)).toMatchObject({ code: 0, stderr: '' });
+
+        const { code, stdout } = await run(['test', '--dump', 'dumps'], folder);
+
+        expect(walks(stdout).filter(line => line.includes('proven from') || line.includes('the walk from'))).toEqual([
+            ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'), ok('ha 1.1.0', 'proven from 1.1.0 in 0.0 s'), ok('ha 1.2.0', 'proven from 1.2.0 in 0.0 s'),
+        ]);
+        expect(code).toBe(0);
+        expect(fs.readFileSync(path.join(folder, 'dumps/ha-1.1.0-from-1.0.0.sql'), 'utf8')).toContain("'as 1.1.0 shipped it'");
+        expect(fs.readFileSync(path.join(folder, 'dumps/ha-1.2.0-from-1.0.0.sql'), 'utf8')).toContain("'as 1.2.0 shipped it'");
     });
 
     test('fail for a baseline of the dumps that is newer than the release', async () => {

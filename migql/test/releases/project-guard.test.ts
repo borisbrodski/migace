@@ -195,6 +195,30 @@ describe('The guard of released snippets in a project', () => {
         expect((await load(folder)).problems).toEqual([]);
     });
 
+    // M7.11 choice 1
+    test('gives the next release the text of such a snippet without the line of its reason: the copy is the file as it is after the release', async () => {
+        const folder = await released(...PARTS);
+        const changed = orders('changed: Status 1 was wrong for old orders', 'parts:', ...ADD, LINK[0], '      do: update orders set status_id = 2 where status_id is null');
+        write(folder, { [ORDERS]: changed });
+        const project = await load(folder);
+
+        const listed = toRelease(guardSnippets(project.snippets), readReleases(path.join(folder, 'releases')).set);
+
+        expect([...listed.texts]).toEqual([['01JG1D5R8Y3B6F9J2L4N7Q0T3W', changed.replace('changed: Status 1 was wrong for old orders\n', '')]]);
+    });
+
+    // M7.11-AC-05
+    test('compares the lines of the edited part only, also when other parts follow it', async () => {
+        const folder = await released(...PARTS);
+        write(folder, { [ORDERS]: orders('parts:', '  - add-column:', '      do: alter table orders add column status_id integer', ...LINK) });
+
+        const { problems } = await load(folder);
+
+        expect(problems.map(each => each.message.split('\n').slice(1))).toEqual([[
+            '  release 1.2.0 (-) and the file (+):', '    -     do: alter table orders add column status_id bigint', '    +     do: alter table orders add column status_id integer',
+        ]]);
+    });
+
     // M7.1-AC-17
     test.each([['changed:'], ['changed:   '], ['changed: |', '  ']])('does not pass a "changed" without a text: %s', async (...changed) => {
         const folder = await released(...PARTS);
