@@ -102,6 +102,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 122 The released snippets | They are kept in one file for a release, and no file carries the name of a snippet, so that opening a snippet by name in an editor never opens a released copy. The form: the release file itself is the YAML file, with its keys first and the snippets as the entries of the list `snippets`, each with its whole content. |
 
+| 122 No reading from git | Yes: with the snippets in the release files, the releases are the one source, and the reading of a project at a git revision goes away. |
+| 122 Views, functions, triggers of a release | Snippets may use no view, procedure, function, package or trigger, only the small API of MIG-Ace, exactly so that each of these can change later and every snippet stays independent of them. So a walk does not check `<=` for them part by part. It is enough to check, where it can be checked, that the last change of them is compatible, from a saved version or from another way to detect a change. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
