@@ -235,7 +235,7 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
         const { code, stdout, stderr } = await mig(['test'], { cwd: rollingBookshop('1.1.0') });
 
         expect(code).toBe(1);
-        expect(stderr).toMatch(/migrations\/20260615-0900-order-total-bigint\.migql\.yaml:\d+:\d+: error: the views v_order_totals, v_top_customers go for a time: .* mig ha-baseline <release>\.\n/);
+        expect(stderr).toMatch(/migrations\/20260615-0900-order-total-bigint\.migql\.yaml:\d+:\d+: error: the views v_order_totals, v_top_customers go for a time: .* move the HA baseline there: mig ha-baseline 1\.2\.0\.\n/);
         expect(walk(stdout)).toEqual([]);
     });
 

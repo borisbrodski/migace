@@ -40,8 +40,9 @@ export function haBaselineCommand(databases: DatabaseProvider): Command {
                 environment.stdout.write([
                     `HA baseline: ${baseline ?? 'none'}`,
                     ...(range ? [
-                        'A rolling upgrade is proven from each of these releases:',
+                        'mig test makes a walk of a rolling upgrade from each of these releases:',
                         ...range.releases.map(file => `  ${file.release}`),
+                        ...leftOut(project, files, range.releases).map(line => line.trimStart()),
                         ...range.undecided.map(each => `${shown(each)} does not say ha-relevant. Set it with: mig release ${each} --ha-relevant, or: mig release ${each} --not-ha-relevant.`),
                     ] : [relevant.length > 0
                         ? `Set it with: mig ha-baseline <release>. The releases with ha-relevant: true: ${relevant.join(', ')}.`
@@ -69,11 +70,28 @@ export function haBaselineCommand(databases: DatabaseProvider): Command {
             }
             writeProjectSetting(project.settings.folder, 'ha.baseline', release);
             const range = haRange(files, release).releases;
-            environment.stdout.write([`wrote ${PROJECT_FILE}`, `  ha.baseline: ${release}`, `  a rolling upgrade is proven from: ${range.map(file => file.release).join(', ')}`, ''].join('\n'));
+            environment.stdout.write([`wrote ${PROJECT_FILE}`, `  ha.baseline: ${release}`, `  mig test makes a walk of a rolling upgrade from: ${range.map(file => file.release).join(', ')}`,
+                ...leftOut(project, files, range), ''].join('\n'));
             warn(invocation, project, range);
             return EXIT.done;
         },
     };
+}
+
+/**
+ * What a person would expect a walk for, and gets none: a release that says it can be running and is not in the range,
+ * and every release while the project has no baseline of the dumps. The command proves nothing itself; it says what
+ * `mig test` will do.
+ */
+function leftOut(project: Project, files: ReleaseFile[], range: ReleaseFile[]): string[] {
+    const inRange = new Set(range.map(file => file.release));
+    const outside = files.filter(file => file.haRelevant === true && !inRange.has(file.release)).map(file => file.release);
+    const one = outside.length === 1;
+    return [
+        ...(outside.length === 0 ? [] : [`  no walk from ${outside.join(', ')}: ${one ? 'it has' : 'they have'} ha-relevant: true and ${one ? 'is' : 'are'} older than the HA baseline, or on another release line. `
+            + `If no instance of ${one ? 'it' : 'them'} runs any more: mig release ${one ? outside[0] : '<release>'} --not-ha-relevant`]),
+        ...(findBaselines(project).length > 0 ? [] : ['  note: the project has no baseline of the dumps, and every walk starts at one. mig baseline <name> makes it.']),
+    ];
 }
 
 function warn(invocation: Invocation, project: Project, range: ReleaseFile[]): void {

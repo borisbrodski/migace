@@ -473,8 +473,8 @@
     {
       "name": "walk: missing test rows on the way to the release pass",
       "file": "cli/src/ha-proof.ts",
-      "text": "    return covered && proof.step(label, `proven from",
-      "replacement": "    return proof.step(label, `proven from",
+      "text": "    return covered && nothingMissedAtFinish && proof.step(label, `proven from",
+      "replacement": "    return nothingMissedAtFinish && proof.step(label, `proven from",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
     },
     {

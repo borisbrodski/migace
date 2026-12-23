@@ -136,17 +136,16 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     if (start.failure) {
         return proof.stopped(label, 'start', start.failure, baseline.name, where);
     }
+    // Both findings of the phase start are reported: what a part took away for a time, and what an older instance lost for good.
     const nothingMissed = await nothingTakenAway(input, database, 'start', name, label);
-    if (broken.length > 0) {
-        return proof.step(label, `start: ${name} no longer works`, false, [
-            ...broken.flatMap(({ part, findings }) => [
-                `✗ ${part}: an application of the release ${name} no longer works after this part`,
-                ...findings.map(finding => `    ${finding.rule}: ${finding.message}`),
-            ]),
-            `  Instances of the release ${name} run during the phase start. A part that takes from them what they use belongs in the phase finish: add "phase: finish" to it.`,
-        ]);
-    }
-    if (!nothingMissed) {
+    const works = broken.length === 0 || proof.step(label, `start: ${name} no longer works`, false, [
+        ...broken.flatMap(({ part, findings }) => [
+            `✗ ${part}: an application of the release ${name} no longer works after this part`,
+            ...findings.map(finding => `    ${finding.rule}: ${finding.message}`),
+        ]),
+        `  Instances of the release ${name} run during the phase start. A part that takes from them what they use belongs in the phase finish: add "phase: finish" to it.`,
+    ]);
+    if (!works || !nothingMissed) {
         return false;
     }
     const first = await applied(database, schema, prefix);
@@ -162,9 +161,7 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     if (finish.failure) {
         return proof.stopped(label, 'finish', finish.failure, baseline.name, where);
     }
-    if (!await nothingTakenAway(input, database, 'finish', name, label)) {
-        return false;
-    }
+    const nothingMissedAtFinish = await nothingTakenAway(input, database, 'finish', name, label);
     const second = await applied(database, schema, prefix);
     const differences = compare(input.expected, await readModel(database, schema, prefix));
     if (differences.length > 0) {
@@ -176,7 +173,7 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     }
     proof.step(label, `finish: ${count(second.snippets, 'snippet')}, ${count(second.parts, 'part')}; A = finished`, true);
     // A missing test row on the way to the release fails the walk; its other steps were still reported.
-    return covered && proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);
+    return covered && nothingMissedAtFinish && proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);
 }
 
 /**

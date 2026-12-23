@@ -596,7 +596,8 @@ declare
     v_run bigint;
     v_missing text;
     v_objects text[];
-    v_mode text := 'migrate';
+    v_mode text := 'migrate';${ha ? '' : `
+    v_phase text;`}
 begin
     -- A run never creates an extension: that needs rights that the owner of a schema need not have.
     select string_agg(name, ', ' order by position) into v_missing from unnest(${list(plan.extensions)}) with ordinality as extensions (name, position)
@@ -612,7 +613,16 @@ begin
             perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, ${LEDGER_FORMAT}), false);
             return;
         end if;
-        -- Format 2 adds the table of the replaceable objects.
+${ha ? '' : `        -- A project can switch rolling upgrades off. A database that the script with phases started and did not finish
+        -- holds what only its phase finish takes away, such as the old column of a rename and the trigger of MIG-Ace.
+        select value into v_phase from ${t('meta')} where key = 'phase';
+        if v_phase like 'started %' or v_phase like 'finishing %' then
+            perform set_config('migace.failed', format('This database is in the middle of a rolling upgrade: it is started at %s, and the phase finish of that script has not run. ' ||
+                'This script has no phases, because the project has no ha.enabled, and it changes nothing here. ' ||
+                'Run the phase finish of that script first, which is the script of the project with ha.enabled; then run this one.', split_part(v_phase, ' ', 2)), false);
+            return;
+        end if;
+`}        -- Format 2 adds the table of the replaceable objects.
         if v_format < 2 then
             create table ${t('object')} (
                 kind text not null, identity text not null, checksum text, run_id bigint, installed_at timestamptz, saved_grants text,
@@ -1620,6 +1630,9 @@ ${ha ? `    -- The state of the phases, written with the end of the step. A whol
     end if;
 ` : `    insert into ${t('meta')} (key, value) values ('fingerprint', ${FINGERPRINT_OF_RUN})
     on conflict (key) do update set value = excluded.value;
+    -- A database that had rolling upgrades keeps the state of its phases in step: it is finished at this script.
+    -- So the project can switch them on again, and the phase start runs from where this script left the database.
+    update ${t('meta')} set value = 'finished ' || ${FINGERPRINT_OF_RUN} where key = 'phase';
 `}    if current_setting('migace.mode') = 'install' then
         update ${t('meta')} set value = 'done' where key = 'install';
         raise notice 'Installed. Every snippet is recorded as included.';
@@ -1627,7 +1640,7 @@ ${ha ? `    -- The state of the phases, written with the end of the step. A whol
     if v_executed = 0 then
         raise notice 'Nothing to do.';
     else
-        raise notice 'Done: % steps ran.', v_executed;
+        raise notice 'Done: % ran.', pg_temp.migace_count(v_executed, 'step');
     end if;
 end
 $migace$`,
@@ -1672,6 +1685,24 @@ $migace$`,
     ];
 }
 
+/**
+ * What the message of a refused phase start says about the compatible releases. Two fingerprints tell nobody which
+ * releases are meant; where the project knows their names, the message has them. Nothing for a plan without names.
+ */
+function compatibleText(ha: PlanHa): string {
+    if (ha.names === undefined) {
+        return '';
+    }
+    const names = ha.compatible.flatMap(fingerprint => ha.names![fingerprint] ?? []);
+    if (names.length === 0) {
+        return 'The script names no release as compatible: no release of the project has ha-relevant: true from the HA baseline on. ';
+    }
+    const listed = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    const holds = names.length === 1 ? 'this database does not hold its fingerprint' : `this database holds the fingerprint of ${names.length === 2 ? 'neither' : 'none of them'}`;
+    return `Compatible ${names.length === 1 ? 'is the release' : 'are the releases'} ${listed}; ${holds}. `
+        + 'It has run another script: one that was built before a release, or one that no release file records. ';
+}
+
 function phasesFunction(t: (name: string) => string, ha: PlanHa): string {
     return `create or replace function pg_temp.migace_phases() returns void language plpgsql as $migace$
 declare
@@ -1701,7 +1732,8 @@ begin
             return;
         end if;
         v_message := v_where || ' The phase start of this script, ' || v_script || ', runs on a database that is finished at a release which the script names as compatible, '
-            || 'or that it has started itself. Two ways out: finish the upgrade before, with the phase finish of its script; or upgrade with the application stopped, without a phase.';
+            || 'or that it has started itself. ' || ${literal(compatibleText(ha))}
+            || 'Two ways out: finish the upgrade before, with the phase finish of its script; or upgrade with the application stopped, without a phase.';
     elsif v_state = 'started ' || v_script then
         insert into ${t('meta')} (key, value) select 'fingerprint-before', value from ${t('meta')} where key = 'fingerprint'
         on conflict (key) do update set value = excluded.value;

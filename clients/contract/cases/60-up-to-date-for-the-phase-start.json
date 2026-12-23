@@ -1,0 +1,34 @@
+{
+  "description": "The first check in a run of the phase start: the database answers with the fingerprint of the file, which it does when it is started at this script and when it is finished at it. The runner cannot tell the two apart, so it does not say that the database is up to date: it says that the phase start has run, and that the phase finish is a run of its own.",
+  "script": "-- @migace script format=2\n-- @migace stored-fingerprint\nselect value from mig_meta where key = 'fingerprint'\n-- @migace statement\nselect 1\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
+  "fingerprintFile": "{\n  \"fingerprint\": \"s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 2\n}\n",
+  "parameters": {
+    "schema": "shop",
+    "phase": "start"
+  },
+  "answers": [
+    {},
+    {},
+    {},
+    {
+      "rows": [
+        [
+          "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select set_config('migace.schema', 'shop', false)",
+      "select set_config('migace.phase', 'start', false)",
+      "select set_config('migace.parameters', 'schema,phase', false)",
+      "select value from mig_meta where key = 'fingerprint'",
+      "select 'cleaned up'"
+    ],
+    "notices": [
+      "The phase start of this script has run on this database: s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12. The phase finish is a run of its own."
+    ]
+  }
+}

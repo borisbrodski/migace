@@ -179,8 +179,8 @@
     {
       "name": "compile: the snippets of the HA baseline do not reach the parts",
       "file": "migql/generators/postgresql/plan.ts",
-      "text": ", ranBefore: options.ranBeforeRolling }));",
-      "replacement": " }));",
+      "text": "ranBefore: options.ranBeforeRolling, releases: options.releases,",
+      "replacement": "releases: options.releases,",
       "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
     },
     {
@@ -428,8 +428,8 @@
     {
       "name": "release proof: a failure does not count",
       "file": "cli/src/release-proof.ts",
-      "text": "proof.released(release, await upgraded(input, database, baseline, release, state.plan, label));",
-      "replacement": "await upgraded(input, database, baseline, release, state.plan, label);",
+      "text": "                    proof.released(release, passed);\n",
+      "replacement": "                    void passed;\n",
       "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
     },
     {
@@ -515,6 +515,20 @@
       "text": "what: row.event === 'views dropped' ? 'views' : 'functions and procedures'",
       "replacement": "what: row.event !== 'views dropped' ? 'views' : 'functions and procedures'",
       "command": "cd databases/postgresql && npx vitest run test/proof.test.ts"
+    },
+    {
+      "name": "release proof: a release that cannot be reached fails the proof",
+      "file": "cli/src/release-proof.ts",
+      "text": "        return undefined;\n    }\n    proof.step(label, `the release ${release} on baseline ${baseline.name}`, true);",
+      "replacement": "        return false;\n    }\n    proof.step(label, `the release ${release} on baseline ${baseline.name}`, true);",
+      "command": "cd cli && npx vitest run test/released.test.ts"
+    },
+    {
+      "name": "release proof: no note for a release that cannot be reached",
+      "file": "cli/src/release-proof.ts",
+      "text": "        proof.note(`note: the upgrade from the release ${release} is not proven: the release cannot be reached",
+      "replacement": "        void (`note: the upgrade from the release ${release} is not proven: the release cannot be reached",
+      "command": "cd cli && npx vitest run test/released.test.ts"
     }
   ]
 }

@@ -325,7 +325,7 @@ describe('A changed project', () => {
 
         const notices = await run(await scriptWith({ ...FIRST, '20260303-0900-b': ['parts:', '  - q:', '      do: alter table customer add column b integer'] }));
 
-        expect(notices).toEqual(['20260302-0900-a, part p: already done', '20260303-0900-b, part q: done', 'Done: 1 steps ran.']);
+        expect(notices).toEqual(['20260302-0900-a, part p: already done', '20260303-0900-b, part q: done', 'Done: 1 step ran.']);
     });
 
     test('a snippet whose file was renamed keeps its uid and is known as already run', async () => {
@@ -550,12 +550,12 @@ describe('Conditions', () => {
         expect(await run(script)).toEqual([
             '20260302-0900-a, part copy: skipped, because this is not true: column customer.legacy_mail exists',
             '20260302-0900-a, part other: done',
-            'Done: 1 steps ran.',
+            'Done: 1 step ran.',
         ]);
         expect(await rows('select state from mig_snippet')).toEqual([{ state: 'skipped' }]);
 
         await exec("alter table customer add column legacy_mail varchar(255) default 'old@example.org'");
-        expect(await run(script)).toEqual(['20260302-0900-a, part copy: done', '20260302-0900-a, part other: already done', 'Done: 1 steps ran.']);
+        expect(await run(script)).toEqual(['20260302-0900-a, part copy: done', '20260302-0900-a, part other: already done', 'Done: 1 step ran.']);
         expect(await rows('select distinct mail from customer')).toEqual([{ mail: 'old@example.org' }]);
         expect(await states()).toEqual(['copy 1/1 skipped', 'other 1/1 done', 'copy 1/1 done']);
     });
@@ -657,7 +657,7 @@ describe('Checks and stop', () => {
         expect((await runFailing(await script('true', 'not exists (select 1 from customer)'))).error)
             .toBe('20260302-0900-a, part p: verify-after is not true: not exists (select 1 from customer)');
         expect(await rows('select count(*)::integer as customers from customer')).toEqual([{ customers: 2 }]);
-        expect(await run(await script('exists (select 1 from customer)', '(select count(*) from customer) = 1'))).toEqual(['20260302-0900-a, part p: done', 'Done: 1 steps ran.']);
+        expect(await run(await script('exists (select 1 from customer)', '(select count(*) from customer) = 1'))).toEqual(['20260302-0900-a, part p: done', 'Done: 1 step ran.']);
     });
 
     test('the four checks on rows', async () => {
@@ -666,7 +666,7 @@ describe('Checks and stop', () => {
         const notices = await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from book', '      verify-after:',
             "        - all: customer.name <> ''", '        - none: customer.id > 2', "        - exists: customer.mail like '%@example.org'", "        - single: customer.name = 'Jo'"] }));
 
-        expect(notices).toEqual(['20260302-0900-a, part p: done', 'Done: 1 steps ran.']);
+        expect(notices).toEqual(['20260302-0900-a, part p: done', 'Done: 1 step ran.']);
     });
 
     test('a part with stop ends the run with its text, and nothing after it runs; with a false when it is skipped', async () => {
@@ -677,7 +677,7 @@ describe('Checks and stop', () => {
         expect(await run(script)).toEqual([
             '20260302-0900-a, part no-source-left: skipped, because this is not true: not column customer.mail exists',
             '20260302-0900-a, part after: done',
-            'Done: 1 steps ran.',
+            'Done: 1 step ran.',
         ]);
 
         await bookshop('alter table customer drop column mail');
@@ -843,7 +843,7 @@ describe('Former names in the ledger', () => {
         const repair = { '20260303-0900-repair': ['parts:', '  - fix:', '      when: ran a.link-status', '      do: alter table customer add column fixed integer'] };
 
         expect(await run(await scriptWith({ ...NEW, ...repair }))).toEqual([
-            '20260302-0900-a, part link-status: already done', '20260303-0900-repair, part fix: done', 'Done: 1 steps ran.',
+            '20260302-0900-a, part link-status: already done', '20260303-0900-repair, part fix: done', 'Done: 1 step ran.',
         ]);
     });
 

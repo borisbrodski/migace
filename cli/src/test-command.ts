@@ -84,6 +84,10 @@ export function testCommand(databases: DatabaseProvider): Command {
                 await proveRollingUpgrades({ proof, project, databases, ha, baselines, plan, script, expected: expected.model });
             }
             await proof.install(script, expected.model);
+            // A project that starts with its schema alone has no baseline yet: then no release of the range gets a walk.
+            if (ha && ha.range.length > 0 && baselines.length === 0) {
+                proof.note('note: no walk of a rolling upgrade was made: the project has no baseline of the dumps, and every walk starts at one. mig baseline <name> makes it.');
+            }
             return proof.end(baselines.length) ? EXIT.done : EXIT.problem;
         },
     };

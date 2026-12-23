@@ -248,10 +248,11 @@
       "replacement": "            if (false) {"
     },
     {
-      "name": "plan: a finish part needs no ha.enabled",
+      "name": "plan: a finish part keeps its phase in a project without ha.enabled",
       "file": "migql/generators/postgresql/plan.ts",
-      "text": "    if (!ha) {\n        throw new Error('phase: finish needs",
-      "replacement": "    if (false) {\n        throw new Error('phase: finish needs"
+      "text": "    if (!ha) {\n        return compiled;\n    }",
+      "replacement": "    if (false) {\n        return compiled;\n    }",
+      "command": "cd migql && npx vitest run test/plan/plan.test.ts"
     },
     {
       "name": "plan: a finish part is not marked",
@@ -262,8 +263,8 @@
     {
       "name": "plan: the compatible releases are dropped",
       "file": "migql/generators/postgresql/plan.ts",
-      "text": "{ ha: { compatible: options.compatible ?? [] } }",
-      "replacement": "{ ha: { compatible: [] } }"
+      "text": "{ ha: { compatible: options.compatible ?? [], ...(options.compatibleNames ? { names: options.compatibleNames } : {}) } }",
+      "replacement": "{ ha: { compatible: [], ...(options.compatibleNames ? { names: options.compatibleNames } : {}) } }"
     },
     {
       "name": "model: every part is of the phase start",

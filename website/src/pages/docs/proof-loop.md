@@ -114,7 +114,7 @@ at 1.2.1   compared: A = B                                  ok
 at 1.2.1   run again: nothing left to do                    ok
 ```
 
-A project without a release has no such upgrade. After two release lines there are two newest releases, and each is a start. With [rolling upgrades](/docs/zero-downtime/), the walk from a release that can be running is this upgrade, in two phases.
+A project without a release has no such upgrade. Where the newest release itself shipped a part that fails on the rows of the baseline, and your working tree holds the [repair](/docs/fixing-mistakes/), the release cannot be reached this way: a note says that this upgrade is not proven, and the proof from the baseline stands. After two release lines there are two newest releases, and each is a start. With [rolling upgrades](/docs/zero-downtime/), the walk from a release that can be running is this upgrade, in two phases.
 
 ### Moving the baseline
 

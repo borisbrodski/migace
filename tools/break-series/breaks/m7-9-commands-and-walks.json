@@ -375,8 +375,8 @@
     {
       "name": "walk: a broken release does not fail the walk",
       "file": "cli/src/ha-proof.ts",
-      "text": "    if (broken.length > 0) {",
-      "replacement": "    if (false) {",
+      "text": "const works = broken.length === 0 || proof.step(label, `start: ${name} no longer works`, false, [",
+      "replacement": "const works = true || proof.step(label, `start: ${name} no longer works`, false, [",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {
@@ -417,8 +417,8 @@
     {
       "name": "walk: no time",
       "file": "cli/src/ha-proof.ts",
-      "text": "    return covered && proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);",
-      "replacement": "    return covered && proof.step(label, `proven from ${name}`, true);",
+      "text": "    return covered && nothingMissedAtFinish && proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);",
+      "replacement": "    return covered && nothingMissedAtFinish && proof.step(label, `proven from ${name}`, true);",
       "command": "cd cli && npx vitest run test/ha-proof.test.ts"
     },
     {

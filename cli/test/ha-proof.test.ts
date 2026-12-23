@@ -110,6 +110,31 @@ describe('mig test in a project with rolling upgrades', () => {
         expect(code).toBe(0);
     });
 
+    // M7.13-AC-04, findings 3 and 5 of the trial
+    test('with a baseline of the dumps, mig ha-baseline has no note about one; and the script names the release from which its phase start may run', async () => {
+        const folder = await withSnippet(SHIP_BY, part('add-ship-by', 'alter table orders add column ship_by date'), orders('ship_by date'));
+
+        expect((await run(['ha-baseline'], folder)).stdout).toBe(['HA baseline: 1.0.0', 'mig test makes a walk of a rolling upgrade from each of these releases:', '  1.0.0', ''].join('\n'));
+        expect((await run(['compile'], folder)).code).toBe(0);
+        expect(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.sql'), 'utf8')).toContain('Compatible is the release 1.0.0; this database does not hold its fingerprint.');
+    });
+
+    // M7.13-AC-04, finding 3 of the trial: a project that starts with its schema alone
+    test('says that it made no walk when the project has no baseline of the dumps: a walk starts at one', async () => {
+        const folder = folderWith({ 'migace.yaml': 'ha:\n  enabled: true\n', [TABLES]: orders(), 'migrations/.keep': '' });
+        for (const command of [['release', '1.0.0', '--ha-relevant'], ['ha-baseline', '1.0.0']]) {
+            expect(await run(command, folder)).toMatchObject({ code: 0 });
+        }
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(steps(stdout).slice(-2)).toEqual([
+            'note: no walk of a rolling upgrade was made: the project has no baseline of the dumps, and every walk starts at one. mig baseline <name> makes it.',
+            'Proven with 0 baselines.',
+        ]);
+        expect(code).toBe(0);
+    });
+
     // M7.15-AC-02: the walk from a release of the range is its upgrade, as the list above shows; another newest release gets the plain one
     test('makes the upgrade from the newest release without phases, when no instance of it runs and so no walk starts there', async () => {
         const folder = await withSnippet(SHIP_BY, part('add-ship-by', 'alter table orders add column ship_by date'), orders('ship_by date'));
@@ -492,6 +517,25 @@ describe('The views and functions of a release', () => {
             failed('ha 1.0.0', 'views and functions of 1.0.0: 1 changed'), failed('ha 1.1.0', 'views and functions of 1.1.0: 1 changed'),
         ]);
         expect(stdout).not.toContain('note: the release file');
+    });
+});
+
+// M7.11-AC-06: the way to the release runs the snippets as the release shipped them
+describe('A release that shipped a part which fails on the rows of the baseline', () => {
+    test('fails its walk on the way to the release, with the part and the place; the walk of the release before it goes on', async () => {
+        const BAD = '20260518-1000-order-total';
+        const bad = (divisor: number, ...more: string[]) => snippet(BAD, ['01JG0000000000000000000018', ...more].join('\n'), ...part('halve', `update orders set total = total / ${divisor}`));
+        const folder = await atFirstRelease();
+        write(folder, file(BAD), bad(0));
+        expect((await run(['release', '1.1.0', '--ha-relevant'], folder)).code).toBe(0);
+        write(folder, file(BAD), bad(1, 'changed: A division by zero'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(walks(stdout).filter(line => line.startsWith('ha 1.1.0'))).toEqual([failed('ha 1.1.0', 'at 1.1.0: stopped')]);
+        expect(stdout).toContain(`  ✗ ${BAD}, part halve failed on the way from the baseline 1.0.0 to the release 1.1.0\n`);
+        expect(walks(stdout).filter(line => line.startsWith('ha 1.0.0')).at(-1)).toBe(ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'));
     });
 });
 

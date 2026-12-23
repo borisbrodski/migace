@@ -84,6 +84,8 @@ ha:
 
 MIG-Ace assumes nothing here. With `ha.enabled`, a release without the key and a project without an HA baseline stop the build, with the command that sets what is missing.
 
+A project that has releases and databases already switches on in a few steps, and can switch off again: [Switching rolling upgrades on and off](/docs/switching-rolling-upgrades/).
+
 The releases with `ha-relevant: true` from the HA baseline on are the **range**. A database can be at any of them when the upgrade starts, so `mig test` makes one **walk** for each:
 
 1. It brings the baseline to the release, with the test rows of the snippets up to it, and remembers the schema of that state. The rows are those that the old version wrote.

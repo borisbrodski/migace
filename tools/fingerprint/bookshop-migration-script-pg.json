@@ -1,5 +1,5 @@
 {
-  "fingerprint": "s1:f9de919e82eef1b325f1814af98a9a6f10d5848f8c8637e778787aff95b36085",
+  "fingerprint": "s1:4a53f73091bcafc0481a7b03cbd9d99cbe0c08ba15b736a2c5dbef6ebef7bc58",
   "script": "migration-script-pg.sql",
   "ledger-prefix": "mig_",
   "format": 2

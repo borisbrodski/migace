@@ -140,11 +140,11 @@ Run it in your release build, after `mig test`, and commit the file it writes. I
 $ mig ha-baseline 1.2.1
 wrote migace.yaml
   ha.baseline: 1.2.1
-  a rolling upgrade is proven from: 1.2.1
+  mig test makes a walk of a rolling upgrade from: 1.2.1
 
 $ mig ha-baseline
 HA baseline: 1.2.1
-A rolling upgrade is proven from each of these releases:
+mig test makes a walk of a rolling upgrade from each of these releases:
   1.2.1
 ```
 
@@ -153,6 +153,7 @@ For a project with `ha.enabled`. The HA baseline is the oldest release from whic
 - With a release, the command writes `ha.baseline` into `migace.yaml` and leaves the rest of the file as it is.
 - It stops when the release has no file, when its file does not say `ha-relevant: true`, and when the release is older than the baseline of the dumps.
 - Without a release it prints the HA baseline and the releases after it, and names a release file that does not say `ha-relevant` yet.
+- It proves nothing itself. It says where `mig test` will start a walk, and where not: a release that says `ha-relevant: true` and is older than the HA baseline or on another release line, and every release while the project has no baseline of the dumps.
 
 ## `mig archive`
 

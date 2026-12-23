@@ -105,7 +105,10 @@ export async function runScript(script: string, execute: Execute, options: RunOp
         // The first check: a database that holds the fingerprint of this script has run it, and gets no statement of it.
         const asks = expected !== undefined && storedFingerprint !== undefined && options.always !== true && options.parameters?.replace_objects !== 'all';
         if (asks && await stored(storedFingerprint, execute, onNotice) === expected) {
-            onNotice(`The database is up to date: ${expected}.`);
+            // A database that is started at the script answers like one that is finished at it; only the second is up to date.
+            onNotice(options.parameters?.phase === 'start'
+                ? `The phase start of this script has run on this database: ${expected}. The phase finish is a run of its own.`
+                : `The database is up to date: ${expected}.`);
         } else {
             for (const statement of statements) {
                 await options.beforeStatement?.(statement.label);

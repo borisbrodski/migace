@@ -80,7 +80,7 @@ describe('A script of a project with archived snippets', () => {
 
         const notices = await run(await archivedScript());
 
-        expect(notices).toEqual(['20260302-0900-new, part b: done', 'Done: 1 steps ran.']);
+        expect(notices).toEqual(['20260302-0900-new, part b: done', 'Done: 1 step ran.']);
         expect(await columns()).toEqual(['a', 'b']);
         expect(await rows('select uid, state from mig_snippet order by uid')).toEqual([{ uid: 'UID0', state: 'done' }, { uid: 'UID1', state: 'done' }, { uid: 'UID9', state: 'done' }]);
     });

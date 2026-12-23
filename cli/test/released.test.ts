@@ -177,6 +177,26 @@ describe('mig test and the newest release', () => {
         expect(code).toBe(0);
     });
 
+    // Found with the coverage: the repair of a released mistake must stay provable
+    test('is not made from a release that cannot be reached from the baseline, because it shipped a part that fails there: a note, and the repair in the working tree is proven', async () => {
+        const BAD = '20260518-1000-order-total';
+        const bad = (divisor: number, ...more: string[]) => snippet(BAD, ['01JG0000000000000000000002', ...more].join('\n'), ...part('halve', `update orders set total = total / ${divisor}`));
+        const folder = folderWith({ 'migace.yaml': '', [TABLES]: orders(), [file(NOTE)]: snippet(NOTE, '01JG0000000000000000000001', ...part('add-note', 'alter table orders add column note varchar(200)')) });
+        const done = async (...args: string[]) => expect(await run(args, folder), args.join(' ')).toMatchObject({ code: 0 });
+        await done('baseline', '1.0.0', '--no-llm');
+        await done('release', '1.0.0');
+        write(folder, file(BAD), bad(0));
+        await done('release', '1.1.0');
+        write(folder, file(BAD), bad(1, 'changed: A division by zero'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(fromRelease(stdout)).toEqual([]);
+        expect(stdout).toContain(`note: the upgrade from the release 1.1.0 is not proven: the release cannot be reached from the baseline 1.0.0, as the release files have it. ${BAD}, part halve failed: division by zero\n`);
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+        expect(code).toBe(0);
+    });
+
     test('is not made in a project without a release', async () => {
         const folder = await project();
         fs.rmSync(path.join(folder, 'releases'), { recursive: true });
@@ -186,6 +206,24 @@ describe('mig test and the newest release', () => {
 });
 
 // M7.11-AC-07, M7.11-AC-10
+// M7.11-AC-06, for a command: the same stop that a walk and a moved baseline get
+describe('A release whose snippets, as the release files have them, cannot be compiled', () => {
+    test('stops mig test --path with the release and the problems', async () => {
+        const folder = await project();
+        const released = readReleaseFile(read(folder, 'releases/1.1.0.yaml')).file!;
+        // A view of the release with the name of a table that its snippet changes: the build refuses that, as it does for the working tree.
+        write(folder, 'releases/1.1.0.yaml', writeReleaseFile({ ...released, objects: [{ kind: 'view', name: 'orders', statement: 'create view orders as select 1 as id' }] }));
+
+        const { code, stderr } = await run(['test', '--path', '1.1.0'], folder);
+
+        expect(code).toBe(2);
+        expect(stderr.split('\n').slice(0, 2)).toEqual([
+            'mig test: the snippets of the release 1.1.0, as the release files have them, cannot be compiled:',
+            '  20260302-0900-order-note.migql.yaml, part "add-note": uses the view orders of schema/. Views of schema/ are installed after the snippets, so a snippet cannot use them.',
+        ]);
+    });
+});
+
 describe('mig test --path with releases', () => {
     test('replays the path from the release files: each step runs the snippets as its release shipped them, with their test data, then the working tree', async () => {
         const folder = await project();

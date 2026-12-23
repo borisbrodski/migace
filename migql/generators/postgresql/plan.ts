@@ -83,6 +83,8 @@ export interface CompileOptions {
     ha?: boolean;
     /** With `ha`: the fingerprints of the releases from which the phase `start` of the script may run. Default: none. */
     compatible?: string[];
+    /** With `ha`: the release behind each of these fingerprints, for the message of a refused phase `start`. Default: the message names no release. */
+    compatibleNames?: Record<string, string>;
     /**
      * With `ha`: the `uid` of every snippet that the HA baseline has. Every database of a rolling upgrade has run them,
      * so no rolling upgrade runs them, and what holds while the application runs does not hold for them. Default: none.
@@ -142,9 +144,18 @@ export async function compileProject(project: Project, options: CompileOptions =
         const uid = each.snippet.entries.find(isUidEntry)?.value;
         return uid ? [{ uid, name: nameEntry(each.snippet)!.name }] : [];
     });
+    const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, releases: options.releases, unused: [] };
     const snippets = project.snippets.filter(each => !each.archived)
         .sort(byName)
-        .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling }));
+        .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, phases));
+    // A project that switched rolling upgrades off keeps its snippets as they are. One finding for all their phases.
+    if (phases.unused.length > 0) {
+        const [first] = phases.unused;
+        const nothing = 'which means nothing here: the project has no ha.enabled, and a run does every part in the order of the snippets.';
+        findings.push({ ...at(first.place, phases.unused.length === 1
+            ? `The part "${first.part}" has "phase: finish", ${nothing}`
+            : `${phases.unused.length} parts have "phase: finish", ${nothing} The first is the part "${first.part}".`) });
+    }
     if (problems.length > 0) {
         throw new PlanError(problems);
     }
@@ -164,15 +175,14 @@ export async function compileProject(project: Project, options: CompileOptions =
         objects: schema.objects.map(plain),
         extensions: schema.extensions,
         findings: findings.map(finding => finding.text),
-        ...(options.ha ? { ha: { compatible: options.compatible ?? [] } } : {}),
+        ...(options.ha ? { ha: { compatible: options.compatible ?? [], ...(options.compatibleNames ? { names: options.compatibleNames } : {}) } } : {}),
     };
     return { plan, findings };
 }
 
 /** Why a view or a function that goes for a time is an error with rolling upgrades, and what the author can do. */
 export const GONE_IN_A_ROLLING_UPGRADE = 'In a rolling upgrade the application runs during the run and would miss them. '
-    + 'Change the column in a way that leaves them, such as a new column next to the old one, or take them out of schema/ a release earlier. '
-    + 'If no instance of a release without this snippet runs any more, move the HA baseline behind it: mig ha-baseline <release>.';
+    + 'Change the column in a way that leaves them, such as a new column next to the old one, or take them out of schema/ a release earlier.';
 
 /** Snippets run in the order of their names. The order depends on the characters only, never on a locale. */
 function compareNames(a: string, b: string): number {
@@ -196,6 +206,9 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
             return;
         }
         const place = partPlace(part);
+        if (!phases.ha && phaseOf(part) === 'finish') {
+            phases.unused.push({ place, part: part.name });
+        }
         // The steps of a rename in two phases are code of MIG-Ace, which asks the catalog and builds its statements there:
         // the rules for what an author writes into a part are not for them.
         const ownCode = compiled.steps.some(step => step.phase !== undefined) && isRename(part);
@@ -204,10 +217,14 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         // Without rolling upgrades the application is stopped or bears the gap: a warning. With them it runs during the
         // run, in both phases, and would miss what goes: an error, unless no rolling upgrade ever runs this snippet.
         const rolling = phases.ha && !phases.ranBefore?.has(uid ?? '');
+        // A snippet that a release has runs in no rolling upgrade that starts at that release or later: the other way out.
+        const has = phases.releases?.oldestWith([uid ?? '']) ?? [];
+        const movedBaseline = has.length === 0 ? ''
+            : ` If no instance of a release before ${has.join(' or ')} runs any more, move the HA baseline there: mig ha-baseline ${has[0]}.`;
         const goes = (what: string, names: string[], use: string) => {
             if (names.length > 0) {
                 (rolling ? problems : findings).push(at(place, `the ${what} ${names.join(', ')} go for a time: a run drops them before this part and creates them again at its end. ` +
-                    (rolling ? GONE_IN_A_ROLLING_UPGRADE : `An application that ${use} them meanwhile gets an error.`)));
+                    (rolling ? GONE_IN_A_ROLLING_UPGRADE + movedBaseline : `An application that ${use} them meanwhile gets an error.`)));
             }
         };
         goes('views', viewsGoneFor(columns, objects), 'reads');
@@ -264,6 +281,10 @@ interface Phases {
     prefix: string;
     /** The snippets that no rolling upgrade runs. */
     ranBefore?: ReadonlySet<string>;
+    /** The release files, where the project has them: a message names the release that has a snippet. */
+    releases?: ReleaseSet;
+    /** Collected while the parts are compiled: the parts with `phase: finish` in a project without rolling upgrades. */
+    unused: Array<{ place: Place, part: string }>;
 }
 
 /** The compiled part with its phase. Only a project that upgrades while the application runs has a phase `finish`. */
@@ -271,8 +292,9 @@ function inPhase(compiled: PlanPart, part: Part, ha: boolean): PlanPart {
     if (phaseOf(part) === 'start') {
         return compiled;
     }
+    // Without rolling upgrades the phase is read and means nothing: a project can switch them off and keep its snippets.
     if (!ha) {
-        throw new Error('phase: finish needs ha.enabled: true in migace.yaml. Without it a run does everything at once, and the phase of a part has no meaning.');
+        return compiled;
     }
     if (isRename(part)) {
         throw new Error('column-rename carries both phases: at start it adds the new column and keeps the two the same, at finish it drops the old one. Leave "phase: finish" out. '
@@ -281,7 +303,7 @@ function inPhase(compiled: PlanPart, part: Part, ha: boolean): PlanPart {
     return { ...compiled, phase: 'finish' };
 }
 
-function compilePart(part: Part, checksum: string, phases: Phases = { ha: false, prefix: 'mig_' }): PlanPart {
+function compilePart(part: Part, checksum: string, phases: Phases = { ha: false, prefix: 'mig_', unused: [] }): PlanPart {
     const todo = part.entries.find(isTodoEntry);
     if (todo) {
         throw new Error(`a todo is left: ${todo.text}`);

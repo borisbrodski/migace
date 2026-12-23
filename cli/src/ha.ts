@@ -63,6 +63,11 @@ export function haOf(project: Project, history = false): Ha | undefined {
     return { baseline, files, range: range.releases };
 }
 
+/** The release behind each of these fingerprints. */
+export function compatibleNamesOf(ha: Ha): Record<string, string> {
+    return Object.fromEntries(ha.range.map(file => [file.fingerprint!, file.release]));
+}
+
 /** The fingerprints of the releases from which the phase `start` of the script may run: those of the range, each once. */
 export function compatibleOf(ha: Ha): string[] {
     return [...new Set(ha.range.map(file => file.fingerprint!))];
@@ -76,7 +81,7 @@ export function compatibleOf(ha: Ha): string[] {
 export function atItsRelease(plan: Plan, ha: Ha): Plan {
     const built = new Set(ha.files.flatMap(file => file.basedOn));
     for (const head of ha.range.filter(file => !built.has(file.release))) {
-        const trial = { ...plan, ha: { compatible: plan.ha!.compatible.filter(each => each !== head.fingerprint) } };
+        const trial = { ...plan, ha: { ...plan.ha!, compatible: plan.ha!.compatible.filter(each => each !== head.fingerprint) } };
         if (fingerprintOf(writeScript(trial)) === head.fingerprint) {
             return trial;
         }

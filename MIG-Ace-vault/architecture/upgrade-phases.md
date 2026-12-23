@@ -21,6 +21,8 @@ During a rolling upgrade, old and new application versions run at the same time.
 | `finish` | Break older versions | drop a column, set `not null`, tighten a constraint, remove a sync trigger |
 
 - A part is in phase `start` unless it is marked `phase: finish`. **[decided]**
+- **A project can switch rolling upgrades off and keep its snippets** ([M7.13](../specs/m7-13-switching-rolling-upgrades-on-and-off.md)). Without `ha.enabled`, `phase: finish` is read and means nothing; the build says so once, for all such parts. The script without phases stops, before it changes anything, on a database that a rolling upgrade has started and not finished: such a database still holds what only the phase `finish` takes away. At its end it keeps the key `phase` of the meta table in step where a database has it, so that the project can switch on again. **[direction]**; the way was tried on three projects, see the [journal](../journal/2026-12-23-m7-13-switching-rolling-upgrades-on-and-off.md).
+- **The first rolling upgrade needs a database that holds the fingerprint of a release of the range.** A database that ran another script, one from before the first release with rolling upgrades for example, gets one upgrade with the application stopped. The message of the refused phase `start` names the compatible releases.
 - There is one migration script. The runner chooses the phase: `start`, `finish` or `all`. **[direction]**
 - Without a phase the script does everything: start parts and finish parts. This is `all`. **[decided]**
 - `start` and `finish` are given explicitly, for a rolling upgrade. An application that runs the script at its own start during a rolling upgrade must pass `start`. **[decided]**

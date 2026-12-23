@@ -1,0 +1,231 @@
+{
+  "command": "cd migql && npx vitest run test/script/phases.test.ts",
+  "breaks": [
+    {
+      "name": "off: a database in the middle of a rolling upgrade is not asked",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if v_phase like 'started %' or v_phase like 'finishing %' then",
+      "replacement": "        if false then"
+    },
+    {
+      "name": "off: a database whose finish began and did not end runs",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if v_phase like 'started %' or v_phase like 'finishing %' then",
+      "replacement": "        if v_phase like 'started %' then"
+    },
+    {
+      "name": "off: a finished database stops too",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if v_phase like 'started %' or v_phase like 'finishing %' then",
+      "replacement": "        if v_phase is not null then"
+    },
+    {
+      "name": "off: the stop names no script",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "then run this one.', split_part(v_phase, ' ', 2)), false);",
+      "replacement": "then run this one.', v_phase), false);"
+    },
+    {
+      "name": "off: the state of the phases is not kept in step",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    update ${t('meta')} set value = 'finished ' || ${FINGERPRINT_OF_RUN} where key = 'phase';\n",
+      "replacement": ""
+    },
+    {
+      "name": "off: every database gets a state of phases",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    update ${t('meta')} set value = 'finished ' || ${FINGERPRINT_OF_RUN} where key = 'phase';\n",
+      "replacement": "    insert into ${t('meta')} (key, value) values ('phase', 'finished ' || ${FINGERPRINT_OF_RUN}) on conflict (key) do update set value = excluded.value;\n"
+    },
+    {
+      "name": "done: \"steps\" for one step",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "raise notice 'Done: % ran.', pg_temp.migace_count(v_executed, 'step');",
+      "replacement": "raise notice 'Done: % steps ran.', v_executed;",
+      "command": "cd migql && npx vitest run test/script/archive.test.ts test/script/behaviour.test.ts"
+    },
+    {
+      "name": "refused start: no names of releases",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "|| 'or that it has started itself. ' || ${literal(compatibleText(ha))}",
+      "replacement": "|| 'or that it has started itself. '"
+    },
+    {
+      "name": "refused start: every release of the range, compatible or not",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "const names = ha.compatible.flatMap(fingerprint => ha.names![fingerprint] ?? []);",
+      "replacement": "const names = Object.values(ha.names);"
+    },
+    {
+      "name": "refused start: \"none of them\" for two",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "${names.length === 2 ? 'neither' : 'none of them'}",
+      "replacement": "${'none of them'}"
+    },
+    {
+      "name": "refused start: \"neither\" for three",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "${names.length === 2 ? 'neither' : 'none of them'}",
+      "replacement": "${'neither'}"
+    },
+    {
+      "name": "refused start: no word when no release is compatible",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if (names.length === 0) {\n        return 'The script names no release as compatible",
+      "replacement": "    if (false) {\n        return 'The script names no release as compatible"
+    },
+    {
+      "name": "refused start: one release in the plural",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "`Compatible ${names.length === 1 ? 'is the release' : 'are the releases'} ${listed}; ${holds}. `",
+      "replacement": "`Compatible ${'are the releases'} ${listed}; ${holds}. `"
+    },
+    {
+      "name": "phase without rolling upgrades: no finding",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    if (phases.unused.length > 0) {",
+      "replacement": "    if (false) {",
+      "command": "cd migql && npx vitest run test/plan/plan.test.ts"
+    },
+    {
+      "name": "phase without rolling upgrades: every part counts",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        if (!phases.ha && phaseOf(part) === 'finish') {",
+      "replacement": "        if (!phases.ha) {",
+      "command": "cd migql && npx vitest run test/plan/plan.test.ts"
+    },
+    {
+      "name": "phase without rolling upgrades: the finding with rolling upgrades too",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        if (!phases.ha && phaseOf(part) === 'finish') {",
+      "replacement": "        if (phaseOf(part) === 'finish') {",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "phase without rolling upgrades: the last part is named as the first",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "The first is the part \"${first.part}\".",
+      "replacement": "The first is the part \"${phases.unused.at(-1)!.part}\".",
+      "command": "cd migql && npx vitest run test/plan/plan.test.ts"
+    },
+    {
+      "name": "phase without rolling upgrades: one part is counted like several",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "phases.unused.length === 1\n            ? `The part",
+      "replacement": "phases.unused.length === 0\n            ? `The part",
+      "command": "cd migql && npx vitest run test/plan/plan.test.ts"
+    },
+    {
+      "name": "views that go: no release to move the HA baseline to",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "const has = phases.releases?.oldestWith([uid ?? '']) ?? [];",
+      "replacement": "const has: string[] = [];",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "views that go: a way out for a snippet that no release has",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "const movedBaseline = has.length === 0 ? ''",
+      "replacement": "const movedBaseline = has.length < 0 ? ''",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "compiler: the release files do not reach the parts",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "ranBefore: options.ranBeforeRolling, releases: options.releases,",
+      "replacement": "ranBefore: options.ranBeforeRolling,",
+      "command": "cd migql && npx vitest run test/plan/schema-uses.test.ts"
+    },
+    {
+      "name": "folder: no advice for a missing folder of snippets",
+      "file": "cli/src/project.ts",
+      "text": "const advice = name === 'migrations' ? ' Create it: a project without a snippet has an empty folder.' : '';",
+      "replacement": "const advice = '';",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "folder: the advice of the snippets for every folder",
+      "file": "cli/src/project.ts",
+      "text": "const advice = name === 'migrations' ? ' Create it: a project without a snippet has an empty folder.' : '';",
+      "replacement": "const advice = ' Create it: a project without a snippet has an empty folder.';",
+      "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "ha-baseline: no word about a relevant release outside the range",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "        ...(outside.length === 0 ? [] : [`  no walk from",
+      "replacement": "        ...(outside.length >= 0 ? [] : [`  no walk from",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: every relevant release is outside",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "file.haRelevant === true && !inRange.has(file.release)",
+      "replacement": "file.haRelevant === true",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: a release without the status is outside",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "file.haRelevant === true && !inRange.has(file.release)",
+      "replacement": "file.haRelevant !== false && !inRange.has(file.release)",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: no word about a missing baseline of the dumps",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "        ...(findBaselines(project).length > 0 ? [] : ['  note: the project has no baseline",
+      "replacement": "        ...(findBaselines(project).length >= 0 ? [] : ['  note: the project has no baseline",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "ha-baseline: the note about the dumps with a baseline too",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "        ...(findBaselines(project).length > 0 ? [] : ['  note: the project has no baseline",
+      "replacement": "        ...(findBaselines(project).length < 0 ? [] : ['  note: the project has no baseline",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "ha-baseline: the notes only after a new HA baseline",
+      "file": "cli/src/ha-baseline-command.ts",
+      "text": "                        ...leftOut(project, files, range.releases).map(line => line.trimStart()),\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha.test.ts"
+    },
+    {
+      "name": "mig test: no note about walks without a baseline",
+      "file": "cli/src/test-command.ts",
+      "text": "            if (ha && ha.range.length > 0 && baselines.length === 0) {",
+      "replacement": "            if (false) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "mig test: the note about walks with a baseline too",
+      "file": "cli/src/test-command.ts",
+      "text": "            if (ha && ha.range.length > 0 && baselines.length === 0) {",
+      "replacement": "            if (ha && ha.range.length > 0) {",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "commands: the names of the compatible releases are not given",
+      "file": "cli/src/compile-command.ts",
+      "text": "            compatibleNames: ha && compatibleNamesOf(ha),\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+    },
+    {
+      "name": "runner: up to date in the phase start too",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "onNotice(options.parameters?.phase === 'start'",
+      "replacement": "onNotice(options.parameters?.phase === 'none'",
+      "command": "cd databases/postgresql && npx vitest run test/contract.test.ts"
+    },
+    {
+      "name": "runner: the notice of the phase start for every run",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "onNotice(options.parameters?.phase === 'start'",
+      "replacement": "onNotice(options.parameters?.phase !== 'start'",
+      "command": "cd databases/postgresql && npx vitest run test/contract.test.ts"
+    }
+  ]
+}

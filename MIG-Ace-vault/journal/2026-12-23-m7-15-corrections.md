@@ -131,6 +131,11 @@ The file is `tools/break-series/breaks/m7-15-corrections.json`, 76 breaks: 18 in
 
 After these two tests all 76 are noticed. The files `m7-4`, `m7-9`, `m7-11` and `m7-12` name lines that this milestone changed; their texts were brought up to date.
 
+## Corrected with M7.13
+
+- The workflow of this commit failed at the coverage limit (lines 98.98 %, limit 99 %); the session had not run `npm run test:coverage` before the push. Corrected with the commit of M7.13; see its journal.
+- One choice of AC-02 changed there: a newest release that cannot be reached from the baseline, because it shipped a part that fails on the rows of the baseline, is a note and no failure. Otherwise the repair of a released mistake could not be proven while it is in the working tree.
+
 ## Questions
 
 Questions 133 to 136 in [Open questions](../questions/open-questions.md).

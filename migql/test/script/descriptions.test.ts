@@ -142,7 +142,7 @@ describe('A description that looks like a marker, or like the end of a comment',
             expect(script.split('\n').filter(each => each === `--   ${line}`)).toHaveLength(2);
         }
         await bookshop();
-        expect(await run(script)).toEqual(['20260302-0900-a, part add: done', 'Done: 1 steps ran.']);
+        expect(await run(script)).toEqual(['20260302-0900-a, part add: done', 'Done: 1 step ran.']);
     });
 
     test('a line break in Windows form, or a carriage return alone, starts a comment line of its own', async () => {
@@ -156,7 +156,7 @@ describe('A description that looks like a marker, or like the end of a comment',
         expect(script).toContain('-- part add\n--   One.\n--   Two.\n');
         // Sent as SQL, the second line would drop the table, and the part would fail.
         await bookshop();
-        expect(await run(script)).toEqual(['20260302-0900-a, part add: done', 'Done: 1 steps ran.']);
+        expect(await run(script)).toEqual(['20260302-0900-a, part add: done', 'Done: 1 step ran.']);
     });
 });
 

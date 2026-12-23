@@ -38,6 +38,8 @@ export interface Plan {
 export interface PlanHa {
     /** The fingerprints of the releases from which the phase `start` of this script may run. */
     compatible: string[];
+    /** The release behind a fingerprint, where the project knows it: the message for a database at none of them names the releases. */
+    names?: Record<string, string>;
 }
 
 /**

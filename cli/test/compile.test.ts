@@ -168,14 +168,13 @@ describe('mig compile', () => {
         expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8')).toContain('.shop_meta (key text primary key');
     });
 
-    // M7.8, choice 1
-    test('a part of the phase finish needs ha.enabled in the project file', async () => {
+    // M7.13-AC-03: a project that switched rolling upgrades off keeps its snippets
+    test('a part of the phase finish is built in a project without ha.enabled too, with one warning that the phase means nothing there', async () => {
         const finish = { 'migrations/20260303-0900-b.migql.yaml': SNIPPET('20260303-0900-b', '01JG0000000000000000000002', '  - p:', '      do: delete from orders where total < 0', '      phase: finish') };
 
         const without = await mig(['compile'], { cwd: project(finish) });
-        expect(without.code).toBe(1);
-        expect(without.stderr).toContain('migrations/20260303-0900-b.migql.yaml');
-        expect(without.stderr).toContain('phase: finish needs ha.enabled: true in migace.yaml.');
+        expect(without.code).toBe(0);
+        expect(without.stderr).toMatch(/^migrations\/20260303-0900-b\.migql\.yaml:\d+:\d+: warning: The part "p" has "phase: finish", which means nothing here: the project has no ha\.enabled, and a run does every part in the order of the snippets\.\n$/);
 
         const withHa = await mig(['compile'], { cwd: project({ ...finish, 'migace.yaml': 'ha:\n  enabled: true\n' }) });
         expect(withHa.stderr).toBe('');
@@ -301,7 +300,19 @@ describe('mig compile', () => {
         const { code, stderr } = await mig(['compile'], { cwd: folder });
 
         expect(code).toBe(2);
-        expect(stderr).toBe('mig compile: migace.yaml:1: the folder db/migrations/ of the setting migrations does not exist.\n');
+        expect(stderr).toBe('mig compile: migace.yaml:1: the folder db/migrations/ of the setting migrations does not exist. Create it: a project without a snippet has an empty folder.\n');
+    });
+
+    // M7.13-AC-04, finding 1 of the trial: a project that starts with a schema and no snippet
+    test('says what to do about a missing folder of snippets: a project without a snippet has an empty one', async () => {
+        const folder = folderWith({ 'migace.yaml': '', 'schema/10-tables.sql': TABLES });
+
+        const { code, stderr } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(2);
+        expect(stderr).toBe('mig test: the folder migrations/ of the setting migrations does not exist. Create it: a project without a snippet has an empty folder.\n');
+        fs.mkdirSync(path.join(folder, 'migrations'));
+        expect((await mig(['test'], { cwd: folder })).stdout).toContain('Proven with 0 baselines.');
     });
 
     test('names a missing folder of a default without a place', async () => {

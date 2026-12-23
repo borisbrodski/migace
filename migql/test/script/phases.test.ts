@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { fingerprintOf } from '@openbrod/migace-postgresql';
 import { folderWith } from '../plan/project-folder.js';
 import { createScriptDatabase, scriptWith } from './support.js';
+import type { CompileOptions } from '../../generators/postgresql/plan.js';
 
 const { bookshop, interrupted, launch, run, runFailing, rows, exec, schema, session } = createScriptDatabase();
 
@@ -33,14 +34,88 @@ const meta = async (key: string) => (await rows(`select value from mig_meta wher
 
 // M7.8-AC-15
 describe('A project without ha.enabled', () => {
-    test('gets the script that it got: no word of a phase in it, and the parameter phase is one that the script does not know', async () => {
+    test('gets a script without phases: its one word of a phase is the question whether a rolling upgrade is unfinished, and the parameter phase is one that the script does not know', async () => {
         await bookshop(...TABLES);
         const script = await scriptWith(BEFORE);
 
-        expect(script).not.toMatch(/phase/);
+        // M7.13-AC-03: a project that switched rolling upgrades off asks the database once whether an upgrade is unfinished,
+        // and keeps the state of the phases in step at its end.
+        expect(script).not.toMatch(/migace\.phase|migace_phases|migace\.part_phase/);
+        expect(script.match(/key = 'phase'/g)).toHaveLength(2);
         expect(script).toBe(await scriptWith(BEFORE, { ha: false }));
         const { error } = await runFailing(script, { schema: schema(), phase: 'start' });
         expect(error).toContain('phase');
+    });
+});
+
+// M7.13-AC-03
+describe('The script of a project that switched rolling upgrades off', () => {
+    /** The same snippets, built without rolling upgrades: the phase of a part means nothing there. */
+    const withoutPhases = () => scriptWith(UPGRADE);
+
+    test('stops on a database that is started and not finished, says that the phase finish must run first, and changes nothing', async () => {
+        await finishedBefore();
+        const started = await upgrade();
+        await run(started, { schema: schema(), phase: 'start' });
+        const stored = await meta('fingerprint');
+
+        const { error } = await runFailing(await withoutPhases());
+
+        expect(error).toBe(`This database is in the middle of a rolling upgrade: it is started at ${fingerprintOf(started)}, and the phase finish of that script has not run. `
+            + 'This script has no phases, because the project has no ha.enabled, and it changes nothing here. '
+            + 'Run the phase finish of that script first, which is the script of the project with ha.enabled; then run this one.');
+        expect(await meta('fingerprint')).toEqual(stored);
+        expect(await meta('phase')).toEqual([`started ${fingerprintOf(started)}`]);
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r', 'new_a']);
+    });
+
+    test('stops as well on a database whose phase finish began and did not end', async () => {
+        await finishedBefore();
+        const started = await upgrade();
+        await run(started, { schema: schema(), phase: 'start' });
+        await exec(`update mig_meta set value = 'finishing ${fingerprintOf(started)}' where key = 'phase'`);
+
+        expect((await runFailing(await withoutPhases())).error).toContain('is in the middle of a rolling upgrade');
+    });
+
+    test('runs on a database that is finished, and on one that never had a phase', async () => {
+        await finishedBefore();
+        const started = await upgrade();
+        await run(started, { schema: schema(), phase: 'start' });
+        await run(started, { schema: schema(), phase: 'finish' });
+        const script = await withoutPhases();
+
+        await run(script);
+
+        expect(await meta('fingerprint')).toEqual([fingerprintOf(script)]);
+        expect(await columns('t_a')).toEqual(['id', 'r', 'new_a']);
+
+        await bookshop(...TABLES);
+        expect(done(await run(script)).length).toBe(5);
+    });
+
+    // Found when the trial switched on a second time: the state of the phases named a script of long ago.
+    test('keeps the state of the phases in step, so that the project can switch on again: the database is finished at this script', async () => {
+        await finishedBefore();
+        const started = await upgrade();
+        await run(started, { schema: schema(), phase: 'start' });
+        await run(started, { schema: schema(), phase: 'finish' });
+        const plain = await withoutPhases();
+
+        await run(plain);
+
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(plain)}`]);
+        // On again, with one more snippet: the phase start runs from the release that the script without phases left.
+        const again = await scriptWith({ ...UPGRADE, '20260304-0900-c': ['parts:', '  - add:', '      do: alter table t_b add column c integer'] }, { ha: true, compatible: [fingerprintOf(plain)!] });
+        expect(done(await run(again, { schema: schema(), phase: 'start' }))).toEqual(['20260304-0900-c, part add: done']);
+    });
+
+    test('writes no state of phases into a database that never had one', async () => {
+        await bookshop(...TABLES);
+
+        await run(await withoutPhases());
+
+        expect(await meta('phase')).toEqual([]);
     });
 });
 
@@ -179,6 +254,23 @@ describe('The phase start', () => {
         expect(done(notices)).toEqual([]);
         expect(await columns('t_a')).toEqual(['id', 'old_a', 'r']);
         expect(await meta('phase')).toEqual([`finished ${fingerprintOf(await before())}`]);
+    });
+
+    // M7.13-AC-04, finding 5 of the trial: two fingerprints told nobody which releases were meant
+    test('names the releases that are compatible, where the project has their names: a database at none of them has run another script', async () => {
+        await finishedBefore();
+        const [first, second] = ['s1:0000000000000000000000000000000000000000000000000000000000000000', 's1:1111111111111111111111111111111111111111111111111111111111111111'];
+        const refusal = async (options: CompileOptions) => (await runFailing(await scriptWith(UPGRADE, { ha: true, ...options }), { schema: schema(), phase: 'start' })).error;
+
+        expect(await refusal({ compatible: [first, second], compatibleNames: { [first]: '1.2.0', [second]: '1.2.1' } })).toContain(
+            'or that it has started itself. Compatible are the releases 1.2.0 and 1.2.1; this database holds the fingerprint of neither. It has run another script: '
+            + 'one that was built before a release, or one that no release file records. Two ways out: ');
+        expect(await refusal({ compatible: [first], compatibleNames: { [first]: '1.2.0', [second]: '1.2.1' } })).toContain(
+            'Compatible is the release 1.2.0; this database does not hold its fingerprint. It has run another script: ');
+        const third = 's1:2222222222222222222222222222222222222222222222222222222222222222';
+        expect(await refusal({ compatible: [first, second, third], compatibleNames: { [first]: '1.2.0', [second]: '1.2.1', [third]: '1.3.0' } })).toContain(
+            'Compatible are the releases 1.2.0, 1.2.1 and 1.3.0; this database holds the fingerprint of none of them. ');
+        expect(await refusal({ compatible: [], compatibleNames: {} })).toContain('or that it has started itself. The script names no release as compatible: no release of the project has ha-relevant: true from the HA baseline on. Two ways out: ');
     });
 
     test('stops on a database that another script has started and not finished', async () => {

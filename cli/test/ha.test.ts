@@ -233,7 +233,10 @@ describe('mig ha-baseline', () => {
 
         expect(stderr).toBe('');
         expect(code).toBe(0);
-        expect(stdout).toBe('wrote migace.yaml\n  ha.baseline: 1.1.0\n  a rolling upgrade is proven from: 1.1.0\n');
+        // M7.13-AC-04, finding 4 of the trial: the command proves nothing, so it does not say "is proven"
+        expect(stdout).toBe('wrote migace.yaml\n  ha.baseline: 1.1.0\n  mig test makes a walk of a rolling upgrade from: 1.1.0\n'
+            + '  no walk from 1.0.0: it has ha-relevant: true and is older than the HA baseline, or on another release line. If no instance of it runs any more: mig release 1.0.0 --not-ha-relevant\n'
+            + '  note: the project has no baseline of the dumps, and every walk starts at one. mig baseline <name> makes it.\n');
         expect(read(folder, 'migace.yaml')).toBe('# The bookshop\nha:\n  enabled: true # rolling upgrades\n  baseline: 1.1.0\nledger:\n  prefix: shop_\n');
     });
 
@@ -244,7 +247,9 @@ describe('mig ha-baseline', () => {
         const { code, stdout } = await run(['ha-baseline', '1.10'], folder);
 
         expect(code).toBe(0);
-        expect(stdout).toBe('wrote migace.yaml\n  ha.baseline: 1.10\n  a rolling upgrade is proven from: 1.10\n');
+        // M7.13-AC-04, finding 3 of the trial: without a baseline of the dumps there is no walk, and now a line says so
+        expect(stdout).toBe('wrote migace.yaml\n  ha.baseline: 1.10\n  mig test makes a walk of a rolling upgrade from: 1.10\n'
+            + '  note: the project has no baseline of the dumps, and every walk starts at one. mig baseline <name> makes it.\n');
         expect(read(folder, 'migace.yaml')).toBe('ha:\n  enabled: true\n  baseline: "1.10"\n');
         expect((await run(['compile'], folder)).code).toBe(0);
     });
@@ -301,9 +306,10 @@ describe('mig ha-baseline', () => {
         expect(code).toBe(0);
         expect(stdout).toBe([
             'HA baseline: 1.0.0',
-            'A rolling upgrade is proven from each of these releases:',
+            'mig test makes a walk of a rolling upgrade from each of these releases:',
             '  1.0.0',
             '  1.1.0',
+            'note: the project has no baseline of the dumps, and every walk starts at one. mig baseline <name> makes it.',
             'releases/1.2.0.yaml does not say ha-relevant. Set it with: mig release 1.2.0 --ha-relevant, or: mig release 1.2.0 --not-ha-relevant.',
             '',
         ].join('\n'));

@@ -223,7 +223,8 @@ describe('A lock that another session holds', () => {
         const script = await scriptWith(COLUMN);
 
         const running = run(database, script, { lock_timeout: '100ms', lock_pause: '0', lock_attempts: '0' });
-        await sleep(1500);
+        // Long enough for a slow computer too: on a runner of the workflow the run once needed more than a second to reach its first attempt.
+        await sleep(4000);
         await lock.release();
         const notices = await running;
 
@@ -250,7 +251,7 @@ describe('A session that is used again', () => {
             .toBe('20260302-0900-a, part index: column "no_such_column" does not exist');
         const started = performance.now();
         // The try of the first session is abandoned; what it may have left is removed first.
-        expect(await notices(second, corrected)).toEqual(['index "ix_customer_x" does not exist, skipping', '20260302-0900-a, part index: done', 'Done: 1 steps ran.']);
+        expect(await notices(second, corrected)).toEqual(['index "ix_customer_x" does not exist, skipping', '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(performance.now() - started).toBeLessThan(3000);
         expect(await notices(first, corrected)).toEqual(['20260302-0900-a, part index: already done', 'Nothing to do.']);
         expect((await first.query("select current_setting('search_path') as path")).rows).toEqual([{ path: '"$user", public' }]);
@@ -278,7 +279,7 @@ describe('A statement outside a transaction on a real server', () => {
         expect((await rows(database, 'select state from mig_part_run')).map(row => row.state)).toEqual(['started']);
         expect((await runner.query("select current_setting('lock_timeout') as limit")).rows).toEqual([{ limit: '1min' }]);
         await writer.query('commit');
-        expect(await run(database, script)).toEqual(['20260302-0900-a, part index: done', 'Done: 1 steps ran.']);
+        expect(await run(database, script)).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
     });
 
@@ -289,7 +290,7 @@ describe('A statement outside a transaction on a real server', () => {
         await expect(client.query('create index concurrently ix_inside on customer (name)')).rejects.toThrow('CREATE INDEX CONCURRENTLY cannot run inside a transaction block');
         await client.query('rollback');
 
-        expect(await run(database, await scriptWith(INDEX))).toEqual(['20260302-0900-a, part index: done', 'Done: 1 steps ran.']);
+        expect(await run(database, await scriptWith(INDEX))).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
     });
 
@@ -314,7 +315,7 @@ describe('A statement outside a transaction on a real server', () => {
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: false }]);
         expect((await rows(database, 'select state from mig_part_run')).map(row => row.state)).toEqual(['started']);
 
-        expect(await run(database, script)).toEqual(['20260302-0900-a, part index: done', 'Done: 1 steps ran.']);
+        expect(await run(database, script)).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
         expect((await rows(database, 'select state from mig_part_run order by id')).map(row => row.state)).toEqual(['abandoned', 'done']);
     });

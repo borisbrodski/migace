@@ -182,7 +182,10 @@ public final class MigAce {
                     // The first check: a database that holds the fingerprint of this script has run it, and gets no statement of it.
                     boolean asks = expected != null && parts.storedFingerprint != null && !always && !"all".equals(parameters.get("replace_objects"));
                     if (asks && expected.equals(stored(connection, parts.storedFingerprint))) {
-                        listener.notice("The database is up to date: " + expected + ".");
+                        // A database that is started at the script answers like one that is finished at it; only the second is up to date.
+                        listener.notice("start".equals(parameters.get("phase"))
+                            ? "The phase start of this script has run on this database: " + expected + ". The phase finish is a run of its own."
+                            : "The database is up to date: " + expected + ".");
                     } else {
                         for (Script.Statement statement : parts.main) {
                             sendStatement(connection, statement);

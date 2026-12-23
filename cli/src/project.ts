@@ -54,7 +54,9 @@ export async function projectOf(invocation: Invocation, databases: DatabaseProvi
             const folder = path.join(settings.folder, settings.get<string>(name));
             if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
                 const where = settings.where(name);
-                throw new UsageError(`${where === 'default' ? '' : `${where}: `}the folder ${settings.get<string>(name)}/ of the setting ${name} does not exist.`);
+                // A project can start with its schema alone: then the folder of the snippets is there and empty.
+                const advice = name === 'migrations' ? ' Create it: a project without a snippet has an empty folder.' : '';
+                throw new UsageError(`${where === 'default' ? '' : `${where}: `}the folder ${settings.get<string>(name)}/ of the setting ${name} does not exist.${advice}`);
             }
             return folder;
         },

@@ -40,10 +40,8 @@ export async function proveFromReleases(input: FromReleases): Promise<void> {
             const database = await input.databases.create();
             const label = `at ${release}`;
             try {
-                if (!await proof.load(database, baseline, label)) {
-                    proof.released(release, false);
-                    continue;
-                }
+                // The baseline was loaded once already, in its own proof, which passed.
+                await proof.load(database, baseline, label);
                 const ledger = await ledgerSnippets(database, project.settings.get('postgresql.schema'), project.settings.get('ledger.prefix'));
                 const upTo = snippetsUpTo(releases.files, release);
                 // A baseline that has run more than the release is newer than it: there is no way back to the release.
@@ -59,7 +57,10 @@ export async function proveFromReleases(input: FromReleases): Promise<void> {
                     }
                     continue;
                 }
-                proof.released(release, await upgraded(input, database, baseline, release, state.plan, label));
+                const passed = await upgraded(input, database, baseline, release, state.plan, label);
+                if (passed !== undefined) {
+                    proof.released(release, passed);
+                }
                 await proof.dump(database, `release-${release}-from-${baseline.name}`);
             } finally {
                 await database.close();
@@ -68,15 +69,22 @@ export async function proveFromReleases(input: FromReleases): Promise<void> {
     }
 }
 
-/** The upgrade itself, on a database that holds the baseline: to the release, then with the script of the working tree. */
-async function upgraded(input: FromReleases, database: Database, baseline: Baseline, release: string, state: Plan, label: string): Promise<boolean> {
+/**
+ * The upgrade itself, on a database that holds the baseline: to the release, then with the script of the working tree.
+ * Nothing when the state of the release cannot be built: a note says so.
+ */
+async function upgraded(input: FromReleases, database: Database, baseline: Baseline, release: string, state: Plan, label: string): Promise<boolean | undefined> {
     const { proof, project } = input;
     const schema = project.settings.get<string>('postgresql.schema');
     const prefix = project.settings.get<string>('ledger.prefix');
     // The way to the release is the past: its snippets insert their test rows, which are rows that an older version wrote.
     const reached = await runWithTestData(database, writeScript(state), state, schema, prefix);
     if (reached.failure) {
-        return proof.stopped(label, `the release ${release} on baseline ${baseline.name}`, reached.failure, baseline.name, `on the way from the baseline ${baseline.name} to the release ${release}`);
+        // The release shipped a part that fails on the rows of this baseline. No database with such rows is at the release:
+        // its upgrade failed too. The working tree may hold the repair, and its proof from the baseline has passed.
+        proof.note(`note: the upgrade from the release ${release} is not proven: the release cannot be reached from the baseline ${baseline.name}, as the release files have it. `
+            + `${reached.failure.label} failed: ${reached.failure.message}`);
+        return undefined;
     }
     proof.step(label, `the release ${release} on baseline ${baseline.name}`, true);
     const advanced = await proof.advance(database, label, input.script, input.expected, input.plan,

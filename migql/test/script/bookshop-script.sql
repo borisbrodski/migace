@@ -1,7 +1,7 @@
 -- @migace script format=1
 -- @migace statement
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:f9de919e82eef1b325f1814af98a9a6f10d5848f8c8637e778787aff95b36085
+-- @migace fingerprint s1:4a53f73091bcafc0481a7b03cbd9d99cbe0c08ba15b736a2c5dbef6ebef7bc58
 $migace_fingerprint$, false)
 -- @migace stored-fingerprint
 select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint
@@ -64,6 +64,7 @@ declare
     v_missing text;
     v_objects text[];
     v_mode text := 'migrate';
+    v_phase text;
 begin
     -- A run never creates an extension: that needs rights that the owner of a schema need not have.
     select string_agg(name, ', ' order by position) into v_missing from unnest(null::text[]) with ordinality as extensions (name, position)
@@ -77,6 +78,15 @@ begin
         select value::integer into v_format from @migace_schema@.mig_meta where key = 'format';
         if v_format > 4 then
             perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, 4), false);
+            return;
+        end if;
+        -- A project can switch rolling upgrades off. A database that the script with phases started and did not finish
+        -- holds what only its phase finish takes away, such as the old column of a rename and the trigger of MIG-Ace.
+        select value into v_phase from @migace_schema@.mig_meta where key = 'phase';
+        if v_phase like 'started %' or v_phase like 'finishing %' then
+            perform set_config('migace.failed', format('This database is in the middle of a rolling upgrade: it is started at %s, and the phase finish of that script has not run. ' ||
+                'This script has no phases, because the project has no ha.enabled, and it changes nothing here. ' ||
+                'Run the phase finish of that script first, which is the script of the project with ha.enabled; then run this one.', split_part(v_phase, ' ', 2)), false);
             return;
         end if;
         -- Format 2 adds the table of the replaceable objects.
@@ -1152,6 +1162,9 @@ begin
     end if;
     insert into @migace_schema@.mig_meta (key, value) values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)'))
     on conflict (key) do update set value = excluded.value;
+    -- A database that had rolling upgrades keeps the state of its phases in step: it is finished at this script.
+    -- So the project can switch them on again, and the phase start runs from where this script left the database.
+    update @migace_schema@.mig_meta set value = 'finished ' || substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)') where key = 'phase';
     if current_setting('migace.mode') = 'install' then
         update @migace_schema@.mig_meta set value = 'done' where key = 'install';
         raise notice 'Installed. Every snippet is recorded as included.';
@@ -1159,7 +1172,7 @@ begin
     if v_executed = 0 then
         raise notice 'Nothing to do.';
     else
-        raise notice 'Done: % steps ran.', v_executed;
+        raise notice 'Done: % ran.', pg_temp.migace_count(v_executed, 'step');
     end if;
 end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));

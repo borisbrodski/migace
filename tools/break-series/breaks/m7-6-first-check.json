@@ -82,7 +82,7 @@
     {
       "name": "runner: no notice",
       "file": "databases/postgresql/src/runner.ts",
-      "text": "            onNotice(`The database is up to date: ${expected}.`);\n",
+      "text": "            onNotice(options.parameters?.phase === 'start'\n                ? `The phase start of this script has run on this database: ${expected}. The phase finish is a run of its own.`\n                : `The database is up to date: ${expected}.`);\n",
       "replacement": "            void expected;\n"
     },
     {

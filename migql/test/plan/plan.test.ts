@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { compilePlan, PlanError } from '../../generators/postgresql/plan.js';
+import { compilePlan, compileProject, PlanError } from '../../generators/postgresql/plan.js';
 import { loadProject } from '../../src/project.js';
 import { folderWith, projectWith } from './project-folder.js';
 
@@ -210,11 +210,25 @@ describe('The plan', () => {
         expect(plan.snippets[0].parts.map(part => [part.name, part.phase])).toEqual([['p', undefined], ['q', undefined], ['r', 'finish']]);
     });
 
-    // M7.8, choice 1
-    test('phase: finish in a project without ha.enabled is an error that names the setting; phase: start is no error', async () => {
-        expect(await problemsOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t', '      phase: start', '  - q:', '      do: delete from u', '      phase: finish'] }))).toEqual([
-            '20260302-0900-a.migql.yaml, part "q": phase: finish needs ha.enabled: true in migace.yaml. Without it a run does everything at once, and the phase of a part has no meaning.',
+    // M7.13-AC-03, which takes the place of M7.8, choice 1: a project can switch rolling upgrades off
+    test('phase: finish in a project without ha.enabled is read and means nothing: the part is a plain part, and one finding says so for all of them', async () => {
+        const compiled = await compileProject(await loadProject(projectWith({
+            '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t', '      phase: start', '  - q:', '      do: delete from u', '      phase: finish'],
+            '20260303-0900-b': ['parts:', '  - r:', '      do: delete from v', '      phase: finish'],
+        })));
+
+        expect(compiled.plan.snippets.flatMap(snippet => snippet.parts.map(part => [part.name, part.phase]))).toEqual([['p', undefined], ['q', undefined], ['r', undefined]]);
+        expect(compiled.findings.map(finding => `${finding.file}:${finding.line}: ${finding.message}`)).toEqual([
+            '20260302-0900-a.migql.yaml:7: 2 parts have "phase: finish", which means nothing here: the project has no ha.enabled, and a run does every part in the order of the snippets. '
+                + 'The first is the part "q".',
         ]);
+    });
+
+    test('one part with phase: finish in a project without ha.enabled is named alone, and a project without one has no such finding', async () => {
+        const findings = async (...more: string[]) => (await compileProject(await loadProject(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from t', ...more] })))).findings.map(finding => finding.message);
+
+        expect(await findings('      phase: finish')).toEqual(['The part "p" has "phase: finish", which means nothing here: the project has no ha.enabled, and a run does every part in the order of the snippets.']);
+        expect(await findings('      phase: start')).toEqual([]);
     });
 
     // M7.8, choice 2

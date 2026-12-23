@@ -41,6 +41,7 @@ export const docsNav: NavGroup[] = [
       { title: 'Fixing mistakes', href: '/docs/fixing-mistakes/' },
       { title: 'Releases and branches', href: '/docs/releases-and-branches/' },
       { title: 'Zero-downtime changes', href: '/docs/zero-downtime/' },
+      { title: 'Switching rolling upgrades on and off', href: '/docs/switching-rolling-upgrades/' },
       { title: 'Rolling upgrades in Kubernetes', href: '/docs/kubernetes/' },
       { title: 'Rolling upgrades in OpenShift', href: '/docs/openshift/' },
     ],

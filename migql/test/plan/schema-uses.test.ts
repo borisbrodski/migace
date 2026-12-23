@@ -6,6 +6,7 @@ import { type CompileOptions, compilePlan, PlanError } from '../../generators/po
 import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
 import { limits, namesIn, objectsUsedBy, routinesGoneFor, viewsGoneFor } from '../../generators/postgresql/schema-uses.js';
 import { loadProject } from '../../src/project.js';
+import { ReleaseSet } from '../../src/releases/guard.js';
 import { folderWith, projectWith } from './project-folder.js';
 
 beforeAll(() => loadModule());
@@ -147,7 +148,7 @@ describe('A part that makes functions and procedures go for a time', () => {
     test('is an error in a project with rolling upgrades, for the views and for the functions and procedures: the application runs meanwhile', async () => {
         const widen = ['parts:', '  - p:', '      do: alter table orders alter column total_cents type bigint'];
         const WHY = 'In a rolling upgrade the application runs during the run and would miss them. Change the column in a way that leaves them, such as a new column next to the old one, '
-            + 'or take them out of schema/ a release earlier. If no instance of a release without this snippet runs any more, move the HA baseline behind it: mig ha-baseline <release>.';
+            + 'or take them out of schema/ a release earlier.';
 
         expect(await problemsOf(widen, schema, { ha: true })).toEqual([
             `20260302-0900-a.migql.yaml, part "p": the views v_order_totals go for a time: a run drops them before this part and creates them again at its end. ${WHY}`,
@@ -155,6 +156,22 @@ describe('A part that makes functions and procedures go for a time', () => {
         ]);
         expect(await problemsOf([...widen, '      phase: finish'], schema, { ha: true })).toHaveLength(2);
         expect(await problemsOf(widen, schema)).toEqual([]);
+    });
+
+    // M7.13-AC-04, finding 12 of the trial: "move the HA baseline behind it" did not say where to
+    test('names, for a snippet that is released, the release to move the HA baseline to; a snippet that no release has gets no such way out', async () => {
+        const widen = ['parts:', '  - p:', '      do: alter table orders alter column total_cents type bigint'];
+        const record = { name: '20260302-0900-a', parts: new Map([['p', 'v1:9f3e21ab77c0']]) };
+        const releases = new ReleaseSet([
+            { release: '1.1.0', date: '2026-03-20', basedOn: [], snippets: new Map(), changed: new Map() },
+            { release: '1.2.0', date: '2026-03-20', basedOn: ['1.1.0'], snippets: new Map([['UID1', record]]), changed: new Map() },
+            { release: '1.3.0', date: '2026-03-20', basedOn: ['1.2.0'], snippets: new Map(), changed: new Map() },
+        ]);
+
+        const [first] = await problemsOf(widen, schema, { ha: true, releases });
+
+        expect(first).toMatch(/or take them out of schema\/ a release earlier\. If no instance of a release before 1\.2\.0 runs any more, move the HA baseline there: mig ha-baseline 1\.2\.0\.$/);
+        expect((await problemsOf(widen, schema, { ha: true, releases: new ReleaseSet([]) }))[0]).toMatch(/a release earlier\.$/);
     });
 
     // M7.15-AC-03: found with the bookshop, whose widening of the order total is older than any rolling upgrade
