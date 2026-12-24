@@ -41,6 +41,10 @@ const DEFAULTS = [
     ['llm.timeout', '300', 'default'],
     ['llm.context-length', '8000', 'default'],
     ['make.doc', 'short', 'default'],
+    // M8.2-AC-08
+    ['editor.schema-state', 'on', 'default'],
+    ['editor.schema-state-seconds', '30', 'default'],
+    ['editor.schema-state-memory', '2048', 'default'],
 ];
 
 // M5.1-AC-09
@@ -136,7 +140,7 @@ describe('A key that this version does not know', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: name, dialects, postgresql.version, postgresql.schema, ' +
-            'schema, migrations, baselines, releases, archive, ledger.prefix, ha.enabled, ha.baseline, ha.max-releases, ha.triggers.track, ha.triggers.allowed, ha.triggers.unknown, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
+            'schema, migrations, baselines, releases, archive, ledger.prefix, ha.enabled, ha.baseline, ha.max-releases, ha.triggers.track, ha.triggers.allowed, ha.triggers.unknown, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc, editor.schema-state, editor.schema-state-seconds, editor.schema-state-memory.\n');
     });
 
     // M7.9-AC-01, M7.9-AC-15
@@ -260,7 +264,7 @@ describe('The machine setting color', () => {
 
         expect((await config({}, { home })).stderr).toBe('mig config: ~/.config/migace/config.yaml:1: color takes auto, always or never.\n');
         expect((await config({ 'migace.local.yaml': 'colour: always\n' })).stderr)
-            .toBe('mig config: migace.local.yaml:1: there is no setting "colour". The settings: color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc.\n');
+            .toBe('mig config: migace.local.yaml:1: there is no setting "colour". The settings: color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc, editor.schema-state, editor.schema-state-seconds, editor.schema-state-memory.\n');
         expect((await config({}, { env: { MIGACE_COLOR: 'blue' } })).stderr).toBe('mig config: MIGACE_COLOR: color takes auto, always or never.\n');
     });
 });
@@ -291,7 +295,7 @@ describe('The settings of the LLM', () => {
             { home, env: { MIGACE_LLM_MODEL: 'other' } });
 
         expect(code).toBe(0);
-        expect(rows.slice(-6, -2)).toEqual([
+        expect(rows.slice(-9, -5)).toEqual([
             ['llm.endpoint', 'http://localhost:8080/v1', 'migace.yaml'],
             ['llm.model', 'other', 'MIGACE_LLM_MODEL'],
             ['llm.api-key', '(set)', '~/.config/migace/config.yaml'],
@@ -315,11 +319,11 @@ describe('The settings of the LLM', () => {
 
     test('a time limit is a whole number of seconds above 0', async () => {
         expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '0' } })).stderr).toBe('mig config: MIGACE_LLM_TIMEOUT: llm.timeout takes a whole number of seconds above 0.\n');
-        expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '120' } })).rows.at(-3)).toEqual(['llm.timeout', '120', 'MIGACE_LLM_TIMEOUT']);
+        expect((await config({}, { env: { MIGACE_LLM_TIMEOUT: '120' } })).rows.at(-6)).toEqual(['llm.timeout', '120', 'MIGACE_LLM_TIMEOUT']);
         // M6.3-AC-06
         expect((await config({}, { env: { MIGACE_LLM_CONTEXT_LENGTH: '999' } })).stderr)
             .toBe('mig config: MIGACE_LLM_CONTEXT_LENGTH: llm.context-length takes a whole number of tokens, 1000 or more.\n');
-        expect((await config({}, { env: { MIGACE_LLM_CONTEXT_LENGTH: '32000' } })).rows.at(-2)).toEqual(['llm.context-length', '32000', 'MIGACE_LLM_CONTEXT_LENGTH']);
+        expect((await config({}, { env: { MIGACE_LLM_CONTEXT_LENGTH: '32000' } })).rows.at(-5)).toEqual(['llm.context-length', '32000', 'MIGACE_LLM_CONTEXT_LENGTH']);
     });
 
     test('a model and a key are not empty', async () => {
@@ -345,5 +349,30 @@ describe('The machine setting make.doc', () => {
 
     test('takes no other value', async () => {
         expect((await config({ 'migace.yaml': 'make:\n  doc: long\n' })).stderr).toBe('mig config: migace.yaml:2: make.doc takes short or full.\n');
+    });
+});
+
+// M8.2-AC-08
+describe('The settings of the names in an editor', () => {
+    const editor = (rows: string[][]) => rows.filter(row => row[0].startsWith('editor.'));
+
+    test('are machine settings: on with limits by default, and each source can say otherwise', async () => {
+        const home = temporaryFolder();
+
+        expect(editor((await config({})).rows)).toEqual([
+            ['editor.schema-state', 'on', 'default'], ['editor.schema-state-seconds', '30', 'default'], ['editor.schema-state-memory', '2048', 'default'],
+        ]);
+        expect(editor((await config({ 'migace.yaml': 'editor:\n  schema-state: off\n' })).rows)[0]).toEqual(['editor.schema-state', 'off', 'migace.yaml']);
+        expect(editor((await config({ 'migace.local.yaml': 'editor:\n  schema-state-seconds: 5\n  schema-state-memory: 512\n' }, { home })).rows).slice(1)).toEqual([
+            ['editor.schema-state-seconds', '5', 'migace.local.yaml'], ['editor.schema-state-memory', '512', 'migace.local.yaml'],
+        ]);
+        expect(editor((await config({}, { env: { MIGACE_EDITOR_SCHEMA_STATE: 'off' } })).rows)[0]).toEqual(['editor.schema-state', 'off', 'MIGACE_EDITOR_SCHEMA_STATE']);
+    });
+
+    test('take no other values', async () => {
+        expect((await config({ 'migace.yaml': 'editor:\n  schema-state: maybe\n' })).stderr).toBe('mig config: migace.yaml:2: editor.schema-state takes on or off.\n');
+        expect((await config({ 'migace.yaml': 'editor:\n  schema-state-seconds: 0\n' })).stderr).toBe('mig config: migace.yaml:2: editor.schema-state-seconds takes a whole number of seconds above 0.\n');
+        expect((await config({ 'migace.yaml': 'editor:\n  schema-state-memory: 100\n' })).stderr)
+            .toBe('mig config: migace.yaml:2: editor.schema-state-memory takes a whole number of megabytes, 256 or more.\n');
     });
 });

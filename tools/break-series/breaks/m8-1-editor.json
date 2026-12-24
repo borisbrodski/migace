@@ -18,8 +18,8 @@
     {
       "name": "project findings: they are not shown",
       "file": "migql/src/validation/project-findings.ts",
-      "text": "return [...own, ...this.findings.of(document.uri.toString()).filter(",
-      "replacement": "return [...own, ...[].filter(",
+      "text": "return [...own, ...[...this.findings.of(uri), ...this.names.of(uri)].filter(",
+      "replacement": "return [...own, ...[...this.names.of(uri)].filter(",
       "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
     },
     {

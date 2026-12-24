@@ -288,6 +288,43 @@ export const DEFINITIONS: Definition[] = [
             return value;
         },
     },
+    {
+        // The names of tables and columns in an editor come from a PostgreSQL in the process of the language server.
+        name: 'editor.schema-state', kind: 'machine', default: 'on',
+        doc: 'Whether an editor checks and completes the names of tables and columns. on: the language server keeps the schema of the project in a PostgreSQL in memory. '
+            + 'off: for a very large schema or a computer with little memory.',
+        schema: { enum: ['on', 'off'] },
+        check: value => {
+            if (value !== 'on' && value !== 'off') {
+                throw new WrongValue('editor.schema-state takes on or off.');
+            }
+            return value;
+        },
+    },
+    {
+        name: 'editor.schema-state-seconds', kind: 'machine', default: 30,
+        doc: 'How many seconds building the schema for an editor may take. When it takes longer, the language server stops checking names until the editor is started again.',
+        schema: { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'string', pattern: '^0*[1-9]\\d*$' }] },
+        check: value => {
+            const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+            if (typeof number !== 'number' || !Number.isInteger(number) || number <= 0) {
+                throw new WrongValue('editor.schema-state-seconds takes a whole number of seconds above 0.');
+            }
+            return number;
+        },
+    },
+    {
+        name: 'editor.schema-state-memory', kind: 'machine', default: 2048,
+        doc: 'How many megabytes of memory the language server may use. Above it, the language server stops checking names until the editor is started again.',
+        schema: { anyOf: [{ type: 'integer', minimum: 256 }, { type: 'string', pattern: '^\\d+$' }] },
+        check: value => {
+            const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+            if (typeof number !== 'number' || !Number.isInteger(number) || number < 256) {
+                throw new WrongValue('editor.schema-state-memory takes a whole number of megabytes, 256 or more.');
+            }
+            return number;
+        },
+    },
 ];
 
 /** Settings that the website describes and that are not built yet. */
@@ -307,6 +344,7 @@ export const GROUP_DOCS: Record<string, string> = {
     'ha.triggers': 'How the proof of a rolling upgrade treats the triggers of schema/.',
     'llm': 'The LLM that names generated snippets and writes realistic test rows.',
     'make': 'The settings of mig make.',
+    'editor': 'What the language server does for an editor.',
 };
 
 export const PROJECT_FILE = 'migace.yaml';

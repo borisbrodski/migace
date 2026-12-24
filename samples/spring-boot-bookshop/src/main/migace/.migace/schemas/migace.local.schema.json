@@ -87,6 +87,52 @@
         }
       },
       "additionalProperties": false
+    },
+    "editor": {
+      "description": "What the language server does for an editor.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "schema-state": {
+          "description": "Whether an editor checks and completes the names of tables and columns. on: the language server keeps the schema of the project in a PostgreSQL in memory. off: for a very large schema or a computer with little memory.",
+          "enum": [
+            "on",
+            "off"
+          ],
+          "default": "on"
+        },
+        "schema-state-seconds": {
+          "description": "How many seconds building the schema for an editor may take. When it takes longer, the language server stops checking names until the editor is started again.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "string",
+              "pattern": "^0*[1-9]\\d*$"
+            }
+          ],
+          "default": 30
+        },
+        "schema-state-memory": {
+          "description": "How many megabytes of memory the language server may use. Above it, the language server stops checking names until the editor is started again.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 256
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d+$"
+            }
+          ],
+          "default": 2048
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

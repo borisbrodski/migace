@@ -55,6 +55,57 @@ describe('mig ls', () => {
         expect(complaints).toBe('');
     }, 60_000);
 
+    // M8.2-AC-01, M8.2-AC-03, M8.2-AC-04
+    test('knows the tables and columns that a part meets: a wrong name is an error with the name that is close, and the names are completed', async () => {
+        const folder = bookshopCopy();
+        const file = path.join(folder, 'migrations', '20261206-0900-order-note.migql.yaml');
+        const uri = pathToFileURL(file).href;
+        const text = (second: string) => ['migration: 20261206-0900-order-note', 'uid: 01JG0000000000000000000009', 'parts:',
+            '  - add-note:', '      do: alter table orders add column note varchar(200)', '  - fill-note:', `      do: ${second}`, ''].join('\n');
+        fs.writeFileSync(file, text("update orders set note = 'none'"));
+        const server = spawn(process.execPath, [MIG, 'ls', '--stdio', `--clientProcessId=${process.pid}`], { cwd: folder, env: cleanEnvironment() });
+        const ended = new Promise<number | null>(resolve => server.on('exit', code => resolve(code)));
+        const connection = createMessageConnection(new StreamMessageReader(server.stdout), new StreamMessageWriter(server.stdin));
+        const published: Published[] = [];
+        const states: Array<{ uri: string, state: string }> = [];
+        let waiting: (() => void) | undefined;
+        connection.onNotification('textDocument/publishDiagnostics', (each: Published) => (published.push(each), waiting?.()));
+        connection.onNotification('migace/names', (each: { uri: string, state: string }) => (states.push(each), waiting?.()));
+        const until = async <T>(found: () => T | undefined): Promise<T> => {
+            for (;;) {
+                const result = found();
+                if (result !== undefined) {
+                    return result;
+                }
+                await new Promise<void>(resolve => { waiting = resolve; });
+            }
+        };
+        connection.listen();
+        await connection.sendRequest('initialize', { processId: process.pid, rootUri: pathToFileURL(folder).href, workspaceFolders: [{ uri: pathToFileURL(folder).href, name: 'bookshop' }], capabilities: {} });
+        await connection.sendNotification('initialized', {});
+
+        await connection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'migql', version: 1, text: text('update order set noet = 1') } });
+        const wrongTable = await until(() => published.filter(each => each.uri === uri).at(-1)?.diagnostics.find(each => each.message.startsWith('The table')));
+        await connection.sendNotification('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [{ text: text('update orders set noet = 1') }] });
+        const wrongColumn = await until(() => published.filter(each => each.uri === uri).at(-1)?.diagnostics.find(each => each.message.includes('no column')));
+        await connection.sendNotification('textDocument/didChange', { textDocument: { uri, version: 3 }, contentChanges: [{ text: text('update orders set ') }] });
+        await until(() => (published.filter(each => each.uri === uri).at(-1)?.diagnostics.some(each => each.message.includes('no column')) === false ? true : undefined));
+        const offered = await connection.sendRequest<{ items: Array<{ label: string, detail?: string, data?: string }> }>('textDocument/completion', { textDocument: { uri }, position: { line: 6, character: 28 } });
+
+        expect(wrongTable).toMatchObject({ message: 'The table order does not exist when this part runs. Did you mean orders, order_item or order_status?', severity: 1, range: { start: { line: 6, character: 17 } } });
+        // The column of the first part is known in the second: it is the one that is close.
+        expect(wrongColumn).toMatchObject({ message: 'The table orders has no column noet when this part runs. Did you mean note?', severity: 1, range: { start: { line: 6, character: 28 } } });
+        expect(offered.items.filter(item => item.data === 'column').map(item => `${item.label}: ${item.detail}`)).toContain('note: character varying(200)');
+        expect(states.filter(each => each.uri === uri).map(each => each.state).slice(0, 2)).toEqual(['building', 'checked']);
+        // The state is kept in a folder that git does not see.
+        expect(fs.readdirSync(path.join(folder, '.migace', 'state')).filter(name => name.endsWith('.state'))).toHaveLength(1);
+        expect(fs.readFileSync(path.join(folder, '.migace', 'state', '.gitignore'), 'utf8')).toBe('*\n');
+
+        await connection.sendRequest('shutdown');
+        await connection.sendNotification('exit');
+        expect(await ended).toBe(0);
+    }, 120_000);
+
     test('reports what only the plan of the whole project finds, for the text that is typed and not yet in the file: a snippet without a uid', async () => {
         const folder = bookshopCopy();
         const file = path.join(folder, 'migrations', '20261206-0900-order-total.migql.yaml');

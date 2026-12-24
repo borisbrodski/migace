@@ -41,6 +41,7 @@ export class ProjectsOfAnEditor {
     private readonly projects = new Map<string, LoadedProject>();
     /** The texts of the editor, as the last call gave them: a project that is kept reads them when it is read again. */
     private typed?: (file: string) => string | undefined;
+    private reading: Promise<unknown> = Promise.resolve();
 
     constructor(private readonly databases: DatabaseProvider, private readonly environment: Pick<Environment, 'env' | 'home' | 'platform' | 'temporary'>) {}
 
@@ -74,7 +75,21 @@ export class ProjectsOfAnEditor {
      * The findings of the project in a folder. `texts` gives the text of a file that is open in the editor. A folder
      * that is no project has none.
      */
-    async findings(folder: string, texts: (file: string) => string | undefined): Promise<FindingsOfAProject | undefined> {
+    findings(folder: string, texts: (file: string) => string | undefined): Promise<FindingsOfAProject | undefined> {
+        return this.exclusive(() => this.found(folder, texts));
+    }
+
+    /**
+     * Runs one reader of the projects at a time: a project that is read again while somebody reads its snippets
+     * would change under their hands.
+     */
+    exclusive<T>(work: () => Promise<T>): Promise<T> {
+        const next = this.reading.then(work, work);
+        this.reading = next.catch(() => undefined);
+        return next;
+    }
+
+    private async found(folder: string, texts: (file: string) => string | undefined): Promise<FindingsOfAProject | undefined> {
         try {
             const open = await this.opened(folder, texts);
             if (!open) {

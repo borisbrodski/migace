@@ -76,8 +76,8 @@
     {
       "name": "a setting: the timeout as a text can be 0",
       "file": "cli/src/settings.ts",
-      "text": "pattern: '^0*[1-9]\\\\d*$'",
-      "replacement": "pattern: '^\\\\d+$'"
+      "text": "doc: 'How many seconds MIG-Ace waits for one answer of the LLM.',\n        schema: { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'string', pattern: '^0*[1-9]\\\\d*$' }] },",
+      "replacement": "doc: 'How many seconds MIG-Ace waits for one answer of the LLM.',\n        schema: { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'string', pattern: '^\\\\d+$' }] },"
     },
     {
       "name": "a setting: the context length as a text can be short",

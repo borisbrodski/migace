@@ -36,19 +36,25 @@ export class ProjectFindings {
     }
 }
 
-/** The checks of a file, and behind them the findings of its project that the checks of the file do not give themselves. */
+/**
+ * The checks of a file, and behind them the findings that the checks of the file do not give themselves: those of the
+ * plan of its project, and those about the names of tables and columns, which a database of the language server gives.
+ */
 export class MigqlDocumentValidator extends DefaultDocumentValidator {
     private readonly findings: ProjectFindings;
+    private readonly names: ProjectFindings;
 
     constructor(services: MigqlServices) {
         super(services);
         this.findings = services.validation.ProjectFindings;
+        this.names = services.validation.NameFindings;
     }
 
     override async validateDocument(document: LangiumDocument, options?: ValidationOptions, cancelToken?: CancellationToken): Promise<Diagnostic[]> {
         const own = await super.validateDocument(document, options, cancelToken);
         const same = (one: Diagnostic, other: Diagnostic) => one.message === other.message
             && one.range.start.line === other.range.start.line && one.range.start.character === other.range.start.character;
-        return [...own, ...this.findings.of(document.uri.toString()).filter(finding => !own.some(each => same(each, finding)))];
+        const uri = document.uri.toString();
+        return [...own, ...[...this.findings.of(uri), ...this.names.of(uri)].filter(finding => !own.some(each => same(each, finding)))];
     }
 }

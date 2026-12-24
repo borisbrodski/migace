@@ -74,3 +74,20 @@ describe('The findings of the whole project in the checks of a file', () => {
         expect(findings.of(one)).toEqual([finding]);
     });
 });
+
+// M8.2-AC-03
+describe('The findings about names in the checks of a file', () => {
+    test('stand behind the findings of the project, in a store of their own: one can change without the other', async () => {
+        const uri = (await validate(SNIPPET)).uri.toString();
+        const names = services.migql.validation.NameFindings;
+        findings.set([uri], new Map([[uri, [at(0, 11, 'the snippet has no uid.')]]]));
+
+        expect(names.set([uri], new Map([[uri, [at(4, 22, 'The table orders does not exist when this part runs.')]]]))).toEqual([uri]);
+        expect(await shown(uri)).toEqual(['1:12 error: the snippet has no uid.', '5:23 error: The table orders does not exist when this part runs.']);
+
+        findings.set([uri], new Map());
+        expect(await shown(uri)).toEqual(['5:23 error: The table orders does not exist when this part runs.']);
+        names.set([uri], new Map());
+        expect(await shown(uri)).toEqual([]);
+    });
+});

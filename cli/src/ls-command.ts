@@ -11,15 +11,20 @@ const PAUSE_BEFORE_THE_FINDINGS = 250;
  * it is given two streams. It answers as soon as it is started. What only the plan of a project finds needs the
  * generators and the parser of PostgreSQL. Loading them keeps the process busy, so it waits until the server has read
  * its project and has had a moment for the first questions of the editor; a file that is open by then is compiled at
- * once. `databases` is for a test; the program loads its own.
+ * once. The names of tables and columns come with them: they need the generators too, and a database, which starts when
+ * a snippet is open. `databases` is for a test; the program loads its own.
  */
 export async function startLanguageServer(environment: Environment, input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream, databases?: DatabaseProvider): Promise<void> {
     const { startServer, whenReady } = await import('@openbrod/migace-migql/server');
     const server = startServer(input, output);
     void whenReady(server)
         .then(() => new Promise(resolve => setTimeout(resolve, PAUSE_BEFORE_THE_FINDINGS)))
-        .then(() => Promise.all([import('./ls-findings.js'), databases ?? import('@openbrod/migace-postgresql').then(loaded => loaded.PGLITE)]))
-        .then(([{ ProjectsOfAnEditor, showProjectFindings }, provider]) => showProjectFindings(server, new ProjectsOfAnEditor(provider, environment)))
+        .then(() => Promise.all([import('./ls-findings.js'), import('./ls-names.js'), databases ?? import('@openbrod/migace-postgresql').then(loaded => loaded.PGLITE)]))
+        .then(([{ ProjectsOfAnEditor, showProjectFindings }, { NamesOfAnEditor, showNames }, provider]) => {
+            const projects = new ProjectsOfAnEditor(provider, environment);
+            showProjectFindings(server, projects);
+            showNames(server, new NamesOfAnEditor(provider, projects));
+        })
         .catch((error: unknown) => server.shared.lsp.Connection?.console.error(`MIG-Ace could not load the findings of mig compile: ${error instanceof Error ? error.stack ?? error.message : String(error)}`));
 }
 

@@ -35,6 +35,9 @@ const VALUES: Record<string, { right: unknown[], wrong: unknown[] }> = {
     'llm.timeout': { right: [300, 1, '300'], wrong: [0, -1, 1.5, '0', 'soon'] },
     'llm.context-length': { right: [1000, 8000, '8000'], wrong: [999, '999', 8000.5, 'long'] },
     'make.doc': { right: ['short', 'full'], wrong: ['long', true] },
+    'editor.schema-state': { right: ['on', 'off'], wrong: ['', 'auto', true, false] },
+    'editor.schema-state-seconds': { right: [1, 30, '45'], wrong: [0, -1, 1.5, 'soon'] },
+    'editor.schema-state-memory': { right: [256, 4096, '512'], wrong: [255, 0, 1.5, 'much'] },
 };
 
 const taken = (name: string, value: unknown): boolean => {

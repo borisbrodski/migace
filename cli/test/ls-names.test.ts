@@ -214,3 +214,64 @@ describe('The state before a snippet', () => {
         expect((await namesOf(temporaryFolder(), NEW, text)).unchecked).toBe('the folder is no project');
     });
 });
+
+// M8.2-AC-08
+describe('Switching the names off', () => {
+    const text = snippet(part('fill', 'do: update order_items set quantity = 1'));
+    const projects = () => new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() });
+
+    test('with editor.schema-state: off nothing is built and nothing is checked', async () => {
+        const folder = bookshopCopy();
+        fs.appendFileSync(path.join(folder, 'migace.yaml'), '\neditor:\n  schema-state: off\n');
+
+        const found = await namesOf(folder, NEW, text);
+
+        expect(found).toMatchObject({ unchecked: 'the setting editor.schema-state is off', off: true, before: [], findings: [] });
+        expect(fs.existsSync(path.join(folder, STATE_FOLDER))).toBe(false);
+    });
+
+    test('when building the state takes longer than the limit, the names are off until the editor is started again, and the reason says so', async () => {
+        const folder = bookshopCopy();
+        fs.appendFileSync(path.join(folder, 'migace.yaml'), '\neditor:\n  schema-state-seconds: 7\n');
+        const asked: number[] = [];
+        const names = new NamesOfAnEditor(PGLITE, projects(), {
+            timer: seconds => {
+                asked.push(seconds);
+                return { expired: Promise.resolve(), stop: () => undefined };
+            },
+        });
+        opened.push(names);
+
+        const late = await namesOf(folder, NEW, text, names);
+        const again = await namesOf(folder, NEW, text, names);
+
+        expect(late).toMatchObject({
+            unchecked: 'building the schema took longer than 7 seconds, the limit of editor.schema-state-seconds. Names are not checked until the editor is started again.', off: true,
+        });
+        expect(again.unchecked).toBe(late.unchecked);
+        expect(asked).toEqual([7]);
+        // Another editor, or the next start, tries again.
+        expect((await namesOf(folder, NEW, text)).unchecked).toBeUndefined();
+    });
+
+    test('when the language server uses more memory than the limit, the names are off and the database is closed', async () => {
+        const folder = bookshopCopy();
+        fs.appendFileSync(path.join(folder, 'migace.yaml'), '\neditor:\n  schema-state-memory: 900\n');
+        let used = 899;
+        const names = new NamesOfAnEditor(PGLITE, projects(), { memory: () => used });
+        opened.push(names);
+
+        const within = await namesOf(folder, NEW, text, names);
+        used = 901;
+        const above = await namesOf(folder, NEW, text, names);
+        used = 100;
+        const later = await namesOf(folder, NEW, text, names);
+
+        expect(within.unchecked).toBeUndefined();
+        expect(above).toMatchObject({
+            unchecked: 'the language server uses more than 900 MB of memory, the limit of editor.schema-state-memory. Names are not checked until the editor is started again.', off: true,
+            before: [], findings: [],
+        });
+        expect(later.unchecked).toBe(above.unchecked);
+    });
+});
