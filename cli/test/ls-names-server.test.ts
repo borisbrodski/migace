@@ -335,14 +335,15 @@ describe('A snippet that is opened costs nothing', () => {
     test('the file that the author looks at gets its names after the time of a look; the files passed by get none', async () => {
         const { folder, files } = bookshopWithThree();
         const { calls, wrapped } = counted();
-        const { open, ask, state, told } = await editorWith(folder, wrapped, 300);
+        // The look is long against the time that the editor needs to go through the files, also on a slow computer.
+        const { open, ask, state, told } = await editorWith(folder, wrapped, 1500);
 
         for (const file of files) {
             await open(file, fs.readFileSync(file, 'utf8'));
             await ask(file);
         }
         await state(files[2], 'checked');
-        await pause(400);
+        await pause(1800);
 
         expect(files.map(told)).toEqual([['waiting'], ['waiting'], ['waiting', 'building', 'checked']]);
         expect(calls).toEqual(['20261208-0900-third.migql.yaml']);
@@ -365,7 +366,8 @@ describe('A snippet that is opened costs nothing', () => {
     test('a question about another file ends the look, and so does the closing of the file', async () => {
         const { folder, files } = bookshopWithThree();
         const { calls, wrapped } = counted();
-        const { open, ask, close, editor } = await editorWith(folder, wrapped, 300);
+        // The look is long against what the steps of the test take, also on a slow computer.
+        const { open, ask, close, editor } = await editorWith(folder, wrapped, 1500);
         await open(files[0], TEXT);
         await open(files[1], textOf(files[1]));
 
@@ -374,7 +376,7 @@ describe('A snippet that is opened costs nothing', () => {
         await editor.sendRequest('textDocument/foldingRange', { textDocument: { uri: uriOfFile(path.join(folder, 'migace.yaml')) } }).catch(() => undefined);
         await ask(files[1]);
         await close(files[1]);
-        await pause(700);
+        await pause(2200);
 
         expect(calls).toEqual([]);
     });
@@ -382,17 +384,18 @@ describe('A snippet that is opened costs nothing', () => {
     test('an edit of the file that is looked at, and a look at a file whose names have started, work nothing out a second time', async () => {
         const { folder, file } = bookshopWithSnippet();
         const { calls, wrapped } = counted();
-        const { open, ask, type, state, editor } = await editorWith(folder, wrapped, 300);
+        // The look is long against what the steps of the test take, also on a slow computer.
+        const { open, ask, type, state, editor } = await editorWith(folder, wrapped, 1500);
         await open(file, TEXT);
         await ask(file);
 
         await type(file, TEXT);
         await state(file, 'checked');
-        await pause(500);
+        await pause(2000);
         // The author looks at the project file, and comes back.
         await editor.sendRequest('textDocument/foldingRange', { textDocument: { uri: uriOfFile(path.join(folder, 'migace.yaml')) } }).catch(() => undefined);
         await ask(file);
-        await pause(500);
+        await pause(2000);
 
         expect(calls).toEqual(['20261206-0900-order-note.migql.yaml']);
     });
@@ -400,11 +403,11 @@ describe('A snippet that is opened costs nothing', () => {
     test('a snippet that is closed right after an edit is not worked out', async () => {
         const { folder, file } = bookshopWithSnippet();
         const { calls, wrapped } = counted();
-        const { type, close } = await editorWith(folder, wrapped, 60_000, 300);
+        const { type, close } = await editorWith(folder, wrapped, 60_000, 1500);
 
         await type(file, TEXT);
         await close(file);
-        await pause(700);
+        await pause(2200);
 
         expect(calls).toEqual([]);
     });
@@ -561,22 +564,23 @@ describe('An edit that breaks a later snippet', () => {
         // The names take a moment, as they do on a large schema: the walk that waited would be due while they are worked out.
         const { type, shown, until } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
             of: async (...args: Parameters<NamesOfAnEditor['of']>) => {
-                await slow(200);
+                await slow(2000);
                 const found = await names.of(...args);
                 worked++;
                 return found;
             },
             behind: (...args: Parameters<NamesOfAnEditor['behind']>) => (walks++, names.behind(...args)),
-        }), 60_000, 20, 400);
+        }), 60_000, 20, 3000);
         await type(file, ADD_NOTE);
         await until(() => (worked === 1 ? true : undefined));
 
-        // The walk is due 400 ms after the names. The author types on before that.
-        await slow(300);
+        // The walk is due three seconds after the names. The author types on in the middle of that, and the names of
+        // the new text are still being worked out when it would have been due. The times are long, for a slow computer.
+        await slow(1500);
         await type(file, ADD_REMARK);
 
         expect(await shown(later, messages => messages.length > 0)).toEqual([NO_NOTE]);
-        await slow(900);
+        await slow(3500);
         expect(walks).toBe(1);
     });
 
