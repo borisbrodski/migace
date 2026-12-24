@@ -271,14 +271,15 @@ const IN_THE_BOOKSHOP: Test[] = [
             await api().started(file(BROKEN));
             const end = new vscode.Position(editor.document.lineCount - 1, 0);
 
-            const offered = await eventually('the keys of a snippet', async () => {
+            // The language server offers a key with its colon. VS Code itself offers the bare words of the snippets that
+            // are open, "testdata" among them when such a snippet is open: those prove nothing about the server.
+            const offered = await eventually('the keys of a snippet, from the language server', async () => {
                 const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', editor.document.uri, end);
                 const labels = list.items.map(item => (typeof item.label === 'string' ? item.label : item.label.label));
-                return labels.includes('testdata') ? labels : undefined;
+                return labels.includes('testdata:') ? labels : undefined;
             });
 
-            // Neither word stands in the file: they come from the language server, not from the words that VS Code collects itself.
-            assert.ok(offered.includes('doc') && offered.includes('testdata'), offered.join(', '));
+            assert.ok(offered.includes('doc:') && offered.includes('parts:') && offered.includes('testdata:'), offered.join(', '));
         });
     }],
 
