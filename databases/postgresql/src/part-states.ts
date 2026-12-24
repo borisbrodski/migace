@@ -162,9 +162,8 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
                 names = undefined;
             }
         }
-        if (!stopped) {
-            after = names ?? await readNames(database, schema, ledgerPrefix);
-        }
+        // Behind a run that stopped, these are the names before the part that stopped it, and nobody takes them.
+        after = names ?? await readNames(database, schema, ledgerPrefix);
     } finally {
         await database.send('rollback');
     }

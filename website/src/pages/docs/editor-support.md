@@ -61,10 +61,12 @@ Colours, grey text and progress are standard parts of the language server protoc
 ### How the names are worked out
 
 - **The state before the snippet is built once.** When the names of a snippet start, the language server loads the newest [baseline](/docs/proof-loop/) without its rows and runs the parts of every snippet before yours. Until that is done, the status bar says `names are not checked yet`, and everything else works. For the bookshop this takes about two seconds, and well under a second for every edit after it.
-- **It is kept on your disk,** in `.migace/state/` of the project. The folder keeps itself out of git. The next start of the editor restores the state and builds nothing. An edit of an earlier snippet, or another baseline, makes another state; the folder holds the newest four.
+- **It is kept on your disk,** in `.migace/state/` of the project. The folder keeps itself out of git. The next start of the editor restores the state and builds nothing. The folder holds the newest four states.
+- **The states form one chain.** The state before a later snippet is the state before an earlier one and the parts between them. So when you move on to another snippet, the editor goes on from the state it has, and the baseline alone is kept as a state of its own: its dump is loaded once, whatever changes in the snippets.
 - **A part that cannot run leaves the state as it was.** That is a part that does not parse yet, a part that fails for another reason than a name, and a native part for another database. The parts behind it are still completed, from the state before it, and one note at the part says that the names behind it are not checked.
 - **A part with `when` runs when its condition holds.** A condition that asks for rows, such as `table orders has rows`, has no answer in a database without rows: the part is not run, and a note says that its names are not checked.
 - **With [rolling upgrades](/docs/zero-downtime/),** a part of the phase `start` still sees what the `finish` parts of earlier snippets of the same release will remove, and a part of the phase `finish` does not.
+- **An edit can break a later snippet.** When you rename a column that a snippet behind yours still uses, the error belongs to that snippet. A second after you stop typing, the editor runs on through the snippets behind yours and shows the first part that fails, in the file of its snippet. That file does not have to be open: it is marked in the list of problems and in the explorer. Mend your edit and the mark is gone.
 - **A snippet that the baseline has already run** has no state before it. Its names are not checked: it is grey when you stay on it, and the tooltip of the status bar says why.
 
 ### Switching it off

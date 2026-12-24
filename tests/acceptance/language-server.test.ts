@@ -100,7 +100,7 @@ describe('mig ls', () => {
         expect(offered.items.filter(item => item.data === 'column').map(item => `${item.label}: ${item.detail}`)).toContain('note: character varying(200)');
         expect(states.filter(each => isFile(each.uri, file)).map(each => each.state).slice(0, 3)).toEqual(['waiting', 'building', 'checked']);
         // The state is kept in a folder that git does not see.
-        expect(fs.readdirSync(path.join(folder, '.migace', 'state')).filter(name => name.endsWith('.state'))).toHaveLength(1);
+        expect(fs.readdirSync(path.join(folder, '.migace', 'state')).filter(name => name.endsWith('.state'))).toHaveLength(2);
         expect(fs.readFileSync(path.join(folder, '.migace', 'state', '.gitignore'), 'utf8')).toBe('*\n');
 
         await connection.sendRequest('shutdown');
@@ -175,7 +175,7 @@ describe('mig ls', () => {
         const slowest = (waits: number[]): number => Math.max(...waits);
         process.stdout.write(`MEASURED answers of the language server while the state of a snippet was built: ${hovers.length} rounds, the slowest syntax error after ${slowest(errors)} ms, completion after ${slowest(completions)} ms, hover after ${slowest(hovers)} ms (limit 1000 ms each)\n`);
         expect(states.slice(0, 3)).toEqual(['waiting', 'building', 'checked']);
-        expect(fs.readdirSync(path.join(folder, '.migace', 'state')).filter(name => name.endsWith('.state'))).toHaveLength(1);
+        expect(fs.readdirSync(path.join(folder, '.migace', 'state')).filter(name => name.endsWith('.state'))).toHaveLength(2);
         expect([...messages].sort()).toEqual(['1: Expected "=", but the value ends here.', '1: Expected a name, but the value ends here.', '1: Expected a value, but the value ends here.']);
         // The keys of a part and the keywords that start a statement.
         expect([...offered]).toEqual(expect.arrayContaining(['do:', 'when:', 'phase:', 'update', 'alter', 'insert']));
@@ -231,6 +231,54 @@ describe('mig ls', () => {
         expect(building.at - stayed).toBeGreaterThan(4500);
         expect(files.map(told)).toEqual([...files.slice(0, -1).map(() => ['waiting']), ['waiting', 'building', 'checked']]);
         expect(Math.max(...opened)).toBeLessThan(1000);
+        expect(await ended).toBe(0);
+    }, 120_000);
+
+    // The owner, 24 December 2026: "changing snippet before can introduce error in the snippet after. But LS can't flag
+    // these errors for closed or inactive files, right? Java LS should actually be able to do this. Maybe we also can?"
+    test('an edit that takes away what a later snippet needs is reported in the file of that snippet, which is not open, and is gone when the edit is mended', async () => {
+        const folder = bookshopCopy();
+        const text = (name: string, uid: string, statement: string) => [`migration: ${name}`, `uid: ${uid}`, 'parts:', '  - change:', `      do: ${statement}`, ''].join('\n');
+        const [file, later] = ['20261206-0900-order-note', '20261207-0900-fill-note'].map(name => path.join(folder, 'migrations', `${name}.migql.yaml`));
+        const uri = pathToFileURL(file).href;
+        const withNote = text('20261206-0900-order-note', '01JG0000000000000000000009', 'alter table orders add column note varchar(200)');
+        fs.writeFileSync(file, withNote);
+        fs.writeFileSync(later, text('20261207-0900-fill-note', '01JG000000000000000000000A', "update orders set note = 'none'"));
+        const server = spawn(process.execPath, [MIG, 'ls', '--stdio', `--clientProcessId=${process.pid}`], { cwd: folder, env: cleanEnvironment() });
+        const ended = new Promise<number | null>(resolve => server.on('exit', code => resolve(code)));
+        const connection = createMessageConnection(new StreamMessageReader(server.stdout), new StreamMessageWriter(server.stdin));
+        const published: Published[] = [];
+        let waiting: (() => void) | undefined;
+        connection.onNotification('textDocument/publishDiagnostics', (each: Published) => (published.push(each), waiting?.()));
+        const shownInLater = async (fits: (messages: string[]) => boolean): Promise<Diagnostic[]> => {
+            for (;;) {
+                const last = published.filter(each => isFile(each.uri, later)).at(-1)?.diagnostics.filter(each => each.message.includes('when this part runs'));
+                if (last && fits(last.map(each => each.message))) {
+                    return last;
+                }
+                await new Promise<void>(resolve => { waiting = resolve; });
+            }
+        };
+        connection.listen();
+        await connection.sendRequest('initialize', { processId: process.pid, rootUri: pathToFileURL(folder).href, workspaceFolders: [{ uri: pathToFileURL(folder).href, name: 'bookshop' }], capabilities: {} });
+        await connection.sendNotification('initialized', {});
+        await connection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'migql', version: 1, text: withNote } });
+
+        // The author gives the column another name, and stops typing.
+        const typed = performance.now();
+        await connection.sendNotification('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [{ text: withNote.replace('column note', 'column remark') }] });
+        const [broken] = await shownInLater(messages => messages.length > 0);
+        const after = Math.round(performance.now() - typed);
+        await connection.sendNotification('textDocument/didChange', { textDocument: { uri, version: 3 }, contentChanges: [{ text: withNote }] });
+        const mended = await shownInLater(messages => messages.length === 0);
+        await connection.sendRequest('shutdown');
+        await connection.sendNotification('exit');
+
+        process.stdout.write(`MEASURED an edit that breaks a later snippet: the error stood in the file of the later snippet ${after} ms after the edit, with the first state of the process built on the way\n`);
+        expect(broken).toMatchObject({ message: 'The table orders has no column note when this part runs.', severity: 1, range: { start: { line: 4, character: 28 } } });
+        expect(mended).toEqual([]);
+        // Nobody opened or changed the later snippet.
+        expect(fs.readFileSync(later, 'utf8')).toContain("update orders set note = 'none'");
         expect(await ended).toBe(0);
     }, 120_000);
 

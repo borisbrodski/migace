@@ -316,16 +316,18 @@ const IN_THE_BOOKSHOP: Test[] = [
             // edit when the author has looked at the snippet for five seconds: VS Code asks about the file that it shows.
             await eventually('basic support, in the status bar', () => api().status().text.endsWith(': basic support'));
             assert.equal(await coloursOf(uri), '');
+            // The error itself can come sooner, from another side: a test before this one changed an earlier snippet on the
+            // disk, and the walk behind that snippet finds the wrong column here. The names of this snippet are its own work.
             const finding = await withMessage(uri, 'no column noet');
-            const looked = Date.now() - opened;
-            console.log(`MEASURED names of a snippet that is only looked at: ${looked} ms after it was opened (the look takes 5000 ms)`);
-            assert.ok(looked > 4500, `the names came ${looked} ms after the snippet was opened`);
 
             // The column of the first part is known in the second: it is the one that is close.
             assert.equal(finding.message, 'The table orders has no column noet when this part runs. Did you mean note?');
             assert.equal(finding.severity, vscode.DiagnosticSeverity.Error);
             assert.deepEqual([finding.range.start.line, finding.range.start.character, finding.range.end.character], [6, 28, 32]);
             const shown = await eventually('names that are checked, in the status bar', () => (api().status().tooltip.includes('Full support: the names of tables and columns are checked.') ? api().status() : undefined));
+            const looked = Date.now() - opened;
+            console.log(`MEASURED names of a snippet that is only looked at: checked ${looked} ms after it was opened (the look takes 5000 ms)`);
+            assert.ok(looked > 4500, `the names were checked ${looked} ms after the snippet was opened`);
             assert.match(shown.text, /^MIG-Ace \S+( \(bundled\))?$/);
             // The names that are checked have colours: the table and the new column of the first part, the table of the second.
             assert.equal(await eventually('the colours of the names', async () => await coloursOf(uri) || undefined), '4:22 class, 4:40 property, 6:17 class');
@@ -361,6 +363,19 @@ const IN_THE_BOOKSHOP: Test[] = [
                 assert.equal(grey.message, 'The names of this part are not checked.');
                 assert.deepEqual([grey.severity, grey.range.start.line, grey.range.end.line], [vscode.DiagnosticSeverity.Hint, 5, 6]);
                 assert.equal(await coloursOf(uri), '');
+                // An edit that takes away what a later snippet needs: the error stands in that snippet, which nobody has open.
+                const later = file('migrations/20261209-0900-fill-note.migql.yaml');
+                fs.writeFileSync(later, ['migration: 20261209-0900-fill-note', 'uid: 01JG000000000000000000000C', 'parts:', '  - fill-note:', "      do: update orders set note = 'none'", ''].join('\n'));
+                try {
+                    await editor.edit(edit => edit.replace(new vscode.Range(4, 0, 4, 100), '      do: alter table orders add column memo varchar(200)'));
+                    const changed = Date.now();
+                    const inLater = await withMessage(vscode.Uri.file(later), 'has no column note');
+                    console.log(`MEASURED an edit that breaks a later snippet, which is not open: the error stood there after ${Date.now() - changed} ms`);
+                    assert.equal(inLater.message, 'The table orders has no column note when this part runs.');
+                    assert.equal(vscode.workspace.textDocuments.some(each => each.uri.fsPath === later), false);
+                } finally {
+                    fs.rmSync(later);
+                }
                 // The snippet that was opened first, and passed by, still has basic support: nobody worked on it.
                 await vscode.window.showTextDocument(passedBy.document);
                 assert.match(api().status().text, /: basic support$/);

@@ -102,7 +102,17 @@ export function partsBefore(snippets: SnippetOfTimeline[], target: SnippetOfTime
  * them the steps that a part of the phase `start` leaves for the phase `finish`, which have no index.
  */
 export function partsOfEdited(snippets: SnippetOfTimeline[], target: SnippetOfTimeline, options: TimelineOptions): PartOfTimeline[] {
-    const own = (mode: Mode) => target.parts.flatMap((part, index): PartOfTimeline[] => {
+    if (!options.ha) {
+        return ownParts(target, 'all', options);
+    }
+    const finish = ownParts(target, 'finish', options);
+    // Without a part or a step of the phase finish, nothing of the snippets around it is asked.
+    return [...ownParts(target, 'start', options), ...(finish.length === 0 ? [] : betweenThePhases(snippets, target, options)), ...finish];
+}
+
+/** The parts of the edited snippet that a mode reaches, each with its index; a step that a part of another phase leaves for this one has none. */
+function ownParts(target: SnippetOfTimeline, mode: Mode, options: TimelineOptions): PartOfTimeline[] {
+    return target.parts.flatMap((part, index): PartOfTimeline[] => {
         const run = runOf(target, part, mode, options);
         const place = { run, snippet: target.name, part: part.name };
         if (mode === 'all' || part.phase === mode) {
@@ -110,12 +120,24 @@ export function partsOfEdited(snippets: SnippetOfTimeline[], target: SnippetOfTi
         }
         return runsSomething(place) ? [place] : [];
     });
-    if (!options.ha) {
-        return own('all');
-    }
+}
+
+/** What runs between the two phases of a snippet: the phase `start` of the snippets behind it, and the phase `finish` of those before it. */
+function betweenThePhases(snippets: SnippetOfTimeline[], target: SnippetOfTimeline, options: TimelineOptions): PartOfTimeline[] {
     const { before, behind } = around(snippets, target, options);
-    const finish = own('finish');
-    // Without a part or a step of the phase finish, nothing of the snippets around it is asked.
-    const between = finish.length === 0 ? [] : [...behind.flatMap(each => partsOf(each, 'start', options)), ...before.flatMap(each => partsOf(each, 'finish', options))];
-    return [...own('start'), ...between, ...finish];
+    return [...behind.flatMap(each => partsOf(each, 'start', options)), ...before.flatMap(each => partsOf(each, 'finish', options))];
+}
+
+/**
+ * The parts that run behind the snippet that is edited, in their order, on a database that has run `partsOfEdited`:
+ * an edit can break them. Without rolling upgrades: every part of the snippets behind it. With them: what is left of
+ * the upgrade of its release, which is the rest of the phase `start` when the snippet has nothing for the phase
+ * `finish`, and the phase `finish` of the snippets behind it.
+ */
+export function partsBehind(snippets: SnippetOfTimeline[], target: SnippetOfTimeline, options: TimelineOptions): PartOfTimeline[] {
+    if (!options.ha) {
+        return snippets.filter(each => byName(each, target) > 0).sort(byName).flatMap(each => partsOf(each, 'all', options));
+    }
+    const between = ownParts(target, 'finish', options).length === 0 ? betweenThePhases(snippets, target, options) : [];
+    return [...between, ...around(snippets, target, options).behind.flatMap(each => partsOf(each, 'finish', options))];
 }

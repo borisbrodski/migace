@@ -30,6 +30,7 @@ export type MigqlAddedServices = {
         MigqlValidator: MigqlValidator,
         ProjectFindings: ProjectFindings,
         NameFindings: ProjectFindings,
+        BehindFindings: ProjectFindings,
         EditorChecks: EditorChecks
     },
     releases: {
@@ -56,6 +57,7 @@ export const MigqlModule: Module<MigqlServices, PartialLangiumServices & MigqlAd
         MigqlValidator: services => new MigqlValidator(services),
         ProjectFindings: () => new ProjectFindings(),
         NameFindings: () => new ProjectFindings(),
+        BehindFindings: () => new ProjectFindings(),
         EditorChecks: () => new EditorChecks(),
         DocumentValidator: services => new MigqlDocumentValidator(services),
     },

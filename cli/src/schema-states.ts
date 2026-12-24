@@ -27,27 +27,39 @@ export class SchemaStates {
     constructor(private readonly databases: DatabaseProvider, private readonly folder: string, private readonly keep = 4) {}
 
     /**
-     * The database at the state of a key. `build` brings a new, empty database to the state, or says why it cannot.
-     * The database that was asked for before is closed: whoever holds it must not use it any more.
+     * The database at the last state of a chain. The chain names the states on the way to it, each by its key: the
+     * state before a later snippet is the state before an earlier one and the parts between. The furthest state on the
+     * way that is there is the start: the database in memory when it is at one, otherwise the files of one.
+     *
+     * `build` brings the database from the state `chain[from]` to the last one, or says why it cannot; `from` is -1
+     * for a new, empty database. With `keep` it can have the files of a state on the way written, when the database
+     * is at it. The database that was asked for before is closed or goes on to the new state: whoever holds it must
+     * not use it any more.
      */
-    async at(key: string, build: (database: Database) => Promise<string | undefined>): Promise<StateOfASchema> {
+    async at(chain: string[], build: (database: Database, from: number, keep: (index: number) => Promise<void>) => Promise<string | undefined>): Promise<StateOfASchema> {
+        const key = chain.at(-1)!;
         if (this.current?.key === key) {
             return { database: this.current.database, from: 'memory' };
         }
         if (this.failed.has(key)) {
             return { failed: this.failed.get(key)! };
         }
-        await this.close();
-        const file = path.join(this.folder, `${key}${ENDING}`);
-        const restored = await this.restored(file);
-        if (restored) {
-            this.current = { key, database: restored };
-            return { database: restored, from: 'disk' };
+        const start = await this.startOf(chain);
+        if (start.from === chain.length - 1) {
+            this.current = { key, database: start.database };
+            return { database: start.database, from: 'disk' };
         }
-        const database = await this.databases.create();
+        const { database, from } = start;
+        // While it is built the database is at no state that has a key.
+        this.current = undefined;
+        const keep = async (index: number): Promise<void> => {
+            if (database.keep) {
+                this.write(this.fileOf(chain[index]), await database.keep());
+            }
+        };
         let reason: string | undefined;
         try {
-            reason = await build(database);
+            reason = await build(database, from, keep);
         } catch (error) {
             await database.close();
             throw error;
@@ -58,15 +70,38 @@ export class SchemaStates {
             return { failed: reason };
         }
         this.current = { key, database };
-        if (database.keep) {
-            this.write(file, await database.keep());
-        }
+        await keep(chain.length - 1);
         return { database, from: 'built' };
+    }
+
+    /** The database to start from, and the place of its state in the chain: -1 for a new, empty database. */
+    private async startOf(chain: string[]): Promise<{ database: Database, from: number }> {
+        const inMemory = this.current ? chain.lastIndexOf(this.current.key) : -1;
+        if (inMemory >= 0) {
+            return { database: this.current!.database, from: inMemory };
+        }
+        await this.close();
+        for (let from = chain.length - 1; from >= 0; from--) {
+            const database = await this.restored(this.fileOf(chain[from]));
+            if (database) {
+                return { database, from };
+            }
+        }
+        return { database: await this.databases.create(), from: -1 };
+    }
+
+    private fileOf(key: string): string {
+        return path.join(this.folder, `${key}${ENDING}`);
     }
 
     /** Whether the state of a key is the one in memory: asking for it then costs nothing. */
     inMemory(key: string): boolean {
-        return this.current?.key === key;
+        return this.memory(key) !== undefined;
+    }
+
+    /** The database at the state of a key, when that is the one in memory. */
+    memory(key: string): Database | undefined {
+        return this.current?.key === key ? this.current.database : undefined;
     }
 
     /** Ends the database in memory. The files stay. */

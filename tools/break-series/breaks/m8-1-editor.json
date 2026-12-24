@@ -4,8 +4,8 @@
     {
       "name": "project findings: a finding is shown twice",
       "file": "migql/src/validation/project-findings.ts",
-      "text": "filter(finding => !own.some(each => same(each, finding)))",
-      "replacement": "filter(() => true)",
+      "text": "            if (!all.some(each => same(each, finding))) {\n                all.push(finding);\n            }",
+      "replacement": "            all.push(finding);",
       "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
     },
     {
@@ -18,8 +18,8 @@
     {
       "name": "project findings: they are not shown",
       "file": "migql/src/validation/project-findings.ts",
-      "text": "return [...own, ...[...this.findings.of(uri), ...this.names.of(uri)].filter(",
-      "replacement": "return [...own, ...[...this.names.of(uri)].filter(",
+      "text": "[...this.findings.of(uri), ...this.names.of(uri), ...this.behind.of(uri)]",
+      "replacement": "[...this.names.of(uri), ...this.behind.of(uri)]",
       "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
     },
     {

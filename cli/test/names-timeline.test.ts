@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { PlanPart } from '@openbrod/migace-core';
 import type { SnippetPart } from '@openbrod/migace-migql';
-import { partsBefore, partsOfEdited, type SnippetOfTimeline } from '../src/names-timeline.js';
+import { partsBefore, partsBehind, partsOfEdited, type SnippetOfTimeline } from '../src/names-timeline.js';
 
 const RANGE = { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } };
 const compiled = (name: string, more: Partial<PlanPart> = {}): PlanPart => ({
@@ -108,3 +108,45 @@ describe('The parts of the snippet that is edited', () => {
         expect(parts.map(each => `${each.snippet}, part ${each.part}`)[2]).toBe('20260401-c, part c1');
     });
 });
+
+// The owner, 24 December 2026: "changing snippet before can introduce error in the snippet after."
+describe('The parts that run behind the snippet that is edited', () => {
+    const a = snippet('20260201-a', [part('a1'), part('a2', {}, 'finish')]);
+    const c = snippet('20260401-c', [part('c1'), part('c2', {}, 'finish')]);
+    const d = snippet('20260501-d', [part('d1', { retired: 'x' }), part('d2')]);
+
+    test('are the parts of every snippet behind it, in the order of the names of the snippets; a part that runs nothing is left out', () => {
+        const edited = snippet('20260301-b', [part('b1')]);
+
+        const parts = partsBehind([d, c, edited, a], edited, NO_RELEASES);
+
+        expect(sql(parts)).toEqual(['-- c1', '-- c2', '-- d2']);
+        expect(parts.map(each => `${each.snippet}, part ${each.part}`)).toEqual(['20260401-c, part c1', '20260401-c, part c2', '20260501-d, part d2']);
+        expect(partsBehind([a, edited], edited, NO_RELEASES)).toEqual([]);
+    });
+
+    const HA = { ha: true, done: NONE_DONE, builtOn: () => new Set<string>() };
+
+    test('with rolling upgrades, behind a snippet with a finish part: what the phase finish runs of the snippets behind it', () => {
+        const edited = snippet('20260301-b', [part('b1'), part('b2', {}, 'finish')]);
+
+        // The parts of the edited snippet end with its finish parts: the start of the others and the finish of those before it ran between.
+        expect(sql(partsOfEdited([a, edited, c, d], edited, HA))).toEqual(['-- b1', '-- c1', '-- d2', '-- a2', '-- b2']);
+        expect(sql(partsBehind([a, edited, c, d], edited, HA))).toEqual(['-- c2']);
+    });
+
+    test('with rolling upgrades, behind a snippet without a finish part: the rest of the phase start, then the whole phase finish', () => {
+        const edited = snippet('20260301-b', [part('b1')]);
+
+        expect(sql(partsOfEdited([a, edited, c, d], edited, HA))).toEqual(['-- b1']);
+        expect(sql(partsBehind([a, edited, c, d], edited, HA))).toEqual(['-- c1', '-- d2', '-- a2', '-- c2']);
+    });
+
+    test('with rolling upgrades, the snippets of another release are not behind it', () => {
+        const edited = snippet('20260301-b', [part('b1')]);
+        const released = snippet('20260601-released', [part('r1')], '1.1.0');
+
+        expect(sql(partsBehind([edited, released], edited, HA))).toEqual([]);
+    });
+});
+

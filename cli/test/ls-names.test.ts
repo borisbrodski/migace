@@ -22,6 +22,15 @@ afterEach(async () => {
     await Promise.all(opened.splice(0).map(each => each.close()));
 });
 
+/** An editor that counts the databases that it creates, and those that it restores from files. */
+function countingEditor(): { names: NamesOfAnEditor, counts: { created: number, restored: number } } {
+    const counts = { created: 0, restored: 0 };
+    const databases = { ...PGLITE, create: () => (counts.created++, PGLITE.create()), restore: (files: Uint8Array) => (counts.restored++, PGLITE.restore!(files)) };
+    const names = new NamesOfAnEditor(databases, new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() }), { memory: () => 0 });
+    opened.push(names);
+    return { names, counts };
+}
+
 /** The names of a file of a project, with a text in place of the file. */
 async function namesOf(folder: string, file: string, text?: string, names = editor()) {
     const absolute = path.join(folder, file);
@@ -202,7 +211,8 @@ describe('The state before a snippet', () => {
 
         expect([first.from, second.from, third.from, fourth.from]).toEqual(['built', 'disk', 'disk', 'memory']);
         expect(fourth.before[0]).toEqual(first.before[0]);
-        expect(fs.readdirSync(path.join(folder, STATE_FOLDER)).filter(name => name.endsWith('.state'))).toHaveLength(1);
+        // The baseline alone, and the state before the snippet.
+        expect(fs.readdirSync(path.join(folder, STATE_FOLDER)).filter(name => name.endsWith('.state'))).toHaveLength(2);
         expect(fs.readFileSync(path.join(folder, STATE_FOLDER, '.gitignore'), 'utf8')).toBe('*\n');
     });
 
@@ -248,6 +258,63 @@ describe('The state before a snippet', () => {
         expect([built.from, restored.from]).toEqual(['built', 'disk']);
         expect(restored.shown).toEqual(built.shown);
         expect(restored.columns(2, 'orders').filter(column => ['linked', 'never'].includes(column))).toEqual(['linked']);
+    });
+
+    // The owner, 24 December 2026: "we can build the state once for all snippets (on demand) and share them, right?"
+    test('the state before a later snippet goes on from the state before an earlier one: no database is created or restored for it', async () => {
+        const folder = bookshopCopy();
+        const { names, counts } = countingEditor();
+        const later = 'migrations/20261207-0900-later.migql.yaml';
+        fs.writeFileSync(path.join(folder, NEW), snippet(part('add-note', 'do: alter table orders add column note varchar(200)')));
+        fs.writeFileSync(path.join(folder, later), snippet(part('fill-note', "do: update orders set note = 'none'")).replace('20261206-0900-order-note', '20261207-0900-later').replace(/uid: \S+/, 'uid: 01JG000000000000000000000A'));
+
+        const first = await namesOf(folder, NEW, undefined, names);
+        const behind = await namesOf(folder, later, undefined, names);
+
+        expect([first.from, behind.from]).toEqual(['built', 'built']);
+        expect(counts).toEqual({ created: 1, restored: 0 });
+        expect(behind.shown).toEqual([]);
+        expect(behind.columns(0, 'orders')).toContain('note');
+        // The state before the earlier one is on the disk still.
+        expect((await namesOf(folder, NEW, undefined, names)).from).toBe('disk');
+    });
+
+    test('the baseline alone is kept as a state: when an earlier snippet changed, the state is built from it, and the dump is not loaded again', async () => {
+        const folder = bookshopCopy();
+        const text = snippet(part('add-note', 'do: alter table orders add column note varchar(200)'));
+        await namesOf(folder, NEW, text);
+        await Promise.all(opened.splice(0).map(each => each.close()));
+        const earlier = path.join(folder, 'migrations/20260907-1000-customer-email.migql.yaml');
+        fs.writeFileSync(earlier, fs.readFileSync(earlier, 'utf8').replace(/\n$/, '\n  - one-more:\n      do: alter table customer add column nickname varchar(40)\n'));
+        const { names, counts } = countingEditor();
+
+        const found = await namesOf(folder, NEW, text, names);
+
+        expect(found.from).toBe('built');
+        expect(counts).toEqual({ created: 0, restored: 1 });
+        expect(found.columns(0, 'customer')).toContain('nickname');
+        expect(found.shown).toEqual([]);
+    });
+
+    test('a change in the middle of the way makes another state from there on, though the parts behind it are as they were', async () => {
+        const folder = bookshopCopy();
+        const text = snippet(part('fill', "do: update orders set note = 'none'"));
+        const { names, counts } = countingEditor();
+        // Between the snippet that changes and the edited one stands a snippet that does not change.
+        const between = path.join(folder, 'migrations/20261205-0900-between.migql.yaml');
+        fs.writeFileSync(between, snippet(part('add-note', 'do: alter table orders add column note varchar(200)')).replace('20261206-0900-order-note', '20261205-0900-between').replace(/uid: \S+/, 'uid: 01JG000000000000000000000A'));
+        const earlier = path.join(folder, 'migrations/20260907-1000-customer-email.migql.yaml');
+        const absolute = path.join(folder, NEW);
+        fs.writeFileSync(absolute, text);
+        await names.of(folder, absolute, () => undefined);
+        const edited = fs.readFileSync(earlier, 'utf8').replace(/\n$/, '\n  - one-more:\n      do: alter table customer add column nickname varchar(40)\n');
+
+        const found = await names.of(folder, absolute, file => (file === earlier ? edited : undefined));
+
+        expect(found.from).toBe('built');
+        expect([...found.before[0]!.get('customer')!.keys()]).toContain('nickname');
+        // From the baseline alone, which is on the disk: nothing else on the way is as it was.
+        expect(counts).toEqual({ created: 1, restored: 1 });
     });
 
     test('an edit of an earlier snippet makes another state', async () => {
@@ -523,3 +590,109 @@ describe('What is grey in a snippet', () => {
         expect(lines({ before: [], parts, findings: [], unchecked: 'the setting editor.schema-state is off', off: true, reached: [false, false, false] }, 'any')).toEqual([]);
     });
 });
+
+// The owner, 24 December 2026: "changing snippet before can introduce error in the snippet after. But LS can't flag
+// these errors for closed or inactive files, right? Java LS should actually be able to do this. Maybe we also can?"
+describe('What an edit does to the snippets behind it', () => {
+    const LATER = 'migrations/20261207-0900-later.migql.yaml';
+    const LAST = 'migrations/20261208-0900-last.migql.yaml';
+    const named = (name: string, uid: string, ...parts: string[][]) => snippet(...parts).replace('20261206-0900-order-note', name).replace(/uid: \S+/, `uid: ${uid}`);
+    const ADD_NOTE = snippet(part('add-note', 'do: alter table orders add column note varchar(200)'));
+
+    /** The bookshop with a new snippet that adds the column note, one behind it with the parts that are given, and a last one that changes rows. */
+    function bookshopWithThree(...later: string[][]): string {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, NEW), ADD_NOTE);
+        fs.writeFileSync(path.join(folder, LATER), named('20261207-0900-later', '01JG000000000000000000000A', ...later));
+        fs.writeFileSync(path.join(folder, LAST), named('20261208-0900-last', '01JG000000000000000000000B', part('tidy', "do: update orders set status = 'tidy' where status is null")));
+        return folder;
+    }
+
+    /** The edited snippet with a text, and then what that does to the snippets behind it: the findings by the file, and the files that were looked at. */
+    async function behindOf(folder: string, text: string, names = editor()) {
+        const absolute = path.join(folder, NEW);
+        const texts = (file: string) => (file === absolute ? text : undefined);
+        await names.of(folder, absolute, texts);
+        const found = await names.behind(folder, absolute, texts);
+        return found && {
+            files: found.files.map(file => path.relative(folder, file).split(path.sep).join('/')),
+            shown: Object.fromEntries([...found.findings].map(([file, findings]) => [path.relative(folder, file).split(path.sep).join('/'),
+                findings.map(each => `${each.range.start.line + 1}:${each.range.start.character + 1}-${each.range.end.character + 1} ${['', 'error', 'warning', 'note'][each.severity]}: ${each.message}`)])),
+        };
+    }
+
+    test('a part of a later snippet that the edit breaks is an error at its name, in the file of that snippet', async () => {
+        const folder = bookshopWithThree(part('fill-note', "do: update orders set note = 'none'"));
+
+        const found = await behindOf(folder, snippet(part('add-note', 'do: alter table orders add column remark varchar(200)')));
+
+        expect(found).toEqual({
+            files: [LATER, LAST],
+            shown: { [LATER]: ['5:29-33 error: The table orders has no column note when this part runs.'] },
+        });
+    });
+
+    test('the names of a snippet say whether anything stands behind it: behind the newest snippet nobody has to walk', async () => {
+        const folder = bookshopWithThree(part('fill-note', "do: update orders set note = 'none'"));
+        const names = editor();
+
+        const first = await names.of(folder, path.join(folder, NEW), () => undefined);
+        const last = await names.of(folder, path.join(folder, LAST), () => undefined);
+
+        expect([first.followed, last.followed]).toEqual([true, false]);
+    });
+
+    test('an edit that breaks nothing finds nothing, and names the snippets behind it: what was found there before goes', async () => {
+        const folder = bookshopWithThree(part('fill-note', "do: update orders set note = 'none'"));
+
+        expect(await behindOf(folder, ADD_NOTE)).toEqual({ files: [LATER, LAST], shown: {} });
+    });
+
+    test('the snippets behind it are read as they are typed, too', async () => {
+        const folder = bookshopWithThree(part('fill-note', "do: update orders set note = 'none'"));
+        const names = editor();
+        const [edited, later] = [path.join(folder, NEW), path.join(folder, LATER)];
+        const typed = named('20261207-0900-later', '01JG000000000000000000000A', part('fill-note', "do: update orders set nte = 'none'"));
+        const texts = (file: string) => (file === edited ? ADD_NOTE : file === later ? typed : undefined);
+        await names.of(folder, edited, texts);
+
+        const found = await names.behind(folder, edited, texts);
+
+        expect(found!.findings.get(later)!.map(each => `${each.range.start.character}-${each.range.end.character} ${each.message}`)).toEqual(['28-31 The table orders has no column nte when this part runs. Did you mean note?']);
+    });
+
+    test('a later part that fails for another reason than a name is a note at the part, with what PostgreSQL said', async () => {
+        const folder = bookshopWithThree(part('add-remark', 'do: alter table orders add column remark varchar(200)'));
+
+        const found = await behindOf(folder, snippet(part('add-remark-first', 'do: alter table orders add column remark text')));
+
+        expect(found!.shown).toEqual({ [LATER]: ['4:5-15 note: This part fails in the database of the editor: column "remark" of relation "orders" already exists'] });
+    });
+
+    test('a later part that is not run here ends the walk without a word: its own file says why', async () => {
+        const folder = bookshopWithThree(part('tune', 'native:', '  oracle: alter table orders move online'), part('fill-note', "do: update orders set nte = 'none'"));
+
+        expect((await behindOf(folder, ADD_NOTE))!.shown).toEqual({});
+    });
+
+    test('when the edited snippet itself fails, nothing behind it is known, and nothing is said there', async () => {
+        const folder = bookshopWithThree(part('fill-note', "do: update orders set note = 'none'"));
+
+        expect((await behindOf(folder, snippet(part('add-note', 'do: alter table ordrs add column remark varchar(200)'))))!.shown).toEqual({});
+    });
+
+    test('without the state of the edited snippet in memory nothing is worked out, and for a file whose names are not checked neither', async () => {
+        const folder = bookshopWithThree(part('fill-note', "do: update orders set note = 'none'"));
+        const absolute = path.join(folder, NEW);
+
+        const fresh = editor();
+        expect(await fresh.behind(folder, absolute, () => undefined)).toBeUndefined();
+        // And nothing was tried that keeps the names of the snippet from being worked out afterwards.
+        expect((await fresh.of(folder, absolute, () => undefined)).unchecked).toBeUndefined();
+        const names = editor();
+        await names.of(folder, absolute, () => undefined);
+        expect(await names.behind(folder, path.join(folder, 'migace.yaml'), () => undefined)).toBeUndefined();
+        expect(await names.behind(temporaryFolder(), absolute, () => undefined)).toBeUndefined();
+    });
+});
+

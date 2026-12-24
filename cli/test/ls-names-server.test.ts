@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 /** A language server in this process that shows the findings of mig compile and the names, with an editor at its other end. */
-async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => NamesOfAnEditor = names => names, look = 60_000, pause = 20) {
+async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => NamesOfAnEditor = names => names, look = 60_000, pause = 20, pauseBehind = 100) {
     const toServer = new PassThrough();
     const fromServer = new PassThrough();
     const server = startServer(toServer, fromServer);
@@ -32,7 +32,7 @@ async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => N
     started.push(real);
     const names = wrapped(real);
     showProjectFindings(server, projects, 20);
-    showNames(server, names, pause, look);
+    showNames(server, names, pause, look, pauseBehind);
     const editor: MessageConnection = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
     const published: Published[] = [];
     const states: State[] = [];
@@ -243,7 +243,7 @@ describe('A language server that knows the names of a schema', () => {
     test('a snippet in no project gets nothing, and a defect is logged and does not end the server', async () => {
         const { folder, file } = bookshopWithSnippet();
         let calls = 0;
-        const { type, state, states, logged, until } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
+        const { type, save, close, state, states, logged, until } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
             of: (...args: Parameters<NamesOfAnEditor['of']>) => (++calls === 1 ? Promise.reject(new Error('a defect in the names')) : names.of(...args)),
         }));
         const stray = path.join(temporaryFolder(), '20261206-0900-stray.migql.yaml');
@@ -257,6 +257,11 @@ describe('A language server that knows the names of a schema', () => {
 
         expect(states.filter(each => each.uri === uriOfFile(stray))).toEqual([]);
         expect(calls).toBe(2);
+        // Nobody walks behind a snippet of no project: not when it is saved, and not when it is closed.
+        await save(stray);
+        await close(stray);
+        await new Promise(resolve => setTimeout(resolve, 300));
+        expect(logged.filter(each => each.includes('snippets behind it'))).toEqual([]);
     });
 
     test('a snippet that is deleted loses its findings about names: a new file of that name starts without them', async () => {
@@ -517,6 +522,152 @@ describe('How far the support of a snippet is, shown in its text', () => {
         await state(file, 'off');
         await shown(file, messages => messages.every(each => !each.startsWith('The names of')));
         expect(grey(file)).toEqual([]);
+    });
+});
+
+// The owner, 24 December 2026: "changing snippet before can introduce error in the snippet after. But LS can't flag
+// these errors for closed or inactive files, right? Java LS should actually be able to do this. Maybe we also can?"
+describe('An edit that breaks a later snippet', () => {
+    const NO_NOTE = 'The table orders has no column note when this part runs.';
+    const ADD_NOTE = snippet('alter table orders add column note varchar(200)');
+    const ADD_REMARK = snippet('alter table orders add column remark varchar(200)');
+    const laterText = (statement: string) => snippet(statement).replace('20261206-0900-order-note', '20261207-0900-later').replace(/uid: \S+/, 'uid: 01JG000000000000000000000A');
+
+    /** The bookshop with a new snippet that adds the column note, and one behind it that fills the column. */
+    function bookshopWithTwo(): { folder: string, file: string, later: string } {
+        const { folder, file } = bookshopWithSnippet();
+        const later = path.join(folder, 'migrations/20261207-0900-later.migql.yaml');
+        fs.writeFileSync(later, laterText("update orders set note = 'none'"));
+        return { folder, file, later };
+    }
+
+    test('is shown in the file of the later snippet, which nobody has open, when the author pauses; and is gone when the edit is mended', async () => {
+        const { folder, file, later } = bookshopWithTwo();
+        const { type, shown, last } = await editorWith(folder);
+
+        await type(file, ADD_REMARK);
+
+        expect(await shown(later, messages => messages.length > 0)).toEqual([NO_NOTE]);
+        expect(last(later)[0]).toMatchObject({ severity: 1, source: 'MIG-Ace names', range: { start: { line: 4, character: 28 } } });
+        await type(file, ADD_NOTE);
+        expect(await shown(later, messages => messages.length === 0)).toEqual([]);
+    });
+
+    test('waits while the author types on: a key takes the walk that waits away, and the snippets behind are walked once, for the last text', async () => {
+        const { folder, file, later } = bookshopWithTwo();
+        let walks = 0;
+        let worked = 0;
+        const slow = (milliseconds: number) => new Promise(resolve => setTimeout(resolve, milliseconds));
+        // The names take a moment, as they do on a large schema: the walk that waited would be due while they are worked out.
+        const { type, shown, until } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
+            of: async (...args: Parameters<NamesOfAnEditor['of']>) => {
+                await slow(200);
+                const found = await names.of(...args);
+                worked++;
+                return found;
+            },
+            behind: (...args: Parameters<NamesOfAnEditor['behind']>) => (walks++, names.behind(...args)),
+        }), 60_000, 20, 400);
+        await type(file, ADD_NOTE);
+        await until(() => (worked === 1 ? true : undefined));
+
+        // The walk is due 400 ms after the names. The author types on before that.
+        await slow(300);
+        await type(file, ADD_REMARK);
+
+        expect(await shown(later, messages => messages.length > 0)).toEqual([NO_NOTE]);
+        await slow(900);
+        expect(walks).toBe(1);
+    });
+
+    test('a new snippet that is written to the disk and opened is not worked on: it waits, though the state before it is in memory', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { type, close, open, ask, save, state, told, last, editor } = await editorWith(folder);
+        await type(file, ADD_NOTE);
+        await state(file, 'checked');
+        await close(file);
+        fs.rmSync(file);
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(file), type: 3 }] });
+        const next = path.join(folder, 'migrations/20261207-0900-later.migql.yaml');
+        fs.writeFileSync(next, laterText('update orders set noet = 1'));
+        await save(next);
+
+        await open(next, laterText('update orders set noet = 1'));
+        await ask(next);
+        await new Promise(resolve => setTimeout(resolve, 600));
+
+        expect(told(next)).toEqual(['waiting']);
+        expect(last(next).map(each => each.message).filter(each => each.includes('when this part runs'))).toEqual([]);
+    });
+
+    test('behind the newest snippet nothing stands, and nobody walks', async () => {
+        const { folder, later } = bookshopWithTwo();
+        let walks = 0;
+        const { type, state } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
+            behind: (...args: Parameters<NamesOfAnEditor['behind']>) => (walks++, names.behind(...args)),
+        }));
+
+        await type(later, laterText("update orders set note = 'none'"));
+        await state(later, 'checked');
+        await new Promise(resolve => setTimeout(resolve, 400));
+
+        expect(walks).toBe(0);
+    });
+
+    test('the later snippet, when it is edited itself, shows what its own names give: what the earlier edit left there goes', async () => {
+        const { folder, file, later } = bookshopWithTwo();
+        const { type, shown } = await editorWith(folder);
+        await type(file, ADD_REMARK);
+        await shown(later, messages => messages.length > 0);
+
+        await type(later, laterText("update orders set remark = 'none'"));
+        expect(await shown(later, messages => messages.length === 0)).toEqual([]);
+
+        // And its own names say the same as the walk did, once.
+        await type(later, laterText("update orders set note = 'none'"));
+        expect(await shown(later, messages => messages.length > 0)).toEqual([NO_NOTE]);
+    });
+
+    test('closing the edited snippet without saving it takes the finding away from the later one: the file on the disk counts again', async () => {
+        const { folder, file, later } = bookshopWithTwo();
+        const { type, close, shown } = await editorWith(folder);
+        await type(file, ADD_REMARK);
+        await shown(later, messages => messages.length > 0);
+
+        await close(file);
+
+        expect(await shown(later, messages => messages.length === 0)).toEqual([]);
+    });
+
+    test('a snippet that was saved with the edit and closed keeps the later one marked, until the file on the disk is mended', async () => {
+        const { folder, file, later } = bookshopWithTwo();
+        const { type, close, save, shown, last } = await editorWith(folder);
+        await type(file, ADD_REMARK);
+        await shown(later, messages => messages.length > 0);
+
+        fs.writeFileSync(file, ADD_REMARK);
+        await save(file);
+        await close(file);
+        await new Promise(resolve => setTimeout(resolve, 600));
+        expect(last(later).map(each => each.message)).toEqual([NO_NOTE]);
+        // Somebody mends the file on the disk, with another tool: no editor has it open.
+        fs.writeFileSync(file, ADD_NOTE);
+        await save(file);
+
+        expect(await shown(later, messages => messages.length === 0)).toEqual([]);
+    });
+
+    test('a defect of the walk is logged and does not end the server', async () => {
+        const { folder, file } = bookshopWithTwo();
+        const { type, state, logged, until } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
+            behind: () => Promise.reject(new Error('a defect in the walk')),
+        }));
+
+        await type(file, ADD_REMARK);
+        await until(() => (logged.some(each => each.includes('MIG-Ace could not work out what the edit of') && each.includes('a defect in the walk')) ? true : undefined));
+        await type(file, ADD_NOTE);
+
+        expect(await state(file, 'checked')).toBeDefined();
     });
 });
 

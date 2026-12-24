@@ -91,3 +91,22 @@ describe('The findings about names in the checks of a file', () => {
         expect(await shown(uri)).toEqual([]);
     });
 });
+
+// The owner, 24 December 2026: an edit of an earlier snippet can break a later one, and the later one says so.
+describe('The findings that an edit of an earlier snippet left in a file', () => {
+    test('have a store of their own; what the names of the file itself say too is shown once', async () => {
+        const uri = (await validate(SNIPPET)).uri.toString();
+        const [names, behind] = [services.migql.validation.NameFindings, services.migql.validation.BehindFindings];
+        const missing = at(4, 22, 'The table orders does not exist when this part runs.');
+
+        expect(behind.set([uri], new Map([[uri, [missing]]]))).toEqual([uri]);
+        expect(await shown(uri)).toEqual(['5:23 error: The table orders does not exist when this part runs.']);
+
+        names.set([uri], new Map([[uri, [missing, at(2, 4, 'Whether this part runs depends on rows.')]]]));
+        expect(await shown(uri)).toEqual(['5:23 error: The table orders does not exist when this part runs.', '3:5 error: Whether this part runs depends on rows.']);
+        names.set([uri], new Map());
+        behind.set([uri], new Map());
+        expect(await shown(uri)).toEqual([]);
+    });
+});
+

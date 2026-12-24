@@ -74,7 +74,35 @@ So the questions that VS Code asks by itself for a file that it shows are enough
 
 See the [journal of M8.2](2026-12-24-m8-2-names-from-the-state-of-a-part.md#a-gap-of-the-break-series-a-built-mig-of-the-copy-loaded-the-packages-of-the-repository).
 
-## Not built yet
+## One chain of states, and an edit that breaks a later snippet
 
-- **One chain of states.** Today every snippet has a state of its own, built from the baseline. The state before a later snippet is the state before an earlier one plus the parts between, so a state that exists can be the start.
-- **An edit that breaks a later snippet.** After an edit and a pause, the run goes on through the snippets behind the edited one and reports the first wrong name where it is, also in a file that is not open.
+The owner, the same day: "we can build the state once for all snippets (on demand) and share them, right? [...] each change of a snippet in the middle of the path from baseline to last snippet, the global state starting from this change should be degraded and reevaluated on request. So changing snippet before can introduce error in the snippet after. But LS can't flag these errors for closed or inactive files, right? Java LS should actually be able to do this. Maybe we also can?"
+
+Both are built.
+
+- **The chain.** Until now the key of a state was one digest of everything before the snippet, so the state of one snippet was of no use for another. Now every part on the way has a key that is the digest of the key before it and of the part. A state that is in memory or on the disk under one of these keys is a start. Moving from a snippet to a later one creates and restores no database: the one in memory runs the parts between.
+- **The baseline alone is a state.** It is written when a state is built from the dump for the first time. An edit of an early snippet, or snippets of colleagues that a pull puts before one's own, then start from it and not from the dump.
+- **The walk.** A language server can publish findings for any file, and ours did so already for the findings of `mig compile`. So the first part behind the edited snippet that fails is reported in the file of its snippet. The run stops there, as everywhere: behind a part that failed no state is known, and nothing is guessed.
+- **Three stores of findings for a file:** the plan of the project, the names of the file itself, and what an edit of an earlier snippet left in it. The third is cleared for a file when its own names are worked out, and replaced for every file behind the edited one with each walk. The same finding from two stores is shown once.
+- **Closing a file whose edit was not saved** walks again, with the file of the disk, so the later snippet loses a mark that holds no longer.
+
+Measured with a real `mig ls` on a quiet computer:
+
+| What | Result |
+|---|---|
+| An edit that takes a column away, to the error in the later snippet that is not open | 4.1 s with the first state of the process built on the way; of that, one second is the pause |
+| The first state on 200 tables, with the baseline kept as a state of its own | 4.0 s, where it was 3.7 s without that state |
+| An edit on 200 tables, in the newest snippet | 0.35 to 0.39 s, as before |
+
+The second number is a cost, paid once for a baseline: one more set of files is written at the first build.
+
+**A mistake on the way.** The first form walked after every edit, also behind the newest snippet, where nothing stands. With the other acceptance tests running beside it, an edit on 200 tables then took 0.60 to 0.74 s in place of 0.4 s: the walk read the project and ran the parts a second time, and the next key waited for it. Now the names of a snippet say whether anything stands behind it, nobody walks behind the newest snippet, and a key takes the walk that waits away.
+
+**In VS Code,** a test showed the walk at work where the session did not expect it: a test before it had written an earlier snippet back to the disk, the walk behind that snippet found the wrong column of a new snippet, and the error stood there after one second, four seconds before the names of that snippet itself were due. The mark is right; the test now measures when the snippet is "checked".
+
+With rolling upgrades the walk follows the phases: behind a snippet without a part for the phase `finish`, the rest of the phase `start` and then the whole phase `finish`; behind one with such a part, the phase `finish` of the snippets behind it. Snippets of another release are not walked.
+
+## Not built
+
+- **The walk builds no state.** It runs only with the state before the snippet in memory, which is where an edit leaves it. A snippet that changes on the disk alone, by a save or by a pull, is walked when that state happens to be in memory, and otherwise not: nothing is built without an edit or a look.
+- **The walk stops at the first part that fails,** so one edit marks one later snippet, not every snippet that it breaks.

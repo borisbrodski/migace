@@ -38,16 +38,19 @@ export class ProjectFindings {
 
 /**
  * The checks of a file, and behind them the findings that the checks of the file do not give themselves: those of the
- * plan of its project, and those about the names of tables and columns, which a database of the language server gives.
+ * plan of its project, those about the names of tables and columns, which a database of the language server gives,
+ * and those that an edit of an earlier snippet left in the file. What two of them say is shown once.
  */
 export class MigqlDocumentValidator extends DefaultDocumentValidator {
     private readonly findings: ProjectFindings;
     private readonly names: ProjectFindings;
+    private readonly behind: ProjectFindings;
 
     constructor(services: MigqlServices) {
         super(services);
         this.findings = services.validation.ProjectFindings;
         this.names = services.validation.NameFindings;
+        this.behind = services.validation.BehindFindings;
     }
 
     override async validateDocument(document: LangiumDocument, options?: ValidationOptions, cancelToken?: CancellationToken): Promise<Diagnostic[]> {
@@ -55,6 +58,12 @@ export class MigqlDocumentValidator extends DefaultDocumentValidator {
         const same = (one: Diagnostic, other: Diagnostic) => one.message === other.message
             && one.range.start.line === other.range.start.line && one.range.start.character === other.range.start.character;
         const uri = document.uri.toString();
-        return [...own, ...[...this.findings.of(uri), ...this.names.of(uri)].filter(finding => !own.some(each => same(each, finding)))];
+        const all = [...own];
+        for (const finding of [...this.findings.of(uri), ...this.names.of(uri), ...this.behind.of(uri)]) {
+            if (!all.some(each => same(each, finding))) {
+                all.push(finding);
+            }
+        }
+        return all;
     }
 }

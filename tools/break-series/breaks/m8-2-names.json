@@ -312,8 +312,8 @@
     {
       "name": "timeline: the snippets in the order in which they are given",
       "file": "cli/src/names-timeline.ts",
-      "text": ".sort(byName).flatMap(each => partsOf(each, 'all', options));",
-      "replacement": ".flatMap(each => partsOf(each, 'all', options));",
+      "text": "byName(each, target) < 0).sort(byName).flatMap(each => partsOf(each, 'all', options));",
+      "replacement": "byName(each, target) < 0).flatMap(each => partsOf(each, 'all', options));",
       "command": "cd cli && npx vitest run test/names-timeline.test.ts"
     },
     {
@@ -347,8 +347,8 @@
     {
       "name": "timeline: nothing runs between the two phases of the edited snippet",
       "file": "cli/src/names-timeline.ts",
-      "text": "    const between = finish.length === 0 ? [] : [",
-      "replacement": "    const between = finish.length !== 0 ? [] : [",
+      "text": "...(finish.length === 0 ? [] : betweenThePhases(snippets, target, options)), ...finish];",
+      "replacement": "...(finish.length !== 0 ? [] : betweenThePhases(snippets, target, options)), ...finish];",
       "command": "cd cli && npx vitest run test/names-timeline.test.ts"
     },
     {
@@ -403,8 +403,8 @@
     {
       "name": "states: nothing is written to the disk",
       "file": "cli/src/schema-states.ts",
-      "text": "            this.write(file, await database.keep());",
-      "replacement": "            await database.keep();",
+      "text": "                this.write(this.fileOf(chain[index]), await database.keep());",
+      "replacement": "                await database.keep();",
       "command": "cd cli && npx vitest run test/schema-states.test.ts"
     },
     {
@@ -445,8 +445,8 @@
     {
       "name": "states: the database of the state before stays open",
       "file": "cli/src/schema-states.ts",
-      "text": "        await this.close();\n        const file = path.join(this.folder, `${key}${ENDING}`);",
-      "replacement": "        const file = path.join(this.folder, `${key}${ENDING}`);",
+      "text": "        await this.close();\n        for (let from = chain.length - 1;",
+      "replacement": "        for (let from = chain.length - 1;",
       "command": "cd cli && npx vitest run test/schema-states.test.ts"
     },
     {
@@ -508,15 +508,15 @@
     {
       "name": "names: the key of a state does not know the parts before",
       "file": "cli/src/ls-names.ts",
-      "text": "partsBefore(snippets, target, options(new Map())).map(each => each.run)]);",
-      "replacement": "[]]);",
+      "text": "before.forEach(each => chain.push(keyOf([chain.at(-1), each.run])));",
+      "replacement": "before.forEach(() => chain.push(keyOf([chain.at(-1)])));",
       "command": "cd cli && npx vitest run test/ls-names.test.ts"
     },
     {
       "name": "names: the key of a state does not know the text of the baseline",
       "file": "cli/src/ls-names.ts",
-      "text": "baseline.name, dumps.map(each => each.digest),",
-      "replacement": "baseline.name,",
+      "text": "baseline.name, dumps.map(each => each.digest)])];",
+      "replacement": "baseline.name])];",
       "command": "cd cli && npx vitest run test/ls-names.test.ts"
     },
     {
@@ -669,8 +669,8 @@
     {
       "name": "server names: a saved file changes nothing",
       "file": "cli/src/ls-names.ts",
-      "text": "            openFiles(server).filter(file => started.has(file)).forEach(file => schedule(file));\n        }\n    });",
-      "replacement": "        }\n    });",
+      "text": "            openFiles(server).filter(file => started.has(file)).forEach(file => schedule(file));\n        }\n        // A snippet that changed on the disk",
+      "replacement": "        }\n        // A snippet that changed on the disk",
       "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
@@ -774,8 +774,8 @@
     {
       "name": "findings about names: they are not shown",
       "file": "migql/src/validation/project-findings.ts",
-      "text": "[...this.findings.of(uri), ...this.names.of(uri)]",
-      "replacement": "[...this.findings.of(uri)]",
+      "text": "[...this.findings.of(uri), ...this.names.of(uri), ...this.behind.of(uri)]",
+      "replacement": "[...this.findings.of(uri), ...this.behind.of(uri)]",
       "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
     },
     {
@@ -854,8 +854,8 @@
     {
       "name": "language server: the names are worked out under the lock of the workspace, so the checks of the text wait for them",
       "file": "cli/src/ls-names.ts",
-      "text": "working = working.then(() => check(file));",
-      "replacement": "working = working.then(() => server.shared.workspace.WorkspaceLock.write(() => check(file)));",
+      "text": "working = working.then(() => check(file)).then(followed =>",
+      "replacement": "working = working.then(() => server.shared.workspace.WorkspaceLock.write(() => check(file))).then(followed =>",
       "command": "cd cli && npx vitest run test/ls-names-server.test.ts -t \"do not wait for the names\""
     },
     {
@@ -966,7 +966,7 @@
     {
       "name": "states: every state counts as the one in memory",
       "file": "cli/src/schema-states.ts",
-      "text": "    inMemory(key: string): boolean {\n        return this.current?.key === key;",
+      "text": "    inMemory(key: string): boolean {\n        return this.memory(key) !== undefined;",
       "replacement": "    inMemory(key: string): boolean {\n        return key.length > 0;",
       "command": "cd cli && npx vitest run test/schema-states.test.ts"
     },
@@ -1029,8 +1029,8 @@
     {
       "name": "lazy names: a closed snippet counts as started",
       "file": "cli/src/ls-names.ts",
-      "text": "    onClosed(server, file => {\n        started.delete(file);",
-      "replacement": "    onClosed(server, file => {",
+      "text": "        if (started.delete(file) && findProject(path.dirname(file)) !== undefined) {",
+      "replacement": "        if (started.has(file) && findProject(path.dirname(file)) !== undefined) {",
       "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
@@ -1162,15 +1162,8 @@
     {
       "name": "names behind: the names behind the last part are read though nothing changed them",
       "file": "databases/postgresql/src/part-states.ts",
-      "text": "            after = names ?? await readNames(database, schema, ledgerPrefix);",
-      "replacement": "            after = await readNames(database, schema, ledgerPrefix);",
-      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
-    },
-    {
-      "name": "names behind: the names behind a run that stopped are read",
-      "file": "databases/postgresql/src/part-states.ts",
-      "text": "        if (!stopped) {\n            after =",
-      "replacement": "        if (true) {\n            after =",
+      "text": "        after = names ?? await readNames(database, schema, ledgerPrefix);",
+      "replacement": "        after = await readNames(database, schema, ledgerPrefix);",
       "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
     },
     {
@@ -1473,6 +1466,272 @@
       "text": "        } else if (isCreateTable(current) && current.name) {\n            found.push({ table: current.name });\n        }",
       "replacement": "        }",
       "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "chain: a state on the disk that is the one asked for is built again",
+      "file": "cli/src/schema-states.ts",
+      "text": "        if (start.from === chain.length - 1) {",
+      "replacement": "        if (start.from === chain.length) {",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "chain: the database in memory never goes on",
+      "file": "cli/src/schema-states.ts",
+      "text": "const inMemory = this.current ? chain.lastIndexOf(this.current.key) : -1;",
+      "replacement": "const inMemory = -1;",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "chain: the first state on the disk is the start, not the furthest",
+      "file": "cli/src/schema-states.ts",
+      "text": "for (let from = chain.length - 1; from >= 0; from--) {",
+      "replacement": "for (let from = 0; from < chain.length; from++) {",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "chain: a database that is being built still counts as the state before",
+      "file": "cli/src/schema-states.ts",
+      "text": "        // While it is built the database is at no state that has a key.\n        this.current = undefined;\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "chain: the state that was built is not kept",
+      "file": "cli/src/schema-states.ts",
+      "text": "        this.current = { key, database };\n        await keep(chain.length - 1);",
+      "replacement": "        this.current = { key, database };",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "chain: a state on the way is kept under the key of the last one",
+      "file": "cli/src/schema-states.ts",
+      "text": "this.write(this.fileOf(chain[index]), await database.keep());",
+      "replacement": "this.write(this.fileOf(chain.at(-1)!), await database.keep());",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "chain: the database in memory is not given",
+      "file": "cli/src/schema-states.ts",
+      "text": "return this.current?.key === key ? this.current.database : undefined;",
+      "replacement": "return undefined;",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "chain: the key of a state forgets the way before the last part",
+      "file": "cli/src/ls-names.ts",
+      "text": "before.forEach(each => chain.push(keyOf([chain.at(-1), each.run])));",
+      "replacement": "before.forEach(each => chain.push(keyOf([chain[0], each.run])));",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "chain: the baseline alone is not kept",
+      "file": "cli/src/ls-names.ts",
+      "text": "                await keep(0);\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "chain: the baseline is loaded into a database that is at a state",
+      "file": "cli/src/ls-names.ts",
+      "text": "            if (from < 0) {\n                const refused = await loadWithoutRows",
+      "replacement": "            if (true) {\n                const refused = await loadWithoutRows",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "chain: every part on the way runs again",
+      "file": "cli/src/ls-names.ts",
+      "text": "const rest = plan.before.slice(Math.max(from, 0)).flatMap(",
+      "replacement": "const rest = plan.before.flatMap(",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "chain: what the baseline has done runs again",
+      "file": "cli/src/ls-names.ts",
+      "text": "const rest = plan.before.slice(Math.max(from, 0)).flatMap(each => runs.get(`${each.snippet}\\n${each.part}`) ?? []);",
+      "replacement": "const rest = plan.before.slice(Math.max(from, 0));",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "behind: the snippets before the edited one are behind it too",
+      "file": "cli/src/names-timeline.ts",
+      "text": "return snippets.filter(each => byName(each, target) > 0).sort(byName)",
+      "replacement": "return snippets.filter(each => byName(each, target) !== 0).sort(byName)",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "behind: the snippets behind in the order in which they are given",
+      "file": "cli/src/names-timeline.ts",
+      "text": "return snippets.filter(each => byName(each, target) > 0).sort(byName).flatMap",
+      "replacement": "return snippets.filter(each => byName(each, target) > 0).flatMap",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "behind: the rest of the phase start is never walked",
+      "file": "cli/src/names-timeline.ts",
+      "text": "const between = ownParts(target, 'finish', options).length === 0 ? betweenThePhases(snippets, target, options) : [];",
+      "replacement": "const between: PartOfTimeline[] = [];",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "behind: the rest of the phase start is walked twice",
+      "file": "cli/src/names-timeline.ts",
+      "text": "const between = ownParts(target, 'finish', options).length === 0 ? betweenThePhases(snippets, target, options) : [];",
+      "replacement": "const between = betweenThePhases(snippets, target, options);",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "behind: the phase start of the snippets behind runs in place of their phase finish",
+      "file": "cli/src/names-timeline.ts",
+      "text": "around(snippets, target, options).behind.flatMap(each => partsOf(each, 'finish', options))];",
+      "replacement": "around(snippets, target, options).behind.flatMap(each => partsOf(each, 'start', options))];",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "behind: a state is tried without the one in memory",
+      "file": "cli/src/ls-names.ts",
+      "text": "            if (!database) {\n                return undefined;\n            }\n            const done = await doneParts(database, schema, prefix);",
+      "replacement": "            const done = await doneParts(database!, schema, prefix);",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "behind: a refusal of the project is passed on as a defect",
+      "file": "cli/src/ls-names.ts",
+      "text": "                if (error instanceof UsageError) {\n                    return undefined;\n                }\n                throw error;\n            });\n            if (!read || 'before' in read) {",
+      "replacement": "                throw error;\n            });\n            if (!read || 'before' in read) {",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "behind: the part that failed is looked for among the parts of the edited snippet",
+      "file": "cli/src/ls-names.ts",
+      "text": "const at = stopped && behind[stopped.part - edited.length];",
+      "replacement": "const at = stopped && behind[stopped.part];",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "behind: a part that is not run here is reported",
+      "file": "cli/src/ls-names.ts",
+      "text": "if (stopped && at && !('skipped' in at.run)) {",
+      "replacement": "if (stopped && at) {",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "behind: a missing name is reported as a note",
+      "file": "cli/src/ls-names.ts",
+      "text": "                findings.set(absolute, [stopped.missing\n                    ? missing(",
+      "replacement": "                findings.set(absolute, [false\n                    ? missing(",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "behind: the later snippet is read from the disk though it is typed",
+      "file": "cli/src/ls-names.ts",
+      "text": "texts(absolute) ?? fs.readFileSync(absolute, 'utf8'))\n                    : note(",
+      "replacement": "fs.readFileSync(absolute, 'utf8'))\n                    : note(",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "behind: the snippets behind are not named",
+      "file": "cli/src/ls-names.ts",
+      "text": "return { files: [...new Set(behind.map(each => fileOf(each.snippet)))], findings };",
+      "replacement": "return { files: [], findings };",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "behind shown: the names of a file do not take away what an earlier edit left",
+      "file": "cli/src/ls-names.ts",
+      "text": "...findings.set([uri], new Map(shown.length > 0 ? [[uri, shown]] : [])), ...left.set([uri], new Map())])]);",
+      "replacement": "...findings.set([uri], new Map(shown.length > 0 ? [[uri, shown]] : []))])]);",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind shown: nobody walks behind an edit",
+      "file": "cli/src/ls-names.ts",
+      "text": "working = working.then(() => check(file)).then(followed => (followed ? scheduleWalk(file) : undefined));",
+      "replacement": "working = working.then(() => check(file)).then(() => undefined);",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind shown: every key walks",
+      "file": "cli/src/ls-names.ts",
+      "text": "        clearTimeout(behind.get(file));\n        behind.set(file, setTimeout(() => {",
+      "replacement": "        behind.set(file, setTimeout(() => {",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind shown: what the walk found is not shown",
+      "file": "cli/src/ls-names.ts",
+      "text": "                await checkAgain(server, left.set(found.files.map(uriOfFile), new Map([...found.findings].map(([each, of]) => [uriOfFile(each), of]))));",
+      "replacement": "                left.set(found.files.map(uriOfFile), new Map());",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind shown: a snippet of no project is walked",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (started.delete(file) && findProject(path.dirname(file)) !== undefined) {",
+      "replacement": "        if (started.delete(file)) {",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind shown: a closed snippet is not walked again",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (started.delete(file) && findProject(path.dirname(file)) !== undefined) {\n            scheduleWalk(file);\n        }",
+      "replacement": "        started.delete(file);",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind shown: a snippet that changed on the disk is not walked",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (isSnippetOfAProject(file)) {\n            scheduleWalk(file);\n        }\n    });",
+      "replacement": "    });",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "findings left behind: they are not shown",
+      "file": "migql/src/validation/project-findings.ts",
+      "text": "[...this.findings.of(uri), ...this.names.of(uri), ...this.behind.of(uri)]",
+      "replacement": "[...this.findings.of(uri), ...this.names.of(uri)]",
+      "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
+    },
+    {
+      "name": "findings left behind: what two stores say is shown twice",
+      "file": "migql/src/validation/project-findings.ts",
+      "text": "            if (!all.some(each => same(each, finding))) {\n                all.push(finding);\n            }",
+      "replacement": "            if (!own.some(each => same(each, finding))) {\n                all.push(finding);\n            }",
+      "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
+    },
+    {
+      "name": "behind shown: the newest snippet is walked too",
+      "file": "cli/src/ls-names.ts",
+      "text": "then(followed => (followed ? scheduleWalk(file) : undefined));",
+      "replacement": "then(() => scheduleWalk(file));",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind shown: a key leaves the walk that waits",
+      "file": "cli/src/ls-names.ts",
+      "text": "        clearTimeout(behind.get(file));\n        waiting.set(file, setTimeout(() => {",
+      "replacement": "        waiting.set(file, setTimeout(() => {",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind shown: whether a snippet is followed is not taken",
+      "file": "cli/src/ls-names.ts",
+      "text": "                followed = found.followed === true;\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind shown: a saved snippet of no project is walked",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (isSnippetOfAProject(file)) {\n            scheduleWalk(file);",
+      "replacement": "        if (file.endsWith(SNIPPET_ENDING)) {\n            scheduleWalk(file);",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "behind: every snippet counts as followed",
+      "file": "cli/src/ls-names.ts",
+      "text": "followed: partsBehind(snippets, target, options(done)).length > 0 };",
+      "replacement": "followed: true };",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
     }
   ]
 }

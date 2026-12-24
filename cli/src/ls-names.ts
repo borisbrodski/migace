@@ -9,7 +9,7 @@ import { checkAgain, onAsked, onClosed, onEdited, onSaved, onTyped, openFiles, r
 import { slashes } from './compile-command.js';
 import { UsageError } from './errors.js';
 import type { ProjectsOfAnEditor } from './ls-findings.js';
-import { partsBefore, partsOfEdited, type SnippetOfTimeline, type TimelineOptions } from './names-timeline.js';
+import { partsBefore, partsBehind, partsOfEdited, type SnippetOfTimeline, type TimelineOptions } from './names-timeline.js';
 import { keyOf, SchemaStates } from './schema-states.js';
 import { findProject } from './settings.js';
 import { type Baseline, findBaselines } from './test-command.js';
@@ -18,7 +18,7 @@ import { type Baseline, findBaselines } from './test-command.js';
 export const STATE_FOLDER = '.migace/state';
 
 /** The form of a kept state. Another number, and no state of before is used. */
-const STATE_FORMAT = 1;
+const STATE_FORMAT = 2;
 
 type Range = { start: { line: number, character: number }, end: { line: number, character: number } };
 
@@ -76,6 +76,8 @@ export interface NamesOfASnippet {
     off?: true;
     /** Where the state before the snippet came from. */
     from?: 'memory' | 'disk' | 'built';
+    /** Whether a part of another snippet runs behind this one: an edit here can break it. */
+    followed?: boolean;
 }
 
 const unchecked = (reason: string): NamesOfASnippet => ({ before: [], parts: [], findings: [], unchecked: reason });
@@ -148,6 +150,51 @@ export class NamesOfAnEditor {
         return first.from === 'memory' ? first : andShown(first);
     }
 
+    /**
+     * What a snippet, as it is typed, does to the snippets behind it: an edit can take away what a later part needs.
+     * The run goes on behind the parts of the snippet, through the parts of the snippets behind it, to the first part
+     * that fails: a name that PostgreSQL misses there is an error at the name, another failure a note at the part,
+     * each for the file of its snippet, open in the editor or not. `files` are the snippets behind the edited one:
+     * what was found in them before holds no longer.
+     *
+     * Nothing is worked out without the state before the snippet in memory, where `of` leaves it: this builds no state.
+     */
+    async behind(folder: string, file: string, texts: (file: string) => string | undefined): Promise<{ files: string[], findings: Map<string, NameFinding[]> } | undefined> {
+        return this.projects.exclusive(async () => {
+            const read = await this.read(folder, file, texts).catch(error => {
+                if (error instanceof UsageError) {
+                    return undefined;
+                }
+                throw error;
+            });
+            if (!read || 'before' in read) {
+                return undefined;
+            }
+            const { project, prefix, snippets, target, migrations } = read;
+            const { schema, options, key } = this.planOf(read);
+            const database = this.statesOf(project.settings.folder).memory(key);
+            if (!database) {
+                return undefined;
+            }
+            const done = await doneParts(database, schema, prefix);
+            const edited = partsOfEdited(snippets, target, options(done));
+            const behind = partsBehind(snippets, target, options(done));
+            const fileOf = (name: string) => path.join(migrations, snippets.find(each => each.name === name)!.file);
+            const findings = new Map<string, NameFinding[]>();
+            const { stopped, before } = await statesOfParts(database, schema, prefix, [...edited, ...behind].map(each => each.run));
+            const at = stopped && behind[stopped.part - edited.length];
+            // A part that is not run here says why in its own file.
+            if (stopped && at && !('skipped' in at.run)) {
+                const part = snippets.find(each => each.name === at.snippet)!.parts.find(each => each.name === at.part)!;
+                const absolute = fileOf(at.snippet);
+                findings.set(absolute, [stopped.missing
+                    ? missing(part, stopped.missing, before[stopped.part], texts(absolute) ?? fs.readFileSync(absolute, 'utf8'))
+                    : note(part, `This part fails in the database of the editor: ${stopped.message}`)]);
+            }
+            return { files: [...new Set(behind.map(each => fileOf(each.snippet)))], findings };
+        });
+    }
+
     /** Ends every database. The kept states stay on the disk. */
     async close(): Promise<void> {
         await Promise.all([...this.states.values()].map(each => each.close()));
@@ -186,7 +233,7 @@ export class NamesOfAnEditor {
             const compiled = await partsOfSnippet(source, loaded.problems, { ha, ledgerPrefix: prefix });
             snippets.push({ ...compiled, file: source.file, release: releases.find(release => release.snippets.has(compiled.uid ?? ''))?.release });
         }
-        return { project, baseline, prefix, ha, releases, snippets, target: snippets.find(each => each.file === relative)! };
+        return { project, baseline, prefix, ha, releases, snippets, migrations, target: snippets.find(each => each.file === relative)! };
     }
 
     /** The text of a file of a baseline with its digest, read again only when the file changed: a dump can be large. */
@@ -222,36 +269,45 @@ export class NamesOfAnEditor {
             },
         });
         const dumps = baseline.files.map(each => this.dumpOf(each));
-        const key = keyOf([STATE_FORMAT, project.engine.text, schema, prefix, ha, baseline.name, dumps.map(each => each.digest),
-            partsBefore(snippets, target, options(new Map())).map(each => each.run)]);
-        return { schema, options, dumps: dumps.map(each => each.text), key };
+        // The states on the way to the one before the snippet: the baseline alone, and one behind each part before the
+        // snippet. A state that is there is the start for a later one, and each key says everything that leads to its state.
+        const before = partsBefore(snippets, target, options(new Map()));
+        const chain = [keyOf([STATE_FORMAT, project.engine.text, schema, prefix, ha, baseline.name, dumps.map(each => each.digest)])];
+        before.forEach(each => chain.push(keyOf([chain.at(-1), each.run])));
+        return { schema, options, dumps: dumps.map(each => each.text), key: chain.at(-1)!, chain, before };
     }
 
     private async worked(read: Exclude<Awaited<ReturnType<NamesOfAnEditor['read']>>, NamesOfASnippet>, plan: ReturnType<NamesOfAnEditor['planOf']>, file: string,
         texts: (file: string) => string | undefined): Promise<NamesOfASnippet> {
         const { project, baseline, prefix, snippets, target } = read;
-        const { schema, options, dumps, key } = plan;
+        const { schema, options, dumps, key, chain } = plan;
         const root = project.settings.folder;
         const off = (reason: string): NamesOfASnippet => {
             this.switchedOff.set(root, `${reason} Names are not checked until the editor is started again.`);
             return { ...unchecked(this.switchedOff.get(root)!), off: true };
         };
         const states = this.statesOf(root);
-        const building = states.at(key, async database => {
-            const refused = await loadWithoutRows(database, baseline, dumps, prefix);
-            if (refused !== undefined) {
-                return refused;
-            }
-            if (!await hasLedger(database, schema, prefix)) {
-                return `the baseline ${baseline.name} has no ledger`;
+        const building = states.at(chain, async (database, from, keep) => {
+            if (from < 0) {
+                const refused = await loadWithoutRows(database, baseline, dumps, prefix);
+                if (refused !== undefined) {
+                    return refused;
+                }
+                if (!await hasLedger(database, schema, prefix)) {
+                    return `the baseline ${baseline.name} has no ledger`;
+                }
+                // The baseline alone is a state of its own: whatever changes in the snippets, nobody loads the dump again.
+                await keep(0);
             }
             await openForNames(database, schema, prefix);
-            const before = partsBefore(snippets, target, options(await doneParts(database, schema, prefix)));
-            const { stopped } = await runParts(database, schema, prefix, before.map(each => each.run));
+            // What the baseline has done runs nothing; the parts behind the state that is there are the rest of the way.
+            const runs = new Map(partsBefore(snippets, target, options(await doneParts(database, schema, prefix))).map(each => [`${each.snippet}\n${each.part}`, each]));
+            const rest = plan.before.slice(Math.max(from, 0)).flatMap(each => runs.get(`${each.snippet}\n${each.part}`) ?? []);
+            const { stopped } = await runParts(database, schema, prefix, rest.map(each => each.run));
             if (!stopped) {
                 return undefined;
             }
-            const at = before[stopped.part];
+            const at = rest[stopped.part];
             return `${at.snippet}, part ${at.part} ${'skipped' in at.run ? 'is not run' : 'fails'} in the database of the editor: ${stopped.message}`;
         });
         const seconds = project.settings.get<number>('editor.schema-state-seconds');
@@ -318,7 +374,7 @@ export class NamesOfAnEditor {
                 findings.push(note(target.parts[behind.index!], `The names of this part and of the parts behind it are not checked: ${at.snippet}, part ${at.part} ${fails}`));
             }
         }
-        return { before, after, reached, parts: target.parts.map(part => part.range), findings, from: state.from };
+        return { before, after, reached, parts: target.parts.map(part => part.range), findings, from: state.from, followed: partsBehind(snippets, target, options(done)).length > 0 };
     }
 
     private statesOf(folder: string): SchemaStates {
@@ -403,12 +459,16 @@ export interface StateOfNames {
  * the other findings of the file, and completion gets the names. One file is worked on at a time, because a project
  * has one database. The editor is told with `migace/names` how far the names of a file are.
  *
+ * An edit can break a snippet behind the edited one: when the author has paused for the time `pauseBehind`, the run
+ * goes on through the snippets behind the file, and what fails there is shown in its own file, open or not.
+ *
  * A snippet that is only opened costs nothing: an author who opens ten files to find one gets ten plain files. The
  * names of a file start with its first edit, or when the author has looked at it for the time `look`: the file that
  * is looked at is the one about which the editor asked last.
  */
-export function showNames(server: StartedServer, names: NamesOfAnEditor, pause = 150, look = 5000): void {
+export function showNames(server: StartedServer, names: NamesOfAnEditor, pause = 150, look = 5000, pauseBehind = 1000): void {
     const findings = server.migql.validation.NameFindings;
+    const left = server.migql.validation.BehindFindings;
     const known = server.migql.lsp.NamesOfParts;
     const connection = server.shared.lsp.Connection;
     const waiting = new Map<string, ReturnType<typeof setTimeout>>();
@@ -422,11 +482,13 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
             void connection?.sendNotification('migace/names', state);
         }
     };
-    const check = async (file: string): Promise<void> => {
+    /** Works out the names of a file and shows them. Says whether another snippet stands behind the file. */
+    const check = async (file: string): Promise<boolean> => {
         const folder = findProject(path.dirname(file));
         if (folder === undefined) {
-            return;
+            return false;
         }
+        let followed = false;
         const uri = uriOfFile(file);
         let done = (): void => undefined;
         if ((told.get(uri)?.state ?? 'waiting') === 'waiting') {
@@ -435,6 +497,7 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
         }
         try {
             await names.of(folder, file, each => typedText(server, each), async found => {
+                followed = found.followed === true;
                 known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, after: found.after, reached: found.reached } : undefined);
                 tell({ uri, state: found.off ? 'off' : found.unchecked === undefined ? 'checked' : 'unchecked', ...(found.unchecked === undefined ? {} : { reason: found.unchecked }) });
                 if (found.off && !said.has(found.unchecked!)) {
@@ -443,7 +506,8 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
                     void connection?.sendNotification('window/showMessage', { type: 3, message: `MIG-Ace does not check the names of tables and columns: ${found.unchecked!}` });
                 }
                 const shown = [...found.findings, ...greyOf(found, typedText(server, file))];
-                await checkAgain(server, findings.set([uri], new Map(shown.length > 0 ? [[uri, shown]] : [])));
+                // What the names of the file itself give is newer than what an edit of an earlier snippet left in it.
+                await checkAgain(server, [...new Set([...findings.set([uri], new Map(shown.length > 0 ? [[uri, shown]] : [])), ...left.set([uri], new Map())])]);
                 // A name that is checked has a colour: the editor asks for the colours again.
                 refreshColours(server);
             });
@@ -453,12 +517,36 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
         } finally {
             done();
         }
+        return followed;
+    };
+    // An edit can break a snippet behind the edited one. When the author pauses, the run goes on through the snippets
+    // behind it, and the first part that fails there is shown in its file, open or not.
+    const behind = new Map<string, ReturnType<typeof setTimeout>>();
+    const walk = async (file: string): Promise<void> => {
+        try {
+            const found = await names.behind(findProject(path.dirname(file))!, file, each => typedText(server, each));
+            if (found) {
+                await checkAgain(server, left.set(found.files.map(uriOfFile), new Map([...found.findings].map(([each, of]) => [uriOfFile(each), of]))));
+            }
+        } catch (error) {
+            connection?.console.error(`MIG-Ace could not work out what the edit of ${file} does to the snippets behind it: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+        }
+    };
+    const scheduleWalk = (file: string): void => {
+        clearTimeout(behind.get(file));
+        behind.set(file, setTimeout(() => {
+            behind.delete(file);
+            working = working.then(() => walk(file));
+        }, pauseBehind));
     };
     const schedule = (file: string, after = pause): void => {
         clearTimeout(waiting.get(file));
+        // A walk that waits would hold this text back, and it is for the text before: it goes.
+        clearTimeout(behind.get(file));
         waiting.set(file, setTimeout(() => {
             waiting.delete(file);
-            working = working.then(() => check(file));
+            // Behind the newest snippet nothing stands, and nobody walks: an edit there costs what it cost.
+            working = working.then(() => check(file)).then(followed => (followed ? scheduleWalk(file) : undefined));
         }, after));
     };
     const isSnippetOfAProject = (file: string): boolean => file.endsWith(SNIPPET_ENDING) && findProject(path.dirname(file)) !== undefined;
@@ -489,7 +577,10 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
     });
     onAsked(server, lookAt);
     onClosed(server, file => {
-        started.delete(file);
+        // What was typed and not saved is gone: the snippets behind the file meet the file of the disk again.
+        if (started.delete(file) && findProject(path.dirname(file)) !== undefined) {
+            scheduleWalk(file);
+        }
         clearTimeout(waiting.get(file));
         waiting.delete(file);
         if (looking?.file === file) {
@@ -508,6 +599,11 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
         // The project file, a file of schema/, a release file and a baseline decide the names of every snippet that is open.
         if (/\.(yaml|sql)$/.test(file)) {
             openFiles(server).filter(file => started.has(file)).forEach(file => schedule(file));
+        }
+        // A snippet that changed on the disk: what it does to the snippets behind it may be another thing now.
+        // With the state before it in memory that costs a moment; without, nothing is done.
+        if (isSnippetOfAProject(file)) {
+            scheduleWalk(file);
         }
     });
 }
