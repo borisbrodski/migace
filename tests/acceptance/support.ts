@@ -52,6 +52,14 @@ export function grownBookshop(tables: number): string {
 }
 
 /**
+ * Whether an address that a language server wrote is the address of a file. Two programs write the same file in two
+ * ways: on Windows `file:///C:/…` and `file:///c%3A/…`.
+ */
+export function isFile(uri: string, file: string): boolean {
+    return path.relative(fileURLToPath(uri), file) === '';
+}
+
+/**
  * An environment with nothing of the computer that could change a result: no MIGACE_ variable,
  * no colours, a home folder and a folder for temporary files of its own.
  */

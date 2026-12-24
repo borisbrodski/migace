@@ -1,8 +1,9 @@
+import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { DocumentState } from 'langium';
 import { describe, expect, test } from 'vitest';
 import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
-import { checkAgain, startServer } from '../../src/lsp/server.js';
+import { checkAgain, startServer, typedText } from '../../src/lsp/server.js';
 import { createMigql, lines } from '../support.js';
 
 // M8.1-AC-06
@@ -70,3 +71,27 @@ describe('Checking documents again', () => {
         expect(one.state).toBe(DocumentState.Validated);
     });
 });
+
+// M8.1-AC-06
+describe('The text that an editor has for a file', () => {
+    test('is found whatever way the editor writes the address of the file', async () => {
+        const toServer = new PassThrough();
+        const fromServer = new PassThrough();
+        const server = startServer(toServer, fromServer);
+        const editor = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
+        editor.listen();
+        await editor.sendRequest('initialize', { processId: process.pid, rootUri: null, capabilities: {} });
+        await editor.sendNotification('initialized', {});
+        const file = path.resolve('/projects/book-shop/migrations/20260302-0900-a.migql.yaml');
+        // One editor writes a colon and a hyphen as they are, another as %3A and %2D; on Windows the letter of the drive is large or small.
+        const written = `file://${file.split(path.sep).join('/').replace(/^(?!\/)/, '/').replace('book-shop', 'book%2Dshop')}`;
+
+        await editor.sendNotification('textDocument/didOpen', { textDocument: { uri: written, languageId: 'migql', version: 1, text: 'migration: 20260302-0900-a\n' } });
+        await editor.sendRequest('textDocument/hover', { textDocument: { uri: written }, position: { line: 0, character: 0 } });
+
+        expect(typedText(server, file)).toBe('migration: 20260302-0900-a\n');
+        expect(typedText(server, path.resolve('/projects/book-shop/migrations/20260302-0900-b.migql.yaml'))).toBeUndefined();
+        editor.dispose();
+    });
+});
+

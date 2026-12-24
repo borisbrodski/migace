@@ -256,7 +256,7 @@
     {
       "name": "project: the typed text is not read",
       "file": "migql/src/project.ts",
-      "text": "    const textOf = (file: string) => options.texts?.(file) ?? fs.readFileSync(file, 'utf8');",
+      "text": "    const textOf = (file: string) => options.texts?.(asTheFolderIsWritten(root, file)) ?? fs.readFileSync(file, 'utf8');",
       "replacement": "    const textOf = (file: string) => fs.readFileSync(file, 'utf8');",
       "command": "cd migql && npx vitest run test/project/project.test.ts"
     },
@@ -567,6 +567,13 @@
       "text": "const LINKED = new Set(['node_modules', '.vscode-test']);",
       "replacement": "const LINKED = new Set(['node_modules']);",
       "command": "npx vitest run --config tools/vitest.config.ts break-series"
+    },
+    {
+      "name": "project with texts: a file is named as the library writes it",
+      "file": "migql/src/project.ts",
+      "text": "    return paths.join(folder, paths.relative(folder, file));",
+      "replacement": "    return file;",
+      "command": "cd migql && npx vitest run test/project/project.test.ts"
     }
   ]
 }

@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
-import { bookshopCopy, cleanEnvironment, MIG, mig } from './support.js';
+import { bookshopCopy, cleanEnvironment, isFile, MIG, mig } from './support.js';
 
 interface Diagnostic { message: string, severity: number, range: { start: { line: number, character: number } } }
 interface Published { uri: string, diagnostics: Diagnostic[] }
@@ -26,7 +26,7 @@ describe('mig ls', () => {
         const ended = new Promise<number | null>(resolve => server.on('exit', code => resolve(code)));
         const connection = createMessageConnection(new StreamMessageReader(server.stdout), new StreamMessageWriter(server.stdin));
         const reported = new Promise<Published>(resolve => connection.onNotification('textDocument/publishDiagnostics', (published: Published) => {
-            if (published.uri === uri && published.diagnostics.length > 0) {
+            if (isFile(published.uri, file) && published.diagnostics.length > 0) {
                 resolve(published);
             }
         }));
@@ -85,18 +85,18 @@ describe('mig ls', () => {
         await connection.sendNotification('initialized', {});
 
         await connection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'migql', version: 1, text: text('update order set noet = 1') } });
-        const wrongTable = await until(() => published.filter(each => each.uri === uri).at(-1)?.diagnostics.find(each => each.message.startsWith('The table')));
+        const wrongTable = await until(() => published.filter(each => isFile(each.uri, file)).at(-1)?.diagnostics.find(each => each.message.startsWith('The table')));
         await connection.sendNotification('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [{ text: text('update orders set noet = 1') }] });
-        const wrongColumn = await until(() => published.filter(each => each.uri === uri).at(-1)?.diagnostics.find(each => each.message.includes('no column')));
+        const wrongColumn = await until(() => published.filter(each => isFile(each.uri, file)).at(-1)?.diagnostics.find(each => each.message.includes('no column')));
         await connection.sendNotification('textDocument/didChange', { textDocument: { uri, version: 3 }, contentChanges: [{ text: text('update orders set ') }] });
-        await until(() => (published.filter(each => each.uri === uri).at(-1)?.diagnostics.some(each => each.message.includes('no column')) === false ? true : undefined));
+        await until(() => (published.filter(each => isFile(each.uri, file)).at(-1)?.diagnostics.some(each => each.message.includes('no column')) === false ? true : undefined));
         const offered = await connection.sendRequest<{ items: Array<{ label: string, detail?: string, data?: string }> }>('textDocument/completion', { textDocument: { uri }, position: { line: 6, character: 28 } });
 
         expect(wrongTable).toMatchObject({ message: 'The table order does not exist when this part runs. Did you mean orders, order_item or order_status?', severity: 1, range: { start: { line: 6, character: 17 } } });
         // The column of the first part is known in the second: it is the one that is close.
         expect(wrongColumn).toMatchObject({ message: 'The table orders has no column noet when this part runs. Did you mean note?', severity: 1, range: { start: { line: 6, character: 28 } } });
         expect(offered.items.filter(item => item.data === 'column').map(item => `${item.label}: ${item.detail}`)).toContain('note: character varying(200)');
-        expect(states.filter(each => each.uri === uri).map(each => each.state).slice(0, 2)).toEqual(['building', 'checked']);
+        expect(states.filter(each => isFile(each.uri, file)).map(each => each.state).slice(0, 2)).toEqual(['building', 'checked']);
         // The state is kept in a folder that git does not see.
         expect(fs.readdirSync(path.join(folder, '.migace', 'state')).filter(name => name.endsWith('.state'))).toHaveLength(1);
         expect(fs.readFileSync(path.join(folder, '.migace', 'state', '.gitignore'), 'utf8')).toBe('*\n');
@@ -125,7 +125,7 @@ describe('mig ls', () => {
         /** The findings that the editor shows for the file, once a publication fits. */
         const shown = async (fits: (diagnostics: Diagnostic[]) => boolean): Promise<Diagnostic[]> => {
             for (;;) {
-                const last = published.filter(each => each.uri === uri).at(-1);
+                const last = published.filter(each => isFile(each.uri, file)).at(-1);
                 if (last && fits(last.diagnostics)) {
                     return last.diagnostics;
                 }

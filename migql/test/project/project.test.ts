@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { loadProject, loadSnippetTexts } from '../../src/project.js';
+import { asTheFolderIsWritten, loadProject, loadSnippetTexts } from '../../src/project.js';
 import { lines, partWhen } from '../support.js';
 
 const folders: string[] = [];
@@ -181,6 +181,14 @@ describe('Checks across a project', () => {
 // M7.11-AC-06: the snippets of a release are in its release file, and in no folder
 // M8.1-AC-06: an editor checks what the author has typed, which is not yet in the file.
 describe('Loading a project with texts that stand in place of files', () => {
+    test('a file is named to the caller as the caller names the folder: on Windows a path comes back with a small letter for the drive', () => {
+        expect(asTheFolderIsWritten('C:\\Users\\Ada\\shop\\migrations', 'c:\\Users\\Ada\\shop\\migrations\\a.migql.yaml', path.win32))
+            .toBe('C:\\Users\\Ada\\shop\\migrations\\a.migql.yaml');
+        expect(asTheFolderIsWritten('C:\\Users\\Ada\\shop\\migrations', 'c:\\Users\\Ada\\shop\\archive\\2026\\a.migql.yaml', path.win32))
+            .toBe('C:\\Users\\Ada\\shop\\archive\\2026\\a.migql.yaml');
+        expect(asTheFolderIsWritten('/home/ada/shop/migrations', '/home/ada/shop/migrations/a.migql.yaml', path.posix)).toBe('/home/ada/shop/migrations/a.migql.yaml');
+    });
+
     test('a file is read as the text that is given for it, and the other files from the disk', async () => {
         const folder = folderWith({
             '20260302-0900-a.migql.yaml': snippet('20260302-0900-a', 'uid: SAME', ...DELETE),

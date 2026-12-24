@@ -69,6 +69,7 @@ export function openFiles(server: StartedServer): string[] {
 
 /** The text of a file as the editor has it now, or nothing for a file that is not open there. */
 export function typedText(server: StartedServer, file: string): string | undefined {
+    // The server keeps a document under its address in one form, whatever way the editor wrote it.
     return server.shared.workspace.TextDocuments.get(uriOfFile(file))?.getText();
 }
 

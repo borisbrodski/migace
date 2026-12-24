@@ -45,6 +45,15 @@ export interface Project {
     refresh(): Promise<void>;
 }
 
+/**
+ * A file as the one writes it who wrote the folder. The path of a URI comes back from the library with a small letter
+ * for the drive on Windows, where a caller has `C:`; a caller that keeps texts by the paths it built from the folder
+ * would not find them. `paths` is for a test.
+ */
+export function asTheFolderIsWritten(folder: string, file: string, paths: Pick<typeof path, 'join' | 'relative'> = path): string {
+    return paths.join(folder, paths.relative(folder, file));
+}
+
 /** The files of the disk, with a text of the caller in place of the content of a file where there is one. */
 class FilesWithTexts extends NodeFileSystemProvider {
     constructor(private readonly textOf: (file: string) => string) {
@@ -67,11 +76,11 @@ class FilesWithTexts extends NodeFileSystemProvider {
  */
 export async function loadProject(folder: string, options: { releases?: string, archive?: string, texts?: (file: string) => string | undefined } = {}): Promise<Project> {
     // The text of a file: what the caller gives for it, such as what an author has typed in an editor, or else the file.
-    const textOf = (file: string) => options.texts?.(file) ?? fs.readFileSync(file, 'utf8');
+    const root = path.resolve(folder);
+    const textOf = (file: string) => options.texts?.(asTheFolderIsWritten(root, file)) ?? fs.readFileSync(file, 'utf8');
     const { shared, migql } = createMigqlServices({ fileSystemProvider: () => new FilesWithTexts(textOf) });
     const documents = shared.workspace.LangiumDocuments;
     const builder = shared.workspace.DocumentBuilder;
-    const root = path.resolve(folder);
     const guard = migql.releases.ReleaseGuard;
     guard.folder = options.releases === undefined ? undefined : path.resolve(options.releases);
     const archive = options.archive === undefined ? undefined : path.resolve(options.archive);

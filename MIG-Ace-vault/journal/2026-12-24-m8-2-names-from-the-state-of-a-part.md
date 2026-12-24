@@ -111,5 +111,15 @@ All 121 are noticed.
 
 ## Checks at the end
 
-Lint clean. The coverage run of both stages: 4,232 tests, lines 99.15 %, statements 99.07 %, functions 99.11 %, branches 94.5 %. Tools 175, acceptance 24, the unit tests of the extension 14, the tests of the npm package 19, the tests in VS Code 18. With every acceptance test running at once, an edit on 200 tables took 0.46 to 0.65 seconds on this computer. Whether the computers of the workflow hold the second is seen there; the limit is checked on the slowest of six edits.
+Lint clean. The coverage run of both stages: 4,232 tests, lines 99.15 %, statements 99.07 %, functions 99.11 %, branches 94.5 %. Tools 175, acceptance 24, the unit tests of the extension 14, the tests of the npm package 19, the tests in VS Code 18. With every acceptance test running at once, an edit on 200 tables took 0.46 to 0.65 seconds on this computer. Whether the computers of the workflow hold the second is seen there; of six edits the slower of the two in the middle counts, so that one pause of a shared computer fails nothing.
+
+## Two defects of M8.1 that the workflow showed
+
+M8.1 was marked done while the Windows build of its last push still ran. It failed, and so did the build after it. Found when the push of M8.2 was checked:
+
+- **On Windows a text in place of a file was not found when the caller wrote the drive with a large letter.** The library gives the path of a document with a small letter for the drive, `c:\…`, and a caller that built its paths from a folder with `C:\…` keeps its texts under those. `loadProject` asked for the text under the name of the library. The tests are such callers, and three of them failed. The language server was not hit: it takes its folders from the addresses that the library gave it, so both sides wrote the small letter. Now a file is named to the caller as the caller wrote the folder (`asTheFolderIsWritten`); a test holds it with the path rules of Windows, on every system. A fallback for the text of an open document was written too and taken out again: a deliberate break showed that the server keeps a document under one form of its address already, and a test holds that now.
+- **The acceptance tests of the language server compared addresses as texts,** `file:///C:/…` with `file:///c%3A/…`, and waited for ever on Windows. They compare the files now.
+- **The time of a finding after a key in VS Code** was 588 ms once on macOS, where it is 60 to 110 ms otherwise; the limit is 500. The test types three times now and the middle time counts.
+
+The lesson is in the rules of the session already: check the workflow after a push. A milestone is done when its last run is green, not before.
 

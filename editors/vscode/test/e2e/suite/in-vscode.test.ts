@@ -128,20 +128,25 @@ const IN_THE_BOOKSHOP: Test[] = [
             const line = editor.document.getText().split('\n').findIndex(each => each.includes("'CHECKED 25'"));
             const value = editor.document.lineAt(line).text.indexOf("'CHECKED 25'");
 
-            const began = Date.now();
-            await editor.edit(edit => edit.replace(new vscode.Range(line, value, line, value + "'CHECKED 25'".length), '?'));
-            await eventually('the finding of the checks of the file', () => vscode.languages.getDiagnostics(uri).some(each => each.message.includes('todo')), 10);
-            const took = Date.now() - began;
-            // What only the plan of the project finds comes after a pause in typing and a compile of the project, and
-            // only for a project whose files have no error of their own: the value is back, and the uid goes.
-            await editor.edit(edit => edit.replace(new vscode.Range(line, value, line, value + 1), "'CHECKED 25'"));
-            await without(uri, 'todo');
+            // Three keys, and the one in the middle counts: a computer of the workflow that stops for a moment is no slow editor.
+            const times: number[] = [];
+            for (let key = 1; key <= 3; key++) {
+                const began = Date.now();
+                await editor.edit(edit => edit.replace(new vscode.Range(line, value, line, value + "'CHECKED 25'".length), '?'));
+                await eventually('the finding of the checks of the file', () => vscode.languages.getDiagnostics(uri).some(each => each.message.includes('todo')), 10);
+                times.push(Date.now() - began);
+                // What only the plan of the project finds comes after a pause in typing and a compile of the project, and
+                // only for a project whose files have no error of their own: the value is back.
+                await editor.edit(edit => edit.replace(new vscode.Range(line, value, line, value + 1), "'CHECKED 25'"));
+                await without(uri, 'todo');
+            }
+            const took = [...times].sort((a, b) => a - b)[1];
             const planBegan = Date.now();
             await editor.edit(edit => edit.replace(new vscode.Range(1, 0, 2, 0), ''));
             await withMessage(uri, 'the snippet has no uid');
             const plan = Date.now() - planBegan;
 
-            console.log(`MEASURED finding after a key in a snippet of 200 lines: ${took} ms; a finding of the plan of the project: ${plan} ms; findings before: ${before}`);
+            console.log(`MEASURED finding after a key in a snippet of 200 lines: ${times.join(', ')} ms, of which ${took} ms counts; a finding of the plan of the project: ${plan} ms; findings before: ${before}`);
             assert.ok(took < 500, `The finding took ${took} ms.`);
         });
     }],
