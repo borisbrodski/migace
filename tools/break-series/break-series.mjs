@@ -69,30 +69,75 @@ export const BREAKS = [
 /** What is not copied: the history, what tools write, and the folders that are linked. */
 const LEFT_OUT = new Set(['.git', 'node_modules', '.vscode-test', 'coverage', 'reports', '.stryker-tmp', 'website', 'MIG-Ace-vault']);
 
-/** Folders that the series only reads, and that are large: the installed packages, and the VS Code that the tests of the extension downloaded. */
-const LINKED = new Set(['node_modules', '.vscode-test']);
+/** The VS Code that the tests of the extension downloaded: large, only read, and linked as a whole. */
+const LINKED = new Set(['.vscode-test']);
+
+/** A folder of installed packages: its packages are linked one by one. */
+const PACKAGES = 'node_modules';
 
 /**
  * Copies the repository as it is, changes that are not committed included, into a folder of its own.
- * The folders of installed packages are links to those of the repository: the series changes no package.
+ * The installed packages are links to those of the repository: the series changes no package. A package that is
+ * a folder of the repository itself is the folder of the copy, so that a break in it is seen from every package.
  */
 export function copyRepository(root, target) {
     fs.cpSync(root, target, {
         recursive: true,
         filter: source => !LEFT_OUT.has(path.basename(source)),
     });
-    linkLargeFolders(root, target);
+    linkLargeFolders(root, target, { root: fs.realpathSync(root), target });
 }
 
-function linkLargeFolders(from, to) {
+function linkLargeFolders(from, to, ends) {
     for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
-        if (!entry.isDirectory() || (LEFT_OUT.has(entry.name) && !LINKED.has(entry.name))) {
+        const [source, copy] = [path.join(from, entry.name), path.join(to, entry.name)];
+        if (!entry.isDirectory() || (LEFT_OUT.has(entry.name) && !LINKED.has(entry.name) && entry.name !== PACKAGES)) {
             continue;
         }
         if (LINKED.has(entry.name)) {
-            fs.symlinkSync(path.join(from, entry.name), path.join(to, entry.name), 'junction');
+            fs.symlinkSync(source, copy, 'junction');
+        } else if (entry.name === PACKAGES) {
+            linkPackages(source, copy, ends);
         } else {
-            linkLargeFolders(path.join(from, entry.name), path.join(to, entry.name));
+            linkLargeFolders(source, copy, ends);
+        }
+    }
+}
+
+/** Links the packages of a folder one by one. The packages of a scope and the commands are folders of the copy too. */
+function linkPackages(from, to, ends) {
+    fs.mkdirSync(to);
+    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+        const [source, copy] = [path.join(from, entry.name), path.join(to, entry.name)];
+        const own = entry.isSymbolicLink() ? withinRepository(source, ends) : undefined;
+        if (own !== undefined) {
+            fs.symlinkSync(path.join(ends.target, own), copy, 'junction');
+        } else if (entry.isDirectory() && entry.name === '.bin') {
+            copyCommands(source, copy);
+        } else if (entry.isDirectory() && entry.name.startsWith('@')) {
+            linkPackages(source, copy, ends);
+        } else if (entry.isDirectory() || entry.isSymbolicLink()) {
+            fs.symlinkSync(source, copy, 'junction');
+        } else {
+            fs.copyFileSync(source, copy);
+        }
+    }
+}
+
+/** Where in the repository a link among the packages leads, if it leads to a folder of the repository itself. */
+function withinRepository(link, ends) {
+    const inside = path.relative(ends.root, fs.realpathSync(link));
+    return inside.startsWith('..') || path.isAbsolute(inside) ? undefined : inside;
+}
+
+/** The commands of the packages: a link points as it did, from the folder of the copy; a file is copied. */
+function copyCommands(from, to) {
+    fs.mkdirSync(to);
+    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+        if (entry.isSymbolicLink()) {
+            fs.symlinkSync(fs.readlinkSync(path.join(from, entry.name)), path.join(to, entry.name));
+        } else {
+            fs.copyFileSync(path.join(from, entry.name), path.join(to, entry.name));
         }
     }
 }

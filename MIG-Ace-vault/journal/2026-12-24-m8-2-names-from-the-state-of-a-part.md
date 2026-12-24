@@ -216,3 +216,25 @@ The pause at the start stays all the same: it costs nothing that anybody waits f
 
 Every criterion is built and held by tests. In the last two runs of the workflow everything of M8.2 is green on the three systems: the tests of both stages, the acceptance tests with the two measurements, the samples, the package, the tests in VS Code with the names. An edit on 200 tables gives checked names after 0.31 to 0.76 seconds there, in 36 edits of two runs. The one red job is the start of the extension on macOS, which is M8.1-AC-13 and question 140.
 
+
+## Afterwards: basic answers while the state is built
+
+The owner asked on 24 December that the language server answers the basic requests while the state is built: syntax errors and the completion of keywords. Until then the acceptance test asked for hover only. Measured with a real `mig ls` on this computer, between "building" and "checked" of the first state of a process, in 51 to 61 rounds per run:
+
+| Request | The slowest answer |
+|---|---|
+| A syntax error after an edit | 27 to 71 ms |
+| Completion of keys and keywords | 10 to 22 ms |
+| Hover | 1 to 3 ms |
+
+So it held already, and no code changed. The acceptance test now types an unfinished statement in every round and asks for completion, with the limit of one second that the hover had. A test of the fast stage holds the names back and shows that the syntax error and the completion arrive all the same. Deliberate breaks that the tests notice: the database in the thread of the server, the names worked out under the lock of the workspace, a pause of 1.5 seconds in the validator and one of 0.6 seconds in the completion.
+
+How the editor shows which of the two states holds was question 147; the owner answered it the same day, see [Answers after M7.5](../decisions/answers-after-m7-5.md).
+
+## A gap of the break series: a built `mig` of the copy loaded the packages of the repository
+
+Found with these breaks. The copy of the repository linked every `node_modules` as a whole. In the folder of the root, the packages of MIG-Ace itself are links to the folders of the repository (`node_modules/@openbrod/migace-core` leads to `core`). So a `mig` that was built in the copy loaded the other packages from the repository, and a break in `core/`, `migql/` or `databases/` was invisible to the acceptance tests and to the tests of the package.
+
+No break of the files was touched by it: the tests of the fast and the slow stage read the sources of the other packages through an alias, and every break that an acceptance test has to notice is in `cli/`. But a break of that kind, written later, would have been "not noticed" for no reason, or worse, the run on the code as it is would have tested the wrong code.
+
+Corrected: the packages are linked one by one. A link that leads to a folder of the repository becomes a link to the same folder of the copy; the packages of a scope and the commands (`.bin`) are folders of the copy, so that a link among them leads into the copy too. Two tests and seven breaks hold it, and a break in `databases/postgresql/src/names.ts` is noticed by the acceptance test of the language server with a `mig` built in the copy.

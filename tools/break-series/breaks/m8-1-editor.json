@@ -564,8 +564,57 @@
     {
       "name": "break series: the downloaded VS Code is copied",
       "file": "tools/break-series/break-series.mjs",
-      "text": "const LINKED = new Set(['node_modules', '.vscode-test']);",
-      "replacement": "const LINKED = new Set(['node_modules']);",
+      "text": "const LINKED = new Set(['.vscode-test']);",
+      "replacement": "const LINKED = new Set([]);",
+      "command": "npx vitest run --config tools/vitest.config.ts break-series"
+    },
+    {
+      "name": "break series: a package of the repository itself stays the one of the repository",
+      "file": "tools/break-series/break-series.mjs",
+      "text": "path.join(ends.target, own), copy",
+      "replacement": "source, copy",
+      "command": "npx vitest run --config tools/vitest.config.ts break-series"
+    },
+    {
+      "name": "break series: a link that leads out of the repository is taken for a folder of it",
+      "file": "tools/break-series/break-series.mjs",
+      "text": "inside.startsWith('..') || path.isAbsolute(inside) ? undefined : inside",
+      "replacement": "inside",
+      "command": "npx vitest run --config tools/vitest.config.ts break-series"
+    },
+    {
+      "name": "break series: the commands of the packages are linked as a whole",
+      "file": "tools/break-series/break-series.mjs",
+      "text": "entry.isDirectory() && entry.name === '.bin'",
+      "replacement": "false",
+      "command": "npx vitest run --config tools/vitest.config.ts break-series"
+    },
+    {
+      "name": "break series: the packages of a scope are linked as a whole",
+      "file": "tools/break-series/break-series.mjs",
+      "text": "entry.isDirectory() && entry.name.startsWith('@')",
+      "replacement": "false",
+      "command": "npx vitest run --config tools/vitest.config.ts break-series"
+    },
+    {
+      "name": "break series: a file among the packages is not copied",
+      "file": "tools/break-series/break-series.mjs",
+      "text": "        } else {\n            fs.copyFileSync(source, copy);\n        }\n    }\n}\n\n/** Where",
+      "replacement": "        }\n    }\n}\n\n/** Where",
+      "command": "npx vitest run --config tools/vitest.config.ts break-series"
+    },
+    {
+      "name": "break series: a link among the commands is copied as a file",
+      "file": "tools/break-series/break-series.mjs",
+      "text": "if (entry.isSymbolicLink()) {\n            fs.symlinkSync(fs.readlinkSync(",
+      "replacement": "if (false) {\n            fs.symlinkSync(fs.readlinkSync(",
+      "command": "npx vitest run --config tools/vitest.config.ts break-series"
+    },
+    {
+      "name": "break series: the folder of packages is left out",
+      "file": "tools/break-series/break-series.mjs",
+      "text": "entry.name !== PACKAGES)) {",
+      "replacement": "true)) {",
       "command": "npx vitest run --config tools/vitest.config.ts break-series"
     },
     {

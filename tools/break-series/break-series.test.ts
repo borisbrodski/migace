@@ -29,6 +29,7 @@ function repository(): string {
     fs.writeFileSync(path.join(folder, 'migql/test/expected.sql'), 'expected');
     fs.mkdirSync(path.join(folder, 'migql/node_modules/some-package'), { recursive: true });
     fs.mkdirSync(path.join(folder, 'node_modules/vitest'), { recursive: true });
+    fs.writeFileSync(path.join(folder, 'node_modules/vitest/package.json'), '{}');
     fs.mkdirSync(path.join(folder, '.git'), { recursive: true });
     fs.writeFileSync(path.join(folder, '.git/HEAD'), 'ref');
     return folder;
@@ -56,10 +57,58 @@ describe('The break series', () => {
         copyRepository(original, copy);
 
         expect(fs.readFileSync(path.join(copy, 'databases/postgresql/src/script.ts'), 'utf8')).toBe('the script');
-        expect(fs.lstatSync(path.join(copy, 'node_modules')).isSymbolicLink()).toBe(true);
-        expect(fs.lstatSync(path.join(copy, 'migql/node_modules')).isSymbolicLink()).toBe(true);
-        expect(fs.existsSync(path.join(copy, 'node_modules/vitest'))).toBe(true);
+        expect(fs.lstatSync(path.join(copy, 'node_modules/vitest')).isSymbolicLink()).toBe(true);
+        expect(fs.lstatSync(path.join(copy, 'migql/node_modules/some-package')).isSymbolicLink()).toBe(true);
+        expect(fs.readFileSync(path.join(copy, 'node_modules/vitest/package.json'), 'utf8')).toBe('{}');
         expect(fs.existsSync(path.join(copy, '.git'))).toBe(false);
+    });
+
+    // Found on 24 December 2026: with the whole folder of packages linked, a built `mig` of the copy loaded the packages
+    // of the repository, and a break in one of them was invisible to the tests of another package.
+    test('a package that is a folder of the repository itself is, in the copy, the folder of the copy', () => {
+        const original = repository();
+        fs.mkdirSync(path.join(original, 'core/out'), { recursive: true });
+        fs.writeFileSync(path.join(original, 'core/out/index.js'), 'the code');
+        fs.mkdirSync(path.join(original, 'node_modules/@openbrod'));
+        fs.symlinkSync(path.join(original, 'core'), path.join(original, 'node_modules/@openbrod/migace-core'), 'junction');
+        fs.mkdirSync(path.join(original, 'node_modules/@types/node'), { recursive: true });
+        fs.writeFileSync(path.join(original, 'node_modules/.package-lock.json'), 'the lock');
+        const elsewhere = temporary();
+        fs.symlinkSync(elsewhere, path.join(original, 'node_modules/linked-by-hand'), 'junction');
+        const copy = path.join(temporary(), 'copy');
+
+        copyRepository(original, copy);
+        fs.writeFileSync(path.join(copy, 'core/out/index.js'), 'a break');
+
+        expect(fs.realpathSync(path.join(copy, 'node_modules/linked-by-hand'))).toBe(fs.realpathSync(elsewhere));
+
+        expect(fs.readFileSync(path.join(copy, 'node_modules/@openbrod/migace-core/out/index.js'), 'utf8')).toBe('a break');
+        expect(fs.readFileSync(path.join(original, 'node_modules/@openbrod/migace-core/out/index.js'), 'utf8')).toBe('the code');
+        expect(fs.realpathSync(path.join(copy, 'node_modules/@types/node'))).toBe(fs.realpathSync(path.join(original, 'node_modules/@types/node')));
+        expect(fs.readFileSync(path.join(copy, 'node_modules/.package-lock.json'), 'utf8')).toBe('the lock');
+    });
+
+    test('the commands of the packages are those of the copy: a link among them points as it did, from its own folder', () => {
+        const original = repository();
+        fs.mkdirSync(path.join(original, 'cli/out'), { recursive: true });
+        fs.writeFileSync(path.join(original, 'cli/out/start.js'), 'the command');
+        fs.mkdirSync(path.join(original, 'node_modules/@openbrod'));
+        fs.symlinkSync(path.join(original, 'cli'), path.join(original, 'node_modules/@openbrod/migace-cli'), 'junction');
+        fs.mkdirSync(path.join(original, 'node_modules/.bin'));
+        fs.writeFileSync(path.join(original, 'node_modules/.bin/mig.cmd'), 'node ..\\@openbrod\\migace-cli\\out\\start.js');
+        const linked = process.platform !== 'win32';
+        if (linked) {
+            fs.symlinkSync('../@openbrod/migace-cli/out/start.js', path.join(original, 'node_modules/.bin/mig'));
+        }
+        const copy = path.join(temporary(), 'copy');
+
+        copyRepository(original, copy);
+        fs.writeFileSync(path.join(copy, 'cli/out/start.js'), 'a break');
+
+        expect(fs.readFileSync(path.join(copy, 'node_modules/.bin/mig.cmd'), 'utf8')).toContain('migace-cli');
+        if (linked) {
+            expect(fs.readFileSync(path.join(copy, 'node_modules/.bin/mig'), 'utf8')).toBe('a break');
+        }
     });
 
     // M8.1-AC-11: the tests of the extension download a VS Code of several hundred megabytes into their folder.
