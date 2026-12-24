@@ -155,3 +155,27 @@ describe('The PGlite of MIG-Ace', () => {
         expect(installed('@electric-sql/pglite-tools').peerDependencies?.['@electric-sql/pglite']).toBe(tool['@electric-sql/pglite']);
     });
 });
+
+// M8.2-AC-02
+describe('A database that is kept as its files', () => {
+    test('comes back with everything it had, as another database, and the first one goes on', async () => {
+        const first = await PGLITE.create();
+        await first.send("create table orders (id bigint primary key, note varchar(200)); insert into orders values (1, 'kept')");
+
+        const files = await first.keep!();
+        await first.send('drop table orders');
+        const second = await PGLITE.restore!(files);
+
+        expect(await second.query('select id, note from orders')).toEqual([{ id: 1, note: 'kept' }]);
+        await second.send('alter table orders add column later date');
+        expect(await first.query("select count(*)::int as tables from pg_tables where tablename = 'orders'")).toEqual([{ tables: 0 }]);
+        // The files are small enough to keep one for each snippet that is edited.
+        expect(files.byteLength).toBeLessThan(8 * 1024 * 1024);
+        await first.close();
+        await second.close();
+    });
+
+    test('files that are no database are refused', async () => {
+        await expect(PGLITE.restore!(new Uint8Array([1, 2, 3, 4]))).rejects.toThrow();
+    });
+});

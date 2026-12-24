@@ -14,6 +14,11 @@ export interface Database {
     load(sql: string): Promise<void>;
     /** The whole database as SQL that `load` reads again. */
     dump(): Promise<string>;
+    /**
+     * The whole database as files that `restore` of its provider makes a database of again, in a fraction of the time
+     * that building it took. Only a database in the process has this.
+     */
+    keep?(): Promise<Uint8Array>;
     /** Ends the database; nothing of it stays. */
     close(): Promise<void>;
 }
@@ -22,6 +27,8 @@ export interface Database {
 export interface DatabaseProvider {
     /** An empty database. */
     create(): Promise<Database>;
+    /** A database from the files that `keep` gave, of the same version of the engine. Fails for anything else. */
+    restore?(files: Uint8Array): Promise<Database>;
     /** What the databases are, for a message: `PostgreSQL 18.7 (PGlite 0.5.17)`. */
     describe(): Promise<{ text: string, majorVersion: number }>;
 }

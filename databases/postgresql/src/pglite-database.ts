@@ -25,6 +25,10 @@ export const PGLITE: DatabaseProvider = {
         }
         return pgliteDatabase(await PGlite.create({ loadDataDir: await cluster }));
     },
+    async restore(files: Uint8Array): Promise<Database> {
+        const { PGlite } = await import('@electric-sql/pglite');
+        return pgliteDatabase(await PGlite.create({ loadDataDir: new Blob([files as Uint8Array<ArrayBuffer>]) }));
+    },
     describe() {
         // The version cannot change while the process runs.
         described ??= describeEngine();
@@ -85,6 +89,10 @@ function pgliteDatabase(pg: PGlite): Database {
             // pg_dump leaves the session in a transaction that only reads. It ends here, so that the database can go on.
             await pg.exec('rollback');
             return dump;
+        },
+        async keep() {
+            // Compressed, the files of a schema of 200 tables are 5 MB in place of 45.
+            return new Uint8Array(await (await pg.dumpDataDir('gzip')).arrayBuffer());
         },
         async close() {
             await pg.close();

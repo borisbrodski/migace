@@ -1,8 +1,17 @@
 import type { Database, SchemaNames } from '@openbrod/migace-core';
 import { readNames } from './names.js';
 
-/** A part of a snippet for a run that only wants to know the names: its statements, or why it is not run here. */
-export type PartToRun = { sql: string[] } | { skipped: string };
+/** A statement of a part, with the columns, as `table.column`, that it drops or gives another type. */
+export interface StepToRun {
+    sql: string;
+    columns?: string[];
+}
+
+/**
+ * A part of a snippet for a run that only wants to know the names: its statements, its condition as SQL, and the
+ * snippet and name under which a later condition `ran` finds it. Or why the part is not run here.
+ */
+export type PartToRun = { steps: StepToRun[], when?: string, ran?: { uid: string, part: string } } | { skipped: string };
 
 /** A name that PostgreSQL did not find: a table, or a column, with its table where PostgreSQL names it. */
 export interface MissingName {
@@ -11,18 +20,76 @@ export interface MissingName {
     table?: string;
 }
 
-export interface StatesOfParts {
+export interface PartsRun {
+    /** The part at which the run stopped: it failed, or it is not run here. With the name that PostgreSQL missed, when that is why. */
+    stopped?: { part: number, message: string, missing?: MissingName };
+    /** The parts whose condition asks for rows. The database of an editor has none, so they were not run, and the run went on. */
+    undecided: number[];
+}
+
+export interface StatesOfParts extends PartsRun {
     /**
      * The names that each part meets, by the index of the part. Behind the part that stopped the run they are those
      * before that part: nothing later is known.
      */
     before: SchemaNames[];
-    /** The part at which the run stopped: it failed, or it is not run here. With the name that PostgreSQL missed, when that is why. */
-    stopped?: { part: number, message: string, missing?: MissingName };
 }
 
 const UNDEFINED_TABLE = '42P01';
 const UNDEFINED_COLUMN = '42703';
+/** The schema with what a run for names records: nothing of it is in the names of the schema of the project. */
+const OWN_SCHEMA = 'migace_editor';
+
+const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
+const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
+
+/**
+ * Makes a database ready for runs that want the names: the schema of the project is the schema of the session, and
+ * the questions of a condition have their answers. `ran` knows the parts that the ledger has as done and the parts
+ * that such a run recorded. `has_rows` has no answer: the database has no rows. A database that was restored from
+ * its files needs this again, because the functions belong to the session.
+ */
+export async function openForNames(database: Database, schema: string, ledgerPrefix: string): Promise<void> {
+    const ledger = `${quoted(schema)}.${quoted(`${ledgerPrefix}part_run`)}`;
+    await database.send(`
+        set search_path to ${quoted(schema)};
+        set client_min_messages to warning;
+        create schema if not exists ${OWN_SCHEMA};
+        create table if not exists ${OWN_SCHEMA}.ran (uid text not null, part text not null);
+        create or replace function pg_temp.migace_has_rows(p_table text) returns boolean language sql as 'select null::boolean';
+        create or replace function pg_temp.migace_ran(p_uid text, p_names text[]) returns boolean language plpgsql as $migace$
+        declare
+            v_done boolean := false;
+        begin
+            if to_regclass(${literal(ledger)}) is not null then
+                execute 'select exists (select 1 from ${ledger} r where r.snippet_uid = $1 and r.part = any($2) and r.state = ''done'' and r.step = r.steps)'
+                    into v_done using p_uid, p_names;
+            end if;
+            return v_done or exists (select 1 from ${OWN_SCHEMA}.ran n where n.uid = p_uid and n.part = any(p_names));
+        end
+        $migace$;
+    `);
+}
+
+/**
+ * Runs parts for good, in their order: the parts before a snippet, on a database that `openForNames` made ready.
+ * The run ends at the first part that fails or is not run here; what the parts before it did stays.
+ */
+export async function runParts(database: Database, schema: string, ledgerPrefix: string, parts: PartToRun[]): Promise<PartsRun> {
+    const undecided: number[] = [];
+    for (const [index, part] of parts.entries()) {
+        await database.send('begin');
+        const outcome = await runPart(database, schema, part);
+        await database.send(typeof outcome === 'object' ? 'rollback' : 'commit');
+        if (typeof outcome === 'object') {
+            return { undecided, stopped: { part: index, ...outcome } };
+        }
+        if (outcome === 'undecided') {
+            undecided.push(index);
+        }
+    }
+    return { undecided };
+}
 
 /**
  * Runs the parts of a snippet on a database that is at the state before the snippet, and reads the names before each
@@ -35,32 +102,80 @@ const UNDEFINED_COLUMN = '42703';
  */
 export async function statesOfParts(database: Database, schema: string, ledgerPrefix: string, parts: PartToRun[]): Promise<StatesOfParts> {
     const before: SchemaNames[] = [];
+    const undecided: number[] = [];
     let stopped: StatesOfParts['stopped'];
     await database.send('begin');
     try {
         for (const [index, part] of parts.entries()) {
-            const names = stopped ? before[stopped.part] : await readNames(database, schema, ledgerPrefix);
-            before.push(names);
+            before.push(stopped ? before[stopped.part] : await readNames(database, schema, ledgerPrefix));
             if (stopped) {
                 continue;
             }
-            if ('skipped' in part) {
-                stopped = { part: index, message: part.skipped };
-                continue;
-            }
-            try {
-                for (const statement of part.sql) {
-                    await database.send(inATransaction(statement));
-                }
-            } catch (error) {
-                const missing = missingName(error);
-                stopped = { part: index, message: (error as Error).message, ...(missing ? { missing } : {}) };
+            const outcome = await runPart(database, schema, part);
+            if (typeof outcome === 'object') {
+                stopped = { part: index, ...outcome };
+            } else if (outcome === 'undecided') {
+                undecided.push(index);
             }
         }
     } finally {
         await database.send('rollback');
     }
-    return { before, ...(stopped ? { stopped } : {}) };
+    return { before, undecided, ...(stopped ? { stopped } : {}) };
+}
+
+type Outcome = 'ran' | 'left out' | 'undecided' | { message: string, missing?: MissingName };
+
+/** Runs one part in the transaction of the caller. After a failure the transaction takes nothing more. */
+async function runPart(database: Database, schema: string, part: PartToRun): Promise<Outcome> {
+    if ('skipped' in part) {
+        return { message: part.skipped };
+    }
+    try {
+        if (part.when !== undefined) {
+            const [{ holds }] = await database.send(`select (${part.when}) as holds`);
+            if (holds !== true) {
+                return holds === false ? 'left out' : 'undecided';
+            }
+        }
+        for (const step of part.steps) {
+            for (const column of step.columns ?? []) {
+                await clearUsersOf(database, schema, column);
+            }
+            await database.send(inATransaction(step.sql));
+        }
+        if (part.ran) {
+            await database.query(`insert into ${OWN_SCHEMA}.ran (uid, part) values ($1, $2)`, [part.ran.uid, part.ran.part]);
+        }
+        return 'ran';
+    } catch (error) {
+        const missing = missingName(error);
+        return { message: (error as Error).message, ...(missing ? { missing } : {}) };
+    }
+}
+
+/**
+ * Drops the views that use a column, and the functions and procedures whose body PostgreSQL ties to it, with what is
+ * built on them: a run takes them away before the step that drops the column or gives it another type. A materialized
+ * view stays, as in a run, where the step then fails.
+ */
+async function clearUsersOf(database: Database, schema: string, column: string): Promise<void> {
+    const dot = column.indexOf('.');
+    const users = await database.query(`
+        with place as (
+            select c.oid as relation, a.attnum from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid
+            where n.nspname = $1 and c.relname = $2 and a.attname = $3 and a.attnum > 0 and not a.attisdropped
+        )
+        select 'view' as kind, v.oid::regclass::text as name from place p
+        join pg_depend d on d.refclassid = 'pg_class'::regclass and d.refobjid = p.relation and d.refobjsubid = p.attnum and d.classid = 'pg_rewrite'::regclass
+        join pg_rewrite r on r.oid = d.objid join pg_class v on v.oid = r.ev_class and v.relkind = 'v' and v.oid <> p.relation
+        union
+        select 'routine', f.oid::regprocedure::text from place p
+        join pg_depend d on d.refclassid = 'pg_class'::regclass and d.refobjid = p.relation and d.refobjsubid = p.attnum and d.classid = 'pg_proc'::regclass
+        join pg_proc f on f.oid = d.objid`, [schema, column.slice(0, dot), column.slice(dot + 1)]) as Array<{ kind: string, name: string }>;
+    for (const user of users) {
+        await database.send(`drop ${user.kind} if exists ${user.name} cascade`);
+    }
 }
 
 /** The statement in the form that a transaction takes: an index is built and dropped without "concurrently". */

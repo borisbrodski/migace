@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Database } from '@openbrod/migace-core';
-import { PGLITE, readNames, statesOfParts } from '../src/index.js';
+import { openForNames, type PartToRun, PGLITE, readNames, runParts, statesOfParts } from '../src/index.js';
 
 const databases: Database[] = [];
 afterEach(async () => {
@@ -13,11 +13,13 @@ async function bookshop(): Promise<Database> {
     const database = await PGLITE.create();
     databases.push(database);
     await database.send(BEFORE);
+    await openForNames(database, 'public', 'mig_');
     return database;
 }
 
 const columns = (names: ReadonlyMap<string, ReadonlyMap<string, string>>, table: string) => [...(names.get(table)?.keys() ?? [])];
-const run = (database: Database, ...parts: Array<string[] | undefined>) => statesOfParts(database, 'public', 'mig_', parts.map(sql => (sql ? { sql } : { skipped: 'a native part for another database' })));
+const part = (...sql: string[]): PartToRun => ({ steps: sql.map(each => ({ sql: each })) });
+const run = (database: Database, ...parts: Array<string[] | undefined>) => statesOfParts(database, 'public', 'mig_', parts.map(sql => (sql ? part(...sql) : { skipped: 'a native part for another database' })));
 
 // M8.2-AC-03
 describe('The names before each part of a snippet', () => {
@@ -46,7 +48,7 @@ describe('The names before each part of a snippet', () => {
     });
 
     test('a snippet without a part has no state, and changes nothing', async () => {
-        expect(await run(await bookshop())).toEqual({ before: [] });
+        expect(await run(await bookshop())).toEqual({ before: [], undecided: [] });
     });
 });
 
@@ -107,5 +109,121 @@ describe('A statement that cannot run in a transaction', () => {
 
         expect(stopped).toBeUndefined();
         expect(before).toHaveLength(4);
+    });
+});
+
+// M8.2-AC-01
+describe('A part with a condition', () => {
+    test('runs when its condition holds in the database, and is left out when it does not', async () => {
+        const database = await bookshop();
+
+        const { before, stopped, undecided } = await statesOfParts(database, 'public', 'mig_', [
+            { steps: [{ sql: 'alter table orders add column ship_by date' }], when: "exists (select 1 from information_schema.columns where table_name = 'orders' and column_name = 'note')" },
+            { steps: [{ sql: 'alter table orders add column never date' }], when: "exists (select 1 from information_schema.columns where table_name = 'orders' and column_name = 'remark')" },
+            part('select 1'),
+        ]);
+
+        expect(stopped).toBeUndefined();
+        expect(undecided).toEqual([]);
+        expect(columns(before[2], 'orders')).toEqual(['id', 'total_cents', 'note', 'ship_by']);
+    });
+
+    test('"ran" knows the parts of this run and the parts that the ledger of the database has as done', async () => {
+        const database = await bookshop();
+        await database.send(`create table mig_part_run (snippet_uid text, part text, state text, step integer, steps integer);
+            insert into mig_part_run values ('01A', 'in-the-ledger', 'done', 1, 1), ('01A', 'half-done', 'done', 1, 2), ('01A', 'failed', 'failed', 1, 1)`);
+        const after = (uid: string, name: string, column: string): PartToRun => ({ steps: [{ sql: `alter table orders add column ${column} date` }], when: `pg_temp.migace_ran('${uid}', array['${name}'])` });
+
+        const { before } = await statesOfParts(database, 'public', 'mig_', [
+            { steps: [{ sql: 'select 1' }], ran: { uid: '01B', part: 'first' } },
+            after('01B', 'first', 'after_first'), after('01B', 'second', 'after_second'), after('01A', 'in-the-ledger', 'after_ledger'), after('01A', 'half-done', 'after_half'), after('01A', 'failed', 'after_failed'),
+            { steps: [{ sql: 'alter table orders add column x date' }], when: 'false', ran: { uid: '01B', part: 'left-out' } },
+            after('01B', 'left-out', 'after_left_out'),
+            part('select 1'),
+        ]);
+
+        expect(columns(before.at(-1)!, 'orders')).toEqual(['id', 'total_cents', 'note', 'after_first', 'after_ledger']);
+        // What a run recorded goes with its transaction.
+        expect((await statesOfParts(database, 'public', 'mig_', [after('01B', 'first', 'again'), part('select 1')])).before.map(names => columns(names, 'orders').length)).toEqual([3, 3]);
+    });
+
+    test('that asks for rows cannot be decided: the database of an editor has none. The part is not run, and the run goes on', async () => {
+        const database = await bookshop();
+
+        const { before, stopped, undecided } = await statesOfParts(database, 'public', 'mig_', [
+            { steps: [{ sql: "update orders set note = 'x'" }], when: "pg_temp.migace_has_rows('orders')" },
+            { steps: [{ sql: 'alter table orders add column ship_by date' }], when: "not pg_temp.migace_has_rows('orders')" },
+            part('alter table orders add column later date'),
+            part('select 1'),
+        ]);
+
+        expect(stopped).toBeUndefined();
+        expect(undecided).toEqual([0, 1]);
+        expect(columns(before[3], 'orders')).toEqual(['id', 'total_cents', 'note', 'later']);
+    });
+
+    test('that cannot be asked stops the run like a part that fails', async () => {
+        const { stopped } = await statesOfParts(await bookshop(), 'public', 'mig_', [{ steps: [{ sql: 'select 1' }], when: 'no_such_function()' }]);
+
+        expect(stopped?.part).toBe(0);
+        expect(stopped?.message).toContain('no_such_function');
+    });
+});
+
+// M8.2-AC-10
+describe('A step that drops a column or gives it another type', () => {
+    test('takes the views and the functions that use the column away first, as a run does: they are not there for the parts behind it', async () => {
+        const database = await bookshop();
+        await database.send(`create view v_notes as select id, note from orders; create view v_long_notes as select id from v_notes where length(note) > 10;
+            create view v_totals as select id, total_cents from orders;
+            create function note_of(p_id bigint) returns text language sql begin atomic select note from orders where id = p_id; end`);
+
+        const { before, stopped } = await run(database, ['select 1'], ['select 1']);
+        const dropped = await statesOfParts(database, 'public', 'mig_', [{ steps: [{ sql: 'alter table orders drop column note', columns: ['orders.note'] }] }, part('select 1')]);
+
+        expect(stopped).toBeUndefined();
+        expect(before[1].has('v_notes')).toBe(true);
+        expect(dropped.stopped).toBeUndefined();
+        expect([...dropped.before[1].keys()]).toEqual(['customer', 'orders', 'v_totals']);
+        expect(await database.query("select count(*)::int as functions from pg_proc where proname = 'note_of'")).toEqual([{ functions: 1 }]);
+    });
+
+    test('a materialized view that uses the column stays, and the step fails as it does in a run', async () => {
+        const database = await bookshop();
+        await database.send('create materialized view m_notes as select id, note from orders');
+
+        const { stopped } = await statesOfParts(database, 'public', 'mig_', [{ steps: [{ sql: 'alter table orders drop column note', columns: ['orders.note'] }] }]);
+
+        expect(stopped).toEqual({ part: 0, message: 'cannot drop column note of table orders because other objects depend on it' });
+    });
+});
+
+// M8.2-AC-01
+describe('The parts before a snippet', () => {
+    test('are run for good: the database is then at the state before the snippet, and a later run knows them as done', async () => {
+        const database = await bookshop();
+
+        const result = await runParts(database, 'public', 'mig_', [
+            { steps: [{ sql: 'alter table orders add column ship_by date' }, { sql: 'create index concurrently ix_ship on orders (ship_by)' }], ran: { uid: '01A', part: 'ship-by' } },
+            { steps: [{ sql: 'alter table orders add column never date' }], when: 'false' },
+            { steps: [{ sql: 'alter table orders add column after_ship date' }], when: "pg_temp.migace_ran('01A', array['ship-by'])" },
+        ]);
+
+        expect(result).toEqual({ undecided: [] });
+        expect(columns(await readNames(database, 'public', 'mig_'), 'orders')).toEqual(['id', 'total_cents', 'note', 'ship_by', 'after_ship']);
+        expect((await statesOfParts(database, 'public', 'mig_', [{ steps: [{ sql: 'drop table customer' }], when: "pg_temp.migace_ran('01A', array['ship-by'])" }, part('select 1')])).before[1].has('customer')).toBe(false);
+    });
+
+    test('the first that fails ends it: what the parts before it did stays, and the result says which part and why', async () => {
+        const database = await bookshop();
+
+        const result = await runParts(database, 'public', 'mig_', [part('alter table orders add column ship_by date'), part('update nothing set x = 1'), part('alter table orders add column later date')]);
+
+        expect(result).toEqual({ undecided: [], stopped: { part: 1, message: 'relation "nothing" does not exist', missing: { kind: 'table', name: 'nothing' } } });
+        expect(columns(await readNames(database, 'public', 'mig_'), 'orders')).toEqual(['id', 'total_cents', 'note', 'ship_by']);
+    });
+
+    test('a part that is not run here ends it too', async () => {
+        expect(await runParts(await bookshop(), 'public', 'mig_', [{ skipped: 'a native part for oracle' }, part('select 1')])).toEqual({ undecided: [], stopped: { part: 0, message: 'a native part for oracle' } });
     });
 });
