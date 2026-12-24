@@ -107,6 +107,29 @@ describe('A language server that knows the names of a schema', () => {
         expect(states.filter(each => each.state === 'building')).toHaveLength(1);
     });
 
+    test('the checks of the text and the completion of the language do not wait for the names: a syntax error is shown and keys and keywords are completed while the state is not there', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        let release!: () => void;
+        const held = new Promise<void>(resolve => { release = resolve; });
+        const { type, shown, state, states, editor } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
+            of: async (...args: Parameters<NamesOfAnEditor['of']>) => (await held, names.of(...args)),
+        }));
+        const completion = async (line: number, character: number) => (await editor.sendRequest<{ items: Array<{ label: string }> }>('textDocument/completion',
+            { textDocument: { uri: uriOfFile(file) }, position: { line, character } })).items.map(item => item.label);
+        await type(file, snippet('update orders set status = status'));
+        await state(file, 'building');
+
+        // The author types on: a statement that is not finished, and the start of a next key.
+        await type(file, `${snippet('update orders set')}      `);
+
+        expect(await shown(file, messages => messages.length > 0)).toEqual(['Expected a name, but the value ends here.']);
+        expect(await completion(5, 6)).toEqual(expect.arrayContaining(['when:', 'phase:', 'doc:']));
+        expect(await completion(4, 10)).toEqual(expect.arrayContaining(['update', 'alter', 'insert']));
+        expect(states.map(each => each.state)).toEqual(['building']);
+        release();
+        await state(file, 'checked');
+    }, 30_000);
+
     test('shows the findings of mig compile and those about names together', async () => {
         const { folder, file } = bookshopWithSnippet();
         const { type, shown } = await editorWith(folder);

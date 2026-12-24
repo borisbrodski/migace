@@ -107,39 +107,79 @@ describe('mig ls', () => {
     }, 120_000);
 
     // M8.2-AC-01: the state is built in the background.
-    test('answers an editor while the state of a snippet is built: the database works in a thread of its own', async () => {
+    test('answers an editor while the state of a snippet is built: a syntax error, the completion of keys and keywords and a hover do not wait for the database, which works in a thread of its own', async () => {
         const folder = bookshopCopy();
         const file = path.join(folder, 'migrations', '20261206-0900-order-note.migql.yaml');
         const uri = pathToFileURL(file).href;
-        const text = ['migration: 20261206-0900-order-note', 'uid: 01JG0000000000000000000009', 'parts:', '  - fill:', '      do: update orders set status = status', ''].join('\n');
-        fs.writeFileSync(file, text);
+        const text = (second: string[]) => ['migration: 20261206-0900-order-note', 'uid: 01JG0000000000000000000009', 'parts:', '  - fill:', '      do: update orders set status = status', ...second, ''].join('\n');
+        // What the author types into a second part, each with the place where the statement breaks off.
+        const unfinished = [{ statement: 'update orders set', at: 27 }, { statement: 'update orders set status', at: 34 }, { statement: 'update orders set status =', at: 36 }];
+        fs.writeFileSync(file, text([]));
         const server = spawn(process.execPath, [MIG, 'ls', '--stdio', `--clientProcessId=${process.pid}`], { cwd: folder, env: cleanEnvironment() });
         const ended = new Promise<number | null>(resolve => server.on('exit', code => resolve(code)));
         const connection = createMessageConnection(new StreamMessageReader(server.stdout), new StreamMessageWriter(server.stdin));
-        let checked = false;
-        connection.onNotification('migace/names', (each: { state: string }) => {
-            checked ||= each.state === 'checked';
-        });
+        const published: Published[] = [];
+        const states: string[] = [];
+        let waiting: (() => void) | undefined;
+        connection.onNotification('textDocument/publishDiagnostics', (each: Published) => (published.push(each), waiting?.()));
+        connection.onNotification('migace/names', (each: { state: string }) => (states.push(each.state), waiting?.()));
+        const until = async <T>(found: () => T | undefined): Promise<T> => {
+            for (;;) {
+                const result = found();
+                if (result !== undefined) {
+                    return result;
+                }
+                await new Promise<void>(resolve => { waiting = resolve; });
+            }
+        };
+        const timed = async <T>(waits: number[], work: () => Promise<T>): Promise<T> => {
+            const asked = performance.now();
+            const result = await work();
+            waits.push(Math.round(performance.now() - asked));
+            return result;
+        };
+        const completion = async (line: number, character: number): Promise<string[]> =>
+            (await connection.sendRequest<{ items: Array<{ label: string }> }>('textDocument/completion', { textDocument: { uri }, position: { line, character } })).items.map(item => item.label);
         connection.listen();
         await connection.sendRequest('initialize', { processId: process.pid, rootUri: pathToFileURL(folder).href, workspaceFolders: [{ uri: pathToFileURL(folder).href, name: 'bookshop' }], capabilities: {} });
         await connection.sendNotification('initialized', {});
-        await connection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'migql', version: 1, text } });
+        // A new copy of the bookshop has no state: the first database of the process is built, from the baseline.
+        expect(fs.existsSync(path.join(folder, '.migace', 'state'))).toBe(false);
+        await connection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'migql', version: 1, text: text([]) } });
+        await until(() => (states.includes('building') ? true : undefined));
 
-        // The editor asks for a small thing again and again until the names are checked, and no answer takes long.
-        const waits: number[] = [];
-        while (!checked) {
-            const asked = performance.now();
-            await connection.sendRequest('textDocument/hover', { textDocument: { uri }, position: { line: 3, character: 6 } });
-            waits.push(Math.round(performance.now() - asked));
+        // The author types on, and the editor asks its small questions, again and again until the names are checked.
+        const errors: number[] = [];
+        const completions: number[] = [];
+        const hovers: number[] = [];
+        const messages = new Set<string>();
+        const offered = new Set<string>();
+        for (let round = 0; !states.includes('checked'); round++) {
+            const { statement, at } = unfinished[round % unfinished.length]!;
+            const error = await timed(errors, async () => {
+                await connection.sendNotification('textDocument/didChange', { textDocument: { uri, version: round + 2 }, contentChanges: [{ text: text(['  - mark:', `      do: ${statement}`, '      ']) }] });
+                return until(() => published.filter(each => isFile(each.uri, file)).at(-1)?.diagnostics.find(each => each.range.start.line === 6 && each.range.start.character === at));
+            });
+            messages.add(`${error.severity}: ${error.message}`);
+            (await timed(completions, async () => [...await completion(7, 6), ...await completion(6, 10)])).forEach(label => offered.add(label));
+            await timed(hovers, () => connection.sendRequest('textDocument/hover', { textDocument: { uri }, position: { line: 3, character: 6 } }));
             await new Promise(resolve => setTimeout(resolve, 20));
         }
         await connection.sendRequest('shutdown');
         await connection.sendNotification('exit');
 
-        process.stdout.write(`MEASURED answers of the language server while the state of a snippet was built: ${waits.length}, the slowest after ${Math.max(...waits)} ms (limit 1000 ms)\n`);
+        const slowest = (waits: number[]): number => Math.max(...waits);
+        process.stdout.write(`MEASURED answers of the language server while the state of a snippet was built: ${hovers.length} rounds, the slowest syntax error after ${slowest(errors)} ms, completion after ${slowest(completions)} ms, hover after ${slowest(hovers)} ms (limit 1000 ms each)\n`);
+        expect(states.slice(0, 2)).toEqual(['building', 'checked']);
+        expect(fs.readdirSync(path.join(folder, '.migace', 'state')).filter(name => name.endsWith('.state'))).toHaveLength(1);
+        expect([...messages].sort()).toEqual(['1: Expected "=", but the value ends here.', '1: Expected a name, but the value ends here.', '1: Expected a value, but the value ends here.']);
+        // The keys of a part and the keywords that start a statement.
+        expect([...offered]).toEqual(expect.arrayContaining(['do:', 'when:', 'phase:', 'update', 'alter', 'insert']));
         // In the thread of the server, the first database alone keeps it from answering for more than a second.
-        expect(waits.length).toBeGreaterThan(5);
-        expect(Math.max(...waits)).toBeLessThan(1000);
+        expect(hovers.length).toBeGreaterThan(5);
+        expect(slowest(errors)).toBeLessThan(1000);
+        expect(slowest(completions)).toBeLessThan(1000);
+        expect(slowest(hovers)).toBeLessThan(1000);
         expect(await ended).toBe(0);
     }, 120_000);
 

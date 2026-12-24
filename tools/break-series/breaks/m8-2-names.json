@@ -852,6 +852,13 @@
       "command": "npm run build && npx vitest run --config tests/acceptance/vitest.config.ts language-server"
     },
     {
+      "name": "language server: the names are worked out under the lock of the workspace, so the checks of the text wait for them",
+      "file": "cli/src/ls-names.ts",
+      "text": "working = working.then(() => check(file));",
+      "replacement": "working = working.then(() => server.shared.workspace.WorkspaceLock.write(() => check(file)));",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts -t \"do not wait for the names\""
+    },
+    {
       "name": "thread: the code of an error is lost",
       "file": "databases/postgresql/src/worker-databases.ts",
       "text": "Object.assign(new Error(error.message), error.code === undefined ? {} : { code: error.code })",
