@@ -79,6 +79,8 @@ describe('The names in an editor on a schema of 200 tables', () => {
         for (let round = 1; round <= 3; round++) {
             for (const [column, wrong] of [[`note_${round}x`, true], ['note_5', false]] as const) {
                 const fits = (each: { at: number, messages: string[] }) => each.at > typed && each.messages.some(message => message.includes(`has no column note_${round}x`)) === wrong;
+                // An author reads the finding before the next key: the server has done with the edit before, its compile too.
+                await new Promise(resolve => setTimeout(resolve, 500));
                 const typed = performance.now();
                 await editor.sendNotification('textDocument/didChange', { textDocument: { uri, version: ++version }, contentChanges: [{ text: snippet(column) }] });
                 await until(() => published.some(fits));

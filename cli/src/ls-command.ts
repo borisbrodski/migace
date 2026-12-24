@@ -22,9 +22,11 @@ export async function startLanguageServer(environment: Environment, input?: Node
         .then(() => Promise.all([import('./ls-findings.js'), import('./ls-names.js'), import('@openbrod/migace-postgresql')]))
         .then(([{ ProjectsOfAnEditor, showProjectFindings }, { NamesOfAnEditor, showNames }, { PGLITE, workerDatabases }]) => {
             const projects = new ProjectsOfAnEditor(databases ?? PGLITE, environment);
-            showProjectFindings(server, projects);
-            // The database of the names works in a thread of its own: in this one it would keep the server from answering while it starts.
+            // The names first: they read the project for a moment and then work in the thread of their database, while
+            // the findings of mig compile are worked out in this one. In the other order the names wait for the whole compile.
+            // The database has a thread of its own because in this one it would keep the server from answering while it starts.
             showNames(server, new NamesOfAnEditor(databases ?? workerDatabases(), projects));
+            showProjectFindings(server, projects);
         })
         .catch((error: unknown) => server.shared.lsp.Connection?.console.error(`MIG-Ace could not load the findings of mig compile: ${error instanceof Error ? error.stack ?? error.message : String(error)}`));
 }

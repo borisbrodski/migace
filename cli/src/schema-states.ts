@@ -64,6 +64,11 @@ export class SchemaStates {
         return { database, from: 'built' };
     }
 
+    /** Whether the state of a key is the one in memory: asking for it then costs nothing. */
+    inMemory(key: string): boolean {
+        return this.current?.key === key;
+    }
+
     /** Ends the database in memory. The files stay. */
     async close(): Promise<void> {
         const database = this.current?.database;

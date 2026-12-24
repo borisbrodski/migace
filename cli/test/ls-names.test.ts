@@ -394,3 +394,89 @@ describe('With rolling upgrades, a released snippet of the bookshop', () => {
         expect(found.columns(0, 'customer')).not.toContain('email');
     });
 });
+
+// M8.2-AC-09
+describe('The names again, with the state in memory', () => {
+    const text = (column: string) => snippet(part('add', `do: alter table orders add column ${column} varchar(200)`), part('fill', `do: update orders set ${column} = 'x'`));
+
+    test('ask the ledger of the state once, and not again for every edit', async () => {
+        const folder = bookshopCopy();
+        let asked = 0;
+        const counted = (database: Database): Database => ({ ...database, query: (sql, parameters) => {
+            asked += sql.includes('part_run') ? 1 : 0;
+            return database.query(sql, parameters);
+        } });
+        const projects = new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() });
+        const names = new NamesOfAnEditor({ ...PGLITE, create: async () => counted(await PGLITE.create()) }, projects, { memory: () => 0 });
+        opened.push(names);
+
+        await namesOf(folder, NEW, text('note'), names);
+        const afterTheFirst = asked;
+        const again = await namesOf(folder, NEW, text('remark'), names);
+
+        expect(again.from).toBe('memory');
+        expect(again.columns(1, 'orders')).toContain('remark');
+        expect(afterTheFirst).toBeGreaterThan(0);
+        expect(asked).toBe(afterTheFirst);
+    });
+
+    test('are worked out before anybody else reads the project: an edit does not wait for the compile of the project', async () => {
+        const folder = bookshopCopy();
+        const projects = new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() });
+        const order: string[] = [];
+        // The run of the parts of the snippet ends when its transaction is taken back.
+        const watched = (database: Database): Database => ({ ...database, send: (sql, onNotice) => {
+            if (sql === 'rollback') {
+                order.push('names');
+            }
+            return database.send(sql, onNotice);
+        } });
+        const names = new NamesOfAnEditor({ ...PGLITE, create: async () => watched(await PGLITE.create()) }, projects, { memory: () => 0 });
+        opened.push(names);
+        const race = async (column: string) => {
+            order.length = 0;
+            const worked = namesOf(folder, NEW, text(column), names);
+            // Somebody else wants the project right behind: the compile of the project for its findings.
+            await Promise.resolve();
+            const other = projects.exclusive(() => Promise.resolve(order.push('other')));
+            await Promise.all([worked, other]);
+            return order.filter((each, index) => order.indexOf(each) === index);
+        };
+
+        // While the state is built, which takes seconds, the others go on.
+        expect(await race('note')).toEqual(['other', 'names']);
+        // With the state in memory the names take a moment, and are there first.
+        expect(await race('remark')).toEqual(['names', 'other']);
+    });
+
+    test('are shown before anybody else reads the project, when the state is in memory', async () => {
+        const folder = bookshopCopy();
+        const projects = new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() });
+        const names = new NamesOfAnEditor(PGLITE, projects, { memory: () => 0 });
+        opened.push(names);
+        const file = path.join(folder, NEW);
+        fs.writeFileSync(file, text('note'));
+        const race = async () => {
+            const order: string[] = [];
+            const worked = names.of(folder, file, () => undefined, async found => {
+                // Showing takes a moment too.
+                await new Promise(resolve => setTimeout(resolve, 20));
+                order.push(`shown from ${found.from}`);
+            });
+            await Promise.resolve();
+            const other = projects.exclusive(() => Promise.resolve(order.push('other')));
+            const [found] = await Promise.all([worked, other]);
+            return { order, found };
+        };
+
+        expect((await race()).order).toEqual(['other', 'shown from built']);
+        const again = await race();
+        expect(again.order).toEqual(['shown from memory', 'other']);
+        expect(again.found.from).toBe('memory');
+        // What is not checked is shown too, once.
+        const shown: string[] = [];
+        await names.of(folder, path.join(folder, 'migace.yaml'), () => undefined, found => Promise.resolve(void shown.push(found.unchecked ?? '')));
+        expect(shown).toEqual(['the file is no snippet of the project']);
+    });
+});
+

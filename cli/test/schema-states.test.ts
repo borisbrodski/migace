@@ -38,6 +38,17 @@ describe('The states of a schema that an editor keeps', () => {
         expect(calls).toEqual(['create table orders (id bigint)']);
     });
 
+    test('says whether the state of a key is the one in memory, which costs nothing to ask for', async () => {
+        const kept = states(temporaryFolder());
+        expect(kept.inMemory('k1')).toBe(false);
+
+        await kept.at('k1', building('create table orders (id bigint)'));
+
+        expect([kept.inMemory('k1'), kept.inMemory('k2')]).toEqual([true, false]);
+        await kept.close();
+        expect(kept.inMemory('k1')).toBe(false);
+    });
+
     test('a second start of the editor finds the state on the disk and does not build it again', async () => {
         const folder = temporaryFolder();
         await states(folder).at('k1', building('create table orders (id bigint)'));

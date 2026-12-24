@@ -139,13 +139,11 @@ The lesson is in the rules of the session already: check the workflow after a pu
 
 ## Checks at the end
 
-Lint clean. The coverage run of both stages: 4,244 tests, lines 99.16 %, statements 99.08 %, functions 99.16 %, branches 94.52 %. Tools 175, acceptance 25, the unit tests of the extension 14, the tests of the npm package 20, the tests in VS Code 18. The series of breaks: 132 of 132 noticed.
-
-With every acceptance test running at once, an edit on 200 tables took 0.44 to 0.64 seconds on this computer; of six edits the slower of the two in the middle counts, so that one pause of a shared computer fails nothing. The language server used 610 to 710 MB there.
+After the last change. Lint clean. The coverage run of both stages: 4,250 tests, lines 99.16 %, statements 99.09 %. Tools 175, acceptance 25, the unit tests of the extension 14, the tests of the npm package 20, the tests in VS Code 18. The series of breaks has 140, and all are noticed.
 
 The coverage run starts a test process for every core, and many of the tests start a database of about 600 MB. On this computer, with 20 cores and 16 GB, one run was stopped for lack of memory; `npm run test:coverage -- --maxWorkers=7` ran through.
 
-## The workflow of the last push
+## The workflow of the push with the thread
 
 Green on Linux, Windows and macOS, every job: the build with both stages, the samples, the tests in VS Code, the package alone. What it measured:
 
@@ -156,5 +154,28 @@ Green on Linux, Windows and macOS, every job: the build with both stages, the sa
 | A finding after a key in VS Code, snippet of 200 lines (limit 0.5 s) | 0.05 to 0.06 s | 0.05 to 0.11 s | 0.17 to 0.26 s |
 | The same before the database had its own thread | | 0.45 s | 2.8 and 4.2 s |
 
-So M8.2-AC-09 holds on the computers of the workflow, with little room on the slowest edit: 0.91 of one second. About 0.15 seconds of each edit are the pause after a key.
+About 0.15 seconds of each edit are the pause after a key. That run held the second, with little room: 0.91 on the slowest edit.
+
+## The second did not hold in the next two runs
+
+The two pushes after it changed no code, a note of the journal and two pages of the website, and the same test failed on Windows in both: 0.78 to 1.22 seconds for an edit, where the run before had 0.50 to 0.79. So the sentence "M8.2-AC-09 holds in the workflow" was written one run too early. One green run of a measurement that has little room proves nothing.
+
+A probe in the server, from the event of the key to the names that are shown, on this computer:
+
+| | Before | After |
+|---|---|---|
+| The pause after a key | 150 ms | 150 ms |
+| Reading the project | 31 to 45 ms | 28 to 31 ms |
+| The ledger of the state, asked for every edit | 122 to 127 ms | asked once for a state |
+| The run of the parts in the thread of the database | 58 to 70 ms, about 25 calls | 65 to 73 ms, one call |
+| Showing the findings | 15 to 107 ms | 19 ms |
+| All | about 440 ms | about 270 ms |
+
+Three things cost the time, and none of them was the database:
+
+1. **Every answer of the thread waited for the server.** The run asked the thread of the database for every statement, about 25 times for ten parts, and an answer is taken when the thread of the server is free. That thread was busy with the compile of the project for the findings of `mig compile`, which starts at the same moment. Now the whole run happens in the thread, with one call: the thread loads the code of the run, `part-states.js`, which the build and the npm package have as a file. From the sources, where no such file is, the run asks statement by statement as before; the result is the same.
+2. **The ledger of the state was asked for every edit,** two more calls that waited in the same way. It does not change while a state is in memory. The text of the baseline was read from the disk and hashed for every edit too; it is read again only when the file changed.
+3. **The names waited behind the compile, and showing them waited again.** With the state in memory the names take a moment. They are worked out and shown now before the compile of the project gets its turn. A state that has to be built or restored takes seconds, and the others go on meanwhile, as before.
+
+The measurement waits half a second before each edit now, so that it starts from a server that has done with the edit before: the compile of the project runs behind the names now, and an author reads a finding before the next key.
 

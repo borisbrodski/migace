@@ -57,6 +57,9 @@ export class NamesOfAnEditor {
     private readonly states = new Map<string, SchemaStates>();
     /** The projects whose names the language server switched off, with the reason. */
     private readonly switchedOff = new Map<string, string>();
+    /** What the ledger of the state in memory has as done, by the folder of the project. */
+    private readonly done = new Map<string, { key: string, done: Map<string, Set<string> | 'all'> }>();
+    private readonly dumps = new Map<string, { mtimeMs: number, size: number, text: string, digest: string }>();
     private readonly timer: (seconds: number) => { expired: Promise<void>, stop: () => void };
     private readonly memory: () => number;
 
@@ -74,16 +77,42 @@ export class NamesOfAnEditor {
         this.memory = options.memory ?? (() => process.memoryUsage().rss / 1024 / 1024);
     }
 
-    /** The names in a snippet file of the project in a folder. `texts` gives the text of a file that is open in the editor. */
-    async of(folder: string, file: string, texts: (file: string) => string | undefined): Promise<NamesOfASnippet> {
-        try {
-            return await this.checked(folder, file, texts);
-        } catch (error) {
+    /**
+     * The names in a snippet file of the project in a folder. `texts` gives the text of a file that is open in the
+     * editor. `shown` takes the names when they are there, and is awaited: with the state in memory that is before
+     * anybody else reads the project, so that showing them does not wait for the compile of the project either.
+     */
+    async of(folder: string, file: string, texts: (file: string) => string | undefined, shown: (names: NamesOfASnippet) => Promise<void> = () => Promise.resolve()): Promise<NamesOfASnippet> {
+        const refused = (error: unknown): NamesOfASnippet => {
             if (error instanceof UsageError) {
                 return unchecked(error.message);
             }
             throw error;
+        };
+        const andShown = async (names: NamesOfASnippet): Promise<NamesOfASnippet> => {
+            await shown(names);
+            return names;
+        };
+        // One reader of the project at a time. With the state in memory the names take a moment, so they are worked
+        // out and shown at once, before the compile of the project for its findings gets its turn: an edit does not
+        // wait for that. A state that has to be built or restored takes long, and the others go on meanwhile.
+        const first = await this.projects.exclusive(async () => {
+            try {
+                const read = await this.read(folder, file, texts);
+                if ('before' in read) {
+                    return read;
+                }
+                const plan = this.planOf(read);
+                return this.statesOf(read.project.settings.folder).inMemory(plan.key) ? await andShown(await this.worked(read, plan, file, texts)) : { read, plan };
+            } catch (error) {
+                return refused(error);
+            }
+        });
+        if ('read' in first) {
+            return andShown(await this.worked(first.read, first.plan, file, texts).catch(refused));
         }
+        // What was worked out with the state in memory is shown already.
+        return first.from === 'memory' ? first : andShown(first);
     }
 
     /** Ends every database. The kept states stay on the disk. */
@@ -96,51 +125,54 @@ export class NamesOfAnEditor {
      * What the project says about a file, read while nobody else reads the project: its settings, its baseline, and
      * its snippets with their parts compiled. Or why the names of the file are not checked.
      */
-    private read(folder: string, file: string, texts: (file: string) => string | undefined) {
-        return this.projects.exclusive(async () => {
-            const open = await this.projects.opened(folder, texts);
-            if (!open) {
-                return unchecked('the folder is no project');
-            }
-            const { project, loaded, migrations } = open;
-            const relative = slashes(path.relative(migrations, file));
-            if (!loaded.snippets.some(each => each.file === relative && !each.archived)) {
-                return unchecked('the file is no snippet of the project');
-            }
-            if (project.settings.get<string>('editor.schema-state') === 'off') {
-                return { ...unchecked('the setting editor.schema-state is off'), off: true as const };
-            }
-            if (this.switchedOff.has(project.settings.folder)) {
-                return { ...unchecked(this.switchedOff.get(project.settings.folder)!), off: true as const };
-            }
-            const baseline = findBaselines(project).at(-1);
-            if (!baseline) {
-                return unchecked('the project has no baseline');
-            }
-            const prefix = project.settings.get<string>('ledger.prefix');
-            const ha = project.settings.get<boolean>('ha.enabled');
-            const releases = readReleases(project.releases).set.files;
-            const snippets: Array<SnippetOfTimeline & { file: string }> = [];
-            for (const source of loaded.snippets.filter(each => !each.archived)) {
-                const compiled = await partsOfSnippet(source, loaded.problems, { ha, ledgerPrefix: prefix });
-                snippets.push({ ...compiled, file: source.file, release: releases.find(release => release.snippets.has(compiled.uid ?? ''))?.release });
-            }
-            return { project, baseline, prefix, ha, releases, snippets, target: snippets.find(each => each.file === relative)! };
-        });
+    private async read(folder: string, file: string, texts: (file: string) => string | undefined) {
+        const open = await this.projects.opened(folder, texts);
+        if (!open) {
+            return unchecked('the folder is no project');
+        }
+        const { project, loaded, migrations } = open;
+        const relative = slashes(path.relative(migrations, file));
+        if (!loaded.snippets.some(each => each.file === relative && !each.archived)) {
+            return unchecked('the file is no snippet of the project');
+        }
+        if (project.settings.get<string>('editor.schema-state') === 'off') {
+            return { ...unchecked('the setting editor.schema-state is off'), off: true as const };
+        }
+        if (this.switchedOff.has(project.settings.folder)) {
+            return { ...unchecked(this.switchedOff.get(project.settings.folder)!), off: true as const };
+        }
+        const baseline = findBaselines(project).at(-1);
+        if (!baseline) {
+            return unchecked('the project has no baseline');
+        }
+        const prefix = project.settings.get<string>('ledger.prefix');
+        const ha = project.settings.get<boolean>('ha.enabled');
+        const releases = readReleases(project.releases).set.files;
+        const snippets: Array<SnippetOfTimeline & { file: string }> = [];
+        for (const source of loaded.snippets.filter(each => !each.archived)) {
+            const compiled = await partsOfSnippet(source, loaded.problems, { ha, ledgerPrefix: prefix });
+            snippets.push({ ...compiled, file: source.file, release: releases.find(release => release.snippets.has(compiled.uid ?? ''))?.release });
+        }
+        return { project, baseline, prefix, ha, releases, snippets, target: snippets.find(each => each.file === relative)! };
     }
 
-    private async checked(folder: string, file: string, texts: (file: string) => string | undefined): Promise<NamesOfASnippet> {
-        const read = await this.read(folder, file, texts);
-        if ('before' in read) {
-            return read;
+    /** The text of a file of a baseline with its digest, read again only when the file changed: a dump can be large. */
+    private dumpOf(file: string): { text: string, digest: string } {
+        const { mtimeMs, size } = fs.statSync(file);
+        const known = this.dumps.get(file);
+        if (known?.mtimeMs === mtimeMs && known.size === size) {
+            return known;
         }
+        const text = fs.readFileSync(file, 'utf8');
+        const read = { mtimeMs, size, text, digest: keyOf(text) };
+        this.dumps.set(file, read);
+        return read;
+    }
+
+    /** What decides the state before the snippet, and its key. */
+    private planOf(read: Exclude<Awaited<ReturnType<NamesOfAnEditor['read']>>, NamesOfASnippet>) {
         const { project, baseline, prefix, ha, releases, snippets, target } = read;
         const schema = project.settings.get<string>('postgresql.schema');
-        const root = project.settings.folder;
-        const off = (reason: string): NamesOfASnippet => {
-            this.switchedOff.set(root, `${reason} Names are not checked until the editor is started again.`);
-            return { ...unchecked(this.switchedOff.get(root)!), off: true };
-        };
         const builtOn = (release: string): Set<string> => {
             const found = new Set<string>();
             const look = (name: string) => releases.find(each => each.release === name)?.basedOn.filter(each => !found.has(each)).forEach(each => {
@@ -156,9 +188,21 @@ export class NamesOfAnEditor {
                 return parts === 'all' || names.some(name => parts?.has(name));
             },
         });
+        const dumps = baseline.files.map(each => this.dumpOf(each));
+        const key = keyOf([STATE_FORMAT, project.engine.text, schema, prefix, ha, baseline.name, dumps.map(each => each.digest),
+            partsBefore(snippets, target, options(new Map())).map(each => each.run)]);
+        return { schema, options, dumps: dumps.map(each => each.text), key };
+    }
 
-        const dumps = baseline.files.map(each => fs.readFileSync(each, 'utf8'));
-        const key = keyOf([STATE_FORMAT, project.engine.text, schema, prefix, ha, baseline.name, dumps, partsBefore(snippets, target, options(new Map())).map(each => each.run)]);
+    private async worked(read: Exclude<Awaited<ReturnType<NamesOfAnEditor['read']>>, NamesOfASnippet>, plan: ReturnType<NamesOfAnEditor['planOf']>, file: string,
+        texts: (file: string) => string | undefined): Promise<NamesOfASnippet> {
+        const { project, baseline, prefix, snippets, target } = read;
+        const { schema, options, dumps, key } = plan;
+        const root = project.settings.folder;
+        const off = (reason: string): NamesOfASnippet => {
+            this.switchedOff.set(root, `${reason} Names are not checked until the editor is started again.`);
+            return { ...unchecked(this.switchedOff.get(root)!), off: true };
+        };
         const states = this.statesOf(root);
         const building = states.at(key, async database => {
             const refused = await loadWithoutRows(database, baseline, dumps, prefix);
@@ -192,7 +236,10 @@ export class NamesOfAnEditor {
         if (state.from === 'disk') {
             await openForNames(state.database, schema, prefix);
         }
-        const done = await doneParts(state.database, schema, prefix);
+        // The ledger of a state does not change: it is asked once for the state, not for every edit.
+        const known = this.done.get(root);
+        const done = known?.key === key && state.from === 'memory' ? known.done : await doneParts(state.database, schema, prefix);
+        this.done.set(root, { key, done });
         const compiled = target.parts.filter(part => part.compiled !== undefined);
         if (compiled.length > 0 && compiled.every(part => options(done).done(target.uid ?? '', [part.name, ...(part.compiled!.formerNames ?? [])]))) {
             return unchecked(`the baseline ${baseline.name} has run this snippet`);
@@ -340,15 +387,16 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
             tell({ uri, state: 'building' });
         }
         try {
-            const found = await names.of(folder, file, each => typedText(server, each));
-            known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before } : undefined);
-            tell({ uri, state: found.off ? 'off' : found.unchecked === undefined ? 'checked' : 'unchecked', ...(found.unchecked === undefined ? {} : { reason: found.unchecked }) });
-            if (found.off && !said.has(found.unchecked!)) {
-                said.add(found.unchecked!);
-                // A message that asks nothing: 3 is the kind "information" of the protocol.
-                void connection?.sendNotification('window/showMessage', { type: 3, message: `MIG-Ace does not check the names of tables and columns: ${found.unchecked!}` });
-            }
-            await checkAgain(server, findings.set([uri], new Map(found.findings.length > 0 ? [[uri, found.findings]] : [])));
+            await names.of(folder, file, each => typedText(server, each), async found => {
+                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before } : undefined);
+                tell({ uri, state: found.off ? 'off' : found.unchecked === undefined ? 'checked' : 'unchecked', ...(found.unchecked === undefined ? {} : { reason: found.unchecked }) });
+                if (found.off && !said.has(found.unchecked!)) {
+                    said.add(found.unchecked!);
+                    // A message that asks nothing: 3 is the kind "information" of the protocol.
+                    void connection?.sendNotification('window/showMessage', { type: 3, message: `MIG-Ace does not check the names of tables and columns: ${found.unchecked!}` });
+                }
+                await checkAgain(server, findings.set([uri], new Map(found.findings.length > 0 ? [[uri, found.findings]] : [])));
+            });
         } catch (error) {
             // A defect here must not end the server: the checks of the file itself go on.
             connection?.console.error(`MIG-Ace could not work out the names of ${file}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);

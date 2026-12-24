@@ -30,7 +30,8 @@ fs.mkdirSync(folder, { recursive: true });
 
 // The code: one entry that answers --version alone, and the commands in pieces that are loaded when they are needed.
 const { metafile } = await build({
-    entryPoints: { start: inRoot('cli/out/start.js') },
+    // The run of the parts of a snippet is an entry too: the thread of the databases loads it by its name.
+    entryPoints: { 'start': inRoot('cli/out/start.js'), 'part-states': inRoot('databases/postgresql/out/part-states.js') },
     outdir: inPackage('out'),
     bundle: true,
     splitting: true,

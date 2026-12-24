@@ -5,7 +5,7 @@ export { BINARIES_VARIABLE, findPostgresql, type Installation } from './installa
 export { PGLITE } from './pglite-database.js';
 export { workerDatabases, type WorkerDatabases } from './worker-databases.js';
 export { readNames } from './names.js';
-export { doneParts, openForNames, runParts, statesOfParts, type MissingName, type PartsRun, type PartToRun, type StatesOfParts, type StepToRun } from './part-states.js';
+export { doneParts, openForNames, runParts, statesOfParts, type DatabaseInAThread, type MissingName, type PartsRun, type PartToRun, type StatesOfParts, type StepToRun } from './part-states.js';
 export { applied, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, readNotCompared, runOn, runPhase, secondRun, StatementFailed, takenAway, withoutRestrict, type RunResult, type SecondRun, type SqlStatement, type TakenAway } from './proof.js';
 export { startTemporaryServer, type Connection, type TemporaryServer, type TemporaryServerOptions } from './temporary-server.js';
 export { computedColumns, RowRefused, rowWriter, type RowRequest, type RowWriter } from './test-rows.js';

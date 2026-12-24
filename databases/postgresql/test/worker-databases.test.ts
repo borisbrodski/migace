@@ -104,7 +104,7 @@ describe('Databases in a thread of their own', () => {
     });
 
     test('a thread that fails answers everything that was asked with its failure, and the next database starts a new thread', async () => {
-        const provider = workerDatabases(new URL('./fixtures/failing-thread.mjs', import.meta.url));
+        const provider = workerDatabases({ file: new URL('./fixtures/failing-thread.mjs', import.meta.url) });
         started.push(provider);
 
         const [first, second] = await Promise.allSettled([provider.create(), provider.create()]);
@@ -119,6 +119,36 @@ describe('Databases in a thread of their own', () => {
 
         expect(await provider.describe()).toEqual(await PGLITE.describe());
         await expect((await provider.create()).dump()).rejects.toThrow('A database in a thread of its own gives no dump.');
+    });
+
+    // M8.2-AC-09: a call there and back for every statement waits for the thread that asks, which has other work.
+    test('the run of the parts of a snippet happens in the thread, with one call, when the thread is given the code for it', async () => {
+        const provider = workerDatabases({ run: new URL('./fixtures/run-there.mjs', import.meta.url) });
+        started.push(provider);
+        const database = await provider.create();
+        const before = provider.calls();
+
+        const result = await statesOfParts(database, 'shop', 'mig_', [{ steps: [{ sql: 'select 1' }] }, { steps: [{ sql: 'select 2' }] }]);
+
+        expect(provider.calls() - before).toBe(1);
+        // Maps come back as maps.
+        expect(result.before.map(names => [...names].map(([table, columns]) => [table, [...columns]]))).toEqual([
+            [['shop/mig_', [['version', 'asked there']]]], [['shop/mig_', [['version', 'asked there']]]],
+        ]);
+    });
+
+    test('without that code the run asks the thread statement by statement, and the result is the same', async () => {
+        const provider = workerDatabases({ run: undefined });
+        started.push(provider);
+        const database = await provider.create();
+        await database.send('create table orders (id bigint)');
+        await openForNames(database, 'public', 'mig_');
+        const before = provider.calls();
+
+        const result = await statesOfParts(database, 'public', 'mig_', [{ steps: [{ sql: 'alter table orders add column note text' }] }, { steps: [{ sql: 'select 1' }] }]);
+
+        expect(provider.calls() - before).toBeGreaterThan(3);
+        expect(result.before.map(names => [...names.get('orders')!.keys()])).toEqual([['id'], ['id', 'note']]);
     });
 
     test('the names before the parts of a snippet are the same as with a database in the process', async () => {

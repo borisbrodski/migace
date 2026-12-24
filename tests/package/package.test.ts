@@ -75,7 +75,7 @@ describe('The package migace', () => {
         // databases, which is a file that is started by its name, the database engine, and
         // the code they share: how many shared pieces there are is the bundler's choice.
         expect([...new Set(held.filter(file => file.startsWith('out/')).map(file => file.replace(/-[A-Z0-9]{8}\.js$/, '-<hash>.js')))])
-            .toEqual(['out/chunk-<hash>.js', 'out/ls-findings-<hash>.js', 'out/ls-main-<hash>.js', 'out/ls-names-<hash>.js', 'out/main-<hash>.js', 'out/pglite-worker.mjs', 'out/server-<hash>.js', 'out/src-<hash>.js', 'out/start.js']);
+            .toEqual(['out/chunk-<hash>.js', 'out/ls-findings-<hash>.js', 'out/ls-main-<hash>.js', 'out/ls-names-<hash>.js', 'out/main-<hash>.js', 'out/part-states.js', 'out/pglite-worker.mjs', 'out/server-<hash>.js', 'out/src-<hash>.js', 'out/start.js']);
         expect(held.filter(file => /\.map$|\.test\.|\.ts$|vault|website/i.test(file))).toEqual([]);
         expect(fs.readFileSync(path.join(installed, 'README.md'), 'utf8')).toMatch(/^# migace\n/);
         // The schema of a release file names the schema of a snippet by its file: the two stand in one folder.

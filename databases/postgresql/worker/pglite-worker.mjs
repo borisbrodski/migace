@@ -31,11 +31,28 @@ function known(pg) {
     return last;
 }
 
+/** A database of this thread as the code of MIG-Ace takes one: statements and questions. */
+const asDatabase = pg => ({
+    send: async sql => (await pg.exec(sql)).at(-1)?.rows ?? [],
+    query: async (sql, parameters = []) => (await pg.query(sql, parameters)).rows,
+});
+
+/** The code of a run for names, by the address of its module: loaded once. */
+const runs = new Map();
+
 const operations = {
+    // The whole run of the parts of a snippet, here, with the module that the other side names. One call in place of
+    // one for every statement: an answer waits for the thread that asked, and that thread has other work.
+    statesOfParts: async (pg, module, schema, ledgerPrefix, parts) => {
+        if (!runs.has(module)) {
+            runs.set(module, import(module));
+        }
+        return (await runs.get(module)).statesOfParts(asDatabase(pg), schema, ledgerPrefix, parts);
+    },
     create: async () => known(await created()),
     restore: async (_, files) => known(await PGlite.create({ loadDataDir: new Blob([files]) })),
-    send: async (pg, sql) => (await pg.exec(sql)).at(-1)?.rows ?? [],
-    query: async (pg, sql, parameters) => (await pg.query(sql, parameters)).rows,
+    send: (pg, sql) => asDatabase(pg).send(sql),
+    query: (pg, sql, parameters) => asDatabase(pg).query(sql, parameters),
     // Compressed, the files of a schema of 200 tables are 5 MB in place of 45.
     keep: async pg => new Uint8Array(await (await pg.dumpDataDir('gzip')).arrayBuffer()),
     close: pg => pg.close(),

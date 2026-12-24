@@ -473,15 +473,15 @@
     {
       "name": "names: the switch is not read",
       "file": "cli/src/ls-names.ts",
-      "text": "            if (project.settings.get<string>('editor.schema-state') === 'off') {",
-      "replacement": "            if (project.settings.get<string>('editor.schema-state') === 'never') {",
+      "text": "        if (project.settings.get<string>('editor.schema-state') === 'off') {",
+      "replacement": "        if (project.settings.get<string>('editor.schema-state') === 'never') {",
       "command": "cd cli && npx vitest run test/ls-names.test.ts"
     },
     {
       "name": "names: what was switched off is tried again",
       "file": "cli/src/ls-names.ts",
-      "text": "            if (this.switchedOff.has(project.settings.folder)) {",
-      "replacement": "            if (this.switchedOff.has('nowhere')) {",
+      "text": "        if (this.switchedOff.has(project.settings.folder)) {",
+      "replacement": "        if (this.switchedOff.has('nowhere')) {",
       "command": "cd cli && npx vitest run test/ls-names.test.ts"
     },
     {
@@ -515,8 +515,8 @@
     {
       "name": "names: the key of a state does not know the text of the baseline",
       "file": "cli/src/ls-names.ts",
-      "text": "baseline.name, dumps, partsBefore",
-      "replacement": "baseline.name, partsBefore",
+      "text": "baseline.name, dumps.map(each => each.digest),",
+      "replacement": "baseline.name,",
       "command": "cd cli && npx vitest run test/ls-names.test.ts"
     },
     {
@@ -919,6 +919,62 @@
       "file": "databases/postgresql/worker/pglite-worker.mjs",
       "text": "known(await PGlite.create({ loadDataDir: new Blob([files]) }))",
       "replacement": "known(await created())",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "names: the ledger is asked for every edit",
+      "file": "cli/src/ls-names.ts",
+      "text": "const done = known?.key === key && state.from === 'memory' ? known.done : await doneParts(state.database, schema, prefix);",
+      "replacement": "const done = await doneParts(state.database, schema, prefix);",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: with the state in memory the others go first",
+      "file": "cli/src/ls-names.ts",
+      "text": ".inMemory(plan.key) ? await andShown(",
+      "replacement": ".inMemory('') ? await andShown(",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: what was shown with the state in memory is shown again",
+      "file": "cli/src/ls-names.ts",
+      "text": "        return first.from === 'memory' ? first : andShown(first);",
+      "replacement": "        return andShown(first);",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: what is not checked is not shown",
+      "file": "cli/src/ls-names.ts",
+      "text": "        return first.from === 'memory' ? first : andShown(first);",
+      "replacement": "        return first;",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: a dump that changed is not read again",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (known?.mtimeMs === mtimeMs && known.size === size) {",
+      "replacement": "        if (known !== undefined) {",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "states: every state counts as the one in memory",
+      "file": "cli/src/schema-states.ts",
+      "text": "    inMemory(key: string): boolean {\n        return this.current?.key === key;",
+      "replacement": "    inMemory(key: string): boolean {\n        return key.length > 0;",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "thread: the run asks statement by statement although the thread has its code",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "    if (runsThere(database)) {",
+      "replacement": "    if (runsThere(database) && parts.length < 0) {",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "thread: a database without the code of the run says that it has it",
+      "file": "databases/postgresql/src/worker-databases.ts",
+      "text": "        ...(run === undefined ? {} : {",
+      "replacement": "        ...(calls < 0 ? {} : {",
       "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
     }
   ]

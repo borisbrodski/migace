@@ -35,6 +35,18 @@ export interface StatesOfParts extends PartsRun {
     before: SchemaNames[];
 }
 
+/**
+ * A database that lives in a thread of its own and makes the whole run of the parts of a snippet there. An answer of
+ * such a database waits for the thread that asked, so a run that asks for every statement is as slow as that thread is busy.
+ */
+export interface DatabaseInAThread extends Database {
+    statesOfPartsThere(schema: string, ledgerPrefix: string, parts: PartToRun[]): Promise<StatesOfParts>;
+}
+
+function runsThere(database: Database): database is DatabaseInAThread {
+    return 'statesOfPartsThere' in database;
+}
+
 const UNDEFINED_TABLE = '42P01';
 const UNDEFINED_COLUMN = '42703';
 /** The schema with what a run for names records: nothing of it is in the names of the schema of the project. */
@@ -121,6 +133,10 @@ export async function runParts(database: Database, schema: string, ledgerPrefix:
  * the names do not depend on how an index is built.
  */
 export async function statesOfParts(database: Database, schema: string, ledgerPrefix: string, parts: PartToRun[]): Promise<StatesOfParts> {
+    // A database in a thread of its own makes the whole run there: one call, where this would be one for every statement.
+    if (runsThere(database)) {
+        return database.statesOfPartsThere(schema, ledgerPrefix, parts);
+    }
     const before: SchemaNames[] = [];
     const undecided: number[] = [];
     let stopped: StatesOfParts['stopped'];
