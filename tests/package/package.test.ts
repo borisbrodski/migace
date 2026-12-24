@@ -1,9 +1,10 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const VERSION = fs.readFileSync(path.join(ROOT, 'version.txt'), 'utf8').trim();
@@ -70,7 +71,9 @@ describe('The package migace', () => {
             'LICENSE', 'LICENSE-GENERATED-OUTPUT.md', 'NOTICE', 'README.md', 'THIRD-PARTY-LICENSES.txt',
             'bin/mig.mjs', 'bin/node-version.mjs', 'npm-shrinkwrap.json', 'package.json', 'schemas/migql.schema.json', 'schemas/release.schema.json',
         ]);
-        expect(held.filter(file => file.startsWith('out/')).map(file => file.replace(/-[A-Z0-9]{8}\.js$/, '-<hash>.js'))).toEqual(['out/chunk-<hash>.js', 'out/main-<hash>.js', 'out/start.js']);
+        // The start, the commands, the language server, and the code they share: how many shared pieces there are is the bundler's choice.
+        expect([...new Set(held.filter(file => file.startsWith('out/')).map(file => file.replace(/-[A-Z0-9]{8}\.js$/, '-<hash>.js')))])
+            .toEqual(['out/chunk-<hash>.js', 'out/main-<hash>.js', 'out/server-<hash>.js', 'out/start.js']);
         expect(held.filter(file => /\.map$|\.test\.|\.ts$|vault|website/i.test(file))).toEqual([]);
         expect(fs.readFileSync(path.join(installed, 'README.md'), 'utf8')).toMatch(/^# migace\n/);
         // The schema of a release file names the schema of a snippet by its file: the two stand in one folder.
@@ -155,6 +158,21 @@ describe('The command of the installed package, through npx mig, in a copy of th
         expect(status).toBe(0);
         expect(stdout).toMatch(/^MIG-Ace proves on PostgreSQL 18\.\d+ \(PGlite \d+\.\d+\.\d+\)\.$/m);
     });
+
+    // M8.1, choice 2: the editor starts the language server of the package that the project has installed.
+    test('mig ls --stdio is a language server: it answers an editor, and ends when the editor says so', async () => {
+        const server = spawn(process.execPath, [path.join(installed, 'bin/mig.mjs'), 'ls', '--stdio'], { cwd: bookshop, env: environment() });
+        const ended = new Promise<number | null>(resolve => server.on('exit', code => resolve(code)));
+        const connection = createMessageConnection(new StreamMessageReader(server.stdout), new StreamMessageWriter(server.stdin));
+        connection.listen();
+
+        const { capabilities } = await connection.sendRequest<{ capabilities: Record<string, unknown> }>('initialize', { processId: process.pid, rootUri: pathToFileURL(bookshop).href, capabilities: {} });
+        await connection.sendRequest('shutdown');
+        await connection.sendNotification('exit');
+
+        expect(capabilities).toMatchObject({ hoverProvider: true, completionProvider: expect.anything() });
+        expect(await ended).toBe(0);
+    }, 60_000);
 
     test('mig compile writes the script that the repository expects, byte for byte, and its fingerprint file', () => {
         const { status, stderr } = mig('compile');

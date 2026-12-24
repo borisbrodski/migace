@@ -9,6 +9,8 @@ export default defineConfig({
     resolve: {
         alias: {
             '@openbrod/migace-core': source('../../../core/src/index.ts'),
+            // The more exact name first: an alias also takes what starts with it.
+            '@openbrod/migace-migql/server': source('../../../migql/src/lsp/server.ts'),
             '@openbrod/migace-migql': source('../../../migql/src/api.ts'),
             '@openbrod/migace-postgresql': source('../../../databases/postgresql/src/index.ts'),
         },

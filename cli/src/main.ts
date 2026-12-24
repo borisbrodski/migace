@@ -5,6 +5,7 @@ import { baselineCommand } from './baseline-command.js';
 import { compileCommand } from './compile-command.js';
 import { configCommand } from './config-command.js';
 import { haBaselineCommand } from './ha-baseline-command.js';
+import { lsCommand } from './ls-command.js';
 import { makeCommand } from './make-command.js';
 import { releaseCommand } from './release-command.js';
 import { schemasCommand } from './schemas-command.js';
@@ -20,7 +21,8 @@ export { processEnvironment } from './environment.js';
 
 const HELP: Option = { name: 'help', description: 'Shows what the command does and its options.' };
 
-const notBuilt = (name: string, summary: string): Command => ({
+/** A command that the website describes and that is not built yet: it is listed, and says so when it is called. */
+export const notBuilt = (name: string, summary: string): Command => ({
     name, summary, usage: `mig ${name}`, options: [], notBuilt: true,
     run: () => {
         throw new UsageError('this command is not built yet.');
@@ -37,7 +39,7 @@ export const COMMANDS: Command[] = [
     archiveCommand(PGLITE),
     haBaselineCommand(PGLITE),
     schemasCommand(PGLITE),
-    notBuilt('ls', 'Lists the snippets and their state.'),
+    lsCommand(),
 ];
 
 /** Runs one command line. The result is the exit code. */

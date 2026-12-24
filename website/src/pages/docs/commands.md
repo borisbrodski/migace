@@ -209,6 +209,14 @@ You rarely call it yourself. `mig make`, `mig release` and `mig compile` put a r
 warning: the schemas in .migace/schemas/ are of MIG-Ace 0.3.0, and this is MIG-Ace 0.4.0. Write them again: mig schemas
 ```
 
+## `mig ls`
+
+Starts the language server of MigQL. An editor starts it and talks to it over the standard input and output; you do not type this command. The [VS Code extension](/docs/editor-support/) uses the one of the package that your project has installed, so the editor and the build know the same MigQL. Another editor with support for language servers is configured with:
+
+```text
+mig ls --stdio
+```
+
 ## The runner
 
 The runner is the small Java library `migace-runner`. It is the only piece that reaches the production database. Use it from your application with `MigAce.forSchema(dataSource, "public").migrateIfRequired()`, or as a program:

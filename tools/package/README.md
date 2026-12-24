@@ -22,6 +22,8 @@ It needs Node 22 or newer. It needs no PostgreSQL server, no Docker and no netwo
 | `mig baseline` | Makes a baseline, or moves it to a later release. |
 | `mig release` | Writes the file of a release. |
 | `mig archive` | Moves old snippets out of the active folder. |
+| `mig schemas` | Writes the JSON Schemas of the files of MIG-Ace into the project, for editors. |
+| `mig ls --stdio` | The language server of MigQL, which an editor starts. |
 
 A project is a folder with a file `migace.yaml`; an empty file is a valid one. Every command explains itself with `--help`.
 

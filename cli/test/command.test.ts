@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { COMMANDS, type Command } from '../src/main.js';
+import { lsCommand } from '../src/ls-command.js';
+import { COMMANDS, type Command, notBuilt } from '../src/main.js';
 import { mig } from './support.js';
 
 const NAMES = ['compile', 'config', 'test', 'baseline', 'make', 'release', 'archive', 'ha-baseline', 'schemas', 'ls'];
@@ -58,8 +59,12 @@ describe('A command or an option that does not exist', () => {
 
 // M5.1-AC-04
 describe('A command that is not built yet', () => {
-    test.each(['ls'])('mig %s ends with exit code 2 and says so', async name => {
-        const { code, stdout, stderr } = await mig([name]);
+    const commands = [...COMMANDS, notBuilt('later', 'Does what the manual promises.')];
+
+    test('is listed as such, ends with exit code 2 and says so', async () => {
+        const name = 'later';
+        const { code, stdout, stderr } = await mig([name], { commands });
+        expect((await mig([], { commands })).stdout).toMatch(/^ {2}later +Does what the manual promises\. Not built yet\.$/m);
 
         expect(code).toBe(2);
         expect(stdout).toBe('');
@@ -95,5 +100,25 @@ describe('The environment of the program', () => {
         environment.stdout.write('');
         environment.stderr.write('');
         expect(typeof environment.stdout.write).toBe('function');
+    });
+});
+
+// M8.1-AC-06
+describe('mig ls', () => {
+    test('with --stdio starts the language server once, and leaves the end of the process to it', async () => {
+        let started = 0;
+        const commands = [lsCommand(() => { started++; return Promise.resolve(); })];
+
+        expect(await mig(['ls', '--stdio'], { commands })).toEqual({ code: 0, stdout: '', stderr: '' });
+        expect(started).toBe(1);
+        expect((await mig(['ls'], { commands })).code).toBe(2);
+        expect(started).toBe(1);
+    });
+
+    test('without --stdio says how an editor starts the language server, and ends with exit code 2', async () => {
+        expect(await mig(['ls'])).toEqual({
+            code: 2, stdout: '',
+            stderr: 'mig ls: the language server talks to an editor over its standard input and output. An editor starts it with: mig ls --stdio\n',
+        });
     });
 });

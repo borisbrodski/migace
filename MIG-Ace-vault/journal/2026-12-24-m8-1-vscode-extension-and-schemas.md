@@ -41,6 +41,15 @@ Findings:
 
 **A timing test of the server stage failed on Windows** in the workflow of M7.14: "waits for the lock of every portion" gave the lock free after a fixed 800 milliseconds, and the runner had not reached the locked row by then. The test now gives the lock free when a session of its database has waited for a lock and has given up once, which it reads from `pg_locks`.
 
+## Built so far: the language server as a command
+
+`mig ls --stdio` starts the language server of MigQL on the standard input and output (the base of choice 2: the editor starts the server of the package that the project has installed). The command was listed as not built, with a summary that named something else; the website always called it the language server.
+
+- `startServer` in `migql/src/lsp/server.ts` is the start; the package of MigQL gives it under the name `@openbrod/migace-migql/server`, and `mig ls` loads it only when it is called.
+- An acceptance test starts the built `mig ls --stdio` as a process and speaks the protocol with it: it says what it can do, reports a broken snippet, and ends with exit code 0 when the editor says so. It compares each error with what `mig compile` prints for the same file: the same text at the same place, and the same number of errors.
+- The npm package holds the server as a piece of its own; `npm run test:package` starts it from the installed package.
+- The older tests gave the language server protocol's own start no reach inside a test process, because closing the input ends the process. The start takes its two streams now, and a test gives it two that stay open.
+
 ## Still to do
 
 - The extension (AC-05 to AC-13): one extension `openbrod.migace` with the language server bundled, the quick fixes, the checks of a `start` part, the commands of the palette, the tests that drive a real VS Code, the `.vsix` in the staging folder, and the measurements.
