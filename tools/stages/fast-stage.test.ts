@@ -40,7 +40,9 @@ describe('The time of the fast stage', () => {
             'The fast stage of core took 12 s; its limit is 10 s.', 'The fast stage of cli took 140.3 s; its limit is 100 s.',
         ]);
         expect(overTheLimits({ core: 9, cli: 95 }, limits, 100)).toEqual(['The fast stage took 104 s as a whole; its limit is 100 s. A test that takes seconds belongs in the slow stage: name its file *.slow.test.ts.']);
-        expect(TOTAL).toBe(300);
+        // Five minutes on a computer of usual speed; the limit that fails has the spread of the shared computers in it.
+        expect(TOTAL).toBeGreaterThanOrEqual(300);
+        expect(TOTAL).toBeLessThanOrEqual(375);
     });
 
     test('where it was measured on the Linux computer of the workflow, it is within the limits', () => {
