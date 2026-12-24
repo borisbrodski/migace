@@ -1,5 +1,5 @@
 {
-  "command": "cd cli && npx vitest run test/ha.test.ts test/ha-proof.test.ts test/release-command.test.ts test/settings.test.ts",
+  "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha.test.ts test/ha-proof.slow.test.ts test/release-command.test.ts test/settings.test.ts",
   "breaks": [
     {
       "name": "ha: no stop without an HA baseline",
@@ -286,189 +286,189 @@
       "file": "cli/src/test-command.ts",
       "text": "            if (ha) {\n                await proveRollingUpgrades(",
       "replacement": "            if (false) {\n                await proveRollingUpgrades(",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "test: a line for the load of every walk",
       "file": "cli/src/test-command.ts",
       "text": "(passed && label !== undefined) || this.line(label ?? baseline.name, text, passed, details);",
       "replacement": "this.line(label ?? baseline.name, text, passed, details);",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "test: a failed walk does not fail the proof",
       "file": "cli/src/test-command.ts",
       "text": "            ...(this.failedWalks > 0 ? [`${this.failedWalks} of ${walksText(this.walks)} failed`] : []),",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "test: the last line does not name the walks",
       "file": "cli/src/test-command.ts",
       "text": "${this.walks > 0 ? ` and ${walksText(this.walks)}` : ''}",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: every walk is made",
       "file": "cli/src/ha-proof.ts",
       "text": "        if (same) {",
       "replacement": "        if (false) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: the walk of another baseline counts as the same",
       "file": "cli/src/ha-proof.ts",
       "text": "        const key = JSON.stringify([baseline.name, state.plan.snippets.map(snippet => [snippet.uid, snippet.parts.map(each => each.checksum)]),",
       "replacement": "        const key = JSON.stringify([state.plan.snippets.map(snippet => [snippet.uid, snippet.parts.map(each => each.checksum)]),",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: the same walk for every release",
       "file": "cli/src/ha-proof.ts",
       "text": "        const key = JSON.stringify([baseline.name, state.plan.snippets.map(snippet => [snippet.uid, snippet.parts.map(each => each.checksum)]),\n            state.plan.objects.map(object => [object.kind, object.identity, object.checksum])]);",
       "replacement": "        const key = JSON.stringify([baseline.name]);",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: a baseline that is newer than the release",
       "file": "cli/src/ha-proof.ts",
       "text": "        if (beyond.length > 0) {\n            return proof.step(label, `at ${name}: the baseline",
       "replacement": "        if (false) {\n            return proof.step(label, `at ${name}: the baseline",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: the database is not made one of the release",
       "file": "cli/src/ha-proof.ts",
       "text": "    await finishedAt(database, schema, prefix, release.fingerprint!);\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: no comparison after a part",
       "file": "cli/src/ha-proof.ts",
       "text": "        const findings = stillWorks(kept, await readModel(database, schema, prefix)).filter(finding => !known.has(JSON.stringify(finding)));",
       "replacement": "        const findings: Incompatibility[] = [];",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: a finding is named again after every later part",
       "file": "cli/src/ha-proof.ts",
       "text": ".filter(finding => !known.has(JSON.stringify(finding)));",
       "replacement": ";",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: the comparison is with the schema before the part",
       "file": "cli/src/ha-proof.ts",
       "text": "        findings.forEach(finding => known.add(JSON.stringify(finding)));\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: a part that fails in the phase start",
       "file": "cli/src/ha-proof.ts",
       "text": "    if (start.failure) {",
       "replacement": "    if (false) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: a broken release does not fail the walk",
       "file": "cli/src/ha-proof.ts",
       "text": "const works = broken.length === 0 || proof.step(label, `start: ${name} no longer works`, false, [",
       "replacement": "const works = true || proof.step(label, `start: ${name} no longer works`, false, [",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: changed views and functions do not fail the walk",
       "file": "cli/src/ha-proof.ts",
       "text": "    if (!objectsKept(input, release, label)) {\n        return false;\n    }",
       "replacement": "    objectsKept(input, release, label);",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: the phase start runs everything",
       "file": "cli/src/ha-proof.ts",
       "text": "const start = await runPhase(database, script, schema, prefix, 'start', async part => {",
       "replacement": "const start = await runOn(database, script, schema, prefix); await runPhase(database, script, schema, prefix, 'start', async part => {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: a part that fails in the phase finish",
       "file": "cli/src/ha-proof.ts",
       "text": "    if (finish.failure) {",
       "replacement": "    if (false) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: no comparison with schema/ at the end",
       "file": "cli/src/ha-proof.ts",
       "text": "    if (differences.length > 0) {",
       "replacement": "    if (false) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: the comparison at the end is with the kept schema",
       "file": "cli/src/ha-proof.ts",
       "text": "    const differences = compare(input.expected, await readModel(database, schema, prefix));",
       "replacement": "    const differences = compare(input.expected, input.expected);",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: no time",
       "file": "cli/src/ha-proof.ts",
       "text": "    return covered && nothingMissedAtFinish && proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);",
       "replacement": "    return covered && nothingMissedAtFinish && proof.step(label, `proven from ${name}`, true);",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: no dump",
       "file": "cli/src/ha-proof.ts",
       "text": "        await proof.dump(database, `ha-${name}-from-${baseline.name}`);\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: a view that is gone from schema/ counts as changed",
       "file": "cli/src/ha-proof.ts",
       "text": ".filter(([name, digest]) => now.has(name) && now.get(name) !== digest)",
       "replacement": ".filter(([name, digest]) => now.get(name) !== digest)",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: a changed view is fine",
       "file": "cli/src/ha-proof.ts",
       "text": ".filter(([name, digest]) => now.has(name) && now.get(name) !== digest)",
       "replacement": ".filter(() => false)",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: a line for a release without views and functions",
       "file": "cli/src/ha-proof.ts",
       "text": "    if (definitions === undefined || definitions.size === 0) {",
       "replacement": "    if (definitions === undefined) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: no note for a release file without definitions",
       "file": "cli/src/ha-proof.ts",
       "text": "    if (without.length > 0) {",
       "replacement": "    if (false) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: the phase is not given to the script",
       "file": "databases/postgresql/src/proof.ts",
       "text": "            parameters: { schema, phase, ...INSTALLS },",
       "replacement": "            parameters: { schema, ...INSTALLS },",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: the look after a part comes after every statement",
       "file": "databases/postgresql/src/proof.ts",
       "text": "                if (label !== current) {\n                    await leave();",
       "replacement": "                if (true) {\n                    await leave();",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "baseline: a new baseline may be newer than the HA baseline",

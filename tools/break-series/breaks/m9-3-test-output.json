@@ -1,5 +1,5 @@
 {
-  "command": "cd cli && npx vitest run test/test-command.test.ts test/compile.test.ts",
+  "command": "cd cli && npx vitest run --config vitest.both.config.ts test/test-command.slow.test.ts test/compile.test.ts",
   "breaks": [
     {
       "name": "mig test: --output is ignored",

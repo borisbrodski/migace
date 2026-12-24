@@ -102,63 +102,63 @@
       "file": "cli/src/archive-command.ts",
       "text": "            if (!dry) {",
       "replacement": "            if (true) {",
-      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "archive: every snippet moves",
       "file": "cli/src/archive-command.ts",
       "text": "return snippet && year && ran.has(snippet.uid)\n",
       "replacement": "return snippet && year\n",
-      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "archive: a failed snippet counts as run",
       "file": "cli/src/archive-command.ts",
       "text": ".filter(each => RUN_STATES.includes(each.state)).map(each => each.uid));\n                signs = await signsOf(project, database);",
       "replacement": "\n                    .map(each => each.uid));\n                signs = await signsOf(project, database);",
-      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "archive: all into one folder",
       "file": "cli/src/archive-command.ts",
       "text": "path.join(project.archive, year, path.basename(from))",
       "replacement": "path.join(project.archive, path.basename(from))",
-      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "archive: an argument is taken",
       "file": "cli/src/archive-command.ts",
       "text": "            if (invocation.args.length > 0) {",
       "replacement": "            if (false) {",
-      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "archive: a project with an error is archived",
       "file": "cli/src/archive-command.ts",
       "text": "            if (!compiled) {\n                return EXIT.problem;\n            }",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "test: an archived snippet that the baseline has not run passes",
       "file": "cli/src/test-command.ts",
       "text": "                && await this.archiveIsRun(database, baseline, plan)\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "compile: the archive is not read",
       "file": "cli/src/compile-command.ts",
       "text": ", archive: project.archive });",
       "replacement": " });",
-      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "make: the time stamps of the archive do not count",
       "file": "cli/src/make-command.ts",
       "text": "[folder, ...(fs.existsSync(project.archive) ? [project.archive] : [])]",
       "replacement": "[folder]",
-      "command": "cd cli && npx vitest run test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "path: an archived snippet is not known to its project",

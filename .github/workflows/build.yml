@@ -95,12 +95,19 @@ jobs:
       # coverage of the TypeScript sources falls below the limits in vitest.coverage.config.ts.
       - run: npm run test:coverage
         if: ${{ !cancelled() }}
+      # The fast stage as a developer runs it, measured part by part. The tests of the tools read the result and fail
+      # when a part, or the whole stage, is over its limit: this is the computer for which the limits are set.
+      - run: node tools/fast-stage.mjs
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
       # The rest of "npm test": the tests of the tools, those of the extension that need no VS Code, and the scenarios with the built command.
       - run: npm run test:tools
         if: ${{ !cancelled() }}
       - run: npm run test:editor
         if: ${{ !cancelled() }}
       - run: npm run test:acceptance
+        if: ${{ !cancelled() }}
+      # The scenarios of the slow stage, which follow a whole manual with the built command.
+      - run: npm run test:acceptance:slow
         if: ${{ !cancelled() }}
       # The limits of the Java runner are part of "npm run test:java": Gradle checks them in clients/java.
       - run: npm run test:java

@@ -89,3 +89,33 @@ The second line is a change of behaviour that the criterion asks for: "the defin
 **The script of every project changes,** so the fingerprint does. The expected script of the bookshop, its committed fingerprint and the fingerprints in its four release files are written again (`GENERATOR_TEST=generate`). For the release notes: a database that was migrated with the script of the version before gets one run that has nothing to do and records the new fingerprint.
 
 The test of the server stage (`objects-on-server.test.ts`) was dry-run on PostgreSQL 14 here, with a configuration without the version check; the workflow runs it on 18.
+
+## AC-08: the fast stage, measured, and what left it
+
+The review found the fast stage at about 17 minutes on two cores, where it was under 5 on 19 December.
+
+**The workflow did not measure the fast stage.** It runs both stages of the packages in one run with coverage, so there was no number for "npm test" on its computer. What its logs have is the time of every test file in that run, on Linux:
+
+| Package | 19 December (`383764e`) | 24 December (`fe1a407`) |
+|---|---|---|
+| `core` | under 1 s, 5 files, 74 tests | 1 s, 8 files, 124 tests |
+| `migql` | 168 s, 70 files, 2,280 tests | 353 s, 90 files, 2,608 tests |
+| `databases/postgresql` | 75 s, 10 files, 273 tests | 182 s, 13 files, 341 tests |
+| `cli`, fast files | 298 s, 22 files, 525 tests | 1,194 s, 37 files, 913 tests |
+| `cli`, slow files | 542 s, 7 files | 912 s, 10 files |
+| The whole run with coverage | 385 s | 932 s |
+
+These are sums of the times of the files, measured with coverage, which is slower than a plain run; several files run at the same time, about 2.8 on that computer. So the fast stage of the packages went from about 3 minutes to about 10 there, and four fifths of the growth is the command package.
+
+**Where the time of the command package was** (seconds of one file in that run): `ha-proof` 245, `test-command` 154, `ls-names` 152, `ls-names-server` 133, `archive-command` 110, `released` 90, `make-command` 85. Six of these run whole commands on a project many times, each with databases of its own; `ls-names-server` starts a language server with a database for every test and waits for pauses.
+
+**Moved to the slow stage,** by the rule of the criterion, a whole command with its database or seconds for each test:
+
+- `cli/test/`: `ha-proof`, `test-command`, `archive-command`, `released`, `make-command`, `baseline-command`, `ls-names-server`, each now `*.slow.test.ts`: 207 tests.
+- `tests/acceptance/switching`: it follows the whole manual of switching rolling upgrades on a project, 81 s. The scenarios with the built command have a slow stage now, `npm run test:acceptance:slow`, which is part of `npm run test:slow` and a step of the workflow.
+
+No test is removed: a test of the tools holds the list of what went, and that every scenario is in exactly one stage. The 136 commands of the deliberate breaks that name one of these files name the new file, with a configuration that runs both stages (`cli/vitest.both.config.ts`), because one command often names fast and slow files together.
+
+**On this computer** (20 cores, eight test processes): the fast stage took about 5.5 minutes before (the command package alone 129 to 136 s) and 180 s after: `core` 1, `migql` 43, `databases/postgresql` 27, `cli` 65, the tools 6, the extension 1, the scenarios 38.
+
+**Measured from now on.** `node tools/fast-stage.mjs` runs the parts of `npm test` one after the other and writes their seconds to `build/fast-stage.json`. The workflow runs it on Linux before the tests of the tools, and a test there fails when a part is over its limit or the whole stage over 300 seconds (`tools/stages/fast-stage.mjs`). The first numbers of the workflow, and the limits reasoned from them, follow below when that run is read.

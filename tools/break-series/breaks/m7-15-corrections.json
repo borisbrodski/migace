@@ -111,7 +111,7 @@
       "file": "databases/postgresql/src/script.ts",
       "text": "            and d.classid in ('pg_rewrite'::regclass, 'pg_proc'::regclass)",
       "replacement": "            and d.classid in ('pg_rewrite'::regclass)",
-      "command": "cd cli && npx vitest run test/released.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts"
     },
     {
       "name": "goes: only views",
@@ -195,14 +195,14 @@
       "file": "cli/src/compile-command.ts",
       "text": "            ranBeforeRolling: ha && ranBeforeRolling(ha),\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "commands: without an HA baseline every snippet can roll",
       "file": "cli/src/ha.ts",
       "text": "    return ha.baseline === undefined\n        ? new Set(ha.files.flatMap(file => [...file.snippets.keys(), ...file.changed.keys()]))",
       "replacement": "    return ha.baseline === undefined\n        ? new Set<string>()",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts"
     },
     {
       "name": "objects: a script without objects never drops",
@@ -388,112 +388,112 @@
       "file": "cli/src/ha-proof.ts",
       "text": "    const definitions = definitionsOf(release);",
       "replacement": "    const definitions = release.definitions;",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: the note also for a file with objects",
       "file": "cli/src/ha-proof.ts",
       "text": "ha.range.filter(release => definitionsOf(release) === undefined)",
       "replacement": "ha.range.filter(release => release.definitions === undefined)",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "proof: no upgrade from the newest release",
       "file": "cli/src/test-command.ts",
       "text": "await proveFromReleases({ proof, project, databases, baselines: proven,",
       "replacement": "await proveFromReleases({ proof, project, databases, baselines: [],",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "proof: also from a baseline that failed",
       "file": "cli/src/test-command.ts",
       "text": "await proveFromReleases({ proof, project, databases, baselines: proven,",
       "replacement": "await proveFromReleases({ proof, project, databases, baselines,",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "proof: also from a release that a walk covers",
       "file": "cli/src/test-command.ts",
       "text": "covered: new Set(ha ? ha.range.map(file => file.release) : [])",
       "replacement": "covered: new Set<string>()",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "proof: a failed upgrade from a release is not named",
       "file": "cli/src/test-command.ts",
       "text": "...(this.failedReleases.length === 1 ? [`the upgrade from the release ${this.failedReleases[0]} failed`] : []),",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "release proof: a failure does not count",
       "file": "cli/src/release-proof.ts",
       "text": "                    proof.released(release, passed);\n",
       "replacement": "                    void passed;\n",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "release proof: the state of the release is not built",
       "file": "cli/src/release-proof.ts",
       "text": "const reached = await runWithTestData(database, writeScript(state), state, schema, prefix);",
       "replacement": "const reached: { failure?: undefined } = {};",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "release proof: the state has no test rows",
       "file": "cli/src/release-proof.ts",
       "text": "const reached = await runWithTestData(database, writeScript(state), state, schema, prefix);",
       "replacement": "const reached = await runWithTestData(database, writeScript(state), { ...state, snippets: state.snippets.map(snippet => ({ ...snippet, testData: undefined })) }, schema, prefix);",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "release proof: from a baseline that is beyond the release too",
       "file": "cli/src/release-proof.ts",
       "text": "if (ledger.some(each => !upTo.has(each.uid))) {",
       "replacement": "if (ledger.some(() => false)) {",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "release proof: no note for a release file of the form before",
       "file": "cli/src/release-proof.ts",
       "text": "proof.note(`note: the upgrade from the release ${release} is not proven: ${state.lacking[0]}`);",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "release proof: the second run is not made",
       "file": "cli/src/release-proof.ts",
       "text": "return advanced !== undefined && await proof.again(database, label, input.script, advanced.model) && advanced.covered;",
       "replacement": "return advanced !== undefined && advanced.covered;",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "release proof: no dump of its database",
       "file": "cli/src/release-proof.ts",
       "text": "await proof.dump(database, `release-${release}-from-${baseline.name}`);",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "release proof: only the first newest release",
       "file": "cli/src/release-proof.ts",
       "text": "for (const release of releases.heads().filter(name => !input.covered.has(name))) {",
       "replacement": "for (const release of releases.heads().filter(name => !input.covered.has(name)).slice(0, 1)) {",
-      "command": "cd cli && npx vitest run test/released.test.ts test/ha-proof.test.ts test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/ha-proof.slow.test.ts test/test-command.slow.test.ts"
     },
     {
       "name": "walk: what a phase took away passes",
       "file": "cli/src/ha-proof.ts",
       "text": "return gone.length === 0 || proof.step(label, `${phase}: views or functions go for a time`, false, [",
       "replacement": "return true || proof.step(label, `${phase}: views or functions go for a time`, false, [",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "walk: what the phase start took away is not looked at",
       "file": "cli/src/ha-proof.ts",
       "text": "const nothingMissed = await nothingTakenAway(input, database, 'start', name, label);",
       "replacement": "const nothingMissed = true;",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "taken away: of every run",
@@ -521,14 +521,14 @@
       "file": "cli/src/release-proof.ts",
       "text": "        return undefined;\n    }\n    proof.step(label, `the release ${release} on baseline ${baseline.name}`, true);",
       "replacement": "        return false;\n    }\n    proof.step(label, `the release ${release} on baseline ${baseline.name}`, true);",
-      "command": "cd cli && npx vitest run test/released.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts"
     },
     {
       "name": "release proof: no note for a release that cannot be reached",
       "file": "cli/src/release-proof.ts",
       "text": "        proof.note(`note: the upgrade from the release ${release} is not proven: the release cannot be reached",
       "replacement": "        void (`note: the upgrade from the release ${release} is not proven: the release cannot be reached",
-      "command": "cd cli && npx vitest run test/released.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts"
     }
   ]
 }

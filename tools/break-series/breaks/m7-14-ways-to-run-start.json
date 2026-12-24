@@ -37,7 +37,7 @@
       "file": "databases/postgresql/src/proof.ts",
       "text": "export const INSTALLS = { install: 'yes' };",
       "replacement": "export const INSTALLS = {};",
-      "command": "cd cli && npx vitest run test/test-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/test-command.slow.test.ts"
     },
     {
       "name": "runner: --install is another parameter",

@@ -1,5 +1,5 @@
 {
-  "command": "cd migql && npx vitest run test/settled test/releases test/generator test/lsp/release-guard.test.ts && cd ../cli && npx vitest run test/archive-command.test.ts test/release-command.test.ts test/make/parts.test.ts test/make-command.test.ts",
+  "command": "cd migql && npx vitest run test/settled test/releases test/generator test/lsp/release-guard.test.ts && cd ../cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts test/release-command.test.ts test/make/parts.test.ts test/make-command.slow.test.ts",
   "breaks": [
     {
       "name": "guard: another name is never a finding",

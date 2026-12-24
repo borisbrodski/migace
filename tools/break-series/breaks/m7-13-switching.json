@@ -183,7 +183,7 @@
       "file": "cli/src/ha-baseline-command.ts",
       "text": "        ...(findBaselines(project).length > 0 ? [] : ['  note: the project has no baseline",
       "replacement": "        ...(findBaselines(project).length < 0 ? [] : ['  note: the project has no baseline",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "ha-baseline: the notes only after a new HA baseline",
@@ -197,21 +197,21 @@
       "file": "cli/src/test-command.ts",
       "text": "            if (ha && ha.range.length > 0 && baselines.length === 0) {",
       "replacement": "            if (false) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "mig test: the note about walks with a baseline too",
       "file": "cli/src/test-command.ts",
       "text": "            if (ha && ha.range.length > 0 && baselines.length === 0) {",
       "replacement": "            if (ha && ha.range.length > 0) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "commands: the names of the compatible releases are not given",
       "file": "cli/src/compile-command.ts",
       "text": "            compatibleNames: ha && compatibleNamesOf(ha),\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "runner: up to date in the phase start too",

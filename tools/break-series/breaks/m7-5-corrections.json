@@ -1,5 +1,5 @@
 {
-  "command": "cd migql && npx vitest run test/settled test/releases test/validation/functions.test.ts test/generator/postgresql.test.ts test/expression-check.test.ts test/lsp/completion.test.ts test/lsp/hover.test.ts test/lsp/release-guard.test.ts && npx vitest run test/plan/checksum.test.ts -t \"alias|keeps its characters\" && cd ../cli && npx vitest run test/archive-command.test.ts test/release-command.test.ts && cd .. && npx vitest run --config tools/vitest.config.ts testing",
+  "command": "cd migql && npx vitest run test/settled test/releases test/validation/functions.test.ts test/generator/postgresql.test.ts test/expression-check.test.ts test/lsp/completion.test.ts test/lsp/hover.test.ts test/lsp/release-guard.test.ts && npx vitest run test/plan/checksum.test.ts -t \"alias|keeps its characters\" && cd ../cli && npx vitest run --config vitest.both.config.ts test/archive-command.slow.test.ts test/release-command.test.ts && cd .. && npx vitest run --config tools/vitest.config.ts testing",
   "breaks": [
     {
       "name": "settled: a skipped snippet has not run",

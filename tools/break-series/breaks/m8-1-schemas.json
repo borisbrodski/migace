@@ -228,7 +228,7 @@
       "file": "cli/src/schemas.ts",
       "text": "    return `# yaml-language-server: $schema=${reference}\\n`;",
       "replacement": "    return `# yaml-server: $schema=${reference}\\n`;",
-      "command": "cd cli && npx vitest run test/release-command.test.ts test/make-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/release-command.test.ts test/make-command.slow.test.ts"
     },
     {
       "name": "ensure: only when every schema is missing",
@@ -277,14 +277,14 @@
       "file": "cli/src/make-command.ts",
       "text": "`${schema === undefined ? '' : yamlSchemaLine(schema)}${snippetText(",
       "replacement": "`${snippetText(",
-      "command": "cd cli && npx vitest run test/make-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/make-command.slow.test.ts"
     },
     {
       "name": "make: writes no schemas",
       "file": "cli/src/make-command.ts",
       "text": "    if (schema !== undefined && snippets.length > 0) {\n        ensureSchemas(project.settings.folder, toolVersion());\n    }\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/make-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/make-command.slow.test.ts"
     },
     {
       "name": "release: the reference is the first line",

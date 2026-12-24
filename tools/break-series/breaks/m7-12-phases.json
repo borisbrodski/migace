@@ -286,7 +286,7 @@
       "file": "migql/generators/postgresql/plan.ts",
       "text": "        ...(archived.length > 0 && options.releases ? { oldestReleases: options.releases.oldestWith(archived.map(each => each.uid)) } : {}),\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "releases: every release that has the snippets, not the oldest",
@@ -475,77 +475,77 @@
       "file": "cli/src/ha-proof.ts",
       "text": "    return covered && nothingMissedAtFinish && proof.step(label, `proven from",
       "replacement": "    return nothingMissedAtFinish && proof.step(label, `proven from",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: the coverage on the way to the release is not looked at",
       "file": "cli/src/ha-proof.ts",
       "text": "reached.tables.length > 0 ? reached.tables.join(', ') : 'no rows'}`, reached.coverage.length === 0,",
       "replacement": "reached.tables.length > 0 ? reached.tables.join(', ') : 'no rows'}`, true,",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: the new version is not looked at",
       "file": "cli/src/ha-proof.ts",
       "text": "    if (!await newVersionWorks(input, database, input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label)) {\n        return false;\n    }\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: the rows of every snippet are those of the new version",
       "file": "cli/src/ha-proof.ts",
       "text": "input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label)",
       "replacement": "input.plan.snippets, name, label)",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: what schema/ misses after start passes",
       "file": "cli/src/ha-proof.ts",
       "text": "    if (misfits.length === 0 && !rows.refused) {",
       "replacement": "    if (!rows.refused) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: a refused row of the new version passes",
       "file": "cli/src/ha-proof.ts",
       "text": "    if (misfits.length === 0 && !rows.refused) {",
       "replacement": "    if (misfits.length === 0) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: schema/ is compared in the words of the older version",
       "file": "cli/src/ha-proof.ts",
       "text": "stillWorks(expected, await readModel(database, schema, prefix), 'newer')",
       "replacement": "stillWorks(expected, await readModel(database, schema, prefix))",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: the new version writes every column of the database",
       "file": "cli/src/ha-proof.ts",
       "text": "(table, column) => columns.get(table)?.has(column) ?? true);",
       "replacement": "() => true);",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: the new version writes no column of a table that schema/ lacks",
       "file": "cli/src/ha-proof.ts",
       "text": "(table, column) => columns.get(table)?.has(column) ?? true);",
       "replacement": "(table, column) => columns.get(table)?.has(column) ?? false);",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "ha: a release without the status stops only without a history, never",
       "file": "cli/src/ha.ts",
       "text": "    if (undecided.length > 0 && !history) {",
       "replacement": "    if (undecided.length > 0) {",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "compile: the release files are not given to the plan",
       "file": "cli/src/compile-command.ts",
       "text": "            ...(guard === 'off' ? {} : { releases: readReleases(project.releases).set }),\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ha-proof.test.ts test/ha.test.ts test/archive-command.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "runs: a file is enough",

@@ -636,56 +636,56 @@
       "file": "cli/src/ls-names.ts",
       "text": "        if (file.endsWith(SNIPPET_ENDING)) {\n            started.add(file);",
       "replacement": "        if (true) {\n            started.add(file);",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "server names: \"not checked yet\" is not said",
       "file": "cli/src/ls-names.ts",
       "text": "            tell({ uri, state: 'building' });",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "server names: switched off is said every time",
       "file": "cli/src/ls-names.ts",
       "text": "            if (found.off && !said.has(found.unchecked!)) {",
       "replacement": "            if (found.off) {",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "server names: the findings are not shown",
       "file": "cli/src/ls-names.ts",
       "text": "new Map(shown.length > 0 ? [[uri, shown]] : [])",
       "replacement": "new Map()",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "server names: completion gets no names",
       "file": "cli/src/ls-names.ts",
       "text": "                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, after: found.after, reached: found.reached } : undefined);\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "server names: a saved file changes nothing",
       "file": "cli/src/ls-names.ts",
       "text": "            openFiles(server).filter(file => started.has(file)).forEach(file => schedule(file));\n        }\n        // A snippet that changed on the disk",
       "replacement": "        }\n        // A snippet that changed on the disk",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "server names: a defect ends the work on names",
       "file": "cli/src/ls-names.ts",
       "text": "        } catch (error) {\n            // A defect here must not end the server: the checks of the file itself go on.\n            connection?.console.error(`MIG-Ace could not work out the names of",
       "replacement": "        } catch (error) {\n            await new Promise(() => undefined);\n            connection?.console.error(`MIG-Ace could not work out the names of",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "server names: the reason is not told",
       "file": "cli/src/ls-names.ts",
       "text": "...(found.unchecked === undefined ? {} : { reason: found.unchecked }) });",
       "replacement": "});",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "names of parts: the first line of a part is not its own",
@@ -856,7 +856,7 @@
       "file": "cli/src/ls-names.ts",
       "text": "working = working.then(() => check(file)).then(followed =>",
       "replacement": "working = working.then(() => server.shared.workspace.WorkspaceLock.write(() => check(file))).then(followed =>",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts -t \"do not wait for the names\""
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts -t \"do not wait for the names\""
     },
     {
       "name": "thread: the code of an error is lost",
@@ -898,7 +898,7 @@
       "file": "cli/src/ls-names.ts",
       "text": "            findings.set([uri], new Map());\n            told.delete(uri);",
       "replacement": "            told.delete(uri);",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "thread: a closed database is asked all the same",
@@ -989,98 +989,98 @@
       "file": "cli/src/ls-names.ts",
       "text": "    onEdited(server, file => start(file));",
       "replacement": "    onEdited(server, () => undefined);",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: every question starts the look again",
       "file": "cli/src/ls-names.ts",
       "text": "        if (looking?.file === file) {\n            return;\n        }\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: a question about another file does not end the look",
       "file": "cli/src/ls-names.ts",
       "text": "        clearTimeout(looking?.timer);\n        looking = file === undefined",
       "replacement": "        looking = file === undefined",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: a look at a file whose names have started works them out again",
       "file": "cli/src/ls-names.ts",
       "text": "started.has(file) || !isSnippetOfAProject(file) ? {}",
       "replacement": "!isSnippetOfAProject(file) ? {}",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: a look takes no time",
       "file": "cli/src/ls-names.ts",
       "text": "setTimeout(() => start(file, 0), look)",
       "replacement": "setTimeout(() => start(file, 0), 0)",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: an edit leaves the look running",
       "file": "cli/src/ls-names.ts",
       "text": "            clearTimeout(looking?.file === file ? looking.timer : undefined);\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: a closed snippet counts as started",
       "file": "cli/src/ls-names.ts",
       "text": "        if (started.delete(file)) {\n            scheduleWalk(file);",
       "replacement": "        if (started.has(file)) {\n            scheduleWalk(file);",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: a closed snippet keeps the work that waits",
       "file": "cli/src/ls-names.ts",
       "text": "        clearTimeout(waiting.get(file));\n        waiting.delete(file);\n        if (looking?.file === file) {",
       "replacement": "        if (looking?.file === file) {",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: the closing of a file does not end the look",
       "file": "cli/src/ls-names.ts",
       "text": "        if (looking?.file === file) {\n            lookAt(undefined);\n        }\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: a snippet that is open already is not told to wait",
       "file": "cli/src/ls-names.ts",
       "text": "    openFiles(server).filter(isSnippetOfAProject).forEach(file => tell({ uri: uriOfFile(file), state: 'waiting' }));\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: a saved file counts for every open snippet",
       "file": "cli/src/ls-names.ts",
       "text": "openFiles(server).filter(file => started.has(file)).forEach(file => schedule(file));",
       "replacement": "openFiles(server).forEach(file => schedule(file));",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: an edited snippet is told to wait again",
       "file": "cli/src/ls-names.ts",
       "text": "        if (!started.has(file) && isSnippetOfAProject(file)) {",
       "replacement": "        if (isSnippetOfAProject(file)) {",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: a file of no project is told to wait",
       "file": "cli/src/ls-names.ts",
       "text": "        if (!started.has(file) && isSnippetOfAProject(file)) {",
       "replacement": "        if (!started.has(file)) {",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "lazy names: a snippet that waits is not told that its state is built",
       "file": "cli/src/ls-names.ts",
       "text": "        if ((told.get(uri)?.state ?? 'waiting') === 'waiting') {",
       "replacement": "        if (told.get(uri) === undefined) {",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "server: what the editor reports counts as a question",
@@ -1262,42 +1262,42 @@
       "file": "cli/src/ls-names.ts",
       "text": "const shown = [...found.findings, ...greyOf(found, typedText(server, file))];",
       "replacement": "const shown = [...found.findings];",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "shown: the editor is not asked to colour again",
       "file": "cli/src/ls-names.ts",
       "text": "                refreshColours(server);\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "shown: no progress while the state is built",
       "file": "cli/src/ls-names.ts",
       "text": "            done = showProgress(server, 'MIG-Ace: reading the names of the schema');\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "shown: the progress never ends",
       "file": "cli/src/ls-names.ts",
       "text": "        } finally {\n            done();\n        }",
       "replacement": "        }",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "shown: the names behind a part do not reach the colours",
       "file": "cli/src/ls-names.ts",
       "text": "{ parts: found.parts, before: found.before, after: found.after, reached: found.reached }",
       "replacement": "{ parts: found.parts, before: found.before, reached: found.reached }",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "shown: the parts that were not reached do not reach the colours",
       "file": "cli/src/ls-names.ts",
       "text": "{ parts: found.parts, before: found.before, after: found.after, reached: found.reached }",
       "replacement": "{ parts: found.parts, before: found.before, after: found.after }",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "told: an editor that cannot colour again is asked to",
@@ -1640,49 +1640,49 @@
       "file": "cli/src/ls-names.ts",
       "text": "...findings.set([uri], new Map(shown.length > 0 ? [[uri, shown]] : [])), ...left.set([uri], new Map())])]);",
       "replacement": "...findings.set([uri], new Map(shown.length > 0 ? [[uri, shown]] : []))])]);",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "behind shown: nobody walks behind an edit",
       "file": "cli/src/ls-names.ts",
       "text": "working = working.then(() => check(file)).then(followed => (followed ? scheduleWalk(file) : undefined));",
       "replacement": "working = working.then(() => check(file)).then(() => undefined);",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "behind shown: every key walks",
       "file": "cli/src/ls-names.ts",
       "text": "        clearTimeout(behind.get(file));\n        behind.set(file, setTimeout(() => {",
       "replacement": "        behind.set(file, setTimeout(() => {",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "behind shown: what the walk found is not shown",
       "file": "cli/src/ls-names.ts",
       "text": "                await checkAgain(server, left.set(found.files.map(uriOfFile), new Map([...found.findings].map(([each, of]) => [uriOfFile(each), of]))));",
       "replacement": "                left.set(found.files.map(uriOfFile), new Map());",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "behind shown: a snippet of no project is walked",
       "file": "cli/src/ls-names.ts",
       "text": "const found = folder === undefined ? undefined : await names.behind(folder, file, each => typedText(server, each));",
       "replacement": "const found = await names.behind(folder!, file, each => typedText(server, each));",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "behind shown: a closed snippet is not walked again",
       "file": "cli/src/ls-names.ts",
       "text": "        if (started.delete(file)) {\n            scheduleWalk(file);\n        }",
       "replacement": "        started.delete(file);",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "behind shown: a snippet that changed on the disk is not walked",
       "file": "cli/src/ls-names.ts",
       "text": "        if (file.endsWith(SNIPPET_ENDING)) {\n            scheduleWalk(file);\n        }\n    });",
       "replacement": "    });",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "findings left behind: they are not shown",
@@ -1703,21 +1703,21 @@
       "file": "cli/src/ls-names.ts",
       "text": "then(followed => (followed ? scheduleWalk(file) : undefined));",
       "replacement": "then(() => scheduleWalk(file));",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "behind shown: a key leaves the walk that waits",
       "file": "cli/src/ls-names.ts",
       "text": "        clearTimeout(behind.get(file));\n        waiting.set(file, setTimeout(() => {",
       "replacement": "        waiting.set(file, setTimeout(() => {",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "behind shown: whether a snippet is followed is not taken",
       "file": "cli/src/ls-names.ts",
       "text": "                followed = found.followed === true;\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "behind: every snippet counts as followed",

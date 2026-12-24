@@ -24,7 +24,7 @@ Read only the notes a task needs. Do not load the whole vault.
 - **Examples use the bookshop only.** Never add names, code, data or examples from any real or private project.
 - **Portable examples and tests.** While the prototype is written, prefer what most SQL databases have. Use a feature of PostgreSQL alone only where it is the point of the test. The bookshop uses no extension. See `MIG-Ace-vault/decisions/answers-after-m4-6.md`.
 - **Dependencies.** `core/` imports nothing from `databases/` or `migql/generators/`.
-- **Two stages of tests.** `npm test` is the fast stage: run it in every TDD cycle and before every commit. `npm run test:slow` is the slow stage: run it before every push, and always after a change of `cli/src/make/`, of the schema model, of the reader or of the generators. A slow test file is named `*.slow.test.ts`.
+- **Two stages of tests.** `npm test` is the fast stage: run it in every TDD cycle and before every commit. `npm run test:slow` is the slow stage: run it before every push, and always after a change of `cli/src/make/`, of the schema model, of the reader, of the generators, of a whole command or of the language server. A slow test file is named `*.slow.test.ts`: a test that runs a whole command with its database, or that takes seconds, belongs there, and a test of `tools/` fails in the workflow when the fast stage grows over its limits.
 - **Deliberate breaks run in a copy.** A series of deliberate breaks runs in a copy of the repository, with `node tools/break-series.mjs`, never in the working copy. A session ends with a clean `git status`, or says in its last note what is not committed and why.
 - **Git in tests.** A test calls git only through `tools/testing/git.ts`, which runs it without the settings of the system and of the user. A test of `tools/` fails otherwise.
 - **Tests.** No test may need Docker, except the tests with a cluster (`npm run test:cluster`), which run on the hardware of a developer and not in the workflow. The workflow runs everything on Linux, Windows and macOS; check it after a push with `gh run list`. See `MIG-Ace-vault/testing/test-concept.md`.
@@ -55,8 +55,9 @@ npm install
 npm run build          # Langium generation and tsc for every package
 npm run lint
 npm test               # the fast stage: all packages, the tests in tools/, the tests of the extension that need no VS Code, and the acceptance tests in tests/acceptance/ (they build first); no database server, no JDK, no network
-npm run test:slow      # the slow stage: the files *.slow.test.ts, the round trips of mig make and whole commands on the bookshop
+npm run test:slow      # the slow stage: the files *.slow.test.ts, the round trips of mig make, whole commands on a project, the language server with its database, and the scenario that follows the manual of switching rolling upgrades
 npm run test:all       # both stages
+node tools/fast-stage.mjs   # the fast stage part by part, with the seconds of each in build/fast-stage.json; the workflow runs it on Linux, where the stage has a limit of five minutes
 npm run test:java      # the Java runner in clients/java, with Gradle
 npm run test:gradle    # builds the npm package, then the Gradle plugin in clients/gradle: unit tests, coverage limits, and builds with Gradle TestKit; needs the network
 npm run test:coverage  # both stages of the packages in one run; fails below the limits in vitest.coverage.config.ts

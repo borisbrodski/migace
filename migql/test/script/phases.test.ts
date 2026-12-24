@@ -331,7 +331,8 @@ describe('The phase finish', () => {
         expect(ended(await run(withParts, { schema: schema(), phase: 'finish' }))).toEqual(['Done: 2 steps ran.', marked(withParts)]);
         // The next release has parts of the phase start only: its phase finish runs no part, and still locks the older release out.
         const startOnly = await scriptWith({ ...UPGRADE, '20260304-0900-c': ['parts:', '  - add:', '      do: alter table t_a add column newer integer'] }, { ha: true, compatible: [fingerprintOf(withParts)!] });
-        await run(startOnly, { schema: schema(), phase: 'start' });
+        // The phase start marks the database as started, which locks nobody out, and says nothing of a mark.
+        expect(ended(await run(startOnly, { schema: schema(), phase: 'start' }))).toEqual(['Done: 1 step ran.']);
 
         expect(ended(await run(startOnly, { schema: schema(), phase: 'finish' }))).toEqual(['No part of the phase finish had to run.', marked(startOnly)]);
         // A second time there is nothing to do, and nothing is marked.

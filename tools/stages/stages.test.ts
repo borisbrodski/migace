@@ -7,6 +7,8 @@ import cliSlow from '../../cli/vitest.slow.config.js';
 import coreFast from '../../core/vitest.config.js';
 import postgresqlFast from '../../databases/postgresql/vitest.config.js';
 import migqlFast from '../../migql/vitest.config.js';
+import acceptanceFast from '../../tests/acceptance/vitest.config.js';
+import acceptanceSlow from '../../tests/acceptance/vitest.slow.config.js';
 import coverage from '../../vitest.coverage.config.js';
 // @ts-expect-error: a module of the tools, written in JavaScript
 import { matches, stageOf, testFiles } from './stages.mjs';
@@ -85,17 +87,36 @@ describe('The two stages of the tests', () => {
     // M6.5-AC-12, M6.5-AC-15
     test('have their commands: test, test:slow and test:all; the workflow runs the coverage run in place of npm test', () => {
         const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-        expect(scripts['test:slow']).toBe('npm run test:slow --workspaces --if-present');
+        expect(scripts['test:slow']).toBe('npm run test:slow --workspaces --if-present && npm run test:acceptance:slow');
         expect(scripts['test:all']).toBe('npm test && npm run test:slow');
 
         const workflow = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8');
         // M9.1-AC-03: the tests of the npm package need the network, so they are a step of the workflow and no part of npm test.
-        for (const step of ['test:coverage', 'test:tools', 'test:editor', 'test:acceptance', 'test:package']) {
+        for (const step of ['test:coverage', 'test:tools', 'test:editor', 'test:acceptance', 'test:acceptance:slow', 'test:package']) {
             expect(workflow).toContain(`run: npm run ${step}\n`);
         }
         expect(scripts.test).toBe('npm run test --workspaces --if-present && npm run test:tools && npm run test:editor && npm run test:acceptance');
         expect(workflow).not.toMatch(/run: npm test\s/);
         expect(workflow).not.toMatch(/run: npm run test:(slow|all)\s/);
+    });
+
+    // M7.16-AC-08: the scenarios with the built command have two stages too, and the same rule for the name of a slow one.
+    test('have every scenario with the built command in exactly one of them', () => {
+        const scenarios = (fs.readdirSync(path.join(root, 'tests/acceptance')) as string[]).filter(name => name.endsWith('.test.ts'));
+        const wrong = scenarios.filter(file => runs(acceptanceFast, file) !== (stageOf(file) === 'fast') || runs(acceptanceSlow, file) !== (stageOf(file) === 'slow'));
+
+        expect(wrong).toEqual([]);
+        expect(scenarios.filter(file => stageOf(file) === 'slow')).toEqual(['switching.slow.test.ts']);
+        const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+        expect(scripts['test:acceptance:slow']).toBe('vitest run --config tests/acceptance/vitest.slow.config.ts');
+    });
+
+    // M7.16-AC-08: the tests that run a whole command many times, or take seconds each, left the fast stage on 24 December.
+    test('keep the heavy tests of the commands in the slow stage, where they went, and lose none of them', () => {
+        const slow = inStages.filter(({ file }) => stageOf(file) === 'slow').map(({ name, file }) => `${name}/${file}`);
+
+        expect(slow).toEqual(expect.arrayContaining(['ha-proof', 'test-command', 'archive-command', 'released', 'make-command', 'baseline-command', 'ls-names-server']
+            .map(name => `cli/test/${name}.slow.test.ts`)));
     });
 
     // M9.1-AC-09, M9.1-AC-04
