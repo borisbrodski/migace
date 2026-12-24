@@ -42,6 +42,46 @@ class StartMigrationTest {
 
     private static final ScriptedDatabase.Answer ANY = new ScriptedDatabase.Answer();
 
+    // Found by the workflow on 24 December 2026: two applications start at the same time. The one that migrated checks the
+    // schema in the moment in which the run of the other one, which has nothing to do, is marked as running, and failed its start.
+    @Test
+    void aRunOfAnotherProcessThatHasNotEndedIsWaitedForAndTheCheckIsMadeAgain() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY,
+            rows("fingerprint", BUILT, "run", "running"), rows("fingerprint", BUILT, "run", "running: 20260302-0900-a, part p"), rows("fingerprint", BUILT, "run", "done"));
+        List<Long> pauses = new ArrayList<>();
+        long[] now = {0};
+
+        MigAce.forSchema(database.connection(), "shop").waiting(60_000, () -> now[0], millis -> { pauses.add(millis); now[0] += millis; }).migrateIfRequired();
+
+        assertEquals(Arrays.asList(250L, 250L), pauses);
+        assertEquals(Arrays.asList(SELECT, SELECT, SELECT), database.sent.subList(4, database.sent.size()));
+    }
+
+    @Test
+    void theWaitForARunOfAnotherProcessHasAnEndAndThenTheStartFailsWithWhatTheCheckSaysThen() {
+        ScriptedDatabase.Answer running = rows("fingerprint", BUILT, "run", "running");
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, running, running, running, running, running);
+        long[] now = {0};
+
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAce.forSchema(database.connection(), "shop").waiting(600, () -> now[0], millis -> now[0] += millis).migrateIfRequired());
+
+        assertEquals("A run of the migration script on the schema \"shop\" has not ended. Wait for its end. If it was interrupted, run the migration script of this build again.",
+            failure.getMessage());
+        // At 0, 250 and 500 ms the run was still there; at 750 ms the time was over, and the check that counts was made.
+        assertEquals(8, database.sent.size());
+    }
+
+    @Test
+    void aSchemaThatIsOutOfDateForAnotherReasonIsNotWaitedFor() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "failed: 20260302-0900-a, part p"));
+        List<Long> pauses = new ArrayList<>();
+
+        assertThrows(SchemaOutOfDateException.class, () -> MigAce.forSchema(database.connection(), "shop").waiting(60_000, () -> 0, pauses::add).migrateIfRequired());
+
+        assertEquals(Arrays.asList(), pauses);
+    }
+
     // M9.2-AC-07
     @Test
     void aDatabaseThatHoldsTheFingerprintOfTheBuildGetsNoStatementOfTheScriptAndIsVerified() {

@@ -134,3 +134,20 @@ So it was the sample, and the assumption was right.
 **Two tests hold it:** the test of the samples stops the application with `TERM` and reads the code, 143 before and 0 now, and that the pool of connections was closed in order (not on Windows, which has no such signal). The test on a cluster sends `TERM` to the first process of a container of a pod that stays, where the cluster keeps how the container ended: code 0, reason `Completed`.
 
 **The guide** has a section for it, "A pod that is taken away" on the page of Kubernetes: an application has to end with 0 on the signal, why, and how the sample does it. MIG-Ace itself does not depend on it.
+
+## Found on the way: two applications that start at the same time
+
+The workflow of the commit that only moved tests failed on Linux in the server stage: "two applications that start at the same time: one runs the script, the other waits and finds the database up to date". One of the two ended with the message "A run of the migration script on the schema "public" has not ended."
+
+**It is a race of the product, there since M9.2,** and not of this milestone; the run before, with the same code, was green on the three systems.
+
+- Both applications find another fingerprint and send the script. The second one waits for the lock of the first.
+- The first one ends its run, and makes the check that ends `migrateIfRequired()`.
+- In that moment the script of the second one has got the lock and has started its run, which has nothing to do and ends a few milliseconds later. For those milliseconds the meta table says `run: running`.
+- A check that reads the table just then says that a run has not ended, and the first application fails its start.
+
+In a cluster that is a pod that fails once and is started again, so it heals itself, but it is a failed start with an alarming message for nothing.
+
+**Built:** a start that migrates waits for such a run. When the check says that a run, or a phase `start`, has not ended, it is made again after 250 ms, for at most 60 seconds; then the start fails with what the check says. Any other reason fails at once, as before. Three tests of the Java runner hold it with a clock of their own. The test on a real server ran five times here without the failure; before, it failed once in the workflow in some dozens of runs, so that proves little, and the unit tests are the proof.
+
+The time of 60 seconds is a choice of the session: question 148.

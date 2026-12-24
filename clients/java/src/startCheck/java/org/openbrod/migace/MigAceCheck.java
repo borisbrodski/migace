@@ -119,11 +119,18 @@ public final class MigAceCheck {
         try {
             verifyQuietly();
         } catch (SchemaCheckException e) {
-            // In the log of an application a failure of the start is a long stack trace, with this message somewhere in
-            // it. One line of its own says it first. What a database says can have several lines: here it is one.
-            LOG.log(System.Logger.Level.ERROR, e.getMessage().replaceAll("\\s*\\R\\s*", " "));
-            throw e;
+            throw reported(e);
         }
+    }
+
+    /**
+     * Writes the message of a failed check to the log, and gives the failure back to be thrown. In the log of an
+     * application a failure of the start is a long stack trace, with this message somewhere in it: one line of its
+     * own says it first. What a database says can have several lines; in the log it is one.
+     */
+    static <E extends SchemaCheckException> E reported(E failure) {
+        LOG.log(System.Logger.Level.ERROR, failure.getMessage().replaceAll("\\s*\\R\\s*", " "));
+        return failure;
     }
 
     /** The check for a caller that reports a failure itself, as the program of the runner does: it prints the message, and waits and asks again. */
@@ -314,7 +321,7 @@ public final class MigAceCheck {
         }
         if (run.startsWith("running")) {
             throw new SchemaOutOfDateException("A run of the migration script on the schema " + name() + " has not ended" + where(run) + ". "
-                + "Wait for its end. If it was interrupted, run the migration script of this build again.");
+                + "Wait for its end. If it was interrupted, run the migration script of this build again.", true);
         }
         // The release that the database is finished at or finishing, and the release that it is started at.
         if (built.equals(fingerprint) || ("started " + built).equals(phase)) {
@@ -332,7 +339,7 @@ public final class MigAceCheck {
         // A database that a script without phases left has no state of a phase yet, and its first phase start may fail too.
         if (phaseRun.startsWith("running")) {
             throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " has not ended" + where(phaseRun) + ". "
-                + "This application starts when the phase start of its script has ended.");
+                + "This application starts when the phase start of its script has ended.", true);
         }
         if (phaseRun.startsWith("failed")) {
             throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " failed" + where(phaseRun) + ". "

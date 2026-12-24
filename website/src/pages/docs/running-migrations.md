@@ -345,7 +345,7 @@ Before the check throws, it writes the message to the logger of the Java platfor
 - The user of the application needs `usage` on the schema and `select` on `mig_meta`, and nothing else of the ledger.
 - The script writes the state of its run into that table: `running`, `done` or `failed`, with the snippet and the part. So the check knows a failed run without reading the rest of the ledger.
 
-`migrateIfRequired()` ends with the same check, so an application that migrates at its start does not need a second one.
+`migrateIfRequired()` ends with the same check, so an application that migrates at its start does not need a second one. When several instances start at the same time, one of them runs the script and the others wait for it. An instance that finds a run of another one not ended yet asks again every quarter of a second, for up to a minute, before it gives up with the message of the check.
 
 The same check is an option of the program, for a pipeline that wants to know before it starts the application:
 

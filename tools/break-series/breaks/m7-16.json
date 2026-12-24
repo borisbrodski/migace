@@ -209,6 +209,55 @@
       "text": "raise notice '%: the views % go for a time. Those of schema/ are created again at the end of the run.', p_who, array_to_string(v_gone, ', ');",
       "replacement": "raise notice '%: the views % go for a time. Those of schema/ are created again at the end of the run.', '', array_to_string(v_gone, ', ');",
       "command": "cd migql && npx vitest run test/script/objects.test.ts"
+    },
+    {
+      "name": "start: a run of another process is not waited for",
+      "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+      "text": "if (!e.runHasNotEnded() || clock.getAsLong() >= until) {",
+      "replacement": "if (true) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "start: every reason is waited for",
+      "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+      "text": "if (!e.runHasNotEnded() || clock.getAsLong() >= until) {",
+      "replacement": "if (clock.getAsLong() >= until) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "start: the wait has no end",
+      "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+      "text": "if (!e.runHasNotEnded() || clock.getAsLong() >= until) {",
+      "replacement": "if (!e.runHasNotEnded()) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "start: the questions come without a pause",
+      "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+      "text": "                pause.accept(ASKS_AGAIN_AFTER);\n",
+      "replacement": "",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: a run that has not ended is no reason to wait",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "Wait for its end. If it was interrupted, run the migration script of this build again.\", true);",
+      "replacement": "Wait for its end. If it was interrupted, run the migration script of this build again.\", false);",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: the failure is not written to the log",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        LOG.log(System.Logger.Level.ERROR, failure.getMessage().replaceAll(\"\\\\s*\\\\R\\\\s*\", \" \"));\n",
+      "replacement": "",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\" --tests \"*MigAceCheckTest\""
+    },
+    {
+      "name": "check: the line of the log keeps its line breaks",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "failure.getMessage().replaceAll(\"\\\\s*\\\\R\\\\s*\", \" \")",
+      "replacement": "failure.getMessage()",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\" --tests \"*MigAceCheckTest\""
     }
   ]
 }

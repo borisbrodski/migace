@@ -270,8 +270,8 @@
     {
       "name": "runner: a Job that migrates proves marks like an application",
       "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
-      "text": "        (instance ? check : check.asAJob()).verify();",
-      "replacement": "        check.verify();",
+      "text": "        MigAceCheck check = instance ? given : given.asAJob();",
+      "replacement": "        MigAceCheck check = given;",
       "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*StartMigrationTest\""
     }
   ]

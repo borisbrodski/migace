@@ -36,6 +36,17 @@ public final class StartMigration {
     private MigAce.Veto veto;
     private java.util.function.Function<String, String> environment = System::getenv;
     private boolean instance = true;
+    /** How long a start waits for a run of another process that has not ended, in milliseconds, and how often it asks again. */
+    private long patience = 60_000;
+    private static final long ASKS_AGAIN_AFTER = 250;
+    private java.util.function.LongSupplier clock = System::currentTimeMillis;
+    private java.util.function.LongConsumer pause = milliseconds -> {
+        try {
+            Thread.sleep(milliseconds);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    };
 
     /** The variables of the environment, for a test that plays a pod. */
     StartMigration environment(java.util.function.Function<String, String> variables) {
@@ -169,7 +180,32 @@ public final class StartMigration {
 
     private void migrate(MigAce migration, Connection on) {
         migration.exec(on);
-        MigAceCheck check = MigAceCheck.forSchema(on, schema).fingerprintFile(fingerprintFile).environment(environment);
-        (instance ? check : check.asAJob()).verify();
+        MigAceCheck given = MigAceCheck.forSchema(on, schema).fingerprintFile(fingerprintFile).environment(environment);
+        MigAceCheck check = instance ? given : given.asAJob();
+        // Another instance that starts at the same time sends the script too. Its run waits for this one and then
+        // has nothing to do, but for that moment the database says that a run has not ended. So such a run is
+        // waited for, for a time, before the check that counts is made.
+        long until = clock.getAsLong() + patience;
+        while (true) {
+            try {
+                check.verifyQuietly();
+                return;
+            } catch (SchemaOutOfDateException e) {
+                if (!e.runHasNotEnded() || clock.getAsLong() >= until) {
+                    throw MigAceCheck.reported(e);
+                }
+                pause.accept(ASKS_AGAIN_AFTER);
+            } catch (SchemaCheckException e) {
+                throw MigAceCheck.reported(e);
+            }
+        }
+    }
+
+    /** The time for which a start waits for a run of another process, the clock, and the pause between two questions: for a test. */
+    StartMigration waiting(long milliseconds, java.util.function.LongSupplier clockOfTheTest, java.util.function.LongConsumer pauseOfTheTest) {
+        this.patience = milliseconds;
+        this.clock = clockOfTheTest;
+        this.pause = pauseOfTheTest;
+        return this;
     }
 }
