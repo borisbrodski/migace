@@ -181,3 +181,12 @@ In a cluster that is a pod that fails once and is started again, so it heals its
 **Built:** a start that migrates waits for such a run. When the check says that a run, or a phase `start`, has not ended, it is made again after 250 ms, for at most 60 seconds; then the start fails with what the check says. Any other reason fails at once, as before. Three tests of the Java runner hold it with a clock of their own. The test on a real server ran five times here without the failure; before, it failed once in the workflow in some dozens of runs, so that proves little, and the unit tests are the proof.
 
 The time of 60 seconds is a choice of the session: question 148.
+
+## To the look of the review in the afternoon
+
+The [note of the review](2026-12-24-a-look-at-m7-16.md) asks two things.
+
+- **The test of the editor that failed on Windows** in the run of `fe1a407`, "a question about a file is told, with the file", was a mistake of the test, and it is corrected, in the commit of M7.16-AC-01. The test compared the path of a file letter by letter with the path that the language server told. On Windows the library that reads the address of a file writes the letter of the drive small, `d:\projects\…`, where the test had `D:\projects\…`. The code compares nothing of the kind: every listener gets its file from the same function. The test now asks whether the two paths are the same file (`path.relative` is empty), which holds for both spellings. It did not pass by chance in the run after: that run has the correction.
+- **The rule of the two stages** in `CLAUDE.md` now says that a cycle of test-driven work runs the group of tests of the code in hand, and the whole fast stage before a commit.
+
+The note counts AC-02, AC-05 and AC-07 as not built. AC-02 and AC-07 are in the first commit of M7.16, AC-02 as two tests and no line of the log, for the reason above; AC-05 came after the look.
