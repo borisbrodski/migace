@@ -95,4 +95,21 @@ From the key to the finding, in `mig ls` as an editor starts it, with a snippet 
 
 - The first form of `doneParts` knew only the parts with a row in the ledger. A baseline that `mig baseline` makes has its snippets as "included", without such rows, so the first project with a baseline of its own could not build its state. Found by the test with rolling upgrades, which builds its project with the commands; the tests on the bookshop could not find it, because its baseline has no snippet.
 - The measurement stood among the tests of the command package first and failed in the coverage run, where everything is slower. It is an acceptance test now.
-- Three tests were written in the same step as their code and never seen failing. The series of breaks proves them: see below.
+- Several tests were written in the same step as their code and never seen failing: those of the kept database, of the limits, and of the completion. The series of breaks proves them.
+
+## The series of breaks
+
+`tools/break-series/breaks/m8-2-names.json` has 121 deliberate breaks of the code of M8.2, each run in a copy of the repository. The first run noticed 115 of 120. The five that it did not notice, and what came of them:
+
+- **A name of three letters was close to none.** No test held that rule, and it was wrong: `nte` is one slip from `note`. The rule is now for names of two letters, where one change turns `id` into `ip`, and two breaks hold it from both sides.
+- **The order of the snippets before the edited one:** the test gave them in the right order already. It gives them in another one now.
+- **A name inside a longer name:** `cents` stands inside `total_cents`. A test asks for that now.
+- **The close columns of a table that the part does not name:** a test asks for it now, with `price_cent`, which is close to a column of the books and to none of the orders.
+- **Removing files that are no database** had no effect, because the state is built and its files take their place. The line is gone.
+
+All 121 are noticed.
+
+## Checks at the end
+
+Lint clean. The coverage run of both stages: 4,232 tests, lines 99.15 %, statements 99.07 %, functions 99.11 %, branches 94.5 %. Tools 175, acceptance 24, the unit tests of the extension 14, the tests of the npm package 19, the tests in VS Code 18. With every acceptance test running at once, an edit on 200 tables took 0.46 to 0.65 seconds on this computer. Whether the computers of the workflow hold the second is seen there; the limit is checked on the slowest of six edits.
+
