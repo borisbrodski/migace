@@ -16,3 +16,15 @@ The three choices of the chart that the owner decided on 24 December, after the 
 - **M7.17-AC-02** In the way `job`, the chart leaves `--strict-setup` out on `helm install`, and a value can force it. The first install with `migace.strictSetup: true` passes in all three ways on a cluster.
 - **M7.17-AC-03** In the ways `init-container` and `manual`, the ServiceAccount, the Role and the RoleBinding are ordinary objects of the release, and `helm uninstall` leaves nothing of the chart. With `job` they stay hooks, and the page keeps the command that removes them. Scenario 7 of the tests on a cluster lists what is left in each way.
 - **M7.17-AC-04** The report in the journal of M7.14 gets the three blocks again, from a real run.
+
+## `mig ha enable`
+
+Decided by the owner on 24 December, after the trial of [M7.13](m7-13-switching-rolling-upgrades-on-and-off.md): the command is built, it asks before it writes, and `mig ha disable` is not built. **[decided]** The steps are those of the list "For the owner" in the journal of M7.13; names of options are provisional.
+
+- **M7.17-AC-05** `mig ha enable` in a project without `ha.enabled`. It says first what stands in the way: no baseline of the dumps, so no walk; a release file of the form before. Then it asks for the name of the setup, and for every release file without a status whether instances of that release can still be running. Without a terminal: `--name <name> --relevant <release>,<release>`, and every other release gets `false`; without `--relevant` it stops and says so.
+- **M7.17-AC-06** It proposes the oldest relevant release as the HA baseline, builds and runs the walks for it without writing anything, and when a snippet stops them, proposes the next relevant release with which they pass, with the snippet and the reason for each release it had to leave behind.
+- **M7.17-AC-07** Before any file changes it prints the whole plan: the lines for `migace.yaml`, the status for each release file, the HA baseline, the relevant releases it leaves behind, and the triggers of `schema/` that a person has to read. It writes only after a yes; without a terminal only with `--yes`. `--dry-run` prints the plan and ends. Either every file is written or none.
+- **M7.17-AC-08** After writing it runs the proof and ends with the steps that no command can take: check that every database holds the fingerprint of a release, and the link to the manual.
+- **M7.17-AC-09** In a project that has `ha.enabled` already it changes nothing and says how to set a status or the HA baseline.
+- **M7.17-AC-10** The acceptance test of the manual runs the command on the three projects of `tests/switching/`, and the manual gets the command as its first way, with the steps by hand kept behind it. The part "switching off" stays by hand.
+

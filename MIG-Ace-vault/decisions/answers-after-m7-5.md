@@ -134,6 +134,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 118 The choices of the chart | After the report with real output of the cluster, agreed: a refused `finish` names the release with the fingerprint, never the name alone; the strict check of the setup is left out on a first install in the way `job`; the rights are ordinary objects of the chart in the ways `init-container` and `manual`, so that an uninstall removes them, and stay hooks with the Job, where the page keeps the command. |
 
+| 119 Switching rolling upgrades on and off | After the trial on three projects: `mig ha enable` is built. It shows what it is about to write and asks before it changes a file. `mig ha disable` is not built; the manual is enough, and the script itself stops on a database that is started and not finished. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
