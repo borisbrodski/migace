@@ -1,0 +1,216 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { PGLITE } from '@openbrod/migace-postgresql';
+import { afterEach, describe, expect, test } from 'vitest';
+import { ProjectsOfAnEditor } from '../src/ls-findings.js';
+import { NamesOfAnEditor, STATE_FOLDER } from '../src/ls-names.js';
+import { bookshopCopy, temporaryFolder } from './support.js';
+
+const NEW = 'migrations/20261206-0900-order-note.migql.yaml';
+const snippet = (...parts: string[][]) => ['migration: 20261206-0900-order-note', 'uid: 01JG0000000000000000000009', 'parts:', ...parts.flat(), ''].join('\n');
+const part = (name: string, ...lines: string[]) => [`  - ${name}:`, ...lines.map(line => `      ${line}`)];
+
+const opened: NamesOfAnEditor[] = [];
+function editor(): NamesOfAnEditor {
+    const names = new NamesOfAnEditor(PGLITE, new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() }));
+    opened.push(names);
+    return names;
+}
+afterEach(async () => {
+    await Promise.all(opened.splice(0).map(each => each.close()));
+});
+
+/** The names of a file of a project, with a text in place of the file. */
+async function namesOf(folder: string, file: string, text?: string, names = editor()) {
+    const absolute = path.join(folder, file);
+    // The file on the disk is older than what the editor has: the names are those of the text that is typed.
+    if (text !== undefined && fs.existsSync(path.dirname(absolute)) && !fs.existsSync(absolute)) {
+        fs.writeFileSync(absolute, 'migration: 20261206-0900-order-note\n');
+    }
+    const found = await names.of(folder, absolute, each => (each === absolute ? text : undefined));
+    return {
+        ...found,
+        columns: (index: number, table: string) => [...(found.before[index]?.get(table)?.keys() ?? [])],
+        shown: found.findings.map(each => `${each.range.start.line + 1}:${each.range.start.character + 1}-${each.range.end.character + 1} ${['', 'error', 'warning', 'note'][each.severity]}: ${each.message}`),
+    };
+}
+
+// M8.2-AC-01, M8.2-AC-03
+describe('The names that the parts of a snippet meet', () => {
+    test('a new snippet of the bookshop meets the schema that the baseline and every snippet before it leave', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(part('add-note', 'do: alter table orders add column note varchar(200)')));
+
+        expect(found.unchecked).toBeUndefined();
+        expect(found.from).toBe('built');
+        expect(found.shown).toEqual([]);
+        // The baseline has the total as an integer and no day to ship by; the snippets of the bookshop changed both.
+        expect(found.before[0]!.get('orders')!.get('total_cents')).toBe('bigint');
+        expect(found.columns(0, 'orders')).toContain('ship_by');
+        expect([...found.before[0]!.keys()]).toContain('review');
+        expect([...found.before[0]!.keys()].filter(name => name.startsWith('mig_'))).toEqual([]);
+    });
+
+    test('the first snippet behind the baseline meets the baseline', async () => {
+        const found = await namesOf(bookshopCopy(), 'migrations/20260302-0900-customer-loyalty.migql.yaml');
+
+        expect(found.unchecked).toBeUndefined();
+        expect(found.before[0]!.get('orders')!.get('total_cents')).toBe('integer');
+        expect([...found.before[0]!.keys()]).not.toContain('review');
+    });
+
+    test('a column that an earlier part adds is known in the later parts, and not in the earlier ones', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('add-note', 'do: alter table orders add column note varchar(200)'),
+            part('fill-note', "do: update orders set note = 'none'"),
+            part('drop-note', 'do: alter table orders drop column note'),
+            part('last', "do: update orders set status = 'x' where id = 0"),
+        ));
+
+        expect(found.shown).toEqual([]);
+        expect([0, 1, 2, 3].map(index => found.columns(index, 'orders').includes('note'))).toEqual([false, true, true, false]);
+        expect(found.before[1]!.get('orders')!.get('note')).toBe('character varying(200)');
+    });
+
+    test('a table that does not exist at a part is an error at its name, with the names that are close', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(part('fill', 'do: update order_items set quantity = 1')));
+
+        expect(found.shown).toEqual(['5:18-29 error: The table order_items does not exist when this part runs. Did you mean order_item?']);
+    });
+
+    test('a column that does not exist at a part is an error at its name, with the close columns of its table', async () => {
+        const dropped = await namesOf(bookshopCopy(), NEW, snippet(part('drop', 'do: alter table orders drop column totl_cents')));
+        const used = await namesOf(bookshopCopy(), NEW, snippet(part('fill', 'do: |', '  update orders', '  set total_cents = total_cent * 2', '  where id = 0')));
+
+        expect(dropped.shown).toEqual(['5:42-52 error: The table orders has no column totl_cents when this part runs. Did you mean total_cents?']);
+        expect(used.shown).toEqual(['7:27-37 error: The column total_cent does not exist when this part runs. Did you mean total_cents?']);
+    });
+
+    test('a column that a later part adds is not there yet: the error names no column that is close when none is', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('fill-note', "do: update orders set remark = 'none'"),
+            part('add-note', 'do: alter table orders add column remark varchar(200)'),
+        ));
+
+        expect(found.shown).toEqual([
+            '5:29-35 error: The table orders has no column remark when this part runs.',
+            '4:5-14 note: The names in the parts behind this part are not checked: this part fails in the database of the editor.',
+        ]);
+    });
+
+    test('native SQL is checked like a statement of MigQL', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(part('fill', 'native:', '  postgresql: update orders set total_cents = 0 from custmer c where c.id = orders.customer_id')));
+
+        expect(found.shown).toEqual(['6:60-67 error: The table custmer does not exist when this part runs. Did you mean customer?']);
+    });
+});
+
+// M8.2-AC-05, M8.2-AC-06
+describe('A part that the database of the editor cannot run', () => {
+    test('one that does not parse leaves the state as it was: one note, and the parts behind it are completed from the state before it', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('add-note', 'do: alter table orders add column note varchar(200)'),
+            part('broken', 'do: update orders set note = = 1'),
+            part('behind', 'do: update orders set nothing_like_it = 1'),
+            part('last', 'do: update orders set note = 1'),
+        ));
+
+        expect(found.shown).toEqual(['6:5-11 note: The names in the parts behind this part are not checked: the part has an error.']);
+        expect([0, 1, 2, 3].map(index => found.columns(index, 'orders').includes('note'))).toEqual([false, true, true, true]);
+    });
+
+    test('one that fails for another reason than a name says what PostgreSQL said, once', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('add-again', 'do: alter table orders add column status varchar(20)'),
+            part('behind', 'do: update orders set nothing_like_it = 1'),
+        ));
+
+        expect(found.shown).toEqual([
+            '4:5-14 note: The names in the parts behind this part are not checked: this part fails in the database of the editor: column "status" of relation "orders" already exists',
+        ]);
+    });
+
+    test('the last part of a snippet has nothing behind it: a failure that is no name is not reported', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(part('add-again', 'do: alter table orders add column status varchar(20)')));
+
+        expect(found.shown).toEqual([]);
+    });
+
+    test('a native part for another database is not run, with the same note', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('tune', 'native:', '  oracle: alter table orders move online'),
+            part('behind', 'do: update orders set nothing_like_it = 1'),
+        ));
+
+        expect(found.shown).toEqual(['4:5-9 note: The names in the parts behind this part are not checked: The part "tune" has native SQL for oracle, but none for postgresql.']);
+        expect(found.columns(1, 'orders')).toContain('status');
+    });
+
+    test('a part whose condition asks for rows is not run, and says so: the parts behind it are checked', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('when-rows', 'when: table orders has rows', 'do: update orders set nothing_like_it = 1'),
+            part('behind', 'do: update orders set nothing_like_it = 1'),
+        ));
+
+        expect(found.shown).toEqual([
+            '4:5-14 note: Whether this part runs depends on rows, and the database of the editor has none: its names are not checked.',
+            '8:29-44 error: The table orders has no column nothing_like_it when this part runs.',
+        ]);
+    });
+});
+
+// M8.2-AC-01, M8.2-AC-02
+describe('The state before a snippet', () => {
+    test('is kept in a folder of the project that is not committed, and a second start of the editor does not build it again', async () => {
+        const folder = bookshopCopy();
+        const text = snippet(part('add-note', 'do: alter table orders add column note varchar(200)'));
+        const first = await namesOf(folder, NEW, text);
+        await Promise.all(opened.splice(0).map(each => each.close()));
+
+        const second = await namesOf(folder, NEW, text);
+        const names = editor();
+        const third = await namesOf(folder, NEW, text, names);
+        const fourth = await namesOf(folder, NEW, snippet(part('other', 'do: alter table orders add column other date')), names);
+
+        expect([first.from, second.from, third.from, fourth.from]).toEqual(['built', 'disk', 'disk', 'memory']);
+        expect(fourth.before[0]).toEqual(first.before[0]);
+        expect(fs.readdirSync(path.join(folder, STATE_FOLDER)).filter(name => name.endsWith('.state'))).toHaveLength(1);
+        expect(fs.readFileSync(path.join(folder, STATE_FOLDER, '.gitignore'), 'utf8')).toBe('*\n');
+    });
+
+    test('an edit of an earlier snippet makes another state', async () => {
+        const folder = bookshopCopy();
+        const names = editor();
+        const text = snippet(part('add-note', 'do: alter table orders add column note varchar(200)'));
+        const earlier = path.join(folder, 'migrations/20260907-1000-customer-email.migql.yaml');
+        await namesOf(folder, NEW, text, names);
+        const edited = fs.readFileSync(earlier, 'utf8').replace(/\n$/, '\n  - one-more:\n      do: alter table customer add column nickname varchar(40)\n');
+        const absolute = path.join(folder, NEW);
+
+        const found = await names.of(folder, absolute, file => (file === absolute ? text : file === earlier ? edited : undefined));
+
+        expect(found.from).toBe('built');
+        expect([...found.before[0]!.get('customer')!.keys()]).toContain('nickname');
+    });
+
+    test('cannot be built when a snippet before it fails: the names are not checked, and the reason names the part', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'migrations/20261101-0900-broken.migql.yaml'),
+            ['migration: 20261101-0900-broken', 'uid: 01JG0000000000000000000008', 'parts:', '  - fill:', '      do: update no_such_table set a = 1', ''].join('\n'));
+
+        const found = await namesOf(folder, NEW, snippet(part('fill', 'do: update order_items set quantity = 1')));
+
+        expect(found.unchecked).toBe('20261101-0900-broken, part fill fails in the database of the editor: relation "no_such_table" does not exist');
+        expect(found.before).toEqual([]);
+        expect(found.shown).toEqual([]);
+    });
+
+    test('is not there for a project without a baseline, for a snippet that the baseline has run, and for a file that is no snippet of the project', async () => {
+        const without = bookshopCopy();
+        fs.rmSync(path.join(without, 'baselines'), { recursive: true });
+        const text = snippet(part('add-note', 'do: alter table orders add column note varchar(200)'));
+
+        expect((await namesOf(without, NEW, text)).unchecked).toBe('the project has no baseline');
+        expect((await namesOf(bookshopCopy(), 'migace.yaml')).unchecked).toBe('the file is no snippet of the project');
+        expect((await namesOf(temporaryFolder(), NEW, text)).unchecked).toBe('the folder is no project');
+    });
+});

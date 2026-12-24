@@ -1,0 +1,124 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type { Database } from '@openbrod/migace-core';
+import { PGLITE } from '@openbrod/migace-postgresql';
+import { afterEach, describe, expect, test } from 'vitest';
+import { keyOf, SchemaStates } from '../src/schema-states.js';
+import { temporaryFolder } from './support.js';
+
+const opened: SchemaStates[] = [];
+function states(folder: string, keep?: number): SchemaStates {
+    const created = new SchemaStates(PGLITE, folder, keep);
+    opened.push(created);
+    return created;
+}
+afterEach(async () => {
+    await Promise.all(opened.splice(0).map(each => each.close()));
+});
+
+const tables = async (database: Database) => (await database.query("select tablename from pg_tables where schemaname = 'public' order by 1")).map(row => row.tablename);
+const building = (sql: string, calls: string[] = []) => async (database: Database) => {
+    calls.push(sql);
+    await database.send(sql);
+    return undefined;
+};
+
+// M8.2-AC-02
+describe('The states of a schema that an editor keeps', () => {
+    test('a state is built once: asked again it is the same database, and nothing is built', async () => {
+        const kept = states(temporaryFolder());
+        const calls: string[] = [];
+
+        const first = await kept.at('k1', building('create table orders (id bigint)', calls));
+        const again = await kept.at('k1', building('create table never (id bigint)', calls));
+
+        expect('database' in first && first.from).toBe('built');
+        expect('database' in again && again.from).toBe('memory');
+        expect('database' in again && 'database' in first && again.database === first.database).toBe(true);
+        expect(calls).toEqual(['create table orders (id bigint)']);
+    });
+
+    test('a second start of the editor finds the state on the disk and does not build it again', async () => {
+        const folder = temporaryFolder();
+        await states(folder).at('k1', building('create table orders (id bigint)'));
+        const calls: string[] = [];
+
+        const found = await states(folder).at('k1', building('create table never (id bigint)', calls));
+
+        expect('database' in found && found.from).toBe('disk');
+        expect(calls).toEqual([]);
+        expect('database' in found && await tables(found.database)).toEqual(['orders']);
+    });
+
+    test('another state takes the place of the one in memory: one database for a project, and the first comes back from the disk', async () => {
+        const kept = states(temporaryFolder());
+        const first = await kept.at('k1', building('create table orders (id bigint)'));
+        const second = await kept.at('k2', building('create table customer (id bigint)'));
+
+        const back = await kept.at('k1', building('create table never (id bigint)'));
+
+        expect('database' in second && await tables(second.database).catch(() => 'closed')).toBe('closed');
+        expect('database' in back && back.from).toBe('disk');
+        expect('database' in back && await tables(back.database)).toEqual(['orders']);
+        expect('database' in first && await tables(first.database).catch(() => 'closed')).toBe('closed');
+    });
+
+    test('a state that cannot be built says why, is not kept, and is not tried again for the same key', async () => {
+        const folder = temporaryFolder();
+        const kept = states(folder);
+        let tries = 0;
+        const failing = () => {
+            tries++;
+            return Promise.resolve('the baseline 1.0.0 has no ledger');
+        };
+
+        expect(await kept.at('k1', failing)).toEqual({ failed: 'the baseline 1.0.0 has no ledger' });
+        expect(await kept.at('k1', failing)).toEqual({ failed: 'the baseline 1.0.0 has no ledger' });
+        expect(tries).toBe(1);
+        expect(fs.readdirSync(folder).filter(file => file.startsWith('k1'))).toEqual([]);
+        // A second start tries again: the reason may be gone.
+        expect(await states(folder).at('k1', building('create table orders (id bigint)'))).toMatchObject({ from: 'built' });
+    });
+
+    test('files that are no database are thrown away, and the state is built', async () => {
+        const folder = temporaryFolder();
+        await states(folder).at('k1', building('create table orders (id bigint)'));
+        const [file] = fs.readdirSync(folder).filter(name => name.startsWith('k1'));
+        fs.writeFileSync(path.join(folder, file), 'no database');
+
+        const found = await states(folder).at('k1', building('create table customer (id bigint)'));
+
+        expect('database' in found && found.from).toBe('built');
+        expect('database' in found && await tables(found.database)).toEqual(['customer']);
+    });
+
+    test('the folder keeps itself out of git, and holds the newest states only', async () => {
+        const folder = path.join(temporaryFolder(), '.migace', 'state');
+        const kept = states(folder, 2);
+        for (const key of ['k1', 'k2', 'k3']) {
+            await kept.at(key, building('create table orders (id bigint)'));
+            // The file system counts in milliseconds.
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+
+        expect(fs.readFileSync(path.join(folder, '.gitignore'), 'utf8')).toBe('*\n');
+        expect(fs.readdirSync(folder).sort()).toEqual(['.gitignore', 'k2.state', 'k3.state']);
+    });
+
+    test('the database that was built is closed when the editor ends', async () => {
+        const kept = states(temporaryFolder());
+        const built = await kept.at('k1', building('create table orders (id bigint)'));
+
+        await kept.close();
+
+        expect('database' in built && await tables(built.database).catch(() => 'closed')).toBe('closed');
+    });
+});
+
+describe('The key of a state', () => {
+    test('is the same for the same things, another for any other thing, and a name of a file', () => {
+        expect(keyOf(['1.0.0', ['create table a ()'], 'x'])).toBe(keyOf(['1.0.0', ['create table a ()'], 'x']));
+        expect(keyOf(['1.0.0', ['create table a ()'], 'x'])).not.toBe(keyOf(['1.0.0', ['create table a ()'], 'y']));
+        expect(keyOf(['1.0.0'])).toMatch(/^[0-9a-f]{32}$/);
+    });
+});

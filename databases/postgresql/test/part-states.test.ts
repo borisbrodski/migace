@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Database } from '@openbrod/migace-core';
-import { openForNames, type PartToRun, PGLITE, readNames, runParts, statesOfParts } from '../src/index.js';
+import { doneParts, openForNames, type PartToRun, PGLITE, readNames, runParts, statesOfParts } from '../src/index.js';
 
 const databases: Database[] = [];
 afterEach(async () => {
@@ -225,5 +225,16 @@ describe('The parts before a snippet', () => {
 
     test('a part that is not run here ends it too', async () => {
         expect(await runParts(await bookshop(), 'public', 'mig_', [{ skipped: 'a native part for oracle' }, part('select 1')])).toEqual({ undecided: [], stopped: { part: 0, message: 'a native part for oracle' } });
+    });
+});
+
+describe('The parts that a ledger has as done', () => {
+    test('are those whose last step ran, by the uid of their snippet; a database without a ledger has none', async () => {
+        const database = await bookshop();
+        expect(await doneParts(database, 'public', 'mig_')).toEqual(new Map());
+        await database.send(`create table mig_part_run (snippet_uid text, part text, state text, step integer, steps integer);
+            insert into mig_part_run values ('01A', 'one', 'done', 1, 1), ('01A', 'two', 'done', 2, 2), ('01A', 'two', 'done', 1, 2), ('01A', 'half', 'done', 1, 2), ('01B', 'failed', 'failed', 1, 1), ('01C', 'x', 'done', 1, 1)`);
+
+        expect(await doneParts(database, 'public', 'mig_')).toEqual(new Map([['01A', new Set(['one', 'two'])], ['01C', new Set(['x'])]]));
     });
 });

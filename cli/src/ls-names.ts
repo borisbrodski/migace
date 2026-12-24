@@ -1,0 +1,235 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { closeNames, type Database, type DatabaseProvider, type SchemaNames } from '@openbrod/migace-core';
+import { partsOfSnippet, readReleases, type SnippetPart, statementsOf } from '@openbrod/migace-migql';
+import {
+    copyLine, doneParts, hasLedger, loadStatements, type MissingName, openForNames, psqlCommand, runParts, StatementFailed, statesOfParts, withoutRestrict,
+} from '@openbrod/migace-postgresql';
+import { slashes } from './compile-command.js';
+import { UsageError } from './errors.js';
+import type { ProjectsOfAnEditor } from './ls-findings.js';
+import { partsBefore, partsOfEdited, type SnippetOfTimeline, type TimelineOptions } from './names-timeline.js';
+import { keyOf, SchemaStates } from './schema-states.js';
+import { type Baseline, findBaselines } from './test-command.js';
+
+/** Where an editor keeps the states of the schema of a project, below the folder of the project. Nothing of it is committed. */
+export const STATE_FOLDER = '.migace/state';
+
+/** The form of a kept state. Another number, and no state of before is used. */
+const STATE_FORMAT = 1;
+
+type Range = { start: { line: number, character: number }, end: { line: number, character: number } };
+
+/** A finding about names as an editor takes it. 1 is an error, 3 a note. */
+export interface NameFinding {
+    range: Range;
+    severity: 1 | 3;
+    message: string;
+    source: 'MIG-Ace names';
+}
+
+/** What an editor knows about the names in a snippet. */
+export interface NamesOfASnippet {
+    /** The names that each part meets, by the index of the part. Empty when the names are not checked. */
+    before: Array<SchemaNames | undefined>;
+    /** Where each part stands, by its index: an editor finds the part of a place with it. */
+    parts: Range[];
+    findings: NameFinding[];
+    /** Why the names of the snippet are not checked at all. */
+    unchecked?: string;
+    /** Where the state before the snippet came from. */
+    from?: 'memory' | 'disk' | 'built';
+}
+
+const unchecked = (reason: string): NamesOfASnippet => ({ before: [], parts: [], findings: [], unchecked: reason });
+
+/**
+ * The names of tables and columns for the snippets that an editor has open: for each part of a snippet the names
+ * that exist when a run reaches it. The state before the snippet is built once in a PostgreSQL of the process, from
+ * the baseline without its rows and the parts of every snippet before it, and kept; the parts of the snippet run on
+ * it in a transaction that is taken back.
+ */
+export class NamesOfAnEditor {
+    private readonly states = new Map<string, SchemaStates>();
+
+    constructor(private readonly databases: DatabaseProvider, private readonly projects: ProjectsOfAnEditor) {}
+
+    /** The names in a snippet file of the project in a folder. `texts` gives the text of a file that is open in the editor. */
+    async of(folder: string, file: string, texts: (file: string) => string | undefined): Promise<NamesOfASnippet> {
+        try {
+            return await this.checked(folder, file, texts);
+        } catch (error) {
+            if (error instanceof UsageError) {
+                return unchecked(error.message);
+            }
+            throw error;
+        }
+    }
+
+    /** Ends every database. The kept states stay on the disk. */
+    async close(): Promise<void> {
+        await Promise.all([...this.states.values()].map(each => each.close()));
+        this.states.clear();
+    }
+
+    private async checked(folder: string, file: string, texts: (file: string) => string | undefined): Promise<NamesOfASnippet> {
+        const open = await this.projects.opened(folder, texts);
+        if (!open) {
+            return unchecked('the folder is no project');
+        }
+        const { project, loaded, migrations } = open;
+        const relative = slashes(path.relative(migrations, file));
+        if (!loaded.snippets.some(each => each.file === relative && !each.archived)) {
+            return unchecked('the file is no snippet of the project');
+        }
+        const baseline = findBaselines(project).at(-1);
+        if (!baseline) {
+            return unchecked('the project has no baseline');
+        }
+        const schema = project.settings.get<string>('postgresql.schema');
+        const prefix = project.settings.get<string>('ledger.prefix');
+        const ha = project.settings.get<boolean>('ha.enabled');
+        const releases = readReleases(project.releases).set.files;
+        const snippets: Array<SnippetOfTimeline & { file: string }> = [];
+        for (const source of loaded.snippets.filter(each => !each.archived)) {
+            const compiled = await partsOfSnippet(source, loaded.problems, { ha, ledgerPrefix: prefix });
+            snippets.push({ ...compiled, file: source.file, release: releases.find(release => release.snippets.has(compiled.uid ?? ''))?.release });
+        }
+        const target = snippets.find(each => each.file === relative)!;
+        const builtOn = (release: string): Set<string> => {
+            const found = new Set<string>();
+            const look = (name: string) => releases.find(each => each.release === name)?.basedOn.filter(each => !found.has(each)).forEach(each => {
+                found.add(each);
+                look(each);
+            });
+            look(release);
+            return found;
+        };
+        const options = (done: Map<string, Set<string>>): TimelineOptions => ({ ha, builtOn, done: (uid, names) => names.some(name => done.get(uid)?.has(name)) });
+
+        const dumps = baseline.files.map(each => fs.readFileSync(each, 'utf8'));
+        const key = keyOf([STATE_FORMAT, project.engine.text, schema, prefix, ha, baseline.name, dumps, partsBefore(snippets, target, options(new Map())).map(each => each.run)]);
+        const states = this.statesOf(project.settings.folder);
+        const state = await states.at(key, async database => {
+            const refused = await loadWithoutRows(database, baseline, dumps, prefix);
+            if (refused !== undefined) {
+                return refused;
+            }
+            if (!await hasLedger(database, schema, prefix)) {
+                return `the baseline ${baseline.name} has no ledger`;
+            }
+            await openForNames(database, schema, prefix);
+            const before = partsBefore(snippets, target, options(await doneParts(database, schema, prefix)));
+            const { stopped } = await runParts(database, schema, prefix, before.map(each => each.run));
+            if (!stopped) {
+                return undefined;
+            }
+            const at = before[stopped.part];
+            return `${at.snippet}, part ${at.part} ${'skipped' in at.run ? 'is not run' : 'fails'} in the database of the editor: ${stopped.message}`;
+        });
+        if ('failed' in state) {
+            return unchecked(state.failed);
+        }
+        if (state.from === 'disk') {
+            await openForNames(state.database, schema, prefix);
+        }
+        const done = await doneParts(state.database, schema, prefix);
+        const compiled = target.parts.filter(part => part.compiled !== undefined);
+        if (compiled.length > 0 && compiled.every(part => options(done).done(target.uid ?? '', [part.name, ...(part.compiled!.formerNames ?? [])]))) {
+            return unchecked(`the baseline ${baseline.name} has run this snippet`);
+        }
+        const edited = partsOfEdited(snippets, target, options(done));
+        const run = await statesOfParts(state.database, schema, prefix, edited.map(each => each.run));
+        const before: Array<SchemaNames | undefined> = target.parts.map(() => undefined);
+        edited.forEach((each, place) => {
+            if (each.index !== undefined) {
+                before[each.index] = run.before[place];
+            }
+        });
+        const text = texts(file) ?? fs.readFileSync(file, 'utf8');
+        const findings: NameFinding[] = run.undecided.flatMap(place => {
+            const index = edited[place].index;
+            return index === undefined ? [] : [note(target.parts[index], 'Whether this part runs depends on rows, and the database of the editor has none: its names are not checked.')];
+        });
+        if (run.stopped) {
+            const at = edited[run.stopped.part];
+            const behind = edited.slice(run.stopped.part + 1).find(each => each.index !== undefined);
+            const fails = `fails in the database of the editor${run.stopped.missing ? '.' : `: ${run.stopped.message}`}`;
+            if (at.index !== undefined) {
+                const part = target.parts[at.index];
+                if (run.stopped.missing) {
+                    findings.push(missing(part, run.stopped.missing, run.before[run.stopped.part], text));
+                }
+                if (behind) {
+                    findings.push(note(part, `The names in the parts behind this part are not checked: ${'skipped' in at.run ? sentence(at.run.skipped) : `this part ${fails}`}`));
+                }
+            } else if (behind) {
+                // A part of another snippet, or a step that waited for the phase finish, stands between the two phases of this snippet.
+                findings.push(note(target.parts[behind.index!], `The names of this part and of the parts behind it are not checked: ${at.snippet}, part ${at.part} ${fails}`));
+            }
+        }
+        return { before, parts: target.parts.map(part => part.range), findings, from: state.from };
+    }
+
+    private statesOf(folder: string): SchemaStates {
+        const states = this.states.get(folder) ?? new SchemaStates(this.databases, path.join(folder, STATE_FOLDER));
+        this.states.set(folder, states);
+        return states;
+    }
+}
+
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/** The statements of a baseline without the rows of the application: the names need the structure only, and the ledger. */
+async function loadWithoutRows(database: Database, baseline: Baseline, texts: string[], prefix: string): Promise<string | undefined> {
+    for (const [index, raw] of texts.entries()) {
+        const shown = `${baseline.name}/${path.basename(baseline.files[index])}`;
+        const text = withoutRestrict(raw);
+        if (copyLine(text) !== undefined || psqlCommand(text)) {
+            return `the baseline ${shown} cannot be loaded: mig test says why`;
+        }
+        const ofTheLedger = new RegExp(`^insert\\s+into\\s+(?:(?:"[^"]+"|[^\\s."]+)\\.)?"?${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
+        try {
+            const statements = statementsOf(text).filter(statement => !/^insert\s/i.test(statement.sql) || ofTheLedger.test(statement.sql));
+            await loadStatements(database, statements.map(statement => ({ ...statement, file: shown })));
+        } catch (error) {
+            const line = error instanceof StatementFailed ? `:${error.statement.line}` : '';
+            return `the baseline ${shown}${line} cannot be loaded: ${(error as Error).message}`;
+        }
+    }
+    return undefined;
+}
+
+/** The name of a part: behind the dash of its list entry. */
+function nameOf(part: SnippetPart): Range {
+    const { line, character } = part.range.start;
+    return { start: { line, character: character + 2 }, end: { line, character: character + 2 + part.name.length } };
+}
+
+const note = (part: SnippetPart, message: string): NameFinding => ({ range: nameOf(part), severity: 3, message, source: 'MIG-Ace names' });
+
+const wordOf = (name: string) => new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, 'i');
+
+/** The error for a name that PostgreSQL did not find in a part: at the name in the text of the part, with the names that are close. */
+function missing(part: SnippetPart, name: MissingName, names: SchemaNames, text: string): NameFinding {
+    const lines = text.split('\n');
+    const body = lines.slice(part.range.start.line + 1, part.range.end.line + 1);
+    let range = nameOf(part);
+    for (const [offset, line] of body.entries()) {
+        const found = wordOf(name.name).exec(line);
+        if (found) {
+            const at = part.range.start.line + 1 + offset;
+            range = { start: { line: at, character: found.index }, end: { line: at, character: found.index + name.name.length } };
+            break;
+        }
+    }
+    const used = [...names.keys()].filter(table => wordOf(table).test(body.join('\n')));
+    const candidates = name.kind === 'table' ? [...names.keys()]
+        : [...new Set((name.table !== undefined && names.has(name.table) ? [name.table] : used.length > 0 ? used : [...names.keys()]).flatMap(table => [...names.get(table)!.keys()]))];
+    const close = closeNames(name.name, candidates);
+    const meant = close.length === 0 ? '' : ` Did you mean ${close.length === 1 ? close[0] : `${close.slice(0, -1).join(', ')} or ${close.at(-1)!}`}?`;
+    const says = name.kind === 'table' ? `The table ${name.name} does not exist when this part runs.`
+        : name.table !== undefined ? `The table ${name.table} has no column ${name.name} when this part runs.`
+            : `The column ${name.name} does not exist when this part runs.`;
+    return { range, severity: 1, message: says + meant, source: 'MIG-Ace names' };
+}

@@ -291,15 +291,15 @@
     {
       "name": "findings: the project is read from the start each time",
       "file": "cli/src/ls-findings.ts",
-      "text": "            if (loaded) {\n                await loaded.refresh();\n            } else {",
-      "replacement": "            if (!loaded) {\n                this.loaded++;\n            } else {",
+      "text": "        if (loaded) {\n            await loaded.refresh();\n        } else {",
+      "replacement": "        if (!loaded) {\n            this.loaded++;\n        } else {",
       "command": "cd cli && npx vitest run test/ls-findings.test.ts"
     },
     {
       "name": "findings: a kept project is not read again",
       "file": "cli/src/ls-findings.ts",
-      "text": "            if (loaded) {\n                await loaded.refresh();\n            } else {",
-      "replacement": "            if (loaded) {\n                await Promise.resolve();\n            } else {",
+      "text": "        if (loaded) {\n            await loaded.refresh();\n        } else {",
+      "replacement": "        if (loaded) {\n            await Promise.resolve();\n        } else {",
       "command": "cd cli && npx vitest run test/ls-findings.test.ts"
     },
     {

@@ -72,6 +72,22 @@ export async function openForNames(database: Database, schema: string, ledgerPre
 }
 
 /**
+ * The parts that the ledger of a database has as done, by the `uid` of their snippet: those whose last step ran.
+ * A database without a ledger has none.
+ */
+export async function doneParts(database: Database, schema: string, ledgerPrefix: string): Promise<Map<string, Set<string>>> {
+    const ledger = `${quoted(schema)}.${quoted(`${ledgerPrefix}part_run`)}`;
+    const done = new Map<string, Set<string>>();
+    if ((await database.query('select to_regclass($1) is not null as found', [ledger]))[0].found !== true) {
+        return done;
+    }
+    for (const row of await database.query(`select distinct snippet_uid, part from ${ledger} where state = 'done' and step = steps`)) {
+        done.set(String(row.snippet_uid), (done.get(String(row.snippet_uid)) ?? new Set<string>()).add(String(row.part)));
+    }
+    return done;
+}
+
+/**
  * Runs parts for good, in their order: the parts before a snippet, on a database that `openForNames` made ready.
  * The run ends at the first part that fails or is not run here; what the parts before it did stays.
  */

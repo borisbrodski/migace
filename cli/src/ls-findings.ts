@@ -6,7 +6,7 @@ import { checkAgain, onSaved, onTyped, openFiles, publish, type StartedServer, t
 import { gather } from './compile-command.js';
 import type { Environment } from './environment.js';
 import { UsageError } from './errors.js';
-import { projectOf } from './project.js';
+import { type Project, projectOf } from './project.js';
 import { findProject, LOCAL_FILE, PROJECT_FILE } from './settings.js';
 
 /** A finding as an editor takes it: the protocol of language servers counts lines and characters from 0. */
@@ -45,28 +45,42 @@ export class ProjectsOfAnEditor {
     constructor(private readonly databases: DatabaseProvider, private readonly environment: Pick<Environment, 'env' | 'home' | 'platform' | 'temporary'>) {}
 
     /**
-     * The findings of the project in a folder. `texts` gives the text of a file that is open in the editor. A folder
-     * that is no project has none.
+     * The project in a folder, with its snippets as they are now: read once, and then read again only where something
+     * changed. `texts` gives the text of a file that is open in the editor. Nothing for a folder that is no project;
+     * a project that the commands refuse throws what they say.
      */
-    async findings(folder: string, texts: (file: string) => string | undefined): Promise<FindingsOfAProject | undefined> {
+    async opened(folder: string, texts: (file: string) => string | undefined): Promise<{ project: Project, loaded: LoadedProject, migrations: string } | undefined> {
         this.typed = texts;
         if (!fs.existsSync(path.join(folder, PROJECT_FILE))) {
             return undefined;
         }
+        const environment: Environment = { ...this.environment, cwd: folder, stdout: QUIET, stderr: QUIET };
+        const project = await projectOf({ environment, options: new Map([['project', folder]]), args: [] }, this.databases, {}, 'quiet');
+        const migrations = project.folder('migrations');
+        project.folder('schema');
+        const key = [migrations, project.releases, project.archive].join('\n');
+        let loaded = this.projects.get(key);
+        if (loaded) {
+            await loaded.refresh();
+        } else {
+            loaded = await loadProject(migrations, { releases: project.releases, archive: project.archive, texts: file => this.typed?.(file) });
+            this.projects.set(key, loaded);
+            this.loaded++;
+        }
+        return { project, loaded, migrations };
+    }
+
+    /**
+     * The findings of the project in a folder. `texts` gives the text of a file that is open in the editor. A folder
+     * that is no project has none.
+     */
+    async findings(folder: string, texts: (file: string) => string | undefined): Promise<FindingsOfAProject | undefined> {
         try {
-            const environment: Environment = { ...this.environment, cwd: folder, stdout: QUIET, stderr: QUIET };
-            const project = await projectOf({ environment, options: new Map([['project', folder]]), args: [] }, this.databases, {}, 'quiet');
-            const migrations = project.folder('migrations');
-            project.folder('schema');
-            const key = [migrations, project.releases, project.archive].join('\n');
-            let loaded = this.projects.get(key);
-            if (loaded) {
-                await loaded.refresh();
-            } else {
-                loaded = await loadProject(migrations, { releases: project.releases, archive: project.archive, texts: file => this.typed?.(file) });
-                this.projects.set(key, loaded);
-                this.loaded++;
+            const open = await this.opened(folder, texts);
+            if (!open) {
+                return undefined;
             }
+            const { project, loaded, migrations } = open;
             const gathered = await gather(project, 'warning', loaded);
             const findings = new Map<string, EditorFinding[]>();
             const add = (severity: 1 | 2) => (message: Message) => {
