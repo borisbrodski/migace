@@ -14,16 +14,20 @@ export class EditorChecks {
 
     /**
      * Whether the project of a document upgrades while older instances of the application run: `ha.enabled` of the
-     * nearest project file at or above the file. A document in no project, and a project file that cannot be read, say no.
+     * nearest project file at or above the file. A document in no project, and a project file that cannot be read, say
+     * no; so does an archived snippet, which every database has run and which is no longer in the script.
      */
     rolling(document: LangiumDocument): boolean {
         if (document.uri.scheme !== 'file') {
             return false;
         }
-        for (let folder = path.dirname(document.uri.fsPath); ; folder = path.dirname(folder)) {
-            const file = path.join(folder, PROJECT_FILE);
-            if (fs.existsSync(file)) {
-                return enabledIn(file);
+        const file = document.uri.fsPath;
+        for (let folder = path.dirname(file); ; folder = path.dirname(folder)) {
+            if (fs.existsSync(path.join(folder, PROJECT_FILE))) {
+                const settings = settingsOf(path.join(folder, PROJECT_FILE));
+                const archive = path.join(folder, typeof settings?.archive === 'string' && settings.archive.trim() !== '' ? settings.archive : 'archive');
+                const archived = !path.relative(archive, file).startsWith('..') && !path.isAbsolute(path.relative(archive, file));
+                return settings?.ha?.enabled === true && !archived;
             }
             if (path.dirname(folder) === folder) {
                 return false;
@@ -32,11 +36,12 @@ export class EditorChecks {
     }
 }
 
-function enabledIn(file: string): boolean {
+/** The settings of a project file that the checks of an editor need. A file that cannot be read is the matter of the commands; here it gives nothing. */
+function settingsOf(file: string): { ha?: { enabled?: unknown }, archive?: unknown } | undefined {
     try {
-        const settings = parse(fs.readFileSync(file, 'utf8')) as { ha?: { enabled?: unknown } } | null;
-        return settings?.ha?.enabled === true;
+        const settings: unknown = parse(fs.readFileSync(file, 'utf8'));
+        return typeof settings === 'object' && settings !== null ? settings : undefined;
     } catch {
-        return false;
+        return undefined;
     }
 }

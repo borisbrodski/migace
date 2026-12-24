@@ -14,7 +14,7 @@ This folder is a project of its own, with its own lock. It is not a package of t
 | File | What it is |
 |---|---|
 | `src/project.ts` | What needs no VS Code: the project of a file, what a file is for MIG-Ace, and the language server to start. Its tests are `test/unit/`, in the fast stage: `npm run test:editor` at the root. |
-| `src/extension.ts` | The extension: it starts one language server for each project, shows it in the status bar, runs the commands of the palette as tasks, and makes a release file read-only. |
+| `src/extension.ts` | The extension: it starts one language server for each project, shows it in the status bar, runs the commands of the palette and shows their output in a terminal, and makes a release file and an archived snippet read-only. |
 | `build.mjs` | Bundles the extension and its tests into `out/`, and installs the npm package of `npm run package` into `server/` with its dependencies. |
 | `test/e2e/` | Tests that drive a real VS Code. `run.mjs` downloads VS Code into `.vscode-test/` once and starts it twice: with a copy of the bookshop, and with a project that has nothing of MIG-Ace. With `--vsix <file> --workspace <folder>` it installs a packed extension into a VS Code that has nothing else, and opens a copy of the folder. |
 | `pack.mjs` | Packs the built extension as a `.vsix` file, from a folder of its own. `npm run stage` at the root calls it. |

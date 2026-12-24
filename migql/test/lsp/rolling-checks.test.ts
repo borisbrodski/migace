@@ -23,17 +23,17 @@ const HEAD = ['migration: 20260518-1000-orders', 'uid: 01JG1D5R8Y3B6F9J2L4N7Q0T3
 const ROLLING = 'ha:\n  enabled: true\n';
 
 /** What an editor shows for a snippet with the given parts in a project with the given project file, and the text after the first quick fix. */
-async function inEditor(parts: string[], projectFile: string | 'no project' = ROLLING, editor = true): Promise<{ shown: string[], titles: string[], fixed: string, codes: unknown[] }> {
+async function inEditor(parts: string[], projectFile: string | 'no project' = ROLLING, editor = true, file = FILE): Promise<{ shown: string[], titles: string[], fixed: string, codes: unknown[] }> {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-rolling-'));
     folders.push(folder);
-    fs.mkdirSync(path.join(folder, 'migrations'));
+    fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
     if (projectFile !== 'no project') {
         fs.writeFileSync(path.join(folder, 'migace.yaml'), projectFile);
     }
-    fs.writeFileSync(path.join(folder, FILE), lines(...HEAD, ...parts));
+    fs.writeFileSync(path.join(folder, file), lines(...HEAD, ...parts));
     const { shared, migql } = createMigqlServices(NodeFileSystem);
     migql.validation.EditorChecks.enabled = editor;
-    const document = await shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.join(folder, FILE)));
+    const document = await shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.join(folder, file)));
     await shared.workspace.DocumentBuilder.build([document], { validation: true });
     const diagnostics = document.diagnostics ?? [];
     const actions = diagnostics.length === 0 ? [] : await migql.lsp.CodeActionProvider!.getCodeActions(document, {
@@ -99,6 +99,16 @@ describe('The simple checks of a start part in a project with rolling upgrades',
         expect((await inEditor(drop, '')).shown).toEqual([]);
         expect((await inEditor(drop, 'ha: [not, a, map\n')).shown).toEqual([]);
         expect((await inEditor(drop, 'no project')).shown).toEqual([]);
+    });
+
+    // M8.1-AC-10
+    test('an archived snippet is no active snippet: every database has run it, and it gets none', async () => {
+        const drop = part('drop-archive', 'do: drop table order_archive');
+
+        expect((await inEditor(drop, ROLLING, true, 'archive/2026/20260518-1000-orders.migql.yaml')).shown).toEqual([]);
+        expect((await inEditor(drop, `${ROLLING}archive: db/old/\n`, true, 'db/old/20260518-1000-orders.migql.yaml')).shown).toEqual([]);
+        // With another folder for the archive, a folder that is only called "archive" holds active snippets.
+        expect((await inEditor(drop, `${ROLLING}archive: db/old\nmigrations: archive\n`, true, 'archive/20260518-1000-orders.migql.yaml')).shown).toHaveLength(1);
     });
 
     test('they are checks of an editor: a command that reads the project does not make them', async () => {

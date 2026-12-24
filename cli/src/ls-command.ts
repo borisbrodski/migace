@@ -3,17 +3,28 @@ import { type Command, EXIT, type Invocation } from './command.js';
 import type { Environment } from './environment.js';
 import { UsageError } from './errors.js';
 
+/** How long the server is left alone after it has read its project, before the findings of the project are loaded. */
+const PAUSE_BEFORE_THE_FINDINGS = 250;
+
 /**
- * Loads the language server and starts it, with the findings of `mig compile`. The code is loaded only here: no other
- * command needs it. The server talks over the standard input and output of the process unless it is given two streams.
+ * Loads the language server and starts it. The server talks over the standard input and output of the process unless
+ * it is given two streams. It answers as soon as it is started. What only the plan of a project finds needs the
+ * generators and the parser of PostgreSQL. Loading them keeps the process busy, so it waits until the server has read
+ * its project and has had a moment for the first questions of the editor; a file that is open by then is compiled at
+ * once. `databases` is for a test; the program loads its own.
  */
-export async function startLanguageServer(environment: Environment, databases: DatabaseProvider, input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream): Promise<void> {
-    const [{ startServer }, { ProjectsOfAnEditor, showProjectFindings }] = await Promise.all([import('@openbrod/migace-migql/server'), import('./ls-findings.js')]);
-    showProjectFindings(startServer(input, output), new ProjectsOfAnEditor(databases, environment));
+export async function startLanguageServer(environment: Environment, input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream, databases?: DatabaseProvider): Promise<void> {
+    const { startServer, whenReady } = await import('@openbrod/migace-migql/server');
+    const server = startServer(input, output);
+    void whenReady(server)
+        .then(() => new Promise(resolve => setTimeout(resolve, PAUSE_BEFORE_THE_FINDINGS)))
+        .then(() => Promise.all([import('./ls-findings.js'), databases ?? import('@openbrod/migace-postgresql').then(loaded => loaded.PGLITE)]))
+        .then(([{ ProjectsOfAnEditor, showProjectFindings }, provider]) => showProjectFindings(server, new ProjectsOfAnEditor(provider, environment)))
+        .catch((error: unknown) => server.shared.lsp.Connection?.console.error(`MIG-Ace could not load the findings of mig compile: ${error instanceof Error ? error.stack ?? error.message : String(error)}`));
 }
 
 /** `mig ls`: the language server of MigQL. An editor starts it and talks to it; nobody types this command. */
-export function lsCommand(databases: DatabaseProvider, start: (environment: Environment, databases: DatabaseProvider) => Promise<void> = startLanguageServer): Command {
+export function lsCommand(start: (environment: Environment) => Promise<void> = startLanguageServer): Command {
     return {
         name: 'ls',
         summary: 'Starts the language server of MigQL for an editor.',
@@ -27,7 +38,7 @@ export function lsCommand(databases: DatabaseProvider, start: (environment: Envi
             if (!invocation.options.has('stdio')) {
                 throw new UsageError('the language server talks to an editor over its standard input and output. An editor starts it with: mig ls --stdio');
             }
-            await start(invocation.environment, databases);
+            await start(invocation.environment);
             // The server ends the process itself when the editor says so.
             return EXIT.done;
         },

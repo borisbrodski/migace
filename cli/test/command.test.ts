@@ -1,4 +1,3 @@
-import { PGLITE } from '@openbrod/migace-postgresql';
 import { describe, expect, test } from 'vitest';
 import { lsCommand } from '../src/ls-command.js';
 import { COMMANDS, type Command, notBuilt } from '../src/main.js';
@@ -108,7 +107,7 @@ describe('The environment of the program', () => {
 describe('mig ls', () => {
     test('with --stdio starts the language server once, and leaves the end of the process to it', async () => {
         let started = 0;
-        const commands = [lsCommand(PGLITE, () => { started++; return Promise.resolve(); })];
+        const commands = [lsCommand(() => { started++; return Promise.resolve(); })];
 
         expect(await mig(['ls', '--stdio'], { commands })).toEqual({ code: 0, stdout: '', stderr: '' });
         expect(started).toBe(1);

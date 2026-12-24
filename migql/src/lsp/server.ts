@@ -1,7 +1,7 @@
 import { DocumentState, isOperationCancelled, URI } from 'langium';
 import { startLanguageServer } from 'langium/lsp';
 import { NodeFileSystem } from 'langium/node';
-import { createConnection, ProposedFeatures } from 'vscode-languageserver/node';
+import { createConnection, type Diagnostic, ProposedFeatures } from 'vscode-languageserver/node';
 import { createMigqlServices } from '../migql-module.js';
 
 /** What a language server that is started gives to the one who started it: the services, to hook into them. */
@@ -38,6 +38,33 @@ export function onTyped(server: StartedServer, listener: (file: string) => void)
             listener(file);
         }
     });
+}
+
+/** Calls a listener with every file of the server's folders that the editor reports as changed on the disk. */
+export function onSaved(server: StartedServer, listener: (file: string) => void): void {
+    server.shared.lsp.DocumentUpdateHandler.onWatchedFilesChange?.(params => {
+        for (const change of params.changes) {
+            const file = fileOfUri(change.uri);
+            if (file !== undefined) {
+                listener(file);
+            }
+        }
+    });
+}
+
+/** Lets the editor show findings for a file that is no snippet, such as the project file. An empty list takes them away. */
+export function publish(server: StartedServer, uri: string, findings: Diagnostic[]): void {
+    void server.shared.lsp.Connection?.sendDiagnostics({ uri, diagnostics: findings });
+}
+
+/** Ends when the server has read the snippets of its folders for the first time: before that, an editor waits for its first answers. */
+export function whenReady(server: StartedServer): Promise<void> {
+    return server.shared.workspace.WorkspaceManager.ready;
+}
+
+/** The files that are open in the editor now. */
+export function openFiles(server: StartedServer): string[] {
+    return server.shared.workspace.TextDocuments.all().flatMap(document => fileOfUri(document.uri) ?? []);
 }
 
 /** The text of a file as the editor has it now, or nothing for a file that is not open there. */

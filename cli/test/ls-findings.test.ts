@@ -65,12 +65,37 @@ describe('The findings of mig compile for an editor', () => {
         expect(finding.source).toBe('mig compile');
     });
 
-    test('a folder that is no project, and a project whose project file cannot be read, have none and stop nothing', async () => {
-        const projects = projectsOfAnEditor();
+    test('a folder that is no project has none and stops nothing', async () => {
+        expect(await projectsOfAnEditor().findings(folderWith({ 'notes.txt': '' }), () => undefined)).toBeUndefined();
+    });
 
-        expect(await projects.findings(folderWith({ 'notes.txt': '' }), () => undefined)).toBeUndefined();
-        expect(await projects.findings(folderWith({ 'migace.yaml': 'dialects: [oracle]\n', 'migrations/keep.txt': '', 'schema/10.sql': '' }), () => undefined)).toBeUndefined();
-        expect(await projects.findings(folderWith({ 'migace.yaml': '' }), () => undefined)).toBeUndefined();
+    // M8.1: validation in every file of MIG-Ace
+    test('a project that the commands refuse has its finding in the file that is wrong, with the text and the line of the command', async () => {
+        const wrongValue = folderWith({ 'migace.yaml': '# the bookshop\ndialects: [oracle]\n', 'migrations/keep.txt': '', 'schema/10.sql': '' });
+        const local = folderWith({ 'migace.yaml': '', 'migace.local.yaml': 'color: never\ncolour: always\n', 'migrations/keep.txt': '', 'schema/10.sql': '' });
+
+        const refused = (await projectsOfAnEditor().findings(wrongValue, () => undefined))!;
+        const inLocal = (await projectsOfAnEditor().findings(local, () => undefined))!;
+
+        expect(refused.files).toEqual([]);
+        expect(refused.refused).toEqual({
+            file: uriOfFile(path.join(wrongValue, 'migace.yaml')),
+            finding: { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 9 } }, severity: 1, source: 'mig compile', message: 'dialects lists the databases of the project; this version knows postgresql only, not oracle.' },
+        });
+        expect((await mig(['compile'], { cwd: wrongValue })).stderr).toBe(`mig compile: migace.yaml:2: ${refused.refused!.finding.message}\n`);
+        expect(inLocal.refused).toMatchObject({ file: uriOfFile(path.join(local, 'migace.local.yaml')), finding: { range: { start: { line: 1, character: 0 } }, message: expect.stringMatching(/^there is no setting "colour"/) } });
+    });
+
+    test('a refusal that names no line stands at the top of the project file: a folder that a setting names and that is not there', async () => {
+        const folder = folderWith({ 'migace.yaml': '' });
+
+        const { refused } = (await projectsOfAnEditor().findings(folder, () => undefined))!;
+
+        expect(refused).toMatchObject({ file: uriOfFile(path.join(folder, 'migace.yaml')), finding: { range: { start: { line: 0, character: 0 } }, message: expect.stringMatching(/^the folder migrations\/ of the setting migrations does not exist\./) } });
+    });
+
+    test('a project that is fine is not refused', async () => {
+        expect((await projectsOfAnEditor().findings(bookshopCopy(), () => undefined))!.refused).toBeUndefined();
     });
 
     test('a finding of mig compile in a file of schema/ has no snippet to stand in, and is left to the command', async () => {

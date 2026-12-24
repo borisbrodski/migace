@@ -9,11 +9,12 @@ interface Commands {
 
 /** What the start takes from outside. A test gives its own. */
 export interface StartSources {
-    load(): Promise<Commands>;
+    /** Loads what a command line needs, by its first word: the language server alone for `ls`, the commands for everything else. */
+    load(command?: string): Promise<Commands>;
     write(text: string): void;
 }
 
-const SOURCES: StartSources = { load: () => import('./main.js'), write: text => process.stdout.write(text) };
+const SOURCES: StartSources = { load: command => (command === 'ls' ? import('./ls-main.js') : import('./main.js')), write: text => process.stdout.write(text) };
 
 /**
  * Runs one command line of the program and gives its exit code. `mig --version` is answered here, without loading
@@ -24,6 +25,6 @@ export async function start(argv: string[], sources: StartSources = SOURCES): Pr
         sources.write(`${version()}\n`);
         return 0;
     }
-    const { main, processEnvironment } = await sources.load();
+    const { main, processEnvironment } = await sources.load(argv[0]);
     return main(argv, processEnvironment());
 }

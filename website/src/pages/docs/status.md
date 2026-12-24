@@ -90,8 +90,10 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 
 | Feature | Status |
 |---|---|
-| The language server: explanations on hover, completion, quick fixes, the warning at an edited released part | Built |
-| The extension for VS Code | Designed |
+| The language server, `mig ls --stdio`: explanations on hover with the text for administrators, completion, go to the snippet and the part of a `ran` condition, the warning at an edited released part, every finding of `mig compile` for the text that is typed, hints for a `start` part with rolling upgrades | Built |
+| Quick fixes: `changed:` with the cursor behind it, a `uid` for a snippet without one, `former-names` for a part that got another name, `phase: finish` for a hint of rolling upgrades, a `todo`, a literal block, the action in place of a statement | Built |
+| The extension for VS Code: one language server for each project, in the version that the project has installed or else the one of the extension; the commands `compile`, `test` and `make` in the palette; release files and archived snippets read-only; a mistake in `migace.yaml` shown in the file | Built; tested in a real VS Code on Linux, Windows and macOS, and as a packed `.vsix` file with a sample project. Not published in the marketplace |
+| Completion and hover in `migace.yaml` without a YAML extension; the names of tables and columns in a snippet | Designed |
 | [The proof loop](/docs/proof-loop/) and `mig test`: baselines, migration, test data, comparison, second run, install | Built |
 | [`mig make`](/docs/generated-snippets/): snippets written from the difference, one per table, with questions or `todo`, checked after writing | Built; with an LLM configured, it groups, names and describes the snippets and parts, and gives their test data realistic values |
 | Test rows that pass a check constraint, with a value that `mig make` reads from the check, takes from an LLM or asks for | Built |

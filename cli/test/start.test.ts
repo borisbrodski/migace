@@ -29,6 +29,35 @@ describe('The start of the command', () => {
         expect(seen).toEqual([['compile', '--version'], []]);
     });
 
+    // M8.1-AC-13: an editor waits for the language server, so it starts without the other commands.
+    test('loads the language server alone for mig ls, and the commands for everything else', async () => {
+        const loaded: Array<string | undefined> = [];
+        const load = vi.fn(async (command?: string) => {
+            loaded.push(command);
+            return { main: async () => 0, processEnvironment: () => ({}) as never };
+        });
+
+        await start(['ls', '--stdio'], { load, write: () => undefined });
+        await start(['compile'], { load, write: () => undefined });
+        await start([], { load, write: () => undefined });
+
+        expect(loaded).toEqual(['ls', 'compile', undefined]);
+    });
+
+    test('mig ls of the package works without the other commands: it knows its own options, and says how an editor starts it', async () => {
+        const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        try {
+            expect(await start(['ls'])).toBe(2);
+            expect(await start(['ls', '--port', '7'])).toBe(2);
+            expect(stderr.mock.calls.map(call => String(call[0]))).toEqual([
+                'mig ls: the language server talks to an editor over its standard input and output. An editor starts it with: mig ls --stdio\n',
+                'mig ls: there is no option "--port". The options of ls: --stdio, --clientProcessId, --help.\n',
+            ]);
+        } finally {
+            stderr.mockRestore();
+        }
+    });
+
     test('with the commands of the package, mig --help lists them', async () => {
         const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
         try {

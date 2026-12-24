@@ -57,7 +57,7 @@ Findings:
 - **One language server for each project** (choice 2). The server of a snippet is `mig ls` of the package `migace` that the project has installed, in its folder or above it, as Node would find it; otherwise the one that the extension brings in `server/`, which is the npm package of `npm run package` installed with its dependencies. The status bar says which one runs: "MIG-Ace 0.3.1" or "MIG-Ace 0.4.0 (bundled)". Each server gets the snippets of its project only.
 - **No Node on the computer.** The language client starts the server with the Node of VS Code. The VS Code of the tests, 1.151, brings Node 24.
 - **When it starts** (AC-05). The extension wakes up for a workspace that has a `migace.yaml` somewhere, and for a snippet. A language server starts with the first snippet that is opened. In a workspace of another project the extension stays asleep; a test opens a YAML file there and checks it.
-- **The palette** (AC-09) has `MIG-Ace: Compile`, `Test` and `Make`. Each runs `mig` in the project of the file that is shown, or in the only project of the workspace, as a task in a terminal of the editor, with the `mig` of the project and the Node of VS Code. A task shows what the command prints and keeps it, and it needs no quoting for a shell.
+- **The palette** (AC-09) has `MIG-Ace: Compile`, `Test` and `Make`. Each runs `mig` in the project of the file that is shown, or in the only project of the workspace, with the `mig` of the project and the Node of VS Code, and shows what it prints in a terminal of the editor. The process is a child of the extension, as the language server is; the terminal only shows its output. A first version ran it as a task of VS Code: see the findings of the last part.
 - **A release file is read-only** (AC-10), for the session, and a line above its first line says why. The line is a code lens: it is in no file.
 - `src/project.ts` is what needs no VS Code: the project of a file, what a file is for MIG-Ace, the server to start, the text of the status bar. Its tests run in the fast stage, `npm run test:editor`.
 
@@ -131,10 +131,44 @@ Findings:
 
 The workflow prints the same lines, `MEASURED …`, for its three systems.
 
+## Built so far: archived snippets, the project file, a lighter start, and what the three systems showed
+
+- **An archived snippet** (the rest of AC-10) is opened read-only like a release file, with a line of its own that says why, and gets no hint for rolling upgrades: every database has run it. A snippet inside the folder of the releases counts the same.
+- **A mistake in `migace.yaml` or `migace.local.yaml`** shows in that file when it is saved, in the words of the commands: when a command would refuse the project before it reads a snippet, the language server publishes that refusal at the line it names, or at the top of the project file. The findings of the last plan go, because a refused project has none. A saved file of `schema/`, a release file and the project file now let the project be compiled again; before, only a key in a snippet did.
+- **The start of the language server is lighter** (AC-13). `mig ls` no longer loads the other commands: the start loads an entry of its own for it. The server answers as soon as it is started; the findings of `mig compile`, which bring the generators and the parser of PostgreSQL, are loaded when the server has read its project and has had a quarter of a second for the first questions of the editor. A file that is open by then is compiled at once.
+
+What the workflow showed on the three systems:
+
+| System | Start of the extension on the bookshop (limit 2,000 ms) | A finding after a key in 200 lines (limit 500 ms) |
+|---|---|---|
+| Linux | 779 and 945 ms | 59 and 60 ms |
+| macOS | 1,912 and 2,492 ms | 76 and 198 ms |
+| Windows | not measured yet: the run stopped at the palette command, see below | |
+| This computer | 525 to 850 ms; 1,970 ms next to a coverage run | 57 to 58 ms; 179 ms next to a coverage run |
+
+- **On macOS the start is at the limit, and once above it.** These numbers are from before the lighter start; on this computer the lighter start brought about a tenth. Most of the time is the start of a process and the loading of three megabytes of code, which a slow computer does slowly. Question 140.
+- **On Windows the palette command never came to its end,** and the test waited without a limit until the workflow stopped the job after 30 minutes. The command ran as a task of VS Code that starts the program of the editor as Node; on Linux and macOS that works. The commands are now children of the extension, started as the language client starts the server, and a terminal of the editor shows their output. The test has a limit of a minute.
+- **The workflow's test of the installed package failed twice** after the findings of `mig compile` came into the language server: a command that loads a module on demand gets a piece of its own in the bundled package, and the test of the package knows the pieces. It is not part of `npm test`. A note for the sessions says to run it, and the tests in VS Code, before a push that touches the commands or the extension.
+- **A helper command of the session ran `npm install --omit=dev` in the repository** in place of a scratch folder, and removed the development tools from `node_modules`. No tracked file changed; `npm ci` put them back.
+
+## The YAML extension of Red Hat in the same files: a proposal (question 8)
+
+What was found, in VS Code 1.151:
+
+- **A snippet is a file of the language `migql`.** The extension gives that language the ending `.migql.yaml`, and VS Code prefers the longer ending to `.yaml`. A test in VS Code holds it. So MigQL wins the association in VS Code; this is the first half of question 8. IntelliJ IDEA comes after M8.2.
+- **The YAML extension serves the language `yaml`.** In a file of the language `migql` it does nothing: no validation, no completion, no hover. So in a snippet nothing is reported twice, and nothing has to be switched off.
+- **An author who maps `*.migql.yaml` back to `yaml` by hand** gets the YAML extension with the schema that the first line of the snippet names, and nothing from MIG-Ace: again one reporter.
+- **In `migace.yaml` and `migace.local.yaml`** the two can meet. MIG-Ace reports a refusal of the commands when the file is saved, in the words of the commands. The YAML extension reports against the schema while the author types, when the file has a line that names the schema. A wrong key is then reported by both, in different words.
+
+The proposal:
+
+1. Leave the snippets as they are: the language `migql`, and the line of the schema only for editors without the MIG-Ace extension.
+2. For the settings files, build completion and hover into the language server of MIG-Ace, from the definitions of the settings that the schema is made from, so that one extension is enough (question 141). Until then they come from a YAML extension and the schemas in the project.
+3. Do not make the YAML extension a dependency of the MIG-Ace extension, and do not point it at schemas from the MIG-Ace extension: the project decides with the line in its file whether a YAML extension reads the schema.
+4. Accept the one overlap, a wrong key of a settings file with both extensions installed and a schema line in the file. The two messages agree, and switching one extension off from the other is more fragile than the overlap is annoying.
+
 ## Still to do
 
-- Archived snippets in the editor (the rest of AC-10).
-- The settings files in the editor.
+- Completion and hover in the settings files (question 141).
 - A run with the oldest VS Code that the manifest allows.
-- The series of deliberate breaks for the second part, the manual page, and what the YAML extension of Red Hat does in the same file (question 8).
-- What the YAML extension of Red Hat does in the same file (question 8).
+- The series of deliberate breaks for the second part.

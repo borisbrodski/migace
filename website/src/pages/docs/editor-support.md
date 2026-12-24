@@ -49,8 +49,32 @@ It follows the parts above your cursor too. A column added in the first part of 
 
 The editor also keeps a small PostgreSQL in memory. It runs the statement you are editing there and undoes it right away. That is why you see PostgreSQL's own error messages while you type, not only syntax checks.
 
+Every finding of `mig compile` is shown too, with the same text at the same place, for what you have typed and not yet saved. That includes what only the whole project shows, such as a snippet without a `uid` or a part that takes views away for a time. It comes a moment after you stop typing.
+
+A mistake in `migace.yaml` or `migace.local.yaml` shows in that file when you save it, in the words of the commands.
+
+## Hints for rolling upgrades
+
+In a project with `ha.enabled`, a part of the phase `start` runs while the release before still runs. The editor warns when such a part plainly takes something from that release:
+
+- it drops a table,
+- it gives a column another name with `alter table … rename column`,
+- it makes a column mandatory.
+
+```text
+This part runs in the phase start, while instances of the release before still run, and it drops the table order_archive,
+which they may still use. "mig test" decides: when its proof of the rolling upgrade refuses the part, the part belongs in
+the phase finish.
+```
+
+These are hints, and only the editor gives them. The [proof](/docs/zero-downtime/) of `mig test` decides. The drop of a column and the action `column-rename` get no hint: MIG-Ace spreads them over the two phases itself.
+
 ## Quick fixes
 
+- Add `changed:` to a released snippet that you edited, with the cursor behind it, ready for the reason.
+- Keep the released name of a part that you renamed: `former-names`. Then the snippet is as it was released, and needs no `changed:`.
+- Give a snippet its `uid`.
+- Move a part to the phase `finish`, at a hint for rolling upgrades.
 - Add a missing `testdata` entry with all columns listed.
 - Name an unnamed constraint or index.
 - Move a PostgreSQL-specific statement to a `native` part.
@@ -60,9 +84,18 @@ The editor also keeps a small PostgreSQL in memory. It runs the statement you ar
 ## Hover and navigation
 
 - Hover over a column to see its type and the snippet that introduced it.
-- Hover over a statement to see the exact PostgreSQL statements MIG-Ace will run for it.
+- Hover over the name of a part to see the exact PostgreSQL statements MIG-Ace will run for it, and below them what they do to a database that is in use: the text for administrators, which the migration script carries too.
 - Jump from `ran order-status.link-status` to that part.
+- In a release file, jump from the `uid` or the name of a snippet to the snippet.
 - Find every snippet that touches a table.
+
+## In VS Code
+
+- **One language server for each project.** A project is a folder with a `migace.yaml`. The server is the one of the npm package `migace` that the project has installed, so the editor and your build know the same MigQL. A project without the package gets the server that the extension brings. The status bar says which one runs: `MIG-Ace 0.3.1`, or `MIG-Ace 0.4.0 (bundled)`.
+- **No Node on your computer.** The server runs with the Node of VS Code.
+- **The palette** has `MIG-Ace: Compile`, `MIG-Ace: Test` and `MIG-Ace: Make`. Each runs `mig` in the project of the file you look at, in a terminal of the editor.
+- **A release file and an archived snippet are opened read-only,** with a line that says why. `mig release` writes a release file, and nobody edits it; an archived snippet has run on every database.
+- **It stays out of other projects.** In a workspace without a `migace.yaml` the extension does nothing, also for YAML files.
 
 ## Installation
 

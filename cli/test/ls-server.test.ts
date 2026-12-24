@@ -81,13 +81,36 @@ describe('A language server that shows the findings of mig compile', () => {
         expect(fs.readFileSync(file, 'utf8')).toBe(SAVED);
     }, 60_000);
 
+    // M8.1: validation in every file of MIG-Ace
+    test('a mistake in the project file shows in that file when the file is saved, takes the findings of the plan away, and goes when the file is corrected', async () => {
+        const folder = bookshopCopy();
+        const projectFile = path.join(folder, 'migace.yaml');
+        const widening = path.join(folder, 'migrations', '20260615-0900-order-total-bigint.migql.yaml');
+        const { editor, type, shown } = await editorWith(new ProjectsOfAnEditor(PGLITE, quiet()), folder);
+        const saved = (file: string) => editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(file), type: 2 }] });
+        await type(widening, fs.readFileSync(widening, 'utf8'));
+        expect((await shown(widening, messages => messages.length > 0)).join()).toMatch(/go for a time/);
+
+        fs.writeFileSync(projectFile, 'dialects: [postgresql]\nledger:\n  prefix: Mig\n');
+        await saved(projectFile);
+
+        expect(await shown(projectFile, messages => messages.length > 0)).toEqual(['ledger.prefix takes the start of a name: small letters, digits and _, and no digit first.']);
+        expect(await shown(widening, messages => messages.length === 0)).toEqual([]);
+
+        fs.writeFileSync(projectFile, 'dialects: [postgresql]\n');
+        await saved(projectFile);
+
+        expect(await shown(projectFile, messages => messages.length === 0)).toEqual([]);
+        expect((await shown(widening, messages => messages.length > 0)).join()).toMatch(/go for a time/);
+    }, 60_000);
+
     test('the start that mig ls uses does the same over two streams that it is given', async () => {
         const folder = bookshopCopy();
         const file = path.join(folder, 'migrations', '20261206-0900-order-total.migql.yaml');
         fs.writeFileSync(file, SAVED);
         const toServer = new PassThrough();
         const fromServer = new PassThrough();
-        await startLanguageServer({ ...quiet(), cwd: folder, stdout: { write: () => undefined, isTTY: false }, stderr: { write: () => undefined, isTTY: false } }, PGLITE, toServer, fromServer);
+        await startLanguageServer({ ...quiet(), cwd: folder, stdout: { write: () => undefined, isTTY: false }, stderr: { write: () => undefined, isTTY: false } }, toServer, fromServer, PGLITE);
         const editor = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
         const found = new Promise<Published>(resolve => editor.onNotification('textDocument/publishDiagnostics', (each: Published) => {
             if (each.uri === uriOfFile(file) && each.diagnostics.length > 0) {
@@ -99,6 +122,32 @@ describe('A language server that shows the findings of mig compile', () => {
         await editor.sendNotification('initialized', {});
 
         await editor.sendNotification('textDocument/didOpen', { textDocument: { uri: uriOfFile(file), languageId: 'migql', version: 1, text: WITHOUT_UID } });
+
+        expect((await found).diagnostics.map(each => each.message)).toEqual([NO_UID]);
+    }, 60_000);
+
+    // M8.1-AC-13: the server answers before the findings of the project are loaded.
+    test('a file that was open before the findings of the project were ready gets them without another key', async () => {
+        const folder = bookshopCopy();
+        const file = path.join(folder, 'migrations', '20261206-0900-order-total.migql.yaml');
+        fs.writeFileSync(file, SAVED);
+        const toServer = new PassThrough();
+        const fromServer = new PassThrough();
+        const server = startServer(toServer, fromServer);
+        const editor = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
+        const found = new Promise<Published>(resolve => editor.onNotification('textDocument/publishDiagnostics', (each: Published) => {
+            if (each.uri === uriOfFile(file) && each.diagnostics.length > 0) {
+                resolve(each);
+            }
+        }));
+        editor.listen();
+        await editor.sendRequest('initialize', { processId: process.pid, rootUri: uriOfFile(folder), workspaceFolders: [{ uri: uriOfFile(folder), name: 'bookshop' }], capabilities: {} });
+        await editor.sendNotification('initialized', {});
+        await editor.sendNotification('textDocument/didOpen', { textDocument: { uri: uriOfFile(file), languageId: 'migql', version: 1, text: WITHOUT_UID } });
+        // The server has the file, and nobody types any more.
+        await editor.sendRequest('textDocument/hover', { textDocument: { uri: uriOfFile(file) }, position: { line: 0, character: 2 } });
+
+        showProjectFindings(server, new ProjectsOfAnEditor(PGLITE, quiet()), 5);
 
         expect((await found).diagnostics.map(each => each.message)).toEqual([NO_UID]);
     }, 60_000);

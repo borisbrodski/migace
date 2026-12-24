@@ -2,12 +2,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@openbrod/migace-core';
 import { loadProject, type Message, type Project as LoadedProject } from '@openbrod/migace-migql';
-import { checkAgain, onTyped, type StartedServer, typedText, uriOfFile } from '@openbrod/migace-migql/server';
+import { checkAgain, onSaved, onTyped, openFiles, publish, type StartedServer, typedText, uriOfFile } from '@openbrod/migace-migql/server';
 import { gather } from './compile-command.js';
 import type { Environment } from './environment.js';
 import { UsageError } from './errors.js';
 import { projectOf } from './project.js';
-import { findProject } from './settings.js';
+import { findProject, LOCAL_FILE, PROJECT_FILE } from './settings.js';
 
 /** A finding as an editor takes it: the protocol of language servers counts lines and characters from 0. */
 export interface EditorFinding {
@@ -18,10 +18,15 @@ export interface EditorFinding {
     source: 'mig compile';
 }
 
-/** What an editor shows for a project: the snippets of the project, and the findings of those that have some, by the URI of the file. */
+/**
+ * What an editor shows for a project: the snippets of the project, and the findings of those that have some, by the
+ * URI of the file. A project that the commands refuse before they read a snippet, because of its project file or its
+ * local file, has no snippets here, and one finding in the file that is wrong.
+ */
 export interface FindingsOfAProject {
     files: string[];
     findings: Map<string, EditorFinding[]>;
+    refused?: { file: string, finding: EditorFinding };
 }
 
 const QUIET = { write: () => undefined, isTTY: false };
@@ -41,11 +46,13 @@ export class ProjectsOfAnEditor {
 
     /**
      * The findings of the project in a folder. `texts` gives the text of a file that is open in the editor. A folder
-     * that is no project has no findings, and neither has a project that the commands would refuse before they read a
-     * snippet: its project file is the place to look.
+     * that is no project has none.
      */
     async findings(folder: string, texts: (file: string) => string | undefined): Promise<FindingsOfAProject | undefined> {
         this.typed = texts;
+        if (!fs.existsSync(path.join(folder, PROJECT_FILE))) {
+            return undefined;
+        }
         try {
             const environment: Environment = { ...this.environment, cwd: folder, stdout: QUIET, stderr: QUIET };
             const project = await projectOf({ environment, options: new Map([['project', folder]]), args: [] }, this.databases, {}, 'quiet');
@@ -75,12 +82,24 @@ export class ProjectsOfAnEditor {
             return { files: loaded.files.map(file => uriOfFile(path.join(migrations, file))), findings };
         } catch (error) {
             if (error instanceof UsageError) {
-                return undefined;
+                return { files: [], findings: new Map(), refused: refusalOf(folder, error.message) };
             }
             throw error;
         }
     }
 }
+
+/**
+ * Where a refusal of the commands stands, and what it says: a message that starts with a file of the project and a
+ * line stands there, any other at the top of the project file.
+ */
+function refusalOf(folder: string, message: string): { file: string, finding: EditorFinding } {
+    const [, named, line, text] = new RegExp(`^(${escaped(PROJECT_FILE)}|${escaped(LOCAL_FILE)}):(\\d+): ([\\s\\S]*)$`).exec(message) ?? [];
+    const file = path.join(folder, named ?? PROJECT_FILE);
+    return { file: uriOfFile(file), finding: { range: wordAt(read(file), Number(line ?? 1), 1), severity: 1, message: text ?? message, source: 'mig compile' } };
+}
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function read(file: string): string {
     return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -103,6 +122,9 @@ export function showProjectFindings(server: StartedServer, projects: ProjectsOfA
     const waiting = new Map<string, ReturnType<typeof setTimeout>>();
     const running = new Set<string>();
     const typedMeanwhile = new Set<string>();
+    /** The snippets of each project at its last compile, and the file of its last refusal: what is gone has to be taken away. */
+    const snippets = new Map<string, string[]>();
+    const refusals = new Map<string, string>();
 
     const compile = async (folder: string): Promise<void> => {
         if (running.has(folder)) {
@@ -112,7 +134,19 @@ export function showProjectFindings(server: StartedServer, projects: ProjectsOfA
         running.add(folder);
         try {
             const found = await projects.findings(folder, file => typedText(server, file));
-            await checkAgain(server, store.set(found?.files ?? [], found?.findings ?? new Map()));
+            const refused = found?.refused;
+            if (refusals.has(folder) && refusals.get(folder) !== refused?.file) {
+                publish(server, refusals.get(folder)!, []);
+                refusals.delete(folder);
+            }
+            if (refused) {
+                publish(server, refused.file, [refused.finding]);
+                refusals.set(folder, refused.file);
+            }
+            // A project that is refused has no plan: the findings of its last plan go.
+            const files = refused ? snippets.get(folder) ?? [] : found?.files ?? [];
+            snippets.set(folder, found?.files ?? []);
+            await checkAgain(server, store.set(files, found?.findings ?? new Map()));
         } catch (error) {
             // A defect here must not end the server: the checks of the file itself go on.
             server.shared.lsp.Connection?.console.error(`MIG-Ace could not compile the project ${folder}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
@@ -130,10 +164,19 @@ export function showProjectFindings(server: StartedServer, projects: ProjectsOfA
             void compile(folder);
         }, pause));
     };
-    onTyped(server, file => {
+    const changed = (file: string): void => {
         const folder = findProject(path.dirname(file));
         if (folder !== undefined) {
             schedule(folder);
+        }
+    };
+    onTyped(server, changed);
+    // A file that was opened before this was ready has had no compile yet.
+    openFiles(server).forEach(changed);
+    // What is saved outside the snippets counts too: the project file, a file of schema/, a release file.
+    onSaved(server, file => {
+        if (/\.(yaml|sql)$/.test(file)) {
+            changed(file);
         }
     });
 }

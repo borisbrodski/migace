@@ -1,3 +1,4 @@
+import { type ChildProcess, fork } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -24,7 +25,11 @@ const running = new Map<string, Running>();
 /** The commands of the palette: each runs the command of the same name of `mig` in the project. */
 const COMMANDS = ['compile', 'test', 'make'] as const;
 
-const RELEASE_LINE = 'A release file is written by "mig release" and is never edited: MIG-Ace opens it read-only.';
+/** The files that nobody edits, each with the line that says why. The editor opens them read-only. */
+const NOT_EDITED: Partial<Record<Kind, string>> = {
+    release: 'A release file is written by "mig release" and is never edited: MIG-Ace opens it read-only.',
+    archived: 'An archived snippet: every database has run it. It is read, and is no longer part of the migration script: MIG-Ace opens it read-only.',
+};
 
 function kindOfFile(file: string): { kind: Kind | undefined, project: string | undefined } {
     const project = projectOf(file);
@@ -79,7 +84,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         status.text = text;
         status.tooltip = tooltip;
         status.show();
-        if (kind === 'release') {
+        if (NOT_EDITED[kind] !== undefined) {
             await vscode.commands.executeCommand('workbench.action.files.setActiveEditorReadonlyInSession');
         }
     };
@@ -88,9 +93,10 @@ export function activate(context: vscode.ExtensionContext): Api {
         vscode.workspace.onDidOpenTextDocument(serve),
         vscode.window.onDidChangeActiveTextEditor(editor => void show(editor)),
         vscode.languages.registerCodeLensProvider({ scheme: 'file', pattern: '**/*.yaml' }, {
-            provideCodeLenses: document => (kindOfFile(document.uri.fsPath).kind === 'release'
-                ? [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: RELEASE_LINE, command: '' })]
-                : []),
+            provideCodeLenses: document => {
+                const line = NOT_EDITED[kindOfFile(document.uri.fsPath).kind ?? 'snippet'];
+                return line === undefined ? [] : [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: line, command: '' })];
+            },
         }),
         // A release file names its snippets by uid and by name: from either, "go to definition" leads to the snippet.
         vscode.languages.registerDefinitionProvider({ scheme: 'file', pattern: '**/*.yaml' }, {
@@ -130,20 +136,48 @@ async function projectOfCommand(): Promise<string | undefined> {
 }
 
 /**
- * Runs a command of `mig` in the project, in a terminal of the editor, with the `mig` of the project or else the one of
- * the extension, and with the Node of the editor: the computer needs none of its own.
+ * Runs a command of `mig` in the project and shows what it prints in a terminal of the editor. It is the `mig` of the
+ * project or else the one of the extension, started with the Node of the editor: the computer needs none of its own.
+ * The process is a child of the extension, as the language server is, and the terminal only shows its output: a
+ * program of the editor that a terminal starts as Node does not come to its end on every system. The result is the
+ * exit code of the command.
  */
-async function run(name: typeof COMMANDS[number], bundled: string): Promise<vscode.TaskExecution | undefined> {
+async function run(name: typeof COMMANDS[number], bundled: string): Promise<number | undefined> {
     const project = await projectOfCommand();
     if (project === undefined) {
         void vscode.window.showWarningMessage(`MIG-Ace: there is no project in this workspace. A project is a folder with a file ${PROJECT_FILE}.`);
         return undefined;
     }
     const { module } = serverOf(project, bundled);
-    const execution = new vscode.ProcessExecution(process.execPath, [module, name], { cwd: project, env: { ELECTRON_RUN_AS_NODE: '1' } });
-    const task = new vscode.Task({ type: 'migace', command: name }, vscode.TaskScope.Workspace, `mig ${name}`, 'MIG-Ace', execution);
-    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true };
-    return vscode.tasks.executeTask(task);
+    const output = new vscode.EventEmitter<string>();
+    // A terminal wants a carriage return with every line feed.
+    const print = (text: string) => output.fire(text.replace(/\r?\n/g, '\r\n'));
+    return new Promise<number>(resolve => {
+        let child: ChildProcess | undefined;
+        const terminal = vscode.window.createTerminal({
+            name: `mig ${name}`,
+            pty: {
+                onDidWrite: output.event,
+                open: () => {
+                    print(`mig ${name}, in ${project}\n\n`);
+                    child = fork(module, [name, '--color', 'always'], { cwd: project, silent: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+                    child.stdout?.on('data', (text: Buffer) => print(text.toString()));
+                    child.stderr?.on('data', (text: Buffer) => print(text.toString()));
+                    child.on('error', error => {
+                        print(`\nmig ${name} could not be started: ${error.message}\n`);
+                        resolve(-1);
+                    });
+                    child.on('exit', code => {
+                        print(`\nmig ${name} ended with exit code ${code ?? -1}.\n`);
+                        resolve(code ?? -1);
+                    });
+                },
+                // The author closes the terminal: a command that still runs is stopped.
+                close: () => child?.kill(),
+            },
+        });
+        terminal.show(true);
+    });
 }
 
 function debugChannel(): vscode.LogOutputChannel {
