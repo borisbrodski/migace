@@ -6,7 +6,7 @@ milestones: [M7.16]
 
 # M7.16 Corrections after the review of M7.12 to M8.2
 
-[M7.16](../specs/m7-16-corrections.md) is in work. This note grows with each criterion.
+[M7.16](../specs/m7-16-corrections.md) is done. The workflow of its last commit, `48d7105`, is green in every job on Linux, Windows and macOS.
 
 ## AC-03: a phase `finish` says what it did
 
@@ -163,6 +163,8 @@ The run with coverage before it took 732 s in the first run and 996 s in the sec
 | The scenarios | 75 | 48 and 64 |
 | `core`, the tools, the extension | 10, 10, 5 | 1.4, 6.8 and 0.7 |
 
+**A third measurement** (commit `48d7105`, the same tests as the second): 195.3 s as a whole, with `migql` 72.6, `databases/postgresql` 41.1, `cli` 35.5 and the scenarios 40.2, on a computer whose run with coverage took 617 s. So three computers of the same kind gave 617, 732 and 996 seconds for the same work, and the fast stage of today takes 195 to 322 seconds on them.
+
 A better way, not built: the tool could first time a fixed piece of work on the computer and judge the stage by that, so that the limit is five minutes of a computer of usual speed, whatever the speed of the one that runs. Question 149.
 
 **What this costs.** The tests of the names of an editor, of the proof with rolling upgrades and of four commands are no longer in every cycle of test-driven work. Who works on one of them runs its file by name, with `--config vitest.slow.config.ts`; the slow stage runs before every push, and the workflow runs both stages with coverage as before.
@@ -207,3 +209,16 @@ The [note of the review](2026-12-24-a-look-at-m7-16.md) asks two things.
 - **The rule of the two stages** in `CLAUDE.md` now says that a cycle of test-driven work runs the group of tests of the code in hand, and the whole fast stage before a commit.
 
 The note counts AC-02, AC-05 and AC-07 as not built. AC-02 and AC-07 are in the first commit of M7.16, AC-02 as two tests and no line of the log, for the reason above; AC-05 came after the look.
+
+## Checks at the end
+
+- Lint: clean.
+- The fast stage on this computer: core 124, migql 2,624, postgresql 341, cli 657, tools 184, the extension 14, the scenarios 22; 144 s.
+- The slow stage: cli 582, the scenario of switching 5.
+- Coverage of both stages, before the tests moved: 4,328 tests, lines 99.17 %, statements 99.11 %.
+- The Java runner: `./gradlew check`, 219 tests.
+- The samples, with staged artifacts, on the PostgreSQL 14 of this computer: 13 pass.
+- The cluster in Docker, the file of the rolling upgrade: 8 pass; the cluster was removed.
+- The server stage: the two new tests as a dry run on PostgreSQL 14 here; the workflow runs the stage on 18.
+- Deliberate breaks, `tools/break-series/breaks/m7-16.json`: 37, all noticed; one showed a weak check in the test of the message of `finish`, which is sharper now.
+- The workflow of `48d7105`: every job green on the three systems.
