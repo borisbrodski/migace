@@ -50,7 +50,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.13 Switching rolling upgrades on and off | Tried on three projects, a journal of what went wrong, a manual that is tested. | done; the commands of question 119 wait for the owner |
 | M7.14 Ways to run `start` in a cluster | An init container in every pod, `start` by hand with pods that wait, or a Job; a failed `start` leaves the older version able to start. | done; question 118 waits for the owner, who has the report |
 | M7.15 Corrections after the review of M7.11 | Functions and procedures that use a changed column, the proof from the newest release, digests for every text of a release file. | done; questions 133 to 136 |
-| M10.1 Two views of the documentation | The website shows MIG-Ace from the view of the developer and from the view of the host, each in its own words. | spec written; the two first pages go to the owner first |
+| M10.1 Two views of the documentation | The website shows MIG-Ace from the view of the developer and from the view of the host, each in its own words. | the two first pages are written and wait for the review of the owner, question 146 |
 | M8.1 The VS Code extension and the schemas in the project | One extension with the language server, the schemas in `.migace/schemas/`, quick fixes, the simple checks for rolling upgrades. | done; questions 8 and 139 to 141 wait for the owner |
 | M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | done; questions 142 to 145 wait for the owner |
 | M8.3 IntelliJ IDEA, M8.4 Eclipse | The language server in the other editors. | after M8.2 |

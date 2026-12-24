@@ -7,6 +7,8 @@ export const docsNav: NavGroup[] = [
     title: 'Start here',
     items: [
       { title: 'How MIG-Ace works', href: '/docs/' },
+      { title: 'For developers: writing migrations', href: '/docs/developer/' },
+      { title: 'For hosts: running an application', href: '/docs/host/' },
       { title: 'Getting started', href: '/docs/getting-started/' },
       { title: 'The bookshop example', href: '/docs/bookshop/' },
       { title: 'What exists today', href: '/docs/status/' },
