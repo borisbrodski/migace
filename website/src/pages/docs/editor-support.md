@@ -91,7 +91,8 @@ In a project with `ha.enabled`, a part of the phase `start` runs while the relea
 
 - it drops a table,
 - it gives a column another name with `alter table … rename column`,
-- it makes a column mandatory.
+- it makes a column mandatory,
+- it gives a column a narrower type than the column has: a shorter text, a smaller whole number, or a number with fewer digits. The message names both types.
 
 ```text
 This part runs in the phase start, while instances of the release before still run, and it drops the table order_archive,

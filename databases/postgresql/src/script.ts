@@ -113,6 +113,9 @@ const PHASE_SETTINGS = [PHASE_PARAMETER, 'part_phase', 'phase_done', 'marked'];
 /** True in a run that does everything: without a phase, and on a new database, where nothing older runs. */
 const WHOLE_RUN = "(current_setting('migace.phase') = 'all' or current_setting('migace.mode') = 'install')";
 
+/** Whether this run of the phase finish marks the database as finished: it is a run of that phase, and the database was not finished at this script before. */
+const MARKS_FINISHED = `(not ${WHOLE_RUN} and current_setting('migace.phase') = 'finish' and current_setting('migace.phase_done') <> 'yes')`;
+
 /**
  * The key under which a run of one phase writes its state, in the forms of \`RUN_STATE\`. It is a key of its own:
  * an older release of the application reads \`RUN_STATE\` at its start and must go on while the phase \`start\` of
@@ -1647,11 +1650,15 @@ ${ha ? `    -- The state of the phases, written with the end of the step. A whol
         raise notice 'Installed. Every snippet is recorded as included.';
     end if;
     if v_executed = 0 then
-        raise notice 'Nothing to do.';
+        raise notice ${ha ? `'%', case when ${MARKS_FINISHED} then 'No part of the phase finish had to run.' else 'Nothing to do.' end` : "'Nothing to do.'"};
     else
         raise notice 'Done: % ran.', pg_temp.migace_count(v_executed, 'step');
     end if;
-end
+${ha ? `    -- A phase finish that ran no part has still done something: from now on an older release is locked out.
+    if ${MARKS_FINISHED} then
+        raise notice 'The database is marked as finished at this release, %. Instances of an older release cannot start from now on.', ${FINGERPRINT_OF_RUN};
+    end if;
+` : ''}end
 $migace$`,
         ...(ha ? [phasesFunction(t, ha), ...takeBackFunctions(t)] : []),
     ];

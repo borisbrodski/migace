@@ -188,7 +188,7 @@ So two checks agree at every start: MIG-Ace has proven in the build that its scr
 | The build | `./gradlew build` proves the migrations and puts the script into the JAR. MIG-Ace comes by coordinates and version only. |
 | An empty database | The JAR starts, installs the schema, and a request writes and reads a book. |
 | The upgrade | The JAR of 1.0.0 writes a book. The JAR of 1.1.0 starts on the same database, adds the column, and the book is still there. |
-| The refusal | The JAR of 1.1.0 with `bookshop.database=check` does not start on a database of 1.0.0. Its log has the reason: |
+| The refusal | The JAR of 1.1.0 with `bookshop.database=check` does not start on a database of 1.0.0. Its log has the reason, first as one line of the level `ERROR` from `org.openbrod.migace.MigAceCheck`, and again at the end of the stack trace of the start that failed: |
 
 ```text
 SchemaOutOfDateException: The schema of the connection is not at the state of this application: the database holds the fingerprint s1:2bf9d235…2691ca353, and this build has s1:2a2c3484…8fee0d33b. Run the migration script of this build first.

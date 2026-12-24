@@ -457,6 +457,36 @@ describe('The last objects that leave schema/', () => {
     });
 });
 
+// M7.16-AC-02. Question 133 said that a generated column goes with its column without a word. That was PostgreSQL 14,
+// which MIG-Ace does not support: since PostgreSQL 15 the database refuses the drop, as it does for a rule or a policy.
+describe('A generated column that is built on a column that a part drops', () => {
+    const GENERATED = 'alter table orders add column net integer; alter table orders add column gross integer generated always as (net * 2) stored';
+    const part = (statement: string) => ({ '20260302-0900-a': ['parts:', '  - change:', `      do: ${statement}`] });
+    const columns = async () => (await rows("select column_name from information_schema.columns where table_schema = current_schema() and table_name = 'orders' order by ordinal_position")).map(row => row.column_name);
+
+    test('is not lost without a word: PostgreSQL refuses the part, and the failure names the generated column', async () => {
+        await bare();
+        await run(await scriptWithObjects('', {}));
+        await exec(GENERATED);
+
+        const { error } = await runFailing(await scriptWithObjects('', part('alter table orders drop column net')));
+
+        expect(error).toBe('20260302-0900-a, part change: cannot drop column net of table orders because other objects depend on it');
+        expect(await rows("select error_detail from mig_part_run where state = 'failed'")).toEqual([{ error_detail: expect.stringContaining('column gross of table orders depends on column net of table orders') }]);
+        expect(await columns()).toEqual(['id', 'total', 'net', 'gross']);
+    });
+
+    test('goes when a part drops it by its name, and then the column that it was built on can go too', async () => {
+        await bare();
+        await run(await scriptWithObjects('', {}));
+        await exec(GENERATED);
+
+        await run(await scriptWithObjects('', { '20260302-0900-a': ['parts:', '  - drop-gross:', '      do: alter table orders drop column gross', '  - drop-net:', '      do: alter table orders drop column net'] }));
+
+        expect(await columns()).toEqual(['id', 'total']);
+    });
+});
+
 describe('Views that block a change of a column', () => {
     const WIDEN = { '20260302-0900-a': ['parts:', '  - widen:', '      do: alter table orders alter column total type bigint'] };
 

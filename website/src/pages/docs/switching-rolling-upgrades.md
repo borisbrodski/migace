@@ -218,7 +218,10 @@ Nobody checks whether older instances of the application still run: this run is 
 20261201-0900-book-written-by, part rename-author: done
 Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 5 left alone.
 Done: 1 step ran.
+The database is marked as finished at this release, s1:5442…. Instances of an older release cannot start from now on.
 ```
+
+The last line is there after every phase `finish`, also after one that had no part to run: from that moment an instance of 1.3.0 that starts is refused.
 
 If the phase `start` is refused, the database is not at a release that the script names as compatible:
 

@@ -102,8 +102,8 @@
     {
       "name": "editor checks: a hint for a column that becomes optional",
       "file": "migql/src/validation/migql-validator.ts",
-      "text": "statement.action.change?.$type === 'SetNotNull' ? mandatory(column) : undefined;",
-      "replacement": "statement.action.change?.$type !== 'SetType' ? mandatory(column) : undefined;",
+      "text": "return change?.$type === 'SetNotNull' ? mandatory(column) : undefined;",
+      "replacement": "return change?.$type !== 'SetType' ? mandatory(column) : undefined;",
       "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
     },
     {

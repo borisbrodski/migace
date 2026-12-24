@@ -263,8 +263,8 @@
     {
       "name": "runner: the check of the program asks for the marks of a pod",
       "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
-      "text": ".environment(environment::get).asAJob().verify();",
-      "replacement": ".environment(environment::get).verify();",
+      "text": ".environment(environment::get).asAJob().verifyQuietly();",
+      "replacement": ".environment(environment::get).verifyQuietly();",
       "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainInAClusterTest\" --tests \"*StartMigrationTest\""
     },
     {

@@ -4,7 +4,7 @@ import { folderWith } from '../plan/project-folder.js';
 import { createScriptDatabase, scriptWith } from './support.js';
 import type { CompileOptions } from '../../generators/postgresql/plan.js';
 
-const { bookshop, interrupted, launch, run, runFailing, rows, exec, schema, session } = createScriptDatabase();
+const { bare, bookshop, interrupted, launch, run, runFailing, rows, exec, schema, session } = createScriptDatabase();
 
 /** Two tables that the snippets of these tests change, each with a column that an older application still reads. */
 const TABLES = ['create table t_a (id bigint primary key, old_a integer)', 'create table t_b (id bigint primary key, old_b integer)'];
@@ -318,6 +318,35 @@ describe('The phase finish', () => {
 
         expect(done(await run(script, { schema: schema(), phase: 'finish' }))).toEqual([]);
         expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
+    });
+
+    // M7.16-AC-03
+    test('says that the database is finished at this release and that an older release cannot start any more, also when it has no part to run', async () => {
+        await finishedBefore();
+        const withParts = await upgrade();
+        await run(withParts, { schema: schema(), phase: 'start' });
+        const ended = (notices: string[]) => notices.slice(notices.findIndex(notice => /^(Done|Nothing|No part)/.test(notice)));
+        const marked = (script: string) => `The database is marked as finished at this release, ${fingerprintOf(script)}. Instances of an older release cannot start from now on.`;
+
+        expect(ended(await run(withParts, { schema: schema(), phase: 'finish' }))).toEqual(['Done: 2 steps ran.', marked(withParts)]);
+        // The next release has parts of the phase start only: its phase finish runs no part, and still locks the older release out.
+        const startOnly = await scriptWith({ ...UPGRADE, '20260304-0900-c': ['parts:', '  - add:', '      do: alter table t_a add column newer integer'] }, { ha: true, compatible: [fingerprintOf(withParts)!] });
+        await run(startOnly, { schema: schema(), phase: 'start' });
+
+        expect(ended(await run(startOnly, { schema: schema(), phase: 'finish' }))).toEqual(['No part of the phase finish had to run.', marked(startOnly)]);
+        // A second time there is nothing to do, and nothing is marked.
+        expect(ended(await run(startOnly, { schema: schema(), phase: 'finish' }))).toEqual(['Nothing to do.']);
+        // The phase start marks nothing as finished, and a run without phases is one with the application stopped.
+        expect((await run(startOnly, { schema: schema(), phase: 'start' })).filter(notice => notice.includes('marked as finished'))).toEqual([]);
+        expect((await run(startOnly)).filter(notice => notice.includes('marked as finished'))).toEqual([]);
+    });
+
+    test('on a new database the phase finish installs, as every run does there: no older release is locked out, and nothing says so', async () => {
+        await bare();
+        const notices = await run(await upgrade(), { schema: schema(), phase: 'finish', install: 'yes' });
+
+        expect(notices.filter(notice => notice.includes('marked as finished'))).toEqual([]);
+        expect(notices).toContain('Installed. Every snippet is recorded as included.');
     });
 
     test('goes on after a finish that failed: the state stays finishing until every finish part ran', async () => {

@@ -12,6 +12,7 @@ import {
 import { type ParameterKind, parameterList } from '../actions/catalogue.js';
 import { actionForStatement } from '../actions/from-statement.js';
 import { actionName, actionOf, asBoolean, asName, asNames, asType, parameter, parametersOf, typeSpecOf } from '../actions/parameters.js';
+import { narrower } from './narrower-type.js';
 import { knownType } from '../types.js';
 import { FUNCTIONS, mainFunction } from '../functions.js';
 import type { MigqlServices } from '../migql-module.js';
@@ -283,7 +284,8 @@ export class MigqlValidator {
      * run. A few statements take from them what they use, as anybody sees without a database: the drop of a table,
      * another name for a column, a mandatory rule. An editor says so while the author types. It is a hint: the proof of
      * `mig test` decides. The drop of a column and the action `column-rename` have none, because the build spreads them
-     * over the two phases itself.
+     * over the two phases itself. A narrower type for a column is one more, where somebody has worked out the type that
+     * the column has when the run reaches the part.
      */
     checkStartPartKeepsTheReleaseBeforeWorking(part: Part, accept: ValidationAcceptor): void {
         const editor = this.services.validation.EditorChecks;
@@ -292,9 +294,11 @@ export class MigqlValidator {
         }
         const hint = (taken: string) => `This part runs in the phase start, while instances of the release before still run, and it ${taken} `
             + '"mig test" decides: when its proof of the rolling upgrade refuses the part, the part belongs in the phase finish.';
+        const document = AstUtils.getDocument(part);
+        const typeOf = (table: string, column: string) => this.services.lsp.NamesOfParts.at(document.uri.toString(), part.$cstNode?.range.start.line ?? -1)?.get(table)?.get(column);
         for (const entry of part.entries) {
             if (isDoEntry(entry)) {
-                const taken = takenByStatement(entry);
+                const taken = takenByStatement(entry, typeOf);
                 if (taken !== undefined) {
                     accept('warning', hint(taken), { node: entry, property: 'statement', code: IssueCodes.StartPartMayBreakOlder });
                 }
@@ -581,7 +585,7 @@ function actionOfValue(value: Expression): ActionEntry | undefined {
 
 /** A name as the author wrote it, with its quotes if it has some. */
 /** What a statement takes from an application that was written for the schema before, as the middle of a sentence; nothing for a statement that takes nothing. */
-function takenByStatement(entry: DoEntry): string | undefined {
+function takenByStatement(entry: DoEntry, typeOf: (table: string, column: string) => string | undefined): string | undefined {
     const statement = entry.statement;
     if (statement?.$type === 'DropTable') {
         return `drops the table ${written(statement, 'name')}, which they may still use.`;
@@ -593,7 +597,16 @@ function takenByStatement(entry: DoEntry): string | undefined {
     if (statement.action?.$type === 'RenameColumn') {
         return `gives the column ${column} another name, which they do not know. The action "column-rename" keeps both names until the phase finish.`;
     }
-    return statement.action?.$type === 'AlterColumn' && statement.action.change?.$type === 'SetNotNull' ? mandatory(column) : undefined;
+    if (statement.action?.$type !== 'AlterColumn') {
+        return undefined;
+    }
+    const change = statement.action.change;
+    if (change?.$type === 'SetType' && change.type) {
+        const has = typeOf(statement.table, statement.action.column);
+        return has !== undefined && narrower(has, typeSpecOf(change.type))
+            ? `gives the column ${column} a narrower type, ${written(change, 'type')} where it has ${has}: a value that they still write may not fit.` : undefined;
+    }
+    return change?.$type === 'SetNotNull' ? mandatory(column) : undefined;
 }
 
 function takenByAction(entry: ActionEntry): string | undefined {

@@ -181,6 +181,8 @@ describe.runIf(process.platform === 'linux')('The Spring Boot sample on a real P
 
         expect(refused.code).not.toBe(0);
         expect(refused.log).toMatch(/SchemaOutOfDateException: The schema of the connection is not at the state of this application: the database holds the fingerprint s1:[0-9a-f]{64}, and this build has s1:[0-9a-f]{64}\. Run the migration script of this build first\./);
+        // M7.16-AC-04: the check says it as one line of the level of an error, before the stack trace of the start that failed.
+        expect(refused.log).toMatch(/^.*\bERROR\b.*MigAceCheck\s*: The schema of the connection is not at the state of this application: the database holds the fingerprint s1:[0-9a-f]{64}, and this build has s1:[0-9a-f]{64}\. Run the migration script of this build first\.\r?$/m);
         expect(refused.log).not.toContain('Started BookshopApplication');
 
         // The same application starts once the database is migrated, also when it only checks.

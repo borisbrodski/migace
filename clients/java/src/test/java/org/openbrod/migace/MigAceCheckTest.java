@@ -462,7 +462,37 @@ class MigAceCheckTest {
             logger.removeHandler(handler);
         }
 
-        assertEquals(Arrays.asList("INFO The schema \"shop\" is up to date: " + BUILT + "."), lines);
+        assertEquals("INFO The schema \"shop\" is up to date: " + BUILT + ".", lines.get(0));
+    }
+
+    // M7.16-AC-04: in the log of an application the message of a failed check stood at the end of a stack trace only.
+    @Test
+    void aCheckThatFailsWritesItsMessageAsOneLineAtTheLevelOfAnErrorBeforeItThrows() {
+        List<String> lines = new ArrayList<>();
+        Logger logger = Logger.getLogger(MigAceCheck.class.getName());
+        Handler handler = new Handler() {
+            @Override public void publish(LogRecord record) { lines.add(record.getLevel() + " " + record.getMessage()); }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        logger.addHandler(handler);
+        logger.setLevel(Level.ALL);
+        try {
+            SchemaOutOfDateException outOfDate = assertThrows(SchemaOutOfDateException.class,
+                () -> MigAceCheck.forSchema(holding(OTHER, "done").connection(), "shop").fingerprintFile(FILE).verify());
+            SchemaCheckException unreadable = assertThrows(SchemaCheckException.class,
+                () -> MigAceCheck.forSchema(holding(BUILT, "done").connection(), "shop").fingerprintFile("no fingerprint file").verify());
+            // What a database says can have several lines: the line of the log has one.
+            SchemaCheckException refused = assertThrows(SchemaCheckException.class,
+                () -> MigAceCheck.forSchema(refusing("08006", "the connection is gone\n  Detail: the server closed it").connection(), "shop").fingerprintFile(FILE).verify());
+
+            assertEquals(Arrays.asList("SEVERE " + outOfDate.getMessage(), "SEVERE " + unreadable.getMessage(),
+                "SEVERE " + refused.getMessage().replace("\n  Detail", " Detail")), lines);
+            assertTrue(refused.getMessage().contains("\n"));
+            assertTrue(lines.get(0).startsWith("SEVERE The schema \"shop\" is not at the state of this application"));
+        } finally {
+            logger.removeHandler(handler);
+        }
     }
 
     // M7.10-AC-01: in a cluster, an application with rolling upgrades proves the marks of its pod.

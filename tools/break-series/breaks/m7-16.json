@@ -1,0 +1,165 @@
+{
+  "breaks": [
+    {
+      "name": "finish: a finish that marks nothing says that it marked",
+      "file": "databases/postgresql/src/script.ts",
+      "text": " and current_setting('migace.phase_done') <> 'yes')`;",
+      "replacement": ")`;",
+      "command": "cd migql && npx vitest run test/script/phases.test.ts"
+    },
+    {
+      "name": "finish: a run on a new database says that it locked an older release out",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "const MARKS_FINISHED = `(not ${WHOLE_RUN} and current_setting('migace.phase') = 'finish'",
+      "replacement": "const MARKS_FINISHED = `(current_setting('migace.phase') = 'finish'",
+      "command": "cd migql && npx vitest run test/script/phases.test.ts"
+    },
+    {
+      "name": "finish: the phase start says that it marked the database as finished",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "const MARKS_FINISHED = `(not ${WHOLE_RUN} and current_setting('migace.phase') = 'finish' and",
+      "replacement": "const MARKS_FINISHED = `(not ${WHOLE_RUN} and",
+      "command": "cd migql && npx vitest run test/script/phases.test.ts"
+    },
+    {
+      "name": "finish: a finish without a part says nothing to do",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "then 'No part of the phase finish had to run.' else 'Nothing to do.' end",
+      "replacement": "then 'Nothing to do.' else 'Nothing to do.' end",
+      "command": "cd migql && npx vitest run test/script/phases.test.ts"
+    },
+    {
+      "name": "finish: the mark is not said",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${MARKS_FINISHED} then\n        raise notice 'The database is marked as finished at this release, %. Instances of an older release cannot start from now on.', ${FINGERPRINT_OF_RUN};\n    end if;\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/script/phases.test.ts"
+    },
+    {
+      "name": "java program: a runner without its driver is started",
+      "file": "migql/test/server/java-program.ts",
+      "text": "if (!fs.existsSync(jar) || drivers.length === 0) {",
+      "replacement": "if (!fs.existsSync(jar)) {",
+      "command": "cd migql && npx vitest run test/java-program.test.ts"
+    },
+    {
+      "name": "java program: a driver without the runner is started",
+      "file": "migql/test/server/java-program.ts",
+      "text": "if (!fs.existsSync(jar) || drivers.length === 0) {",
+      "replacement": "if (drivers.length === 0) {",
+      "command": "cd migql && npx vitest run test/java-program.test.ts"
+    },
+    {
+      "name": "java program: a build folder without a driver is read all the same",
+      "file": "migql/test/server/java-program.ts",
+      "text": "const drivers = fs.existsSync(driver) ? fs.readdirSync(driver).map(file => path.join(driver, file)) : [];",
+      "replacement": "const drivers = fs.readdirSync(driver).map(file => path.join(driver, file));",
+      "command": "cd migql && npx vitest run test/java-program.test.ts"
+    },
+    {
+      "name": "narrower: a whole number with more bytes counts",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "return after.bytes < before.bytes;",
+      "replacement": "return after.bytes !== before.bytes;",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: a text without a length counts",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "return after.length !== undefined && (before.length === undefined || after.length < before.length);",
+      "replacement": "return before.length === undefined || after.length === undefined || after.length < before.length;",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: a text with a length where it had none does not count",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "(before.length === undefined || after.length < before.length);",
+      "replacement": "(before.length !== undefined && after.length < before.length);",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: the same length counts",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "after.length < before.length);",
+      "replacement": "after.length <= before.length);",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: a number without a limit counts",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "        if (after.precision === undefined) {\n            return false;\n        }\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: a number with a limit where it had none does not count",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "return before.precision === undefined || after.scale < before.scale ||",
+      "replacement": "return before.precision !== undefined && (after.scale < before.scale) ||",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: fewer digits behind the point do not count",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "before.precision === undefined || after.scale < before.scale || after.precision",
+      "replacement": "before.precision === undefined || after.precision",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: fewer digits before the point do not count",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": " || after.precision - after.scale < before.precision - before.scale;",
+      "replacement": ";",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: the digits behind the point are forgotten",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "scale: parameters[1] ?? 0 }",
+      "replacement": "scale: 0 }",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: a type in quotes is judged",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "const after = gets.quoted ? undefined : shapeOf(gets.name, gets.parameters);",
+      "replacement": "const after = shapeOf(gets.name, gets.parameters);",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: large letters make another type",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "const known = name.toLowerCase();",
+      "replacement": "const known = name;",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrower: the length of the type that the column has is not read",
+      "file": "migql/src/validation/narrower-type.ts",
+      "text": "[written[2], written[3]].filter(each => each !== undefined).map(Number)",
+      "replacement": "[]",
+      "command": "cd migql && npx vitest run test/validation-narrower-type.test.ts"
+    },
+    {
+      "name": "narrow hint: every change of a type is narrower",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "return has !== undefined && narrower(has, typeSpecOf(change.type))",
+      "replacement": "return has !== undefined",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "narrow hint: the type is that of another part",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "this.services.lsp.NamesOfParts.at(document.uri.toString(), part.$cstNode?.range.start.line ?? -1)",
+      "replacement": "this.services.lsp.NamesOfParts.at(document.uri.toString(), -1)",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "narrow hint: a change of the type hides the mandatory rule",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "    return change?.$type === 'SetNotNull' ? mandatory(column) : undefined;\n}",
+      "replacement": "    return undefined;\n}",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    }
+  ]
+}

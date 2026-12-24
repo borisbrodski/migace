@@ -23,7 +23,7 @@ const HEAD = ['migration: 20260518-1000-orders', 'uid: 01JG1D5R8Y3B6F9J2L4N7Q0T3
 const ROLLING = 'ha:\n  enabled: true\n';
 
 /** What an editor shows for a snippet with the given parts in a project with the given project file, and the text after the first quick fix. */
-async function inEditor(parts: string[], projectFile: string | 'no project' = ROLLING, editor = true, file = FILE): Promise<{ shown: string[], titles: string[], fixed: string, codes: unknown[] }> {
+async function inEditor(parts: string[], projectFile: string | 'no project' = ROLLING, editor = true, file = FILE, types?: Record<string, Record<string, string>>): Promise<{ shown: string[], titles: string[], fixed: string, codes: unknown[] }> {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-rolling-'));
     folders.push(folder);
     fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
@@ -34,6 +34,11 @@ async function inEditor(parts: string[], projectFile: string | 'no project' = RO
     const { shared, migql } = createMigqlServices(NodeFileSystem);
     migql.validation.EditorChecks.enabled = editor;
     const document = await shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.join(folder, file)));
+    if (types) {
+        // The names that somebody has worked out for the file: the tables with the columns and their types, the same before every part.
+        const names = new Map(Object.entries(types).map(([table, columns]) => [table, new Map(Object.entries(columns))]));
+        migql.lsp.NamesOfParts.set(document.uri.toString(), { parts: [{ start: { line: 3, character: 0 }, end: { line: 1000, character: 0 } }], before: [names] });
+    }
     await shared.workspace.DocumentBuilder.build([document], { validation: true });
     const diagnostics = document.diagnostics ?? [];
     const actions = diagnostics.length === 0 ? [] : await migql.lsp.CodeActionProvider!.getCodeActions(document, {
@@ -73,6 +78,35 @@ describe('The simple checks of a start part in a project with rolling upgrades',
 
         expect((await inEditor(part('mandatory', 'do: alter table orders alter column note set not null'))).shown.filter(each => each.includes('phase start'))).toEqual([`5:11 warning: ${mandatory}`]);
         expect((await inEditor(part('mandatory', 'column-set-not-null: { table: orders, column: note }'))).shown).toEqual([`5:7 warning: ${mandatory}`]);
+    });
+
+    // M7.16-AC-06
+    describe('a narrower type for a column, where the editor knows the type that the column has', () => {
+        const TYPES = { orders: { id: 'bigint', note: 'character varying(200)', total: 'numeric(10,2)' } };
+        const narrowed = (statement: string, phase: string[] = []) => inEditor(part('narrow', `do: ${statement}`, ...phase), ROLLING, true, FILE, TYPES);
+
+        test('is a warning at the statement, with both types, and the quick fix moves the part to the phase finish', async () => {
+            const { shown, codes, titles } = await narrowed('alter table orders alter column note type varchar(100)');
+
+            expect(shown).toEqual([`5:11 warning: ${START}gives the column orders.note a narrower type, varchar(100) where it has character varying(200): a value that they still write may not fit.${DECIDES}`]);
+            expect(codes).toEqual([IssueCodes.StartPartMayBreakOlder]);
+            expect(titles).toEqual(['Move the part to the phase finish: add "phase: finish"']);
+            expect((await narrowed('alter table orders alter column id set data type integer')).shown).toEqual([
+                `5:11 warning: ${START}gives the column orders.id a narrower type, integer where it has bigint: a value that they still write may not fit.${DECIDES}`]);
+        });
+
+        test('a wider type, the same type and a type of another kind have none; neither has a part of the phase finish', async () => {
+            expect((await narrowed('alter table orders alter column note type varchar(400)')).shown).toEqual([]);
+            expect((await narrowed('alter table orders alter column total type numeric(10,2)')).shown).toEqual([]);
+            expect((await narrowed('alter table orders alter column note type integer')).shown).toEqual([]);
+            expect((await narrowed('alter table orders alter column note type varchar(100)', ['phase: finish'])).shown).toEqual([]);
+        });
+
+        test('without the names nothing is said: not for a column that the editor does not know, and not while no names are worked out', async () => {
+            expect((await narrowed('alter table orders alter column remark type varchar(1)')).shown).toEqual([]);
+            expect((await narrowed('alter table customer alter column note type varchar(1)')).shown).toEqual([]);
+            expect((await inEditor(part('narrow', 'do: alter table orders alter column note type varchar(100)'))).shown).toEqual([]);
+        });
     });
 
     test('a part of the phase finish has none', async () => {

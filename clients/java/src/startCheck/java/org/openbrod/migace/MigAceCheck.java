@@ -109,11 +109,25 @@ public final class MigAceCheck {
 
     /**
      * Compares the fingerprint of the build with the one that the database holds, and returns when they are equal.
+     * A failure is written to the logger of the platform first, as one line at the level of an error: in the log of
+     * an application the exception itself can stand at the end of a long stack trace.
      *
      * @throws SchemaOutOfDateException when the schema is not at the state of this application
      * @throws SchemaCheckException when the fingerprint file or the database cannot be read
      */
     public void verify() {
+        try {
+            verifyQuietly();
+        } catch (SchemaCheckException e) {
+            // In the log of an application a failure of the start is a long stack trace, with this message somewhere in
+            // it. One line of its own says it first. What a database says can have several lines: here it is one.
+            LOG.log(System.Logger.Level.ERROR, e.getMessage().replaceAll("\\s*\\R\\s*", " "));
+            throw e;
+        }
+    }
+
+    /** The check for a caller that reports a failure itself, as the program of the runner does: it prints the message, and waits and asks again. */
+    void verifyQuietly() {
         FingerprintFile file;
         String table;
         try {

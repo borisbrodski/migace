@@ -203,7 +203,7 @@ public final class Main {
                     String now;
                     try (Connection connection = DriverManager.getConnection(url, properties)) {
                         // The program is a step of a deployment, no instance of the application: in a pod it carries no marks.
-                        MigAceCheck.forSchema(connection, schema).fingerprintFile(file).environment(environment::get).asAJob().verify();
+                        MigAceCheck.forSchema(connection, schema).fingerprintFile(file).environment(environment::get).asAJob().verifyQuietly();
                         return 0;
                     } catch (SQLException | SchemaCheckException e) {
                         if (!wait) {

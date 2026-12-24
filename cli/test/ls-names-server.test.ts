@@ -1,13 +1,14 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { PGLITE } from '@openbrod/migace-postgresql';
 import { startServer, uriOfFile } from '@openbrod/migace-migql/server';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { createMessageConnection, type MessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
 import { ProjectsOfAnEditor, showProjectFindings } from '../src/ls-findings.js';
 import { NamesOfAnEditor, showNames } from '../src/ls-names.js';
-import { bookshopCopy, temporaryFolder } from './support.js';
+import { bookshopCopy, folderWith, mig, temporaryFolder } from './support.js';
 
 interface Published { uri: string, diagnostics: Array<{ message: string, severity: number, source?: string, tags?: number[], range: { start: { line: number, character: number }, end: { line: number, character: number } } }> }
 interface State { uri: string, state: string, reason?: string }
@@ -673,5 +674,68 @@ describe('An edit that breaks a later snippet', () => {
 
         expect(await state(file, 'checked')).toBeDefined();
     });
+});
+
+// M7.16-AC-06: with rolling upgrades, a start part that gives a column a narrower type gets a warning, from the types
+// that the names of the snippet bring.
+describe('A check of the text that needs the types of the columns', () => {
+    let template: string;
+    const NARROW = 'migrations/20260601-0900-narrow.migql.yaml';
+    const text = (type: string) => ['migration: 20260601-0900-narrow', 'uid: 01JG0000000000000000000002', 'parts:', '  - narrow:', `      do: alter table orders alter column note type ${type}`, ''].join('\n');
+
+    /** A project with rolling upgrades at its release 1.0.0, whose table orders has a note of 200 characters. */
+    beforeAll(async () => {
+        // The folders of the tests are cleared after each test: the project that all of them copy has a folder of its own.
+        template = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-names-types-'));
+        const built = folderWith({
+            'migace.yaml': 'ha:\n  enabled: true\n',
+            'schema/10-tables.sql': 'create table orders (\n  id bigint primary key,\n  note varchar(200)\n);\n',
+            'migrations/20260302-0900-order-note.migql.yaml': ['migration: 20260302-0900-order-note', 'uid: 01JG0000000000000000000001', 'parts:', '  - add-note:',
+                '      do: alter table orders add column note varchar(200)', ''].join('\n'),
+        });
+        for (const command of [['baseline', '1.0.0', '--no-llm'], ['release', '1.0.0', '--ha-relevant'], ['ha-baseline', '1.0.0']]) {
+            expect((await mig(command, { cwd: built })).stderr).toBe('');
+        }
+        fs.cpSync(built, template, { recursive: true });
+    }, 120_000);
+    afterAll(() => fs.rmSync(template, { recursive: true, force: true }));
+
+    test('is made again when the names of the file are there, and again when they are others: the warning comes without another key', async () => {
+        const folder = temporaryFolder();
+        fs.cpSync(template, folder, { recursive: true });
+        const file = path.join(folder, NARROW);
+        fs.writeFileSync(file, text('varchar(100)'));
+        const { type, shown } = await editorWith(folder);
+
+        await type(file, text('varchar(100)'));
+
+        const [warning] = await shown(file, messages => messages.some(each => each.includes('narrower type')));
+        expect(warning).toContain('gives the column orders.note a narrower type, varchar(100) where it has character varying(200)');
+        // A wider type has no warning, and the names stay as they were: the text alone decides.
+        await type(file, text('varchar(400)'));
+        expect(await shown(file, messages => messages.length === 0)).toEqual([]);
+    }, 60_000);
+
+    test('is made again when the types change and the text does not: nothing else has to change for it', async () => {
+        const folder = temporaryFolder();
+        fs.cpSync(template, folder, { recursive: true });
+        const file = path.join(folder, NARROW);
+        fs.writeFileSync(file, text('varchar(100)'));
+        // The names as they are, but with the type of the note that the test says: as if an earlier snippet had changed it.
+        let note = 'character varying(200)';
+        const typed = (found: Awaited<ReturnType<NamesOfAnEditor['of']>>) => ({
+            ...found, before: found.before.map(names => names && new Map([...names].map(([table, columns]) => [table, new Map([...columns].map(([column, type]) => [column, column === 'note' ? note : type]))]))),
+        });
+        const { type, save, shown } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
+            of: async (...[project, edited, texts, show]: Parameters<NamesOfAnEditor['of']>) => typed(await names.of(project, edited, texts, found => show!(typed(found)))),
+        }));
+        await type(file, text('varchar(100)'));
+        await shown(file, messages => messages.some(each => each.includes('narrower type')));
+
+        note = 'character varying(50)';
+        await save(path.join(folder, 'schema/10-tables.sql'));
+
+        expect(await shown(file, messages => messages.length === 0)).toEqual([]);
+    }, 60_000);
 });
 
