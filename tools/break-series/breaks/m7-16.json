@@ -160,6 +160,55 @@
       "text": "    return change?.$type === 'SetNotNull' ? mandatory(column) : undefined;\n}",
       "replacement": "    return undefined;\n}",
       "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "view: the functions built on a view that changed are not taken away first",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        array(select u.object from pg_temp.migace_using(v_target, null) u where u.class = 'pg_proc'::regclass),",
+      "replacement": "        array[]::oid[],",
+      "command": "cd migql && npx vitest run test/script/objects.test.ts"
+    },
+    {
+      "name": "view: the permissions of the replaced view are not kept",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    v_grants := pg_temp.migace_grants(v_target);\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/script/objects.test.ts"
+    },
+    {
+      "name": "view: what is built on a whole relation is not found",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "(not f.top or p_attnum is null or d.refobjsubid = p_attnum)",
+      "replacement": "(not f.top or d.refobjsubid = p_attnum)",
+      "command": "cd migql && npx vitest run test/script/objects.test.ts"
+    },
+    {
+      "name": "view: a materialized view built on it is said to use a column",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "format('is built on the view %s, which changed', p_name), 'the view ' || p_name);",
+      "replacement": "format('is built on the view %s, which changed', p_name), 'a column that this part changes');",
+      "command": "cd migql && npx vitest run test/script/objects.test.ts"
+    },
+    {
+      "name": "view: what does not come back is said to use a column",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "format('is built on the view %s, which changed', p_name), 'the view ' || p_name);",
+      "replacement": "'uses a column that this part changes', 'the view ' || p_name);",
+      "command": "cd migql && npx vitest run test/script/objects.test.ts"
+    },
+    {
+      "name": "view: the log names another part",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "perform pg_temp.migace_take_away('objects', 'view ' || p_name, 'view ' || p_name,",
+      "replacement": "perform pg_temp.migace_take_away('objects', p_name, 'view ' || p_name,",
+      "command": "cd migql && npx vitest run test/script/objects.test.ts"
+    },
+    {
+      "name": "take away: the notice of a view names nobody",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "raise notice '%: the views % go for a time. Those of schema/ are created again at the end of the run.', p_who, array_to_string(v_gone, ', ');",
+      "replacement": "raise notice '%: the views % go for a time. Those of schema/ are created again at the end of the run.', '', array_to_string(v_gone, ', ');",
+      "command": "cd migql && npx vitest run test/script/objects.test.ts"
     }
   ]
 }

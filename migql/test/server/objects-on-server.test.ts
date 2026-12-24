@@ -284,3 +284,43 @@ describe('A procedure of an older release, with a body that PostgreSQL knows, on
         expect(await rows(database, 'select count(*)::integer as runs from mig_part_run')).toEqual(parts);
     });
 });
+
+// M7.16-AC-01, from question 134: the replacement of a view took a function that reads it away, with "cascade".
+describe('A view of schema/ that changed, with a function and a view that are built on it', () => {
+    const objects = (total: string) => [
+        `create view v_total as select ${total} as total from orders;`,
+        'create function total_now() returns bigint begin atomic select total from v_total; end;',
+        'create view v_twice as select total_now() * 2 as twice;',
+        '',
+    ].join('\n');
+    const names = (database: string) => rows(database, `select 'view ' || viewname as name from pg_views where schemaname = 'public'
+        union all select 'routine ' || p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace order by 1`).then(found => found.map(each => each.name));
+
+    test('is replaced without cascade: what schema/ has comes back with the permissions it had, what an administrator built is gone with its definition in the log, and the result is an installed database', async () => {
+        const database = await emptyDatabase();
+        await run(database, await scriptWithObjects(objects('sum(total)')));
+        const admin = await connect(database);
+        await admin.query('insert into orders (id, total) select id, id from generate_series(1, 100) as id');
+        await admin.query('revoke execute on function total_now() from public');
+        await admin.query('create view v_admin as select total from v_total');
+        await admin.query('create function admin_total() returns bigint begin atomic select total from v_total; end');
+        await admin.end();
+        const fresh = await emptyDatabase();
+        await run(fresh, await scriptWithObjects(objects('sum(total) + 1')));
+
+        const notices = await run(database, await scriptWithObjects(objects('sum(total) + 1')));
+
+        expect(notices).toContain('view v_total: replaced');
+        expect(notices).toContain('view v_total: the view v_admin is built on the view v_total, which changed. It is not in schema/ and does not come back; its definition is in the log.');
+        expect(await names(database)).toEqual(['routine total_now', 'view v_total', 'view v_twice']);
+        expect(await rows(database, 'select twice::integer as twice from v_twice')).toEqual([{ twice: 10102 }]);
+        expect(await rows(database, "select has_function_privilege('public', 'total_now()', 'execute') as granted")).toEqual([{ granted: false }]);
+        expect(await rows(database, "select event, part from mig_log where event in ('view dropped', 'routine dropped') order by id")).toEqual([
+            { event: 'view dropped', part: 'view v_total' }, { event: 'routine dropped', part: 'view v_total' },
+        ]);
+        expect(differencesText(compare(await model(fresh), await model(database)))).toBe('');
+        // A second run finds everything as the script has it.
+        expect((await run(database, await scriptWithObjects(objects('sum(total) + 1')))).at(-1)).toBe('Nothing to do.');
+    });
+});
+

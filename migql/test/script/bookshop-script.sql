@@ -1,7 +1,7 @@
 -- @migace script format=1
 -- @migace statement
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:9248ff39ff7aea9019ae0e573ca36a81fbf7ee17d4a0087f83a7c3f93e9b04a7
+-- @migace fingerprint s1:54f9f695e64e79e58b035fec97d901bff62f453fd1746d4a210eb26f800b7395
 $migace_fingerprint$, false)
 -- @migace stored-fingerprint
 select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint
@@ -753,21 +753,6 @@ begin
 end
 $migace$
 -- @migace statement
-create or replace function pg_temp.migace_views_using(p_relation oid, p_attnum integer) returns setof oid language sql as $migace$
-    -- The views that use a relation, or one of its columns, and the views built on those.
-    with recursive found (oid) as (
-        select r.ev_class from pg_depend d join pg_rewrite r on r.oid = d.objid
-        where d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjid = p_relation
-            and (p_attnum is null or d.refobjsubid = p_attnum) and r.ev_class <> p_relation
-        union
-        select r.ev_class from found f
-        join pg_depend d on d.refobjid = f.oid and d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_class'::regclass
-        join pg_rewrite r on r.oid = d.objid
-        where r.ev_class <> f.oid
-    )
-    select oid from found
-$migace$
--- @migace statement
 create or replace function pg_temp.migace_no_materialized(p_views oid[], p_what text) returns void language plpgsql as $migace$
 declare
     v_name text;
@@ -798,13 +783,14 @@ create or replace function pg_temp.migace_routine_grants(p_routine oid) returns 
 $migace$
 -- @migace statement
 create or replace function pg_temp.migace_using(p_relation oid, p_attnum integer) returns table (class oid, object oid) language sql as $migace$
-    -- What PostgreSQL ties to a column and a run can take away and bring back: the views that use it, the functions and
-    -- procedures whose body PostgreSQL knows (begin atomic, or return), and the views and routines built on those.
+    -- What PostgreSQL ties to a column, or without a column to a whole relation, and a run can take away and bring back:
+    -- the views that use it, the functions and procedures whose body PostgreSQL knows (begin atomic, or return), and the
+    -- views and routines built on those.
     with recursive found (class, object, top) as (
         select 'pg_class'::regclass::oid, p_relation, true
         union
         select u.class, u.object, false from found f
-        join pg_depend d on d.refclassid = f.class and d.refobjid = f.object and (not f.top or d.refobjsubid = p_attnum)
+        join pg_depend d on d.refclassid = f.class and d.refobjid = f.object and (not f.top or p_attnum is null or d.refobjsubid = p_attnum)
             and d.classid in ('pg_rewrite'::regclass, 'pg_proc'::regclass)
         left join pg_rewrite r on d.classid = 'pg_rewrite'::regclass and r.oid = d.objid
         left join pg_class v on v.oid = r.ev_class and v.relkind in ('v', 'm')
@@ -815,15 +801,36 @@ create or replace function pg_temp.migace_using(p_relation oid, p_attnum integer
     select class, object from found where not top
 $migace$
 -- @migace statement
-do $migace_in_schema$
-begin
-    execute replace($migace_body$create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
 declare
     v_column text;
     v_table oid;
     v_attnum integer;
     v_views oid[] := array[]::oid[];
     v_routines oid[] := array[]::oid[];
+begin
+    foreach v_column in array p_columns loop
+        v_table := to_regclass(pg_temp.migace_qualified(split_part(v_column, '.', 1)));
+        select a.attnum into v_attnum from pg_attribute a
+        where a.attrelid = v_table and a.attname = substr(v_column, length(split_part(v_column, '.', 1)) + 2) and a.attnum > 0 and not a.attisdropped;
+        if v_attnum is not null then
+            v_views := v_views || array(select u.object from pg_temp.migace_using(v_table, v_attnum) u where u.class = 'pg_class'::regclass);
+            v_routines := v_routines || array(select u.object from pg_temp.migace_using(v_table, v_attnum) u where u.class = 'pg_proc'::regclass);
+        end if;
+    end loop;
+    perform pg_temp.migace_take_away(p_snippet, p_part, p_snippet || ', part ' || p_part, v_views, v_routines, 'uses a column that this part changes', 'a column that this part changes');
+end
+$migace$
+-- @migace statement
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_take_away(p_snippet text, p_part text, p_who text, p_views oid[], p_routines oid[], p_uses text, p_what text)
+    returns void language plpgsql as $migace$
+declare
+    -- Takes views, functions and procedures away that stand in the way of a change, without cascade. Those of schema/
+    -- come back at the end of the run with the permissions they had; of every other one the definition goes to the log.
+    v_views oid[] := p_views;
+    v_routines oid[] := p_routines;
     v_view record;
     v_routine record;
     v_known jsonb := current_setting('migace.views')::jsonb;
@@ -835,19 +842,10 @@ declare
     v_message text;
     v_detail text;
 begin
-    foreach v_column in array p_columns loop
-        v_table := to_regclass(pg_temp.migace_qualified(split_part(v_column, '.', 1)));
-        select a.attnum into v_attnum from pg_attribute a
-        where a.attrelid = v_table and a.attname = substr(v_column, length(split_part(v_column, '.', 1)) + 2) and a.attnum > 0 and not a.attisdropped;
-        if v_attnum is not null then
-            v_views := v_views || array(select u.object from pg_temp.migace_using(v_table, v_attnum) u where u.class = 'pg_class'::regclass);
-            v_routines := v_routines || array(select u.object from pg_temp.migace_using(v_table, v_attnum) u where u.class = 'pg_proc'::regclass);
-        end if;
-    end loop;
     if cardinality(v_views) = 0 and cardinality(v_routines) = 0 then
         return;
     end if;
-    perform pg_temp.migace_no_materialized(v_views, 'a column that this part changes');
+    perform pg_temp.migace_no_materialized(v_views, p_what);
     for v_view in select c.oid, c.relname from pg_class c where c.oid = any(v_views) order by c.oid loop
         v_gone := v_gone || v_view.relname::text;
         if v_known ? v_view.relname then
@@ -858,13 +856,12 @@ begin
             perform pg_temp.migace_log('view dropped', p_snippet, p_part, null,
                 format('create view %s as %s', pg_temp.migace_qualified(v_view.relname), rtrim(pg_get_viewdef(v_view.oid), E'; \n')) ||
                 coalesce(E';\n' || pg_temp.migace_grants(v_view.oid), ''));
-            raise notice '%, part %: the view % uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.',
-                p_snippet, p_part, v_view.relname;
+            raise notice '%: the view % %. It is not in schema/ and does not come back; its definition is in the log.', p_who, v_view.relname, p_uses;
         end if;
     end loop;
     if cardinality(v_views) > 0 then
         perform pg_temp.migace_log('views dropped', p_snippet, p_part, null, array_to_string(v_gone, ', '));
-        raise notice '%, part %: the views % go for a time. Those of schema/ are created again at the end of the run.', p_snippet, p_part, array_to_string(v_gone, ', ');
+        raise notice '%: the views % go for a time. Those of schema/ are created again at the end of the run.', p_who, array_to_string(v_gone, ', ');
     end if;
     v_gone := array[]::text[];
     for v_routine in select p.oid, split_part(pg_temp.migace_routine_label(p.oid, false), ' ', 1) as kind,
@@ -878,14 +875,12 @@ begin
         else
             perform pg_temp.migace_log('routine dropped', p_snippet, p_part, null,
                 rtrim(pg_get_functiondef(v_routine.oid), E'; \n') || coalesce(E';\n' || pg_temp.migace_routine_grants(v_routine.oid), ''));
-            raise notice '%, part %: the % % uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.',
-                p_snippet, p_part, v_routine.kind, v_routine.identity;
+            raise notice '%: the % % %. It is not in schema/ and does not come back; its definition is in the log.', p_who, v_routine.kind, v_routine.identity, p_uses;
         end if;
     end loop;
     if cardinality(v_routines) > 0 then
         perform pg_temp.migace_log('routines dropped', p_snippet, p_part, null, array_to_string(v_gone, ', '));
-        raise notice '%, part %: the functions and procedures % go for a time. Those of schema/ are created again at the end of the run.',
-            p_snippet, p_part, array_to_string(v_gone, ', ');
+        raise notice '%: the functions and procedures % go for a time. Those of schema/ are created again at the end of the run.', p_who, array_to_string(v_gone, ', ');
     end if;
     -- One of them may be built on another: what nothing of the list is built on goes first. Nothing else goes with them:
     -- when something else is built on one, such as a default of a column, PostgreSQL refuses and the part stops.
@@ -911,49 +906,24 @@ $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.ru
 end
 $migace_in_schema$
 -- @migace statement
-do $migace_in_schema$
-begin
-    execute replace($migace_body$create or replace function pg_temp.migace_replace_view(p_name text, p_sql text) returns void language plpgsql as $migace$
+create or replace function pg_temp.migace_replace_view(p_name text, p_sql text) returns void language plpgsql as $migace$
 declare
     v_target oid;
-    v_views oid[];
-    v_saved jsonb;
-    v_entry jsonb;
-    v_known jsonb := current_setting('migace.views')::jsonb;
-    v_extra text;
+    v_grants text;
 begin
-    -- The views built on this one are dropped with it and created again in the same transaction.
+    -- What is built on the view goes first, without cascade: the views, and the functions and procedures whose body
+    -- PostgreSQL knows. Those of schema/ are created again behind this view, each by its own statement of the run.
     select c.oid into v_target from pg_class c where c.relnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and c.relname = p_name and c.relkind = 'v';
-    v_views := array(select pg_temp.migace_views_using(v_target, null));
-    perform pg_temp.migace_no_materialized(v_views, 'the view ' || p_name);
-    select jsonb_agg(jsonb_build_object('name', c.relname, 'definition', rtrim(pg_get_viewdef(c.oid), E'; \n'), 'grants', pg_temp.migace_grants(c.oid)) order by c.oid)
-    into v_saved from pg_class c where c.oid = any(array[v_target] || v_views);
-    execute format('drop view %s cascade', pg_temp.migace_qualified(p_name));
+    v_grants := pg_temp.migace_grants(v_target);
+    perform pg_temp.migace_take_away('objects', 'view ' || p_name, 'view ' || p_name,
+        array(select u.object from pg_temp.migace_using(v_target, null) u where u.class = 'pg_class'::regclass),
+        array(select u.object from pg_temp.migace_using(v_target, null) u where u.class = 'pg_proc'::regclass),
+        format('is built on the view %s, which changed', p_name), 'the view ' || p_name);
+    execute format('drop view %s', pg_temp.migace_qualified(p_name));
     execute p_sql;
-    for v_entry in select value from jsonb_array_elements(v_saved) loop
-        if v_entry ->> 'name' = p_name then
-            continue;
-        elsif v_known ? (v_entry ->> 'name') then
-            execute v_known -> (v_entry ->> 'name') ->> 'sql';
-            for v_extra in select jsonb_array_elements_text(v_known -> (v_entry ->> 'name') -> 'extras') loop
-                execute v_extra;
-            end loop;
-            insert into @migace_schema@.mig_object (kind, identity, checksum, run_id, installed_at)
-            values ('view', v_entry ->> 'name', v_known -> (v_entry ->> 'name') ->> 'checksum', current_setting('migace.run')::bigint, clock_timestamp())
-            on conflict (kind, identity) do update set checksum = excluded.checksum, run_id = excluded.run_id, installed_at = excluded.installed_at;
-            perform pg_temp.migace_log('object replaced', 'objects', 'view ' || (v_entry ->> 'name'), null, 'built on the view ' || p_name);
-            raise notice 'view %: replaced, with the view % it is built on', v_entry ->> 'name', p_name;
-        else
-            execute format('create view %s as %s', pg_temp.migace_qualified(v_entry ->> 'name'), v_entry ->> 'definition');
-        end if;
-    end loop;
-    for v_entry in select value from jsonb_array_elements(v_saved) loop
-        perform pg_temp.migace_give_back(v_entry ->> 'grants');
-    end loop;
+    perform pg_temp.migace_give_back(v_grants);
 end
-$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
-end
-$migace_in_schema$
+$migace$
 -- @migace statement
 do $migace_in_schema$
 begin

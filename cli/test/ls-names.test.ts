@@ -693,6 +693,9 @@ describe('What an edit does to the snippets behind it', () => {
         await names.of(folder, absolute, () => undefined);
         expect(await names.behind(folder, path.join(folder, 'migace.yaml'), () => undefined)).toBeUndefined();
         expect(await names.behind(temporaryFolder(), absolute, () => undefined)).toBeUndefined();
+        // What the commands refuse about the project is no defect here: the names of the snippet say it.
+        fs.writeFileSync(path.join(folder, 'baselines/stray.sql'), 'select 1;\n');
+        expect(await names.behind(folder, absolute, () => undefined)).toBeUndefined();
     });
 });
 

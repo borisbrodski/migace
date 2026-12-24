@@ -152,11 +152,13 @@ describe('What an editor does with a file', () => {
         await editor.sendRequest('textDocument/hover', { textDocument: { uri: uri.replace('bookshop', 'book%73hop') }, position: { line: 0, character: 0 } });
         await editor.sendRequest('textDocument/foldingRange', { textDocument: { uri } });
 
-        expect(asked).toEqual([file, file]);
+        // The same file, however the letter of its drive is written: on Windows the library writes it small.
+        const same = (each: string) => path.relative(file, each) === '';
+        expect(asked.map(same)).toEqual([true, true]);
         // A listener that comes late learns at which file the author looks.
         const late: string[] = [];
         onAsked(server, each => late.push(each));
-        expect(late).toEqual([file]);
+        expect(late.map(same)).toEqual([true]);
         editor.dispose();
     });
 });

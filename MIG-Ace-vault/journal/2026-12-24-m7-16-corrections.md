@@ -49,7 +49,8 @@ Built: two tests that hold this (`migql/test/script/objects.test.ts`): the part 
 
 - **One line:** line breaks in what a database said become spaces in the line of the log. The exception keeps the message as it was.
 - **The program of the runner** (`--check`, `--wait`) prints the message itself and asks again while it waits. It uses the check without the line, or every round of waiting would log an error.
-- **The Spring sample** is not changed. Its test now looks for the line: `ERROR … MigAceCheck : The schema of the connection is not at the state of this application: …`. Spring Boot passes the logger of the platform on to its own log. That test runs in the workflow, not on this computer, whose PostgreSQL is too old for the samples.
+- **The Spring sample** is not changed. Its test now looks for the line: `ERROR … MigAceCheck : The schema of the connection is not at the state of this application: …`. Spring Boot passes the logger of the platform on to its own log. Run here with the staged artifacts: the line is there.
+- **The plain Java sample is changed.** Its `main` caught the exception and printed the message. With the line of the check that was the message twice. Now it only ends with the code 1, and its standard error is what the platform prints for a line of the log: a line with the time and the class, then `SEVERE: The schema of the connection is empty: …`. Found by running the samples on this computer; the fast stage does not build them.
 
 ## AC-07: the test of two runners says what it needs
 
@@ -63,3 +64,28 @@ With `ha.enabled`, the editor warns about a part of the phase `start` that gives
 - **The type that the column has** comes from the names of the part ([M8.2](../specs/m8-2-names-from-the-state-of-a-part.md)), as PostgreSQL writes it: `character varying(200)`. Without names, for a snippet that waits or is not checked, nothing is said.
 - **The statement only.** MigQL has no action that changes a type.
 - **When the names arrive, the check is made again without a key.** No code was needed for that: every check of the workspace checks every snippet again, because the snippets of a project know each other (`isAffected` of the index says yes for every file). Two tests hold it, one of them with types that change while the text does not.
+
+## AC-01: a changed view is replaced without `cascade`
+
+`migace_replace_view` dropped the view with `cascade` and created the views built on it again from the definitions that it had read before. A function or a procedure with a body in SQL that read the view went with the cascade: one of `schema/` came back without its permissions, one of an administrator was lost without a word (question 134).
+
+Built: the way of [M7.15](../specs/m7-15-corrections.md)-AC-01, in one function of the script for both cases, `migace_take_away`.
+
+- **What is built on the view goes first,** without `cascade`: the views and the functions and procedures whose body PostgreSQL knows, and what is built on those. `migace_using` lists them, for a whole relation where it listed for a column.
+- **Those of `schema/` come back by their own statements,** which stand behind the statement of the view, because an author must define a view before what uses it. The object table keeps their permissions until then.
+- **What is not in `schema/` does not come back.** The run names it, and its definition is in the log, under the part `view <name>` of the snippet `objects`.
+- **A materialized view built on the view stops the run,** as before.
+
+What changed for somebody who reads the output of a run:
+
+| Before | Now |
+|---|---|
+| `view v_b: replaced, with the view v_a it is built on` | `view v_a: the views v_b go for a time. Those of schema/ are created again at the end of the run.` and later `view v_b: created` |
+| A view of an administrator that is built on a changed view was created again | It does not come back; the run says so, and the log has its definition |
+| The numbers at the end counted such a view as replaced | It counts as created |
+
+The second line is a change of behaviour that the criterion asks for: "the definition of an object that does not come back, such as one of an administrator, is written into the log". Before, the run created such a view again from its old definition, which fails when the changed view no longer has a column that it reads, and then the whole run failed.
+
+**The script of every project changes,** so the fingerprint does. The expected script of the bookshop, its committed fingerprint and the fingerprints in its four release files are written again (`GENERATOR_TEST=generate`). For the release notes: a database that was migrated with the script of the version before gets one run that has nothing to do and records the new fingerprint.
+
+The test of the server stage (`objects-on-server.test.ts`) was dry-run on PostgreSQL 14 here, with a configuration without the version check; the workflow runs it on 18.

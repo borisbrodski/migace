@@ -325,14 +325,82 @@ describe('Replacing objects', () => {
 
         const notices = await run(await scriptWithObjects(OBJECTS.replace('sum(total) as total', 'sum(total) + 0 as total')));
 
+        // M7.16-AC-01: the view built on it goes before it, without cascade, and comes back behind it as every object of schema/ does.
         expect(objectNotices(notices)).toEqual([
-            'view v_b: replaced, with the view v_a it is built on', 'view v_a: replaced',
-            'Views, functions, procedures and triggers: 0 created, 2 replaced, 0 dropped, 4 left alone.',
+            'view v_a: the views v_b go for a time. Those of schema/ are created again at the end of the run.',
+            'view v_a: replaced', 'view v_b: created',
+            'Views, functions, procedures and triggers: 1 created, 1 replaced, 0 dropped, 4 left alone.',
         ]);
         const after = await identifiers();
         expect([after['view v_a'] === before['view v_a'], after['view v_b'] === before['view v_b'], after['routine f'] === before['routine f']]).toEqual([false, false, true]);
         expect(await rows("select has_table_privilege('public', 'v_b', 'select') as granted, obj_description('v_b'::regclass, 'pg_class') as comment"))
             .toEqual([{ granted: true, comment: 'Built on v_a' }]);
+    });
+
+    // M7.16-AC-01, from question 134: the replacement of a view took a function that reads it away with "cascade".
+    describe('a view that changed, and what is built on it', () => {
+        const BUILT_ON = [
+            'create view v_total as select sum(total) as total from orders;',
+            'create function total_now() returns bigint begin atomic select total from v_total; end;',
+            'create procedure note_total() begin atomic insert into order_item (id, price) select 0, total from v_total; end;',
+            'create view v_twice as select total_now() * 2 as twice;',
+            'create function plain() returns bigint language sql as $$ select total from v_total $$;',
+        ].join('\n');
+        const CHANGED = BUILT_ON.replace('sum(total) as total', 'sum(total) + 0 as total');
+
+        test('the functions and procedures whose body PostgreSQL knows go with the views built on it, and all come back with the permissions they had', async () => {
+            await bare();
+            await run(await scriptWithObjects(BUILT_ON, {}));
+            await exec('revoke execute on function total_now() from public');
+            await exec("do $$ begin create role shop_reader; exception when duplicate_object then null; end $$");
+            await exec('grant execute on function total_now() to shop_reader; grant select on v_twice to shop_reader; grant select on v_total to shop_reader');
+            const before = await identifiers();
+
+            const notices = await run(await scriptWithObjects(CHANGED, {}));
+
+            expect(objectNotices(notices)).toEqual([
+                'view v_total: the views v_twice go for a time. Those of schema/ are created again at the end of the run.',
+                'view v_total: the functions and procedures note_total(), total_now() go for a time. Those of schema/ are created again at the end of the run.',
+                'view v_total: replaced', 'function total_now(): created', 'procedure note_total(): created', 'view v_twice: created',
+                'Views, functions, procedures and triggers: 3 created, 1 replaced, 0 dropped, 1 left alone.',
+            ]);
+            const after = await identifiers();
+            // A function with a body in a string is not tied to the view, and stays as it was.
+            expect(after['routine plain']).toBe(before['routine plain']);
+            expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+            expect(await rows(`select has_function_privilege('public', 'total_now()', 'execute') as everybody, has_function_privilege('shop_reader', 'total_now()', 'execute') as reader,
+                has_table_privilege('shop_reader', 'v_twice', 'select') as twice, has_table_privilege('shop_reader', 'v_total', 'select') as total`))
+                .toEqual([{ everybody: false, reader: true, twice: true, total: true }]);
+            expect(await rows('select identity from mig_object where saved_grants is not null')).toEqual([]);
+        });
+
+        test('what is built on it and is not in schema/ does not come back: the run says so, and its definition is in the log', async () => {
+            await bare();
+            await run(await scriptWithObjects(BUILT_ON, {}));
+            await exec('create view v_admin as select total from v_total; grant select on v_admin to public');
+            await exec('create function admin_total() returns bigint begin atomic select total from v_total; end');
+
+            const notices = await run(await scriptWithObjects(CHANGED, {}));
+
+            expect(notices).toContain('view v_total: the view v_admin is built on the view v_total, which changed. It is not in schema/ and does not come back; its definition is in the log.');
+            expect(notices).toContain('view v_total: the function admin_total() is built on the view v_total, which changed. It is not in schema/ and does not come back; its definition is in the log.');
+            expect(await rows("select event, snippet_name, part, message from mig_log where event in ('view dropped', 'routine dropped') order by id")).toEqual([
+                { event: 'view dropped', snippet_name: 'objects', part: 'view v_total', message: expect.stringMatching(/^create view "?shop_\d+"?\.v_admin as  ?SELECT total\s+FROM v_total;\ngrant select on .*v_admin to public$/i) },
+                { event: 'routine dropped', snippet_name: 'objects', part: 'view v_total', message: expect.stringMatching(/^CREATE OR REPLACE FUNCTION .*admin_total\(\)/) },
+            ]);
+            expect(Object.keys(await identifiers()).filter(name => name.includes('admin'))).toEqual([]);
+        });
+
+        test('a materialized view that is built on it stops the run: it holds data, and a snippet changes it first', async () => {
+            await bare();
+            await run(await scriptWithObjects(BUILT_ON, {}));
+            await exec('create materialized view m_total as select total from v_total');
+
+            const { error } = await runFailing(await scriptWithObjects(CHANGED, {}));
+
+            expect(error).toBe('objects, part view v_total: The materialized view m_total uses the view v_total. It holds data and is not dropped by a run; change it with a snippet first.');
+            expect(Object.keys(await identifiers()).sort()).toContain('view v_twice');
+        });
     });
 
     // M4.6-AC-29
@@ -375,7 +443,8 @@ describe('Replacing objects', () => {
 
         const notices = await run(await scriptWithObjects(OBJECTS), { schema: schema(), replace_objects: 'all' });
 
-        expect(objectNotices(notices).at(-1)).toBe('Views, functions, procedures and triggers: 0 created, 6 replaced, 0 dropped, 0 left alone.');
+        // The view that is built on another one goes with it for a time, and is created again: M7.16-AC-01.
+        expect(objectNotices(notices).at(-1)).toBe('Views, functions, procedures and triggers: 1 created, 5 replaced, 0 dropped, 0 left alone.');
         expect((await identifiers())['view v_a']).not.toBe(before['view v_a']);
     });
 
@@ -396,7 +465,7 @@ describe('Replacing objects', () => {
 
         const notices = await run(await scriptWithObjects(now));
 
-        expect(objectNotices(notices).at(-1)).toBe('Views, functions, procedures and triggers: 0 created, 2 replaced, 1 dropped, 3 left alone.');
+        expect(objectNotices(notices).at(-1)).toBe('Views, functions, procedures and triggers: 1 created, 1 replaced, 1 dropped, 3 left alone.');
         const after = await identifiers();
         expect([after['routine f'] === before['routine f'], after['trigger trg'] === before['trigger trg'], 'routine p' in after]).toEqual([true, true, false]);
     });

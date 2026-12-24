@@ -10,13 +10,13 @@
     {
       "name": "using: only what uses the column itself",
       "file": "databases/postgresql/src/script.ts",
-      "text": "(not f.top or d.refobjsubid = p_attnum)",
+      "text": "(not f.top or p_attnum is null or d.refobjsubid = p_attnum)",
       "replacement": "(f.top and d.refobjsubid = p_attnum)"
     },
     {
       "name": "using: any column of the table",
       "file": "databases/postgresql/src/script.ts",
-      "text": "(not f.top or d.refobjsubid = p_attnum)",
+      "text": "(not f.top or p_attnum is null or d.refobjsubid = p_attnum)",
       "replacement": "true"
     },
     {
@@ -52,8 +52,8 @@
     {
       "name": "clear: no word about a routine that does not come back",
       "file": "databases/postgresql/src/script.ts",
-      "text": "raise notice '%, part %: the % % uses a column that this part changes.",
-      "replacement": "raise debug '%, part %: the % % uses a column that this part changes."
+      "text": "raise notice '%: the % % %. It is not in schema/ and does not come back; its definition is in the log.', p_who, v_routine.kind, v_routine.identity, p_uses;",
+      "replacement": "raise debug '%: the % % %. It is not in schema/ and does not come back; its definition is in the log.', p_who, v_routine.kind, v_routine.identity, p_uses;"
     },
     {
       "name": "clear: a routine goes with what is built on it",

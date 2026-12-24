@@ -523,8 +523,10 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
     // behind it, and the first part that fails there is shown in its file, open or not.
     const behind = new Map<string, ReturnType<typeof setTimeout>>();
     const walk = async (file: string): Promise<void> => {
+        const folder = findProject(path.dirname(file));
         try {
-            const found = await names.behind(findProject(path.dirname(file))!, file, each => typedText(server, each));
+            // Behind a snippet of no project nothing stands.
+            const found = folder === undefined ? undefined : await names.behind(folder, file, each => typedText(server, each));
             if (found) {
                 await checkAgain(server, left.set(found.files.map(uriOfFile), new Map([...found.findings].map(([each, of]) => [uriOfFile(each), of]))));
             }
@@ -578,7 +580,7 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
     onAsked(server, lookAt);
     onClosed(server, file => {
         // What was typed and not saved is gone: the snippets behind the file meet the file of the disk again.
-        if (started.delete(file) && findProject(path.dirname(file)) !== undefined) {
+        if (started.delete(file)) {
             scheduleWalk(file);
         }
         clearTimeout(waiting.get(file));
@@ -602,7 +604,7 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
         }
         // A snippet that changed on the disk: what it does to the snippets behind it may be another thing now.
         // With the state before it in memory that costs a moment; without, nothing is done.
-        if (isSnippetOfAProject(file)) {
+        if (file.endsWith(SNIPPET_ENDING)) {
             scheduleWalk(file);
         }
     });

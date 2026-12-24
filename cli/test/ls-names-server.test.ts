@@ -662,6 +662,25 @@ describe('An edit that breaks a later snippet', () => {
         expect(await shown(later, messages => messages.length === 0)).toEqual([]);
     });
 
+    test('a snippet that is reported twice in a row as changed on the disk is walked once', async () => {
+        const { folder, file } = bookshopWithTwo();
+        let walks = 0;
+        const { type, close, save, state, until } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
+            behind: (...args: Parameters<NamesOfAnEditor['behind']>) => (walks++, names.behind(...args)),
+        }), 60_000, 20, 300);
+        await type(file, ADD_NOTE);
+        await state(file, 'checked');
+        await close(file);
+        // The walk behind the names and the one for the closing are one: the second took the place of the first, which waited.
+        await until(() => (walks === 1 ? true : undefined));
+
+        await save(file);
+        await save(file);
+        await new Promise(resolve => setTimeout(resolve, 1200));
+
+        expect(walks).toBe(2);
+    });
+
     test('a defect of the walk is logged and does not end the server', async () => {
         const { folder, file } = bookshopWithTwo();
         const { type, state, logged, until } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {

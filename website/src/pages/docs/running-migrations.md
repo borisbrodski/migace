@@ -336,6 +336,8 @@ The schema "public" is not at the state of this application: the database holds 
 | A run that has not ended | `SchemaOutOfDateException` with the snippet and the part where it is |
 | No fingerprint file in the application, or one it cannot read | `SchemaCheckException` |
 | A user who may not use the schema or may not read `mig_meta` | `SchemaCheckException` that names the missing right |
+
+Before the check throws, it writes the message to the logger of the Java platform, as one line of the level `ERROR` under the name `org.openbrod.migace.MigAceCheck`. In the log of an application the exception itself can stand at the end of a long stack trace; the line says it first. Spring Boot shows it in its own log, and a program without a framework prints it to its standard error.
 | A database it cannot read | `SchemaCheckException` with the message of the database |
 
 - It sends two statements that only read. The first asks the catalog whether the table `mig_meta` of your schema is there and whether the user may read it. Only then the second one reads the table. Neither sets anything in the session, takes a lock of its own or changes anything.

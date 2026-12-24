@@ -68,8 +68,11 @@ describe.runIf(process.platform === 'linux')('The plain Java sample on a real Po
 
         const refused = script('run.sh', 'plain_untouched');
         expect(refused.status).toBe(1);
-        expect(refused.stderr.trim()).toBe('The schema of the connection is empty: it has no ledger of MIG-Ace and no table. Nothing is installed there unless the caller allows it: '
-            + 'MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, or the runner with --install.');
+        // M7.16-AC-04: the check writes its message to the log of the platform, which a program without a framework prints
+        // to its standard error behind a line with the time. The sample prints nothing of its own.
+        expect(refused.stderr.trim().split(/\r?\n/).slice(1)).toEqual(['SEVERE: The schema of the connection is empty: it has no ledger of MIG-Ace and no table. Nothing is installed there unless the caller allows it: '
+            + 'MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, or the runner with --install.']);
+        expect(refused.stderr).toMatch(/org\.openbrod\.migace\.MigAceCheck verify/);
         expect(refused.stdout).toBe('');
     });
 });

@@ -28,7 +28,7 @@ public final class Main {
                 // One select on the meta table of the ledger. The application needs no right on the other tables of the ledger.
                 MigAceCheck.forSchema(connection).fingerprintFile(fingerprintFile).verify();
             } catch (SchemaOutOfDateException e) {
-                System.err.println(e.getMessage());
+                // The check has written its message to the log of the platform, as one line of the level of an error.
                 System.exit(1);
             }
             try (Statement statement = connection.createStatement(); ResultSet books = statement.executeQuery("select count(*) from book")) {

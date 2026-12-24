@@ -1029,8 +1029,8 @@
     {
       "name": "lazy names: a closed snippet counts as started",
       "file": "cli/src/ls-names.ts",
-      "text": "        if (started.delete(file) && findProject(path.dirname(file)) !== undefined) {",
-      "replacement": "        if (started.has(file) && findProject(path.dirname(file)) !== undefined) {",
+      "text": "        if (started.delete(file)) {\n            scheduleWalk(file);",
+      "replacement": "        if (started.has(file)) {\n            scheduleWalk(file);",
       "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
@@ -1549,7 +1549,7 @@
       "file": "cli/src/ls-names.ts",
       "text": "const rest = plan.before.slice(Math.max(from, 0)).flatMap(each => runs.get(`${each.snippet}\\n${each.part}`) ?? []);",
       "replacement": "const rest = plan.before.slice(Math.max(from, 0));",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run test/ls-names-ha.test.ts"
     },
     {
       "name": "behind: the snippets before the edited one are behind it too",
@@ -1666,21 +1666,21 @@
     {
       "name": "behind shown: a snippet of no project is walked",
       "file": "cli/src/ls-names.ts",
-      "text": "        if (started.delete(file) && findProject(path.dirname(file)) !== undefined) {",
-      "replacement": "        if (started.delete(file)) {",
+      "text": "const found = folder === undefined ? undefined : await names.behind(folder, file, each => typedText(server, each));",
+      "replacement": "const found = await names.behind(folder!, file, each => typedText(server, each));",
       "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "behind shown: a closed snippet is not walked again",
       "file": "cli/src/ls-names.ts",
-      "text": "        if (started.delete(file) && findProject(path.dirname(file)) !== undefined) {\n            scheduleWalk(file);\n        }",
+      "text": "        if (started.delete(file)) {\n            scheduleWalk(file);\n        }",
       "replacement": "        started.delete(file);",
       "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "behind shown: a snippet that changed on the disk is not walked",
       "file": "cli/src/ls-names.ts",
-      "text": "        if (isSnippetOfAProject(file)) {\n            scheduleWalk(file);\n        }\n    });",
+      "text": "        if (file.endsWith(SNIPPET_ENDING)) {\n            scheduleWalk(file);\n        }\n    });",
       "replacement": "    });",
       "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
@@ -1717,13 +1717,6 @@
       "file": "cli/src/ls-names.ts",
       "text": "                followed = found.followed === true;\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
-    },
-    {
-      "name": "behind shown: a saved snippet of no project is walked",
-      "file": "cli/src/ls-names.ts",
-      "text": "        if (isSnippetOfAProject(file)) {\n            scheduleWalk(file);",
-      "replacement": "        if (file.endsWith(SNIPPET_ENDING)) {\n            scheduleWalk(file);",
       "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
