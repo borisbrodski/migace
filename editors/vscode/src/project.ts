@@ -122,12 +122,33 @@ export function serverOf(project: string | undefined, bundled: string): Server {
     return { source: 'bundled', ...installedIn(bundled)! };
 }
 
-/** What the status bar shows of the language server that runs. */
-export function statusOf(server: Server): { text: string, tooltip: string } {
-    return server.source === 'project'
+/** How far the names of tables and columns of a file are, as its language server says with the notification `migace/names`. */
+export interface Names {
+    state: 'building' | 'checked' | 'unchecked' | 'off';
+    reason?: string;
+}
+
+/**
+ * What the status bar shows of the language server that runs, and of the names of the file that is shown, where
+ * the language server has said how far they are.
+ */
+export function statusOf(server: Server, names?: Names): { text: string, tooltip: string } {
+    const { text, tooltip } = server.source === 'project'
         ? { text: `MIG-Ace ${server.version}`, tooltip: `The language server of MIG-Ace ${server.version}, which this project has installed.` }
         : {
             text: `MIG-Ace ${server.version} (bundled)`,
             tooltip: `The language server of MIG-Ace ${server.version}, which the extension brings. A project that installs the npm package migace gets the server of its own version.`,
         };
+    if (names === undefined) {
+        return { text, tooltip };
+    }
+    const why = names.reason === undefined ? '' : `: ${/[.!?]$/.test(names.reason) ? names.reason : `${names.reason}.`}`;
+    switch (names.state) {
+        case 'building':
+            return { text: `${text}: names are not checked yet`, tooltip: `${tooltip}\nThe names of tables and columns are not checked yet: the schema before this snippet is being built.` };
+        case 'checked':
+            return { text, tooltip: `${tooltip}\nThe names of tables and columns are checked.` };
+        default:
+            return { text: `${text}: names are ${names.state === 'off' ? 'off' : 'not checked'}`, tooltip: `${tooltip}\nThe names of tables and columns are not checked${why}` };
+    }
 }

@@ -5,27 +5,6 @@
  */
 export type SchemaNames = ReadonlyMap<string, ReadonlyMap<string, string>>;
 
-/** A name as the database knows it, from a name as SQL writes it: without quotes it is in small letters, in quotes it is as written. */
-function known(name: string): string {
-    return name.startsWith('"') && name.endsWith('"') && name.length >= 2 ? name.slice(1, -1).replace(/""/g, '"') : name.toLowerCase();
-}
-
-/** A name as an author has to write it, so that the database finds it: in quotes where SQL would read it as another name. */
-export function written(name: string): string {
-    return /^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`;
-}
-
-/** The table that a name of a statement means, as the schema names it, or nothing when the schema has none. */
-export function tableOf(names: SchemaNames, table: string): string | undefined {
-    return names.has(known(table)) ? known(table) : undefined;
-}
-
-/** The column that a name of a statement means in a table, with its type, or nothing. */
-export function columnOf(names: SchemaNames, table: string, column: string): { name: string, type: string } | undefined {
-    const type = names.get(known(table))?.get(known(column));
-    return type === undefined ? undefined : { name: known(column), type };
-}
-
 /** How many slips of the hand turn one text into the other: a character too many, one too few, a wrong one, or two that changed places. */
 function distance(one: string, other: string): number {
     let beforePrevious: number[] = [];
@@ -51,7 +30,7 @@ function distance(one: string, other: string): number {
  * is close to none by a slip: two changes turn any name of two letters into any other.
  */
 export function closeNames(wrong: string, candidates: Iterable<string>): string[] {
-    const sought = known(wrong).toLowerCase();
+    const sought = wrong.toLowerCase();
     const slips = sought.length <= 3 ? 0 : sought.length <= 6 ? 1 : 2;
     return [...candidates]
         .map((name, index) => {

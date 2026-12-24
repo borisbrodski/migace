@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { LanguageClient, type LanguageClientOptions, type ServerOptions, Trace, TransportKind } from 'vscode-languageclient/node';
-import { foldersOf, type Kind, kindOf, PROJECT_FILE, projectOf, type Server, serverOf, snippetBehind, statusOf } from './project.js';
+import { foldersOf, type Kind, kindOf, type Names, PROJECT_FILE, projectOf, type Server, serverOf, snippetBehind, statusOf } from './project.js';
 
 /** A language server that runs for one folder: a project, or the folder of a snippet that is in no project. */
 interface Running {
@@ -14,6 +14,8 @@ interface Running {
 
 /** What the extension gives to its tests. */
 export interface Api {
+    /** What the status bar shows now. */
+    status(): { text: string, tooltip: string };
     /** The language server that serves a file, once the file was opened. */
     serverFor(file: string): Server | undefined;
     /** Ends when the language server of a file has started. */
@@ -49,6 +51,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     const bundled = context.asAbsolutePath('server');
     const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
     context.subscriptions.push(status);
+    /** What the language servers have said about the names of each file. */
+    const names = new Map<string, Names>();
 
     /** Starts the language server for the folder of a snippet, once. */
     const serve = (document: vscode.TextDocument): void => {
@@ -69,6 +73,11 @@ export function activate(context: vscode.ExtensionContext): Api {
             ...(process.env.MIGACE_E2E_DEBUG ? { outputChannel: debugChannel() } : {}),
         };
         const client = new LanguageClient('migace', `MIG-Ace (${path.basename(root)})`, serverOptions, clientOptions);
+        // The language server says how far the names of tables and columns of a file are: the status bar shows it.
+        client.onNotification('migace/names', (told: Names & { uri: string }) => {
+            names.set(keyOf(vscode.Uri.parse(told.uri).fsPath), told);
+            void show(vscode.window.activeTextEditor);
+        });
         running.set(keyOf(root), { client, server, started: client.start().then(() => (process.env.MIGACE_E2E_DEBUG ? client.setTrace(Trace.Verbose) : undefined)) });
     };
 
@@ -80,7 +89,7 @@ export function activate(context: vscode.ExtensionContext): Api {
             status.hide();
             return;
         }
-        const { text, tooltip } = statusOf(running.get(keyOf(rootOf(file, project)))?.server ?? serverOf(project, bundled));
+        const { text, tooltip } = statusOf(running.get(keyOf(rootOf(file, project)))?.server ?? serverOf(project, bundled), names.get(keyOf(file)));
         status.text = text;
         status.tooltip = tooltip;
         status.show();
@@ -116,6 +125,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     void show(vscode.window.activeTextEditor);
 
     return {
+        status: () => ({ text: status.text, tooltip: String(status.tooltip ?? '') }),
         serverFor: file => running.get(keyOf(rootOf(file, projectOf(file))))?.server,
         started: file => running.get(keyOf(rootOf(file, projectOf(file))))?.started ?? Promise.reject(new Error(`No language server runs for ${file}.`)),
     };

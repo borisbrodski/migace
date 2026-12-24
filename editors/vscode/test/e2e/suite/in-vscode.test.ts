@@ -283,6 +283,33 @@ const IN_THE_BOOKSHOP: Test[] = [
         });
     }],
 
+    // M8.2-AC-01, M8.2-AC-03, M8.2-AC-04
+    ['a column that does not exist at a part is an error with the name that is close, the status bar says when names are checked, and the columns are completed with their types', async () => {
+        const text = (statement: string) => ['migration: 20261206-0900-order-total', 'uid: 01JG0000000000000000000009', 'parts:',
+            '  - add-note:', '      do: alter table orders add column note varchar(200)', '  - fill-note:', `      do: ${statement}`, ''].join('\n');
+        await withFile(file(BROKEN), () => text("update orders set noet = 'none'"), async editor => {
+            const { uri } = editor.document;
+
+            const finding = await withMessage(uri, 'when this part runs');
+
+            // The column of the first part is known in the second: it is the one that is close.
+            assert.equal(finding.message, 'The table orders has no column noet when this part runs. Did you mean note?');
+            assert.equal(finding.severity, vscode.DiagnosticSeverity.Error);
+            assert.deepEqual([finding.range.start.line, finding.range.start.character, finding.range.end.character], [6, 28, 32]);
+            const shown = await eventually('names that are checked, in the status bar', () => (api().status().tooltip.includes('The names of tables and columns are checked.') ? api().status() : undefined));
+            assert.match(shown.text, /^MIG-Ace \S+( \(bundled\))?$/);
+
+            await editor.edit(edit => edit.replace(new vscode.Range(6, 0, 6, 100), '      do: update orders set '));
+            await without(uri, 'when this part runs');
+            const offered = await eventually('the columns of the table, from the language server', async () => {
+                const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', uri, new vscode.Position(6, 28));
+                const columns = list.items.filter(item => item.kind === vscode.CompletionItemKind.Field).map(item => `${typeof item.label === 'string' ? item.label : item.label.label}: ${item.detail}`);
+                return columns.includes('note: character varying(200)') ? columns : undefined;
+            });
+            assert.ok(offered.includes('total_cents: bigint') && offered.includes('ship_by: date'), offered.join(', '));
+        });
+    }],
+
     // M8.1-AC-06
     ['from the uid of a snippet in a release file, "go to definition" leads to the snippet', async () => {
         const editor = await open(file('releases/1.1.0.yaml'));

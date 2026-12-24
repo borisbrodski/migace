@@ -1,37 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { closeNames, columnOf, type SchemaNames, tableOf, written } from '../src/index.js';
-
-const NAMES: SchemaNames = new Map([
-    ['orders', new Map([['id', 'bigint'], ['total_cents', 'bigint'], ['note', 'character varying(200)']])],
-    ['Customer', new Map([['id', 'bigint'], ['price', 'numeric(12,2)']])],
-]);
-
-// M8.2-AC-03, M8.2-AC-04
-describe('The names of a schema', () => {
-    test('a table is found as SQL finds it: without quotes in small letters, with quotes as it is written', () => {
-        expect(tableOf(NAMES, 'ORDERS')).toBe('orders');
-        expect(tableOf(NAMES, 'orders')).toBe('orders');
-        expect(tableOf(NAMES, '"orders"')).toBe('orders');
-        expect(tableOf(NAMES, '"Customer"')).toBe('Customer');
-        // Without quotes the database looks for "customer", which is another name than "Customer".
-        expect(tableOf(NAMES, 'Customer')).toBeUndefined();
-        expect(tableOf(NAMES, 'order_items')).toBeUndefined();
-    });
-
-    test('a column is found the same way, in its table, with its type', () => {
-        expect(columnOf(NAMES, 'orders', 'NOTE')).toEqual({ name: 'note', type: 'character varying(200)' });
-        expect(columnOf(NAMES, '"Customer"', 'price')).toEqual({ name: 'price', type: 'numeric(12,2)' });
-        expect(columnOf(NAMES, 'orders', 'remark')).toBeUndefined();
-        expect(columnOf(NAMES, 'nothing', 'id')).toBeUndefined();
-    });
-
-    test('a name as an author has to write it: in quotes where SQL would read it otherwise', () => {
-        expect(written('orders')).toBe('orders');
-        expect(written('Customer')).toBe('"Customer"');
-        expect(written('order items')).toBe('"order items"');
-        expect(written('2nd')).toBe('"2nd"');
-    });
-});
+import { closeNames } from '../src/index.js';
 
 // M8.2-AC-03
 describe('The names that are close to a wrong one', () => {

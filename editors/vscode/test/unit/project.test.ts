@@ -148,6 +148,27 @@ describe('The language server to start', () => {
         expect(serverOf(broken, extension).source).toBe('bundled');
     });
 
+    // M8.2-AC-01, M8.2-AC-08
+    test('the status bar says how far the names of tables and columns of the file are', () => {
+        const server = { source: 'project' as const, version: '0.3.1', module: 'x' };
+        const base = 'The language server of MIG-Ace 0.3.1, which this project has installed.';
+
+        expect(statusOf(server, { state: 'building' })).toEqual({
+            text: 'MIG-Ace 0.3.1: names are not checked yet', tooltip: `${base}\nThe names of tables and columns are not checked yet: the schema before this snippet is being built.`,
+        });
+        expect(statusOf(server, { state: 'checked' })).toEqual({ text: 'MIG-Ace 0.3.1', tooltip: `${base}\nThe names of tables and columns are checked.` });
+        expect(statusOf(server, { state: 'unchecked', reason: 'the project has no baseline' })).toEqual({
+            text: 'MIG-Ace 0.3.1: names are not checked', tooltip: `${base}\nThe names of tables and columns are not checked: the project has no baseline.`,
+        });
+        expect(statusOf(server, { state: 'off', reason: 'the setting editor.schema-state is off' })).toEqual({
+            text: 'MIG-Ace 0.3.1: names are off', tooltip: `${base}\nThe names of tables and columns are not checked: the setting editor.schema-state is off.`,
+        });
+        // A reason that is a sentence keeps its own end.
+        expect(statusOf(server, { state: 'off', reason: 'Too slow. Start the editor again.' }).tooltip).toBe(`${base}\nThe names of tables and columns are not checked: Too slow. Start the editor again.`);
+        // A language server of before says nothing about names.
+        expect(statusOf(server, undefined).text).toBe('MIG-Ace 0.3.1');
+    });
+
     test('the status bar says which one runs', () => {
         expect(statusOf({ source: 'project', version: '0.3.1', module: 'x' })).toEqual({ text: 'MIG-Ace 0.3.1', tooltip: 'The language server of MIG-Ace 0.3.1, which this project has installed.' });
         expect(statusOf({ source: 'bundled', version: '0.4.0', module: 'x' })).toEqual({
