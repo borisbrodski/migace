@@ -156,7 +156,12 @@ describe('The language server to start', () => {
         expect(statusOf(server, { state: 'building' })).toEqual({
             text: 'MIG-Ace 0.3.1: names are not checked yet', tooltip: `${base}\nThe names of tables and columns are not checked yet: the schema before this snippet is being built.`,
         });
-        expect(statusOf(server, { state: 'checked' })).toEqual({ text: 'MIG-Ace 0.3.1', tooltip: `${base}\nThe names of tables and columns are checked.` });
+        // A snippet that is only opened costs nothing: its names wait for an edit or a look.
+        expect(statusOf(server, { state: 'waiting' })).toEqual({
+            text: 'MIG-Ace 0.3.1: basic support',
+            tooltip: `${base}\nBasic support: the names of tables and columns are checked with your first edit, or when you have looked at this snippet for five seconds.`,
+        });
+        expect(statusOf(server, { state: 'checked' })).toEqual({ text: 'MIG-Ace 0.3.1', tooltip: `${base}\nFull support: the names of tables and columns are checked.` });
         expect(statusOf(server, { state: 'unchecked', reason: 'the project has no baseline' })).toEqual({
             text: 'MIG-Ace 0.3.1: names are not checked', tooltip: `${base}\nThe names of tables and columns are not checked: the project has no baseline.`,
         });

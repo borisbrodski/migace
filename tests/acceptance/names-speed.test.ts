@@ -68,14 +68,16 @@ describe('The names in an editor on a schema of 200 tables', () => {
         };
         await editor.sendRequest('initialize', { processId: process.pid, rootUri: pathToFileURL(folder).href, workspaceFolders: [{ uri: pathToFileURL(folder).href, name: 'bookshop' }], capabilities: {} });
         await editor.sendNotification('initialized', {});
+        let version = 1;
         const opened = performance.now();
         await editor.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'migql', version: 1, text: snippet() } });
+        // The names start with the first edit.
+        await editor.sendNotification('textDocument/didChange', { textDocument: { uri, version: ++version }, contentChanges: [{ text: snippet() }] });
         await until(() => states.some(each => each.state === 'checked'));
         const built = Math.round(performance.now() - opened);
 
         // The author mistypes the column in the last part, and corrects it: each time the names are checked anew.
         const took: number[] = [];
-        let version = 1;
         for (let round = 1; round <= 3; round++) {
             for (const [column, wrong] of [[`note_${round}x`, true], ['note_5', false]] as const) {
                 const fits = (each: { at: number, messages: string[] }) => each.at > typed && each.messages.some(message => message.includes(`has no column note_${round}x`)) === wrong;

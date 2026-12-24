@@ -6,11 +6,15 @@ type Range = { start: { line: number, character: number }, end: { line: number, 
 export interface NamesOfAFile {
     parts: Range[];
     before: Array<SchemaNames | undefined>;
+    /** The names behind each part, where the part ran in the database of the one who worked them out. */
+    after?: Array<SchemaNames | undefined>;
+    /** Whether the run reached each part. A part that it did not reach keeps the names that were known for completion, and they are not checked. */
+    reached?: boolean[];
 }
 
 /**
  * The tables and columns that exist when a run reaches a part, for the files that somebody has worked out: completion
- * offers them. The store is empty until somebody fills it; a language server that knows the commands does, with a
+ * offers them, and a name that is among them gets a colour. The store is empty until somebody fills it; a language server that knows the commands does, with a
  * database of its own. Without names, completion offers what it offers without them.
  */
 export class NamesOfParts {
@@ -28,7 +32,18 @@ export class NamesOfParts {
     /** The names that the part meets in whose lines a line stands, counted from 0. */
     at(uri: string, line: number): SchemaNames | undefined {
         const names = this.byFile.get(uri);
-        const index = names?.parts.findIndex(part => line >= part.start.line && line <= part.end.line) ?? -1;
+        const index = this.indexOf(names, line);
         return index < 0 ? undefined : names!.before[index];
+    }
+
+    /** The names before and behind the part in whose lines a line stands, each where it is known, for a part that the run reached. */
+    around(uri: string, line: number): { before?: SchemaNames, after?: SchemaNames } {
+        const names = this.byFile.get(uri);
+        const index = this.indexOf(names, line);
+        return index < 0 || names!.reached?.[index] === false ? {} : { before: names!.before[index], after: names!.after?.[index] };
+    }
+
+    private indexOf(names: NamesOfAFile | undefined, line: number): number {
+        return names?.parts.findIndex(part => line >= part.start.line && line <= part.end.line) ?? -1;
     }
 }

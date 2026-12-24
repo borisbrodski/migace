@@ -124,7 +124,7 @@ export function serverOf(project: string | undefined, bundled: string): Server {
 
 /** How far the names of tables and columns of a file are, as its language server says with the notification `migace/names`. */
 export interface Names {
-    state: 'building' | 'checked' | 'unchecked' | 'off';
+    state: 'waiting' | 'building' | 'checked' | 'unchecked' | 'off';
     reason?: string;
 }
 
@@ -144,10 +144,15 @@ export function statusOf(server: Server, names?: Names): { text: string, tooltip
     }
     const why = names.reason === undefined ? '' : `: ${/[.!?]$/.test(names.reason) ? names.reason : `${names.reason}.`}`;
     switch (names.state) {
+        case 'waiting':
+            return {
+                text: `${text}: basic support`,
+                tooltip: `${tooltip}\nBasic support: the names of tables and columns are checked with your first edit, or when you have looked at this snippet for five seconds.`,
+            };
         case 'building':
             return { text: `${text}: names are not checked yet`, tooltip: `${tooltip}\nThe names of tables and columns are not checked yet: the schema before this snippet is being built.` };
         case 'checked':
-            return { text, tooltip: `${tooltip}\nThe names of tables and columns are checked.` };
+            return { text, tooltip: `${tooltip}\nFull support: the names of tables and columns are checked.` };
         default:
             return { text: `${text}: names are ${names.state === 'off' ? 'off' : 'not checked'}`, tooltip: `${tooltip}\nThe names of tables and columns are not checked${why}` };
     }

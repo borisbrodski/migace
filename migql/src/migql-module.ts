@@ -17,6 +17,7 @@ import { MigqlValueConverter } from './migql-value-converter.js';
 import { MigqlIndexManager } from './references/migql-index-manager.js';
 import { MigqlLinker } from './references/migql-linker.js';
 import { MigqlScopeComputation } from './references/migql-scope-computation.js';
+import { MigqlSemanticTokenProvider } from './lsp/migql-semantic-token-provider.js';
 import { MigqlScopeProvider } from './references/migql-scope-provider.js';
 import { MigqlServiceRegistry } from './migql-service-registry.js';
 import { ReleaseGuard } from './releases/project-guard.js';
@@ -43,6 +44,7 @@ export const MigqlModule: Module<MigqlServices, PartialLangiumServices & MigqlAd
         HoverProvider: services => new MigqlHoverProvider(services),
         CompletionProvider: services => new MigqlCompletionProvider(services),
         CodeActionProvider: services => new MigqlCodeActionProvider(services),
+        SemanticTokenProvider: services => new MigqlSemanticTokenProvider(services),
         NamesOfParts: () => new NamesOfParts(),
     },
     references: {

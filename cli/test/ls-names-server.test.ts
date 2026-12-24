@@ -9,7 +9,7 @@ import { ProjectsOfAnEditor, showProjectFindings } from '../src/ls-findings.js';
 import { NamesOfAnEditor, showNames } from '../src/ls-names.js';
 import { bookshopCopy, temporaryFolder } from './support.js';
 
-interface Published { uri: string, diagnostics: Array<{ message: string, severity: number, source?: string, range: { start: { line: number, character: number } } }> }
+interface Published { uri: string, diagnostics: Array<{ message: string, severity: number, source?: string, tags?: number[], range: { start: { line: number, character: number }, end: { line: number, character: number } } }> }
 interface State { uri: string, state: string, reason?: string }
 
 const NEW = 'migrations/20261206-0900-order-note.migql.yaml';
@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 /** A language server in this process that shows the findings of mig compile and the names, with an editor at its other end. */
-async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => NamesOfAnEditor = names => names) {
+async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => NamesOfAnEditor = names => names, look = 60_000, pause = 20) {
     const toServer = new PassThrough();
     const fromServer = new PassThrough();
     const server = startServer(toServer, fromServer);
@@ -32,7 +32,7 @@ async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => N
     started.push(real);
     const names = wrapped(real);
     showProjectFindings(server, projects, 20);
-    showNames(server, names, 20);
+    showNames(server, names, pause, look);
     const editor: MessageConnection = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
     const published: Published[] = [];
     const states: State[] = [];
@@ -44,30 +44,64 @@ async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => N
     editor.onNotification('window/showMessage', (each: { message: string }) => (messages.push(each.message), wake()));
     const logged: string[] = [];
     editor.onNotification('window/logMessage', (each: { message: string }) => (logged.push(each.message), wake()));
+    // An editor that shows progress and asks for the colours again when the server says so.
+    const progress: string[] = [];
+    let recoloured = 0;
+    editor.onRequest('window/workDoneProgress/create', () => null);
+    editor.onNotification('$/progress', (each: { value: { kind: string, title?: string } }) => (progress.push(`${each.value.kind}${each.value.title === undefined ? '' : `: ${each.value.title}`}`), wake()));
+    editor.onRequest('workspace/semanticTokens/refresh', () => (recoloured++, wake(), null));
     editor.listen();
-    await editor.sendRequest('initialize', { processId: process.pid, rootUri: uriOfFile(folder), workspaceFolders: [{ uri: uriOfFile(folder), name: 'project' }], capabilities: {} });
+    await editor.sendRequest('initialize', {
+        processId: process.pid, rootUri: uriOfFile(folder), workspaceFolders: [{ uri: uriOfFile(folder), name: 'project' }],
+        capabilities: { window: { workDoneProgress: true }, workspace: { semanticTokens: { refreshSupport: true } } },
+    });
     await editor.sendNotification('initialized', {});
     const versions = new Map<string, number>();
+    /** Waits for something that the server brings about. What does not come within half a minute does not come: the test fails then, and does not hang. */
     const until = async <T>(found: () => T | undefined): Promise<T> => {
-        for (;;) {
+        for (const began = performance.now(); performance.now() - began < 30_000;) {
             const result = found();
             if (result !== undefined) {
                 return result;
             }
             await new Promise<void>(resolve => { waiting = resolve; setTimeout(resolve, 50); });
         }
+        throw new Error(`The editor waited half a minute, and it did not happen: ${String(found)}`);
+    };
+    /** The editor opens a file, as it does for a file that the author only wants to see. */
+    const open = (file: string, text: string) => {
+        versions.set(file, 1);
+        return editor.sendNotification('textDocument/didOpen', { textDocument: { uri: uriOfFile(file), languageId: 'migql', version: 1, text } });
+    };
+    /** The editor closes a file. */
+    const close = (file: string) => {
+        versions.delete(file);
+        return editor.sendNotification('textDocument/didClose', { textDocument: { uri: uriOfFile(file) } });
     };
     return {
-        editor, states, messages, logged, until, server,
+        editor, states, messages, logged, until, server, progress,
+        recoloured: () => recoloured,
+        /** The colours that the editor gets for a file: one entry for each name with a colour. */
+        colours: async (file: string) => (await editor.sendRequest<{ data: number[] }>('textDocument/semanticTokens/full', { textDocument: { uri: uriOfFile(file) } })).data.length / 5,
+        /** What is grey in a file: each as the lines it covers, counted from 1, and its message. */
+        grey: (file: string) => (published.filter(each => each.uri === uriOfFile(file)).at(-1)?.diagnostics ?? []).filter(each => each.severity === 4 && each.tags?.includes(1))
+            .map(each => `${each.range.start.line + 1}-${each.range.end.line + 1}: ${each.message}`),
         /** The editor says that a file changed on the disk, as it does for a file that was saved. */
         save: (file: string) => editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(file), type: 2 }] }),
-        type(file: string, text: string) {
-            const version = (versions.get(file) ?? 0) + 1;
+        open, close,
+        /** The editor asks a question about a file, as it does for a file that it shows. */
+        ask: (file: string) => editor.sendRequest('textDocument/foldingRange', { textDocument: { uri: uriOfFile(file) } }),
+        /** The author types: the editor opens the file if it is not open, and reports the text as changed. */
+        async type(file: string, text: string) {
+            if (!versions.has(file)) {
+                await open(file, text);
+            }
+            const version = versions.get(file)! + 1;
             versions.set(file, version);
-            return version === 1
-                ? editor.sendNotification('textDocument/didOpen', { textDocument: { uri: uriOfFile(file), languageId: 'migql', version, text } })
-                : editor.sendNotification('textDocument/didChange', { textDocument: { uri: uriOfFile(file), version }, contentChanges: [{ text }] });
+            await editor.sendNotification('textDocument/didChange', { textDocument: { uri: uriOfFile(file), version }, contentChanges: [{ text }] });
         },
+        /** The states of the names that the editor was told for a file, in their order. */
+        told: (file: string) => states.filter(each => each.uri === uriOfFile(file)).map(each => each.state),
         /** The messages that the editor shows for a file, once what the server published last fits. */
         shown: (file: string, fits: (messages: string[]) => boolean) => until(() => {
             const last = published.filter(each => each.uri === uriOfFile(file)).at(-1)?.diagnostics.map(each => each.message);
@@ -98,7 +132,7 @@ describe('A language server that knows the names of a schema', () => {
 
         expect(await shown(file, messages => messages.length > 0)).toEqual([NO_TABLE]);
         expect(last(file)[0]).toMatchObject({ severity: 1, source: 'MIG-Ace names', range: { start: { line: 6, character: 17 } } });
-        expect(states.filter(each => each.uri === uriOfFile(file)).map(each => each.state)).toEqual(['building', 'checked']);
+        expect(states.filter(each => each.uri === uriOfFile(file)).map(each => each.state)).toEqual(['waiting', 'building', 'checked']);
 
         await type(file, snippet('alter table orders add column note varchar(200)', 'update order_item set quantity = 1'));
         expect(await shown(file, messages => messages.length === 0)).toEqual([]);
@@ -125,7 +159,7 @@ describe('A language server that knows the names of a schema', () => {
         expect(await shown(file, messages => messages.length > 0)).toEqual(['Expected a name, but the value ends here.']);
         expect(await completion(5, 6)).toEqual(expect.arrayContaining(['when:', 'phase:', 'doc:']));
         expect(await completion(4, 10)).toEqual(expect.arrayContaining(['update', 'alter', 'insert']));
-        expect(states.map(each => each.state)).toEqual(['building']);
+        expect(states.map(each => each.state)).toEqual(['waiting', 'building']);
         release();
         await state(file, 'checked');
     }, 30_000);
@@ -190,7 +224,7 @@ describe('A language server that knows the names of a schema', () => {
         await type(file, snippet('update orders set status = status'));
         await state(file, 'checked');
 
-        expect(states.map(each => path.basename(each.uri))).toEqual(['20261206-0900-order-note.migql.yaml', '20261206-0900-order-note.migql.yaml']);
+        expect(states.map(each => path.basename(each.uri))).toEqual(Array(3).fill('20261206-0900-order-note.migql.yaml'));
     });
 
     test('a saved project file counts for every snippet that is open: nobody has to type', async () => {
@@ -240,39 +274,249 @@ describe('A language server that knows the names of a schema', () => {
         await until(() => (findings.of(uriOfFile(file)).length === 0 ? true : undefined));
         expect(server.migql.lsp.NamesOfParts.at(uriOfFile(file), 4)).toBeUndefined();
     });
+});
 
-    test('a snippet that is open when the names start waits a moment longer: the first answers of the server come first', async () => {
+// The owner, 24 December 2026: "What I don't want is full CPU load on file open. Suppose someone opens 10 or more files
+// looking for some snippet." The names of a file start with its first edit or after a look of five seconds.
+describe('A snippet that is opened costs nothing', () => {
+    /** Names that count how often they are worked out. */
+    const counted = () => {
+        const calls: string[] = [];
+        const wrapped = (names: NamesOfAnEditor) => Object.assign(Object.create(names) as NamesOfAnEditor, {
+            of: (...args: Parameters<NamesOfAnEditor['of']>) => (calls.push(path.basename(args[1])), names.of(...args)),
+        });
+        return { calls, wrapped };
+    };
+    const TEXT = snippet('update orders set status = status');
+    /** The text of the second and of the third snippet: a name and a uid of its own. */
+    const textOf = (file: string) => TEXT.replace('20261206-0900-order-note', path.basename(file, '.migql.yaml'))
+        .replace(/uid: \S+/, `uid: 01JG00000000000000000000${path.basename(file).includes('second') ? '1A' : '1B'}`);
+    /** The bookshop with three new snippets. */
+    const bookshopWithThree = () => {
+        const { folder, file } = bookshopWithSnippet();
+        const [second, third] = ['20261207-0900-second', '20261208-0900-third'].map(name => path.join(folder, 'migrations', `${name}.migql.yaml`));
+        [second, third].forEach(each => fs.writeFileSync(each, textOf(each)));
+        return { folder, files: [file, second, third] };
+    };
+    const pause = (milliseconds: number) => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+    test('it is told that its names wait, and nothing is worked out, however long it is open', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { calls, wrapped } = counted();
+        const { open, ask, state, told } = await editorWith(folder, wrapped);
+
+        await open(file, TEXT);
+        await ask(file);
+        await state(file, 'waiting');
+        await pause(300);
+
+        expect(told(file)).toEqual(['waiting']);
+        expect(calls).toEqual([]);
+        expect(fs.existsSync(path.join(folder, '.migace/state'))).toBe(false);
+    });
+
+    test('the first edit starts its names at once', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { open, type, state, told } = await editorWith(folder);
+        await open(file, TEXT);
+        await state(file, 'waiting');
+
+        await type(file, snippet('update orders set status = upper(status)'));
+
+        await state(file, 'checked');
+        expect(told(file)).toEqual(['waiting', 'building', 'checked']);
+    });
+
+    test('the file that the author looks at gets its names after the time of a look; the files passed by get none', async () => {
+        const { folder, files } = bookshopWithThree();
+        const { calls, wrapped } = counted();
+        const { open, ask, state, told } = await editorWith(folder, wrapped, 300);
+
+        for (const file of files) {
+            await open(file, fs.readFileSync(file, 'utf8'));
+            await ask(file);
+        }
+        await state(files[2], 'checked');
+        await pause(400);
+
+        expect(files.map(told)).toEqual([['waiting'], ['waiting'], ['waiting', 'building', 'checked']]);
+        expect(calls).toEqual(['20261208-0900-third.migql.yaml']);
+    });
+
+    test('more questions about the file that is looked at do not start the look again', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { open, ask, states } = await editorWith(folder, names => names, 400);
+        await open(file, TEXT);
+
+        const began = performance.now();
+        while (!states.some(each => each.state === 'checked') && performance.now() - began < 10_000) {
+            await ask(file);
+            await pause(100);
+        }
+
+        expect(states.map(each => each.state)).toEqual(['waiting', 'building', 'checked']);
+    });
+
+    test('a question about another file ends the look, and so does the closing of the file', async () => {
+        const { folder, files } = bookshopWithThree();
+        const { calls, wrapped } = counted();
+        const { open, ask, close, editor } = await editorWith(folder, wrapped, 300);
+        await open(files[0], TEXT);
+        await open(files[1], textOf(files[1]));
+
+        await ask(files[0]);
+        // The project file is no snippet, and the author looks at it now.
+        await editor.sendRequest('textDocument/foldingRange', { textDocument: { uri: uriOfFile(path.join(folder, 'migace.yaml')) } }).catch(() => undefined);
+        await ask(files[1]);
+        await close(files[1]);
+        await pause(700);
+
+        expect(calls).toEqual([]);
+    });
+
+    test('an edit of the file that is looked at, and a look at a file whose names have started, work nothing out a second time', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { calls, wrapped } = counted();
+        const { open, ask, type, state, editor } = await editorWith(folder, wrapped, 300);
+        await open(file, TEXT);
+        await ask(file);
+
+        await type(file, TEXT);
+        await state(file, 'checked');
+        await pause(500);
+        // The author looks at the project file, and comes back.
+        await editor.sendRequest('textDocument/foldingRange', { textDocument: { uri: uriOfFile(path.join(folder, 'migace.yaml')) } }).catch(() => undefined);
+        await ask(file);
+        await pause(500);
+
+        expect(calls).toEqual(['20261206-0900-order-note.migql.yaml']);
+    });
+
+    test('a snippet that is closed right after an edit is not worked out', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { calls, wrapped } = counted();
+        const { type, close } = await editorWith(folder, wrapped, 60_000, 300);
+
+        await type(file, TEXT);
+        await close(file);
+        await pause(700);
+
+        expect(calls).toEqual([]);
+    });
+
+    test('closed and opened again, a snippet waits again; a saved project file counts for the snippets whose names have started only', async () => {
+        const { folder, files } = bookshopWithThree();
+        const { open, type, close, save, state, told, until, states } = await editorWith(folder);
+        await type(files[0], TEXT);
+        await state(files[0], 'checked');
+        await open(files[1], textOf(files[1]));
+        await state(files[1], 'waiting');
+
+        await close(files[0]);
+        await open(files[0], TEXT);
+        await until(() => (told(files[0]).at(-1) === 'waiting' ? true : undefined));
+        await type(files[0], TEXT);
+        await until(() => (told(files[0]).at(-1) === 'checked' ? true : undefined));
+        fs.appendFileSync(path.join(folder, 'migace.yaml'), '\neditor:\n  schema-state: off\n');
+        await save(path.join(folder, 'migace.yaml'));
+        await until(() => (states.some(each => each.state === 'off') ? true : undefined));
+        await pause(200);
+
+        expect(told(files[0])).toEqual(['waiting', 'building', 'checked', 'waiting', 'building', 'checked', 'off']);
+        expect(told(files[1])).toEqual(['waiting']);
+    });
+
+    test('a snippet that the editor asked about before the names listened is the one that is looked at', async () => {
         const { folder, file } = bookshopWithSnippet();
         const toServer = new PassThrough();
         const fromServer = new PassThrough();
         const server = startServer(toServer, fromServer);
         const editor: MessageConnection = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
-        const states: Array<State & { at: number }> = [];
-        editor.onNotification('migace/names', (each: State) => states.push({ ...each, at: performance.now() }));
+        const states: State[] = [];
+        editor.onNotification('migace/names', (each: State) => states.push(each));
         editor.listen();
         await editor.sendRequest('initialize', { processId: process.pid, rootUri: uriOfFile(folder), workspaceFolders: [{ uri: uriOfFile(folder), name: 'project' }], capabilities: {} });
         await editor.sendNotification('initialized', {});
-        await editor.sendNotification('textDocument/didOpen', { textDocument: { uri: uriOfFile(file), languageId: 'migql', version: 1, text: snippet('update orders set status = status') } });
-        // The editor asks something, so that the server has surely taken the file.
-        await editor.sendRequest('textDocument/hover', { textDocument: { uri: uriOfFile(file) }, position: { line: 0, character: 0 } });
+        await editor.sendNotification('textDocument/didOpen', { textDocument: { uri: uriOfFile(file), languageId: 'migql', version: 1, text: TEXT } });
+        await editor.sendRequest('textDocument/foldingRange', { textDocument: { uri: uriOfFile(file) } });
         const names = new NamesOfAnEditor(PGLITE, new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() }), { memory: () => 0 });
         started.push(names);
 
-        const began = performance.now();
-        showNames(server, names, 20, 600);
+        showNames(server, names, 20, 200);
         while (!states.some(each => each.state === 'checked')) {
-            await new Promise(resolve => setTimeout(resolve, 20));
-        }
-        const typed = performance.now();
-        await editor.sendNotification('textDocument/didChange', { textDocument: { uri: uriOfFile(file), version: 2 }, contentChanges: [{ text: snippet('update orders set status = upper(status)') }] });
-        while (states.filter(each => each.state === 'checked').length < 1 || performance.now() - typed < 300) {
-            await new Promise(resolve => setTimeout(resolve, 20));
+            await pause(20);
         }
 
-        expect(states[0].state).toBe('building');
-        expect(states[0].at - began).toBeGreaterThanOrEqual(590);
-        // What is typed later waits the usual moment only: the names were there again well within the 300 ms.
-        expect(server.migql.lsp.NamesOfParts.at(uriOfFile(file), 4)).toBeDefined();
+        expect(states.map(each => each.state)).toEqual(['waiting', 'building', 'checked']);
         editor.dispose();
     });
 });
+
+// The owner, 24 December 2026: "notify the user of the state of the full support/basic support using for example
+// dynamic syntax highlighting of specific keywords or grey out text". Chosen: colours for checked names, grey for a
+// part that stays unchecked, and the progress of the protocol while the state is built.
+describe('How far the support of a snippet is, shown in its text', () => {
+    test('while the state is built the editor shows progress; with the names it is asked to colour again, and the names that are checked have colours', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { open, type, state, progress, recoloured, colours, until } = await editorWith(folder);
+        await open(file, snippet('update orders set status = status'));
+        await state(file, 'waiting');
+        expect(await colours(file)).toBe(0);
+        expect(progress).toEqual([]);
+
+        await type(file, snippet('update orders set status = status'));
+        await state(file, 'checked');
+        await until(() => (recoloured() > 0 && progress.includes('end') ? true : undefined));
+
+        expect(progress).toEqual(['begin: MIG-Ace: reading the names of the schema', 'end']);
+        // The table once, the column twice.
+        expect(await colours(file)).toBe(3);
+        // The state is there now: another edit shows no progress, and the colours follow the text.
+        const before = recoloured();
+        await type(file, snippet('update orders set status = status where id = 1'));
+        await until(() => (recoloured() > before ? true : undefined));
+        expect(await colours(file)).toBe(4);
+        expect(progress).toHaveLength(2);
+        // A column that the part creates has its colour from the names behind the part.
+        const again = recoloured();
+        await type(file, snippet('alter table orders add column note varchar(200)'));
+        await until(() => (recoloured() > again ? true : undefined));
+        expect(await colours(file)).toBe(2);
+    });
+
+    test('a part that stands behind a broken part is grey, and plain again when the part before it is mended', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { type, shown, grey, colours, until } = await editorWith(folder);
+
+        await type(file, snippet('update order_items set quantity = 1', 'update orders set status = status', 'update orders set status = status'));
+        await shown(file, messages => messages.includes(NO_TABLE));
+        await until(() => (grey(file).length > 0 ? true : undefined));
+
+        expect(grey(file)).toEqual(['6-7: The names of this part are not checked.', '8-9: The names of this part are not checked.']);
+        // Nothing in the grey parts has a colour: in the broken part the table is wrong and the column unknown.
+        expect(await colours(file)).toBe(0);
+        await type(file, snippet('update order_item set quantity = 1', 'update orders set status = status', 'update orders set status = status'));
+        await shown(file, messages => messages.length === 0);
+        expect(grey(file)).toEqual([]);
+        expect(await colours(file)).toBe(8);
+    });
+
+    test('a snippet whose names are not checked at all is grey as a whole, with the reason; names that are switched off leave the text as it is', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        fs.rmSync(path.join(folder, 'baselines'), { recursive: true });
+        const { type, state, grey, until, shown } = await editorWith(folder);
+        const text = snippet('update orders set status = status');
+
+        await type(file, text);
+        await state(file, 'unchecked');
+        await until(() => (grey(file).length > 0 ? true : undefined));
+        expect(grey(file)).toEqual([`1-${text.split('\n').length}: The names of this snippet are not checked: the project has no baseline.`]);
+
+        fs.appendFileSync(path.join(folder, 'migace.yaml'), '\neditor:\n  schema-state: off\n');
+        await type(file, `${text}\n`);
+        await state(file, 'off');
+        await shown(file, messages => messages.every(each => !each.startsWith('The names of')));
+        expect(grey(file)).toEqual([]);
+    });
+});
+

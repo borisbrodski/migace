@@ -5,7 +5,7 @@ import { partsOfSnippet, readReleases, type SnippetPart, statementsOf } from '@o
 import {
     copyLine, doneParts, hasLedger, loadStatements, type MissingName, openForNames, psqlCommand, runParts, StatementFailed, statesOfParts, withoutRestrict,
 } from '@openbrod/migace-postgresql';
-import { checkAgain, onSaved, onTyped, openFiles, type StartedServer, typedText, uriOfFile } from '@openbrod/migace-migql/server';
+import { checkAgain, onAsked, onClosed, onEdited, onSaved, onTyped, openFiles, refreshColours, showProgress, type StartedServer, typedText, uriOfFile } from '@openbrod/migace-migql/server';
 import { slashes } from './compile-command.js';
 import { UsageError } from './errors.js';
 import type { ProjectsOfAnEditor } from './ls-findings.js';
@@ -30,12 +30,45 @@ export interface NameFinding {
     source: 'MIG-Ace names';
 }
 
+/**
+ * Text whose names are not checked, for a reason that lasts: an editor shows it grey. In the protocol that is a
+ * finding of the kind "hint", 4, with the tag "unnecessary", 1; it stands in no list of problems.
+ */
+export interface GreyText {
+    range: Range;
+    severity: 4;
+    tags: [1];
+    message: string;
+    source: 'MIG-Ace names';
+}
+
+/**
+ * What is grey in a snippet: each part that the run did not reach, and the whole text of a snippet whose names are
+ * not checked at all. Names that are switched off leave the text as it is: the author, or a limit, decided that.
+ */
+export function greyOf(found: NamesOfASnippet, text: string | undefined): GreyText[] {
+    const grey = (range: Range, message: string): GreyText => ({ range, severity: 4, tags: [1], message, source: 'MIG-Ace names' });
+    if (found.off) {
+        return [];
+    }
+    if (found.unchecked !== undefined) {
+        const lines = (text ?? '').split('\n');
+        return text === undefined ? []
+            : [grey({ start: { line: 0, character: 0 }, end: { line: lines.length - 1, character: lines.at(-1)!.length } }, `The names of this snippet are not checked: ${sentence(found.unchecked)}`)];
+    }
+    return found.parts.flatMap((range, index) => (found.reached?.[index] === false ? [grey(range, 'The names of this part are not checked.')] : []));
+}
+
 /** What an editor knows about the names in a snippet. */
 export interface NamesOfASnippet {
     /** The names that each part meets, by the index of the part. Empty when the names are not checked. */
     before: Array<SchemaNames | undefined>;
     /** Where each part stands, by its index: an editor finds the part of a place with it. */
     parts: Range[];
+    /** The names behind each part that ran here, by the index of the part. */
+    after?: Array<SchemaNames | undefined>;
+    /** Whether the run reached each part: the names of a part that it did not reach are not checked. */
+    reached?: boolean[];
     findings: NameFinding[];
     /** Why the names of the snippet are not checked at all. */
     unchecked?: string;
@@ -252,9 +285,15 @@ export class NamesOfAnEditor {
             return off(`the language server uses more than ${megabytes} MB of memory, the limit of editor.schema-state-memory.`);
         }
         const before: Array<SchemaNames | undefined> = target.parts.map(() => undefined);
+        const after: Array<SchemaNames | undefined> = target.parts.map(() => undefined);
+        const reached = target.parts.map(() => true);
+        const last = run.stopped?.part ?? edited.length;
         edited.forEach((each, place) => {
             if (each.index !== undefined) {
+                const ran = place < last && !run.undecided.includes(place);
                 before[each.index] = run.before[place];
+                after[each.index] = ran ? run.before[place + 1] ?? run.after : undefined;
+                reached[each.index] &&= ran || place === last;
             }
         });
         const text = texts(file) ?? fs.readFileSync(file, 'utf8');
@@ -279,7 +318,7 @@ export class NamesOfAnEditor {
                 findings.push(note(target.parts[behind.index!], `The names of this part and of the parts behind it are not checked: ${at.snippet}, part ${at.part} ${fails}`));
             }
         }
-        return { before, parts: target.parts.map(part => part.range), findings, from: state.from };
+        return { before, after, reached, parts: target.parts.map(part => part.range), findings, from: state.from };
     }
 
     private statesOf(folder: string): SchemaStates {
@@ -350,8 +389,11 @@ const SNIPPET_ENDING = '.migql.yaml';
 /** What an editor is told about the names of a file, with the notification `migace/names`. */
 export interface StateOfNames {
     uri: string;
-    /** `building`: not checked yet. `checked`. `unchecked`: not checked, for the reason. `off`: switched off, for the reason. */
-    state: 'building' | 'checked' | 'unchecked' | 'off';
+    /**
+     * `waiting`: the file is open, and its names start with its first edit or when the author has looked at it for a time.
+     * `building`: not checked yet. `checked`. `unchecked`: not checked, for the reason. `off`: switched off, for the reason.
+     */
+    state: 'waiting' | 'building' | 'checked' | 'unchecked' | 'off';
     reason?: string;
 }
 
@@ -359,22 +401,24 @@ export interface StateOfNames {
  * Lets a language server check and complete the names of tables and columns: when the author has typed in a snippet,
  * and has paused for a moment, the names that its parts meet are worked out, the findings about them are shown with
  * the other findings of the file, and completion gets the names. One file is worked on at a time, because a project
- * has one database. The editor is told with `migace/names` how far the names of a file are. `pauseAtTheStart` is the
- * pause for a snippet that is open when this starts.
+ * has one database. The editor is told with `migace/names` how far the names of a file are.
+ *
+ * A snippet that is only opened costs nothing: an author who opens ten files to find one gets ten plain files. The
+ * names of a file start with its first edit, or when the author has looked at it for the time `look`: the file that
+ * is looked at is the one about which the editor asked last.
  */
-export function showNames(server: StartedServer, names: NamesOfAnEditor, pause = 150, pauseAtTheStart = 1500): void {
+export function showNames(server: StartedServer, names: NamesOfAnEditor, pause = 150, look = 5000): void {
     const findings = server.migql.validation.NameFindings;
     const known = server.migql.lsp.NamesOfParts;
     const connection = server.shared.lsp.Connection;
     const waiting = new Map<string, ReturnType<typeof setTimeout>>();
-    const told = new Map<string, string>();
+    const told = new Map<string, StateOfNames>();
     const said = new Set<string>();
     let working: Promise<void> = Promise.resolve();
 
     const tell = (state: StateOfNames): void => {
-        const text = JSON.stringify(state);
-        if (told.get(state.uri) !== text) {
-            told.set(state.uri, text);
+        if (JSON.stringify(told.get(state.uri)) !== JSON.stringify(state)) {
+            told.set(state.uri, state);
             void connection?.sendNotification('migace/names', state);
         }
     };
@@ -384,39 +428,75 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
             return;
         }
         const uri = uriOfFile(file);
-        if (!told.has(uri)) {
+        let done = (): void => undefined;
+        if ((told.get(uri)?.state ?? 'waiting') === 'waiting') {
             tell({ uri, state: 'building' });
+            done = showProgress(server, 'MIG-Ace: reading the names of the schema');
         }
         try {
             await names.of(folder, file, each => typedText(server, each), async found => {
-                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before } : undefined);
+                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, after: found.after, reached: found.reached } : undefined);
                 tell({ uri, state: found.off ? 'off' : found.unchecked === undefined ? 'checked' : 'unchecked', ...(found.unchecked === undefined ? {} : { reason: found.unchecked }) });
                 if (found.off && !said.has(found.unchecked!)) {
                     said.add(found.unchecked!);
                     // A message that asks nothing: 3 is the kind "information" of the protocol.
                     void connection?.sendNotification('window/showMessage', { type: 3, message: `MIG-Ace does not check the names of tables and columns: ${found.unchecked!}` });
                 }
-                await checkAgain(server, findings.set([uri], new Map(found.findings.length > 0 ? [[uri, found.findings]] : [])));
+                const shown = [...found.findings, ...greyOf(found, typedText(server, file))];
+                await checkAgain(server, findings.set([uri], new Map(shown.length > 0 ? [[uri, shown]] : [])));
+                // A name that is checked has a colour: the editor asks for the colours again.
+                refreshColours(server);
             });
         } catch (error) {
             // A defect here must not end the server: the checks of the file itself go on.
             connection?.console.error(`MIG-Ace could not work out the names of ${file}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+        } finally {
+            done();
         }
     };
     const schedule = (file: string, after = pause): void => {
-        if (!file.endsWith(SNIPPET_ENDING)) {
-            return;
-        }
         clearTimeout(waiting.get(file));
         waiting.set(file, setTimeout(() => {
             waiting.delete(file);
             working = working.then(() => check(file));
         }, after));
     };
-    onTyped(server, file => schedule(file));
-    // A snippet that is open already waits longer: the editor has just started the server and asks its first
-    // questions, and a database that starts takes a processor from the answers.
-    openFiles(server).forEach(file => schedule(file, pauseAtTheStart));
+    const isSnippetOfAProject = (file: string): boolean => file.endsWith(SNIPPET_ENDING) && findProject(path.dirname(file)) !== undefined;
+    // Opening a snippet costs nothing: its names start with its first edit, or when the author has looked at it for a time.
+    const started = new Set<string>();
+    let looking: { file: string, timer?: ReturnType<typeof setTimeout> } | undefined;
+    const start = (file: string, after = pause): void => {
+        if (file.endsWith(SNIPPET_ENDING)) {
+            started.add(file);
+            schedule(file, after);
+            // The look at this file has nothing left to start.
+            clearTimeout(looking?.file === file ? looking.timer : undefined);
+        }
+    };
+    const lookAt = (file: string | undefined): void => {
+        if (looking?.file === file) {
+            return;
+        }
+        clearTimeout(looking?.timer);
+        looking = file === undefined ? undefined
+            : { file, ...(started.has(file) || !isSnippetOfAProject(file) ? {} : { timer: setTimeout(() => start(file, 0), look) }) };
+    };
+    onEdited(server, file => start(file));
+    onTyped(server, file => {
+        if (!started.has(file) && isSnippetOfAProject(file)) {
+            tell({ uri: uriOfFile(file), state: 'waiting' });
+        }
+    });
+    onAsked(server, lookAt);
+    onClosed(server, file => {
+        started.delete(file);
+        clearTimeout(waiting.get(file));
+        waiting.delete(file);
+        if (looking?.file === file) {
+            lookAt(undefined);
+        }
+    });
+    openFiles(server).filter(isSnippetOfAProject).forEach(file => tell({ uri: uriOfFile(file), state: 'waiting' }));
     onSaved(server, file => {
         // A snippet that is gone takes what was known about its names with it: a new file of its name starts without.
         if (file.endsWith(SNIPPET_ENDING) && !fs.existsSync(file)) {
@@ -427,7 +507,7 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
         }
         // The project file, a file of schema/, a release file and a baseline decide the names of every snippet that is open.
         if (/\.(yaml|sql)$/.test(file)) {
-            openFiles(server).forEach(file => schedule(file));
+            openFiles(server).filter(file => started.has(file)).forEach(file => schedule(file));
         }
     });
 }

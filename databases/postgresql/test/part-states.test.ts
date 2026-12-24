@@ -48,7 +48,7 @@ describe('The names before each part of a snippet', () => {
     });
 
     test('a snippet without a part has no state, and changes nothing', async () => {
-        expect(await run(await bookshop())).toEqual({ before: [], undecided: [] });
+        expect(await run(await bookshop())).toMatchObject({ before: [], undecided: [] });
     });
 });
 
@@ -95,10 +95,26 @@ describe('A part that is not run', () => {
     test('stops the run with its reason: the parts behind it meet the state before it', async () => {
         const database = await bookshop();
 
-        const { before, stopped } = await run(database, ['alter table orders add column ship_by date'], undefined, ['alter table orders add column later text']);
+        const { before, after, stopped } = await run(database, ['alter table orders add column ship_by date'], undefined, ['alter table orders add column later text']);
 
         expect(stopped).toEqual({ part: 1, message: 'a native part for another database' });
         expect(before.map(names => columns(names, 'orders').length)).toEqual([3, 4, 4]);
+        // Nothing is known behind a run that stopped.
+        expect(after).toBeUndefined();
+    });
+
+    // The owner, 24 December 2026: a name that was checked gets a colour, also the name that the last part creates.
+    test('the names behind the last part are known too, when the run came to its end: an editor colours what a part creates', async () => {
+        const database = await bookshop();
+
+        const { after } = await run(database, ['alter table orders add column ship_by date'], ['create table review (id bigint primary key)']);
+        const rows = await run(database, ['update orders set note = null']);
+        const none = await run(database);
+
+        expect(columns(after!, 'orders')).toEqual(['id', 'total_cents', 'note', 'ship_by']);
+        expect(columns(after!, 'review')).toEqual(['id']);
+        expect(columns(rows.after!, 'orders')).toEqual(['id', 'total_cents', 'note']);
+        expect([...none.after!.keys()].sort()).toEqual(['customer', 'orders']);
     });
 });
 
@@ -260,15 +276,16 @@ describe('Reading the names', () => {
             return database.query(sql, parameters);
         } };
 
-        const { before } = await statesOfParts(counting, 'public', 'mig_', [
+        const { before, after } = await statesOfParts(counting, 'public', 'mig_', [
             part('alter table orders add column ship_by date'), part("update orders set note = 'x'"), part('delete from customer where id = 0'),
-            part("insert into customer (id, name) values (1, 'a')"), part('drop table customer'), part('  UPDATE orders set note = null'), part('select 1'),
+            part("insert into customer (id, name) values (1, 'a')"), part('drop table customer'), part('  UPDATE orders set note = null'), part('delete from orders'),
         ]);
 
         expect(before.map(names => `${names.has('customer') ? 'customer ' : ''}${columns(names, 'orders').length}`)).toEqual(['customer 3', 'customer 4', 'customer 4', 'customer 4', 'customer 4', '4', '4']);
         // Before the first part, and behind the two parts that change the structure.
         expect(reads).toBe(3);
         expect(before[2]).toBe(before[1]);
+        expect(after).toBe(before[6]);
     });
 
     test('is not left out behind a part of several statements when one of them changes the structure', async () => {

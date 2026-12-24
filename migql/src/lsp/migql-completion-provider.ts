@@ -1,4 +1,4 @@
-import { type AstNode, AstUtils, GrammarAST, type MaybePromise } from 'langium';
+import { AstUtils, GrammarAST, type MaybePromise } from 'langium';
 import { type CompletionAcceptor, type CompletionContext, DefaultCompletionProvider, type NextFeature } from 'langium/lsp';
 import { CompletionItemKind, InsertTextFormat } from 'vscode-languageserver';
 import { type Action, actionNamed } from '../actions/catalogue.js';
@@ -6,12 +6,12 @@ import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { commentOf } from '../grammar-comments.js';
 import { actionOf, parametersOf } from '../actions/parameters.js';
 import {
-    type ActionEntry, type ExpectRowsEntry, isActionEntry, isAlterTable, isCreateIndex, isDelete, isExpectRowsEntry, isInsert, isLetDefinition, isPart, isSelect, isUpdate, isVerifyEntry,
-    isWhenEntry,
+    type ActionEntry, type ExpectRowsEntry, isActionEntry, isExpectRowsEntry, isLetDefinition, isPart, isVerifyEntry, isWhenEntry,
 } from '../generated/ast.js';
 import type { MigqlServices } from '../migql-module.js';
 import { writtenName } from '../written-name.js';
 import type { NamesOfParts } from './names-of-parts.js';
+import { tablesAround } from './tables-around.js';
 import { BOUNDS, boundEntries } from '../expect-rows.js';
 import { ALIASES, FUNCTIONS } from '../functions.js';
 import { QUESTION_WORDS, QUESTIONS } from '../questions.js';
@@ -231,21 +231,6 @@ function placeOfAName(next: NextFeature): 'table' | 'column' | 'value' | undefin
         return undefined;
     }
     return next.property === 'table' ? 'table' : next.property === 'column' || next.property === 'columns' ? 'column' : undefined;
-}
-
-/** The tables of the statements around a node, the nearest first, each with the short name that the statement gives it. */
-function tablesAround(node: AstNode | undefined): Array<{ table: string, alias?: string }> {
-    const found: Array<{ table: string, alias?: string }> = [];
-    for (let current = node; current; current = current.$container) {
-        if (isUpdate(current) || isDelete(current) || isSelect(current)) {
-            if (current.table) {
-                found.push({ table: current.table, ...(current.alias ? { alias: current.alias } : {}) });
-            }
-        } else if ((isInsert(current) || isAlterTable(current) || isCreateIndex(current)) && current.table) {
-            found.push({ table: current.table });
-        }
-    }
-    return found;
 }
 
 /** The action in which the cursor stands. */

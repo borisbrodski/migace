@@ -634,58 +634,58 @@
     {
       "name": "server names: a file that is no snippet is worked on",
       "file": "cli/src/ls-names.ts",
-      "text": "        if (!file.endsWith(SNIPPET_ENDING)) {\n            return;\n        }\n",
-      "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "text": "        if (file.endsWith(SNIPPET_ENDING)) {\n            started.add(file);",
+      "replacement": "        if (true) {\n            started.add(file);",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "server names: \"not checked yet\" is not said",
       "file": "cli/src/ls-names.ts",
       "text": "            tell({ uri, state: 'building' });",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "server names: switched off is said every time",
       "file": "cli/src/ls-names.ts",
       "text": "            if (found.off && !said.has(found.unchecked!)) {",
       "replacement": "            if (found.off) {",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "server names: the findings are not shown",
       "file": "cli/src/ls-names.ts",
-      "text": "new Map(found.findings.length > 0 ? [[uri, found.findings]] : [])",
+      "text": "new Map(shown.length > 0 ? [[uri, shown]] : [])",
       "replacement": "new Map()",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "server names: completion gets no names",
       "file": "cli/src/ls-names.ts",
-      "text": "            known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before } : undefined);",
+      "text": "                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, after: found.after, reached: found.reached } : undefined);\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "server names: a saved file changes nothing",
       "file": "cli/src/ls-names.ts",
-      "text": "            openFiles(server).forEach(file => schedule(file));\n        }\n    });",
+      "text": "            openFiles(server).filter(file => started.has(file)).forEach(file => schedule(file));\n        }\n    });",
       "replacement": "        }\n    });",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "server names: a defect ends the work on names",
       "file": "cli/src/ls-names.ts",
       "text": "        } catch (error) {\n            // A defect here must not end the server: the checks of the file itself go on.\n            connection?.console.error(`MIG-Ace could not work out the names of",
       "replacement": "        } catch (error) {\n            await new Promise(() => undefined);\n            connection?.console.error(`MIG-Ace could not work out the names of",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "server names: the reason is not told",
       "file": "cli/src/ls-names.ts",
       "text": "...(found.unchecked === undefined ? {} : { reason: found.unchecked }) });",
       "replacement": "});",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "names of parts: the first line of a part is not its own",
@@ -738,7 +738,7 @@
     },
     {
       "name": "completion: the table of a query does not count",
-      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "file": "migql/src/lsp/tables-around.ts",
       "text": "        if (isUpdate(current) || isDelete(current) || isSelect(current)) {",
       "replacement": "        if (isUpdate(current) || isDelete(current)) {",
       "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
@@ -834,7 +834,7 @@
     {
       "name": "status bar: checked names say nothing",
       "file": "editors/vscode/src/project.ts",
-      "text": "return { text, tooltip: `${tooltip}\\nThe names of tables and columns are checked.` };",
+      "text": "return { text, tooltip: `${tooltip}\\nFull support: the names of tables and columns are checked.` };",
       "replacement": "return { text, tooltip };"
     },
     {
@@ -898,7 +898,7 @@
       "file": "cli/src/ls-names.ts",
       "text": "            findings.set([uri], new Map());\n            told.delete(uri);",
       "replacement": "            told.delete(uri);",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
     },
     {
       "name": "thread: a closed database is asked all the same",
@@ -985,11 +985,494 @@
       "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
     },
     {
-      "name": "server names: a snippet that is open at the start waits no longer than a key",
+      "name": "lazy names: an edit does not start the names",
       "file": "cli/src/ls-names.ts",
-      "text": "    openFiles(server).forEach(file => schedule(file, pauseAtTheStart));",
-      "replacement": "    openFiles(server).forEach(file => schedule(file));",
-      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+      "text": "    onEdited(server, file => start(file));",
+      "replacement": "    onEdited(server, () => undefined);",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: every question starts the look again",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (looking?.file === file) {\n            return;\n        }\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: a question about another file does not end the look",
+      "file": "cli/src/ls-names.ts",
+      "text": "        clearTimeout(looking?.timer);\n        looking = file === undefined",
+      "replacement": "        looking = file === undefined",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: a look at a file whose names have started works them out again",
+      "file": "cli/src/ls-names.ts",
+      "text": "started.has(file) || !isSnippetOfAProject(file) ? {}",
+      "replacement": "!isSnippetOfAProject(file) ? {}",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: a look takes no time",
+      "file": "cli/src/ls-names.ts",
+      "text": "setTimeout(() => start(file, 0), look)",
+      "replacement": "setTimeout(() => start(file, 0), 0)",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: an edit leaves the look running",
+      "file": "cli/src/ls-names.ts",
+      "text": "            clearTimeout(looking?.file === file ? looking.timer : undefined);\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: a closed snippet counts as started",
+      "file": "cli/src/ls-names.ts",
+      "text": "    onClosed(server, file => {\n        started.delete(file);",
+      "replacement": "    onClosed(server, file => {",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: a closed snippet keeps the work that waits",
+      "file": "cli/src/ls-names.ts",
+      "text": "        clearTimeout(waiting.get(file));\n        waiting.delete(file);\n        if (looking?.file === file) {",
+      "replacement": "        if (looking?.file === file) {",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: the closing of a file does not end the look",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (looking?.file === file) {\n            lookAt(undefined);\n        }\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: a snippet that is open already is not told to wait",
+      "file": "cli/src/ls-names.ts",
+      "text": "    openFiles(server).filter(isSnippetOfAProject).forEach(file => tell({ uri: uriOfFile(file), state: 'waiting' }));\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: a saved file counts for every open snippet",
+      "file": "cli/src/ls-names.ts",
+      "text": "openFiles(server).filter(file => started.has(file)).forEach(file => schedule(file));",
+      "replacement": "openFiles(server).forEach(file => schedule(file));",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: an edited snippet is told to wait again",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (!started.has(file) && isSnippetOfAProject(file)) {",
+      "replacement": "        if (isSnippetOfAProject(file)) {",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: a file of no project is told to wait",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (!started.has(file) && isSnippetOfAProject(file)) {",
+      "replacement": "        if (!started.has(file)) {",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "lazy names: a snippet that waits is not told that its state is built",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if ((told.get(uri)?.state ?? 'waiting') === 'waiting') {",
+      "replacement": "        if (told.get(uri) === undefined) {",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "server: what the editor reports counts as a question",
+      "file": "migql/src/lsp/server.ts",
+      "text": "return id !== undefined && typeof uri === 'string' ? fileOfUri(uri) : undefined;",
+      "replacement": "return typeof uri === 'string' ? fileOfUri(uri) : undefined;",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: the last question is forgotten",
+      "file": "migql/src/lsp/server.ts",
+      "text": "                    seen.last = file;\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: a late listener is not told the last question",
+      "file": "migql/src/lsp/server.ts",
+      "text": "    if (seen?.last !== undefined) {\n        listener(seen.last);\n    }\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: no listener is told a question",
+      "file": "migql/src/lsp/server.ts",
+      "text": "                    seen.asked.forEach(listener => listener(file));\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: the opening of a file counts as an edit",
+      "file": "migql/src/lsp/server.ts",
+      "text": "        if (!opening.delete(event.document.uri) && file !== undefined) {\n            seen.editedFiles.add(file);",
+      "replacement": "        if (file !== undefined) {\n            seen.editedFiles.add(file);",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: the edited files are not kept",
+      "file": "migql/src/lsp/server.ts",
+      "text": "            seen.editedFiles.add(file);\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: a closed file stays an edited one",
+      "file": "migql/src/lsp/server.ts",
+      "text": "        if (file !== undefined) {\n            seen.editedFiles.delete(file);\n        }\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: a late listener is not told the edited files",
+      "file": "migql/src/lsp/server.ts",
+      "text": "    seen?.editedFiles.forEach(listener);\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: no listener is told an edit",
+      "file": "migql/src/lsp/server.ts",
+      "text": "            seen.edited.forEach(listener => listener(file));\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: the closing of a file is not told",
+      "file": "migql/src/lsp/server.ts",
+      "text": "export function onClosed(server: StartedServer, listener: (file: string) => void): void {\n    server.shared.workspace.TextDocuments.onDidClose(event => {\n        const file = fileOfUri(event.document.uri);\n        if (file !== undefined) {\n            listener(file);\n        }",
+      "replacement": "export function onClosed(server: StartedServer, listener: (file: string) => void): void {\n    server.shared.workspace.TextDocuments.onDidClose(event => {\n        const file = fileOfUri(event.document.uri);\n        if (file === undefined) {\n            listener(file!);\n        }",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "status bar: a snippet that waits says nothing",
+      "file": "editors/vscode/src/project.ts",
+      "text": "        case 'waiting':\n            return {\n                text: `${text}: basic support`,",
+      "replacement": "        case 'waiting':\n            return {\n                text,",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "names behind: the names behind the last part are read though nothing changed them",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "            after = names ?? await readNames(database, schema, ledgerPrefix);",
+      "replacement": "            after = await readNames(database, schema, ledgerPrefix);",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "names behind: the names behind a run that stopped are read",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "        if (!stopped) {\n            after =",
+      "replacement": "        if (true) {\n            after =",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "names behind: a run that came to its end has none",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "return { before, undecided, ...(stopped ? { stopped } : { after }) };",
+      "replacement": "return { before, undecided, ...(stopped ? { stopped } : {}) };",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "reached: a part that was not run counts as run",
+      "file": "cli/src/ls-names.ts",
+      "text": "const ran = place < last && !run.undecided.includes(place);",
+      "replacement": "const ran = place < last;",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "reached: a part that did not run has names behind it",
+      "file": "cli/src/ls-names.ts",
+      "text": "after[each.index] = ran ? run.before[place + 1] ?? run.after : undefined;",
+      "replacement": "after[each.index] = run.before[place + 1] ?? run.after;",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "reached: the last part has no names behind it",
+      "file": "cli/src/ls-names.ts",
+      "text": "after[each.index] = ran ? run.before[place + 1] ?? run.after : undefined;",
+      "replacement": "after[each.index] = ran ? run.before[place + 1] : undefined;",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "reached: the part that stopped the run is not reached",
+      "file": "cli/src/ls-names.ts",
+      "text": "reached[each.index] &&= ran || place === last;",
+      "replacement": "reached[each.index] &&= ran;",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "reached: every part is reached",
+      "file": "cli/src/ls-names.ts",
+      "text": "reached[each.index] &&= ran || place === last;",
+      "replacement": "reached[each.index] &&= true;",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "grey: names that are off are grey",
+      "file": "cli/src/ls-names.ts",
+      "text": "    if (found.off) {\n        return [];\n    }\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "grey: a snippet without a text is grey at its start",
+      "file": "cli/src/ls-names.ts",
+      "text": "        return text === undefined ? []\n            : [grey(",
+      "replacement": "        return [grey(",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "grey: the whole snippet ends at its first line",
+      "file": "cli/src/ls-names.ts",
+      "text": "end: { line: lines.length - 1, character: lines.at(-1)!.length }",
+      "replacement": "end: { line: 0, character: lines.at(-1)!.length }",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "grey: a snippet that is not checked is not grey",
+      "file": "cli/src/ls-names.ts",
+      "text": "    if (found.unchecked !== undefined) {\n        const lines = (text ?? '').split",
+      "replacement": "    if (false) {\n        const lines = (text ?? '').split",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "grey: a part that was reached is grey",
+      "file": "cli/src/ls-names.ts",
+      "text": "(found.reached?.[index] === false ? [grey(range,",
+      "replacement": "(found.reached?.[index] !== undefined ? [grey(range,",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "grey: no part is grey",
+      "file": "cli/src/ls-names.ts",
+      "text": "(found.reached?.[index] === false ? [grey(range, 'The names of this part are not checked.')] : [])",
+      "replacement": "[]",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "grey: it is no hint",
+      "file": "cli/src/ls-names.ts",
+      "text": "const grey = (range: Range, message: string): GreyText => ({ range, severity: 4, tags: [1],",
+      "replacement": "const grey = (range: Range, message: string): GreyText => ({ range, severity: 3 as 4, tags: [1],",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "shown: the grey text is not shown",
+      "file": "cli/src/ls-names.ts",
+      "text": "const shown = [...found.findings, ...greyOf(found, typedText(server, file))];",
+      "replacement": "const shown = [...found.findings];",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "shown: the editor is not asked to colour again",
+      "file": "cli/src/ls-names.ts",
+      "text": "                refreshColours(server);\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "shown: no progress while the state is built",
+      "file": "cli/src/ls-names.ts",
+      "text": "            done = showProgress(server, 'MIG-Ace: reading the names of the schema');\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "shown: the progress never ends",
+      "file": "cli/src/ls-names.ts",
+      "text": "        } finally {\n            done();\n        }",
+      "replacement": "        }",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "shown: the names behind a part do not reach the colours",
+      "file": "cli/src/ls-names.ts",
+      "text": "{ parts: found.parts, before: found.before, after: found.after, reached: found.reached }",
+      "replacement": "{ parts: found.parts, before: found.before, reached: found.reached }",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "shown: the parts that were not reached do not reach the colours",
+      "file": "cli/src/ls-names.ts",
+      "text": "{ parts: found.parts, before: found.before, after: found.after, reached: found.reached }",
+      "replacement": "{ parts: found.parts, before: found.before, after: found.after }",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts --bail 1"
+    },
+    {
+      "name": "told: an editor that cannot colour again is asked to",
+      "file": "migql/src/lsp/server.ts",
+      "text": "    if (SEEN.get(server)?.refreshesColours) {",
+      "replacement": "    if (SEEN.has(server)) {",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "told: no editor is asked to colour again",
+      "file": "migql/src/lsp/server.ts",
+      "text": "seen.refreshesColours = capabilities.workspace?.semanticTokens?.refreshSupport === true;",
+      "replacement": "seen.refreshesColours = false;",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "told: progress has no beginning",
+      "file": "migql/src/lsp/server.ts",
+      "text": "        progress.begin(title);\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "told: progress that is done twice ends twice",
+      "file": "migql/src/lsp/server.ts",
+      "text": "        if (!done) {\n            done = true;",
+      "replacement": "        if (true) {\n            done = true;",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "colours: a column of the statement around a subquery has none",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "if (around.some(each => isColumn(each.table, node.target.$refText))) {",
+      "replacement": "if (isColumn(around[0]?.table, node.target.$refText)) {",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: a table that is dropped has none",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "} else if (isCreateTable(node) || isDropTable(node)) {",
+      "replacement": "} else if (isCreateTable(node)) {",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: a table that is created has none",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "} else if (isCreateTable(node) || isDropTable(node)) {",
+      "replacement": "} else if (isDropTable(node)) {",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: a new column has none",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "            if (isColumn(around[0]?.table, node.name)) {\n                column('name');\n            }",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the short name of a table is taken for a table",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "around.find(each => each.alias === named)?.table ?? named : named;",
+      "replacement": "named : named;",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: a table has none",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "            if (typeof named === 'string' && isTable(named)) {\n                table('table');\n            }\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: a wrong table has one",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "if (typeof named === 'string' && isTable(named)) {",
+      "replacement": "if (typeof named === 'string') {",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: a wrong column has one",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "if (typeof one === 'string' && isColumn(owner, one)) {",
+      "replacement": "if (typeof one === 'string') {",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the new name of a column has none",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "            if (typeof newName === 'string' && isColumn(owner, newName)) {\n                column('newName');\n            }\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the columns of a foreign key are taken for those of the other table",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "const ofList = isForeignKey(node) ? around[0]?.table : owner;",
+      "replacement": "const ofList = owner;",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the columns of a list have none",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "            (Array.isArray(columns) ? columns : []).forEach((each, index) => typeof each === 'string' && isColumn(ofList, each) && column('columns', index));\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the columns behind references have none",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "            (Array.isArray(referenced) ? referenced : []).forEach((each, index) => typeof each === 'string' && isColumn(owner, each) && column('referenced', index));\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the names behind a part do not count for a table",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "const isTable = (table: string) => (before?.has(table) || after?.has(table)) === true;",
+      "replacement": "const isTable = (table: string) => before?.has(table) === true;",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the names before a part do not count for a table",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "const isTable = (table: string) => (before?.has(table) || after?.has(table)) === true;",
+      "replacement": "const isTable = (table: string) => after?.has(table) === true;",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the names behind a part do not count for a column",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "(before?.get(table)?.has(column) || after?.get(table)?.has(column)) === true;",
+      "replacement": "before?.get(table)?.has(column) === true;",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the names before a part do not count for a column",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "(before?.get(table)?.has(column) || after?.get(table)?.has(column)) === true;",
+      "replacement": "after?.get(table)?.has(column) === true;",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: a table has the colour of a column",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "const table = (property: string) => acceptor({ node, property, type: SemanticTokenTypes.class });",
+      "replacement": "const table = (property: string) => acceptor({ node, property, type: SemanticTokenTypes.property });",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: a part that was not reached has colours",
+      "file": "migql/src/lsp/names-of-parts.ts",
+      "text": "return index < 0 || names!.reached?.[index] === false ? {} :",
+      "replacement": "return index < 0 ? {} :",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: the names behind a part are not given",
+      "file": "migql/src/lsp/names-of-parts.ts",
+      "text": "{ before: names!.before[index], after: names!.after?.[index] };",
+      "replacement": "{ before: names!.before[index] };",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
+    },
+    {
+      "name": "colours: a table that is created is no table around its columns",
+      "file": "migql/src/lsp/tables-around.ts",
+      "text": "        } else if (isCreateTable(current) && current.name) {\n            found.push({ table: current.name });\n        }",
+      "replacement": "        }",
+      "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts"
     }
   ]
 }

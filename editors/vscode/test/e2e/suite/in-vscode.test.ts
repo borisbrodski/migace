@@ -39,6 +39,21 @@ const findings = (uri: vscode.Uri) => eventually('the findings of the file', () 
 /** A third project, outside the workspace: it upgrades while older instances of the application run. */
 const rolling = process.env.MIGACE_E2E_ROLLING!;
 
+/** The names of a file that have a colour from the language server, each as line:character and its kind, counted from 0. */
+async function coloursOf(uri: vscode.Uri): Promise<string> {
+    const legend = await vscode.commands.executeCommand<vscode.SemanticTokensLegend | undefined>('vscode.provideDocumentSemanticTokensLegend', uri);
+    const tokens = await vscode.commands.executeCommand<vscode.SemanticTokens | undefined>('vscode.provideDocumentSemanticTokens', uri);
+    const found: string[] = [];
+    let [line, character] = [0, 0];
+    for (let index = 0; index < (tokens?.data.length ?? 0); index += 5) {
+        const data = tokens!.data;
+        character = data[index] === 0 ? character + data[index + 1] : data[index + 1];
+        line += data[index];
+        found.push(`${line}:${character} ${legend!.tokenTypes[data[index + 3]]}`);
+    }
+    return found.join(', ');
+}
+
 /** The quick fixes that the editor offers at a finding. */
 const fixesAt = (uri: vscode.Uri, finding: vscode.Diagnostic) => vscode.commands.executeCommand<vscode.CodeAction[]>('vscode.executeCodeActionProvider', uri, finding.range);
 
@@ -290,19 +305,30 @@ const IN_THE_BOOKSHOP: Test[] = [
 
     // M8.2-AC-01, M8.2-AC-03, M8.2-AC-04
     ['a column that does not exist at a part is an error with the name that is close, the status bar says when names are checked, and the columns are completed with their types', async () => {
-        const text = (statement: string) => ['migration: 20261206-0900-order-total', 'uid: 01JG0000000000000000000009', 'parts:',
+        const text = (statement: string) => ['migration: 20261207-0900-order-note', 'uid: 01JG000000000000000000000A', 'parts:',
             '  - add-note:', '      do: alter table orders add column note varchar(200)', '  - fill-note:', `      do: ${statement}`, ''].join('\n');
-        await withFile(file(BROKEN), () => text("update orders set noet = 'none'"), async editor => {
+        // A file that no test before this one has opened: the editor keeps a document for a while after its tab is closed.
+        await withFile(file('migrations/20261207-0900-order-note.migql.yaml'), () => text("update orders set noet = 'none'"), async editor => {
             const { uri } = editor.document;
+            const opened = Date.now();
 
+            // A snippet that is only opened has basic support, and the status bar says so. The names come without an
+            // edit when the author has looked at the snippet for five seconds: VS Code asks about the file that it shows.
+            await eventually('basic support, in the status bar', () => api().status().text.endsWith(': basic support'));
+            assert.equal(await coloursOf(uri), '');
             const finding = await withMessage(uri, 'no column noet');
+            const looked = Date.now() - opened;
+            console.log(`MEASURED names of a snippet that is only looked at: ${looked} ms after it was opened (the look takes 5000 ms)`);
+            assert.ok(looked > 4500, `the names came ${looked} ms after the snippet was opened`);
 
             // The column of the first part is known in the second: it is the one that is close.
             assert.equal(finding.message, 'The table orders has no column noet when this part runs. Did you mean note?');
             assert.equal(finding.severity, vscode.DiagnosticSeverity.Error);
             assert.deepEqual([finding.range.start.line, finding.range.start.character, finding.range.end.character], [6, 28, 32]);
-            const shown = await eventually('names that are checked, in the status bar', () => (api().status().tooltip.includes('The names of tables and columns are checked.') ? api().status() : undefined));
+            const shown = await eventually('names that are checked, in the status bar', () => (api().status().tooltip.includes('Full support: the names of tables and columns are checked.') ? api().status() : undefined));
             assert.match(shown.text, /^MIG-Ace \S+( \(bundled\))?$/);
+            // The names that are checked have colours: the table and the new column of the first part, the table of the second.
+            assert.equal(await eventually('the colours of the names', async () => await coloursOf(uri) || undefined), '4:22 class, 4:40 property, 6:17 class');
 
             await editor.edit(edit => edit.replace(new vscode.Range(6, 0, 6, 100), '      do: update orders set '));
             await without(uri, 'when this part runs');
@@ -312,6 +338,35 @@ const IN_THE_BOOKSHOP: Test[] = [
                 return columns.includes('note: character varying(200)') ? columns : undefined;
             });
             assert.ok(offered.includes('total_cents: bigint') && offered.includes('ship_by: date'), offered.join(', '));
+        });
+    }],
+
+    // The owner, 24 December 2026: opening a file costs nothing, and the text shows how far its support is.
+    ['an edit starts the names at once; a part behind a broken part is grey, and a snippet that the author passed by is not worked on', async () => {
+        const text = (name: string, uid: string, first: string) => [`migration: ${name}`, `uid: ${uid}`, 'parts:',
+            '  - add-note:', `      do: ${first}`, '  - fill-note:', "      do: update orders set status = 'new'", ''].join('\n');
+        const passed = file('migrations/20261205-0900-passed-by.migql.yaml');
+        await withFile(passed, () => text('20261205-0900-passed-by', '01JG0000000000000000000008', 'alter table orders add column remark varchar(200)'), async passedBy => {
+            await withFile(file('migrations/20261208-0900-order-remark.migql.yaml'), () => text('20261208-0900-order-remark', '01JG000000000000000000000B', 'alter table orders add column note varchar(200)'), async editor => {
+                const { uri } = editor.document;
+                await eventually('basic support, in the status bar', () => api().status().text.endsWith(': basic support'));
+
+                const typed = Date.now();
+                await editor.edit(edit => edit.replace(new vscode.Range(4, 0, 4, 100), '      do: alter table ordrs add column note varchar(200)'));
+                const wrong = await withMessage(uri, 'The table ordrs does not exist');
+                console.log(`MEASURED names after the first edit of a snippet: ${Date.now() - typed} ms`);
+
+                assert.equal(wrong.message, 'The table ordrs does not exist when this part runs. Did you mean orders?');
+                const grey = await eventually('the part behind the broken one, grey', () => vscode.languages.getDiagnostics(uri).find(each => each.tags?.includes(vscode.DiagnosticTag.Unnecessary)));
+                assert.equal(grey.message, 'The names of this part are not checked.');
+                assert.deepEqual([grey.severity, grey.range.start.line, grey.range.end.line], [vscode.DiagnosticSeverity.Hint, 5, 6]);
+                assert.equal(await coloursOf(uri), '');
+                // The snippet that was opened first, and passed by, still has basic support: nobody worked on it.
+                await vscode.window.showTextDocument(passedBy.document);
+                assert.match(api().status().text, /: basic support$/);
+                assert.equal(await coloursOf(passedBy.document.uri), '');
+                await vscode.window.showTextDocument(editor.document);
+            });
         });
     }],
 

@@ -195,6 +195,8 @@ describe('The command of the installed package, through npx mig, in a copy of th
             await connection.sendRequest('initialize', { processId: process.pid, rootUri: pathToFileURL(bookshop).href, workspaceFolders: [{ uri: pathToFileURL(bookshop).href, name: 'bookshop' }], capabilities: {} });
             await connection.sendNotification('initialized', {});
             await connection.sendNotification('textDocument/didOpen', { textDocument: { uri: pathToFileURL(file).href, languageId: 'migql', version: 1, text } });
+            // The names start with the first edit.
+            await connection.sendNotification('textDocument/didChange', { textDocument: { uri: pathToFileURL(file).href, version: 2 }, contentChanges: [{ text }] });
 
             expect(await found).toBe('The table order_items does not exist when this part runs. Did you mean order_item?');
             await connection.sendRequest('shutdown');

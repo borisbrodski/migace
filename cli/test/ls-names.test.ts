@@ -4,7 +4,7 @@ import type { Database } from '@openbrod/migace-core';
 import { PGLITE } from '@openbrod/migace-postgresql';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ProjectsOfAnEditor } from '../src/ls-findings.js';
-import { NamesOfAnEditor, STATE_FOLDER } from '../src/ls-names.js';
+import { greyOf, NamesOfAnEditor, STATE_FOLDER } from '../src/ls-names.js';
 import { bookshopCopy, temporaryFolder } from './support.js';
 
 const NEW = 'migrations/20261206-0900-order-note.migql.yaml';
@@ -127,6 +127,21 @@ describe('A part that the database of the editor cannot run', () => {
 
         expect(found.shown).toEqual(['6:5-11 note: The names in the parts behind this part are not checked: the part has an error.']);
         expect([0, 1, 2, 3].map(index => found.columns(index, 'orders').includes('note'))).toEqual([false, true, true, true]);
+        // The run reached the part that stopped it, and none behind it; only the part that ran has names behind it.
+        expect(found.reached).toEqual([true, true, false, false]);
+        expect(found.after!.map(names => names?.get('orders')?.has('note'))).toEqual([true, undefined, undefined, undefined]);
+    });
+
+    // The owner, 24 December 2026: a name that is checked gets a colour, also the one that the last part creates.
+    test('a snippet whose parts all run: every part is reached, and the names behind each part are known, behind the last one too', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('add-note', 'do: alter table orders add column note varchar(200)'),
+            part('fill-note', "do: update orders set note = 'none'"),
+            part('add-table', 'do: create table gift_card (id bigint primary key)'),
+        ));
+
+        expect(found.reached).toEqual([true, true, true]);
+        expect(found.after!.map(names => `${names?.get('orders')?.has('note')} ${names?.has('gift_card')}`)).toEqual(['true false', 'true false', 'true true']);
     });
 
     test('one that fails for another reason than a name says what PostgreSQL said, once', async () => {
@@ -166,6 +181,9 @@ describe('A part that the database of the editor cannot run', () => {
             '4:5-14 note: Whether this part runs depends on rows, and the database of the editor has none: its names are not checked.',
             '8:29-44 error: The table orders has no column nothing_like_it when this part runs.',
         ]);
+        // A part that was not run is not reached; the one behind it is, and failed.
+        expect(found.reached).toEqual([false, true]);
+        expect(found.after).toEqual([undefined, undefined]);
     });
 });
 
@@ -480,3 +498,28 @@ describe('The names again, with the state in memory', () => {
     });
 });
 
+// The owner, 24 December 2026: text that stays unchecked is grey.
+describe('What is grey in a snippet', () => {
+    const range = (line: number) => ({ start: { line, character: 2 }, end: { line: line + 1, character: 30 } });
+    const parts = [range(3), range(5), range(7)];
+    const lines = (found: Parameters<typeof greyOf>[0], text?: string) => greyOf(found, text).map(each => `${each.range.start.line}:${each.range.start.character}-${each.range.end.line}:${each.range.end.character} ${each.message}`);
+
+    test('each part that the run did not reach, as a hint that editors show grey and list nowhere', () => {
+        const found = { before: [], parts, findings: [], reached: [true, false, false] };
+
+        expect(lines(found, 'any')).toEqual(['5:2-6:30 The names of this part are not checked.', '7:2-8:30 The names of this part are not checked.']);
+        expect(greyOf(found, 'any')[0]).toMatchObject({ severity: 4, tags: [1], source: 'MIG-Ace names' });
+        expect(lines({ before: [], parts, findings: [] }, 'any')).toEqual([]);
+    });
+
+    test('the whole text of a snippet whose names are not checked at all, with the reason as a sentence; nothing without a text', () => {
+        const found = { before: [], parts: [], findings: [], unchecked: 'the baseline 1.2.0 has run this snippet' };
+
+        expect(lines(found, 'migration: a\nparts:\n  - p:')).toEqual(['0:0-2:6 The names of this snippet are not checked: the baseline 1.2.0 has run this snippet.']);
+        expect(lines(found, undefined)).toEqual([]);
+    });
+
+    test('names that are switched off leave the text as it is', () => {
+        expect(lines({ before: [], parts, findings: [], unchecked: 'the setting editor.schema-state is off', off: true, reached: [false, false, false] }, 'any')).toEqual([]);
+    });
+});

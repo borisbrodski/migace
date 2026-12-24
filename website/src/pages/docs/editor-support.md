@@ -49,14 +49,23 @@ It follows the parts above your cursor too. A column added in the first part of 
 
 The editor also keeps a small PostgreSQL in memory. It runs the parts of the snippet you are editing there and undoes them right away. So a table or a column that does not exist when a part runs is an error at its name while you type, and it is the error that `mig test` would report for the same part. Native SQL is checked the same way.
 
+### Basic support and full support
+
+- **Opening a snippet costs nothing.** It opens like any file, with basic support at once: syntax errors, the findings of `mig compile`, completion of keys, keywords and functions, hover and quick fixes. The status bar says `basic support`. Go through ten snippets to find one, and nothing is built.
+- **Full support starts with your first edit,** or when you have looked at the snippet for five seconds. Then the names of its tables and columns are checked and completed.
+- **The text shows how far it is.** A table or a column that was checked has a colour of its own, the colours that your theme gives to classes and properties. A name without a colour is not checked yet, or it is wrong, and then it has an error. A part whose names cannot be checked is grey: one behind a part that is broken, and one whose condition asks for rows. A snippet whose names are not checked at all, such as one that the baseline has already run, is grey as a whole, and the tooltip of the grey text says why.
+- **While the state is built,** the editor shows progress in its status area, and everything of basic support keeps answering: the database works beside the language server, not in its way.
+
+Colours, grey text and progress are standard parts of the language server protocol, so every editor that speaks it shows them.
+
 ### How the names are worked out
 
-- **The state before the snippet is built once.** When you open a snippet, the language server loads the newest [baseline](/docs/proof-loop/) without its rows and runs the parts of every snippet before yours. Until that is done, the status bar says `names are not checked yet`, and everything else works. For the bookshop this takes about two seconds, and well under a second for every edit after it.
+- **The state before the snippet is built once.** When the names of a snippet start, the language server loads the newest [baseline](/docs/proof-loop/) without its rows and runs the parts of every snippet before yours. Until that is done, the status bar says `names are not checked yet`, and everything else works. For the bookshop this takes about two seconds, and well under a second for every edit after it.
 - **It is kept on your disk,** in `.migace/state/` of the project. The folder keeps itself out of git. The next start of the editor restores the state and builds nothing. An edit of an earlier snippet, or another baseline, makes another state; the folder holds the newest four.
 - **A part that cannot run leaves the state as it was.** That is a part that does not parse yet, a part that fails for another reason than a name, and a native part for another database. The parts behind it are still completed, from the state before it, and one note at the part says that the names behind it are not checked.
 - **A part with `when` runs when its condition holds.** A condition that asks for rows, such as `table orders has rows`, has no answer in a database without rows: the part is not run, and a note says that its names are not checked.
 - **With [rolling upgrades](/docs/zero-downtime/),** a part of the phase `start` still sees what the `finish` parts of earlier snippets of the same release will remove, and a part of the phase `finish` does not.
-- **A snippet that the baseline has already run** has no state before it. Its names are not checked, and the tooltip of the status bar says so.
+- **A snippet that the baseline has already run** has no state before it. Its names are not checked: it is grey when you stay on it, and the tooltip of the status bar says why.
 
 ### Switching it off
 

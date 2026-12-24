@@ -33,6 +33,8 @@ export interface StatesOfParts extends PartsRun {
      * before that part: nothing later is known.
      */
     before: SchemaNames[];
+    /** The names behind the last part, when the run came to its end. */
+    after?: SchemaNames;
 }
 
 /**
@@ -140,6 +142,7 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     const before: SchemaNames[] = [];
     const undecided: number[] = [];
     let stopped: StatesOfParts['stopped'];
+    let after: SchemaNames | undefined;
     await database.send('begin');
     try {
         // The names are read again only behind a part that can have changed them.
@@ -159,10 +162,13 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
                 names = undefined;
             }
         }
+        if (!stopped) {
+            after = names ?? await readNames(database, schema, ledgerPrefix);
+        }
     } finally {
         await database.send('rollback');
     }
-    return { before, undecided, ...(stopped ? { stopped } : {}) };
+    return { before, undecided, ...(stopped ? { stopped } : { after }) };
 }
 
 type Outcome = 'ran' | 'left out' | 'undecided' | { message: string, missing?: MissingName };
