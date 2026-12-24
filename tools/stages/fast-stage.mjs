@@ -19,7 +19,7 @@ export const TOTAL = 300;
 /**
  * The seconds that each part may take there. The journal of M7.16 has what was measured and the reason for each number.
  */
-export const LIMITS = { 'core': 15, 'migql': 150, 'databases/postgresql': 80, 'cli': 150, 'tools': 30, 'editor': 15, 'acceptance': 120 };
+export const LIMITS = { 'core': 10, 'migql': 115, 'databases/postgresql': 65, 'cli': 85, 'tools': 10, 'editor': 5, 'acceptance': 65 };
 
 /**
  * Runs the parts one after the other and gives the seconds of each. `run` runs a command in a folder and gives its

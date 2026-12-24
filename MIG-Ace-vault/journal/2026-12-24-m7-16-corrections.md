@@ -118,7 +118,37 @@ No test is removed: a test of the tools holds the list of what went, and that ev
 
 **On this computer** (20 cores, eight test processes): the fast stage took about 5.5 minutes before (the command package alone 129 to 136 s) and 180 s after: `core` 1, `migql` 43, `databases/postgresql` 27, `cli` 65, the tools 6, the extension 1, the scenarios 38.
 
-**Measured from now on.** `node tools/fast-stage.mjs` runs the parts of `npm test` one after the other and writes their seconds to `build/fast-stage.json`. The workflow runs it on Linux before the tests of the tools, and a test there fails when a part is over its limit or the whole stage over 300 seconds (`tools/stages/fast-stage.mjs`). The first numbers of the workflow, and the limits reasoned from them, follow below when that run is read.
+**Measured from now on.** `node tools/fast-stage.mjs` runs the parts of `npm test` one after the other and writes their seconds to `build/fast-stage.json`. The workflow runs it on Linux before the tests of the tools, and a test there fails when a part is over its limit or the whole stage over 300 seconds (`tools/stages/fast-stage.mjs`). The numbers of the first such run are below.
+
+**The first measurement on the Linux computer of the workflow** (four processors, commit `f2e4615`, the seven files moved):
+
+| Part | Seconds |
+|---|---|
+| `core` | 1.0 |
+| `migql` | 88.1 |
+| `databases/postgresql` | 49.8 |
+| `cli` | 84.6 |
+| The tools | 5.6 |
+| The extension | 0.5 |
+| The scenarios | 48.1 |
+| The whole fast stage | 277.7 |
+
+Under five minutes, but with 22 seconds of room, which the difference between two runs on a shared computer can eat. So two more files left the fast stage, by the same rule: `cli/test/ls-names` and `cli/test/ls-names-ha`, whose tests build a database with the state of a project each and take 3 to 5 seconds each there. On this computer that took the command package from 65 to 30 seconds and the whole stage from 180 to 144.
+
+**The limits** (`LIMITS` and `TOTAL` in `tools/stages/fast-stage.mjs`), in seconds on that computer:
+
+| Part | Limit | Reason |
+|---|---|---|
+| The whole stage | 300 | The criterion: under five minutes. |
+| `migql` | 115 | Measured 88; a third more, for the difference between runs and a milestone of growth. |
+| `databases/postgresql` | 65 | Measured 50; the same. |
+| `cli` | 85 | Measured 85 before the two files left; it must not come back to that. |
+| The scenarios | 65 | Measured 48; a third more. |
+| `core`, the tools, the extension | 10, 10, 5 | They take a second to six; twice that is a change somebody should look at. |
+
+The limits of the parts add up to more than 300: the whole stage is the limit that counts, and a part's limit says which part grew.
+
+**What this costs.** The tests of the names of an editor, of the proof with rolling upgrades and of four commands are no longer in every cycle of test-driven work. Who works on one of them runs its file by name, with `--config vitest.slow.config.ts`; the slow stage runs before every push, and the workflow runs both stages with coverage as before.
 
 ## AC-05: the pod that was listed as `Error`
 

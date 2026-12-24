@@ -115,7 +115,7 @@ describe('The two stages of the tests', () => {
     test('keep the heavy tests of the commands in the slow stage, where they went, and lose none of them', () => {
         const slow = inStages.filter(({ file }) => stageOf(file) === 'slow').map(({ name, file }) => `${name}/${file}`);
 
-        expect(slow).toEqual(expect.arrayContaining(['ha-proof', 'test-command', 'archive-command', 'released', 'make-command', 'baseline-command', 'ls-names-server']
+        expect(slow).toEqual(expect.arrayContaining(['ha-proof', 'test-command', 'archive-command', 'released', 'make-command', 'baseline-command', 'ls-names-server', 'ls-names', 'ls-names-ha']
             .map(name => `cli/test/${name}.slow.test.ts`)));
     });
 

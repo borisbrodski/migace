@@ -475,161 +475,161 @@
       "file": "cli/src/ls-names.ts",
       "text": "        if (project.settings.get<string>('editor.schema-state') === 'off') {",
       "replacement": "        if (project.settings.get<string>('editor.schema-state') === 'never') {",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: what was switched off is tried again",
       "file": "cli/src/ls-names.ts",
       "text": "        if (this.switchedOff.has(project.settings.folder)) {",
       "replacement": "        if (this.switchedOff.has('nowhere')) {",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: the oldest baseline is used",
       "file": "cli/src/ls-names.ts",
       "text": "findBaselines(project).at(-1)",
       "replacement": "findBaselines(project).at(0)",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: the rows of the baseline are loaded",
       "file": "cli/src/ls-names.ts",
       "text": ".filter(statement => !/^insert\\s/i.test(statement.sql) || ofTheLedger.test(statement.sql))",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: the rows of the ledger are not loaded",
       "file": "cli/src/ls-names.ts",
       "text": " || ofTheLedger.test(statement.sql))",
       "replacement": ")",
-      "command": "cd cli && npx vitest run test/ls-names-ha.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-ha.slow.test.ts"
     },
     {
       "name": "names: the key of a state does not know the parts before",
       "file": "cli/src/ls-names.ts",
       "text": "before.forEach(each => chain.push(keyOf([chain.at(-1), each.run])));",
       "replacement": "before.forEach(() => chain.push(keyOf([chain.at(-1)])));",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: the key of a state does not know the text of the baseline",
       "file": "cli/src/ls-names.ts",
       "text": "baseline.name, dumps.map(each => each.digest)])];",
       "replacement": "baseline.name])];",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: a state from the disk gets no session for conditions",
       "file": "cli/src/ls-names.ts",
       "text": "        if (state.from === 'disk') {",
       "replacement": "        if (state.from === 'memory') {",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: a snippet that the baseline has run is checked",
       "file": "cli/src/ls-names.ts",
       "text": "        if (compiled.length > 0 && compiled.every(",
       "replacement": "        if (compiled.length < 0 && compiled.every(",
-      "command": "cd cli && npx vitest run test/ls-names-ha.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-ha.slow.test.ts"
     },
     {
       "name": "names: every part gets the names before the first",
       "file": "cli/src/ls-names.ts",
       "text": "                before[each.index] = run.before[place];",
       "replacement": "                before[each.index] = run.before[0];",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: a part whose condition asks for rows says nothing",
       "file": "cli/src/ls-names.ts",
       "text": "            return index === undefined ? [] : [note(",
       "replacement": "            return index !== undefined ? [] : [note(",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: a missing name is no error",
       "file": "cli/src/ls-names.ts",
       "text": "                    findings.push(missing(part, run.stopped.missing, run.before[run.stopped.part], text));",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: the note stands also at a last part",
       "file": "cli/src/ls-names.ts",
       "text": "                if (behind) {\n                    findings.push(note(part,",
       "replacement": "                if (part) {\n                    findings.push(note(part,",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: a failure between the phases says nothing",
       "file": "cli/src/ls-names.ts",
       "text": "            } else if (behind) {",
       "replacement": "            } else if (behind && !behind) {",
-      "command": "cd cli && npx vitest run test/ls-names-ha.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-ha.slow.test.ts"
     },
     {
       "name": "names: the time limit is not kept",
       "file": "cli/src/ls-names.ts",
       "text": "        const state = await Promise.race([building, limit.expired.then(() => 'late' as const)]);",
       "replacement": "        const state = await building;",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: the memory limit is not kept",
       "file": "cli/src/ls-names.ts",
       "text": "        if (this.memory() > megabytes) {",
       "replacement": "        if (this.memory() > megabytes * 1000) {",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: above the memory limit the database stays",
       "file": "cli/src/ls-names.ts",
       "text": "            await states.close();\n            return off(`the language server uses more than",
       "replacement": "            return off(`the language server uses more than",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: the name of a part starts at its dash",
       "file": "cli/src/ls-names.ts",
       "text": "    return { start: { line, character: character + 2 }, end: { line, character: character + 2 + part.name.length } };",
       "replacement": "    return { start: { line, character }, end: { line, character: character + part.name.length } };",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: a name inside a longer name is found",
       "file": "cli/src/ls-names.ts",
       "text": "new RegExp(`(?<![A-Za-z0-9_])${",
       "replacement": "new RegExp(`${",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: a reason keeps no full stop",
       "file": "cli/src/ls-names.ts",
       "text": "const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);",
       "replacement": "const sentence = (text: string) => text;",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: a reason of the commands is a defect",
       "file": "cli/src/ls-names.ts",
       "text": "            if (error instanceof UsageError) {\n                return unchecked(error.message);\n            }\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: the close names of a table are its columns",
       "file": "cli/src/ls-names.ts",
       "text": "    const candidates = name.kind === 'table' ? [...names.keys()]",
       "replacement": "    const candidates = name.kind === 'nothing' ? [...names.keys()]",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: the close columns are those of every table",
       "file": "cli/src/ls-names.ts",
       "text": "(name.table !== undefined && names.has(name.table) ? [name.table] : used.length > 0 ? used : [...names.keys()])",
       "replacement": "([...names.keys()])",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts test/ls-names-ha.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts test/ls-names-ha.slow.test.ts"
     },
     {
       "name": "server names: a file that is no snippet is worked on",
@@ -933,35 +933,35 @@
       "file": "cli/src/ls-names.ts",
       "text": "const done = known?.key === key && state.from === 'memory' ? known.done : await doneParts(state.database, schema, prefix);",
       "replacement": "const done = await doneParts(state.database, schema, prefix);",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: with the state in memory the others go first",
       "file": "cli/src/ls-names.ts",
       "text": ".inMemory(plan.key) ? await andShown(",
       "replacement": ".inMemory('') ? await andShown(",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: what was shown with the state in memory is shown again",
       "file": "cli/src/ls-names.ts",
       "text": "        return first.from === 'memory' ? first : andShown(first);",
       "replacement": "        return andShown(first);",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: what is not checked is not shown",
       "file": "cli/src/ls-names.ts",
       "text": "        return first.from === 'memory' ? first : andShown(first);",
       "replacement": "        return first;",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "names: a dump that changed is not read again",
       "file": "cli/src/ls-names.ts",
       "text": "        if (known?.mtimeMs === mtimeMs && known.size === size) {",
       "replacement": "        if (known !== undefined) {",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "states: every state counts as the one in memory",
@@ -1178,84 +1178,84 @@
       "file": "cli/src/ls-names.ts",
       "text": "const ran = place < last && !run.undecided.includes(place);",
       "replacement": "const ran = place < last;",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "reached: a part that did not run has names behind it",
       "file": "cli/src/ls-names.ts",
       "text": "after[each.index] = ran ? run.before[place + 1] ?? run.after : undefined;",
       "replacement": "after[each.index] = run.before[place + 1] ?? run.after;",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "reached: the last part has no names behind it",
       "file": "cli/src/ls-names.ts",
       "text": "after[each.index] = ran ? run.before[place + 1] ?? run.after : undefined;",
       "replacement": "after[each.index] = ran ? run.before[place + 1] : undefined;",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "reached: the part that stopped the run is not reached",
       "file": "cli/src/ls-names.ts",
       "text": "reached[each.index] &&= ran || place === last;",
       "replacement": "reached[each.index] &&= ran;",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "reached: every part is reached",
       "file": "cli/src/ls-names.ts",
       "text": "reached[each.index] &&= ran || place === last;",
       "replacement": "reached[each.index] &&= true;",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "grey: names that are off are grey",
       "file": "cli/src/ls-names.ts",
       "text": "    if (found.off) {\n        return [];\n    }\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "grey: a snippet without a text is grey at its start",
       "file": "cli/src/ls-names.ts",
       "text": "        return text === undefined ? []\n            : [grey(",
       "replacement": "        return [grey(",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "grey: the whole snippet ends at its first line",
       "file": "cli/src/ls-names.ts",
       "text": "end: { line: lines.length - 1, character: lines.at(-1)!.length }",
       "replacement": "end: { line: 0, character: lines.at(-1)!.length }",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "grey: a snippet that is not checked is not grey",
       "file": "cli/src/ls-names.ts",
       "text": "    if (found.unchecked !== undefined) {\n        const lines = (text ?? '').split",
       "replacement": "    if (false) {\n        const lines = (text ?? '').split",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "grey: a part that was reached is grey",
       "file": "cli/src/ls-names.ts",
       "text": "(found.reached?.[index] === false ? [grey(range,",
       "replacement": "(found.reached?.[index] !== undefined ? [grey(range,",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "grey: no part is grey",
       "file": "cli/src/ls-names.ts",
       "text": "(found.reached?.[index] === false ? [grey(range, 'The names of this part are not checked.')] : [])",
       "replacement": "[]",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "grey: it is no hint",
       "file": "cli/src/ls-names.ts",
       "text": "const grey = (range: Range, message: string): GreyText => ({ range, severity: 4, tags: [1],",
       "replacement": "const grey = (range: Range, message: string): GreyText => ({ range, severity: 3 as 4, tags: [1],",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "shown: the grey text is not shown",
@@ -1521,35 +1521,35 @@
       "file": "cli/src/ls-names.ts",
       "text": "before.forEach(each => chain.push(keyOf([chain.at(-1), each.run])));",
       "replacement": "before.forEach(each => chain.push(keyOf([chain[0], each.run])));",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "chain: the baseline alone is not kept",
       "file": "cli/src/ls-names.ts",
       "text": "                await keep(0);\n",
       "replacement": "",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "chain: the baseline is loaded into a database that is at a state",
       "file": "cli/src/ls-names.ts",
       "text": "            if (from < 0) {\n                const refused = await loadWithoutRows",
       "replacement": "            if (true) {\n                const refused = await loadWithoutRows",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "chain: every part on the way runs again",
       "file": "cli/src/ls-names.ts",
       "text": "const rest = plan.before.slice(Math.max(from, 0)).flatMap(",
       "replacement": "const rest = plan.before.flatMap(",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "chain: what the baseline has done runs again",
       "file": "cli/src/ls-names.ts",
       "text": "const rest = plan.before.slice(Math.max(from, 0)).flatMap(each => runs.get(`${each.snippet}\\n${each.part}`) ?? []);",
       "replacement": "const rest = plan.before.slice(Math.max(from, 0));",
-      "command": "cd cli && npx vitest run test/ls-names-ha.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-ha.slow.test.ts"
     },
     {
       "name": "behind: the snippets before the edited one are behind it too",
@@ -1591,49 +1591,49 @@
       "file": "cli/src/ls-names.ts",
       "text": "            if (!database) {\n                return undefined;\n            }\n            const done = await doneParts(database, schema, prefix);",
       "replacement": "            const done = await doneParts(database!, schema, prefix);",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "behind: a refusal of the project is passed on as a defect",
       "file": "cli/src/ls-names.ts",
       "text": "                if (error instanceof UsageError) {\n                    return undefined;\n                }\n                throw error;\n            });\n            if (!read || 'before' in read) {",
       "replacement": "                throw error;\n            });\n            if (!read || 'before' in read) {",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "behind: the part that failed is looked for among the parts of the edited snippet",
       "file": "cli/src/ls-names.ts",
       "text": "const at = stopped && behind[stopped.part - edited.length];",
       "replacement": "const at = stopped && behind[stopped.part];",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "behind: a part that is not run here is reported",
       "file": "cli/src/ls-names.ts",
       "text": "if (stopped && at && !('skipped' in at.run)) {",
       "replacement": "if (stopped && at) {",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "behind: a missing name is reported as a note",
       "file": "cli/src/ls-names.ts",
       "text": "                findings.set(absolute, [stopped.missing\n                    ? missing(",
       "replacement": "                findings.set(absolute, [false\n                    ? missing(",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "behind: the later snippet is read from the disk though it is typed",
       "file": "cli/src/ls-names.ts",
       "text": "texts(absolute) ?? fs.readFileSync(absolute, 'utf8'))\n                    : note(",
       "replacement": "fs.readFileSync(absolute, 'utf8'))\n                    : note(",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "behind: the snippets behind are not named",
       "file": "cli/src/ls-names.ts",
       "text": "return { files: [...new Set(behind.map(each => fileOf(each.snippet)))], findings };",
       "replacement": "return { files: [], findings };",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "behind shown: the names of a file do not take away what an earlier edit left",
@@ -1724,7 +1724,7 @@
       "file": "cli/src/ls-names.ts",
       "text": "followed: partsBehind(snippets, target, options(done)).length > 0 };",
       "replacement": "followed: true };",
-      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     }
   ]
 }
