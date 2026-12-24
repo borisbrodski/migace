@@ -87,6 +87,15 @@ describe('The names that the parts of a snippet meet', () => {
         expect(used.shown).toEqual(['7:27-37 error: The column total_cent does not exist when this part runs. Did you mean total_cents?']);
     });
 
+    test('the name is found as a whole word, and the close columns are those of the tables that the part names', async () => {
+        // "cents" stands inside "total_cents" first; and the book has a column "price_cents", which is no column of the orders.
+        const inside = await namesOf(bookshopCopy(), NEW, snippet(part('fill', 'do: update orders set total_cents = cents * 2')));
+        const other = await namesOf(bookshopCopy(), NEW, snippet(part('fill', 'do: update orders set total_cents = price_cent * 2')));
+
+        expect(inside.shown).toEqual(['5:43-48 error: The column cents does not exist when this part runs.']);
+        expect(other.shown).toEqual(['5:43-53 error: The column price_cent does not exist when this part runs.']);
+    });
+
     test('a column that a later part adds is not there yet: the error names no column that is close when none is', async () => {
         const found = await namesOf(bookshopCopy(), NEW, snippet(
             part('fill-note', "do: update orders set remark = 'none'"),

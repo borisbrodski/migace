@@ -52,7 +52,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.14 Ways to run `start` in a cluster](m7-14-ways-to-run-start.md) | done; question 118 waits for the owner, who has the report in the [journal](../journal/2026-12-23-m7-14-ways-to-run-start.md#report-for-the-owner) |
 | [M7.15 Corrections after the review of M7.11](m7-15-corrections.md) | done, after M7.12; questions 133 to 136; see the [journal](../journal/2026-12-23-m7-15-corrections.md) |
 | [M8.1 The VS Code extension and the schemas in the project](m8-1-vscode-extension-and-schemas.md) | done; questions 8 and 139 to 141 wait for the owner; not published in the marketplace; see the [journal](../journal/2026-12-24-m8-1-vscode-extension-and-schemas.md) |
-| [M8.2 Names from the state of a part](m8-2-names-from-the-state-of-a-part.md) | open; after M8.1 |
+| [M8.2 Names from the state of a part](m8-2-names-from-the-state-of-a-part.md) | done; built without savepoints; questions 142 to 145 wait for the owner; see the [journal](../journal/2026-12-24-m8-2-names-from-the-state-of-a-part.md) |
 | [M10.1 Two views of the documentation](m10-1-two-views-of-the-documentation.md) | open; the two first pages go to the owner first |
 | [M9.1 The npm package](m9-1-npm-package.md) | done; see the [journal](../journal/2026-12-22-m9-1-npm-package.md). The name is [reserved](../journal/2026-12-19-npm-name-reserved.md) |
 | [M9.2 The start check for Java applications](m9-2-start-check-for-java.md) | done; see the [journal](../journal/2026-12-22-m9-2-start-check-for-java.md) |

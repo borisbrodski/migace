@@ -9,10 +9,17 @@
       "command": "cd core && npx vitest run test/names.test.ts"
     },
     {
-      "name": "close names: a short name is close by a slip",
+      "name": "close names: a name of two letters is close by a slip",
       "file": "core/src/schema/names.ts",
-      "text": "const slips = sought.length <= 3 ? 0 : sought.length <= 6 ? 1 : 2;",
+      "text": "const slips = sought.length <= 2 ? 0 : sought.length <= 6 ? 1 : 2;",
       "replacement": "const slips = sought.length <= 6 ? 1 : 2;",
+      "command": "cd core && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "close names: a name of three letters is close to none",
+      "file": "core/src/schema/names.ts",
+      "text": "const slips = sought.length <= 2 ? 0 : sought.length <= 6 ? 1 : 2;",
+      "replacement": "const slips = sought.length <= 3 ? 0 : sought.length <= 6 ? 1 : 2;",
       "command": "cd core && npx vitest run test/names.test.ts"
     },
     {
@@ -422,10 +429,10 @@
       "command": "cd cli && npx vitest run test/schema-states.test.ts"
     },
     {
-      "name": "states: files that are no database stay",
+      "name": "states: files that are no database end the work",
       "file": "cli/src/schema-states.ts",
-      "text": "        } catch {\n            fs.rmSync(file, { force: true });",
-      "replacement": "        } catch {",
+      "text": "        } catch {\n            // The state is built, and its files take the place of these.\n            return undefined;",
+      "replacement": "        } catch (error) {\n            throw error;",
       "command": "cd cli && npx vitest run test/schema-states.test.ts"
     },
     {

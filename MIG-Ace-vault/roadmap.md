@@ -52,7 +52,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.15 Corrections after the review of M7.11 | Functions and procedures that use a changed column, the proof from the newest release, digests for every text of a release file. | done; questions 133 to 136 |
 | M10.1 Two views of the documentation | The website shows MIG-Ace from the view of the developer and from the view of the host, each in its own words. | spec written; the two first pages go to the owner first |
 | M8.1 The VS Code extension and the schemas in the project | One extension with the language server, the schemas in `.migace/schemas/`, quick fixes, the simple checks for rolling upgrades. | done; questions 8 and 139 to 141 wait for the owner |
-| M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | spec written; after M8.1 |
+| M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | done; questions 142 to 145 wait for the owner |
 | M8.3 IntelliJ IDEA, M8.4 Eclipse | The language server in the other editors. | after M8.2 |
 | M9.1 npm package | `npm install migace` gives the command `mig`. One version for every artifact. | done |
 | M9.2 Start check for Java | A small Maven artifact: an application verifies the fingerprint at its start, or migrates first. | done |

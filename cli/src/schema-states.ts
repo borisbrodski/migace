@@ -71,7 +71,7 @@ export class SchemaStates {
         await database?.close();
     }
 
-    /** The database from the files of a state, when they are there and are a database; files that are none go. */
+    /** The database from the files of a state, when they are there and are a database. */
     private async restored(file: string): Promise<Database | undefined> {
         if (!this.databases.restore || !fs.existsSync(file)) {
             return undefined;
@@ -83,7 +83,7 @@ export class SchemaStates {
             fs.utimesSync(file, now, now);
             return database;
         } catch {
-            fs.rmSync(file, { force: true });
+            // The state is built, and its files take the place of these.
             return undefined;
         }
     }

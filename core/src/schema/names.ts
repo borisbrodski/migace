@@ -27,11 +27,11 @@ function distance(one: string, other: string): number {
 /**
  * The names that an author most likely meant by a name that does not exist: those that a slip of the hand turns into
  * it, and those that begin with it or that it begins with. The nearest come first, and three are enough. A short name
- * is close to none by a slip: two changes turn any name of two letters into any other.
+ * of two letters is close to none by a slip: one change turns `id` into `ip`, which nobody meant.
  */
 export function closeNames(wrong: string, candidates: Iterable<string>): string[] {
     const sought = wrong.toLowerCase();
-    const slips = sought.length <= 3 ? 0 : sought.length <= 6 ? 1 : 2;
+    const slips = sought.length <= 2 ? 0 : sought.length <= 6 ? 1 : 2;
     return [...candidates]
         .map((name, index) => {
             const lower = name.toLowerCase();

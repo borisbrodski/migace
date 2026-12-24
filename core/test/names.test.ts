@@ -20,7 +20,8 @@ describe('The names that are close to a wrong one', () => {
 
     test('a name that is like none has none, and a short name is not close to every other short name', () => {
         expect(closeNames('weight', COLUMNS)).toEqual([]);
-        expect(closeNames('ab', ['id', 'by', 'no'])).toEqual([]);
+        expect(closeNames('ip', ['id', 'by', 'no'])).toEqual([]);
+        expect(closeNames('nte', ['note', 'id'])).toEqual(['note']);
     });
 
     test('at most three are named, and capital letters do not count', () => {

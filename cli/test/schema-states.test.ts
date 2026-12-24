@@ -93,7 +93,7 @@ describe('The states of a schema that an editor keeps', () => {
         expect(await kept.at('k1', building('create table orders (id bigint)'))).toMatchObject({ from: 'built' });
     });
 
-    test('files that are no database are thrown away, and the state is built', async () => {
+    test('files that are no database are not used: the state is built, and its files take their place', async () => {
         const folder = temporaryFolder();
         await states(folder).at('k1', building('create table orders (id bigint)'));
         const [file] = fs.readdirSync(folder).filter(name => name.startsWith('k1'));
@@ -103,6 +103,9 @@ describe('The states of a schema that an editor keeps', () => {
 
         expect('database' in found && found.from).toBe('built');
         expect('database' in found && await tables(found.database)).toEqual(['customer']);
+        const third = await states(folder).at('k1', building('create table never (id bigint)'));
+        expect('database' in third && third.from).toBe('disk');
+        expect('database' in third && await tables(third.database)).toEqual(['customer']);
     });
 
     test('the folder keeps itself out of git, and holds the newest states only', async () => {

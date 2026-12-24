@@ -23,7 +23,7 @@ describe('The parts that run before a snippet', () => {
     const c = snippet('20260301-c', [part('c1')]);
 
     test('are the parts of every snippet before it, in the order of the names of the snippets, whatever the order in which they are given', () => {
-        expect(sql(partsBefore([c, a, b], c, NO_RELEASES))).toEqual(['-- a1', '-- a2', '-- b1']);
+        expect(sql(partsBefore([c, b, a], c, NO_RELEASES))).toEqual(['-- a1', '-- a2', '-- b1']);
         expect(sql(partsBefore([c, a, b], a, NO_RELEASES))).toEqual([]);
     });
 

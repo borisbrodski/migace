@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: done
 milestone: M8.2
 ---
 
