@@ -73,7 +73,7 @@ describe('The package migace', () => {
         ]);
         // The start, the commands, the language server, and the code they share: how many shared pieces there are is the bundler's choice.
         expect([...new Set(held.filter(file => file.startsWith('out/')).map(file => file.replace(/-[A-Z0-9]{8}\.js$/, '-<hash>.js')))])
-            .toEqual(['out/chunk-<hash>.js', 'out/main-<hash>.js', 'out/server-<hash>.js', 'out/start.js']);
+            .toEqual(['out/chunk-<hash>.js', 'out/ls-findings-<hash>.js', 'out/main-<hash>.js', 'out/server-<hash>.js', 'out/start.js']);
         expect(held.filter(file => /\.map$|\.test\.|\.ts$|vault|website/i.test(file))).toEqual([]);
         expect(fs.readFileSync(path.join(installed, 'README.md'), 'utf8')).toMatch(/^# migace\n/);
         // The schema of a release file names the schema of a snippet by its file: the two stand in one folder.
@@ -238,11 +238,19 @@ describe('The time of a command of the installed package', () => {
         const start = fs.readFileSync(path.join(installed, 'out/start.js'), 'utf8');
 
         expect(start.length).toBeLessThan(5_000);
-        // What it loads at once: modules of Node, and the small piece that it shares with the commands.
-        const loaded = [...start.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map(found => found[1].replace(/-[A-Z0-9]{8}\.js$/, '-<hash>.js')).sort();
-        expect(loaded).toEqual(['./chunk-<hash>.js', 'node:module']);
-        const shared = fs.readdirSync(path.join(installed, 'out')).find(file => file.startsWith('chunk-'))!;
-        expect(fs.statSync(path.join(installed, 'out', shared)).size).toBeLessThan(10_000);
+        // What it loads at once: modules of Node, and the small pieces that it shares with the commands, and what those load in turn.
+        const loadedAtOnce = (file: string, seen = new Set<string>()): Set<string> => {
+            const imports = [...fs.readFileSync(path.join(installed, 'out', file), 'utf8').matchAll(/^import\s*(?:[^"']*?\bfrom\s*)?["']\.\/([^"']+)["'];?$/gm)].map(found => found[1]);
+            for (const each of imports.filter(name => !seen.has(name))) {
+                seen.add(each);
+                loadedAtOnce(each, seen);
+            }
+            return seen;
+        };
+        const pieces = [...loadedAtOnce('start.js')];
+        expect(pieces.length).toBeGreaterThan(0);
+        expect(pieces.every(piece => /^chunk-[A-Z0-9]{8}\.js$/.test(piece)), pieces.join(', ')).toBe(true);
+        expect(pieces.reduce((sum, piece) => sum + fs.statSync(path.join(installed, 'out', piece)).size, 0)).toBeLessThan(10_000);
         expect(start).toMatch(/import\("\.\/main-[A-Z0-9]{8}\.js"\)/);
     });
 });

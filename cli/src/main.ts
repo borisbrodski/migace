@@ -39,7 +39,7 @@ export const COMMANDS: Command[] = [
     archiveCommand(PGLITE),
     haBaselineCommand(PGLITE),
     schemasCommand(PGLITE),
-    lsCommand(),
+    lsCommand(PGLITE),
 ];
 
 /** Runs one command line. The result is the exit code. */

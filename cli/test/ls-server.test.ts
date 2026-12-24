@@ -87,7 +87,7 @@ describe('A language server that shows the findings of mig compile', () => {
         fs.writeFileSync(file, SAVED);
         const toServer = new PassThrough();
         const fromServer = new PassThrough();
-        await startLanguageServer({ ...quiet(), cwd: folder, stdout: { write: () => undefined, isTTY: false }, stderr: { write: () => undefined, isTTY: false } }, toServer, fromServer);
+        await startLanguageServer({ ...quiet(), cwd: folder, stdout: { write: () => undefined, isTTY: false }, stderr: { write: () => undefined, isTTY: false } }, PGLITE, toServer, fromServer);
         const editor = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
         const found = new Promise<Published>(resolve => editor.onNotification('textDocument/publishDiagnostics', (each: Published) => {
             if (each.uri === uriOfFile(file) && each.diagnostics.length > 0) {
