@@ -1,0 +1,13 @@
+# What the packed extension does not need. It needs out/extension.js, the folder server/ and the files that package.json names.
+.vscode-test/**
+node_modules/**
+src/**
+test/**
+out/test/**
+build.mjs
+tsconfig.json
+vitest.config.ts
+.gitignore
+*.vsix
+server/installed-from.txt
+server/package.json

@@ -95,8 +95,10 @@ jobs:
       # coverage of the TypeScript sources falls below the limits in vitest.coverage.config.ts.
       - run: npm run test:coverage
         if: ${{ !cancelled() }}
-      # The rest of "npm test": the tests of the tools, and the scenarios with the built command.
+      # The rest of "npm test": the tests of the tools, those of the extension that need no VS Code, and the scenarios with the built command.
       - run: npm run test:tools
+        if: ${{ !cancelled() }}
+      - run: npm run test:editor
         if: ${{ !cancelled() }}
       - run: npm run test:acceptance
         if: ${{ !cancelled() }}
@@ -196,6 +198,38 @@ jobs:
           echo "MIGACE_POSTGRESQL_BINARIES=/usr/lib/postgresql/$POSTGRESQL_MAJOR" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run test:samples
+
+  vscode:
+    # The extension for VS Code in a real VS Code, which the test downloads. It opens a copy of the bookshop, waits for
+    # the findings of a broken snippet, runs a command of the palette and opens a release file; and it opens a project
+    # that has nothing of MIG-Ace, where the extension must stay asleep. Linux has no screen here: xvfb gives one.
+    if: github.ref == 'refs/heads/candidate' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A push builds its own commit; the nightly run builds candidate.
+          ref: ${{ github.event_name == 'push' && github.sha || 'candidate' }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+          cache: npm
+      - run: npm ci
+      - name: The tests in VS Code
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npm run test:vscode
+          else
+            npm run test:vscode
+          fi
 
   node-download:
     # The Gradle plugin downloads the Node that it names from nodejs.org, checks it and builds with it. Every other test

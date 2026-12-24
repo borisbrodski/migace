@@ -82,8 +82,8 @@
     {
       "name": "scripts: the samples are part of the fast stage",
       "file": "package.json",
-      "text": "\"test\": \"npm run test --workspaces --if-present && npm run test:tools && npm run test:acceptance\",",
-      "replacement": "\"test\": \"npm run test --workspaces --if-present && npm run test:tools && npm run test:acceptance && npm run test:samples\","
+      "text": "\"test\": \"npm run test --workspaces --if-present && npm run test:tools && npm run test:editor && npm run test:acceptance\",",
+      "replacement": "\"test\": \"npm run test --workspaces --if-present && npm run test:tools && npm run test:editor && npm run test:acceptance && npm run test:samples\","
     }
   ]
 }

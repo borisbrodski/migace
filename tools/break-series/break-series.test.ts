@@ -62,6 +62,21 @@ describe('The break series', () => {
         expect(fs.existsSync(path.join(copy, '.git'))).toBe(false);
     });
 
+    // M8.1-AC-11: the tests of the extension download a VS Code of several hundred megabytes into their folder.
+    test('links the VS Code that the tests of the extension downloaded, as it links the installed packages', () => {
+        const original = repository();
+        fs.mkdirSync(path.join(original, 'editors/vscode/.vscode-test/vscode-linux-x64-1.0.0'), { recursive: true });
+        fs.writeFileSync(path.join(original, 'editors/vscode/.vscode-test/vscode-linux-x64-1.0.0/code'), 'the editor');
+        fs.mkdirSync(path.join(original, 'editors/vscode/src'), { recursive: true });
+        const copy = path.join(temporary(), 'copy');
+
+        copyRepository(original, copy);
+
+        expect(fs.lstatSync(path.join(copy, 'editors/vscode/.vscode-test')).isSymbolicLink()).toBe(true);
+        expect(fs.readFileSync(path.join(copy, 'editors/vscode/.vscode-test/vscode-linux-x64-1.0.0/code'), 'utf8')).toBe('the editor');
+        expect(fs.lstatSync(path.join(copy, 'editors/vscode/src')).isSymbolicLink()).toBe(false);
+    });
+
     // M4.8-AC-06
     test('ends with the list of the breaks that no test noticed, and an exit code that is not zero then', () => {
         expect(summary([{ name: 'a', noticed: true }, { name: 'b', noticed: true }])).toEqual({ text: 'All 2 breaks were noticed.', code: 0 });

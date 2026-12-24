@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 /** What a build or a tool writes, and what is no part of the repository. */
-const LEFT_OUT = new Set(['node_modules', '.git', 'out', 'dist', 'build', 'coverage', 'reports', '.gradle', '.astro', '.stryker-tmp']);
+const LEFT_OUT = new Set(['node_modules', '.git', 'out', 'dist', 'build', 'coverage', 'reports', '.gradle', '.astro', '.stryker-tmp', '.vscode-test']);
 /** Files that are no text. */
 const NO_TEXT = /\.(png|jpe?g|gif|ico|webp|woff2?|ttf|jar|zip|tgz|gz|pdf|wasm)$/i;
 

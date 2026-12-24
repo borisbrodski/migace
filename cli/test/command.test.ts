@@ -111,6 +111,10 @@ describe('mig ls', () => {
 
         expect(await mig(['ls', '--stdio'], { commands })).toEqual({ code: 0, stdout: '', stderr: '' });
         expect(started).toBe(1);
+        // VS Code names its own process to every language server it starts.
+        expect(await mig(['ls', '--stdio', '--clientProcessId=4711'], { commands })).toEqual({ code: 0, stdout: '', stderr: '' });
+        expect(started).toBe(2);
+        started = 1;
         expect((await mig(['ls'], { commands })).code).toBe(2);
         expect(started).toBe(1);
     });

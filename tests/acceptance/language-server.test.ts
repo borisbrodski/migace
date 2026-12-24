@@ -19,7 +19,8 @@ describe('mig ls', () => {
         const folder = bookshopCopy();
         const file = path.join(folder, 'migrations', '20261206-0900-order-total.migql.yaml');
         const uri = pathToFileURL(file).href;
-        const server = spawn(process.execPath, [MIG, 'ls', '--stdio'], { cwd: folder, env: cleanEnvironment() });
+        // As VS Code starts a language server: with the process that the server watches, so that it ends when the editor is gone.
+        const server = spawn(process.execPath, [MIG, 'ls', '--stdio', `--clientProcessId=${process.pid}`], { cwd: folder, env: cleanEnvironment() });
         let complaints = '';
         server.stderr.on('data', (text: Buffer) => { complaints += text.toString(); });
         const ended = new Promise<number | null>(resolve => server.on('exit', code => resolve(code)));

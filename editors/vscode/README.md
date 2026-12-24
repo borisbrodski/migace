@@ -1,3 +1,26 @@
-# editors/vscode
+# MIG-Ace for VS Code
 
-A thin VS Code extension that starts the language server from `migql/`.
+Validation, completion, hover and quick fixes for the snippets of [MIG-Ace](https://migace.openbrod.org), `*.migql.yaml`, and the commands `compile`, `test` and `make` in the palette. The manual is [Editor support](https://migace.openbrod.org/docs/editor-support/).
+
+- The extension starts for a workspace that has a project of MIG-Ace, which is a folder with a file `migace.yaml`, and for a snippet. It starts nothing for the YAML files of another project.
+- The language server is the one of the npm package `migace` that the project has installed, so the editor and the build know the same MigQL. A project without the package gets the server that the extension brings. The status bar says which one runs.
+- It needs no Node on the computer: the server runs with the Node of VS Code.
+- A release file is opened read-only: `mig release` writes it, and nobody edits it.
+
+## For developers of MIG-Ace
+
+This folder is a project of its own, with its own lock. It is not a package of the workspace, so that the tools of VS Code are no dependency of the npm package.
+
+| File | What it is |
+|---|---|
+| `src/project.ts` | What needs no VS Code: the project of a file, what a file is for MIG-Ace, and the language server to start. Its tests are `test/unit/`, in the fast stage: `npm run test:editor` at the root. |
+| `src/extension.ts` | The extension: it starts one language server for each project, shows it in the status bar, runs the commands of the palette as tasks, and makes a release file read-only. |
+| `build.mjs` | Bundles the extension and its tests into `out/`, and installs the npm package of `npm run package` into `server/` with its dependencies. |
+| `test/e2e/` | Tests that drive a real VS Code. `run.mjs` downloads VS Code into `.vscode-test/` once and starts it twice: with a copy of the bookshop, and with a project that has nothing of MIG-Ace. |
+
+```sh
+npm run test:vscode   # at the root: builds the npm package, installs the tools of this folder, and runs the tests in VS Code
+```
+
+- The tests open windows of VS Code with settings and extensions of their own, in temporary folders. On Linux without a screen, run them under `xvfb-run -a`.
+- `MIGACE_VSCODE_VERSION` names another version of VS Code than `stable`, `MIGACE_VSCODE_CACHE` another folder for the download, and `MIGACE_E2E_DEBUG=1` prints what the language client and the server say.

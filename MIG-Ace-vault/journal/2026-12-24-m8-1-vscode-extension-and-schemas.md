@@ -50,7 +50,32 @@ Findings:
 - The npm package holds the server as a piece of its own; `npm run test:package` starts it from the installed package.
 - The older tests gave the language server protocol's own start no reach inside a test process, because closing the input ends the process. The start takes its two streams now, and a test gives it two that stay open.
 
+## Built so far: the extension, and tests in a real VS Code
+
+`editors/vscode/` is the extension `openbrod.migace` (choice 1). It is a project of its own with its own lock, like the website, and no package of the workspace: the tools of VS Code are then no dependency of the npm package. `node tools/version.mjs` writes the version into its manifest and its lock.
+
+- **One language server for each project** (choice 2). The server of a snippet is `mig ls` of the package `migace` that the project has installed, in its folder or above it, as Node would find it; otherwise the one that the extension brings in `server/`, which is the npm package of `npm run package` installed with its dependencies. The status bar says which one runs: "MIG-Ace 0.3.1" or "MIG-Ace 0.4.0 (bundled)". Each server gets the snippets of its project only.
+- **No Node on the computer.** The language client starts the server with the Node of VS Code. The VS Code of the tests, 1.151, brings Node 24.
+- **When it starts** (AC-05). The extension wakes up for a workspace that has a `migace.yaml` somewhere, and for a snippet. A language server starts with the first snippet that is opened. In a workspace of another project the extension stays asleep; a test opens a YAML file there and checks it.
+- **The palette** (AC-09) has `MIG-Ace: Compile`, `Test` and `Make`. Each runs `mig` in the project of the file that is shown, or in the only project of the workspace, as a task in a terminal of the editor, with the `mig` of the project and the Node of VS Code. A task shows what the command prints and keeps it, and it needs no quoting for a shell.
+- **A release file is read-only** (AC-10), for the session, and a line above its first line says why. The line is a code lens: it is in no file.
+- `src/project.ts` is what needs no VS Code: the project of a file, what a file is for MIG-Ace, the server to start, the text of the status bar. Its tests run in the fast stage, `npm run test:editor`.
+
+**The tests in VS Code** (AC-11), `npm run test:vscode`: `@vscode/test-electron` downloads VS Code once and starts it twice, with a copy of the bookshop and with a project that has nothing of MIG-Ace. The tests run inside the extension host, with a small runner of their own, so the extension needs no test framework. Six tests pass on this computer; the workflow has a job for the three systems, under `xvfb-run` on Linux.
+
+Findings:
+
+- **VS Code starts every language server with `--clientProcessId=<pid>`.** `mig ls` refused the option it did not know, so the server ended with exit code 2 and the client said only that the connection was closed. `mig ls` takes the option now; the library of the server reads it and ends the server when the editor is gone. The acceptance test starts the server as VS Code does.
+- **An edit of a read-only file "succeeds".** `TextEditor.edit` gives true for a file that is read-only for the session, and changes nothing. The test compares the text of the file, not that answer.
+- **The language client 12 takes a pattern as a text,** not the `RelativePattern` of VS Code, and its output channel must be a log channel.
+- **The tests open windows on the screen of the developer,** with settings and extensions in temporary folders. This computer has no `xvfb`; a screen was there.
+- **The break series copied the downloaded VS Code,** 965 MB, with every run. It links the folder now, as it links the installed packages.
+- **The manifest names no repository,** as the npm package names none. The marketplace asks for one; it is the owner's to give with the first release.
+- **The minimum version of VS Code is an assumption.** The manifest says `^1.101.0`, the first version whose Node is 22 as far as the coder knows. It was tried with 1.151 only. To do: run the tests once with the minimum.
+
 ## Still to do
 
-- The extension (AC-05 to AC-13): one extension `openbrod.migace` with the language server bundled, the quick fixes, the checks of a `start` part, the commands of the palette, the tests that drive a real VS Code, the `.vsix` in the staging folder, and the measurements.
+- The features of the language server that M8.1 adds: go to the snippet behind a `uid` or a name, the hover with the text for administrators, the quick fixes for a `uid` and for `former-names`, the simple checks of a `start` part with their quick fix (AC-06 to AC-08), and archived snippets (AC-10).
+- The settings files in the editor.
+- The `.vsix` in the staging folder and the test of the samples with it (AC-12), the measurements (AC-13), the tests in VS Code for the quick fixes and a completion (the rest of AC-11), and a run with the oldest VS Code that the manifest allows.
 - What the YAML extension of Red Hat does in the same file (question 8).

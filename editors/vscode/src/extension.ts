@@ -1,0 +1,149 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { LanguageClient, type LanguageClientOptions, type ServerOptions, TransportKind } from 'vscode-languageclient/node';
+import { foldersOf, type Kind, kindOf, PROJECT_FILE, projectOf, type Server, serverOf, statusOf } from './project.js';
+
+/** A language server that runs for one folder: a project, or the folder of a snippet that is in no project. */
+interface Running {
+    client: LanguageClient;
+    server: Server;
+    started: Promise<void>;
+}
+
+/** What the extension gives to its tests. */
+export interface Api {
+    /** The language server that serves a file, once the file was opened. */
+    serverFor(file: string): Server | undefined;
+    /** Ends when the language server of a file has started. */
+    started(file: string): Promise<void>;
+}
+
+const running = new Map<string, Running>();
+
+/** The commands of the palette: each runs the command of the same name of `mig` in the project. */
+const COMMANDS = ['compile', 'test', 'make'] as const;
+
+const RELEASE_LINE = 'A release file is written by "mig release" and is never edited: MIG-Ace opens it read-only.';
+
+function kindOfFile(file: string): { kind: Kind | undefined, project: string | undefined } {
+    const project = projectOf(file);
+    const projectFile = project === undefined ? '' : fs.readFileSync(path.join(project, PROJECT_FILE), 'utf8');
+    return { kind: kindOf(file, project, foldersOf(projectFile)), project };
+}
+
+const fileOf = (document: vscode.TextDocument | undefined) => (document?.uri.scheme === 'file' ? document.uri.fsPath : undefined);
+
+/** The folder that one language server serves: the project of a file, or the folder of a snippet that is in no project. */
+const rootOf = (file: string, project: string | undefined) => project ?? path.dirname(file);
+
+/** The name under which a running server is kept. Windows writes the letter of a drive now large and now small. */
+const keyOf = (root: string) => (process.platform === 'win32' ? root.toLowerCase() : root);
+
+export function activate(context: vscode.ExtensionContext): Api {
+    const bundled = context.asAbsolutePath('server');
+    const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
+    context.subscriptions.push(status);
+
+    /** Starts the language server for the folder of a snippet, once. */
+    const serve = (document: vscode.TextDocument): void => {
+        const file = fileOf(document);
+        if (file === undefined || document.languageId !== 'migql') {
+            return;
+        }
+        const root = rootOf(file, projectOf(file));
+        if (running.has(keyOf(root))) {
+            return;
+        }
+        const server = serverOf(projectOf(file), bundled);
+        const serverOptions: ServerOptions = { module: server.module, args: ['ls'], transport: TransportKind.stdio, options: { cwd: root } };
+        const clientOptions: LanguageClientOptions = {
+            // The snippets of this folder only: another project has a language server of its own, which can be of another version.
+            documentSelector: [{ scheme: 'file', language: 'migql', pattern: `${root.split(path.sep).join('/')}/**/*` }],
+            workspaceFolder: { uri: vscode.Uri.file(root), name: path.basename(root), index: 0 },
+            ...(process.env.MIGACE_E2E_DEBUG ? { outputChannel: debugChannel() } : {}),
+        };
+        const client = new LanguageClient('migace', `MIG-Ace (${path.basename(root)})`, serverOptions, clientOptions);
+        running.set(keyOf(root), { client, server, started: client.start() });
+    };
+
+    /** The status bar names the language server of the file that is shown; for a file that is none of MIG-Ace it shows nothing. */
+    const show = async (editor: vscode.TextEditor | undefined): Promise<void> => {
+        const file = fileOf(editor?.document);
+        const { kind, project } = file === undefined ? { kind: undefined, project: undefined } : kindOfFile(file);
+        if (file === undefined || kind === undefined) {
+            status.hide();
+            return;
+        }
+        const { text, tooltip } = statusOf(running.get(keyOf(rootOf(file, project)))?.server ?? serverOf(project, bundled));
+        status.text = text;
+        status.tooltip = tooltip;
+        status.show();
+        if (kind === 'release') {
+            await vscode.commands.executeCommand('workbench.action.files.setActiveEditorReadonlyInSession');
+        }
+    };
+
+    context.subscriptions.push(
+        vscode.workspace.onDidOpenTextDocument(serve),
+        vscode.window.onDidChangeActiveTextEditor(editor => void show(editor)),
+        vscode.languages.registerCodeLensProvider({ scheme: 'file', pattern: '**/*.yaml' }, {
+            provideCodeLenses: document => (kindOfFile(document.uri.fsPath).kind === 'release'
+                ? [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: RELEASE_LINE, command: '' })]
+                : []),
+        }),
+        ...COMMANDS.map(name => vscode.commands.registerCommand(`migace.${name}`, () => run(name, bundled))),
+    );
+    vscode.workspace.textDocuments.forEach(serve);
+    void show(vscode.window.activeTextEditor);
+
+    return {
+        serverFor: file => running.get(keyOf(rootOf(file, projectOf(file))))?.server,
+        started: file => running.get(keyOf(rootOf(file, projectOf(file))))?.started ?? Promise.reject(new Error(`No language server runs for ${file}.`)),
+    };
+}
+
+/** The project that a command of the palette works on: the one of the file that is shown, or the only one of the workspace. */
+async function projectOfCommand(): Promise<string | undefined> {
+    const file = fileOf(vscode.window.activeTextEditor?.document);
+    const shown = file === undefined ? undefined : projectOf(file);
+    if (shown !== undefined) {
+        return shown;
+    }
+    const projects = (await vscode.workspace.findFiles(`**/${PROJECT_FILE}`, '**/node_modules/**')).map(uri => path.dirname(uri.fsPath)).sort();
+    if (projects.length <= 1) {
+        return projects[0];
+    }
+    return vscode.window.showQuickPick(projects, { placeHolder: 'The project of MIG-Ace' });
+}
+
+/**
+ * Runs a command of `mig` in the project, in a terminal of the editor, with the `mig` of the project or else the one of
+ * the extension, and with the Node of the editor: the computer needs none of its own.
+ */
+async function run(name: typeof COMMANDS[number], bundled: string): Promise<vscode.TaskExecution | undefined> {
+    const project = await projectOfCommand();
+    if (project === undefined) {
+        void vscode.window.showWarningMessage(`MIG-Ace: there is no project in this workspace. A project is a folder with a file ${PROJECT_FILE}.`);
+        return undefined;
+    }
+    const { module } = serverOf(project, bundled);
+    const execution = new vscode.ProcessExecution(process.execPath, [module, name], { cwd: project, env: { ELECTRON_RUN_AS_NODE: '1' } });
+    const task = new vscode.Task({ type: 'migace', command: name }, vscode.TaskScope.Workspace, `mig ${name}`, 'MIG-Ace', execution);
+    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true };
+    return vscode.tasks.executeTask(task);
+}
+
+function debugChannel(): vscode.LogOutputChannel {
+    const log = (text: string) => console.log(`SERVER-OUTPUT ${text}`);
+    const level = (...parts: unknown[]) => log(parts.map(String).join(' '));
+    return {
+        name: 'debug', append: log, appendLine: log, replace: log, clear: () => undefined, show: () => undefined, hide: () => undefined, dispose: () => undefined,
+        error: level, warn: level, info: level, debug: level, trace: level, logLevel: 1, onDidChangeLogLevel: () => ({ dispose: () => undefined }),
+    } as unknown as vscode.LogOutputChannel;
+}
+
+export async function deactivate(): Promise<void> {
+    await Promise.all([...running.values()].map(each => each.client.stop()));
+    running.clear();
+}

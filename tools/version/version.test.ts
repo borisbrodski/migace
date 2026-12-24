@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 import { mig } from '../../cli/test/support.js';
-import { mavenVersion, PACKAGES, readVersion, SCHEMA_PROJECTS, writeVersion } from './version.mjs';
+import { EXTENSION, mavenVersion, PACKAGES, readVersion, SCHEMA_PROJECTS, writeVersion } from './version.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -33,6 +33,17 @@ describe('The version of MIG-Ace', () => {
         }
     });
 
+    // M8.1: the extension is an artifact of MIG-Ace. It is a project of its own, with a lock of its own.
+    test('is the version of the extension for VS Code, and of the lock of its dependencies', () => {
+        const version = readVersion(ROOT);
+        const lock = json(`${EXTENSION}/package-lock.json`);
+
+        expect(EXTENSION).toBe('editors/vscode');
+        expect(json(`${EXTENSION}/package.json`).version).toBe(version);
+        expect(lock.version).toBe(version);
+        expect(lock.packages![''].version).toBe(version);
+    });
+
     test('is what mig --version prints', async () => {
         expect(await mig(['--version'])).toMatchObject({ code: 0, stdout: `${readVersion(ROOT)}\n` });
     });
@@ -47,7 +58,7 @@ describe('The version of MIG-Ace', () => {
     });
 
     test('is named by no other file with a version of its own: every package.json of the repository is known', () => {
-        const LEFT_OUT = new Set(['node_modules', '.git', 'out', 'dist', 'build', 'coverage', 'reports', '.gradle', '.astro']);
+        const LEFT_OUT = new Set(['node_modules', '.git', 'out', 'dist', 'build', 'coverage', 'reports', '.gradle', '.astro', '.vscode-test']);
         const files = (folder: string): string[] => fs.readdirSync(path.join(ROOT, folder), { withFileTypes: true }).flatMap(entry => {
             const file = folder === '' ? entry.name : `${folder}/${entry.name}`;
             return entry.isDirectory() ? (LEFT_OUT.has(entry.name) ? [] : files(file)) : entry.name === 'package.json' ? [file] : [];
@@ -56,7 +67,7 @@ describe('The version of MIG-Ace', () => {
 
         // The placeholder was published once as 0.0.1 to reserve the name on npm. It is no artifact of a release.
         expect(json('tools/npm-placeholder/package.json').version).toBe('0.0.1');
-        expect(withVersion).toEqual([...PACKAGES.map(folder => `${folder}/package.json`), 'tools/npm-placeholder/package.json'].sort());
+        expect(withVersion).toEqual([...PACKAGES.map(folder => `${folder}/package.json`), `${EXTENSION}/package.json`, 'tools/npm-placeholder/package.json'].sort());
     });
 });
 
@@ -72,6 +83,10 @@ describe('Setting another version', () => {
             (lock.packages as Record<string, unknown>)[each] = { name: 'x', version: '0.1.0-dev', license: 'Apache-2.0' };
         }
         fs.writeFileSync(path.join(folder, 'package-lock.json'), `${JSON.stringify(lock, undefined, 2)}\n`);
+        fs.mkdirSync(path.join(folder, EXTENSION), { recursive: true });
+        fs.writeFileSync(path.join(folder, EXTENSION, 'package.json'), `{\n  "name": "migace",\n  "version": "0.1.0-dev",\n  "engines": {\n    "vscode": "^1.101.0"\n  }\n}\n`);
+        fs.writeFileSync(path.join(folder, EXTENSION, 'package-lock.json'),
+            `${JSON.stringify({ name: 'migace', version: '0.1.0-dev', lockfileVersion: 3, packages: { '': { name: 'migace', version: '0.1.0-dev' }, 'node_modules/x': { version: '0.1.0-dev' } } }, undefined, 2)}\n`);
         for (const [file, text] of Object.entries(CHARTS)) {
             fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
             fs.writeFileSync(path.join(folder, file), text('0.1.0-dev'));
@@ -96,6 +111,17 @@ describe('Setting another version', () => {
         }
     });
 
+    test('writes it into the extension for VS Code and its lock, and leaves the versions of other packages in that lock', () => {
+        const folder = repository();
+
+        writeVersion(folder, '0.2.0');
+
+        expect(fs.readFileSync(path.join(folder, EXTENSION, 'package.json'), 'utf8')).toBe(`{\n  "name": "migace",\n  "version": "0.2.0",\n  "engines": {\n    "vscode": "^1.101.0"\n  }\n}\n`);
+        expect(JSON.parse(fs.readFileSync(path.join(folder, EXTENSION, 'package-lock.json'), 'utf8'))).toEqual({
+            name: 'migace', version: '0.2.0', lockfileVersion: 3, packages: { '': { name: 'migace', version: '0.2.0' }, 'node_modules/x': { version: '0.1.0-dev' } },
+        });
+    });
+
     // M8.1-AC-03: the schemas that a project of the repository holds are those of the tool.
     test('writes it into the schemas of the bookshop and of the samples, which say which version wrote them', () => {
         const folder = repository();
@@ -116,7 +142,7 @@ describe('Setting another version', () => {
     });
 
     test('every project of the repository with schemas is one of those', () => {
-        const LEFT_OUT = new Set(['node_modules', '.git', 'out', 'dist', 'build', 'coverage', 'reports', '.gradle', '.astro']);
+        const LEFT_OUT = new Set(['node_modules', '.git', 'out', 'dist', 'build', 'coverage', 'reports', '.gradle', '.astro', '.vscode-test']);
         const found = (folder: string): string[] => fs.readdirSync(path.join(ROOT, folder), { withFileTypes: true }).filter(entry => entry.isDirectory() && !LEFT_OUT.has(entry.name))
             .flatMap(entry => (entry.name === '.migace' ? [folder] : found(folder === '' ? entry.name : `${folder}/${entry.name}`)));
 

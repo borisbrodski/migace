@@ -66,8 +66,11 @@ export const BREAKS = [
     ['a portion loses the text after its range', "|| format('%s <= %L::%s', p_key, v_to, v_type) || p_tail;", "|| format('%s <= %L::%s', p_key, v_to, v_type);"],
 ];
 
-/** What is not copied: the history, the installed packages, which are linked, and what tools write. */
-const LEFT_OUT = new Set(['.git', 'node_modules', 'coverage', 'reports', '.stryker-tmp', 'website', 'MIG-Ace-vault']);
+/** What is not copied: the history, what tools write, and the folders that are linked. */
+const LEFT_OUT = new Set(['.git', 'node_modules', '.vscode-test', 'coverage', 'reports', '.stryker-tmp', 'website', 'MIG-Ace-vault']);
+
+/** Folders that the series only reads, and that are large: the installed packages, and the VS Code that the tests of the extension downloaded. */
+const LINKED = new Set(['node_modules', '.vscode-test']);
 
 /**
  * Copies the repository as it is, changes that are not committed included, into a folder of its own.
@@ -78,18 +81,18 @@ export function copyRepository(root, target) {
         recursive: true,
         filter: source => !LEFT_OUT.has(path.basename(source)),
     });
-    linkPackages(root, target);
+    linkLargeFolders(root, target);
 }
 
-function linkPackages(from, to) {
+function linkLargeFolders(from, to) {
     for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
-        if (!entry.isDirectory() || entry.name === '.git' || (LEFT_OUT.has(entry.name) && entry.name !== 'node_modules')) {
+        if (!entry.isDirectory() || (LEFT_OUT.has(entry.name) && !LINKED.has(entry.name))) {
             continue;
         }
-        if (entry.name === 'node_modules') {
+        if (LINKED.has(entry.name)) {
             fs.symlinkSync(path.join(from, entry.name), path.join(to, entry.name), 'junction');
         } else {
-            linkPackages(path.join(from, entry.name), path.join(to, entry.name));
+            linkLargeFolders(path.join(from, entry.name), path.join(to, entry.name));
         }
     }
 }

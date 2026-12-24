@@ -90,10 +90,10 @@ describe('The two stages of the tests', () => {
 
         const workflow = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8');
         // M9.1-AC-03: the tests of the npm package need the network, so they are a step of the workflow and no part of npm test.
-        for (const step of ['test:coverage', 'test:tools', 'test:acceptance', 'test:package']) {
+        for (const step of ['test:coverage', 'test:tools', 'test:editor', 'test:acceptance', 'test:package']) {
             expect(workflow).toContain(`run: npm run ${step}\n`);
         }
-        expect(scripts.test).toBe('npm run test --workspaces --if-present && npm run test:tools && npm run test:acceptance');
+        expect(scripts.test).toBe('npm run test --workspaces --if-present && npm run test:tools && npm run test:editor && npm run test:acceptance');
         expect(workflow).not.toMatch(/run: npm test\s/);
         expect(workflow).not.toMatch(/run: npm run test:(slow|all)\s/);
     });

@@ -6,6 +6,9 @@ import * as path from 'node:path';
 /** The packages of the workspace, by their folders. */
 export const PACKAGES = ['core', 'migql', 'databases/postgresql', 'cli'];
 
+/** The extension for VS Code: a project of its own, with a lock of its own. */
+export const EXTENSION = 'editors/vscode';
+
 /** The projects of the repository that hold the schemas of `mig schemas`: each schema says which version wrote it. */
 export const SCHEMA_PROJECTS = ['examples/bookshop', 'samples/plain-java/migace', 'samples/spring-boot-bookshop/src/main/migace'];
 
@@ -21,7 +24,7 @@ export function mavenVersion(version) {
     return version.replace(/-dev$/, '-SNAPSHOT');
 }
 
-/** Writes another version into version.txt, every package of the workspace, the lock of the dependencies, the chart for Kubernetes, and the schemas of the projects of the repository. */
+/** Writes another version into version.txt, every package of the workspace, the lock of the dependencies, the extension for VS Code, the chart for Kubernetes, and the schemas of the projects of the repository. */
 export function writeVersion(root, version) {
     if (!VERSION.test(version)) {
         throw new Error(`"${version}" is no version of MIG-Ace. Write three numbers, such as 0.1.0, or 0.2.0-dev between two releases.`);
@@ -38,6 +41,14 @@ export function writeVersion(root, version) {
         lock.packages[folder].version = version;
     }
     fs.writeFileSync(lockFile, `${JSON.stringify(lock, undefined, 2)}\n`);
+    // The extension for VS Code: its manifest, and the two places of its lock that repeat the version of the manifest.
+    const manifest = path.join(root, EXTENSION, 'package.json');
+    fs.writeFileSync(manifest, inPackage(fs.readFileSync(manifest, 'utf8')));
+    const extensionLockFile = path.join(root, EXTENSION, 'package-lock.json');
+    const extensionLock = JSON.parse(fs.readFileSync(extensionLockFile, 'utf8'));
+    extensionLock.version = version;
+    extensionLock.packages[''].version = version;
+    fs.writeFileSync(extensionLockFile, `${JSON.stringify(extensionLock, undefined, 2)}\n`);
     // The chart for Kubernetes is an artifact of MIG-Ace, and the example chart names it as a dependency.
     const inChart = (file, line) => {
         const chart = path.join(root, 'clients/kubernetes', file);
