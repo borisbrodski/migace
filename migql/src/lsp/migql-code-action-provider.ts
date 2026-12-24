@@ -135,8 +135,8 @@ export class MigqlCodeActionProvider implements CodeActionProvider {
             return undefined;
         }
         const indentation = ' '.repeat(part.entries[0].$cstNode!.range.start.character);
-        // A value in a block ends with the line break of its last line; the key comes on the line behind it.
-        const line = last.range.end.character === 0 ? last.range.end.line : last.range.end.line + 1;
+        // The last entry ends on its last line, also when its value is a block: the key comes on the line behind it.
+        const line = last.range.end.line + 1;
         return { title: 'Move the part to the phase finish: add "phase: finish"', edit: { range: { start: { line, character: 0 }, end: { line, character: 0 } }, newText: `${indentation}phase: finish\n` } };
     }
 

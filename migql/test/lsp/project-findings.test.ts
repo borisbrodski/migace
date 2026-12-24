@@ -50,6 +50,17 @@ describe('The findings of the whole project in the checks of a file', () => {
         expect(await shown(uri)).toContain('1:12 error: the snippet has no uid.');
     });
 
+    test('the same text at another place is another finding, and is shown', async () => {
+        const document = await validate(SNIPPET.replace('varchar(200)', '?'));
+        const uri = document.uri.toString();
+        const [own] = document.diagnostics!;
+        const elsewhere = { ...own, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 9 } } };
+
+        findings.set([uri], new Map([[uri, [elsewhere]]]));
+
+        expect((await shown(uri)).filter(each => each.includes(own.message))).toHaveLength(2);
+    });
+
     test('names the files whose findings are others than before, and only those', async () => {
         const one = (await validate(SNIPPET)).uri.toString();
         const other = (await validate(SNIPPET.replace('order-note', 'order-hint').replace('0001', '0002'))).uri.toString();

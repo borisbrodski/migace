@@ -130,4 +130,10 @@ describe('Quick fix: the phase finish for a part', () => {
 
         expect(fixed).toBe(lines(...HEAD, ...part('drop-archive', 'do: |', '  drop table', '    order_archive', 'phase: finish')));
     });
+
+    test('behind a block the key comes before the next part, not into it', async () => {
+        const { fixed } = await inEditor([...part('drop-archive', 'do: |', '  drop table', '    order_archive'), ...part('next', 'do: delete from orders')]);
+
+        expect(fixed).toBe(lines(...HEAD, ...part('drop-archive', 'do: |', '  drop table', '    order_archive', 'phase: finish'), ...part('next', 'do: delete from orders')));
+    });
 });

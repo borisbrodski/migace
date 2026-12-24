@@ -1,0 +1,572 @@
+{
+  "command": "npx vitest run --config editors/vscode/vitest.config.ts",
+  "breaks": [
+    {
+      "name": "project findings: a finding is shown twice",
+      "file": "migql/src/validation/project-findings.ts",
+      "text": "filter(finding => !own.some(each => same(each, finding)))",
+      "replacement": "filter(() => true)",
+      "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
+    },
+    {
+      "name": "project findings: the same text at another place counts as the same",
+      "file": "migql/src/validation/project-findings.ts",
+      "text": "const same = (one: Diagnostic, other: Diagnostic) => one.message === other.message\n            && one.range.start.line === other.range.start.line && one.range.start.character === other.range.start.character;",
+      "replacement": "const same = (one: Diagnostic, other: Diagnostic) => one.message === other.message;",
+      "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts test/lsp/release-guard.test.ts"
+    },
+    {
+      "name": "project findings: they are not shown",
+      "file": "migql/src/validation/project-findings.ts",
+      "text": "return [...own, ...this.findings.of(document.uri.toString()).filter(",
+      "replacement": "return [...own, ...[].filter(",
+      "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
+    },
+    {
+      "name": "project findings: every file counts as changed",
+      "file": "migql/src/validation/project-findings.ts",
+      "text": "            if (JSON.stringify(now) !== JSON.stringify(this.of(uri))) {",
+      "replacement": "            if (now !== this.of(uri)) {",
+      "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
+    },
+    {
+      "name": "project findings: a finding that is gone stays",
+      "file": "migql/src/validation/project-findings.ts",
+      "text": "            if (now.length === 0) {\n                this.byFile.delete(uri);\n            } else {",
+      "replacement": "            if (now.length === 0) {\n                this.of(uri);\n            } else {",
+      "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
+    },
+    {
+      "name": "project findings: the files of another project lose theirs",
+      "file": "migql/src/validation/project-findings.ts",
+      "text": "        for (const uri of new Set([...files, ...findings.keys()])) {",
+      "replacement": "        for (const uri of new Set([...this.byFile.keys(), ...files, ...findings.keys()])) {",
+      "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
+    },
+    {
+      "name": "editor checks: on for every command",
+      "file": "migql/src/validation/editor-checks.ts",
+      "text": "    enabled = false;",
+      "replacement": "    enabled = true;",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts test/lsp/server.test.ts"
+    },
+    {
+      "name": "editor checks: rolling without ha.enabled",
+      "file": "migql/src/validation/editor-checks.ts",
+      "text": "return settings?.ha?.enabled === true && !archived;",
+      "replacement": "return !archived;",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: an archived snippet gets hints",
+      "file": "migql/src/validation/editor-checks.ts",
+      "text": "return settings?.ha?.enabled === true && !archived;",
+      "replacement": "return settings?.ha?.enabled === true;",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: the archive is always the folder archive",
+      "file": "migql/src/validation/editor-checks.ts",
+      "text": "typeof settings?.archive === 'string' && settings.archive.trim() !== '' ? settings.archive : 'archive'",
+      "replacement": "'archive'",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: a part of the phase finish gets hints",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "if (!editor.enabled || phaseOf(part) === 'finish' || !editor.rolling(AstUtils.getDocument(part))) {",
+      "replacement": "if (!editor.enabled || !editor.rolling(AstUtils.getDocument(part))) {",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: the switch is not asked",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "if (!editor.enabled || phaseOf(part) === 'finish' || !editor.rolling(AstUtils.getDocument(part))) {",
+      "replacement": "if (phaseOf(part) === 'finish' || !editor.rolling(AstUtils.getDocument(part))) {",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: no hint for a dropped table",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "    if (statement?.$type === 'DropTable') {",
+      "replacement": "    if (statement?.$type === 'DropIndex') {",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: no hint for a renamed column",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "    if (statement.action?.$type === 'RenameColumn') {",
+      "replacement": "    if (statement.action?.$type === 'AddConstraint') {",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: a hint for a column that becomes optional",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "statement.action.change?.$type === 'SetNotNull' ? mandatory(column) : undefined;",
+      "replacement": "statement.action.change?.$type !== 'SetType' ? mandatory(column) : undefined;",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: no hint for the action column-set-not-null",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "return actionName(entry) === 'column-set-not-null' ? mandatory(",
+      "replacement": "return actionName(entry) === 'column-ensure' ? mandatory(",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: a hint for the action column-rename",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "return actionName(entry) === 'column-set-not-null' ? mandatory(",
+      "replacement": "return actionName(entry) !== 'column-ensure' ? mandatory(",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "editor checks: the hint does not say that mig test decides",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "            + '\"mig test\" decides: when its proof of the rolling upgrade refuses the part, the part belongs in the phase finish.';",
+      "replacement": "            + 'The part belongs in the phase finish.';",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "quick fix uid: the uid goes to the top of the file",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "        const line = name.$cstNode!.range.end.line + 1;\n        return { title: 'Give the snippet a uid'",
+      "replacement": "        const line = 0;\n        return { title: 'Give the snippet a uid'",
+      "command": "cd migql && npx vitest run test/lsp/code-actions.test.ts"
+    },
+    {
+      "name": "quick fix uid: also for a snippet that has one",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "        if (!name || entries.some(isUidEntry)) {",
+      "replacement": "        if (!name) {",
+      "command": "cd migql && npx vitest run test/lsp/code-actions.test.ts"
+    },
+    {
+      "name": "quick fix uid: always the same uid",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "newText: `uid: ${this.newUid()}\\n`",
+      "replacement": "newText: `uid: 01JG0000000000000000000000\\n`",
+      "command": "cd migql && npx vitest run test/lsp/code-actions.test.ts"
+    },
+    {
+      "name": "quick fix uid: not offered",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "        if (diagnostic.message === SNIPPET_WITHOUT_UID) {",
+      "replacement": "        if (diagnostic.message === '') {",
+      "command": "cd migql && npx vitest run test/lsp/code-actions.test.ts"
+    },
+    {
+      "name": "quick fix former-names: offered behind changed",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "return [this.formerNameForPart(document), this.changedForSnippet(document)].filter(fix => fix !== undefined);",
+      "replacement": "return [this.changedForSnippet(document), this.formerNameForPart(document)].filter(fix => fix !== undefined);",
+      "command": "cd migql && npx vitest run test/lsp/release-guard.test.ts"
+    },
+    {
+      "name": "quick fix former-names: at the indent of the name of the part",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "const indentation = ' '.repeat(first && first.line > start.line ? first.character : start.character + 4);",
+      "replacement": "const indentation = ' '.repeat(start.character);",
+      "command": "cd migql && npx vitest run test/lsp/release-guard.test.ts"
+    },
+    {
+      "name": "quick fix former-names: the new name as the former one",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "newText: `${indentation}former-names: ${renamed.released}\\n`",
+      "replacement": "newText: `${indentation}former-names: ${renamed.part.name}\\n`",
+      "command": "cd migql && npx vitest run test/lsp/release-guard.test.ts"
+    },
+    {
+      "name": "quick fix former-names: also with two parts renamed",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "const part = missing.length === 1 && added.length === 1 ? partsOf(snippet)",
+      "replacement": "const part = missing.length >= 1 && added.length >= 1 ? partsOf(snippet)",
+      "command": "cd migql && npx vitest run test/lsp/release-guard.test.ts"
+    },
+    {
+      "name": "quick fix former-names: also for a part that was only added",
+      "file": "migql/src/releases/project-guard.ts",
+      "text": "const part = missing.length === 1 && added.length === 1 ? partsOf(snippet).find(each => each.name === added[0].part) : undefined;\n        return part && !part.entries.some(isFormerNamesEntry) ? { released: missing[0].part, part } : undefined;",
+      "replacement": "const part = added.length === 1 ? partsOf(snippet).find(each => each.name === added[0].part) : undefined;\n        return part && !part.entries.some(isFormerNamesEntry) ? { released: missing[0]?.part ?? 'none', part } : undefined;",
+      "command": "cd migql && npx vitest run test/lsp/release-guard.test.ts"
+    },
+    {
+      "name": "quick fix phase: before the last entry of the part",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "        const line = last.range.end.line + 1;\n        return { title: 'Move the part to the phase finish",
+      "replacement": "        const line = last.range.end.line;\n        return { title: 'Move the part to the phase finish",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "quick fix phase: two lines behind the last entry",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "        const line = last.range.end.line + 1;\n        return { title: 'Move the part to the phase finish",
+      "replacement": "        const line = last.range.end.line + 2;\n        return { title: 'Move the part to the phase finish",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "quick fix phase: not offered",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "        if (diagnostic.code === IssueCodes.StartPartMayBreakOlder) {",
+      "replacement": "        if (diagnostic.code === 'none') {",
+      "command": "cd migql && npx vitest run test/lsp/rolling-checks.test.ts"
+    },
+    {
+      "name": "hover: no text for administrators",
+      "file": "migql/src/lsp/migql-hover-provider.ts",
+      "text": "+ (forAdministrators === undefined ? '' : `\\n\\n**For administrators**\\n\\n${forAdministrators}`)",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/hover.test.ts"
+    },
+    {
+      "name": "server: checking again builds only the named documents",
+      "file": "migql/src/lsp/server.ts",
+      "text": "            await DocumentBuilder.update([], [], token);",
+      "replacement": "            await DocumentBuilder.build(uris.map(uri => URI.parse(uri)).filter(uri => LangiumDocuments.hasDocument(uri)).map(uri => LangiumDocuments.getDocument(uri)!), { validation: true }, token);",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: a defect of the build is swallowed",
+      "file": "migql/src/lsp/server.ts",
+      "text": "        if (!isOperationCancelled(error)) {\n            throw error;\n        }",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: the checks of an editor stay off",
+      "file": "migql/src/lsp/server.ts",
+      "text": "    services.migql.validation.EditorChecks.enabled = true;\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/server.test.ts"
+    },
+    {
+      "name": "server: it takes in the snippets of other projects",
+      "file": "migql/src/lsp/migql-document-update-handler.ts",
+      "text": "const own = (uri: string) => folders.length === 0 || folders.some(folder => UriUtils.contains(folder, URI.parse(uri)));",
+      "replacement": "const own = (_uri: string) => true;",
+      "command": "cd migql && npx vitest run test/lsp/changed-files.test.ts"
+    },
+    {
+      "name": "server: without a folder it takes nothing",
+      "file": "migql/src/lsp/migql-document-update-handler.ts",
+      "text": "const own = (uri: string) => folders.length === 0 || folders.some(",
+      "replacement": "const own = (uri: string) => folders.some(",
+      "command": "cd migql && npx vitest run test/lsp/changed-files.test.ts"
+    },
+    {
+      "name": "project: the typed text is not read",
+      "file": "migql/src/project.ts",
+      "text": "    const textOf = (file: string) => options.texts?.(file) ?? fs.readFileSync(file, 'utf8');",
+      "replacement": "    const textOf = (file: string) => fs.readFileSync(file, 'utf8');",
+      "command": "cd migql && npx vitest run test/project/project.test.ts"
+    },
+    {
+      "name": "project: a changed typed text is not noticed",
+      "file": "migql/src/project.ts",
+      "text": "                return !loaded || loaded.textDocument.getText() !== textOf(file);",
+      "replacement": "                return !loaded || loaded.textDocument.getText() !== fs.readFileSync(file, 'utf8');",
+      "command": "cd migql && npx vitest run test/project/project.test.ts"
+    },
+    {
+      "name": "findings: warnings as errors",
+      "file": "cli/src/ls-findings.ts",
+      "text": "            gathered.warnings.forEach(add(2));",
+      "replacement": "            gathered.warnings.forEach(add(1));",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts"
+    },
+    {
+      "name": "findings: the place one line down",
+      "file": "cli/src/ls-findings.ts",
+      "text": "    return { start: { line: line - 1, character: column - 1 }, end: { line: line - 1, character: column - 1 + length } };",
+      "replacement": "    return { start: { line, character: column - 1 }, end: { line, character: column - 1 + length } };",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts"
+    },
+    {
+      "name": "findings: one character in place of the word",
+      "file": "cli/src/ls-findings.ts",
+      "text": "    const length = Math.max(1, /^\\S+/.exec(rest)?.[0].length ?? 1);",
+      "replacement": "    const length = 1;",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts"
+    },
+    {
+      "name": "findings: the project is read from the start each time",
+      "file": "cli/src/ls-findings.ts",
+      "text": "            if (loaded) {\n                await loaded.refresh();\n            } else {",
+      "replacement": "            if (!loaded) {\n                this.loaded++;\n            } else {",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts"
+    },
+    {
+      "name": "findings: a kept project is not read again",
+      "file": "cli/src/ls-findings.ts",
+      "text": "            if (loaded) {\n                await loaded.refresh();\n            } else {",
+      "replacement": "            if (loaded) {\n                await Promise.resolve();\n            } else {",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts"
+    },
+    {
+      "name": "findings: the typed text of the first call is kept",
+      "file": "cli/src/ls-findings.ts",
+      "text": "texts: file => this.typed?.(file) });",
+      "replacement": "texts });",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts test/ls-server.test.ts"
+    },
+    {
+      "name": "findings: a refusal is swallowed",
+      "file": "cli/src/ls-findings.ts",
+      "text": "                return { files: [], findings: new Map(), refused: refusalOf(folder, error.message) };",
+      "replacement": "                return { files: [], findings: new Map() };",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts test/ls-server.test.ts"
+    },
+    {
+      "name": "findings: a refusal always stands in the project file",
+      "file": "cli/src/ls-findings.ts",
+      "text": "    const file = path.join(folder, named ?? PROJECT_FILE);",
+      "replacement": "    const file = path.join(folder, PROJECT_FILE);",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts"
+    },
+    {
+      "name": "findings: a refusal keeps its file name in the text",
+      "file": "cli/src/ls-findings.ts",
+      "text": "message: text ?? message, source: 'mig compile' } };",
+      "replacement": "message, source: 'mig compile' } };",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts"
+    },
+    {
+      "name": "findings: a folder without a project file is taken for a project",
+      "file": "cli/src/ls-findings.ts",
+      "text": "        if (!fs.existsSync(path.join(folder, PROJECT_FILE))) {\n            return undefined;\n        }\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts"
+    },
+    {
+      "name": "findings: a defect is swallowed",
+      "file": "cli/src/ls-findings.ts",
+      "text": "                return { files: [], findings: new Map(), refused: refusalOf(folder, error.message) };\n            }\n            throw error;",
+      "replacement": "                return { files: [], findings: new Map(), refused: refusalOf(folder, error.message) };\n            }\n            return undefined;",
+      "command": "cd cli && npx vitest run test/ls-findings.test.ts"
+    },
+    {
+      "name": "server findings: two compiles of one project at a time",
+      "file": "cli/src/ls-findings.ts",
+      "text": "        if (running.has(folder)) {\n            typedMeanwhile.add(folder);\n            return;\n        }",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    },
+    {
+      "name": "server findings: what is typed meanwhile is lost",
+      "file": "cli/src/ls-findings.ts",
+      "text": "            if (typedMeanwhile.delete(folder)) {\n                schedule(folder);\n            }",
+      "replacement": "            typedMeanwhile.delete(folder);",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    },
+    {
+      "name": "server findings: a defect ends the compiling for good",
+      "file": "cli/src/ls-findings.ts",
+      "text": "        } finally {\n            running.delete(folder);",
+      "replacement": "        } finally {\n            typedMeanwhile.delete(folder);",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    },
+    {
+      "name": "server findings: a refusal is not shown",
+      "file": "cli/src/ls-findings.ts",
+      "text": "                publish(server, refused.file, [refused.finding]);",
+      "replacement": "                publish(server, refused.file, []);",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    },
+    {
+      "name": "server findings: a refusal that is gone stays",
+      "file": "cli/src/ls-findings.ts",
+      "text": "            if (refusals.has(folder) && refusals.get(folder) !== refused?.file) {",
+      "replacement": "            if (refusals.has(folder) && refused !== undefined) {",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    },
+    {
+      "name": "server findings: the findings of the last plan stay when the project is refused",
+      "file": "cli/src/ls-findings.ts",
+      "text": "            const files = refused ? snippets.get(folder) ?? [] : found?.files ?? [];",
+      "replacement": "            const files = found?.files ?? [];",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    },
+    {
+      "name": "server findings: a file that was open before gets nothing",
+      "file": "cli/src/ls-findings.ts",
+      "text": "    openFiles(server).forEach(changed);",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    },
+    {
+      "name": "server findings: a saved project file does not count",
+      "file": "cli/src/ls-findings.ts",
+      "text": "        if (/\\.(yaml|sql)$/.test(file)) {",
+      "replacement": "        if (/\\.(sql)$/.test(file)) {",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    },
+    {
+      "name": "ls: it starts without --stdio",
+      "file": "cli/src/ls-command.ts",
+      "text": "            if (!invocation.options.has('stdio')) {",
+      "replacement": "            if (invocation.options.has('port')) {",
+      "command": "cd cli && npx vitest run test/command.test.ts test/start.test.ts"
+    },
+    {
+      "name": "ls: it does not know the option of VS Code",
+      "file": "cli/src/ls-command.ts",
+      "text": "            { name: 'clientProcessId', value: 'pid', description: 'The process of the editor. The server ends when that process is gone. VS Code gives it.' },\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/command.test.ts test/start.test.ts"
+    },
+    {
+      "name": "start: mig ls loads all the commands",
+      "file": "cli/src/start.ts",
+      "text": "load: command => (command === 'ls' ? import('./ls-main.js') : import('./main.js'))",
+      "replacement": "load: () => import('./main.js')",
+      "command": "npm run package && npm run test:package"
+    },
+    {
+      "name": "start: the first word is not passed on",
+      "file": "cli/src/start.ts",
+      "text": "await sources.load(argv[0]);",
+      "replacement": "await sources.load();",
+      "command": "cd cli && npx vitest run test/start.test.ts"
+    },
+    {
+      "name": "extension: the project is the folder of the file",
+      "file": "editors/vscode/src/project.ts",
+      "text": "        if (fs.existsSync(path.join(folder, PROJECT_FILE))) {\n            return folder;\n        }\n        const above",
+      "replacement": "        if (folder !== '') {\n            return folder;\n        }\n        const above",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "extension: the folders are always the defaults",
+      "file": "editors/vscode/src/project.ts",
+      "text": "        return value === undefined || value === '' ? setting : value;",
+      "replacement": "        return setting;",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "extension: an archived snippet is an active one",
+      "file": "editors/vscode/src/project.ts",
+      "text": "        return inside(folders.archive) || inside(folders.releases) ? 'archived' : 'snippet';",
+      "replacement": "        return 'snippet';",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "extension: every project file in the project counts",
+      "file": "editors/vscode/src/project.ts",
+      "text": "    if (path.dirname(file) === project) {",
+      "replacement": "    if (file.startsWith(project)) {",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "extension: any YAML file is a release file",
+      "file": "editors/vscode/src/project.ts",
+      "text": "    return inside(folders.releases) && file.endsWith('.yaml') ? 'release' : undefined;",
+      "replacement": "    return file.endsWith('.yaml') ? 'release' : undefined;",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "extension: any package in node_modules/migace is taken",
+      "file": "editors/vscode/src/project.ts",
+      "text": "return manifest.name === 'migace' && typeof manifest.version === 'string' ?",
+      "replacement": "return typeof manifest.version === 'string' ?",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "extension: only the folder of the project is searched for the package",
+      "file": "editors/vscode/src/project.ts",
+      "text": "    for (let folder = project; folder !== undefined; folder = path.dirname(folder) === folder ? undefined : path.dirname(folder)) {",
+      "replacement": "    for (let folder = project; folder !== undefined; folder = undefined) {",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "extension: the status bar does not say bundled",
+      "file": "editors/vscode/src/project.ts",
+      "text": "            text: `MIG-Ace ${server.version} (bundled)`,",
+      "replacement": "            text: `MIG-Ace ${server.version}`,",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "extension: a uid is searched in the folder of the snippets only",
+      "file": "editors/vscode/src/project.ts",
+      "text": "    const files = [...snippetsIn(path.join(project, folders.migrations)), ...snippetsIn(path.join(project, folders.archive))];",
+      "replacement": "    const files = [...snippetsIn(path.join(project, folders.migrations))];",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "extension: a name leads to line 0",
+      "file": "editors/vscode/src/project.ts",
+      "text": "{ file, line: Math.max(0, fs.readFileSync(file, 'utf8').split('\\n').findIndex(line => /^(migration|repair):/.test(line))) }",
+      "replacement": "{ file, line: 0 }",
+      "command": "npx vitest run --config editors/vscode/vitest.config.ts"
+    },
+    {
+      "name": "vscode: a release file can be edited",
+      "file": "editors/vscode/src/extension.ts",
+      "text": "        if (NOT_EDITED[kind] !== undefined) {\n            await vscode.commands.executeCommand('workbench.action.files.setActiveEditorReadonlyInSession');\n        }",
+      "replacement": "",
+      "command": "npm --prefix editors/vscode run test:e2e"
+    },
+    {
+      "name": "vscode: an archived snippet has no line",
+      "file": "editors/vscode/src/extension.ts",
+      "text": "    archived: 'An archived snippet: every database has run it. It is read, and is no longer part of the migration script: MIG-Ace opens it read-only.',\n",
+      "replacement": "",
+      "command": "npm --prefix editors/vscode run test:e2e"
+    },
+    {
+      "name": "vscode: always the server of the extension",
+      "file": "editors/vscode/src/extension.ts",
+      "text": "        const server = serverOf(projectOf(file), bundled);\n        const serverOptions",
+      "replacement": "        const server = serverOf(undefined, bundled);\n        const serverOptions",
+      "command": "npm --prefix editors/vscode run test:e2e"
+    },
+    {
+      "name": "vscode: no way from a release file to its snippet",
+      "file": "editors/vscode/src/extension.ts",
+      "text": "                if (kind !== 'release' || project === undefined || word === undefined) {",
+      "replacement": "                if (kind === 'release' || project === undefined || word === undefined) {",
+      "command": "npm --prefix editors/vscode run test:e2e"
+    },
+    {
+      "name": "vscode: the palette command gives no exit code",
+      "file": "editors/vscode/src/extension.ts",
+      "text": "                        resolve(code ?? -1);",
+      "replacement": "                        resolve(-1);",
+      "command": "npm --prefix editors/vscode run test:e2e"
+    },
+    {
+      "name": "stage: complete without the extension",
+      "file": "tools/stage/stage.mjs",
+      "text": "        `vscode/migace-${version}.vsix`,\n",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts stage"
+    },
+    {
+      "name": "stage: a manifest without a repository is no gap",
+      "file": "tools/stage/stage.mjs",
+      "text": "    if (extensionManifest !== undefined && extensionManifest.repository === undefined) {",
+      "replacement": "    if (extensionManifest === undefined) {",
+      "command": "npx vitest run --config tools/vitest.config.ts stage"
+    },
+    {
+      "name": "version tool: the extension keeps its version",
+      "file": "tools/version/version.mjs",
+      "text": "    fs.writeFileSync(manifest, inPackage(fs.readFileSync(manifest, 'utf8')));",
+      "replacement": "    fs.readFileSync(manifest, 'utf8');",
+      "command": "npx vitest run --config tools/vitest.config.ts version"
+    },
+    {
+      "name": "version tool: the lock of the extension keeps its version",
+      "file": "tools/version/version.mjs",
+      "text": "    extensionLock.version = version;\n    extensionLock.packages[''].version = version;",
+      "replacement": "    extensionLock.version = version;",
+      "command": "npx vitest run --config tools/vitest.config.ts version"
+    },
+    {
+      "name": "break series: the downloaded VS Code is copied",
+      "file": "tools/break-series/break-series.mjs",
+      "text": "const LINKED = new Set(['node_modules', '.vscode-test']);",
+      "replacement": "const LINKED = new Set(['node_modules']);",
+      "command": "npx vitest run --config tools/vitest.config.ts break-series"
+    }
+  ]
+}

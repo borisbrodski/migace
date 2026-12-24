@@ -29,7 +29,7 @@ fs.writeFileSync(path.join(here, 'out/THIRD-PARTY-LICENSES.txt'), [
     '',
     ...bundled.flatMap(each => ['='.repeat(78), `${each.name} ${each.version}`, '='.repeat(78), '', each.text, '']),
 ].join('\n'));
-await build({ ...common, entryPoints: [path.join(here, 'test/e2e/suite/index.ts')], outfile: path.join(here, 'out/test/index.js') });
+await build({ ...common, entryPoints: [path.join(here, 'test/e2e/suite/in-vscode.test.ts')], outfile: path.join(here, 'out/test/index.js') });
 
 // The server: the package as "npm run package" built it, installed into the folder server/ with its dependencies.
 const packed = path.join(root, 'dist', `migace-${version}.tgz`);

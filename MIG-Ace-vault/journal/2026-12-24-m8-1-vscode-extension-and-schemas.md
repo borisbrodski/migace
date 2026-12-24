@@ -6,9 +6,9 @@ milestones: [M8.1]
 
 # M8.1 The VS Code extension and the schemas in the project
 
-The spec [M8.1](../specs/m8-1-vscode-extension-and-schemas.md) is **in work**. This note says what is built and what is still to do; it is finished with the milestone.
+The spec [M8.1](../specs/m8-1-vscode-extension-and-schemas.md) is **done**. This note says what is built, in the order in which it was built, with what was found on the way; four questions wait for the owner, see the end.
 
-## Built so far: the schemas in the project
+## The schemas in the project
 
 **`mig schemas`** (AC-01) writes six files into `.migace/schemas/`:
 
@@ -41,7 +41,7 @@ Findings:
 
 **A timing test of the server stage failed on Windows** in the workflow of M7.14: "waits for the lock of every portion" gave the lock free after a fixed 800 milliseconds, and the runner had not reached the locked row by then. The test now gives the lock free when a session of its database has waited for a lock and has given up once, which it reads from `pg_locks`.
 
-## Built so far: the language server as a command
+## The language server as a command
 
 `mig ls --stdio` starts the language server of MigQL on the standard input and output (the base of choice 2: the editor starts the server of the package that the project has installed). The command was listed as not built, with a summary that named something else; the website always called it the language server.
 
@@ -50,7 +50,7 @@ Findings:
 - The npm package holds the server as a piece of its own; `npm run test:package` starts it from the installed package.
 - The older tests gave the language server protocol's own start no reach inside a test process, because closing the input ends the process. The start takes its two streams now, and a test gives it two that stay open.
 
-## Built so far: the extension, and tests in a real VS Code
+## The extension, and tests in a real VS Code
 
 `editors/vscode/` is the extension `openbrod.migace` (choice 1). It is a project of its own with its own lock, like the website, and no package of the workspace: the tools of VS Code are then no dependency of the npm package. `node tools/version.mjs` writes the version into its manifest and its lock.
 
@@ -73,7 +73,7 @@ Findings:
 - **The manifest names no repository,** as the npm package names none. The marketplace asks for one; it is the owner's to give with the first release.
 - **The minimum version of VS Code is an assumption.** The manifest says `^1.101.0`, the first version whose Node is 22 as far as the coder knows. It was tried with 1.151 only. To do: run the tests once with the minimum.
 
-## Built so far: the findings of `mig compile` in the editor
+## The findings of `mig compile` in the editor
 
 The language server gave the findings of the checks of a file. `mig compile` reports more: what only the plan of the whole project shows, such as a snippet without a `uid`, a part that takes views away for a time, or a statement that the generator refuses. An author saw those in the terminal only. Now the editor shows them while the author types, with the same text at the same place (AC-06).
 
@@ -90,7 +90,7 @@ Findings:
 - **The findings of `schema/` are not shown in the editor.** A message of `mig compile` about a file of `schema/` has no snippet to stand in; the language server knows only snippets. Not built.
 - **A project is compiled after a key in a snippet,** not after a change of a file of `schema/` or of `migace.yaml` alone. The next key in a snippet brings the findings up to date.
 
-## Built so far: quick fixes, hints for rolling upgrades, hover, and the way to a snippet
+## Quick fixes, hints for rolling upgrades, hover, and the way to a snippet
 
 **Quick fixes** (AC-07), each tested in the language server and applied in a real VS Code:
 
@@ -115,7 +115,7 @@ Findings:
 - **On macOS the tests in VS Code did not start:** the socket of VS Code in the folder of its settings had a path of more than 103 characters. The temporary folders have short names now.
 - **VS Code offers the words of a file as completions itself.** A test that a key which the snippet has is not offered again failed for that reason, and proves nothing about the language server; the test asks for two keys that stand nowhere in the file.
 
-## Built so far: the packed extension, and the measurements
+## The packed extension, and the measurements
 
 **The `.vsix`** (AC-12). `npm run stage` installs the tools of the extension from its lock, builds it with the npm package of the same run as its language server, and packs `build/staging/vscode/migace-<version>.vsix`: 10.7 MB, of which PostgreSQL in memory is the most. It is packed from a folder of its own, so it holds the extension, the server with its dependencies, the licence and the notice of MIG-Ace, and the licences of the code that is bundled into `out/extension.js`, and nothing of the tests and tools. The staging folder counts as complete only with it, and the list of what a public release lacks names the repository that the manifest does not have.
 
@@ -131,7 +131,7 @@ Findings:
 
 The workflow prints the same lines, `MEASURED …`, for its three systems.
 
-## Built so far: archived snippets, the project file, a lighter start, and what the three systems showed
+## Archived snippets, the project file, a lighter start, and what the three systems showed
 
 - **An archived snippet** (the rest of AC-10) is opened read-only like a release file, with a line of its own that says why, and gets no hint for rolling upgrades: every database has run it. A snippet inside the folder of the releases counts the same.
 - **A mistake in `migace.yaml` or `migace.local.yaml`** shows in that file when it is saved, in the words of the commands: when a command would refuse the project before it reads a snippet, the language server publishes that refusal at the line it names, or at the top of the project file. The findings of the last plan go, because a refused project has none. A saved file of `schema/`, a release file and the project file now let the project be compiled again; before, only a key in a snippet did.
@@ -143,13 +143,26 @@ What the workflow showed on the three systems:
 |---|---|---|
 | Linux | 779 and 945 ms | 59 and 60 ms |
 | macOS | 1,912 and 2,492 ms | 76 and 198 ms |
-| Windows | not measured yet: the run stopped at the palette command, see below | |
+| Windows | not measured in these runs: they stopped at the palette command, see below | |
 | This computer | 525 to 850 ms; 1,970 ms next to a coverage run | 57 to 58 ms; 179 ms next to a coverage run |
 
-- **On macOS the start is at the limit, and once above it.** These numbers are from before the lighter start; on this computer the lighter start brought about a tenth. Most of the time is the start of a process and the loading of three megabytes of code, which a slow computer does slowly. Question 140.
+With the lighter start and the palette commands as they are now, one run of the workflow, all seventeen tests passing on each system:
+
+| System | Start of the extension on the bookshop | A finding after a key in 200 lines | A finding of the plan of the project |
+|---|---|---|---|
+| Linux | 1,126 ms | 62 ms | 307 ms |
+| Windows | 887 ms | 62 ms | 270 ms |
+| macOS | 2,216 ms | 75 ms | 263 ms |
+
+- **On macOS the start is at the limit, and above it in two of three runs.** On this computer the lighter start brought about a tenth; on the macOS computer of the workflow it shows no gain. Most of the time is the start of a process and the loading of three megabytes of code, which a slow computer does slowly. Question 140.
 - **On Windows the palette command never came to its end,** and the test waited without a limit until the workflow stopped the job after 30 minutes. The command ran as a task of VS Code that starts the program of the editor as Node; on Linux and macOS that works. The commands are now children of the extension, started as the language client starts the server, and a terminal of the editor shows their output. The test has a limit of a minute.
 - **The workflow's test of the installed package failed twice** after the findings of `mig compile` came into the language server: a command that loads a module on demand gets a piece of its own in the bundled package, and the test of the package knows the pieces. It is not part of `npm test`. A note for the sessions says to run it, and the tests in VS Code, before a push that touches the commands or the extension.
 - **A helper command of the session ran `npm install --omit=dev` in the repository** in place of a scratch folder, and removed the development tools from `node_modules`. No tracked file changed; `npm ci` put them back.
+
+## The oldest VS Code, and one thing that is not found
+
+- **VS Code 1.101** is the oldest version that the manifest allows. Its Node is 22.15, which is what `mig` asks for. All seventeen tests pass in it on this computer (`MIGACE_VSCODE_VERSION=1.101.0`). So the minimum of the manifest is tried, and no longer an assumption. The workflow runs the newest VS Code only.
+- **VS Code writes an error into its log once or twice in a run of the tests,** from its own reading of the document symbols of a file: "Cannot read properties of undefined (reading 'name')". The outline is what uses these. Asked directly, the language server gives well-formed symbols for every bookshop snippet and for fourteen texts that the tests produce, the empty file and a half-typed part among them, and VS Code reads them without an error. Which text or which moment gives the error is not found. No test fails for it.
 
 ## The YAML extension of Red Hat in the same files: a proposal (question 8)
 
@@ -167,8 +180,19 @@ The proposal:
 3. Do not make the YAML extension a dependency of the MIG-Ace extension, and do not point it at schemas from the MIG-Ace extension: the project decides with the line in its file whether a YAML extension reads the schema.
 4. Accept the one overlap, a wrong key of a settings file with both extensions installed and a schema line in the file. The two messages agree, and switching one extension off from the other is more fragile than the overlap is annoying.
 
-## Still to do
+## The series of deliberate breaks for the second part
 
-- Completion and hover in the settings files (question 141).
-- A run with the oldest VS Code that the manifest allows.
-- The series of deliberate breaks for the second part.
+`tools/break-series/breaks/m8-1-editor.json`: 81 breaks in the findings of the project, the checks of an editor, the quick fixes, the hover, the server, the findings for an editor, the start, the code of the extension that needs no VS Code, five in the extension itself, which the tests in VS Code notice, and the tools. The first run noticed 79.
+
+- **The same text at another place** counted as the same finding without a test noticing: a test shows such a finding now.
+- **A branch that nothing reached.** The quick fix `phase: finish` treated a value in a block as ending at the start of the next line. It ends on its last line like every other value, so the branch was never taken. It is gone, and the break of that line has the form of the simpler code.
+
+All 81 are noticed.
+
+## What waits for the owner
+
+- Question 8, with the proposal above: MigQL wins the association in VS Code, and what to do in the settings files.
+- Question 139: two of the simple checks of a `start` part that the spec lists are not built, each for a reason.
+- Question 140: the start of the extension on the macOS computer of the workflow, 1.9 to 2.5 seconds against a limit of 2.
+- Question 141: completion and hover in `migace.yaml` without a YAML extension.
+- The marketplace: the manifest names no repository, and the extension is not published. Both are the owner's.

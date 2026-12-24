@@ -79,8 +79,8 @@ export const NOT_BY_A_TEST = {
 
 /** A criterion: `M4.6-AC-24`. A correction that a later spec makes to an earlier milestone has a C before its number: `M7.9-AC-C1`. */
 const ID = /M\d+(?:\.\d+)?-AC-C?\d+/g;
-const TEST_FOLDERS = ['core', 'migql', 'databases', 'clients', 'cli', 'tools', 'tests'];
-const LEFT_OUT = new Set(['node_modules', 'out', 'dist', 'build', '.gradle', 'coverage', 'generated']);
+const TEST_FOLDERS = ['core', 'migql', 'databases', 'clients', 'cli', 'editors', 'tools', 'tests'];
+const LEFT_OUT = new Set(['node_modules', 'out', 'dist', 'build', '.gradle', 'coverage', 'generated', '.vscode-test']);
 /** A test file, in any language of the repository. */
 export const isTest = name => /\.test\.(ts|mjs)$/.test(name) || /Test\.(java|kt)$/.test(name);
 
