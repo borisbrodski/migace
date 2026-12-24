@@ -119,3 +119,18 @@ No test is removed: a test of the tools holds the list of what went, and that ev
 **On this computer** (20 cores, eight test processes): the fast stage took about 5.5 minutes before (the command package alone 129 to 136 s) and 180 s after: `core` 1, `migql` 43, `databases/postgresql` 27, `cli` 65, the tools 6, the extension 1, the scenarios 38.
 
 **Measured from now on.** `node tools/fast-stage.mjs` runs the parts of `npm test` one after the other and writes their seconds to `build/fast-stage.json`. The workflow runs it on Linux before the tests of the tools, and a test there fails when a part is over its limit or the whole stage over 300 seconds (`tools/stages/fast-stage.mjs`). The first numbers of the workflow, and the limits reasoned from them, follow below when that run is read.
+
+## AC-05: the pod that was listed as `Error`
+
+The [journal of M7.14](2026-12-23-m7-14-ways-to-run-start.md#more-findings-of-the-runs) assumed that the Java process ends with a code other than 0 on the signal of Kubernetes. Looked into:
+
+- **The process.** The Spring sample, started from its JAR on a database and stopped with the signal `TERM`: it ended with the code **143**, which is 128 and the number of the signal, 15. That is what every Java process does that takes the signal without more: the JVM runs its shutdown hooks and ends itself with that code. It is not killed by the signal, so there is a code and no signal in what the system reports.
+- **The cluster.** It stops a container with `TERM` to its first process, after the `preStop` command of the pod, and lists a container that ended with another code than 0 with the reason `Error`. During a rollout the pod is removed right after, so the list shows `Error` only in the moment between the two; that is why it was seen once in a run and not in every run. The two other ways stop the same pods the same way; that they did not show it was chance.
+
+So it was the sample, and the assumption was right.
+
+**Changed:** the sample closes itself down and ends with 0. Spring Boot registers a hook of its own for the end of the process; the sample switches that off, and its own hook closes the application in the same way and then ends the process with the code 0. Only supported classes of Java are used; the other known way reads the signal with a class of `sun.misc`.
+
+**Two tests hold it:** the test of the samples stops the application with `TERM` and reads the code, 143 before and 0 now, and that the pool of connections was closed in order (not on Windows, which has no such signal). The test on a cluster sends `TERM` to the first process of a container of a pod that stays, where the cluster keeps how the container ended: code 0, reason `Completed`.
+
+**The guide** has a section for it, "A pod that is taken away" on the page of Kubernetes: an application has to end with 0 on the signal, why, and how the sample does it. MIG-Ace itself does not depend on it.

@@ -79,7 +79,8 @@ export interface Started {
     address: string;
     /** What the application has written so far. */
     log: () => string;
-    stop: () => Promise<void>;
+    /** Stops the application with the signal TERM, and gives the code with which it ended. */
+    stop: () => Promise<number | null>;
 }
 
 /** Where a database of the tests is. */
@@ -114,8 +115,9 @@ export async function startApplication(jar: string, database: DatabaseAddress, .
         address: `http://127.0.0.1:${port}`,
         log,
         stop: async () => {
+            // The signal TERM, with which a cluster stops a pod too.
             child.kill();
-            await ended;
+            return ended;
         },
     };
 }

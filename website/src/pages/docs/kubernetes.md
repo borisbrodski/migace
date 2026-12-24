@@ -183,6 +183,24 @@ Every Job needs a name of its own: `bookshop-finish-2` for the next try. The Job
 
 Until you run `finish`, you can go back: `helm rollback` brings the old pods back, and the schema still works for them.
 
+### A pod that is taken away
+
+A rollout stops an old pod in two steps. It first runs the `preStop` command of the pod template, which waits ten seconds, so that the pod serves the requests that still reach it. Then it sends the signal `TERM` to the first process of the container, and lists the container by the code with which that process ends.
+
+Your application has to end with the code 0 on that signal. A Java process that just takes the signal ends with 143, and for a moment `kubectl get pods` lists the pod as `Error`, though nothing went wrong. The sample closes itself down in order and then ends with 0:
+
+```java
+SpringApplication application = new SpringApplication(BookshopApplication.class);
+application.setRegisterShutdownHook(false);
+ConfigurableApplicationContext context = application.run(args);
+Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+    context.close();
+    Runtime.getRuntime().halt(0);
+}));
+```
+
+MIG-Ace does not need this: a pod that ends with 143 is taken away all the same, and `finish` counts the pods that run. It keeps the list of pods free of errors that are none, so that a real one stands out.
+
 ## A first install
 
 A run on an empty database installs the schema only when it is told to. An upgrade that is pointed at a wrong, empty database must not quietly build a new schema, on which the application would then start without its data. Without the permission the run stops and changes nothing:

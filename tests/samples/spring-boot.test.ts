@@ -171,6 +171,20 @@ describe.runIf(process.platform === 'linux')('The Spring Boot sample on a real P
         }
     });
 
+    // M7.16-AC-05: a pod of the release before was listed as "Error" after a rollout. A cluster stops a pod with the signal
+    // TERM, and lists a container that ends with another code than 0 as an error. Windows has no such signal.
+    test.skipIf(process.platform === 'win32')('on the signal with which a cluster stops a pod, the application closes down and ends with the code 0', async () => {
+        const address = await database();
+        const application = await startApplication(applicationJar(first()), address, INSTALL);
+
+        const code = await application.stop();
+
+        process.stdout.write(`MEASURED the sample on the signal TERM: it ended with the code ${code}\n`);
+        expect(code).toBe(0);
+        // It closed down in order: the pool of connections to the database was closed, not cut.
+        expect(application.log()).toMatch(/HikariPool-1 - Shutdown completed/);
+    });
+
     // M9.4-AC-07
     test('the refusal: an application that only checks does not start on the database of the state before', async () => {
         const address = await database();

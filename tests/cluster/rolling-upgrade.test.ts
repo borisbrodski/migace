@@ -161,6 +161,24 @@ describe('A rolling upgrade of the sample in a cluster', () => {
         expect(namespace.pods('app=reports')).toHaveLength(1);
     });
 
+    // M7.16-AC-05: a pod of the release before was listed as "Error" just after a rollout. Looked into: a cluster stops a
+    // container with the signal TERM to its first process, and lists it by the code with which that process ends.
+    test('a container of the application that gets the signal of the cluster ends with the code 0, and is listed as completed, not as an error', async () => {
+        const [pod] = namespace.pods(APPLICATION);
+        const state = () => namespace.tried('get', 'pod', pod, '-o', 'jsonpath={.status.containerStatuses[0].lastState.terminated}').out;
+        expect(state()).toBe('');
+
+        // The signal as the cluster sends it when a rollout takes the pod away. Here the pod stays, so its list keeps how the container ended.
+        namespace.kubectl('exec', pod, '--', 'sh', '-c', 'kill -TERM 1');
+        await eventually('the container has ended, and the pod lists how', 180, () => state() !== '' || namespace.tried('get', 'pod', pod).out);
+
+        const ended = JSON.parse(state()) as { exitCode: number, reason: string, signal?: number };
+        process.stdout.write(`MEASURED a container of the sample on the signal TERM in the cluster: exit code ${ended.exitCode}, reason ${ended.reason}${ended.signal === undefined ? '' : `, signal ${ended.signal}`}\n`);
+        expect(ended).toMatchObject({ exitCode: 0, reason: 'Completed' });
+        // The cluster starts the container again, and the three pods serve as before.
+        await eventually('the pod is ready again', 300, () => namespace.kubectl('get', 'pod', pod, '-o', 'jsonpath={.status.containerStatuses[0].ready}') === 'true' || namespace.tried('get', 'pod', pod).out);
+    });
+
     // M7.10-AC-15
     test('after finish, a pod of the first release that is started does not become ready, and its log names the two fingerprints', async () => {
         namespace.apply(workload('late', { setup: 'bookshop', fingerprint: old.fingerprint }, { image: old.image, env: MARKS_ENV }));
