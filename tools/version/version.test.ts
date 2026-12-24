@@ -67,7 +67,11 @@ describe('The version of MIG-Ace', () => {
 
         // The placeholder was published once as 0.0.1 to reserve the name on npm. It is no artifact of a release.
         expect(json('tools/npm-placeholder/package.json').version).toBe('0.0.1');
-        expect(withVersion).toEqual([...PACKAGES.map(folder => `${folder}/package.json`), `${EXTENSION}/package.json`, 'tools/npm-placeholder/package.json'].sort());
+        // The driver is the empty extension as whose tests VS Code runs the tests of a packed extension. VS Code asks for a version.
+        expect(json(`${EXTENSION}/test/e2e/driver/package.json`).version).toBe('0.0.0');
+        expect(withVersion).toEqual([
+            ...PACKAGES.map(folder => `${folder}/package.json`), `${EXTENSION}/package.json`, `${EXTENSION}/test/e2e/driver/package.json`, 'tools/npm-placeholder/package.json',
+        ].sort());
     });
 });
 

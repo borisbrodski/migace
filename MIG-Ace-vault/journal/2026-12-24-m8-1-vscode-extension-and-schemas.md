@@ -115,10 +115,26 @@ Findings:
 - **On macOS the tests in VS Code did not start:** the socket of VS Code in the folder of its settings had a path of more than 103 characters. The temporary folders have short names now.
 - **VS Code offers the words of a file as completions itself.** A test that a key which the snippet has is not offered again failed for that reason, and proves nothing about the language server; the test asks for two keys that stand nowhere in the file.
 
+## Built so far: the packed extension, and the measurements
+
+**The `.vsix`** (AC-12). `npm run stage` installs the tools of the extension from its lock, builds it with the npm package of the same run as its language server, and packs `build/staging/vscode/migace-<version>.vsix`: 10.7 MB, of which PostgreSQL in memory is the most. It is packed from a folder of its own, so it holds the extension, the server with its dependencies, the licence and the notice of MIG-Ace, and the licences of the code that is bundled into `out/extension.js`, and nothing of the tests and tools. The staging folder counts as complete only with it, and the list of what a public release lacks names the repository that the manifest does not have.
+
+`npm run test:samples` installs the staged file into a VS Code that has no other extension, with the command of VS Code itself, and opens a copy of the Spring Boot sample: the extension is the installed one, in the version of the repository; the language server that it brings starts, reports no error for the snippet of the sample, and explains a part on hover. On a Linux computer without a screen the test runs VS Code under `xvfb-run`.
+
+**The measurements** (AC-13), both in the tests in VS Code, which fail above the limits. On this computer (Linux, 20 cores, VS Code 1.151):
+
+| What | Limit | Measured |
+|---|---|---|
+| The start of the extension on the bookshop: from the first snippet that is opened to a language server that answers a hover | 2,000 ms | 560 to 850 ms in five runs |
+| A finding after a key in a snippet of 200 lines (49 parts) | 500 ms | 57 to 58 ms |
+| A finding that only the plan of the project gives, after a key | none | about 255 ms: a pause of 150 ms, then the compile of the project |
+
+The workflow prints the same lines, `MEASURED …`, for its three systems.
+
 ## Still to do
 
 - Archived snippets in the editor (the rest of AC-10).
 - The settings files in the editor.
-- The `.vsix` in the staging folder and the test of the samples with it (AC-12), the measurements (AC-13), and a run with the oldest VS Code that the manifest allows.
+- A run with the oldest VS Code that the manifest allows.
 - The series of deliberate breaks for the second part, the manual page, and what the YAML extension of Red Hat does in the same file (question 8).
 - What the YAML extension of Red Hat does in the same file (question 8).

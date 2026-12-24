@@ -1,0 +1,11 @@
+{
+  "name": "migace-test-driver",
+  "displayName": "The tests of MIG-Ace in VS Code",
+  "description": "An extension without anything of its own. VS Code runs the tests of an installed extension as the tests of this one.",
+  "version": "0.0.0",
+  "publisher": "openbrod",
+  "private": true,
+  "engines": {
+    "vscode": "^1.101.0"
+  }
+}

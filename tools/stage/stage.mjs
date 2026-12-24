@@ -1,5 +1,6 @@
 // The staging folder of MIG-Ace: every artifact as a stranger would get it, before anything is published.
-// build/staging/npm/ holds the npm package as a file, build/staging/maven/ is a Maven repository as files.
+// build/staging/npm/ holds the npm package as a file, build/staging/vscode/ the extension for VS Code as a file, and
+// build/staging/maven/ is a Maven repository as files.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -41,11 +42,12 @@ export function staged(folder, version) {
     return filesIn(folder).map(file => file.replace(new RegExp(`-${base.replace(/\./g, '\\.')}-\\d{8}\\.\\d{6}-\\d+`), `-${maven}`)).sort();
 }
 
-/** What a complete staging folder holds for a version: the npm package, and every Maven file with its checksums. */
+/** What a complete staging folder holds for a version: the npm package, the extension for VS Code, and every Maven file with its checksums. */
 export function expectedIn(version) {
     const maven = mavenVersion(version);
     return [
         `npm/migace-${version}.tgz`,
+        `vscode/migace-${version}.vsix`,
         ...mavenArtifacts.flatMap(({ artifact, files }) => files.flatMap(ending => {
             const file = `maven/${GROUP}/${artifact}/${maven}/${artifact}-${maven}${ending}`;
             return [file, ...SUMS.map(sum => `${file}.${sum}`)];
@@ -64,9 +66,10 @@ const POM_ELEMENTS = ['name', 'description', 'url', 'licenses', 'developers', 's
 
 /**
  * What a public release needs and the staging folder lacks, one sentence each. The staging is for trying the
- * artifacts out; a release to Maven Central and to npm asks for more, and some of it only the owner can give.
+ * artifacts out; a release to Maven Central, to npm and to the marketplace of VS Code asks for more, and some of it
+ * only the owner can give. `extensionManifest` is the package.json of the extension for VS Code.
  */
-export function releaseGaps(folder, version) {
+export function releaseGaps(folder, version, extensionManifest) {
     const gaps = [];
     if (mavenVersion(version) !== version) {
         gaps.push(`The version ${version} is a version between two releases. Maven Central and a release on npm take a version without -dev: node tools/version.mjs <version>.`);
@@ -78,6 +81,9 @@ export function releaseGaps(folder, version) {
         gaps.push('No file has a signature (.asc). Maven Central takes only signed files; the signing key is the owner\'s.');
     } else {
         gaps.push(...unsigned.map(file => `The file ${file} has no signature (.asc).`));
+    }
+    if (extensionManifest !== undefined && extensionManifest.repository === undefined) {
+        gaps.push('The manifest of the extension for VS Code names no repository. The marketplace asks for one; it is the owner\'s to give.');
     }
     for (const { artifact } of mavenArtifacts) {
         const pom = filesIn(path.join(folder, 'maven', GROUP, artifact, mavenVersion(version))).find(file => file.endsWith('.pom'));

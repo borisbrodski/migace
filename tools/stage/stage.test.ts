@@ -22,6 +22,7 @@ function staging(version: string, change: (files: Map<string, string>) => void =
     const inFile = maven.replace('-SNAPSHOT', '-20261222.101500-1');
     const files = new Map<string, string>();
     files.set(`npm/migace-${version}.tgz`, 'package');
+    files.set(`vscode/migace-${version}.vsix`, 'extension');
     for (const artifact of ['migace-check', 'migace-runner', 'migace-gradle-plugin']) {
         for (const ending of ['.jar', '-sources.jar', '-javadoc.jar']) {
             files.set(`maven/org/openbrod/migace/${artifact}/${maven}/${artifact}-${inFile}${ending}`, 'jar');
@@ -76,6 +77,14 @@ describe('The staging folder', () => {
         ]);
     });
 
+    // M8.1-AC-12
+    test('has the extension for VS Code as a file, which is named when it is missing', () => {
+        const folder = staging('0.1.0-dev', files => files.delete('vscode/migace-0.1.0-dev.vsix'));
+
+        expect(missingFrom(folder, '0.1.0-dev')).toEqual(['vscode/migace-0.1.0-dev.vsix']);
+        expect(staged(staging('0.1.0'), '0.1.0')).toContain('vscode/migace-0.1.0.vsix');
+    });
+
     test('the artifacts of another version do not count', () => {
         expect(missingFrom(staging('0.1.0'), '0.2.0').length).toBeGreaterThan(10);
     });
@@ -92,6 +101,16 @@ describe('What a public release needs and the staging lacks', () => {
             'The POM of migace-gradle-plugin has no <developers>. Maven Central asks for it.',
             'The POM of org.openbrod.migace.gradle.plugin has no <developers>. Maven Central asks for it.',
         ]);
+    });
+
+    // M8.1: the marketplace of VS Code asks for the address of the sources, and the owner gives it with the first release.
+    test('for the extension for VS Code: the repository that its manifest does not name', () => {
+        const gaps = (manifest: object) => releaseGaps(staging('0.1.0-dev'), '0.1.0-dev', manifest).filter((gap: string) => gap.includes('extension'));
+
+        expect(gaps({ name: 'migace', publisher: 'openbrod' })).toEqual(['The manifest of the extension for VS Code names no repository. The marketplace asks for one; it is the owner\'s to give.']);
+        expect(gaps({ name: 'migace', repository: { type: 'git', url: 'https://example.org/migace.git' } })).toEqual([]);
+        // Without a manifest nothing is said about it: the other gaps are as before.
+        expect(releaseGaps(staging('0.1.0-dev'), '0.1.0-dev').filter((gap: string) => gap.includes('extension'))).toEqual([]);
     });
 
     test('a release that is signed and whose POMs are complete lacks nothing', () => {

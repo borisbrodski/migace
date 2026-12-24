@@ -98,6 +98,51 @@ const IN_THE_BOOKSHOP: Test[] = [
         assert.equal(api().serverFor(file(BROKEN)), undefined);
     }],
 
+    // M8.1-AC-13
+    ['the extension starts on the bookshop in under two seconds: from the first snippet that is opened to a language server that answers', async () => {
+        const began = Date.now();
+        const editor = await open(file(LOYALTY));
+        await api().started(file(LOYALTY));
+        const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', editor.document.uri, new vscode.Position(5, 6));
+        const took = Date.now() - began;
+
+        console.log(`MEASURED start of the extension on the bookshop: ${took} ms`);
+        assert.ok(hover.length > 0, 'The language server answers a hover on the name of a part.');
+        assert.ok(took < 2000, `The start took ${took} ms.`);
+    }],
+
+    // M8.1-AC-13
+    ['typing in a snippet of 200 lines gives findings within half a second', async () => {
+        const parts = Array.from({ length: 49 }, (_, index) => [`  - step-${index + 1}:`, `      doc: Sets the status of the orders of customer ${index + 1}.`,
+            `      do: update orders set status = 'CHECKED ${index + 1}' where customer_id = ${index + 1}`, ''].join('\n'));
+        const text = ['migration: 20261207-0900-many-steps', 'uid: 01JG0000000000000000000200', 'doc: Many steps', 'parts:', ...parts].join('\n');
+        assert.equal(text.split('\n').length, 200);
+        await withFile(file('migrations/20261207-0900-many-steps.migql.yaml'), () => text, async editor => {
+            const { uri } = editor.document;
+            // The first check of the file, and the first compile of the project, are over before the author types.
+            await sleep(3000);
+            const before = vscode.languages.getDiagnostics(uri).length;
+            const line = editor.document.getText().split('\n').findIndex(each => each.includes("'CHECKED 25'"));
+            const value = editor.document.lineAt(line).text.indexOf("'CHECKED 25'");
+
+            const began = Date.now();
+            await editor.edit(edit => edit.replace(new vscode.Range(line, value, line, value + "'CHECKED 25'".length), '?'));
+            await eventually('the finding of the checks of the file', () => vscode.languages.getDiagnostics(uri).some(each => each.message.includes('todo')), 10);
+            const took = Date.now() - began;
+            // What only the plan of the project finds comes after a pause in typing and a compile of the project, and
+            // only for a project whose files have no error of their own: the value is back, and the uid goes.
+            await editor.edit(edit => edit.replace(new vscode.Range(line, value, line, value + 1), "'CHECKED 25'"));
+            await without(uri, 'todo');
+            const planBegan = Date.now();
+            await editor.edit(edit => edit.replace(new vscode.Range(1, 0, 2, 0), ''));
+            await withMessage(uri, 'the snippet has no uid');
+            const plan = Date.now() - planBegan;
+
+            console.log(`MEASURED finding after a key in a snippet of 200 lines: ${took} ms; a finding of the plan of the project: ${plan} ms; findings before: ${before}`);
+            assert.ok(took < 500, `The finding took ${took} ms.`);
+        });
+    }],
+
     // M8.1-AC-09
     ['the palette has the commands compile, test and make, and compile runs the mig of the project in a terminal of the editor', async () => {
         const commands = await vscode.commands.getCommands(true);
@@ -281,7 +326,40 @@ const IN_ANOTHER_PROJECT: Test[] = [
     }],
 ];
 
-const SUITES: Record<string, Test[]> = { bookshop: IN_THE_BOOKSHOP, other: IN_ANOTHER_PROJECT };
+/** The tests of the packed extension, installed into a VS Code that has nothing else, with a sample project as its workspace. */
+const IN_A_SAMPLE: Test[] = [
+    // M8.1-AC-12
+    ['the extension is the one that was installed from the packed file, in the version of the repository', async () => {
+        const installedExtension = await eventually('the extension is known to VS Code', () => vscode.extensions.getExtension<Api>(EXTENSION));
+        const same = (one: string) => (process.platform === 'win32' ? one.toLowerCase() : one);
+
+        assert.equal(installedExtension.packageJSON.version, process.env.MIGACE_E2E_VERSION);
+        assert.ok(same(installedExtension.extensionPath).startsWith(same(process.env.MIGACE_E2E_EXTENSIONS!)), installedExtension.extensionPath);
+    }],
+
+    // M8.1-AC-12
+    ['it opens the snippet of the sample: the language server that it brings starts, has no error to report, and explains a part', async () => {
+        const snippet = fs.readdirSync(file('src/main/migace/migrations')).find(each => each.endsWith('.migql.yaml'))!;
+        const absolute = file(`src/main/migace/migrations/${snippet}`);
+        const editor = await open(absolute);
+        await api().started(absolute);
+        const partLine = editor.document.getText().split('\n').findIndex(each => /^ {2}- [a-z]/.test(each));
+
+        const hover = await eventually('the hover of a part', async () => {
+            const found = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', editor.document.uri, new vscode.Position(partLine, 6));
+            return found.length > 0 ? found : undefined;
+        });
+        await sleep(3000);
+
+        const server = api().serverFor(absolute)!;
+        assert.equal(server.source, 'bundled');
+        assert.equal(server.version, process.env.MIGACE_E2E_VERSION);
+        assert.match(hover.flatMap(each => each.contents).map(each => (typeof each === 'string' ? each : each.value)).join('\n'), /For administrators/);
+        assert.deepEqual(vscode.languages.getDiagnostics(editor.document.uri).filter(each => each.severity === vscode.DiagnosticSeverity.Error).map(each => each.message), []);
+    }],
+];
+
+const SUITES: Record<string, Test[]> = { bookshop: IN_THE_BOOKSHOP, other: IN_ANOTHER_PROJECT, sample: IN_A_SAMPLE };
 
 /** VS Code calls this in its extension host. A failure ends the run of the tests with an error. */
 export async function run(): Promise<void> {

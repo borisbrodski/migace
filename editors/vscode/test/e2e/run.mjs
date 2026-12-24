@@ -1,11 +1,15 @@
 // Runs the tests of the extension in a real VS Code, which is downloaded once into .vscode-test/. VS Code is started
 // twice: with a copy of the bookshop as its workspace, and with a project that has nothing of MIG-Ace. The workspaces,
 // the settings of VS Code and its extensions are temporary folders, removed at the end.
+//
+// With "--vsix <file> --workspace <folder>" it tests the packed extension as a stranger gets it: the file is
+// installed into a VS Code that has no other extension, and that VS Code opens a copy of the folder.
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runTests } from '@vscode/test-electron';
+import { spawnSync } from 'node:child_process';
+import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
 
 const here = fileURLToPath(new URL('../..', import.meta.url));
 const root = path.join(here, '../..');
@@ -32,18 +36,38 @@ const other = path.join(temporary, 'other');
 fs.mkdirSync(path.join(other, 'deploy'), { recursive: true });
 fs.writeFileSync(path.join(other, 'deploy/values.yaml'), 'replicas: 3\nimage: registry.example.org/bookshop:1.3.0\n');
 
-const SUITES = [['bookshop', bookshop], ['other', other]];
+const option = name => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const vsix = option('--vsix');
+// Which VS Code, and where its download is kept: a folder that several copies of the repository can share, such as those of the break series.
+const download = { version: process.env.MIGACE_VSCODE_VERSION ?? 'stable', ...(process.env.MIGACE_VSCODE_CACHE ? { cachePath: process.env.MIGACE_VSCODE_CACHE } : { cachePath: path.join(here, '.vscode-test') }) };
+const extensions = path.join(temporary, 'x');
+
+/** Installs the packed extension into the folder of extensions of the test, with the command of VS Code itself. */
+async function sampleWithThePackedExtension() {
+    const [cli, ...args] = resolveCliArgsFromVSCodeExecutablePath(await downloadAndUnzipVSCode(download));
+    const install = spawnSync(cli, [...args, '--install-extension', path.resolve(vsix), '--extensions-dir', extensions, '--user-data-dir', path.join(temporary, 'u0')],
+        { encoding: 'utf8', shell: process.platform === 'win32' });
+    console.log((install.stdout + install.stderr).trim());
+    if (install.status !== 0) {
+        throw new Error(`VS Code did not install ${vsix}.`);
+    }
+    const sample = path.join(temporary, 'sample');
+    fs.cpSync(path.resolve(option('--workspace')), sample, { recursive: true, filter: source => !['build', '.gradle', 'node_modules'].includes(path.basename(source)) });
+    return sample;
+}
+
+const SUITES = vsix ? [['sample', await sampleWithThePackedExtension()]] : [['bookshop', bookshop], ['other', other]];
+const version = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version;
 let code = 0;
 try {
     for (const [suite, workspace] of SUITES) {
         const failed = await runTests({
-            version: process.env.MIGACE_VSCODE_VERSION ?? 'stable',
-            // A folder for the download of VS Code that several copies of the repository share, such as those of the break series.
-            ...(process.env.MIGACE_VSCODE_CACHE ? { cachePath: process.env.MIGACE_VSCODE_CACHE } : {}),
-            extensionDevelopmentPath: here,
+            ...download,
+            // The packed extension is installed already; the tests then belong to an extension that has nothing of its own.
+            extensionDevelopmentPath: vsix ? path.join(here, 'test/e2e/driver') : here,
             extensionTestsPath: path.join(here, 'out/test/index.js'),
-            launchArgs: [workspace, '--disable-extensions', '--disable-workspace-trust', '--user-data-dir', path.join(temporary, `u${SUITES.findIndex(each => each[0] === suite)}`), '--extensions-dir', path.join(temporary, 'x')],
-            extensionTestsEnv: { MIGACE_E2E_SUITE: suite, MIGACE_E2E_WORKSPACE: workspace, MIGACE_E2E_INSTALLED: installed, MIGACE_E2E_ROLLING: rolling, ...(process.env.MIGACE_E2E_DEBUG ? { MIGACE_E2E_DEBUG: '1' } : {}) },
+            launchArgs: [workspace, ...(vsix ? [] : ['--disable-extensions']), '--disable-workspace-trust', '--user-data-dir', path.join(temporary, `u${SUITES.findIndex(each => each[0] === suite)}`), '--extensions-dir', extensions],
+            extensionTestsEnv: { MIGACE_E2E_SUITE: suite, MIGACE_E2E_WORKSPACE: workspace, MIGACE_E2E_INSTALLED: installed, MIGACE_E2E_ROLLING: rolling, MIGACE_E2E_VERSION: version, MIGACE_E2E_EXTENSIONS: extensions, ...(process.env.MIGACE_E2E_DEBUG ? { MIGACE_E2E_DEBUG: '1' } : {}) },
         }).then(() => 0, error => {
             console.error(error instanceof Error ? error.message : error);
             return 1;
