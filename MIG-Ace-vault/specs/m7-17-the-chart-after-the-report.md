@@ -28,3 +28,11 @@ Decided by the owner on 24 December, after the trial of [M7.13](m7-13-switching-
 - **M7.17-AC-09** In a project that has `ha.enabled` already it changes nothing and says how to set a status or the HA baseline.
 - **M7.17-AC-10** The acceptance test of the manual runs the command on the three projects of `tests/switching/`, and the manual gets the command as its first way, with the steps by hand kept behind it. The part "switching off" stays by hand.
 
+## The rename in two phases, from question 129
+
+Decided by the owner on 25 December. **[decided]**
+
+- **M7.17-AC-11** A rename with `ha.enabled` of a column that a check constraint or an index on an expression uses is refused at its first step, like the columns of question 129 (a). The message names the constraint or the index and says how the author does it by hand: a part that adds the constraint or the index for the new column, written by the author, then the rename, which takes what exists already. No text of a constraint or an expression is changed by replacing a name. A check constraint that uses the column alone in a plain comparison is not an exception.
+- **M7.17-AC-12** A unique constraint with an option that the copy does not keep (`deferrable`, `nulls not distinct`) is copied as a plain `unique`, and the build warns with the constraint and the option that is lost.
+- **M7.17-AC-13** The guide for rolling upgrades says, in the part on a rename: which columns it refuses and what to do; that the default of the old column moves at `finish`, with the corner of question 129 (b); that the new column wins; and that the triggers of the table fire for every row of the copy, with the example of a trigger that records changes.
+

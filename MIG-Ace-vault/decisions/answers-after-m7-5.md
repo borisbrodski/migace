@@ -136,6 +136,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 119 Switching rolling upgrades on and off | After the trial on three projects: `mig ha enable` is built. It shows what it is about to write and asks before it changes a file. `mig ha disable` is not built; the manual is enough, and the script itself stops on a database that is started and not finished. |
 
+| 129 The limits of the rename in two phases | (a), (b), (c) and (e) are accepted as built: the columns it refuses, the default that moves at `finish`, the new column that wins, the triggers that fire for the copy. (d) becomes stricter: a check constraint or an index on an expression is not copied by replacing the name in its text; the rename refuses such a column and says that the author writes those parts by hand. A plain `unique` in place of a unique constraint with an option stays, with a warning that names the option that is lost. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
