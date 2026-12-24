@@ -51,6 +51,8 @@ const { metafile } = await build({
 
 copy('cli/bin/mig.mjs', 'bin/mig.mjs');
 copy('cli/bin/node-version.mjs', 'bin/node-version.mjs');
+// The thread of the databases of the language server is a file of its own, which the bundled code starts by its name.
+copy('databases/postgresql/worker/pglite-worker.mjs', 'out/pglite-worker.mjs');
 copy('migql/schema/migql.schema.json', 'schemas/migql.schema.json');
 copy('migql/schema/release.schema.json', 'schemas/release.schema.json');
 copy('LICENSE', 'LICENSE');

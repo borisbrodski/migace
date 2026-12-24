@@ -1,0 +1,58 @@
+// The thread in which the databases of a language server live. A database of PGlite works in the thread that asks
+// it, and keeps that thread from everything else while it starts or runs a statement: more than a second for the
+// first database. Here that is a thread of its own, and the one that asks stays free.
+//
+// This file is JavaScript and loads nothing of MIG-Ace, so that it runs as it is: from the sources, from the build,
+// and from the npm package, where it lies next to the bundled code.
+//
+// A message is { call, operation, database, args }; the answer is { call, result } or { call, error }.
+import { Blob } from 'node:buffer';
+import { parentPort } from 'node:worker_threads';
+import { PGlite } from '@electric-sql/pglite';
+
+/** The databases of this thread, by the number under which the other side knows them. */
+const databases = new Map();
+let last = 0;
+
+/** The files of a new, empty cluster: every database after the first starts from a copy of them, in a fifth of the time. */
+let cluster;
+
+async function created() {
+    if (cluster === undefined) {
+        const first = await PGlite.create();
+        cluster = await first.dumpDataDir('none');
+        return first;
+    }
+    return PGlite.create({ loadDataDir: cluster });
+}
+
+function known(pg) {
+    databases.set(++last, pg);
+    return last;
+}
+
+const operations = {
+    create: async () => known(await created()),
+    restore: async (_, files) => known(await PGlite.create({ loadDataDir: new Blob([files]) })),
+    send: async (pg, sql) => (await pg.exec(sql)).at(-1)?.rows ?? [],
+    query: async (pg, sql, parameters) => (await pg.query(sql, parameters)).rows,
+    // Compressed, the files of a schema of 200 tables are 5 MB in place of 45.
+    keep: async pg => new Uint8Array(await (await pg.dumpDataDir('gzip')).arrayBuffer()),
+    close: pg => pg.close(),
+};
+
+parentPort.on('message', async ({ call, operation, database, args }) => {
+    try {
+        const pg = databases.get(database);
+        if (database !== undefined && pg === undefined) {
+            throw new Error('The database is closed.');
+        }
+        if (operation === 'close') {
+            databases.delete(database);
+        }
+        parentPort.postMessage({ call, result: await operations[operation](pg, ...args) });
+    } catch (error) {
+        // An error of PostgreSQL has a code, which says what kind it is: a table that does not exist, a column that does not.
+        parentPort.postMessage({ call, error: { message: error?.message ?? String(error), code: error?.code } });
+    }
+});

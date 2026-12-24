@@ -366,8 +366,15 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
     };
     onTyped(server, schedule);
     openFiles(server).forEach(schedule);
-    // The project file, a file of schema/, a release file and a baseline decide the names of every snippet that is open.
     onSaved(server, file => {
+        // A snippet that is gone takes what was known about its names with it: a new file of its name starts without.
+        if (file.endsWith(SNIPPET_ENDING) && !fs.existsSync(file)) {
+            const uri = uriOfFile(file);
+            known.set(uri, undefined);
+            findings.set([uri], new Map());
+            told.delete(uri);
+        }
+        // The project file, a file of schema/, a release file and a baseline decide the names of every snippet that is open.
         if (/\.(yaml|sql)$/.test(file)) {
             openFiles(server).forEach(schedule);
         }

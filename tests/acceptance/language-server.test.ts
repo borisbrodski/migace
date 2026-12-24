@@ -10,7 +10,7 @@ interface Diagnostic { message: string, severity: number, range: { start: { line
 interface Published { uri: string, diagnostics: Diagnostic[] }
 
 const BROKEN = [
-    'migration: 20261206-0900-order-total', 'uid: 01JG0000000000000000000009', 'parts:', '  - double-the-total:', '      do: update orders set total = ?', '',
+    'migration: 20261206-0900-order-total', 'uid: 01JG0000000000000000000009', 'parts:', '  - double-the-total:', '      do: update orders set total_cents = ?', '',
 ].join('\n');
 
 // M8.1-AC-06
@@ -106,11 +106,48 @@ describe('mig ls', () => {
         expect(await ended).toBe(0);
     }, 120_000);
 
+    // M8.2-AC-01: the state is built in the background.
+    test('answers an editor while the state of a snippet is built: the database works in a thread of its own', async () => {
+        const folder = bookshopCopy();
+        const file = path.join(folder, 'migrations', '20261206-0900-order-note.migql.yaml');
+        const uri = pathToFileURL(file).href;
+        const text = ['migration: 20261206-0900-order-note', 'uid: 01JG0000000000000000000009', 'parts:', '  - fill:', '      do: update orders set status = status', ''].join('\n');
+        fs.writeFileSync(file, text);
+        const server = spawn(process.execPath, [MIG, 'ls', '--stdio', `--clientProcessId=${process.pid}`], { cwd: folder, env: cleanEnvironment() });
+        const ended = new Promise<number | null>(resolve => server.on('exit', code => resolve(code)));
+        const connection = createMessageConnection(new StreamMessageReader(server.stdout), new StreamMessageWriter(server.stdin));
+        let checked = false;
+        connection.onNotification('migace/names', (each: { state: string }) => {
+            checked ||= each.state === 'checked';
+        });
+        connection.listen();
+        await connection.sendRequest('initialize', { processId: process.pid, rootUri: pathToFileURL(folder).href, workspaceFolders: [{ uri: pathToFileURL(folder).href, name: 'bookshop' }], capabilities: {} });
+        await connection.sendNotification('initialized', {});
+        await connection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'migql', version: 1, text } });
+
+        // The editor asks for a small thing again and again until the names are checked, and no answer takes long.
+        const waits: number[] = [];
+        while (!checked) {
+            const asked = performance.now();
+            await connection.sendRequest('textDocument/hover', { textDocument: { uri }, position: { line: 3, character: 6 } });
+            waits.push(Math.round(performance.now() - asked));
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        await connection.sendRequest('shutdown');
+        await connection.sendNotification('exit');
+
+        process.stdout.write(`MEASURED answers of the language server while the state of a snippet was built: ${waits.length}, the slowest after ${Math.max(...waits)} ms (limit 1000 ms)\n`);
+        // In the thread of the server, the first database alone keeps it from answering for more than a second.
+        expect(waits.length).toBeGreaterThan(5);
+        expect(Math.max(...waits)).toBeLessThan(1000);
+        expect(await ended).toBe(0);
+    }, 120_000);
+
     test('reports what only the plan of the whole project finds, for the text that is typed and not yet in the file: a snippet without a uid', async () => {
         const folder = bookshopCopy();
         const file = path.join(folder, 'migrations', '20261206-0900-order-total.migql.yaml');
         const uri = pathToFileURL(file).href;
-        const saved = BROKEN.replace('= ?', '= total * 2');
+        const saved = BROKEN.replace('= ?', '= total_cents * 2');
         const typed = saved.replace('uid: 01JG0000000000000000000009\n', '');
         fs.writeFileSync(file, saved);
         const server = spawn(process.execPath, [MIG, 'ls', '--stdio', `--clientProcessId=${process.pid}`], { cwd: folder, env: cleanEnvironment() });

@@ -58,7 +58,7 @@ async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => N
         }
     };
     return {
-        editor, states, messages, logged, until,
+        editor, states, messages, logged, until, server,
         /** The editor says that a file changed on the disk, as it does for a file that was saved. */
         save: (file: string) => editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(file), type: 2 }] }),
         type(file: string, text: string) {
@@ -200,5 +200,21 @@ describe('A language server that knows the names of a schema', () => {
 
         expect(states.filter(each => each.uri === uriOfFile(stray))).toEqual([]);
         expect(calls).toBe(2);
+    });
+
+    test('a snippet that is deleted loses its findings about names: a new file of that name starts without them', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { type, shown, editor, server, until } = await editorWith(folder);
+        await type(file, snippet('update order_items set quantity = 1'));
+        await shown(file, messages => messages.length === 1);
+        const findings = server.migql.validation.NameFindings;
+        expect(findings.of(uriOfFile(file))).toHaveLength(1);
+
+        await editor.sendNotification('textDocument/didClose', { textDocument: { uri: uriOfFile(file) } });
+        fs.rmSync(file);
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(file), type: 3 }] });
+
+        await until(() => (findings.of(uriOfFile(file)).length === 0 ? true : undefined));
+        expect(server.migql.lsp.NamesOfParts.at(uriOfFile(file), 4)).toBeUndefined();
     });
 });

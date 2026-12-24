@@ -40,5 +40,6 @@ Built with [M8.2](../specs/m8-2-names-from-the-state-of-a-part.md), and where it
 - **The settings** are `editor.schema-state` (`on`, `off`), `editor.schema-state-seconds` (30) and `editor.schema-state-memory` (2,048 MB), all machine settings and provisional names.
 - **The editor is told** with the notification `migace/names`: `building`, `checked`, `unchecked` with a reason, `off` with a reason. The extension for VS Code shows it in the status bar.
 - **With rolling upgrades** the state follows the phases: see `cli/src/names-timeline.ts`.
+- **The database works in a thread of its own.** PGlite keeps the thread that asks it from everything else while it starts, 1.2 seconds for the first database and about three on a slow computer. In the thread of the language server that was a server that did not answer. See `workerDatabases` in `databases/postgresql/`.
 
 The measurements and the decisions of the session are in the [journal](../journal/2026-12-24-m8-2-names-from-the-state-of-a-part.md); questions 142 to 145 wait for the owner.

@@ -71,10 +71,11 @@ describe('The package migace', () => {
             'LICENSE', 'LICENSE-GENERATED-OUTPUT.md', 'NOTICE', 'README.md', 'THIRD-PARTY-LICENSES.txt',
             'bin/mig.mjs', 'bin/node-version.mjs', 'npm-shrinkwrap.json', 'package.json', 'schemas/migql.schema.json', 'schemas/release.schema.json',
         ]);
-        // The start, the commands, the language server with its own start and its findings, the database engine, and
+        // The start, the commands, the language server with its own start, its findings and its names, the thread of its
+        // databases, which is a file that is started by its name, the database engine, and
         // the code they share: how many shared pieces there are is the bundler's choice.
         expect([...new Set(held.filter(file => file.startsWith('out/')).map(file => file.replace(/-[A-Z0-9]{8}\.js$/, '-<hash>.js')))])
-            .toEqual(['out/chunk-<hash>.js', 'out/ls-findings-<hash>.js', 'out/ls-main-<hash>.js', 'out/ls-names-<hash>.js', 'out/main-<hash>.js', 'out/server-<hash>.js', 'out/src-<hash>.js', 'out/start.js']);
+            .toEqual(['out/chunk-<hash>.js', 'out/ls-findings-<hash>.js', 'out/ls-main-<hash>.js', 'out/ls-names-<hash>.js', 'out/main-<hash>.js', 'out/pglite-worker.mjs', 'out/server-<hash>.js', 'out/src-<hash>.js', 'out/start.js']);
         expect(held.filter(file => /\.map$|\.test\.|\.ts$|vault|website/i.test(file))).toEqual([]);
         expect(fs.readFileSync(path.join(installed, 'README.md'), 'utf8')).toMatch(/^# migace\n/);
         // The schema of a release file names the schema of a snippet by its file: the two stand in one folder.
@@ -174,6 +175,37 @@ describe('The command of the installed package, through npx mig, in a copy of th
         expect(capabilities).toMatchObject({ hoverProvider: true, completionProvider: expect.anything() });
         expect(await ended).toBe(0);
     }, 60_000);
+
+    // M8.2-AC-01, M8.2-AC-03: the databases of the names live in a thread, whose file the package has to bring.
+    test('the language server of the package knows the names of the schema: a wrong table of a new snippet is an error', async () => {
+        const file = path.join(bookshop, 'migrations', '20261206-0900-order-note.migql.yaml');
+        const text = ['migration: 20261206-0900-order-note', 'uid: 01JG0000000000000000000009', 'parts:', '  - fill:', '      do: update order_items set quantity = 1', ''].join('\n');
+        fs.writeFileSync(file, text);
+        const server = spawn(process.execPath, [path.join(installed, 'bin/mig.mjs'), 'ls', '--stdio'], { cwd: bookshop, env: environment() });
+        const ended = new Promise<number | null>(resolve => server.on('exit', code => resolve(code)));
+        const connection = createMessageConnection(new StreamMessageReader(server.stdout), new StreamMessageWriter(server.stdin));
+        const found = new Promise<string>(resolve => connection.onNotification('textDocument/publishDiagnostics', (published: { diagnostics: Array<{ message: string }> }) => {
+            const message = published.diagnostics.find(each => each.message.includes('when this part runs'))?.message;
+            if (message !== undefined) {
+                resolve(message);
+            }
+        }));
+        connection.listen();
+        try {
+            await connection.sendRequest('initialize', { processId: process.pid, rootUri: pathToFileURL(bookshop).href, workspaceFolders: [{ uri: pathToFileURL(bookshop).href, name: 'bookshop' }], capabilities: {} });
+            await connection.sendNotification('initialized', {});
+            await connection.sendNotification('textDocument/didOpen', { textDocument: { uri: pathToFileURL(file).href, languageId: 'migql', version: 1, text } });
+
+            expect(await found).toBe('The table order_items does not exist when this part runs. Did you mean order_item?');
+            await connection.sendRequest('shutdown');
+            await connection.sendNotification('exit');
+            expect(await ended).toBe(0);
+        } finally {
+            server.kill();
+            fs.rmSync(file, { force: true });
+            fs.rmSync(path.join(bookshop, '.migace', 'state'), { recursive: true, force: true });
+        }
+    }, 120_000);
 
     test('mig compile writes the script that the repository expects, byte for byte, and its fingerprint file', () => {
         const { status, stderr } = mig('compile');

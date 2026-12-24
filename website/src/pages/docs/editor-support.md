@@ -143,7 +143,7 @@ The path is relative to the file. The YAML support of VS Code, IntelliJ IDEA, Ne
 
 ## How it is built
 
-The language server is written in TypeScript with [Langium](https://langium.org), a framework for building languages and their editor support. For the schema it uses [PGlite](https://pglite.dev), a real PostgreSQL that runs in memory inside the language server. Nothing has to be installed or started for it.
+The language server is written in TypeScript with [Langium](https://langium.org), a framework for building languages and their editor support. For the schema it uses [PGlite](https://pglite.dev), a real PostgreSQL that runs in memory inside the language server. Nothing has to be installed or started for it. It runs in a thread of its own, so the editor keeps answering while the schema is built.
 
 ## In code review
 

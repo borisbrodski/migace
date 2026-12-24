@@ -840,9 +840,86 @@
     {
       "name": "language server: the names are not started",
       "file": "cli/src/ls-command.ts",
-      "text": "            showNames(server, new NamesOfAnEditor(provider, projects));",
+      "text": "            showNames(server, new NamesOfAnEditor(databases ?? workerDatabases(), projects));",
       "replacement": "",
       "command": "npm run build && npx vitest run --config tests/acceptance/vitest.config.ts language-server"
+    },
+    {
+      "name": "language server: the databases of the names work in the thread of the server",
+      "file": "cli/src/ls-command.ts",
+      "text": "showNames(server, new NamesOfAnEditor(databases ?? workerDatabases(), projects));",
+      "replacement": "showNames(server, new NamesOfAnEditor(databases ?? PGLITE, projects));",
+      "command": "npm run build && npx vitest run --config tests/acceptance/vitest.config.ts language-server"
+    },
+    {
+      "name": "thread: the code of an error is lost",
+      "file": "databases/postgresql/src/worker-databases.ts",
+      "text": "Object.assign(new Error(error.message), error.code === undefined ? {} : { code: error.code })",
+      "replacement": "new Error(error.message)",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "thread: what was asked stays unanswered when the databases are ended",
+      "file": "databases/postgresql/src/worker-databases.ts",
+      "text": "            failAll('The databases were ended.');\n",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "thread: after the end no new thread starts",
+      "file": "databases/postgresql/src/worker-databases.ts",
+      "text": "            const ending = worker;\n            worker = undefined;",
+      "replacement": "            const ending = worker;",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "thread: a database gives a dump that is none",
+      "file": "databases/postgresql/src/worker-databases.ts",
+      "text": "dump: () => Promise.reject(new Error('A database in a thread of its own gives no dump.')),",
+      "replacement": "dump: () => Promise.resolve(''),",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "thread: a thread that failed leaves what was asked unanswered",
+      "file": "databases/postgresql/src/worker-databases.ts",
+      "text": "                    failAll(`The thread of the databases failed: ${error.message}`);",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "server names: a deleted snippet keeps its findings",
+      "file": "cli/src/ls-names.ts",
+      "text": "            findings.set([uri], new Map());\n            told.delete(uri);",
+      "replacement": "            told.delete(uri);",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+    },
+    {
+      "name": "thread: a closed database is asked all the same",
+      "file": "databases/postgresql/worker/pglite-worker.mjs",
+      "text": "        if (database !== undefined && pg === undefined) {\n            throw new Error('The database is closed.');\n        }\n",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "thread: a closed database stays known",
+      "file": "databases/postgresql/worker/pglite-worker.mjs",
+      "text": "            databases.delete(database);",
+      "replacement": "            databases.has(database);",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "thread: the rows of the first statement come back",
+      "file": "databases/postgresql/worker/pglite-worker.mjs",
+      "text": "(await pg.exec(sql)).at(-1)?.rows ?? []",
+      "replacement": "(await pg.exec(sql)).at(0)?.rows ?? []",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "thread: restore gives an empty database",
+      "file": "databases/postgresql/worker/pglite-worker.mjs",
+      "text": "known(await PGlite.create({ loadDataDir: new Blob([files]) }))",
+      "replacement": "known(await created())",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
     }
   ]
 }

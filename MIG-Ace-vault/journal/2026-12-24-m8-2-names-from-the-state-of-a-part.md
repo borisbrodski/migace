@@ -107,11 +107,25 @@ From the key to the finding, in `mig ls` as an editor starts it, with a snippet 
 - **The close columns of a table that the part does not name:** a test asks for it now, with `price_cent`, which is close to a column of the books and to none of the orders.
 - **Removing files that are no database** had no effect, because the state is built and its files take their place. The line is gone.
 
-All 121 are noticed.
+All 121 are noticed. The thread of the databases and what came with it added eleven; the file has 132.
 
-## Checks at the end
+## The database got a thread of its own
 
-Lint clean. The coverage run of both stages: 4,232 tests, lines 99.15 %, statements 99.07 %, functions 99.11 %, branches 94.5 %. Tools 175, acceptance 24, the unit tests of the extension 14, the tests of the npm package 19, the tests in VS Code 18. With every acceptance test running at once, an edit on 200 tables took 0.46 to 0.65 seconds on this computer. Whether the computers of the workflow hold the second is seen there; of six edits the slower of the two in the middle counts, so that one pause of a shared computer fails nothing.
+The first push of M8.2 was marked done after every check on this computer. The workflow then showed what none of them could: on macOS a key that was typed three seconds after a snippet was opened waited 2.8 seconds for its finding, where it takes 60 to 110 ms. The cause is M8.2. A database of PGlite works in the thread that asks it, and keeps that thread from everything else while it starts or runs a statement. Measured here, as the longest time in which the process did nothing else:
+
+| | In the process |
+|---|---|
+| The first database | 1,200 ms |
+| Every further database | 180 ms |
+| A database restored from its files | 190 ms |
+| 200 statements that create a table | 130 ms, as one piece |
+| Ten parts in a transaction, with the names | 13 ms |
+
+So "the server builds the state in the background" (M8.2-AC-01) did not hold: while the state was built, the language server answered nothing for more than a second, and for about three on a slow computer. Every check here ran on a fast one, and none typed while the state was built.
+
+Built: the databases of the names live in a thread of their own (`workerDatabases` in `databases/postgresql/src/worker-databases.ts`, the thread is `databases/postgresql/worker/pglite-worker.mjs`). The thread's file is plain JavaScript that loads nothing of MIG-Ace, so it runs as it is from the sources, from the build and from the npm package, where it lies next to the bundled code as `out/pglite-worker.mjs`. A call costs a message there and back. Measured after it: while the state of a snippet of the bookshop is built, the slowest answer of the language server to a small question takes 170 to 400 ms, and that piece is the loading of the code of the findings, not the database. An acceptance test asks the server again and again while the state is built and takes the slowest answer; a deliberate break that puts the database back into the thread of the server fails it. The npm package has a test of its own that its language server knows the names.
+
+Also found there: a snippet that is deleted kept its findings about names, so a new file of the same name showed the old error for a moment. The tests in VS Code met it, because several of them write the same file. The findings go with the file now. And the snippets of those tests update the column `total`, which the bookshop does not have; with M8.2 that is an error, rightly. They use `total_cents` now.
 
 ## Two defects of M8.1 that the workflow showed
 
@@ -122,4 +136,12 @@ M8.1 was marked done while the Windows build of its last push still ran. It fail
 - **The time of a finding after a key in VS Code** was 588 ms once on macOS, where it is 60 to 110 ms otherwise; the limit is 500. The test types three times now and the middle time counts.
 
 The lesson is in the rules of the session already: check the workflow after a push. A milestone is done when its last run is green, not before.
+
+## Checks at the end
+
+Lint clean. The coverage run of both stages: 4,244 tests, lines 99.16 %, statements 99.08 %, functions 99.16 %, branches 94.52 %. Tools 175, acceptance 25, the unit tests of the extension 14, the tests of the npm package 20, the tests in VS Code 18. The series of breaks: 132 of 132 noticed.
+
+With every acceptance test running at once, an edit on 200 tables took 0.44 to 0.64 seconds on this computer; of six edits the slower of the two in the middle counts, so that one pause of a shared computer fails nothing. The language server used 610 to 710 MB there.
+
+The coverage run starts a test process for every core, and many of the tests start a database of about 600 MB. On this computer, with 20 cores and 16 GB, one run was stopped for lack of memory; `npm run test:coverage -- --maxWorkers=7` ran through.
 

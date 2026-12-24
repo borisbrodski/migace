@@ -81,7 +81,7 @@ const without = (uri: vscode.Uri, part: string) => eventually(`no finding with "
 
 const LOYALTY = 'migrations/20260302-0900-customer-loyalty.migql.yaml';
 const BROKEN = 'migrations/20261206-0900-order-total.migql.yaml';
-const BROKEN_TEXT = ['migration: 20261206-0900-order-total', 'uid: 01JG0000000000000000000009', 'parts:', '  - double-the-total:', '      do: update orders set total = ?', ''].join('\n');
+const BROKEN_TEXT = ['migration: 20261206-0900-order-total', 'uid: 01JG0000000000000000000009', 'parts:', '  - double-the-total:', '      do: update orders set total_cents = ?', ''].join('\n');
 const RELEASE = 'releases/1.2.0.yaml';
 
 type Test = [string, () => Promise<void>];
@@ -217,7 +217,7 @@ const IN_THE_BOOKSHOP: Test[] = [
 
     // M8.1-AC-06, M8.1-AC-07, M8.1-AC-11
     ['a snippet without a uid shows what only the plan of the project finds, and the quick fix gives it a uid', async () => {
-        await withFile(file(BROKEN), () => BROKEN_TEXT.replace('uid: 01JG0000000000000000000009\n', '').replace('= ?', '= total * 2'), async editor => {
+        await withFile(file(BROKEN), () => BROKEN_TEXT.replace('uid: 01JG0000000000000000000009\n', '').replace('= ?', '= total_cents * 2'), async editor => {
             const { uri } = editor.document;
             const finding = await withMessage(uri, 'the snippet has no uid');
 
@@ -272,7 +272,7 @@ const IN_THE_BOOKSHOP: Test[] = [
 
     // M8.1-AC-06, M8.1-AC-11
     ['a key is completed: an empty line of a snippet offers the keys of a snippet', async () => {
-        await withFile(file(BROKEN), () => BROKEN_TEXT.replace('= ?', '= total * 2') + '\n', async editor => {
+        await withFile(file(BROKEN), () => BROKEN_TEXT.replace('= ?', '= total_cents * 2') + '\n', async editor => {
             await api().started(file(BROKEN));
             const end = new vscode.Position(editor.document.lineCount - 1, 0);
 
@@ -295,7 +295,7 @@ const IN_THE_BOOKSHOP: Test[] = [
         await withFile(file(BROKEN), () => text("update orders set noet = 'none'"), async editor => {
             const { uri } = editor.document;
 
-            const finding = await withMessage(uri, 'when this part runs');
+            const finding = await withMessage(uri, 'no column noet');
 
             // The column of the first part is known in the second: it is the one that is close.
             assert.equal(finding.message, 'The table orders has no column noet when this part runs. Did you mean note?');
