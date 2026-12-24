@@ -11,7 +11,7 @@ import { constructOf } from '../../src/constructs/construct-of.js';
 import { actionName, asName, parameter } from '../../src/actions/parameters.js';
 import { boundsOf } from '../../src/expect-rows.js';
 import { nameEntry, partsOf, phaseOf, slugOf, SNIPPET_WITHOUT_UID } from '../../src/model/snippet.js';
-import type { Project, ProjectSnippet } from '../../src/project.js';
+import type { Problem, Project, ProjectSnippet } from '../../src/project.js';
 import type { ReleaseSet } from '../../src/releases/guard.js';
 import { conditionsOf } from './conditions.js';
 import { generateSteps } from './index.js';
@@ -239,6 +239,47 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         parts: parts.filter((part): part is PlanPart => part !== undefined),
         ...(testRows.length > 0 ? { testData: testRows } : {}),
         writes: writesOf(snippet),
+    };
+}
+
+/** A part of a snippet as an editor needs it: compiled, or the reason why it is not, with its place in the file. */
+export interface SnippetPart {
+    name: string;
+    /** Where the part stands, as an editor counts: lines and characters from 0. */
+    range: { start: { line: number, character: number }, end: { line: number, character: number } };
+    /** The phase in which a rolling upgrade runs the part. Without rolling upgrades every part is of the phase `start`. */
+    phase: 'start' | 'finish';
+    compiled?: PlanPart;
+    /** Why the part has no statements for PostgreSQL. */
+    problem?: string;
+}
+
+/**
+ * The parts of one snippet, each compiled on its own: a part that cannot be compiled says why, and the parts around
+ * it are compiled all the same. For an editor, which goes on behind a part that is not finished. `problems` are the
+ * problems of the project: a part with an error of the checks is not compiled, because what a broken text would give
+ * says nothing about what the author means.
+ */
+export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[] = [], options: { ha?: boolean, ledgerPrefix?: string } = {}):
+    Promise<{ uid: string | undefined, name: string, parts: SnippetPart[] }> {
+    await loadModule();
+    const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', unused: [] };
+    const errors = problems.filter(problem => problem.file === source.file && problem.severity === 'error').map(problem => problem.line - 1);
+    return {
+        uid: source.snippet.entries.find(isUidEntry)?.value,
+        name: nameEntry(source.snippet)?.name ?? '',
+        parts: partsOf(source.snippet).map((part): SnippetPart => {
+            const range = part.$cstNode!.range;
+            const place = { name: part.name, range: { start: { ...range.start }, end: { ...range.end } }, phase: phases.ha ? phaseOf(part) : 'start' as const };
+            if (errors.some(line => line >= range.start.line && line <= range.end.line)) {
+                return { ...place, problem: 'the part has an error' };
+            }
+            try {
+                return { ...place, compiled: inPhase(compilePart(part, source.checksums.get(part.name) ?? '', phases), part, phases.ha) };
+            } catch (error) {
+                return { ...place, problem: (error as Error).message };
+            }
+        }),
     };
 }
 
