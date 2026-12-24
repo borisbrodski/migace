@@ -196,3 +196,23 @@ The runner and the version of VS Code were the same in the run of 1.7 seconds an
 
 Built: a snippet that is open when the names start waits 1.5 seconds for its first check, not the 0.15 seconds of a key. The first answers of the server come first; the names of a snippet take seconds at the first time anyway. What the next runs on macOS show is added to question 140.
 
+## The start on macOS is the computer, not the names
+
+The push with the pause at the start: every job green but that one, 5.0 seconds. So the pause did not help, and the list of the runs by their time of day says why:
+
+| Push | What it changed | The job started (UTC) | The start on macOS |
+|---|---|---|---|
+| `e27e6e3` | the database in a thread of its own | 05:19 | 1.7 s |
+| `a3a1ff1` | a note of the journal | 05:52 | 1.6 s |
+| `3f2c145` | two pages of the website | 05:56 | 5.5 s |
+| `227bb06` | the run in the thread, the names before the compile | 06:59 | 5.8 s, and 4.3 s when the job ran again |
+| `a836816` | the pause at the start | 07:52 | 5.0 s |
+
+Between 05:52 and 05:56 no line of code changed, the image of the runner and the version of VS Code were the same, and the start went from 1.6 to 5.5 seconds and stayed there. The other times of the same jobs did not move: a finding after a key 0.07 to 0.17 seconds, an edit with names 0.36 to 0.69 seconds, the builds green. The table of the section before, which set the names next to the slow starts, read a cause into two runs that happened to be the first slow ones.
+
+The pause at the start stays all the same: it costs nothing that anybody waits for, and on two cores the names did slow the answers of the first seconds a little. The limit of this test is question 140, which has these numbers now. Until the owner decides, the job of VS Code on macOS is red whenever the runners are in this state, and nothing in the repository can change that.
+
+## The state of M8.2
+
+Every criterion is built and held by tests. In the last two runs of the workflow everything of M8.2 is green on the three systems: the tests of both stages, the acceptance tests with the two measurements, the samples, the package, the tests in VS Code with the names. An edit on 200 tables gives checked names after 0.31 to 0.76 seconds there, in 36 edits of two runs. The one red job is the start of the extension on macOS, which is M8.1-AC-13 and question 140.
+
