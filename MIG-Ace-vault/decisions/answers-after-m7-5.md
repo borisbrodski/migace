@@ -121,6 +121,12 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 118 The choices of the chart | Not decided from a description. The owner wants to see them in action: the coder tries the scenarios, finds the best way or lays out a broader basis for the decision. |
 | Two kinds of operation | In a simple Kubernetes system MIG-Ace takes work from the hosts by automating. In a complicated environment or an application with high stakes, every step is done by hand. Both are documented and supported. |
 
+## Fifth round, 24 December 2026
+
+| Topic | Decision |
+|---|---|
+| 128 Savepoints inside MIG-Ace | The rule came from applications with Hibernate on Java EE, where savepoints do not work. Inside its own databases MIG-Ace may use them, no problem. The support of other databases later is kept in mind. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
