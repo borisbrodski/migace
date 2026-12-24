@@ -169,4 +169,62 @@ describe('The language server and a released snippet', () => {
         expect(actions.map(action => action.title)).toEqual(['Add "changed:" to the snippet']);
         expect(fixed).toBe(lines('migration: 20260101-0900-order-status', HEAD[1], 'changed: ', ...part('delete from orders')));
     });
+
+    // M8.1-AC-07
+    describe('a part of a released snippet that got another name', () => {
+        const RENAMED = ['parts:', '  - link-the-status:', '      do: delete from orders'];
+        /** Every finding of the file with the quick fixes that are offered for it, and the text after the first fix of the first finding. */
+        async function offered(folder: string): Promise<{ findings: Array<{ line: number, start: string, titles: string[] }>, fixed: string }> {
+            const { shared, migql } = createMigqlServices(NodeFileSystem);
+            const document = await shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.join(folder, FILE)));
+            await shared.workspace.DocumentBuilder.build([document], { validation: true });
+            const actionsFor = async (diagnostic: Diagnostic) => await migql.lsp.CodeActionProvider!.getCodeActions(document, {
+                textDocument: { uri: document.textDocument.uri }, range: diagnostic.range, context: { diagnostics: [diagnostic] },
+            }) as CodeAction[];
+            const findings = [];
+            for (const diagnostic of document.diagnostics ?? []) {
+                findings.push({ line: diagnostic.range.start.line, start: String(diagnostic.message).slice(0, 30), titles: (await actionsFor(diagnostic)).map(action => action.title) });
+            }
+            findings.sort((one, other) => one.line - other.line);
+            const [first] = document.diagnostics?.length ? await actionsFor(document.diagnostics[0]) : [];
+            return { findings, fixed: TextDocument.applyEdits(document.textDocument, first?.edit?.changes?.[document.textDocument.uri] ?? []) };
+        }
+        const FORMER = 'Keep the released name: add "former-names: link-status" to the part "link-the-status"';
+        const CHANGED = 'Add "changed:" to the snippet';
+
+        test('is offered "former-names" with the released name, at both findings, before "changed:"', async () => {
+            const folder = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, ...RENAMED));
+
+            const { findings, fixed } = await offered(folder);
+
+            expect(findings).toEqual([
+                { line: 0, start: 'The part "link-status" is miss', titles: [FORMER, CHANGED] },
+                { line: 3, start: 'The part "link-the-status" was', titles: [FORMER, CHANGED] },
+            ]);
+            expect(fixed).toBe(lines(...HEAD, 'parts:', '  - link-the-status:', '      former-names: link-status', '      do: delete from orders'));
+        });
+
+        test('with the fix the snippet is as it was released: no finding is left', async () => {
+            const folder = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, ...RENAMED));
+            fs.writeFileSync(path.join(folder, FILE), (await offered(folder)).fixed);
+
+            expect((await offered(folder)).findings).toEqual([]);
+        });
+
+        test('two parts with other names at once: nobody can say which was which, so only "changed:" is offered', async () => {
+            const two = (one: string, other: string) => ['parts:', `  - ${one}:`, '      do: delete from orders', `  - ${other}:`, '      do: delete from customer'];
+            const folder = await edited(lines(...HEAD, ...two('first', 'second')), lines(...HEAD, ...two('one', 'two')));
+
+            expect((await offered(folder)).findings.flatMap(each => each.titles)).toEqual([CHANGED, CHANGED, CHANGED, CHANGED]);
+        });
+
+        test('a part that was only added, or only removed, is offered "changed:" alone', async () => {
+            const more = ['  - one-more:', '      do: delete from customer'];
+            const added = await edited(lines(...HEAD, ...part('delete from orders')), lines(...HEAD, ...part('delete from orders'), ...more));
+            const removed = await edited(lines(...HEAD, ...part('delete from orders'), ...more), lines(...HEAD, ...part('delete from orders')));
+
+            expect((await offered(added)).findings.flatMap(each => each.titles)).toEqual([CHANGED]);
+            expect((await offered(removed)).findings.flatMap(each => each.titles)).toEqual([CHANGED]);
+        });
+    });
 });

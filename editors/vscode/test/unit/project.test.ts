@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { foldersOf, kindOf, projectOf, serverOf, statusOf } from '../../src/project.js';
+import { foldersOf, kindOf, projectOf, serverOf, snippetBehind, statusOf } from '../../src/project.js';
 
 const folders: string[] = [];
 afterEach(() => {
@@ -76,6 +76,43 @@ describe('What a file is for MIG-Ace', () => {
         expect(kindOf(at('releases/notes.txt'), project, DEFAULTS)).toBeUndefined();
         expect(kindOf(path.join(path.sep, 'tmp', 'try.migql.yaml'), undefined, DEFAULTS)).toBe('snippet');
         expect(kindOf(path.join(path.sep, 'tmp', 'migace.yaml'), undefined, DEFAULTS)).toBeUndefined();
+    });
+});
+
+// M8.1-AC-06
+describe('The snippet behind a word of a release file', () => {
+    const SNIPPET = (name: string, uid: string) => `migration: ${name}\nuid: ${uid}\nparts:\n  - p:\n      do: delete from orders\n`;
+    const project = () => folderWith({
+        'migace.yaml': '',
+        'migrations/20260302-0900-order-note.migql.yaml': SNIPPET('20260302-0900-order-note', '01JG0000000000000000000001'),
+        'migrations/2026/20260518-1000-order-status.migql.yaml': `# yaml-language-server: $schema=x\n${SNIPPET('20260518-1000-order-status', '01JG1D5R8Y3B6F9J2L4N7Q0T3W')}`,
+        'archive/2025/20250101-0900-first.migql.yaml': SNIPPET('20250101-0900-first', '01JA0000000000000000000000'),
+        'schema/20260302-0900-order-note.migql.yaml': SNIPPET('20260302-0900-order-note', '01JZ0000000000000000000009'),
+    });
+
+    test('a uid leads to the line of the snippet that has it, in the folder of the snippets or in the archive', () => {
+        const folder = project();
+
+        expect(snippetBehind('01JG0000000000000000000001', folder, foldersOf(''))).toEqual({ file: path.join(folder, 'migrations', '20260302-0900-order-note.migql.yaml'), line: 1 });
+        expect(snippetBehind('01JG1D5R8Y3B6F9J2L4N7Q0T3W', folder, foldersOf(''))).toEqual({ file: path.join(folder, 'migrations', '2026', '20260518-1000-order-status.migql.yaml'), line: 2 });
+        expect(snippetBehind('01JA0000000000000000000000', folder, foldersOf(''))).toEqual({ file: path.join(folder, 'archive', '2025', '20250101-0900-first.migql.yaml'), line: 1 });
+    });
+
+    test('the name of a snippet leads to its file', () => {
+        const folder = project();
+
+        // The line of the name: this file starts with the line for editors.
+        expect(snippetBehind('20260518-1000-order-status', folder, foldersOf(''))).toEqual({ file: path.join(folder, 'migrations', '2026', '20260518-1000-order-status.migql.yaml'), line: 1 });
+        expect(snippetBehind('20260302-0900-order-note', folder, foldersOf(''))).toEqual({ file: path.join(folder, 'migrations', '20260302-0900-order-note.migql.yaml'), line: 0 });
+    });
+
+    test('a word that is neither, a uid that no snippet has, and a snippet outside the folders of the project lead nowhere', () => {
+        const folder = project();
+
+        expect(snippetBehind('format', folder, foldersOf(''))).toBeUndefined();
+        expect(snippetBehind('01JG00000000000000000000ZZ', folder, foldersOf(''))).toBeUndefined();
+        expect(snippetBehind('01JZ0000000000000000000009', folder, foldersOf(''))).toBeUndefined();
+        expect(snippetBehind('01JG0000000000000000000001', folderWith({ 'migace.yaml': '' }), foldersOf(''))).toBeUndefined();
     });
 });
 

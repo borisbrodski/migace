@@ -122,6 +122,25 @@ export class ReleaseGuard {
     }
 
     /**
+     * The part of a snippet that got another name since its release, with the name that was released: the snippet lacks
+     * exactly one released part and has exactly one part that no release has, and that part names no former name yet.
+     * With more than one of either, nobody can say which was which.
+     */
+    renamedPartOf(document: LangiumDocument): { released: string, part: Part } | undefined {
+        const folder = this.fileOf(document) === undefined ? undefined : this.folderFor(this.fileOf(document)!);
+        const snippet = document.parseResult.value as Snippet;
+        const uid = snippet.entries?.find(isUidEntry)?.value;
+        if (folder === undefined || uid === undefined) {
+            return undefined;
+        }
+        const ofSnippet = this.guardedOf(folder).findings.filter(each => each.uid === uid);
+        const missing = ofSnippet.filter(each => each.kind === 'missing');
+        const added = ofSnippet.filter(each => each.kind === 'added');
+        const part = missing.length === 1 && added.length === 1 ? partsOf(snippet).find(each => each.name === added[0].part) : undefined;
+        return part && !part.entries.some(isFormerNamesEntry) ? { released: missing[0].part, part } : undefined;
+    }
+
+    /**
      * What changed in an edited part: its lines in the release file against its lines in the snippet file. Nothing
      * where the release file is of the form before and does not have the snippet.
      */

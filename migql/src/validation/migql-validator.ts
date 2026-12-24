@@ -11,7 +11,7 @@ import {
 } from '../generated/ast.js';
 import { type ParameterKind, parameterList } from '../actions/catalogue.js';
 import { actionForStatement } from '../actions/from-statement.js';
-import { actionName, actionOf, asBoolean, asName, asNames, asType, parametersOf, typeSpecOf } from '../actions/parameters.js';
+import { actionName, actionOf, asBoolean, asName, asNames, asType, parameter, parametersOf, typeSpecOf } from '../actions/parameters.js';
 import { knownType } from '../types.js';
 import { FUNCTIONS, mainFunction } from '../functions.js';
 import type { MigqlServices } from '../migql-module.js';
@@ -30,7 +30,7 @@ export function registerValidationChecks(services: MigqlServices): void {
         FormerNamesEntry: validator.checkFormerNames,
         ExpectRowsEntry: validator.checkExpectRows,
         PartsEntry: [validator.checkPartNamesAreUnique, validator.checkStartPartsComeFirst],
-        Part: [validator.checkPartHasOneOperation, validator.checkKeysAppearOnce],
+        Part: [validator.checkPartHasOneOperation, validator.checkKeysAppearOnce, validator.checkStartPartKeepsTheReleaseBeforeWorking],
         UpsertEntry: validator.checkUpsert,
         FlowMap: validator.checkFlowMapHoldsSimpleValues,
         FunctionCall: validator.checkFunctionIsKnown,
@@ -52,6 +52,7 @@ export function registerValidationChecks(services: MigqlServices): void {
 export const IssueCodes = {
     PlaceholderWithoutTodo: 'migql.placeholder-without-todo',
     DoHasAction: 'migql.do-has-action',
+    StartPartMayBreakOlder: 'migql.start-part-may-break-older',
 } as const;
 
 const FILE_ENDING = '.migql.yaml';
@@ -274,6 +275,35 @@ export class MigqlValidator {
         if (!nobodyUsesTheDatabase && !tableIsNew) {
             accept('warning', `do runs this statement as it is written. ${action.reason} The action "${action.action}" has the same result without that.`,
                 { node: entry, property: 'statement', code: IssueCodes.DoHasAction });
+        }
+    }
+
+    /**
+     * In a project with rolling upgrades, a part of the phase `start` runs while instances of the release before still
+     * run. A few statements take from them what they use, as anybody sees without a database: the drop of a table,
+     * another name for a column, a mandatory rule. An editor says so while the author types. It is a hint: the proof of
+     * `mig test` decides. The drop of a column and the action `column-rename` have none, because the build spreads them
+     * over the two phases itself.
+     */
+    checkStartPartKeepsTheReleaseBeforeWorking(part: Part, accept: ValidationAcceptor): void {
+        const editor = this.services.validation.EditorChecks;
+        if (!editor.enabled || phaseOf(part) === 'finish' || !editor.rolling(AstUtils.getDocument(part))) {
+            return;
+        }
+        const hint = (taken: string) => `This part runs in the phase start, while instances of the release before still run, and it ${taken} `
+            + '"mig test" decides: when its proof of the rolling upgrade refuses the part, the part belongs in the phase finish.';
+        for (const entry of part.entries) {
+            if (isDoEntry(entry)) {
+                const taken = takenByStatement(entry);
+                if (taken !== undefined) {
+                    accept('warning', hint(taken), { node: entry, property: 'statement', code: IssueCodes.StartPartMayBreakOlder });
+                }
+            } else if (isActionEntry(entry)) {
+                const taken = takenByAction(entry);
+                if (taken !== undefined) {
+                    accept('warning', hint(taken), { node: entry, property: 'action', code: IssueCodes.StartPartMayBreakOlder });
+                }
+            }
         }
     }
 
@@ -550,6 +580,28 @@ function actionOfValue(value: Expression): ActionEntry | undefined {
 }
 
 /** A name as the author wrote it, with its quotes if it has some. */
+/** What a statement takes from an application that was written for the schema before, as the middle of a sentence; nothing for a statement that takes nothing. */
+function takenByStatement(entry: DoEntry): string | undefined {
+    const statement = entry.statement;
+    if (statement?.$type === 'DropTable') {
+        return `drops the table ${written(statement, 'name')}, which they may still use.`;
+    }
+    if (statement?.$type !== 'AlterTable') {
+        return undefined;
+    }
+    const column = `${written(statement, 'table')}.${statement.action ? written(statement.action, 'column') : ''}`;
+    if (statement.action?.$type === 'RenameColumn') {
+        return `gives the column ${column} another name, which they do not know. The action "column-rename" keeps both names until the phase finish.`;
+    }
+    return statement.action?.$type === 'AlterColumn' && statement.action.change?.$type === 'SetNotNull' ? mandatory(column) : undefined;
+}
+
+function takenByAction(entry: ActionEntry): string | undefined {
+    return actionName(entry) === 'column-set-not-null' ? mandatory(`${asName(parameter(entry, 'table')) ?? ''}.${asName(parameter(entry, 'column')) ?? ''}`) : undefined;
+}
+
+const mandatory = (column: string) => `makes the column ${column} mandatory, while they may still write a row without a value.`;
+
 function written(node: AstNode, property: string): string {
     return GrammarUtils.findNodeForProperty(node.$cstNode, property)?.text ?? '';
 }

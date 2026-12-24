@@ -3,6 +3,8 @@ import { AstNodeHoverProvider } from 'langium/lsp';
 import type { Hover, HoverParams } from 'vscode-languageserver';
 import { generatePart, NotGeneratedYet } from '../../generators/postgresql/index.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
+import { ADMINISTRATOR_TEXTS } from '../constructs/administrator-texts.js';
+import { constructOf } from '../constructs/construct-of.js';
 import { actionName } from '../actions/parameters.js';
 import { BOUNDS } from '../expect-rows.js';
 import { aliasesOf, FUNCTIONS, mainFunction } from '../functions.js';
@@ -81,10 +83,16 @@ function actionOfParameter(holder: AstNode | undefined): ActionEntry | undefined
     return isActionEntry(entry) ? entry : undefined;
 }
 
-/** The statement that will run for a part, so that the author sees what the database gets. */
+/**
+ * The statement that will run for a part, so that the author sees what the database gets, and below it what the
+ * statement does to a database that is in use: the text for administrators of its construct, which the migration
+ * script carries too.
+ */
 function generated(part: Part): string | undefined {
     try {
-        return code('sql', generatePart(part));
+        const construct = constructOf(part);
+        const forAdministrators = construct === undefined ? undefined : ADMINISTRATOR_TEXTS[construct];
+        return code('sql', generatePart(part)) + (forAdministrators === undefined ? '' : `\n\n**For administrators**\n\n${forAdministrators}`);
     } catch (error) {
         return error instanceof NotGeneratedYet ? error.message : undefined;
     }

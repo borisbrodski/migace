@@ -10,7 +10,7 @@ import { ADMINISTRATOR_TEXTS, ADMINISTRATOR_TEXTS_IN_PHASES } from '../../src/co
 import { constructOf } from '../../src/constructs/construct-of.js';
 import { actionName, asName, parameter } from '../../src/actions/parameters.js';
 import { boundsOf } from '../../src/expect-rows.js';
-import { nameEntry, partsOf, phaseOf, slugOf } from '../../src/model/snippet.js';
+import { nameEntry, partsOf, phaseOf, slugOf, SNIPPET_WITHOUT_UID } from '../../src/model/snippet.js';
 import type { Project, ProjectSnippet } from '../../src/project.js';
 import type { ReleaseSet } from '../../src/releases/guard.js';
 import { conditionsOf } from './conditions.js';
@@ -193,7 +193,7 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
     const snippet = source.snippet;
     const uid = snippet.entries.find(isUidEntry)?.value;
     if (!uid) {
-        problems.push(at(placeOf(source, nameEntry(snippet)!, source.file), 'the snippet has no uid. Every snippet needs one; the ledger knows a snippet by it.'));
+        problems.push(at(placeOf(source, nameEntry(snippet)!, source.file), SNIPPET_WITHOUT_UID));
     }
     const retired = snippet.entries.find(isRetiredEntry)?.reason;
     const doc = snippet.entries.find(isDocEntry)?.text.trimEnd();

@@ -10,7 +10,7 @@ describe('The language server on two streams', () => {
     test('answers an editor that introduces itself, and says what it can do in a snippet', async () => {
         const toServer = new PassThrough();
         const fromServer = new PassThrough();
-        startServer(toServer, fromServer);
+        const server = startServer(toServer, fromServer);
         const editor = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
         editor.listen();
 
@@ -20,6 +20,9 @@ describe('The language server on two streams', () => {
             hoverProvider: true, definitionProvider: true, codeActionProvider: expect.anything(), completionProvider: expect.anything(),
             textDocumentSync: expect.anything(),
         });
+        // A language server makes the checks of an editor; the services of a command do not.
+        expect(server.migql.validation.EditorChecks.enabled).toBe(true);
+        expect(createMigql().services.migql.validation.EditorChecks.enabled).toBe(false);
         // The streams stay open: closing the input ends the process of a language server, which here is the one of the tests.
         editor.dispose();
     });

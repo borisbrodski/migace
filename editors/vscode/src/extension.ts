@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { LanguageClient, type LanguageClientOptions, type ServerOptions, TransportKind } from 'vscode-languageclient/node';
-import { foldersOf, type Kind, kindOf, PROJECT_FILE, projectOf, type Server, serverOf, statusOf } from './project.js';
+import { LanguageClient, type LanguageClientOptions, type ServerOptions, Trace, TransportKind } from 'vscode-languageclient/node';
+import { foldersOf, type Kind, kindOf, PROJECT_FILE, projectOf, type Server, serverOf, snippetBehind, statusOf } from './project.js';
 
 /** A language server that runs for one folder: a project, or the folder of a snippet that is in no project. */
 interface Running {
@@ -64,7 +64,7 @@ export function activate(context: vscode.ExtensionContext): Api {
             ...(process.env.MIGACE_E2E_DEBUG ? { outputChannel: debugChannel() } : {}),
         };
         const client = new LanguageClient('migace', `MIG-Ace (${path.basename(root)})`, serverOptions, clientOptions);
-        running.set(keyOf(root), { client, server, started: client.start() });
+        running.set(keyOf(root), { client, server, started: client.start().then(() => (process.env.MIGACE_E2E_DEBUG ? client.setTrace(Trace.Verbose) : undefined)) });
     };
 
     /** The status bar names the language server of the file that is shown; for a file that is none of MIG-Ace it shows nothing. */
@@ -91,6 +91,18 @@ export function activate(context: vscode.ExtensionContext): Api {
             provideCodeLenses: document => (kindOfFile(document.uri.fsPath).kind === 'release'
                 ? [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { title: RELEASE_LINE, command: '' })]
                 : []),
+        }),
+        // A release file names its snippets by uid and by name: from either, "go to definition" leads to the snippet.
+        vscode.languages.registerDefinitionProvider({ scheme: 'file', pattern: '**/*.yaml' }, {
+            provideDefinition: (document, position) => {
+                const { kind, project } = kindOfFile(document.uri.fsPath);
+                const word = document.getWordRangeAtPosition(position, /[0-9A-Za-z][0-9A-Za-z-]*/);
+                if (kind !== 'release' || project === undefined || word === undefined) {
+                    return undefined;
+                }
+                const found = snippetBehind(document.getText(word), project, foldersOf(fs.readFileSync(path.join(project, PROJECT_FILE), 'utf8')));
+                return found && new vscode.Location(vscode.Uri.file(found.file), new vscode.Position(found.line, 0));
+            },
         }),
         ...COMMANDS.map(name => vscode.commands.registerCommand(`migace.${name}`, () => run(name, bundled))),
     );

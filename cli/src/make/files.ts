@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
 import { insertOrder, type Reference } from '@openbrod/migace-core';
+import { newUid } from '@openbrod/migace-migql';
 import type { GeneratedSnippet } from './order.js';
 import type { GeneratedPart, PartBody } from './parts.js';
 import { name } from './sql.js';
@@ -28,18 +28,6 @@ export function stampsFor(now: Date, existing: string[], count: number): string[
 }
 
 export const fileName = (stamp: string, name: string) => `${stamp}-${name}.migql.yaml`;
-
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-/** A ULID: 48 bits of the time in milliseconds, then 80 random bits, in Crockford's base 32. */
-export function newUid(now = Date.now(), random: (size: number) => Uint8Array = randomBytes): string {
-    let time = '';
-    for (let rest = now, index = 0; index < 10; index++, rest = Math.floor(rest / 32)) {
-        time = CROCKFORD[rest % 32] + time;
-    }
-    const bits = [...random(10)].map(byte => byte.toString(2).padStart(8, '0')).join('');
-    return time + Array.from({ length: 16 }, (_, index) => CROCKFORD[parseInt(bits.slice(index * 5, index * 5 + 5), 2)]).join('');
-}
 
 /** A value stays on the line of its key when YAML and MigQL read it the same there. A name in quotes is the name without them for both, also in a list. */
 function fitsOnLine(value: string): boolean {
@@ -151,3 +139,5 @@ export function snippetText(snippet: GeneratedSnippet, migration: string, uid: s
         ...(entries.length === 0 ? [] : ['testdata:', ...entries.flatMap(entryLines), '']),
     ].join('\n');
 }
+
+export { newUid };

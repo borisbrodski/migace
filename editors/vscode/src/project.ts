@@ -60,6 +60,36 @@ export function kindOf(file: string, project: string | undefined, folders: Folde
     return inside(folders.releases) && file.endsWith('.yaml') ? 'release' : undefined;
 }
 
+/** The snippet files below a folder of a project, in the order of their paths. */
+function snippetsIn(folder: string): string[] {
+    return fs.existsSync(folder)
+        ? fs.readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith(SNIPPET_ENDING)).sort().map(file => path.join(folder, file))
+        : [];
+}
+
+/**
+ * The snippet behind a word of a release file: a uid, or the name of a snippet. The result is the file of the snippet
+ * and the line of the uid or of the name, counted from 0. A release file names its snippets by both, so an author who
+ * reads one can go to the snippet.
+ */
+export function snippetBehind(word: string, project: string, folders: Folders): { file: string, line: number } | undefined {
+    const files = [...snippetsIn(path.join(project, folders.migrations)), ...snippetsIn(path.join(project, folders.archive))];
+    if (/^\d{8}-\d{4}-[a-z0-9-]+$/.test(word)) {
+        const file = files.find(each => path.basename(each) === `${word}${SNIPPET_ENDING}`);
+        return file === undefined ? undefined : { file, line: Math.max(0, fs.readFileSync(file, 'utf8').split('\n').findIndex(line => /^(migration|repair):/.test(line))) };
+    }
+    if (!/^[0-9A-Z]{10,}$/.test(word)) {
+        return undefined;
+    }
+    for (const file of files) {
+        const line = fs.readFileSync(file, 'utf8').split('\n').findIndex(each => each.replace(/\r$/, '') === `uid: ${word}`);
+        if (line >= 0) {
+            return { file, line };
+        }
+    }
+    return undefined;
+}
+
 /** A language server that can be started: its start file, its version, and whether the project or the extension brings it. */
 export interface Server {
     source: 'project' | 'bundled';

@@ -90,9 +90,35 @@ Findings:
 - **The findings of `schema/` are not shown in the editor.** A message of `mig compile` about a file of `schema/` has no snippet to stand in; the language server knows only snippets. Not built.
 - **A project is compiled after a key in a snippet,** not after a change of a file of `schema/` or of `migace.yaml` alone. The next key in a snippet brings the findings up to date.
 
+## Built so far: quick fixes, hints for rolling upgrades, hover, and the way to a snippet
+
+**Quick fixes** (AC-07), each tested in the language server and applied in a real VS Code:
+
+- `changed: ` for an edited released snippet, with the cursor behind it: this was there since M7.1.
+- **A `uid` for a snippet without one.** The finding comes from `mig compile` (see above); the fix writes a new uid behind the name of the snippet. The maker of uids moved from the command package to MigQL (`newUid`), so that the language server and `mig make` use the same one.
+- **`former-names` for a part of a released snippet that got another name.** The guard reports a part that is missing and a part that was added. When a snippet has exactly one of each, the part was given another name, and the fix writes `former-names: <released name>` into it; with that the snippet is as it was released, and no `changed:` is needed. It is offered first, before `changed:`. With two parts renamed at once nobody can say which was which, and only `changed:` is offered.
+
+**The simple checks of a `start` part** (AC-08), in a project with `ha.enabled`: a warning for a part of the phase `start` that drops a table, gives a column another name with the statement of SQL, or makes a column mandatory, as a statement or with `column-set-not-null`. Each says that `mig test` decides, and each has the quick fix that adds `phase: finish` behind the last entry of the part.
+
+- **They are checks of an editor** (`EditorChecks`): a language server switches them on, and no command makes them. So `mig compile` prints nothing new, and the rule of the owner holds that such checks stay with the language server.
+- **Two things that the spec lists have no warning.** The drop of a column and the action `column-rename`: since M7.12 the build spreads both over the two phases itself, so a warning would be wrong. And a narrower type: without the type that the column has, nobody can say whether a new type is narrower. M8.2 brings the state of the database to the language server; then the check can be made. Question 139.
+
+**Hover** (AC-06): the name of a part showed the PostgreSQL statement that will run. Below it stands now what the statement does to a database that is in use, the text for administrators of its construct, which the migration script carries too.
+
+**The way to a snippet** (AC-06): inside a snippet, "go to definition" on a `ran` condition led to the snippet and the part already; a test holds it now. In a release file, which names its snippets by `uid` and by name, the extension leads from either to the snippet file.
+
+**The tests in VS Code** are thirteen now (AC-11): they apply each quick fix, complete a key, follow a uid from a release file, and the earlier ones.
+
+Findings:
+
+- **The language server of one project took over the snippets of another.** An editor reports every changed file of its workspace to every language server, and Langium takes each reported file in as a document. With one server for each project, the server of a project outside the workspace read a snippet of the workspace when it was saved, and reported its slug and its uid as "also used by" a snippet of the same name, which was the copy in its own project. It showed first as a test that failed once in four runs, and only under load: a finding stayed after its quick fix. The messages that were left named a snippet as a duplicate of itself; an experiment that saved a file without opening it showed four findings where two belonged. A server now takes only changed files inside the folders it was started for (`MigqlDocumentUpdateHandler`). A test of the server and a test in VS Code hold it; both fail with the server as it was.
+- **On macOS the tests in VS Code did not start:** the socket of VS Code in the folder of its settings had a path of more than 103 characters. The temporary folders have short names now.
+- **VS Code offers the words of a file as completions itself.** A test that a key which the snippet has is not offered again failed for that reason, and proves nothing about the language server; the test asks for two keys that stand nowhere in the file.
+
 ## Still to do
 
-- The other features of the language server that M8.1 adds: go to the snippet behind a `uid` or a name, the hover with the text for administrators, the quick fixes for a `uid` and for `former-names`, the simple checks of a `start` part with their quick fix (AC-06 to AC-08), and archived snippets (AC-10).
+- Archived snippets in the editor (the rest of AC-10).
 - The settings files in the editor.
-- The `.vsix` in the staging folder and the test of the samples with it (AC-12), the measurements (AC-13), the tests in VS Code for the quick fixes and a completion (the rest of AC-11), and a run with the oldest VS Code that the manifest allows.
+- The `.vsix` in the staging folder and the test of the samples with it (AC-12), the measurements (AC-13), and a run with the oldest VS Code that the manifest allows.
+- The series of deliberate breaks for the second part, the manual page, and what the YAML extension of Red Hat does in the same file (question 8).
 - What the YAML extension of Red Hat does in the same file (question 8).

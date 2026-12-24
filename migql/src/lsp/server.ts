@@ -25,6 +25,7 @@ export function fileOfUri(uri: string): string | undefined {
 export function startServer(input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stdout): StartedServer {
     const connection = createConnection(ProposedFeatures.all, input, output);
     const services = createMigqlServices({ connection, ...NodeFileSystem });
+    services.migql.validation.EditorChecks.enabled = true;
     startLanguageServer(services.shared);
     return services;
 }

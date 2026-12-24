@@ -2,6 +2,9 @@ import { describe, expect, test } from 'vitest';
 import { clearDocuments } from 'langium/test';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import type { CodeAction } from 'vscode-languageserver';
+import { SNIPPET_WITHOUT_UID } from '../../src/model/snippet.js';
+import { newUid } from '../../src/model/uid.js';
+import type { MigqlCodeActionProvider } from '../../src/lsp/migql-code-action-provider.js';
 import { createMigql, lines } from '../support.js';
 
 const { services, validate } = createMigql();
@@ -88,6 +91,46 @@ describe('Quick fix: replace a do by its action', () => {
         const { titles } = await quickFix(part('do: alter table review add foreign key (book_id) references book'));
 
         expect(titles).toEqual([]);
+    });
+});
+
+// M8.1-AC-07
+describe('Quick fix: a uid for a snippet without one', () => {
+    /** The finding of mig compile for a snippet without a uid, which an editor shows at the name of the snippet. */
+    const finding = (text: string) => ({ range: { start: { line: 0, character: text.indexOf(' ') + 1 }, end: { line: 0, character: text.indexOf('\n') } }, message: SNIPPET_WITHOUT_UID, severity: 1 as const });
+
+    async function fixed(text: string): Promise<{ titles: string[], text: string }> {
+        const document = await validate(text);
+        const provider = services.migql.lsp.CodeActionProvider as MigqlCodeActionProvider;
+        const actions = provider.getCodeActions(document, { textDocument: { uri: document.textDocument.uri }, range: finding(text).range, context: { diagnostics: [finding(text)] } });
+        return { titles: actions.map(action => action.title), text: TextDocument.applyEdits(document.textDocument, actions[0]?.edit?.changes?.[document.textDocument.uri] ?? []) };
+    }
+
+    test('writes a new uid behind the name of the snippet', async () => {
+        const text = lines(NAME, 'doc: Every order gets a note', 'parts:', '  - p:', '      do: delete from t');
+        (services.migql.lsp.CodeActionProvider as MigqlCodeActionProvider).newUid = () => '01TESTUID00000000000000001';
+
+        expect(await fixed(text)).toEqual({
+            titles: ['Give the snippet a uid'],
+            text: lines(NAME, 'uid: 01TESTUID00000000000000001', 'doc: Every order gets a note', 'parts:', '  - p:', '      do: delete from t'),
+        });
+    });
+
+    test('a repair gets it too, and the uid is a new one each time', async () => {
+        const text = lines('repair: 20260302-0900-x', 'parts:', '  - p:', '      do: delete from t');
+        (services.migql.lsp.CodeActionProvider as MigqlCodeActionProvider).newUid = newUid;
+
+        const one = (await fixed(text)).text.split('\n')[1];
+        const other = (await fixed(text)).text.split('\n')[1];
+
+        expect(one).toMatch(/^uid: [0-9A-HJKMNP-TV-Z]{26}$/);
+        expect(other).not.toBe(one);
+    });
+
+    test('a snippet that has a uid is offered none, whatever the finding says', async () => {
+        const text = lines(NAME, 'uid: 01JG0000000000000000000001', 'parts:', '  - p:', '      do: delete from t');
+
+        expect((await fixed(text)).titles).toEqual([]);
     });
 });
 

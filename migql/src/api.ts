@@ -17,3 +17,4 @@ export { type Ledger, signText, type UnsettledSign, unsettledSigns } from './set
 export { chosenSpellings, inSpelling } from '../generators/postgresql/spellings.js';
 export { releaseFileSchema, SNIPPET_SCHEMA_FILE } from './schema/release-schema.js';
 export { snippetSchema } from './schema/yaml-schema.js';
+export { newUid } from './model/uid.js';

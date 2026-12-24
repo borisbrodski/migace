@@ -36,6 +36,50 @@ const findings = (uri: vscode.Uri) => eventually('the findings of the file', () 
     return found.length > 0 ? found : undefined;
 });
 
+/** A third project, outside the workspace: it upgrades while older instances of the application run. */
+const rolling = process.env.MIGACE_E2E_ROLLING!;
+
+/** The quick fixes that the editor offers at a finding. */
+const fixesAt = (uri: vscode.Uri, finding: vscode.Diagnostic) => vscode.commands.executeCommand<vscode.CodeAction[]>('vscode.executeCodeActionProvider', uri, finding.range);
+
+/** Applies the quick fix with a title, as an author who chooses it in the light bulb. */
+async function apply(uri: vscode.Uri, finding: vscode.Diagnostic, title: string): Promise<void> {
+    const fixes = await fixesAt(uri, finding);
+    const fix = fixes.find(each => each.title === title);
+    assert.ok(fix, `The quick fix "${title}" is offered. Offered: ${fixes.map(each => each.title).join('; ')}`);
+    assert.ok(await vscode.workspace.applyEdit(fix.edit!), `The quick fix "${title}" is applied.`);
+    if (fix.command) {
+        await vscode.commands.executeCommand(fix.command.command, ...(fix.command.arguments ?? []));
+    }
+}
+
+/** Changes a file of the workspace for one test and puts it back afterwards, also in the editor. */
+async function withFile(absolute: string, text: (before: string) => string, test: (editor: vscode.TextEditor) => Promise<void>): Promise<void> {
+    const before = fs.existsSync(absolute) ? fs.readFileSync(absolute, 'utf8') : undefined;
+    fs.writeFileSync(absolute, text(before ?? ''));
+    try {
+        await test(await open(absolute));
+    } finally {
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        if (before === undefined) {
+            fs.rmSync(absolute);
+        } else {
+            fs.writeFileSync(absolute, before);
+        }
+    }
+}
+
+const withMessage = (uri: vscode.Uri, part: string) => eventually(`a finding with "${part}"`, () => vscode.languages.getDiagnostics(uri).find(each => each.message.includes(part)));
+const without = (uri: vscode.Uri, part: string) => eventually(`no finding with "${part}" any more`, () => !vscode.languages.getDiagnostics(uri).some(each => each.message.includes(part)))
+    .catch((error: Error) => {
+        // What is left, and who says it: the checks of the file, or the findings of the project.
+        const left = vscode.languages.getDiagnostics(uri).map(each => `${each.source} ${String(typeof each.code === 'object' ? each.code.value : each.code)} ${each.range.start.line + 1}: ${each.message.split('\n')[0]}`);
+        const files = fs.readdirSync(path.dirname(uri.fsPath)).filter(each => each.includes('customer-loyalty'));
+        throw new Error(`${error.message}\nLeft: ${left.join(' | ')}\nFiles: ${files.join(', ')}\nEditor: ${JSON.stringify(vscode.workspace.textDocuments.map(each => each.uri.toString()).filter(each => each.includes('loyalty')))}`);
+    });
+
+const LOYALTY = 'migrations/20260302-0900-customer-loyalty.migql.yaml';
 const BROKEN = 'migrations/20261206-0900-order-total.migql.yaml';
 const BROKEN_TEXT = ['migration: 20261206-0900-order-total', 'uid: 01JG0000000000000000000009', 'parts:', '  - double-the-total:', '      do: update orders set total = ?', ''].join('\n');
 const RELEASE = 'releases/1.2.0.yaml';
@@ -99,6 +143,109 @@ const IN_THE_BOOKSHOP: Test[] = [
         assert.equal(server.source, 'project');
         assert.equal(server.version, (JSON.parse(fs.readFileSync(file('node_modules/migace/package.json', installed), 'utf8')) as { version: string }).version);
         assert.equal(same(server.module), same(file('node_modules/migace/bin/mig.mjs', installed)));
+    }],
+
+    // M8.1-AC-05: one language server for each project
+    ['a snippet that changes on the disk is reported once, by the language server of its own project only', async () => {
+        const before = fs.readFileSync(file(LOYALTY), 'utf8');
+        const uri = vscode.Uri.file(file(LOYALTY));
+        try {
+            // The other project, outside the workspace, has a snippet with the same slug and the same uid, and a server of its own.
+            fs.writeFileSync(file(LOYALTY), before.replace('  - fill-existing:', '  - fill-the-existing:'));
+            await withMessage(uri, 'was added to the released snippet');
+            await sleep(3000);
+
+            const found = vscode.languages.getDiagnostics(uri).map(each => each.message.split('\n')[0]);
+
+            assert.deepEqual(found.filter(each => each.includes('also used by')), []);
+            assert.equal(found.filter(each => each.includes('was added to the released snippet')).length, 1, found.join(' | '));
+        } finally {
+            fs.writeFileSync(file(LOYALTY), before);
+        }
+        await without(uri, 'released snippet');
+    }],
+
+    // M8.1-AC-06, M8.1-AC-07, M8.1-AC-11
+    ['a snippet without a uid shows what only the plan of the project finds, and the quick fix gives it a uid', async () => {
+        await withFile(file(BROKEN), () => BROKEN_TEXT.replace('uid: 01JG0000000000000000000009\n', '').replace('= ?', '= total * 2'), async editor => {
+            const { uri } = editor.document;
+            const finding = await withMessage(uri, 'the snippet has no uid');
+
+            await apply(uri, finding, 'Give the snippet a uid');
+
+            assert.match(editor.document.lineAt(1).text, /^uid: [0-9A-HJKMNP-TV-Z]{26}$/);
+            await without(uri, 'the snippet has no uid');
+        });
+    }],
+
+    // M8.1-AC-07, M8.1-AC-11
+    ['an edited released snippet is offered "changed:", and the cursor stands behind it', async () => {
+        await withFile(file(LOYALTY), before => before.replace("loyalty_level = 'BRONZE'", "loyalty_level = 'SILVER'"), async editor => {
+            const { uri } = editor.document;
+            const finding = await withMessage(uri, 'differs from what');
+
+            await apply(uri, finding, 'Add "changed:" to the snippet');
+
+            const line = editor.document.getText().split('\n').findIndex(each => each.startsWith('changed:'));
+            assert.equal(editor.document.lineAt(line).text, 'changed: ');
+            await eventually('the cursor stands behind "changed: "', () => editor.selection.active.line === line && editor.selection.active.character === 'changed: '.length);
+        });
+    }],
+
+    // M8.1-AC-07, M8.1-AC-11
+    ['a part of a released snippet that got another name is offered "former-names", and nothing is left to report', async () => {
+        await withFile(file(LOYALTY), before => before.replace('  - fill-existing:', '  - fill-the-existing:'), async editor => {
+            const { uri } = editor.document;
+            const finding = await withMessage(uri, 'was added to the released snippet');
+
+            await apply(uri, finding, 'Keep the released name: add "former-names: fill-existing" to the part "fill-the-existing"');
+
+            assert.ok(editor.document.getText().includes('  - fill-the-existing:\n      former-names: fill-existing\n'));
+            await without(uri, 'released snippet');
+        });
+    }],
+
+    // M8.1-AC-08, M8.1-AC-11
+    ['with rolling upgrades a start part that drops a table gets a warning, and the quick fix moves it to the phase finish', async () => {
+        const editor = await open(file('migrations/20261206-0900-drop-archive.migql.yaml', rolling));
+        const { uri } = editor.document;
+        const finding = await withMessage(uri, 'drops the table order_archive');
+
+        assert.equal(finding.severity, vscode.DiagnosticSeverity.Warning);
+        assert.match(finding.message, /"mig test" decides/);
+        await apply(uri, finding, 'Move the part to the phase finish: add "phase: finish"');
+
+        assert.ok(editor.document.getText().includes('      do: drop table order_archive\n      phase: finish\n'));
+        await without(uri, 'drops the table order_archive');
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+    }],
+
+    // M8.1-AC-06, M8.1-AC-11
+    ['a key is completed: an empty line of a snippet offers the keys of a snippet', async () => {
+        await withFile(file(BROKEN), () => BROKEN_TEXT.replace('= ?', '= total * 2') + '\n', async editor => {
+            await api().started(file(BROKEN));
+            const end = new vscode.Position(editor.document.lineCount - 1, 0);
+
+            const offered = await eventually('the keys of a snippet', async () => {
+                const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', editor.document.uri, end);
+                const labels = list.items.map(item => (typeof item.label === 'string' ? item.label : item.label.label));
+                return labels.includes('testdata') ? labels : undefined;
+            });
+
+            // Neither word stands in the file: they come from the language server, not from the words that VS Code collects itself.
+            assert.ok(offered.includes('doc') && offered.includes('testdata'), offered.join(', '));
+        });
+    }],
+
+    // M8.1-AC-06
+    ['from the uid of a snippet in a release file, "go to definition" leads to the snippet', async () => {
+        const editor = await open(file('releases/1.1.0.yaml'));
+        const line = editor.document.getText().split('\n').findIndex(each => each.includes('01JF2A6QW3ZK8M4T7R9B5X0C1D'));
+
+        const [target] = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeDefinitionProvider', editor.document.uri, new vscode.Position(line, 4));
+
+        assert.ok(target.uri.fsPath.endsWith('20260302-0900-customer-loyalty.migql.yaml'), target.uri.fsPath);
+        assert.equal(target.range.start.line, 1);
     }],
 
     // M8.1-AC-10

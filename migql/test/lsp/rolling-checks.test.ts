@@ -1,0 +1,123 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { URI } from 'langium';
+import { NodeFileSystem } from 'langium/node';
+import { afterEach, describe, expect, test } from 'vitest';
+import { TextDocument } from 'vscode-languageserver-textdocument';
+import type { CodeAction } from 'vscode-languageserver';
+import { DiagnosticSeverity } from 'vscode-languageserver';
+import { createMigqlServices } from '../../src/migql-module.js';
+import { IssueCodes } from '../../src/validation/migql-validator.js';
+import { lines } from '../support.js';
+
+const folders: string[] = [];
+afterEach(() => {
+    for (const folder of folders.splice(0)) {
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
+});
+
+const FILE = 'migrations/20260518-1000-orders.migql.yaml';
+const HEAD = ['migration: 20260518-1000-orders', 'uid: 01JG1D5R8Y3B6F9J2L4N7Q0T3W', 'parts:'];
+const ROLLING = 'ha:\n  enabled: true\n';
+
+/** What an editor shows for a snippet with the given parts in a project with the given project file, and the text after the first quick fix. */
+async function inEditor(parts: string[], projectFile: string | 'no project' = ROLLING, editor = true): Promise<{ shown: string[], titles: string[], fixed: string, codes: unknown[] }> {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-rolling-'));
+    folders.push(folder);
+    fs.mkdirSync(path.join(folder, 'migrations'));
+    if (projectFile !== 'no project') {
+        fs.writeFileSync(path.join(folder, 'migace.yaml'), projectFile);
+    }
+    fs.writeFileSync(path.join(folder, FILE), lines(...HEAD, ...parts));
+    const { shared, migql } = createMigqlServices(NodeFileSystem);
+    migql.validation.EditorChecks.enabled = editor;
+    const document = await shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.join(folder, FILE)));
+    await shared.workspace.DocumentBuilder.build([document], { validation: true });
+    const diagnostics = document.diagnostics ?? [];
+    const actions = diagnostics.length === 0 ? [] : await migql.lsp.CodeActionProvider!.getCodeActions(document, {
+        textDocument: { uri: document.textDocument.uri }, range: diagnostics[0].range, context: { diagnostics: [diagnostics[0]] },
+    }) as CodeAction[];
+    return {
+        shown: diagnostics.map(each => `${each.range.start.line + 1}:${each.range.start.character + 1} ${each.severity === DiagnosticSeverity.Warning ? 'warning' : 'error'}: ${each.message}`),
+        codes: diagnostics.map(each => each.code),
+        titles: actions.map(action => action.title),
+        fixed: TextDocument.applyEdits(document.textDocument, actions[0]?.edit?.changes?.[document.textDocument.uri] ?? []),
+    };
+}
+
+const DECIDES = ' "mig test" decides: when its proof of the rolling upgrade refuses the part, the part belongs in the phase finish.';
+const START = 'This part runs in the phase start, while instances of the release before still run, and it ';
+const part = (name: string, ...entries: string[]) => [`  - ${name}:`, ...entries.map(entry => `      ${entry}`)];
+
+// M8.1-AC-08
+describe('The simple checks of a start part in a project with rolling upgrades', () => {
+    test('a drop of a table is a warning at the statement, which says that mig test decides', async () => {
+        const { shown, codes } = await inEditor(part('drop-archive', 'do: drop table order_archive'));
+
+        expect(shown).toEqual([`5:11 warning: ${START}drops the table order_archive, which they may still use.${DECIDES}`]);
+        expect(codes).toEqual([IssueCodes.StartPartMayBreakOlder]);
+    });
+
+    test('another name for a column with the statement of SQL is one, and names the action that keeps both names', async () => {
+        const { shown } = await inEditor(part('rename', 'do: alter table orders rename column note to remark'));
+
+        expect(shown.filter(each => each.includes('phase start'))).toEqual([
+            `5:11 warning: ${START}gives the column orders.note another name, which they do not know. The action "column-rename" keeps both names until the phase finish.${DECIDES}`,
+        ]);
+    });
+
+    test('a mandatory rule is one, as a statement and as the action', async () => {
+        const mandatory = `${START}makes the column orders.note mandatory, while they may still write a row without a value.${DECIDES}`;
+
+        expect((await inEditor(part('mandatory', 'do: alter table orders alter column note set not null'))).shown.filter(each => each.includes('phase start'))).toEqual([`5:11 warning: ${mandatory}`]);
+        expect((await inEditor(part('mandatory', 'column-set-not-null: { table: orders, column: note }'))).shown).toEqual([`5:7 warning: ${mandatory}`]);
+    });
+
+    test('a part of the phase finish has none', async () => {
+        expect((await inEditor(part('drop-archive', 'do: drop table order_archive', 'phase: finish'))).shown).toEqual([]);
+    });
+
+    test('what the build spreads over the two phases itself has none: the drop of a column, and the action column-rename', async () => {
+        expect((await inEditor(part('drop', 'do: alter table orders drop column note'))).shown).toEqual([]);
+        expect((await inEditor(part('rename', 'column-rename: { table: orders, from: note, to: remark }'))).shown).toEqual([]);
+    });
+
+    test('statements that take nothing away have none', async () => {
+        expect((await inEditor([
+            ...part('add', 'do: alter table orders add column note varchar(200)'), ...part('index', 'do: create index ix_orders_note on orders (note)'),
+            ...part('optional', 'do: alter table orders alter column note drop not null'), ...part('fill', "do: update orders set note = 'none' where note is null"),
+        ])).shown).toEqual([]);
+    });
+
+    test('a project without rolling upgrades gets none, and neither does a snippet in no project', async () => {
+        const drop = part('drop-archive', 'do: drop table order_archive');
+
+        expect((await inEditor(drop, 'dialects: [postgresql]\n')).shown).toEqual([]);
+        expect((await inEditor(drop, 'ha:\n  enabled: false\n')).shown).toEqual([]);
+        expect((await inEditor(drop, '')).shown).toEqual([]);
+        expect((await inEditor(drop, 'ha: [not, a, map\n')).shown).toEqual([]);
+        expect((await inEditor(drop, 'no project')).shown).toEqual([]);
+    });
+
+    test('they are checks of an editor: a command that reads the project does not make them', async () => {
+        expect((await inEditor(part('drop-archive', 'do: drop table order_archive'), ROLLING, false)).shown).toEqual([]);
+    });
+});
+
+// M8.1-AC-08
+describe('Quick fix: the phase finish for a part', () => {
+    test('adds "phase: finish" behind the last entry of the part, and the warning is gone', async () => {
+        const { titles, fixed } = await inEditor([...part('drop-archive', 'doc: Nobody reads the archive any more', 'do: drop table order_archive'), ...part('next', 'do: delete from orders')]);
+
+        expect(titles).toEqual(['Move the part to the phase finish: add "phase: finish"']);
+        expect(fixed).toBe(lines(...HEAD, ...part('drop-archive', 'doc: Nobody reads the archive any more', 'do: drop table order_archive', 'phase: finish'), ...part('next', 'do: delete from orders')));
+    });
+
+    test('a statement in a block keeps its lines, and the key comes behind them', async () => {
+        const { fixed } = await inEditor(part('drop-archive', 'do: |', '  drop table', '    order_archive'));
+
+        expect(fixed).toBe(lines(...HEAD, ...part('drop-archive', 'do: |', '  drop table', '    order_archive', 'phase: finish')));
+    });
+});

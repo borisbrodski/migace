@@ -1,5 +1,6 @@
 import { describe, test } from 'vitest';
 import { expectHover } from 'langium/test';
+import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { createMigql, lines } from '../support.js';
 
 const { services, parse } = createMigql();
@@ -23,17 +24,24 @@ describe('Hover', () => {
             '```migql\nhas_old_status: column orders.status exists\n```');
     });
 
-    test('the name of a part shows the PostgreSQL statement that will run', async () => {
+    // M8.1-AC-06
+    test('the name of a part shows the PostgreSQL statement that will run, and what it does to the database, for administrators', async () => {
         await at(lines(NAME, 'parts:', '  - fill-<|>ship-by:', '      do: |', '        update orders',
             '        set ship_by = cast(created_at as date) + days(3)', '        where ship_by is null'),
-        '```sql\nupdate orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null;\n```');
+        '```sql\nupdate orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null;\n```'
+            + `\n\n**For administrators**\n\n${ADMINISTRATOR_TEXTS.update}`);
+    });
+
+    // M8.1-AC-06
+    test('a part of native SQL, which no construct describes, shows its statement alone', async () => {
+        await at(lines(NAME, 'parts:', '  - an<|>alyze:', '      native:', '        postgresql: analyze orders'), '```sql\nanalyze orders;\n```');
     });
 
     test('a reference to a part shows the statement of that part', async () => {
         await parse(lines('migration: 20260518-1000-order-status', 'parts:', '  - link-status:', '      do: delete from orders'));
 
         await at(lines('repair: 20260622-0900-repair-order-status', 'when: ran order-status.link-<|>status from 1.2.0'),
-            '```sql\ndelete from orders;\n```');
+            `\`\`\`sql\ndelete from orders;\n\`\`\`\n\n**For administrators**\n\n${ADMINISTRATOR_TEXTS.delete}`);
     });
 
     test('a part that is not generated yet says so', async () => {

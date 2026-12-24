@@ -3,9 +3,11 @@ import type { LangiumServices, LangiumSharedServices, PartialLangiumServices } f
 import { createDefaultModule, createDefaultSharedModule, type DefaultSharedModuleContext } from 'langium/lsp';
 import { MigqlGeneratedModule, MigqlGeneratedSharedModule } from './generated/module.js';
 import { MigqlTokenBuilder } from './lexer/migql-token-builder.js';
+import { EditorChecks } from './validation/editor-checks.js';
 import { MigqlDocumentValidator, ProjectFindings } from './validation/project-findings.js';
 import { MigqlCodeActionProvider } from './lsp/migql-code-action-provider.js';
 import { MigqlCompletionProvider } from './lsp/migql-completion-provider.js';
+import { MigqlDocumentUpdateHandler } from './lsp/migql-document-update-handler.js';
 import { MigqlHoverProvider } from './lsp/migql-hover-provider.js';
 import { MigqlLexer } from './lexer/migql-lexer.js';
 import { MigqlValidator, registerValidationChecks } from './validation/migql-validator.js';
@@ -21,7 +23,8 @@ import { ReleaseGuard } from './releases/project-guard.js';
 export type MigqlAddedServices = {
     validation: {
         MigqlValidator: MigqlValidator,
-        ProjectFindings: ProjectFindings
+        ProjectFindings: ProjectFindings,
+        EditorChecks: EditorChecks
     },
     releases: {
         ReleaseGuard: ReleaseGuard
@@ -44,6 +47,7 @@ export const MigqlModule: Module<MigqlServices, PartialLangiumServices & MigqlAd
     validation: {
         MigqlValidator: services => new MigqlValidator(services),
         ProjectFindings: () => new ProjectFindings(),
+        EditorChecks: () => new EditorChecks(),
         DocumentValidator: services => new MigqlDocumentValidator(services),
     },
     releases: {
@@ -59,6 +63,9 @@ export const MigqlModule: Module<MigqlServices, PartialLangiumServices & MigqlAd
 
 export const MigqlSharedModule: Module<LangiumSharedServices, DeepPartial<LangiumSharedServices>> = {
     ServiceRegistry: services => new MigqlServiceRegistry(services),
+    lsp: {
+        DocumentUpdateHandler: services => new MigqlDocumentUpdateHandler(services),
+    },
     workspace: {
         IndexManager: services => new MigqlIndexManager(services),
     },

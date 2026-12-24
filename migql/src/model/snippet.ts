@@ -34,3 +34,6 @@ export function isArchived(snippet: Snippet | undefined): boolean {
 export function phaseOf(part: Part): 'start' | 'finish' {
     return part.entries.find(isPhaseEntry)?.phase === 'finish' ? 'finish' : 'start';
 }
+
+/** What `mig compile` says about a snippet without a uid. An editor offers to write one for this finding. */
+export const SNIPPET_WITHOUT_UID = 'the snippet has no uid. Every snippet needs one; the ledger knows a snippet by it.';
