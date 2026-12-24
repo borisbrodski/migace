@@ -72,7 +72,8 @@ describe.runIf(process.platform === 'linux')('The plain Java sample on a real Po
         // to its standard error behind a line with the time. The sample prints nothing of its own.
         expect(refused.stderr.trim().split(/\r?\n/).slice(1)).toEqual(['SEVERE: The schema of the connection is empty: it has no ledger of MIG-Ace and no table. Nothing is installed there unless the caller allows it: '
             + 'MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, or the runner with --install.']);
-        expect(refused.stderr).toMatch(/org\.openbrod\.migace\.MigAceCheck verify/);
+        // The line before it has the time and the class that logged.
+        expect(refused.stderr.trim().split(/\r?\n/)[0]).toMatch(/ org\.openbrod\.migace\.MigAceCheck \w+$/);
         expect(refused.stdout).toBe('');
     });
 });
