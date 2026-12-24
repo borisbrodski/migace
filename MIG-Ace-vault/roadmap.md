@@ -51,6 +51,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.14 Ways to run `start` in a cluster | An init container in every pod, `start` by hand with pods that wait, or a Job; a failed `start` leaves the older version able to start. | done; question 118 waits for the owner, who has the report |
 | M7.15 Corrections after the review of M7.11 | Functions and procedures that use a changed column, the proof from the newest release, digests for every text of a release file. | done; questions 133 to 136 |
 | M7.16 Corrections after the review of M7.12 to M8.2 | A changed view and what is built on it, messages of `finish` and of the start check, a narrower type in the editor. | done |
+| M7.17 The chart after the report | Names of releases with the fingerprints, the first install in strict mode, an uninstall that leaves nothing. | spec written |
 | M10.1 Two views of the documentation | The website shows MIG-Ace from the view of the developer and from the view of the host, each in its own words. | the two first pages are written and wait for the review of the owner, question 146 |
 | M8.1 The VS Code extension and the schemas in the project | One extension with the language server, the schemas in `.migace/schemas/`, quick fixes, the simple checks for rolling upgrades. | done; questions 8 and 139 to 141 wait for the owner |
 | M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | done; questions 142 to 145 wait for the owner |

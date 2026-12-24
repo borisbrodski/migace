@@ -132,6 +132,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 146 The two first pages of the documentation | Agreed on all three: the tone and the depth of the host's first page are right for the pages that follow; the developer's path starts with a new page that lays out the path, with "Getting started" as the first step behind it; the pages of the host are one folder, `/docs/host/…`, with the pages for Kubernetes and OpenShift moved into it and written again in the words of a host. |
 
+| 118 The choices of the chart | After the report with real output of the cluster, agreed: a refused `finish` names the release with the fingerprint, never the name alone; the strict check of the setup is left out on a first install in the way `job`; the rights are ordinary objects of the chart in the ways `init-container` and `manual`, so that an uninstall removes them, and stay hooks with the Job, where the page keeps the command. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
