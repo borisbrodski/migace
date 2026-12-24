@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { GrammarUtils, type LangiumDocument, URI } from 'langium';
-import { NodeFileSystem } from 'langium/node';
+import { NodeFileSystem, NodeFileSystemProvider } from 'langium/node';
 import { DiagnosticSeverity } from 'vscode-languageserver-types';
 import { type Checksum, partChecksums } from './checksum/checksum.js';
 import type { Snippet } from './generated/ast.js';
@@ -45,6 +45,17 @@ export interface Project {
     refresh(): Promise<void>;
 }
 
+/** The files of the disk, with a text of the caller in place of the content of a file where there is one. */
+class FilesWithTexts extends NodeFileSystemProvider {
+    constructor(private readonly textOf: (file: string) => string) {
+        super();
+    }
+
+    override readFile(uri: URI): Promise<string> {
+        return Promise.resolve(this.textOf(uri.fsPath));
+    }
+}
+
 /**
  * Loads every snippet file below a folder as one project.
  * A file with problems does not stop the others: the problems of all files are collected.
@@ -52,9 +63,12 @@ export interface Project {
  * The problems of the release files stand after those of the snippets, each file relative to the folder.
  * `archive` is the folder of the archived snippets. They are read with the others, so that their slugs stay taken
  * and references to them are checked; each is marked as archived.
+ * `texts` gives the text of a file where it is not the content of the file: what an author has typed in an editor.
  */
-export async function loadProject(folder: string, options: { releases?: string, archive?: string } = {}): Promise<Project> {
-    const { shared, migql } = createMigqlServices(NodeFileSystem);
+export async function loadProject(folder: string, options: { releases?: string, archive?: string, texts?: (file: string) => string | undefined } = {}): Promise<Project> {
+    // The text of a file: what the caller gives for it, such as what an author has typed in an editor, or else the file.
+    const textOf = (file: string) => options.texts?.(file) ?? fs.readFileSync(file, 'utf8');
+    const { shared, migql } = createMigqlServices({ fileSystemProvider: () => new FilesWithTexts(textOf) });
     const documents = shared.workspace.LangiumDocuments;
     const builder = shared.workspace.DocumentBuilder;
     const root = path.resolve(folder);
@@ -74,7 +88,7 @@ export async function loadProject(folder: string, options: { releases?: string, 
             const deleted = documents.all.filter(document => !onDisk.has(document.uri.toString())).map(document => document.uri).toArray();
             const changed = [...onDisk].filter(([uri, file]) => {
                 const loaded = documents.getDocument(URI.parse(uri));
-                return !loaded || loaded.textDocument.getText() !== fs.readFileSync(file, 'utf8');
+                return !loaded || loaded.textDocument.getText() !== textOf(file);
             }).map(([uri]) => URI.parse(uri));
             await builder.update(changed, deleted);
             await builder.build(documents.all.toArray(), { validation: true });

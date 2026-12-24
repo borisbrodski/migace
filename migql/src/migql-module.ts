@@ -3,6 +3,7 @@ import type { LangiumServices, LangiumSharedServices, PartialLangiumServices } f
 import { createDefaultModule, createDefaultSharedModule, type DefaultSharedModuleContext } from 'langium/lsp';
 import { MigqlGeneratedModule, MigqlGeneratedSharedModule } from './generated/module.js';
 import { MigqlTokenBuilder } from './lexer/migql-token-builder.js';
+import { MigqlDocumentValidator, ProjectFindings } from './validation/project-findings.js';
 import { MigqlCodeActionProvider } from './lsp/migql-code-action-provider.js';
 import { MigqlCompletionProvider } from './lsp/migql-completion-provider.js';
 import { MigqlHoverProvider } from './lsp/migql-hover-provider.js';
@@ -19,7 +20,8 @@ import { ReleaseGuard } from './releases/project-guard.js';
 
 export type MigqlAddedServices = {
     validation: {
-        MigqlValidator: MigqlValidator
+        MigqlValidator: MigqlValidator,
+        ProjectFindings: ProjectFindings
     },
     releases: {
         ReleaseGuard: ReleaseGuard
@@ -41,6 +43,8 @@ export const MigqlModule: Module<MigqlServices, PartialLangiumServices & MigqlAd
     },
     validation: {
         MigqlValidator: services => new MigqlValidator(services),
+        ProjectFindings: () => new ProjectFindings(),
+        DocumentValidator: services => new MigqlDocumentValidator(services),
     },
     releases: {
         ReleaseGuard: services => new ReleaseGuard(services),

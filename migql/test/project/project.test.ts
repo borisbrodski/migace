@@ -179,6 +179,49 @@ describe('Checks across a project', () => {
 });
 
 // M7.11-AC-06: the snippets of a release are in its release file, and in no folder
+// M8.1-AC-06: an editor checks what the author has typed, which is not yet in the file.
+describe('Loading a project with texts that stand in place of files', () => {
+    test('a file is read as the text that is given for it, and the other files from the disk', async () => {
+        const folder = folderWith({
+            '20260302-0900-a.migql.yaml': snippet('20260302-0900-a', 'uid: SAME', ...DELETE),
+            '20260303-0900-b.migql.yaml': snippet('20260303-0900-b', 'uid: OTHER', ...DELETE),
+        });
+        const typed = new Map([[path.join(folder, '20260303-0900-b.migql.yaml'), snippet('20260303-0900-b', 'uid: SAME', ...DELETE)]]);
+
+        const project = await loadProject(folder, { texts: file => typed.get(file) });
+
+        expect(project.problems.map(problem => `${problem.file} ${problem.message.split('.')[0]}`)).toEqual([
+            '20260302-0900-a.migql.yaml The uid "SAME" is also used by 20260303-0900-b',
+            '20260303-0900-b.migql.yaml The uid "SAME" is also used by 20260302-0900-a',
+        ]);
+        expect(fs.readFileSync(path.join(folder, '20260303-0900-b.migql.yaml'), 'utf8')).toContain('uid: OTHER');
+    });
+
+    test('follows the text when it changes, and goes back to the file when the text is gone', async () => {
+        const folder = folderWith({
+            '20260302-0900-a.migql.yaml': snippet('20260302-0900-a', 'uid: SAME', ...DELETE),
+            '20260303-0900-b.migql.yaml': snippet('20260303-0900-b', 'uid: OTHER', ...DELETE),
+        });
+        const file = path.join(folder, '20260303-0900-b.migql.yaml');
+        const typed = new Map<string, string>();
+        const project = await loadProject(folder, { texts: each => typed.get(each) });
+        expect(project.problems).toEqual([]);
+
+        typed.set(file, snippet('20260303-0900-b', 'uid: SAME', ...DELETE));
+        await project.refresh();
+        expect(project.problems).toHaveLength(2);
+
+        typed.set(file, snippet('20260303-0900-b', 'uid: THIRD', ...DELETE));
+        await project.refresh();
+        expect(project.problems).toEqual([]);
+        expect(project.snippets[1].snippet.$cstNode?.text).toContain('uid: THIRD');
+
+        typed.delete(file);
+        await project.refresh();
+        expect(project.snippets[1].snippet.$cstNode?.text).toContain('uid: OTHER');
+    });
+});
+
 describe('Loading snippets that are given as texts', () => {
     const A = snippet('20260302-0900-a', 'uid: 01JF2A6QW3ZK8M4T7R9B5X0C1D', ...DELETE);
     const B = snippet('20260309-1400-b', 'uid: 01JF4C9S2M7H5K3P8V6N1Y0E4R', 'parts:', '  - q:', '      when: ran a.p', '      do: delete from u');

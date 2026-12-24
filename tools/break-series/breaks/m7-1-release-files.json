@@ -348,8 +348,8 @@
     {
       "name": "compile: guard errors do not stop",
       "file": "cli/src/compile-command.ts",
-      "text": "return compiled && guarded.length === 0 ? { plan: compiled.plan, loaded } : undefined;",
-      "replacement": "return compiled ? { plan: compiled.plan, loaded } : undefined;",
+      "text": "        ...(compiled && guarded.length === 0 ? { compiled: { plan: compiled.plan, loaded } } : {}),",
+      "replacement": "        ...(compiled ? { compiled: { plan: compiled.plan, loaded } } : {}),",
       "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
     },
     {

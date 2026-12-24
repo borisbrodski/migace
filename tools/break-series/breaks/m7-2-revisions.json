@@ -148,7 +148,7 @@
     {
       "name": "compile: a changed without effect is told for a revision",
       "file": "cli/src/compile-command.ts",
-      "text": "\n            && !(guard === 'off' && problem.code === CHANGED_WITHOUT_EFFECT)",
+      "text": "\n        && !(guard === 'off' && problem.code === CHANGED_WITHOUT_EFFECT)",
       "replacement": ""
     },
     {

@@ -97,13 +97,45 @@ export async function planOf(project: Project, invocation: Invocation, paint: Pa
 export async function compiledOf(project: Project, invocation: Invocation, paint: Painter, warnings = true, guard: GuardLevel = 'warning', revision?: string):
     Promise<{ plan: Plan, loaded: LoadedProject } | undefined> {
     const { stderr } = invocation.environment;
+    const gathered = await gather(project, guard);
+    const print = (kind: 'error' | 'warning', message: Message) =>
+        stderr.write(`${revision === undefined ? '' : `${revision}:`}${gathered.relative(message)}:${message.line}:${message.column}: ${paint(kind, kind)}: ${message.message}\n`);
+    if (warnings) {
+        if (gathered.triggersGone) {
+            stderr.write(`${gathered.triggersGone.where}: ${paint('warning', 'warning')}: ${gathered.triggersGone.message}\n`);
+        }
+        gathered.warnings.forEach(message => print('warning', message));
+    }
+    gathered.errors.forEach(message => print('error', message));
+    return gathered.compiled;
+}
+
+/** What a project has to say before its script is written: the plan when there is one, and the findings in the order of the files and places. */
+export interface Gathered {
+    /** The plan and the snippets, when no error stands in the way. */
+    compiled?: { plan: Plan, loaded: LoadedProject };
+    loaded: LoadedProject;
+    errors: Message[];
+    warnings: Message[];
+    /** A name on the list of accepted triggers that no trigger has: perhaps the trigger was renamed, and the new one is not looked at. */
+    triggersGone?: { where: string, message: string };
+    /** The file of a finding, relative to the project folder, with `/`. */
+    relative(message: Message): string;
+    /** The file of a finding as a path of this computer. */
+    absolute(message: Message): string;
+}
+
+/**
+ * Reads and compiles a project and gives its findings without printing them: a command prints them, an editor shows
+ * them. `loaded` is the project when the caller has read it already.
+ */
+export async function gather(project: Project, guard: GuardLevel, loaded?: LoadedProject): Promise<Gathered> {
     const migrations = project.folder('migrations');
     const schemaFolder = project.folder('schema');
-    const relative = (message: Message) => slashes(path.relative(project.settings.folder, path.join(message.folder === 'schema' ? schemaFolder : migrations, message.file)));
-    const print = (kind: 'error' | 'warning', message: Message) =>
-        stderr.write(`${revision === undefined ? '' : `${revision}:`}${relative(message)}:${message.line}:${message.column}: ${paint(kind, kind)}: ${message.message}\n`);
+    const absolute = (message: Message) => path.join(message.folder === 'schema' ? schemaFolder : migrations, message.file);
+    const relative = (message: Message) => slashes(path.relative(project.settings.folder, absolute(message)));
     // Without the guard no release file is read: the folder that is named does not exist.
-    const loaded = await loadProject(migrations, { releases: guard === 'off' ? path.join(migrations, '.no-releases') : project.releases, archive: project.archive });
+    loaded ??= await loadProject(migrations, { releases: guard === 'off' ? path.join(migrations, '.no-releases') : project.releases, archive: project.archive });
     const inSnippets = (problem: Problem): Message => ({ folder: 'migrations', ...problem, text: problem.message });
     const ha = haOf(project, guard === 'off');
     // The guard stops the proof and the release: there its findings are errors.
@@ -129,22 +161,28 @@ export async function compiledOf(project: Project, invocation: Invocation, paint
         }
         errors = error.messages;
     }
-    if (warnings && ha && compiled) {
-        // A name on the list of accepted triggers that no trigger has: perhaps the trigger was renamed, and the new one is not looked at.
+    let triggersGone;
+    if (ha && compiled) {
         const triggers = new Set(compiled.plan.objects.filter(object => object.kind === 'trigger').map(object => object.name));
         const gone = project.settings.get<string[]>('ha.triggers.allowed').filter(name => !triggers.has(name));
         if (gone.length > 0) {
-            stderr.write(`${project.settings.where('ha.triggers.allowed')}: ${paint('warning', 'warning')}: ha.triggers.allowed names the trigger${gone.length === 1 ? '' : 's'} ${gone.join(', ')}, `
-                + `and schema/ has no trigger of ${gone.length === 1 ? 'this name' : 'these names'}.\n`);
+            triggersGone = {
+                where: project.settings.where('ha.triggers.allowed'),
+                message: `ha.triggers.allowed names the trigger${gone.length === 1 ? '' : 's'} ${gone.join(', ')}, and schema/ has no trigger of ${gone.length === 1 ? 'this name' : 'these names'}.`,
+            };
         }
     }
-    if (warnings) {
-        const ofSnippets = loaded.problems.filter(problem => problem.severity === 'warning' && !(guard === 'error' && problem.code === RELEASED_PART)
-            && !(guard === 'off' && problem.code === CHANGED_WITHOUT_EFFECT)).map(inSnippets);
-        sorted([...ofSnippets, ...(compiled?.findings ?? [])], relative).forEach(message => print('warning', message));
-    }
-    sorted([...errors, ...guarded], relative).forEach(message => print('error', message));
-    return compiled && guarded.length === 0 ? { plan: compiled.plan, loaded } : undefined;
+    const ofSnippets = loaded.problems.filter(problem => problem.severity === 'warning' && !(guard === 'error' && problem.code === RELEASED_PART)
+        && !(guard === 'off' && problem.code === CHANGED_WITHOUT_EFFECT)).map(inSnippets);
+    return {
+        ...(compiled && guarded.length === 0 ? { compiled: { plan: compiled.plan, loaded } } : {}),
+        loaded,
+        errors: sorted([...errors, ...guarded], relative),
+        warnings: sorted([...ofSnippets, ...(compiled?.findings ?? [])], relative),
+        ...(triggersGone ? { triggersGone } : {}),
+        relative,
+        absolute,
+    };
 }
 
 /** A statement of `schema/` that PostgreSQL refused, with its file relative to the project folder. */

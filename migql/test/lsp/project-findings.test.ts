@@ -1,0 +1,65 @@
+import { DocumentState } from 'langium';
+import { describe, expect, test } from 'vitest';
+import type { Diagnostic } from 'vscode-languageserver';
+import { DiagnosticSeverity } from 'vscode-languageserver';
+import { createMigql, lines } from '../support.js';
+
+const { services, validate } = createMigql();
+const findings = services.migql.validation.ProjectFindings;
+
+const SNIPPET = lines('migration: 20260302-0900-order-note', 'uid: 01JG0000000000000000000001', 'parts:', '  - add-note:', '      do: alter table orders add column note varchar(200)');
+const at = (line: number, character: number, message: string, severity: DiagnosticSeverity = DiagnosticSeverity.Error): Diagnostic =>
+    ({ range: { start: { line, character }, end: { line, character: character + 1 } }, message, severity, source: 'migql' });
+
+/** The findings that an editor shows for a file once the file is checked again. */
+async function shown(uri: string): Promise<string[]> {
+    const document = services.shared.workspace.LangiumDocuments.all.find(each => each.uri.toString() === uri)!;
+    services.shared.workspace.DocumentBuilder.resetToState(document, DocumentState.IndexedReferences);
+    await services.shared.workspace.DocumentBuilder.build([document], { validation: true });
+    return (document.diagnostics ?? []).map(each => `${each.range.start.line + 1}:${each.range.start.character + 1} ${each.severity === DiagnosticSeverity.Error ? 'error' : 'warning'}: ${each.message}`);
+}
+
+// M8.1-AC-06
+describe('The findings of the whole project in the checks of a file', () => {
+    test('a file has none until somebody gives them', async () => {
+        const document = await validate(SNIPPET);
+
+        expect(document.diagnostics).toEqual([]);
+        expect(findings.of(document.uri.toString())).toEqual([]);
+    });
+
+    test('are shown with the findings of the file, and are gone when they are taken away', async () => {
+        const uri = (await validate(SNIPPET)).uri.toString();
+
+        const changed = findings.set([uri], new Map([[uri, [at(0, 11, 'the snippet has no uid.'), at(3, 4, 'this part does nothing.', DiagnosticSeverity.Warning)]]]));
+        expect(changed).toEqual([uri]);
+        expect(await shown(uri)).toEqual(['1:12 error: the snippet has no uid.', '4:5 warning: this part does nothing.']);
+
+        expect(findings.set([uri], new Map())).toEqual([uri]);
+        expect(await shown(uri)).toEqual([]);
+    });
+
+    test('a finding that the checks of the file give already is not shown twice', async () => {
+        const document = await validate(SNIPPET.replace('varchar(200)', '?'));
+        const uri = document.uri.toString();
+        const [own] = document.diagnostics!;
+
+        findings.set([uri], new Map([[uri, [{ ...own, source: 'mig compile' }, at(0, 11, 'the snippet has no uid.')]]]));
+
+        expect((await shown(uri)).filter(each => each.includes(own.message))).toHaveLength(1);
+        expect(await shown(uri)).toContain('1:12 error: the snippet has no uid.');
+    });
+
+    test('names the files whose findings are others than before, and only those', async () => {
+        const one = (await validate(SNIPPET)).uri.toString();
+        const other = (await validate(SNIPPET.replace('order-note', 'order-hint').replace('0001', '0002'))).uri.toString();
+        const finding = at(0, 11, 'the snippet has no uid.');
+
+        expect(findings.set([one, other], new Map([[one, [finding]]]))).toEqual([one]);
+        expect(findings.set([one, other], new Map([[one, [finding]]]))).toEqual([]);
+        expect(findings.set([one, other], new Map([[one, [finding]], [other, [finding]]]))).toEqual([other]);
+        // The files of another project keep theirs.
+        expect(findings.set([other], new Map())).toEqual([other]);
+        expect(findings.of(one)).toEqual([finding]);
+    });
+});

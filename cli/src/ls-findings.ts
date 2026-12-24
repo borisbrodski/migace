@@ -1,0 +1,139 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type { DatabaseProvider } from '@openbrod/migace-core';
+import { loadProject, type Message, type Project as LoadedProject } from '@openbrod/migace-migql';
+import { checkAgain, onTyped, type StartedServer, typedText, uriOfFile } from '@openbrod/migace-migql/server';
+import { gather } from './compile-command.js';
+import type { Environment } from './environment.js';
+import { UsageError } from './errors.js';
+import { projectOf } from './project.js';
+import { findProject } from './settings.js';
+
+/** A finding as an editor takes it: the protocol of language servers counts lines and characters from 0. */
+export interface EditorFinding {
+    range: { start: { line: number, character: number }, end: { line: number, character: number } };
+    /** 1 is an error, 2 a warning. */
+    severity: 1 | 2;
+    message: string;
+    source: 'mig compile';
+}
+
+/** What an editor shows for a project: the snippets of the project, and the findings of those that have some, by the URI of the file. */
+export interface FindingsOfAProject {
+    files: string[];
+    findings: Map<string, EditorFinding[]>;
+}
+
+const QUIET = { write: () => undefined, isTTY: false };
+
+/**
+ * The projects that an editor has open, each read once and then read again only where it changed. For an editor,
+ * a project gives the findings that `mig compile` prints, for the texts that the author has typed.
+ */
+export class ProjectsOfAnEditor {
+    /** How many times a project was read from the start. */
+    loaded = 0;
+    private readonly projects = new Map<string, LoadedProject>();
+    /** The texts of the editor, as the last call gave them: a project that is kept reads them when it is read again. */
+    private typed?: (file: string) => string | undefined;
+
+    constructor(private readonly databases: DatabaseProvider, private readonly environment: Pick<Environment, 'env' | 'home' | 'platform' | 'temporary'>) {}
+
+    /**
+     * The findings of the project in a folder. `texts` gives the text of a file that is open in the editor. A folder
+     * that is no project has no findings, and neither has a project that the commands would refuse before they read a
+     * snippet: its project file is the place to look.
+     */
+    async findings(folder: string, texts: (file: string) => string | undefined): Promise<FindingsOfAProject | undefined> {
+        this.typed = texts;
+        try {
+            const environment: Environment = { ...this.environment, cwd: folder, stdout: QUIET, stderr: QUIET };
+            const project = await projectOf({ environment, options: new Map([['project', folder]]), args: [] }, this.databases, {}, 'quiet');
+            const migrations = project.folder('migrations');
+            project.folder('schema');
+            const key = [migrations, project.releases, project.archive].join('\n');
+            let loaded = this.projects.get(key);
+            if (loaded) {
+                await loaded.refresh();
+            } else {
+                loaded = await loadProject(migrations, { releases: project.releases, archive: project.archive, texts: file => this.typed?.(file) });
+                this.projects.set(key, loaded);
+                this.loaded++;
+            }
+            const gathered = await gather(project, 'warning', loaded);
+            const findings = new Map<string, EditorFinding[]>();
+            const add = (severity: 1 | 2) => (message: Message) => {
+                if (message.folder !== 'migrations') {
+                    return;
+                }
+                const file = gathered.absolute(message);
+                const uri = uriOfFile(file);
+                findings.set(uri, [...(findings.get(uri) ?? []), { range: wordAt(texts(file) ?? read(file), message.line, message.column), severity, message: message.message, source: 'mig compile' }]);
+            };
+            gathered.errors.forEach(add(1));
+            gathered.warnings.forEach(add(2));
+            return { files: loaded.files.map(file => uriOfFile(path.join(migrations, file))), findings };
+        } catch (error) {
+            if (error instanceof UsageError) {
+                return undefined;
+            }
+            throw error;
+        }
+    }
+}
+
+function read(file: string): string {
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+}
+
+/** The word of a text at a line and a column, both counted from 1, as a range of an editor: one character where there is no word. */
+function wordAt(text: string, line: number, column: number): EditorFinding['range'] {
+    const rest = (text.split('\n')[line - 1] ?? '').replace(/\r$/, '').slice(column - 1);
+    const length = Math.max(1, /^\S+/.exec(rest)?.[0].length ?? 1);
+    return { start: { line: line - 1, character: column - 1 }, end: { line: line - 1, character: column - 1 + length } };
+}
+
+/**
+ * Lets a language server show the findings of `mig compile`: when the author has typed, and has paused for a moment,
+ * the project of the file is compiled with what is typed, and the files whose findings are others than before are
+ * checked again. One project is compiled at a time; what was typed meanwhile is compiled after it.
+ */
+export function showProjectFindings(server: StartedServer, projects: ProjectsOfAnEditor, pause = 150): void {
+    const store = server.migql.validation.ProjectFindings;
+    const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+    const running = new Set<string>();
+    const typedMeanwhile = new Set<string>();
+
+    const compile = async (folder: string): Promise<void> => {
+        if (running.has(folder)) {
+            typedMeanwhile.add(folder);
+            return;
+        }
+        running.add(folder);
+        try {
+            const found = await projects.findings(folder, file => typedText(server, file));
+            await checkAgain(server, store.set(found?.files ?? [], found?.findings ?? new Map()));
+        } catch (error) {
+            // A defect here must not end the server: the checks of the file itself go on.
+            server.shared.lsp.Connection?.console.error(`MIG-Ace could not compile the project ${folder}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+        } finally {
+            running.delete(folder);
+            if (typedMeanwhile.delete(folder)) {
+                schedule(folder);
+            }
+        }
+    };
+    const schedule = (folder: string): void => {
+        clearTimeout(waiting.get(folder));
+        waiting.set(folder, setTimeout(() => {
+            waiting.delete(folder);
+            void compile(folder);
+        }, pause));
+    };
+    onTyped(server, file => {
+        const folder = findProject(path.dirname(file));
+        if (folder !== undefined) {
+            schedule(folder);
+        }
+    });
+}

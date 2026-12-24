@@ -55,6 +55,51 @@ describe('mig ls', () => {
         expect(complaints).toBe('');
     }, 60_000);
 
+    test('reports what only the plan of the whole project finds, for the text that is typed and not yet in the file: a snippet without a uid', async () => {
+        const folder = bookshopCopy();
+        const file = path.join(folder, 'migrations', '20261206-0900-order-total.migql.yaml');
+        const uri = pathToFileURL(file).href;
+        const saved = BROKEN.replace('= ?', '= total * 2');
+        const typed = saved.replace('uid: 01JG0000000000000000000009\n', '');
+        fs.writeFileSync(file, saved);
+        const server = spawn(process.execPath, [MIG, 'ls', '--stdio', `--clientProcessId=${process.pid}`], { cwd: folder, env: cleanEnvironment() });
+        const ended = new Promise<number | null>(resolve => server.on('exit', code => resolve(code)));
+        const connection = createMessageConnection(new StreamMessageReader(server.stdout), new StreamMessageWriter(server.stdin));
+        const published: Published[] = [];
+        let waiting: (() => void) | undefined;
+        connection.onNotification('textDocument/publishDiagnostics', (each: Published) => {
+            published.push(each);
+            waiting?.();
+        });
+        /** The findings that the editor shows for the file, once a publication fits. */
+        const shown = async (fits: (diagnostics: Diagnostic[]) => boolean): Promise<Diagnostic[]> => {
+            for (;;) {
+                const last = published.filter(each => each.uri === uri).at(-1);
+                if (last && fits(last.diagnostics)) {
+                    return last.diagnostics;
+                }
+                await new Promise<void>(resolve => { waiting = resolve; });
+            }
+        };
+        connection.listen();
+        await connection.sendRequest('initialize', { processId: process.pid, rootUri: pathToFileURL(folder).href, workspaceFolders: [{ uri: pathToFileURL(folder).href, name: 'bookshop' }], capabilities: {} });
+        await connection.sendNotification('initialized', {});
+
+        await connection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'migql', version: 1, text: typed } });
+        const withoutUid = await shown(diagnostics => diagnostics.length > 0);
+
+        expect(withoutUid.map(each => `${each.range.start.line + 1}:${each.range.start.character + 1}: ${each.message}`))
+            .toEqual(['1:12: the snippet has no uid. Every snippet needs one; the ledger knows a snippet by it.']);
+        expect(fs.readFileSync(file, 'utf8')).toBe(saved);
+        // The author types the uid: the finding goes.
+        await connection.sendNotification('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [{ text: saved }] });
+        expect(await shown(diagnostics => diagnostics.length === 0)).toEqual([]);
+
+        await connection.sendRequest('shutdown');
+        await connection.sendNotification('exit');
+        expect(await ended).toBe(0);
+    }, 60_000);
+
     test('without --stdio it says how an editor starts it, and ends with exit code 2', () => {
         const { code, stdout, stderr } = mig(['ls'], bookshopCopy());
 

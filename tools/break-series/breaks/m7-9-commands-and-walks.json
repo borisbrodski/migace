@@ -172,8 +172,8 @@
     {
       "name": "compile: the list of triggers is looked at without ha.enabled",
       "file": "cli/src/compile-command.ts",
-      "text": "    if (warnings && ha && compiled) {",
-      "replacement": "    if (warnings && compiled) {",
+      "text": "    if (ha && compiled) {\n        const triggers",
+      "replacement": "    if (compiled) {\n        const triggers",
       "command": "cd cli && npx vitest run test/ha.test.ts"
     },
     {

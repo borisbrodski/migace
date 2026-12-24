@@ -73,9 +73,26 @@ Findings:
 - **The manifest names no repository,** as the npm package names none. The marketplace asks for one; it is the owner's to give with the first release.
 - **The minimum version of VS Code is an assumption.** The manifest says `^1.101.0`, the first version whose Node is 22 as far as the coder knows. It was tried with 1.151 only. To do: run the tests once with the minimum.
 
+## Built so far: the findings of `mig compile` in the editor
+
+The language server gave the findings of the checks of a file. `mig compile` reports more: what only the plan of the whole project shows, such as a snippet without a `uid`, a part that takes views away for a time, or a statement that the generator refuses. An author saw those in the terminal only. Now the editor shows them while the author types, with the same text at the same place (AC-06).
+
+- **`gather` in `cli/src/compile-command.ts`** reads and compiles a project and gives its findings without printing them. `mig compile`, `mig test` and the others print what it gives; the language server shows it. So there is one place that decides what a finding is.
+- **A project can be loaded with texts in place of files** (`loadProject`, option `texts`): what the author has typed and not saved. The findings are those of the typed text; the file is not touched.
+- **`ProjectsOfAnEditor` in `cli/src/ls-findings.ts`** keeps each project loaded and reads it again only where it changed. A folder that is no project, and a project that a command would refuse before it reads a snippet, have no findings and stop nothing.
+- **The checks of a file end with the findings of its project** (`MigqlDocumentValidator`, `ProjectFindings` in `migql/src/validation/project-findings.ts`). A finding that the checks of the file give already is not shown twice. The store is empty unless somebody fills it, so the checks of MigQL alone are as before.
+- **`showProjectFindings`** fills it: 150 milliseconds after the last key, the project of the file is compiled, and the files whose findings are others than before are checked again. One project is compiled at a time; what is typed meanwhile is compiled after it, once. A defect there is written to the log of the editor, and the server goes on.
+
+Findings:
+
+- **A new write to the workspace takes the place of the one that runs.** This is how Langium keeps up with an author who types. The first version of the re-check built only the files with new findings, inside a write of its own. When that write interrupted the check of a file that was just opened, nobody checked that file again: the editor showed nothing for it, and the acceptance test waited for a minute in four of six runs, but only with other tests running beside it. Six copies of the test's steps at once, with the time of every step printed, showed where it stopped. The re-check now does what Langium does after a key: it builds every document that is not checked to its end. A test of `checkAgain` interrupts a check on purpose and fails without the correction; a first test that only typed fast never failed and is gone.
+- **The test runner of VS Code 4.0.0 asks for Node 24.5.** The repository runs Node 22 with strict engines, so the first run of the new job failed at the install on all three systems. Version 3.1.0 takes Node 22. The folder of the extension has the strict setting itself now, so the same mistake shows on the computer of a developer.
+- **The findings of `schema/` are not shown in the editor.** A message of `mig compile` about a file of `schema/` has no snippet to stand in; the language server knows only snippets. Not built.
+- **A project is compiled after a key in a snippet,** not after a change of a file of `schema/` or of `migace.yaml` alone. The next key in a snippet brings the findings up to date.
+
 ## Still to do
 
-- The features of the language server that M8.1 adds: go to the snippet behind a `uid` or a name, the hover with the text for administrators, the quick fixes for a `uid` and for `former-names`, the simple checks of a `start` part with their quick fix (AC-06 to AC-08), and archived snippets (AC-10).
+- The other features of the language server that M8.1 adds: go to the snippet behind a `uid` or a name, the hover with the text for administrators, the quick fixes for a `uid` and for `former-names`, the simple checks of a `start` part with their quick fix (AC-06 to AC-08), and archived snippets (AC-10).
 - The settings files in the editor.
 - The `.vsix` in the staging folder and the test of the samples with it (AC-12), the measurements (AC-13), the tests in VS Code for the quick fixes and a completion (the rest of AC-11), and a run with the oldest VS Code that the manifest allows.
 - What the YAML extension of Red Hat does in the same file (question 8).

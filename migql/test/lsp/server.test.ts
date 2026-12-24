@@ -1,7 +1,9 @@
 import { PassThrough } from 'node:stream';
+import { DocumentState } from 'langium';
 import { describe, expect, test } from 'vitest';
 import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
-import { startServer } from '../../src/lsp/server.js';
+import { checkAgain, startServer } from '../../src/lsp/server.js';
+import { createMigql, lines } from '../support.js';
 
 // M8.1-AC-06
 describe('The language server on two streams', () => {
@@ -20,5 +22,48 @@ describe('The language server on two streams', () => {
         });
         // The streams stay open: closing the input ends the process of a language server, which here is the one of the tests.
         editor.dispose();
+    });
+});
+
+// M8.1-AC-06
+describe('Checking documents again', () => {
+    const SNIPPET = (name: string, uid: string) => lines(`migration: 20260302-0900-${name}`, `uid: ${uid}`, 'parts:', '  - p:', '      do: update orders set total = ?');
+
+    test('lets the check of another document, which it interrupts, come to its end', async () => {
+        const { services, parse } = createMigql();
+        const { DocumentBuilder, WorkspaceLock } = services.shared.workspace;
+        const one = await parse(SNIPPET('one', '01JG0000000000000000000001'));
+        const other = await parse(SNIPPET('other', '01JG0000000000000000000002'));
+        await DocumentBuilder.build([one], { validation: true });
+        expect(other.state).toBeLessThan(DocumentState.Validated);
+
+        // The server has just begun to check the other document, as after a key of the author. In Langium a new write takes the place of the one that runs.
+        const interrupted = WorkspaceLock.write(token => DocumentBuilder.update([], [], token)).catch(() => undefined);
+        await Promise.all([interrupted, checkAgain(services, [one.uri.toString()])]);
+
+        expect(one.state).toBe(DocumentState.Validated);
+        expect(other.state).toBe(DocumentState.Validated);
+        expect(other.diagnostics?.map(each => each.message).join()).toMatch(/todo/);
+    });
+
+    test('a defect of the build is not taken for an interruption', async () => {
+        const { services, parse } = createMigql();
+        const one = await parse(SNIPPET('one', '01JG0000000000000000000001'));
+        services.shared.workspace.DocumentBuilder.update = () => Promise.reject(new Error('the build fell over'));
+
+        await expect(checkAgain(services, [one.uri.toString()])).rejects.toThrow('the build fell over');
+    });
+
+    test('passes over a document that the server does not know, and survives being interrupted itself', async () => {
+        const { services, parse } = createMigql();
+        const { DocumentBuilder, WorkspaceLock } = services.shared.workspace;
+        const one = await parse(SNIPPET('one', '01JG0000000000000000000001'));
+
+        await checkAgain(services, ['file:///nowhere/20260302-0900-gone.migql.yaml']);
+        const again = checkAgain(services, [one.uri.toString()]);
+        const later = WorkspaceLock.write(token => DocumentBuilder.update([], [], token));
+        await Promise.all([again, later]);
+
+        expect(one.state).toBe(DocumentState.Validated);
     });
 });

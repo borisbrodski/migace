@@ -1,13 +1,20 @@
 import { type Command, EXIT, type Invocation } from './command.js';
+import type { Environment } from './environment.js';
 import { UsageError } from './errors.js';
 
-/** Loads the language server and starts it. The code is loaded only here: no other command needs it. */
-async function startLanguageServer(): Promise<void> {
-    (await import('@openbrod/migace-migql/server')).startServer();
+/**
+ * Loads the language server and starts it, with the findings of `mig compile`. The code is loaded only here: no other
+ * command needs it. The server talks over the standard input and output of the process unless it is given two streams.
+ */
+export async function startLanguageServer(environment: Environment, input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream): Promise<void> {
+    const [{ startServer }, { PGLITE }, { ProjectsOfAnEditor, showProjectFindings }] = await Promise.all([
+        import('@openbrod/migace-migql/server'), import('@openbrod/migace-postgresql'), import('./ls-findings.js'),
+    ]);
+    showProjectFindings(startServer(input, output), new ProjectsOfAnEditor(PGLITE, environment));
 }
 
 /** `mig ls`: the language server of MigQL. An editor starts it and talks to it; nobody types this command. */
-export function lsCommand(start: () => Promise<void> = startLanguageServer): Command {
+export function lsCommand(start: (environment: Environment) => Promise<void> = startLanguageServer): Command {
     return {
         name: 'ls',
         summary: 'Starts the language server of MigQL for an editor.',
@@ -21,7 +28,7 @@ export function lsCommand(start: () => Promise<void> = startLanguageServer): Com
             if (!invocation.options.has('stdio')) {
                 throw new UsageError('the language server talks to an editor over its standard input and output. An editor starts it with: mig ls --stdio');
             }
-            await start();
+            await start(invocation.environment);
             // The server ends the process itself when the editor says so.
             return EXIT.done;
         },

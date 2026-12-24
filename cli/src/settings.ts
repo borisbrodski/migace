@@ -386,7 +386,8 @@ export function shownValue(setting: Setting): string {
     return definition.show ? definition.show(setting.value) : String(setting.value);
 }
 
-function findProject(start: string): string | undefined {
+/** The project of a folder: the nearest folder at or above it that has a project file. */
+export function findProject(start: string): string | undefined {
     let folder = path.resolve(start);
     for (;;) {
         if (fs.existsSync(path.join(folder, PROJECT_FILE))) {
