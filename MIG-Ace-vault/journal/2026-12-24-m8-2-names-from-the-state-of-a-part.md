@@ -145,3 +145,16 @@ With every acceptance test running at once, an edit on 200 tables took 0.44 to 0
 
 The coverage run starts a test process for every core, and many of the tests start a database of about 600 MB. On this computer, with 20 cores and 16 GB, one run was stopped for lack of memory; `npm run test:coverage -- --maxWorkers=7` ran through.
 
+## The workflow of the last push
+
+Green on Linux, Windows and macOS, every job: the build with both stages, the samples, the tests in VS Code, the package alone. What it measured:
+
+| | Linux | Windows | macOS |
+|---|---|---|---|
+| An edit on 200 tables gives checked names after (six edits, limit 1 s) | 0.59 to 0.91 s | 0.50 to 0.79 s | 0.48 to 0.70 s |
+| The slowest answer of the language server while the state was built (limit 1 s) | 0.38 s | 0.37 s | 0.30 s |
+| A finding after a key in VS Code, snippet of 200 lines (limit 0.5 s) | 0.05 to 0.06 s | 0.05 to 0.11 s | 0.17 to 0.26 s |
+| The same before the database had its own thread | | 0.45 s | 2.8 and 4.2 s |
+
+So M8.2-AC-09 holds on the computers of the workflow, with little room on the slowest edit: 0.91 of one second. About 0.15 seconds of each edit are the pause after a key.
+
