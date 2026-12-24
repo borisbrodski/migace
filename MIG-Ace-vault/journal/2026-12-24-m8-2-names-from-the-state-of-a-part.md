@@ -6,11 +6,11 @@ milestones: [M8.2]
 
 # M8.2 Names from the state of a part
 
-The spec [M8.2](../specs/m8-2-names-from-the-state-of-a-part.md) is **in work**. This note starts with the measurements that the spec asks for, because they decide the design. Nothing of M8.2 is built yet.
+The spec [M8.2](../specs/m8-2-names-from-the-state-of-a-part.md) is built. This note says what was measured, what follows from it, what is built where, and what was decided by the session and waits for the owner.
 
 ## What the state of a database costs
 
-Measured on this computer (Linux, 20 cores), with PGlite 0.5.17 in one process, for a schema of N tables with six columns, a foreign key, a check and an index each. Times in milliseconds.
+Measured first, because it decides the design. On this computer (Linux, 20 cores), PGlite 0.5.17 in one process, a schema of N tables with six columns, a foreign key, a check and an index each. Times in milliseconds.
 
 | | 50 tables | 200 tables | 1,000 tables |
 |---|---|---|---|
@@ -28,21 +28,71 @@ Measured on this computer (Linux, 20 cores), with PGlite 0.5.17 in one process, 
 | Restoring, then ten parts | 199 | 270 | 549 |
 | Building, then ten parts with the whole structure read after each | 478 | 1,024 | 4,166 |
 
-Memory: the process had 60 MB before the first database and 1.2 to 1.6 GB with five databases alive, so a database in memory costs about a quarter of a gigabyte, whatever the number of tables up to 1,000.
+## Choice 2: without savepoints, and fast enough
 
-## What follows for the design
+The spec avoids savepoints and proposes to keep the structure after each part and to replay from the kept state of the snippet. Read literally, with a restore of the files and the whole structure read after every part, an edit in a snippet of ten parts costs about a second at 200 tables on this computer, which misses M8.2-AC-09 on the computers of the workflow. Built instead, and still without a savepoint:
 
-The spec avoids savepoints (choice 2): "the state after each part is kept as a copy of the structure that was read, and a replay starts from the kept state of the snippet". Read literally, with a restore of the files and the whole structure read after every part, an edit in a snippet of ten parts costs about one second at 200 tables on this computer, and more on the computers of the workflow. AC-09 allows one second there. Two things make it fit, and neither is a savepoint:
+1. **The parts of the edited snippet run in one transaction that is never committed.** PostgreSQL takes the changes of the structure back with the transaction, so the database is at the state before the snippet again, at no cost. The next edit begins a new transaction and runs the parts again, a millisecond each. Files are restored only when the editor moves to another snippet.
+2. **Before a part, only the names are read:** the tables and views with their columns and types, one question to the catalog (`readNames`). And only behind a part that can have changed them: an insert, an update or a delete leaves them.
+3. **The run stops at the first part that fails or is not run.** That is what M8.2-AC-05 asks: the parts behind it are completed from the state before it, and are not checked. A savepoint would let the run go on behind a failed part; nothing asks for that.
 
-1. **The parts of the edited snippet run in one transaction that is never committed.** PostgreSQL takes back the changes of the structure with the transaction. The database is at the state before the snippet again when the transaction is rolled back, which costs nothing; a replay is a rollback, a new transaction, and the parts once more, a millisecond each. A part that fails ends the transaction: it is rolled back, the parts before the failed one run again, the failed one is left out, and the parts behind it go on. Restoring files is then needed only when the editor moves to another snippet.
-2. **After a part, only the names are read,** not the whole structure: the tables with their columns and the types of the columns, one query on the catalog. The checks and the completion need nothing else.
+So the answer to "is a replay without savepoints fast enough": yes. Question 128 (savepoints in the tool's own database) is not needed for the editor any more; it stays open for the writer of test rows.
 
-A statement that cannot run in a transaction, such as an index that is built concurrently, runs in its plain form here: the names do not depend on how an index is built.
+## The names in an editor, measured
 
-The state before a snippet is kept on disk as the compressed files of the database: 5 MB at 200 tables, restored in under 0.4 seconds, against a build from the baseline that grows with every snippet of the project.
+The names of a snippet with ten parts, worked out by `NamesOfAnEditor` in a process that has started a database before (milliseconds):
 
-One database in memory for each project, about 250 MB. The limit for the memory of the process (AC-08) has to leave room for that.
+| | 50 tables | 200 tables | 1,000 tables |
+|---|---|---|---|
+| The state before the snippet is built: the baseline without rows and the ten snippets of the bookshop | about 1,000 | 1,250 | 3,100 to 3,300 |
+| The names again, the state in memory: what an edit costs | 42 to 62 | 74 to 82 | 215 to 255 |
+| A second start of the editor: the state from the disk | 470 to 500 | 500 to 550 | 1,080 to 1,110 |
+| The file of the state | 4.7 MB | 5.4 MB | 9.0 MB |
 
-## Still to do
+In the first process of an editor the first database costs 1.3 seconds more.
 
-Everything: the names of a schema, the state before a snippet with its place on disk, the parts of the open snippet in a transaction, the checks of names with the names that are close, the completion, the hints for a part that fails or is not run, the phases, the switch `editor.schema-state` with its limits, the comparison with `mig test`, and the measurements with the bookshop grown to 200 tables.
+From the key to the finding, in `mig ls` as an editor starts it, with a snippet of 200 lines and ten parts (the acceptance test `tests/acceptance/names-speed.test.ts`, M8.2-AC-09):
+
+| | 50 tables | 200 tables | 1,000 tables |
+|---|---|---|---|
+| Checked names after the snippet was opened in a new language server | 2.2 s | 3.2 to 3.6 s | 5.4 to 5.8 s |
+| Checked names after an edit | 0.31 to 0.36 s | 0.33 to 0.40 s | 0.74 to 0.80 s |
+
+150 ms of every edit are the pause after a key. The rest at 1,000 tables is mostly not the database: the build of the project reads `schema/` again for the findings of `mig compile` (M8.1), and the names wait for it. Under the coverage run, with instrumented code and every test at once, the same edit took 0.94 to 1.16 seconds; that is why the measurement is an acceptance test, which runs the real command.
+
+**Memory.** A process with one database of PGlite uses 550 to 650 MB, whatever the number of tables up to 1,000. It does not grow when databases are restored and closed again and again (20 times: 540 to 640 MB); two databases alive are 720 to 850 MB. The language server on the bookshop grown to 200 tables used 550 to 640 MB.
+
+## What is built, and where
+
+- **`core/src/schema/names.ts`**: `SchemaNames`, the tables and views of a schema with their columns and types; `closeNames`, the names that a slip of the hand turns into a wrong one (two letters that changed places are one slip) and those that begin with it.
+- **`databases/postgresql/src/names.ts`**: `readNames`. **`part-states.ts`**: `openForNames` (the session of a run for names), `runParts` (the parts before a snippet, for good), `statesOfParts` (the parts of the edited snippet in a transaction that is taken back, with the names before each), `doneParts` (what the ledger of the baseline has as done). A database of PGlite gives its files (`keep`) and the provider makes a database of them (`restore`).
+- **`migql/generators/postgresql/plan.ts`**: `partsOfSnippet` compiles every part of one snippet on its own, so that the editor goes on behind a part that is not finished.
+- **`cli/src/names-timeline.ts`**: which parts have run when a snippet starts, and the parts of the edited snippet in the order of a run, with the phases of a rolling upgrade. **`schema-states.ts`**: one database in memory for a project, the files of the newest four states in `.migace/state/`, a folder that keeps itself out of git with a `.gitignore` of its own. **`ls-names.ts`**: `NamesOfAnEditor` joins them, and `showNames` lets the language server show the findings, feed the completion and tell the editor the state with the notification `migace/names`.
+- **`migql/src/lsp/names-of-parts.ts`** and the completion provider: tables at the place of a table, columns of the table of the statement at the place of a column, the columns of every table around where a value stands, and the columns of the table before a dot.
+- **`editors/vscode`**: the status bar says `names are not checked yet`, `names are not checked` or `names are off`, with the reason in the tooltip.
+
+## Decisions of the session
+
+1. **A missing name is what PostgreSQL says, not a check of the syntax tree.** The part runs; when PostgreSQL misses a table or a column (SQLSTATE 42P01, 42703), the error stands at that name in the text of the part, with the close names. So native SQL is checked like MigQL, a name can never be reported that PostgreSQL would take, and the finding is the one of `mig test` (M8.2-AC-10: eight broken snippets go through both and are reported at the same part; no snippet of the bookshop has a finding). The price: one error for each part, the first that PostgreSQL meets.
+2. **The key of a state is made of the statements, not of the checksums** (M8.2-AC-02 says checksums): the version of the engine, the schema and the prefix, `ha.enabled`, the text of the baseline, and for every earlier part its statements, its condition and the columns it takes away. The statements change when the checksum changes, and also when another version of MIG-Ace generates other SQL for the same part or a setting changes, which the checksum does not see.
+3. **The newest baseline is used:** the last one in the order of `mig test`. A snippet that this baseline has run, by a part in the ledger or because it came with the install, has no state before it; its names are not checked, and the status bar says why. An older baseline is not tried.
+4. **What a run for names leaves out:** `expect-rows`, `verify-before` and `verify-after`, and the rows of the baseline, except those of the ledger. The database has no rows, so each of them would fail or mean nothing.
+5. **A part with `when`** runs when its condition holds in the database of the editor. `ran` knows the parts of the run and of the ledger. A condition that asks for rows has no answer without rows: the part is not run, the run goes on, and a note at the part says that its names are not checked. See question 142.
+6. **Before a step that drops a column or changes its type,** the views and the functions that use the column are dropped, as a run of the script does; they are then gone for the parts behind it, as in a run. A materialized view stays, and the step fails, as in a run.
+7. **An index that is built or dropped concurrently** runs in its plain form, because it cannot run in a transaction.
+8. **A note, not a hint.** M8.2-AC-05 speaks of one hint. The protocol's "hint" is three grey dots in VS Code and stands in no list. The findings are of the kind "information". See question 143.
+9. **With rolling upgrades** the releases that the release of the snippet builds on run to their end; of its own release the snippets before it run their phase `start`. For a part of the phase `finish` the transaction also runs the phase `start` of the snippets behind the edited one and the phase `finish` of those before it. A snippet that is not released belongs to the next release. Tried on a project that the commands build (`cli/test/ls-names-ha.test.ts`) and on the bookshop with `ha.enabled`.
+10. **The limits (M8.2-AC-08).** `editor.schema-state-seconds`, default 30: the state of 1,000 tables is built in about 5 seconds in a new language server, so 30 seconds leave room for a schema several times that size and for a slow computer, and stop a build that nobody would wait for. `editor.schema-state-memory`, default 2,048 MB: a language server with one project uses about 600 MB, with three projects about 1.2 GB; above 2 GB something else is wrong. The memory is that of the whole process. A build that runs when the time is up is not stopped; it ends in the background and its database is closed. Both names are provisional.
+11. **One reader of a project at a time.** The findings of `mig compile` and the names read the same loaded project; a lock in `ProjectsOfAnEditor` keeps one from reading the project again under the hands of the other.
+
+## Not built
+
+- **Completion inside native SQL.** The text of a native part is one token for the grammar. Its names are checked, by decision 1; they are not completed.
+- **Completion of constraints, indexes and sequences,** which the website shows: no criterion of M8.2 asks for them, and `readNames` reads tables and columns only.
+- **The columns of a row of `testdata`.** The state after the snippet would be the right one for them.
+
+## Mistakes of the session
+
+- The first form of `doneParts` knew only the parts with a row in the ledger. A baseline that `mig baseline` makes has its snippets as "included", without such rows, so the first project with a baseline of its own could not build its state. Found by the test with rolling upgrades, which builds its project with the commands; the tests on the bookshop could not find it, because its baseline has no snippet.
+- The measurement stood among the tests of the command package first and failed in the coverage run, where everything is slower. It is an acceptance test now.
+- Three tests were written in the same step as their code and never seen failing. The series of breaks proves them: see below.

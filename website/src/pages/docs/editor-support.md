@@ -39,7 +39,7 @@ It follows the parts above your cursor too. A column added in the first part of 
 
 ```text
 20260525-1100-orders-ship-by.migql.yaml:14
-  Unknown column "shipby" in table orders. Did you mean "ship_by"?
+  The table orders has no column shipby when this part runs. Did you mean ship_by?
 ```
 
 ```text
@@ -47,7 +47,28 @@ It follows the parts above your cursor too. A column added in the first part of 
   Constraint without a name. Suggested name: ck_book_price
 ```
 
-The editor also keeps a small PostgreSQL in memory. It runs the statement you are editing there and undoes it right away. That is why you see PostgreSQL's own error messages while you type, not only syntax checks.
+The editor also keeps a small PostgreSQL in memory. It runs the parts of the snippet you are editing there and undoes them right away. So a table or a column that does not exist when a part runs is an error at its name while you type, and it is the error that `mig test` would report for the same part. Native SQL is checked the same way.
+
+### How the names are worked out
+
+- **The state before the snippet is built once.** When you open a snippet, the language server loads the newest [baseline](/docs/proof-loop/) without its rows and runs the parts of every snippet before yours. Until that is done, the status bar says `names are not checked yet`, and everything else works. For the bookshop this takes about two seconds, and well under a second for every edit after it.
+- **It is kept on your disk,** in `.migace/state/` of the project. The folder keeps itself out of git. The next start of the editor restores the state and builds nothing. An edit of an earlier snippet, or another baseline, makes another state; the folder holds the newest four.
+- **A part that cannot run leaves the state as it was.** That is a part that does not parse yet, a part that fails for another reason than a name, and a native part for another database. The parts behind it are still completed, from the state before it, and one note at the part says that the names behind it are not checked.
+- **A part with `when` runs when its condition holds.** A condition that asks for rows, such as `table orders has rows`, has no answer in a database without rows: the part is not run, and a note says that its names are not checked.
+- **With [rolling upgrades](/docs/zero-downtime/),** a part of the phase `start` still sees what the `finish` parts of earlier snippets of the same release will remove, and a part of the phase `finish` does not.
+- **A snippet that the baseline has already run** has no state before it. Its names are not checked, and the tooltip of the status bar says so.
+
+### Switching it off
+
+The PostgreSQL in memory needs about 600 MB, whatever the size of the schema. On a computer with little memory, or for a very large schema, switch the names off:
+
+```yaml
+# migace.local.yaml, or the user file, or migace.yaml for the whole team
+editor:
+  schema-state: off
+```
+
+The language server also switches them off by itself, until you start the editor again, when building the state takes longer than `editor.schema-state-seconds` (30) or when it uses more memory than `editor.schema-state-memory` megabytes (2048). It says so once. Everything else goes on: the checks of the file, the findings of `mig compile`, the completion of keys and functions.
 
 Every finding of `mig compile` is shown too, with the same text at the same place, for what you have typed and not yet saved. That includes what only the whole project shows, such as a snippet without a `uid` or a part that takes views away for a time. It comes a moment after you stop typing.
 
@@ -91,7 +112,7 @@ These are hints, and only the editor gives them. The [proof](/docs/zero-downtime
 
 ## In VS Code
 
-- **One language server for each project.** A project is a folder with a `migace.yaml`. The server is the one of the npm package `migace` that the project has installed, so the editor and your build know the same MigQL. A project without the package gets the server that the extension brings. The status bar says which one runs: `MIG-Ace 0.3.1`, or `MIG-Ace 0.4.0 (bundled)`.
+- **One language server for each project.** A project is a folder with a `migace.yaml`. The server is the one of the npm package `migace` that the project has installed, so the editor and your build know the same MigQL. A project without the package gets the server that the extension brings. The status bar says which one runs: `MIG-Ace 0.3.1`, or `MIG-Ace 0.4.0 (bundled)`. Behind it, it says when the names of tables and columns of the snippet you look at are not checked, and its tooltip says why.
 - **No Node on your computer.** The server runs with the Node of VS Code.
 - **The palette** has `MIG-Ace: Compile`, `MIG-Ace: Test` and `MIG-Ace: Make`. Each runs `mig` in the project of the file you look at, in a terminal of the editor.
 - **A release file and an archived snippet are opened read-only,** with a line that says why. `mig release` writes a release file, and nobody edits it; an archived snippet has run on every database.

@@ -1,0 +1,841 @@
+{
+  "command": "npx vitest run --config editors/vscode/vitest.config.ts",
+  "breaks": [
+    {
+      "name": "close names: two letters that changed places are two slips",
+      "file": "core/src/schema/names.ts",
+      "text": "swapped ? beforePrevious[column - 2] + 1 : Infinity,",
+      "replacement": "Infinity,",
+      "command": "cd core && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "close names: a short name is close by a slip",
+      "file": "core/src/schema/names.ts",
+      "text": "const slips = sought.length <= 3 ? 0 : sought.length <= 6 ? 1 : 2;",
+      "replacement": "const slips = sought.length <= 6 ? 1 : 2;",
+      "command": "cd core && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "close names: a name that begins with it does not count",
+      "file": "core/src/schema/names.ts",
+      "text": "const prefix = sought.length >= 3 && (lower.startsWith(sought) || sought.startsWith(lower));",
+      "replacement": "const prefix = false;",
+      "command": "cd core && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "close names: four are named",
+      "file": "core/src/schema/names.ts",
+      "text": ".slice(0, 3)",
+      "replacement": ".slice(0, 4)",
+      "command": "cd core && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "close names: in the order of the list",
+      "file": "core/src/schema/names.ts",
+      "text": ".sort((a, b) => a.far - b.far || a.index - b.index)",
+      "replacement": ".sort((a, b) => a.index - b.index)",
+      "command": "cd core && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "close names: capital letters count",
+      "file": "core/src/schema/names.ts",
+      "text": "const sought = wrong.toLowerCase();",
+      "replacement": "const sought = wrong;",
+      "command": "cd core && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "names: a dropped column is listed",
+      "file": "databases/postgresql/src/names.ts",
+      "text": "a.attnum > 0 and not a.attisdropped\n        where n.nspname = $1",
+      "replacement": "a.attnum > 0\n        where n.nspname = $1",
+      "command": "cd databases/postgresql && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "names: the tables of the ledger are listed",
+      "file": "databases/postgresql/src/names.ts",
+      "text": " and left(c.relname, length($2)) <> $2",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "names: views are left out",
+      "file": "databases/postgresql/src/names.ts",
+      "text": "c.relkind in ('r', 'p', 'v', 'm')",
+      "replacement": "c.relkind in ('r', 'p')",
+      "command": "cd databases/postgresql && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "names: a table without a column is lost",
+      "file": "databases/postgresql/src/names.ts",
+      "text": "left join pg_attribute a",
+      "replacement": "join pg_attribute a",
+      "command": "cd databases/postgresql && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "names: the columns in the order of their names",
+      "file": "databases/postgresql/src/names.ts",
+      "text": "order by c.relname collate \"C\", a.attnum",
+      "replacement": "order by c.relname collate \"C\", a.attname",
+      "command": "cd databases/postgresql && npx vitest run test/names.test.ts"
+    },
+    {
+      "name": "parts: the transaction of the edited snippet is committed",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "    } finally {\n        await database.send('rollback');",
+      "replacement": "    } finally {\n        await database.send('commit');",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: the run goes on behind a part that stopped it",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "            if (stopped) {\n                continue;\n            }\n",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: the names are never read again",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "                names = undefined;",
+      "replacement": "                names = before[0];",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: the names are read behind every part",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "!part.steps.every(step => onlyChangesRows(step.sql))",
+      "replacement": "true",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: a change of a table counts as a change of rows",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "/^\\s*(?:insert|update|delete)\\s/i",
+      "replacement": "/^\\s*(?:insert|update|delete|alter)\\s/i",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: a part whose condition does not hold runs",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "            if (holds !== true) {",
+      "replacement": "            if (holds === null) {",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: a condition without an answer counts as not true",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "                return holds === false ? 'left out' : 'undecided';",
+      "replacement": "                return 'left out';",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: a part that ran is not recorded for \"ran\"",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "        if (part.ran) {",
+      "replacement": "        if (part.ran && part.steps.length < 0) {",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: \"has rows\" answers no",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "'select null::boolean'",
+      "replacement": "'select false'",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: \"ran\" does not ask the ledger",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "            return v_done or exists (",
+      "replacement": "            return exists (",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: the views that use a column stay",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "                await clearUsersOf(database, schema, column);",
+      "replacement": "                await Promise.resolve(column);",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: the functions that use a column stay",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "    for (const user of users) {",
+      "replacement": "    for (const user of users.filter(each => each.kind === 'view')) {",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: an index is built concurrently in the transaction",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "    return statement.replace(/^(\\s*(?:create\\s+(?:unique\\s+)?index|drop\\s+index)\\s+)concurrently\\s+/i, '$1');",
+      "replacement": "    return statement;",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: a missing table is not named",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "        return table === undefined ? undefined : { kind: 'table', name: table };",
+      "replacement": "        return undefined;",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: the table of a missing column is not named",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "        return { kind: 'column', name: ofTable[1], table: ofTable[2] };",
+      "replacement": "        return { kind: 'column', name: ofTable[1] };",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: the short name of the table stays in the name of the column",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "/^column (?:\"(.+)\"|(?:.+\\.)?(.+)) does not exist$/",
+      "replacement": "/^column (?:\"(.+)\"|(.+)) does not exist$/",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts before: a part that ran is taken back",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "        await database.send(typeof outcome === 'object' ? 'rollback' : 'commit');",
+      "replacement": "        await database.send('rollback');",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts before: the run goes on behind a part that failed",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "            return { undecided, stopped: { part: index, ...outcome } };",
+      "replacement": "            continue;",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "done parts: a part with a step left counts",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "where state = 'done' and step = steps`)) {",
+      "replacement": "where state = 'done'`)) {",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "done parts: a snippet of the install does not count",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "        done.set(String(row.uid), 'all');",
+      "replacement": "        done.delete('nothing');",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "parts: a part that is not run here runs nothing and stops nothing",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "        return { message: part.skipped };",
+      "replacement": "        return 'left out';",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "kept database: the files are not compressed",
+      "file": "databases/postgresql/src/pglite-database.ts",
+      "text": "pg.dumpDataDir('gzip')",
+      "replacement": "pg.dumpDataDir('none')",
+      "command": "cd databases/postgresql && npx vitest run test/pglite-database.test.ts"
+    },
+    {
+      "name": "kept database: restore gives an empty database",
+      "file": "databases/postgresql/src/pglite-database.ts",
+      "text": "PGlite.create({ loadDataDir: new Blob([files as Uint8Array<ArrayBuffer>]) })",
+      "replacement": "PGlite.create()",
+      "command": "cd databases/postgresql && npx vitest run test/pglite-database.test.ts"
+    },
+    {
+      "name": "parts of a snippet: a part with an error is compiled",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "            if (errors.some(line => line >= range.start.line && line <= range.end.line)) {",
+      "replacement": "            if (errors.length < 0) {",
+      "command": "cd migql && npx vitest run test/plan/parts-of-snippet.test.ts"
+    },
+    {
+      "name": "parts of a snippet: the errors of another file count",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "problems.filter(problem => problem.file === source.file && problem.severity === 'error')",
+      "replacement": "problems.filter(problem => problem.severity === 'error')",
+      "command": "cd migql && npx vitest run test/plan/parts-of-snippet.test.ts"
+    },
+    {
+      "name": "parts of a snippet: a phase without rolling upgrades",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "phase: phases.ha ? phaseOf(part) : 'start' as const",
+      "replacement": "phase: phaseOf(part)",
+      "command": "cd migql && npx vitest run test/plan/parts-of-snippet.test.ts"
+    },
+    {
+      "name": "parts of a snippet: the place ends where it starts",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "range: { start: { ...range.start }, end: { ...range.end } }",
+      "replacement": "range: { start: { ...range.start }, end: { ...range.start } }",
+      "command": "cd migql && npx vitest run test/plan/parts-of-snippet.test.ts"
+    },
+    {
+      "name": "parts of a snippet: one part that cannot be compiled ends them all",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "            } catch (error) {\n                return { ...place, problem: (error as Error).message };",
+      "replacement": "            } catch (error) {\n                throw error;",
+      "command": "cd migql && npx vitest run test/plan/parts-of-snippet.test.ts"
+    },
+    {
+      "name": "timeline: a retired part runs",
+      "file": "cli/src/names-timeline.ts",
+      "text": "compiled.retired !== undefined || compiled.stop !== undefined || options.done(",
+      "replacement": "compiled.stop !== undefined || options.done(",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: a part that the baseline has as done runs",
+      "file": "cli/src/names-timeline.ts",
+      "text": " || options.done(snippet.uid ?? '', [compiled.name, ...(compiled.formerNames ?? [])])",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: the former names of a part are not asked",
+      "file": "cli/src/names-timeline.ts",
+      "text": "[compiled.name, ...(compiled.formerNames ?? [])]",
+      "replacement": "[compiled.name]",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: a part in two phases counts as run after the phase start",
+      "file": "cli/src/names-timeline.ts",
+      "text": "    const complete = steps.at(-1) === compiled.steps.at(-1);",
+      "replacement": "    const complete = true;",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: the snippets in the order in which they are given",
+      "file": "cli/src/names-timeline.ts",
+      "text": ".sort(byName).flatMap(each => partsOf(each, 'all', options));",
+      "replacement": ".flatMap(each => partsOf(each, 'all', options));",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: the snippets behind the edited one have run",
+      "file": "cli/src/names-timeline.ts",
+      "text": "each !== target && byName(each, target) < 0",
+      "replacement": "each !== target",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: the releases before run their phase start only",
+      "file": "cli/src/names-timeline.ts",
+      "text": "    return [...released.flatMap(each => partsOf(each, 'all', options)), ...before.flatMap(each => partsOf(each, 'start', options))];",
+      "replacement": "    return [...released.flatMap(each => partsOf(each, 'start', options)), ...before.flatMap(each => partsOf(each, 'start', options))];",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: the snippets of the own release have run their phase finish",
+      "file": "cli/src/names-timeline.ts",
+      "text": "    return [...released.flatMap(each => partsOf(each, 'all', options)), ...before.flatMap(each => partsOf(each, 'start', options))];",
+      "replacement": "    return [...released.flatMap(each => partsOf(each, 'all', options)), ...before.flatMap(each => partsOf(each, 'all', options))];",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: every released snippet counts, whatever its release builds on",
+      "file": "cli/src/names-timeline.ts",
+      "text": "(earlier === undefined || earlier.has(each.release))",
+      "replacement": "(earlier === undefined || each.release.length > 0)",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: nothing runs between the two phases of the edited snippet",
+      "file": "cli/src/names-timeline.ts",
+      "text": "    const between = finish.length === 0 ? [] : [",
+      "replacement": "    const between = finish.length !== 0 ? [] : [",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: between the phases, the finish of the snippets before comes first",
+      "file": "cli/src/names-timeline.ts",
+      "text": "[...behind.flatMap(each => partsOf(each, 'start', options)), ...before.flatMap(each => partsOf(each, 'finish', options))]",
+      "replacement": "[...before.flatMap(each => partsOf(each, 'finish', options)), ...behind.flatMap(each => partsOf(each, 'start', options))]",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: a finish part runs in the phase start",
+      "file": "cli/src/names-timeline.ts",
+      "text": "    const waits = (step: { phase?: 'finish' }) => part.phase === 'finish' || step.phase === 'finish';",
+      "replacement": "    const waits = (step: { phase?: 'finish' }) => step.phase === 'finish';",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: a broken part stops the run in the other phase too",
+      "file": "cli/src/names-timeline.ts",
+      "text": "        return own ? { skipped: part.problem ?? 'the part has no statements' } : NOTHING;",
+      "replacement": "        return { skipped: part.problem ?? 'the part has no statements' };",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: the condition of a part is lost",
+      "file": "cli/src/names-timeline.ts",
+      "text": "        ...(compiled.when ? { when: compiled.when.sql } : {}),\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "timeline: the columns that a step takes away are lost",
+      "file": "cli/src/names-timeline.ts",
+      "text": "...(step.columns ? { columns: step.columns } : {})",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/names-timeline.test.ts"
+    },
+    {
+      "name": "states: the state in memory is not used",
+      "file": "cli/src/schema-states.ts",
+      "text": "        if (this.current?.key === key) {",
+      "replacement": "        if (this.current?.key === `${key}?`) {",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: a state that could not be built is tried again",
+      "file": "cli/src/schema-states.ts",
+      "text": "            this.failed.set(key, reason);",
+      "replacement": "            this.failed.delete(key);",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: nothing is written to the disk",
+      "file": "cli/src/schema-states.ts",
+      "text": "            this.write(file, await database.keep());",
+      "replacement": "            await database.keep();",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: the folder does not keep itself out of git",
+      "file": "cli/src/schema-states.ts",
+      "text": "            fs.writeFileSync(ignore, '*\\n');",
+      "replacement": "            fs.writeFileSync(ignore, '');",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: every state stays in the folder",
+      "file": "cli/src/schema-states.ts",
+      "text": "        for (const old of states.slice(this.keep)) {",
+      "replacement": "        for (const old of states.slice(99)) {",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: the oldest states stay",
+      "file": "cli/src/schema-states.ts",
+      "text": "            .sort((a, b) => b.changed - a.changed);",
+      "replacement": "            .sort((a, b) => a.changed - b.changed);",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: files that are no database stay",
+      "file": "cli/src/schema-states.ts",
+      "text": "        } catch {\n            fs.rmSync(file, { force: true });",
+      "replacement": "        } catch {",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: the database stays when the editor ends",
+      "file": "cli/src/schema-states.ts",
+      "text": "        await database?.close();",
+      "replacement": "        await Promise.resolve(database);",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: the database of the state before stays open",
+      "file": "cli/src/schema-states.ts",
+      "text": "        await this.close();\n        const file = path.join(this.folder, `${key}${ENDING}`);",
+      "replacement": "        const file = path.join(this.folder, `${key}${ENDING}`);",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: after a defect the database stays open",
+      "file": "cli/src/schema-states.ts",
+      "text": "        } catch (error) {\n            await database.close();\n            throw error;",
+      "replacement": "        } catch (error) {\n            throw error;",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: a state that is used counts as old",
+      "file": "cli/src/schema-states.ts",
+      "text": "            fs.utimesSync(file, now, now);",
+      "replacement": "            fs.statSync(file);",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "states: every key is the same",
+      "file": "cli/src/schema-states.ts",
+      "text": "createHash('sha256').update(JSON.stringify(decides))",
+      "replacement": "createHash('sha256').update('the same')",
+      "command": "cd cli && npx vitest run test/schema-states.test.ts"
+    },
+    {
+      "name": "names: the switch is not read",
+      "file": "cli/src/ls-names.ts",
+      "text": "            if (project.settings.get<string>('editor.schema-state') === 'off') {",
+      "replacement": "            if (project.settings.get<string>('editor.schema-state') === 'never') {",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: what was switched off is tried again",
+      "file": "cli/src/ls-names.ts",
+      "text": "            if (this.switchedOff.has(project.settings.folder)) {",
+      "replacement": "            if (this.switchedOff.has('nowhere')) {",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: the oldest baseline is used",
+      "file": "cli/src/ls-names.ts",
+      "text": "findBaselines(project).at(-1)",
+      "replacement": "findBaselines(project).at(0)",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: the rows of the baseline are loaded",
+      "file": "cli/src/ls-names.ts",
+      "text": ".filter(statement => !/^insert\\s/i.test(statement.sql) || ofTheLedger.test(statement.sql))",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: the rows of the ledger are not loaded",
+      "file": "cli/src/ls-names.ts",
+      "text": " || ofTheLedger.test(statement.sql))",
+      "replacement": ")",
+      "command": "cd cli && npx vitest run test/ls-names-ha.test.ts"
+    },
+    {
+      "name": "names: the key of a state does not know the parts before",
+      "file": "cli/src/ls-names.ts",
+      "text": "partsBefore(snippets, target, options(new Map())).map(each => each.run)]);",
+      "replacement": "[]]);",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: the key of a state does not know the text of the baseline",
+      "file": "cli/src/ls-names.ts",
+      "text": "baseline.name, dumps, partsBefore",
+      "replacement": "baseline.name, partsBefore",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: a state from the disk gets no session for conditions",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (state.from === 'disk') {",
+      "replacement": "        if (state.from === 'memory') {",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: a snippet that the baseline has run is checked",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (compiled.length > 0 && compiled.every(",
+      "replacement": "        if (compiled.length < 0 && compiled.every(",
+      "command": "cd cli && npx vitest run test/ls-names-ha.test.ts"
+    },
+    {
+      "name": "names: every part gets the names before the first",
+      "file": "cli/src/ls-names.ts",
+      "text": "                before[each.index] = run.before[place];",
+      "replacement": "                before[each.index] = run.before[0];",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: a part whose condition asks for rows says nothing",
+      "file": "cli/src/ls-names.ts",
+      "text": "            return index === undefined ? [] : [note(",
+      "replacement": "            return index !== undefined ? [] : [note(",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: a missing name is no error",
+      "file": "cli/src/ls-names.ts",
+      "text": "                    findings.push(missing(part, run.stopped.missing, run.before[run.stopped.part], text));",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: the note stands also at a last part",
+      "file": "cli/src/ls-names.ts",
+      "text": "                if (behind) {\n                    findings.push(note(part,",
+      "replacement": "                if (part) {\n                    findings.push(note(part,",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: a failure between the phases says nothing",
+      "file": "cli/src/ls-names.ts",
+      "text": "            } else if (behind) {",
+      "replacement": "            } else if (behind && !behind) {",
+      "command": "cd cli && npx vitest run test/ls-names-ha.test.ts"
+    },
+    {
+      "name": "names: the time limit is not kept",
+      "file": "cli/src/ls-names.ts",
+      "text": "        const state = await Promise.race([building, limit.expired.then(() => 'late' as const)]);",
+      "replacement": "        const state = await building;",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: the memory limit is not kept",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (this.memory() > megabytes) {",
+      "replacement": "        if (this.memory() > megabytes * 1000) {",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: above the memory limit the database stays",
+      "file": "cli/src/ls-names.ts",
+      "text": "            await states.close();\n            return off(`the language server uses more than",
+      "replacement": "            return off(`the language server uses more than",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: the name of a part starts at its dash",
+      "file": "cli/src/ls-names.ts",
+      "text": "    return { start: { line, character: character + 2 }, end: { line, character: character + 2 + part.name.length } };",
+      "replacement": "    return { start: { line, character }, end: { line, character: character + part.name.length } };",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: a name inside a longer name is found",
+      "file": "cli/src/ls-names.ts",
+      "text": "new RegExp(`(?<![A-Za-z0-9_])${",
+      "replacement": "new RegExp(`${",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: a reason keeps no full stop",
+      "file": "cli/src/ls-names.ts",
+      "text": "const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);",
+      "replacement": "const sentence = (text: string) => text;",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: a reason of the commands is a defect",
+      "file": "cli/src/ls-names.ts",
+      "text": "            if (error instanceof UsageError) {\n                return unchecked(error.message);\n            }\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: the close names of a table are its columns",
+      "file": "cli/src/ls-names.ts",
+      "text": "    const candidates = name.kind === 'table' ? [...names.keys()]",
+      "replacement": "    const candidates = name.kind === 'nothing' ? [...names.keys()]",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts"
+    },
+    {
+      "name": "names: the close columns are those of every table",
+      "file": "cli/src/ls-names.ts",
+      "text": "(name.table !== undefined && names.has(name.table) ? [name.table] : used.length > 0 ? used : [...names.keys()])",
+      "replacement": "([...names.keys()])",
+      "command": "cd cli && npx vitest run test/ls-names.test.ts test/ls-names-ha.test.ts"
+    },
+    {
+      "name": "server names: a file that is no snippet is worked on",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (!file.endsWith(SNIPPET_ENDING)) {\n            return;\n        }\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+    },
+    {
+      "name": "server names: \"not checked yet\" is not said",
+      "file": "cli/src/ls-names.ts",
+      "text": "            tell({ uri, state: 'building' });",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+    },
+    {
+      "name": "server names: switched off is said every time",
+      "file": "cli/src/ls-names.ts",
+      "text": "            if (found.off && !said.has(found.unchecked!)) {",
+      "replacement": "            if (found.off) {",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+    },
+    {
+      "name": "server names: the findings are not shown",
+      "file": "cli/src/ls-names.ts",
+      "text": "new Map(found.findings.length > 0 ? [[uri, found.findings]] : [])",
+      "replacement": "new Map()",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+    },
+    {
+      "name": "server names: completion gets no names",
+      "file": "cli/src/ls-names.ts",
+      "text": "            known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before } : undefined);",
+      "replacement": "",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+    },
+    {
+      "name": "server names: a saved file changes nothing",
+      "file": "cli/src/ls-names.ts",
+      "text": "            openFiles(server).forEach(schedule);\n        }\n    });",
+      "replacement": "        }\n    });",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+    },
+    {
+      "name": "server names: a defect ends the work on names",
+      "file": "cli/src/ls-names.ts",
+      "text": "        } catch (error) {\n            // A defect here must not end the server: the checks of the file itself go on.\n            connection?.console.error(`MIG-Ace could not work out the names of",
+      "replacement": "        } catch (error) {\n            await new Promise(() => undefined);\n            connection?.console.error(`MIG-Ace could not work out the names of",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+    },
+    {
+      "name": "server names: the reason is not told",
+      "file": "cli/src/ls-names.ts",
+      "text": "...(found.unchecked === undefined ? {} : { reason: found.unchecked }) });",
+      "replacement": "});",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
+    },
+    {
+      "name": "names of parts: the first line of a part is not its own",
+      "file": "migql/src/lsp/names-of-parts.ts",
+      "text": "line >= part.start.line && line <= part.end.line",
+      "replacement": "line > part.start.line && line <= part.end.line",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "names of parts: the names of a file are never forgotten",
+      "file": "migql/src/lsp/names-of-parts.ts",
+      "text": "            this.byFile.delete(uri);",
+      "replacement": "            this.byFile.has(uri);",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: the table before a dot is not looked at",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "        const named = qualifier?.[1] ?? qualifier?.[2];",
+      "replacement": "        const named = undefined as string | undefined;",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: with several tables the detail does not say whose a column is",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "tables.length > 1 ? `${type}, of ${table}` : type",
+      "replacement": "type",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: a name is inserted without quotes",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "label: name, insertText: writtenName(name), detail",
+      "replacement": "label: name, insertText: name, detail",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: no columns where a value stands",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "        return next.type === 'NameRef' ? 'value' : undefined;",
+      "replacement": "        return undefined;",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: no columns in a list of columns",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "next.property === 'column' || next.property === 'columns' ? 'column' : undefined",
+      "replacement": "next.property === 'column' ? 'column' : undefined",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: the table of a query does not count",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "        if (isUpdate(current) || isDelete(current) || isSelect(current)) {",
+      "replacement": "        if (isUpdate(current) || isDelete(current)) {",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: the short name of a table is not known",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "(each.alias ?? each.table) === named || each.table === named",
+      "replacement": "each.table === named",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: tables where a column stands",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "        if (place === 'table') {",
+      "replacement": "        if (place !== 'value') {",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: the types are not in the detail",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "offer('column', column, tables.length > 1",
+      "replacement": "offer('column', column, tables.length > 9",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "completion: where a value stands, the columns of the nearest table only",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": ": place === 'column' ? scope.slice(0, 1) : scope;",
+      "replacement": ": scope.slice(0, 1);",
+      "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
+    },
+    {
+      "name": "findings about names: they are not shown",
+      "file": "migql/src/validation/project-findings.ts",
+      "text": "[...this.findings.of(uri), ...this.names.of(uri)]",
+      "replacement": "[...this.findings.of(uri)]",
+      "command": "cd migql && npx vitest run test/lsp/project-findings.test.ts"
+    },
+    {
+      "name": "settings: the names are off by default",
+      "file": "cli/src/settings.ts",
+      "text": "name: 'editor.schema-state', kind: 'machine', default: 'on',",
+      "replacement": "name: 'editor.schema-state', kind: 'machine', default: 'off',",
+      "command": "cd cli && npx vitest run test/settings.test.ts test/schemas.test.ts"
+    },
+    {
+      "name": "settings: any word switches the names",
+      "file": "cli/src/settings.ts",
+      "text": "            if (value !== 'on' && value !== 'off') {",
+      "replacement": "            if (typeof value !== 'string') {",
+      "command": "cd cli && npx vitest run test/settings.test.ts test/schemas.test.ts"
+    },
+    {
+      "name": "settings: the time limit can be 0",
+      "file": "cli/src/settings.ts",
+      "text": "            if (typeof number !== 'number' || !Number.isInteger(number) || number <= 0) {\n                throw new WrongValue('editor.schema-state-seconds",
+      "replacement": "            if (typeof number !== 'number' || !Number.isInteger(number) || number < 0) {\n                throw new WrongValue('editor.schema-state-seconds",
+      "command": "cd cli && npx vitest run test/settings.test.ts test/schemas.test.ts"
+    },
+    {
+      "name": "settings: the memory limit has no lower end",
+      "file": "cli/src/settings.ts",
+      "text": "|| number < 256) {",
+      "replacement": "|| number < 1) {",
+      "command": "cd cli && npx vitest run test/settings.test.ts test/schemas.test.ts"
+    },
+    {
+      "name": "settings: the memory limit is a project setting",
+      "file": "cli/src/settings.ts",
+      "text": "name: 'editor.schema-state-memory', kind: 'machine'",
+      "replacement": "name: 'editor.schema-state-memory', kind: 'project'",
+      "command": "cd cli && npx vitest run test/settings.test.ts test/schemas.test.ts"
+    },
+    {
+      "name": "status bar: \"not checked yet\" is not said",
+      "file": "editors/vscode/src/project.ts",
+      "text": "return { text: `${text}: names are not checked yet`,",
+      "replacement": "return { text,"
+    },
+    {
+      "name": "status bar: a reason gets no full stop",
+      "file": "editors/vscode/src/project.ts",
+      "text": "/[.!?]$/.test(names.reason) ? names.reason : `${names.reason}.`",
+      "replacement": "names.reason"
+    },
+    {
+      "name": "status bar: off reads as not checked",
+      "file": "editors/vscode/src/project.ts",
+      "text": "names.state === 'off' ? 'off' : 'not checked'",
+      "replacement": "'not checked'"
+    },
+    {
+      "name": "status bar: checked names say nothing",
+      "file": "editors/vscode/src/project.ts",
+      "text": "return { text, tooltip: `${tooltip}\\nThe names of tables and columns are checked.` };",
+      "replacement": "return { text, tooltip };"
+    },
+    {
+      "name": "language server: the names are not started",
+      "file": "cli/src/ls-command.ts",
+      "text": "            showNames(server, new NamesOfAnEditor(provider, projects));",
+      "replacement": "",
+      "command": "npm run build && npx vitest run --config tests/acceptance/vitest.config.ts language-server"
+    }
+  ]
+}

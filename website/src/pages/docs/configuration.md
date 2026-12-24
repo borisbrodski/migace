@@ -83,6 +83,9 @@ The file is optional. Without it, MIG-Ace uses the defaults.
 | `llm.timeout` | How many seconds MIG-Ace waits for one answer of the LLM. | `300` |
 | `llm.context-length` | How many tokens the LLM takes. MIG-Ace sends as much of the schema as fits: first the tables of the question, then their neighbours, then the rest. At least `1000`. | `8000` |
 | `make.doc` | How much `mig make` writes into the `doc` of a part. `short`: one sentence that says what the part changes; the migration script adds what the statement does to the database. `full`: that text is written into the snippet too, where you can adapt it. The option `--doc` of `mig make` sets it for one run. | `short` |
+| `editor.schema-state` | Whether an editor checks and completes the names of tables and columns: `on` or `off`. With `on` the language server keeps the schema of the project in a PostgreSQL in memory, about 600 MB. See [editor support](/docs/editor-support/#switching-it-off). | `on` |
+| `editor.schema-state-seconds` | How many seconds building that schema may take. When it takes longer, the language server stops checking names until the editor is started again. | `30` |
+| `editor.schema-state-memory` | How many megabytes of memory the language server may use, at least `256`. Above it, the language server stops checking names until the editor is started again. | `2048` |
 | `proxy` | The proxy for the LLM. | none |
 | `batch` | `true` means: never ask a question. | `false` |
 | `color` | `auto`, `always` or `never`. | `auto` |

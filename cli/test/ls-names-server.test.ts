@@ -22,14 +22,15 @@ afterEach(async () => {
 });
 
 /** A language server in this process that shows the findings of mig compile and the names, with an editor at its other end. */
-async function editorWith(folder: string) {
+async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => NamesOfAnEditor = names => names) {
     const toServer = new PassThrough();
     const fromServer = new PassThrough();
     const server = startServer(toServer, fromServer);
     const projects = new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() });
     // The process of a test holds more than a language server: the limit for the memory is not for it.
-    const names = new NamesOfAnEditor(PGLITE, projects, { memory: () => 0 });
-    started.push(names);
+    const real = new NamesOfAnEditor(PGLITE, projects, { memory: () => 0 });
+    started.push(real);
+    const names = wrapped(real);
     showProjectFindings(server, projects, 20);
     showNames(server, names, 20);
     const editor: MessageConnection = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
@@ -41,7 +42,8 @@ async function editorWith(folder: string) {
     editor.onNotification('textDocument/publishDiagnostics', (each: Published) => (published.push(each), wake()));
     editor.onNotification('migace/names', (each: State) => (states.push(each), wake()));
     editor.onNotification('window/showMessage', (each: { message: string }) => (messages.push(each.message), wake()));
-    editor.onNotification('window/logMessage', () => wake());
+    const logged: string[] = [];
+    editor.onNotification('window/logMessage', (each: { message: string }) => (logged.push(each.message), wake()));
     editor.listen();
     await editor.sendRequest('initialize', { processId: process.pid, rootUri: uriOfFile(folder), workspaceFolders: [{ uri: uriOfFile(folder), name: 'project' }], capabilities: {} });
     await editor.sendNotification('initialized', {});
@@ -56,7 +58,9 @@ async function editorWith(folder: string) {
         }
     };
     return {
-        editor, states, messages, until,
+        editor, states, messages, logged, until,
+        /** The editor says that a file changed on the disk, as it does for a file that was saved. */
+        save: (file: string) => editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(file), type: 2 }] }),
         type(file: string, text: string) {
             const version = (versions.get(file) ?? 0) + 1;
             versions.set(file, version);
@@ -164,5 +168,37 @@ describe('A language server that knows the names of a schema', () => {
         await state(file, 'checked');
 
         expect(states.map(each => path.basename(each.uri))).toEqual(['20261206-0900-order-note.migql.yaml', '20261206-0900-order-note.migql.yaml']);
+    });
+
+    test('a saved project file counts for every snippet that is open: nobody has to type', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { type, state, save } = await editorWith(folder);
+        await type(file, snippet('update orders set status = status'));
+        await state(file, 'checked');
+        const project = path.join(folder, 'migace.yaml');
+
+        fs.appendFileSync(project, '\neditor:\n  schema-state: off\n');
+        await save(project);
+
+        expect(await state(file, 'off')).toMatchObject({ reason: 'the setting editor.schema-state is off' });
+    });
+
+    test('a snippet in no project gets nothing, and a defect is logged and does not end the server', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        let calls = 0;
+        const { type, state, states, logged, until } = await editorWith(folder, names => Object.assign(Object.create(names) as NamesOfAnEditor, {
+            of: (...args: Parameters<NamesOfAnEditor['of']>) => (++calls === 1 ? Promise.reject(new Error('a defect in the names')) : names.of(...args)),
+        }));
+        const stray = path.join(temporaryFolder(), '20261206-0900-stray.migql.yaml');
+        fs.writeFileSync(stray, snippet('update orders set status = status'));
+
+        await type(stray, snippet('update orders set status = status'));
+        await type(file, snippet('update orders set status = status'));
+        await until(() => (logged.some(each => each.includes('MIG-Ace could not work out the names of') && each.includes('a defect in the names')) ? true : undefined));
+        await type(file, snippet('update orders set status = upper(status)'));
+        await state(file, 'checked');
+
+        expect(states.filter(each => each.uri === uriOfFile(stray))).toEqual([]);
+        expect(calls).toBe(2);
     });
 });

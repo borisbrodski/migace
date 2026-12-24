@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import type { Database } from '@openbrod/migace-core';
 import { PGLITE } from '@openbrod/migace-postgresql';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ProjectsOfAnEditor } from '../src/ls-findings.js';
@@ -178,6 +179,50 @@ describe('The state before a snippet', () => {
         expect(fs.readFileSync(path.join(folder, STATE_FOLDER, '.gitignore'), 'utf8')).toBe('*\n');
     });
 
+    test('is built from the newest baseline, without its rows', async () => {
+        const folder = bookshopCopy();
+        // An older baseline that is no baseline at all: nobody loads it.
+        fs.mkdirSync(path.join(folder, 'baselines/0.9.0'));
+        fs.writeFileSync(path.join(folder, 'baselines/0.9.0/0.9.0.sql'), 'CREATE TABLE public.orders (id bigint NOT NULL);\n');
+
+        // A mandatory column without a default can be added to a table without rows only, and the orders of the baseline have rows.
+        const found = await namesOf(folder, NEW, snippet(
+            part('add-mandatory', 'do: alter table orders add column packed_by varchar(40) not null'), part('behind', "do: update orders set packed_by = 'x'")));
+
+        expect(found.unchecked).toBeUndefined();
+        expect(found.shown).toEqual([]);
+        expect(found.columns(1, 'orders')).toContain('packed_by');
+    });
+
+    test('another text of the baseline makes another state', async () => {
+        const folder = bookshopCopy();
+        const names = editor();
+        const text = snippet(part('add-note', 'do: alter table orders add column note varchar(200)'));
+        await namesOf(folder, NEW, text, names);
+
+        fs.appendFileSync(path.join(folder, 'baselines/1.0.0/1.0.0.sql'), '\nCREATE TABLE public.shelf (id bigint NOT NULL);\n');
+        const found = await namesOf(folder, NEW, text, names);
+
+        expect(found.from).toBe('built');
+        expect([...found.before[0]!.keys()]).toContain('shelf');
+    });
+
+    test('a state from the disk answers the conditions of a part as a state that was built', async () => {
+        const folder = bookshopCopy();
+        const text = snippet(
+            part('after-the-link', 'when: ran order-status.link-status', 'do: alter table orders add column linked boolean'),
+            part('never', 'when: ran order-status.no-such-part', 'do: alter table orders add column never boolean'),
+            part('last', 'do: delete from orders where linked'));
+        const built = await namesOf(folder, NEW, text);
+        await Promise.all(opened.splice(0).map(each => each.close()));
+
+        const restored = await namesOf(folder, NEW, text);
+
+        expect([built.from, restored.from]).toEqual(['built', 'disk']);
+        expect(restored.shown).toEqual(built.shown);
+        expect(restored.columns(2, 'orders').filter(column => ['linked', 'never'].includes(column))).toEqual(['linked']);
+    });
+
     test('an edit of an earlier snippet makes another state', async () => {
         const folder = bookshopCopy();
         const names = editor();
@@ -260,7 +305,13 @@ describe('Switching the names off', () => {
         const folder = bookshopCopy();
         fs.appendFileSync(path.join(folder, 'migace.yaml'), '\neditor:\n  schema-state-memory: 900\n');
         let used = 899;
-        const names = new NamesOfAnEditor(PGLITE, projects(), { memory: () => used });
+        let alive = 0;
+        const counted = (database: Database): Database => {
+            alive++;
+            return { ...database, close: () => (alive--, database.close()) };
+        };
+        const counting = { ...PGLITE, create: async () => counted(await PGLITE.create()), restore: async (files: Uint8Array) => counted(await PGLITE.restore!(files)) };
+        const names = new NamesOfAnEditor(counting, projects(), { memory: () => used });
         opened.push(names);
 
         const within = await namesOf(folder, NEW, text, names);
@@ -270,10 +321,67 @@ describe('Switching the names off', () => {
         const later = await namesOf(folder, NEW, text, names);
 
         expect(within.unchecked).toBeUndefined();
+        expect(alive).toBe(0);
         expect(above).toMatchObject({
             unchecked: 'the language server uses more than 900 MB of memory, the limit of editor.schema-state-memory. Names are not checked until the editor is started again.', off: true,
             before: [], findings: [],
         });
         expect(later.unchecked).toBe(above.unchecked);
+    });
+});
+
+describe('What stands in the way of the state before a snippet', () => {
+    const text = snippet(part('add-note', 'do: alter table orders add column note varchar(200)'));
+    const dump = (folder: string) => path.join(folder, 'baselines/1.0.0/1.0.0.sql');
+
+    test('a baseline that cannot be loaded: the reason names the file, and the line where PostgreSQL stopped', async () => {
+        const copied = bookshopCopy();
+        fs.appendFileSync(dump(copied), '\nCOPY public.orders (id) FROM stdin;\n1\n\\.\n');
+        const broken = bookshopCopy();
+        const lines = fs.readFileSync(dump(broken), 'utf8').split('\n').length;
+        fs.appendFileSync(dump(broken), '\nALTER TABLE public.no_such_table ADD COLUMN a integer;\n');
+
+        expect((await namesOf(copied, NEW, text)).unchecked).toBe('the baseline 1.0.0/1.0.0.sql cannot be loaded: mig test says why');
+        expect((await namesOf(broken, NEW, text)).unchecked).toBe(`the baseline 1.0.0/1.0.0.sql:${lines + 1} cannot be loaded: relation "public.no_such_table" does not exist`);
+    });
+
+    test('a baseline without a ledger', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(dump(folder), 'CREATE TABLE public.orders (id bigint NOT NULL);\n');
+
+        expect((await namesOf(folder, NEW, text)).unchecked).toBe('the baseline 1.0.0 has no ledger');
+    });
+
+    test('what the commands refuse about the baselines is the reason', async () => {
+        const folder = bookshopCopy();
+        fs.writeFileSync(path.join(folder, 'baselines/stray.sql'), 'select 1;\n');
+
+        expect((await namesOf(folder, NEW, text)).unchecked).toBe('baselines/stray.sql is not in a folder. Every baseline is a folder of its own in baselines/.');
+    });
+
+    test('a defect is no reason: it is passed on', async () => {
+        const folder = bookshopCopy();
+        const broken = { ...PGLITE, create: () => Promise.reject(new Error('no database today')) };
+        const names = new NamesOfAnEditor(broken, new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() }));
+        opened.push(names);
+
+        await expect(namesOf(folder, NEW, text, names)).rejects.toThrow('no database today');
+    });
+});
+
+// M8.2-AC-07
+describe('With rolling upgrades, a released snippet of the bookshop', () => {
+    test('meets what the releases have done that its release builds on, directly and over others, and nothing of what is not released', async () => {
+        const folder = bookshopCopy();
+        fs.appendFileSync(path.join(folder, 'migace.yaml'), '\nha:\n  enabled: true\n');
+
+        // The repair is of the release 1.2.1, which builds on 1.1.1 and 1.2.0, which build on 1.1.0.
+        const found = await namesOf(folder, 'migrations/20260622-0900-repair-order-status.migql.yaml');
+
+        expect(found.unchecked).toBeUndefined();
+        expect(found.shown).toEqual([]);
+        expect([...found.before[0]!.keys()]).toEqual(expect.arrayContaining(['order_status', 'review']));
+        expect(found.columns(0, 'customer')).toContain('loyalty_level');
+        expect(found.columns(0, 'customer')).not.toContain('email');
     });
 });

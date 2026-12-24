@@ -314,7 +314,7 @@ export interface StateOfNames {
  * the other findings of the file, and completion gets the names. One file is worked on at a time, because a project
  * has one database. The editor is told with `migace/names` how far the names of a file are.
  */
-export function showNames(server: StartedServer, names: NamesOfAnEditor, pause = 250): void {
+export function showNames(server: StartedServer, names: NamesOfAnEditor, pause = 150): void {
     const findings = server.migql.validation.NameFindings;
     const known = server.migql.lsp.NamesOfParts;
     const connection = server.shared.lsp.Connection;

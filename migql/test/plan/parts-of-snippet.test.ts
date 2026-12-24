@@ -50,6 +50,18 @@ describe('The parts of one snippet, each compiled on its own', () => {
         ]);
     });
 
+    test('an error in another snippet of the project is no error of this one', async () => {
+        const project = await loadSnippetTexts([
+            ['migration: 20260301-0900-other', 'uid: 01JG0000000000000000000002', 'parts:', '  - first:', '      do: update orders set ship_by = = placed_on', ''].join('\n'),
+            ['migration: 20260302-0900-ship-by', UID, 'parts:', '  - first:', '      do: alter table orders add column ship_by date', ''].join('\n'),
+        ]);
+
+        const [other, own] = await Promise.all(project.snippets.map(each => partsOfSnippet(each, project.problems)));
+
+        expect(other.parts.map(part => part.problem)).toEqual(['the part has an error']);
+        expect(own.parts.map(part => part.problem)).toEqual([undefined]);
+    });
+
     test('a native part for another database is not for PostgreSQL', async () => {
         const { parts } = await partsOf(['  - tune:', '      native:', '        oracle: alter table orders move online', '  - both:', '      native:', '        oracle: select 1 from dual', '        postgresql: select 1']);
 

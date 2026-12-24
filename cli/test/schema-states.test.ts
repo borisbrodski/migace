@@ -80,6 +80,19 @@ describe('The states of a schema that an editor keeps', () => {
         expect(await states(folder).at('k1', building('create table orders (id bigint)'))).toMatchObject({ from: 'built' });
     });
 
+    test('a defect while a state is built is passed on, and its database is closed', async () => {
+        const kept = states(temporaryFolder());
+        let built: Database | undefined;
+
+        await expect(kept.at('k1', database => {
+            built = database;
+            return Promise.reject(new Error('a defect'));
+        })).rejects.toThrow('a defect');
+
+        expect(await tables(built!).catch(() => 'closed')).toBe('closed');
+        expect(await kept.at('k1', building('create table orders (id bigint)'))).toMatchObject({ from: 'built' });
+    });
+
     test('files that are no database are thrown away, and the state is built', async () => {
         const folder = temporaryFolder();
         await states(folder).at('k1', building('create table orders (id bigint)'));
@@ -103,6 +116,22 @@ describe('The states of a schema that an editor keeps', () => {
 
         expect(fs.readFileSync(path.join(folder, '.gitignore'), 'utf8')).toBe('*\n');
         expect(fs.readdirSync(folder).sort()).toEqual(['.gitignore', 'k2.state', 'k3.state']);
+    });
+
+    test('a state that is used again is a new one: the state that nobody used goes first', async () => {
+        const folder = temporaryFolder();
+        const kept = states(folder, 2);
+        const pause = () => new Promise(resolve => setTimeout(resolve, 20));
+        await kept.at('k1', building('create table orders (id bigint)'));
+        await pause();
+        await kept.at('k2', building('create table orders (id bigint)'));
+        await pause();
+
+        await kept.at('k1', building('create table never (id bigint)'));
+        await pause();
+        await kept.at('k3', building('create table orders (id bigint)'));
+
+        expect(fs.readdirSync(folder).filter(name => name.endsWith('.state')).sort()).toEqual(['k1.state', 'k3.state']);
     });
 
     test('the database that was built is closed when the editor ends', async () => {

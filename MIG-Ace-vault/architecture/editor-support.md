@@ -30,3 +30,15 @@ Working assumptions of the review, **[direction]**:
 - **A part that does not parse or fails** leaves the state as it was. The parts after it are completed from that state, and the server says that names there are not checked.
 - **It can be switched off.** **[decided]** for large databases and for computers with few resources. The machine setting is provisionally `editor.schema-state`, with `on`, the default, and `off`. As a machine setting it can stand in `migace.yaml` for a whole project with a large schema, or in the user file for one weak computer. The server also switches itself off for the session, with a note to the author, when building the state takes longer or needs more memory than a limit that can be set. **[decided]** on 19 December 2026; the name of the setting and the limits are **[direction]**.
 - **Without a baseline, or while the state is built,** the server works as today: syntax, checks without names, hover.
+
+Built with [M8.2](../specs/m8-2-names-from-the-state-of-a-part.md), and where it differs from the assumptions above:
+
+- **No savepoint.** The parts of the edited snippet run in one transaction that is never committed and is rolled back at the end; the next edit runs them again. The run stops at the first part that fails or is not run, and the parts behind it get the names before that part. Measured: 0.05 to 0.25 seconds for ten parts on 50 to 1,000 tables.
+- **A name is checked by running the part.** What PostgreSQL does not find is the error, at the name in the text; so native SQL is checked like MigQL, and the finding is the one of `mig test`.
+- **The state is kept as the compressed files of the database** in `.migace/state/` of the project, 5 to 9 MB each, the newest four. The folder has a `.gitignore` of its own. The key is made of the statements of the earlier parts, not of their checksums: another version of MIG-Ace can generate other statements for the same checksum.
+- **The names** are the tables and views with their columns and the types of the columns. Completion offers them at the place of a table and of a column in a statement of MigQL.
+- **The settings** are `editor.schema-state` (`on`, `off`), `editor.schema-state-seconds` (30) and `editor.schema-state-memory` (2,048 MB), all machine settings and provisional names.
+- **The editor is told** with the notification `migace/names`: `building`, `checked`, `unchecked` with a reason, `off` with a reason. The extension for VS Code shows it in the status bar.
+- **With rolling upgrades** the state follows the phases: see `cli/src/names-timeline.ts`.
+
+The measurements and the decisions of the session are in the [journal](../journal/2026-12-24-m8-2-names-from-the-state-of-a-part.md); questions 142 to 145 wait for the owner.

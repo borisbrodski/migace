@@ -31,6 +31,27 @@ export function bookshopCopy(): string {
 }
 
 /**
+ * A copy of the bookshop grown to a number of tables: the shelves `shelf_001`, `shelf_002` and so on stand in its
+ * schema and in its baseline, each with an index, a check and a foreign key to the shelf before it. For the tests
+ * that measure what a large schema costs. The bookshop itself has eleven tables of the application and of the ledger.
+ */
+export function grownBookshop(tables: number): string {
+    const folder = bookshopCopy();
+    const [baseline] = fs.readdirSync(path.join(folder, 'baselines', '1.0.0'));
+    const dump = path.join(folder, 'baselines', '1.0.0', baseline);
+    const own = (fs.readFileSync(dump, 'utf8').match(/^CREATE TABLE /gm) ?? []).length;
+    const shelves = Array.from({ length: Math.max(0, tables - own) }, (_, index) => String(index + 1).padStart(3, '0'));
+    const shelf = (number: string, schema: string) => [
+        `CREATE TABLE ${schema}shelf_${number} (id bigint NOT NULL PRIMARY KEY, title character varying(200) NOT NULL, author character varying(120), price_cents integer DEFAULT 0 NOT NULL, added_on date, `
+            + `next_to bigint${number === '001' ? '' : ` REFERENCES ${schema}shelf_${String(Number(number) - 1).padStart(3, '0')}`}, CONSTRAINT ck_shelf_${number}_price CHECK (price_cents >= 0));`,
+        `CREATE INDEX ix_shelf_${number}_title ON ${schema}shelf_${number} (title);`,
+    ].join('\n');
+    fs.appendFileSync(dump, `\n${shelves.map(number => shelf(number, 'public.')).join('\n')}\n`);
+    fs.writeFileSync(path.join(folder, 'schema', '105-shelves.sql'), `${shelves.map(number => shelf(number, '')).join('\n')}\n`);
+    return folder;
+}
+
+/**
  * An environment with nothing of the computer that could change a result: no MIGACE_ variable,
  * no colours, a home folder and a folder for temporary files of its own.
  */
