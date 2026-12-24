@@ -249,3 +249,31 @@ describe('The parts that a ledger has as done', () => {
         expect(await doneParts(database, 'public', 'mig_')).toEqual(new Map<string, Set<string> | 'all'>([['01A', 'all'], ['01B', new Set(['one'])]]));
     });
 });
+
+// M8.2-AC-09
+describe('Reading the names', () => {
+    test('is left out behind a part that only changes rows: the names behind it are those before it', async () => {
+        const database = await bookshop();
+        let reads = 0;
+        const counting: Database = { ...database, query: (sql, parameters) => {
+            reads += sql.includes('pg_attribute') && sql.includes('format_type') ? 1 : 0;
+            return database.query(sql, parameters);
+        } };
+
+        const { before } = await statesOfParts(counting, 'public', 'mig_', [
+            part('alter table orders add column ship_by date'), part("update orders set note = 'x'"), part('delete from customer where id = 0'),
+            part("insert into customer (id, name) values (1, 'a')"), part('drop table customer'), part('  UPDATE orders set note = null'), part('select 1'),
+        ]);
+
+        expect(before.map(names => `${names.has('customer') ? 'customer ' : ''}${columns(names, 'orders').length}`)).toEqual(['customer 3', 'customer 4', 'customer 4', 'customer 4', 'customer 4', '4', '4']);
+        // Before the first part, and behind the two parts that change the structure.
+        expect(reads).toBe(3);
+        expect(before[2]).toBe(before[1]);
+    });
+
+    test('is not left out behind a part of several statements when one of them changes the structure', async () => {
+        const { before } = await statesOfParts(await bookshop(), 'public', 'mig_', [part("update orders set note = 'x'", 'alter table orders add column ship_by date'), part('select 1')]);
+
+        expect(columns(before[1], 'orders')).toContain('ship_by');
+    });
+});

@@ -126,8 +126,11 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     let stopped: StatesOfParts['stopped'];
     await database.send('begin');
     try {
+        // The names are read again only behind a part that can have changed them.
+        let names: SchemaNames | undefined;
         for (const [index, part] of parts.entries()) {
-            before.push(stopped ? before[stopped.part] : await readNames(database, schema, ledgerPrefix));
+            names ??= await readNames(database, schema, ledgerPrefix);
+            before.push(names);
             if (stopped) {
                 continue;
             }
@@ -136,6 +139,8 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
                 stopped = { part: index, ...outcome };
             } else if (outcome === 'undecided') {
                 undecided.push(index);
+            } else if (outcome === 'ran' && !('skipped' in part) && !part.steps.every(step => onlyChangesRows(step.sql))) {
+                names = undefined;
             }
         }
     } finally {
@@ -196,6 +201,14 @@ async function clearUsersOf(database: Database, schema: string, column: string):
     for (const user of users) {
         await database.send(`drop ${user.kind} if exists ${user.name} cascade`);
     }
+}
+
+/**
+ * Whether a statement leaves the tables and columns as they are: an insert, an update or a delete. A query can call a
+ * function that does anything, so it does not count.
+ */
+function onlyChangesRows(statement: string): boolean {
+    return /^\s*(?:insert|update|delete)\s/i.test(statement);
 }
 
 /** The statement in the form that a transaction takes: an index is built and dropped without "concurrently". */
