@@ -179,3 +179,20 @@ Three things cost the time, and none of them was the database:
 
 The measurement waits half a second before each edit now, so that it starts from a server that has done with the edit before: the compile of the project runs behind the names now, and an author reads a finding before the next key.
 
+## The workflow after it, and the start on macOS
+
+The run of that push: an edit on 200 tables gave checked names after 0.36 to 0.66 seconds on the three systems, every one of the eighteen edits. The second has room now.
+
+One job stayed red: the start of the extension on macOS, from the first snippet that is opened to a language server that answers. Its limit there is 4 seconds since question 140.
+
+| Push | The start on macOS |
+|---|---|
+| The last three of M8.1 | 2.2, 1.4 s |
+| M8.2, the database in the thread of the server | 1.6, 2.8 s |
+| M8.2, the database in a thread of its own | 1.7 s |
+| The two pushes behind it, and the same job run again | 5.5, 5.8, 4.3 s |
+
+The runner and the version of VS Code were the same in the run of 1.7 seconds and in those above 4. So part of it is the computer. But the names add work exactly then: a snippet is open when the server starts, and the database starts while the editor asks its first questions. On two cores of this computer the first answer came after 0.5 to 0.9 seconds with the names and without them, and the slowest answer of the next seconds took 0.5 to 0.8 seconds with the names against 0.4 to 0.5 without.
+
+Built: a snippet that is open when the names start waits 1.5 seconds for its first check, not the 0.15 seconds of a key. The first answers of the server come first; the names of a snippet take seconds at the first time anyway. What the next runs on macOS show is added to question 140.
+

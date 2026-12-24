@@ -669,7 +669,7 @@
     {
       "name": "server names: a saved file changes nothing",
       "file": "cli/src/ls-names.ts",
-      "text": "            openFiles(server).forEach(schedule);\n        }\n    });",
+      "text": "            openFiles(server).forEach(file => schedule(file));\n        }\n    });",
       "replacement": "        }\n    });",
       "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
     },
@@ -976,6 +976,13 @@
       "text": "        ...(run === undefined ? {} : {",
       "replacement": "        ...(calls < 0 ? {} : {",
       "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "server names: a snippet that is open at the start waits no longer than a key",
+      "file": "cli/src/ls-names.ts",
+      "text": "    openFiles(server).forEach(file => schedule(file, pauseAtTheStart));",
+      "replacement": "    openFiles(server).forEach(file => schedule(file));",
+      "command": "cd cli && npx vitest run test/ls-names-server.test.ts"
     }
   ]
 }

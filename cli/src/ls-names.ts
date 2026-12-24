@@ -359,9 +359,10 @@ export interface StateOfNames {
  * Lets a language server check and complete the names of tables and columns: when the author has typed in a snippet,
  * and has paused for a moment, the names that its parts meet are worked out, the findings about them are shown with
  * the other findings of the file, and completion gets the names. One file is worked on at a time, because a project
- * has one database. The editor is told with `migace/names` how far the names of a file are.
+ * has one database. The editor is told with `migace/names` how far the names of a file are. `pauseAtTheStart` is the
+ * pause for a snippet that is open when this starts.
  */
-export function showNames(server: StartedServer, names: NamesOfAnEditor, pause = 150): void {
+export function showNames(server: StartedServer, names: NamesOfAnEditor, pause = 150, pauseAtTheStart = 1500): void {
     const findings = server.migql.validation.NameFindings;
     const known = server.migql.lsp.NamesOfParts;
     const connection = server.shared.lsp.Connection;
@@ -402,7 +403,7 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
             connection?.console.error(`MIG-Ace could not work out the names of ${file}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
         }
     };
-    const schedule = (file: string): void => {
+    const schedule = (file: string, after = pause): void => {
         if (!file.endsWith(SNIPPET_ENDING)) {
             return;
         }
@@ -410,10 +411,12 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
         waiting.set(file, setTimeout(() => {
             waiting.delete(file);
             working = working.then(() => check(file));
-        }, pause));
+        }, after));
     };
-    onTyped(server, schedule);
-    openFiles(server).forEach(schedule);
+    onTyped(server, file => schedule(file));
+    // A snippet that is open already waits longer: the editor has just started the server and asks its first
+    // questions, and a database that starts takes a processor from the answers.
+    openFiles(server).forEach(file => schedule(file, pauseAtTheStart));
     onSaved(server, file => {
         // A snippet that is gone takes what was known about its names with it: a new file of its name starts without.
         if (file.endsWith(SNIPPET_ENDING) && !fs.existsSync(file)) {
@@ -424,7 +427,7 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
         }
         // The project file, a file of schema/, a release file and a baseline decide the names of every snippet that is open.
         if (/\.(yaml|sql)$/.test(file)) {
-            openFiles(server).forEach(schedule);
+            openFiles(server).forEach(file => schedule(file));
         }
     });
 }

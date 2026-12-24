@@ -217,4 +217,39 @@ describe('A language server that knows the names of a schema', () => {
         await until(() => (findings.of(uriOfFile(file)).length === 0 ? true : undefined));
         expect(server.migql.lsp.NamesOfParts.at(uriOfFile(file), 4)).toBeUndefined();
     });
+
+    test('a snippet that is open when the names start waits a moment longer: the first answers of the server come first', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const toServer = new PassThrough();
+        const fromServer = new PassThrough();
+        const server = startServer(toServer, fromServer);
+        const editor: MessageConnection = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
+        const states: Array<State & { at: number }> = [];
+        editor.onNotification('migace/names', (each: State) => states.push({ ...each, at: performance.now() }));
+        editor.listen();
+        await editor.sendRequest('initialize', { processId: process.pid, rootUri: uriOfFile(folder), workspaceFolders: [{ uri: uriOfFile(folder), name: 'project' }], capabilities: {} });
+        await editor.sendNotification('initialized', {});
+        await editor.sendNotification('textDocument/didOpen', { textDocument: { uri: uriOfFile(file), languageId: 'migql', version: 1, text: snippet('update orders set status = status') } });
+        // The editor asks something, so that the server has surely taken the file.
+        await editor.sendRequest('textDocument/hover', { textDocument: { uri: uriOfFile(file) }, position: { line: 0, character: 0 } });
+        const names = new NamesOfAnEditor(PGLITE, new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() }), { memory: () => 0 });
+        started.push(names);
+
+        const began = performance.now();
+        showNames(server, names, 20, 600);
+        while (!states.some(each => each.state === 'checked')) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        const typed = performance.now();
+        await editor.sendNotification('textDocument/didChange', { textDocument: { uri: uriOfFile(file), version: 2 }, contentChanges: [{ text: snippet('update orders set status = upper(status)') }] });
+        while (states.filter(each => each.state === 'checked').length < 1 || performance.now() - typed < 300) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+
+        expect(states[0].state).toBe('building');
+        expect(states[0].at - began).toBeGreaterThanOrEqual(590);
+        // What is typed later waits the usual moment only: the names were there again well within the 300 ms.
+        expect(server.migql.lsp.NamesOfParts.at(uriOfFile(file), 4)).toBeDefined();
+        editor.dispose();
+    });
 });
