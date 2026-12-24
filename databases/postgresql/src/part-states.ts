@@ -73,16 +73,20 @@ export async function openForNames(database: Database, schema: string, ledgerPre
 
 /**
  * The parts that the ledger of a database has as done, by the `uid` of their snippet: those whose last step ran.
- * A database without a ledger has none.
+ * A snippet that came with the install never runs, so all its parts count: `all`. A database without a ledger has none.
  */
-export async function doneParts(database: Database, schema: string, ledgerPrefix: string): Promise<Map<string, Set<string>>> {
-    const ledger = `${quoted(schema)}.${quoted(`${ledgerPrefix}part_run`)}`;
-    const done = new Map<string, Set<string>>();
-    if ((await database.query('select to_regclass($1) is not null as found', [ledger]))[0].found !== true) {
+export async function doneParts(database: Database, schema: string, ledgerPrefix: string): Promise<Map<string, Set<string> | 'all'>> {
+    const table = (name: string) => `${quoted(schema)}.${quoted(`${ledgerPrefix}${name}`)}`;
+    const done = new Map<string, Set<string> | 'all'>();
+    if ((await database.query('select to_regclass($1) is not null as found', [table('part_run')]))[0].found !== true) {
         return done;
     }
-    for (const row of await database.query(`select distinct snippet_uid, part from ${ledger} where state = 'done' and step = steps`)) {
-        done.set(String(row.snippet_uid), (done.get(String(row.snippet_uid)) ?? new Set<string>()).add(String(row.part)));
+    for (const row of await database.query(`select distinct snippet_uid, part from ${table('part_run')} where state = 'done' and step = steps`)) {
+        const parts = done.get(String(row.snippet_uid));
+        done.set(String(row.snippet_uid), (parts instanceof Set ? parts : new Set<string>()).add(String(row.part)));
+    }
+    for (const row of await database.query(`select uid from ${table('snippet')} where state = 'included'`)) {
+        done.set(String(row.uid), 'all');
     }
     return done;
 }

@@ -150,7 +150,12 @@ export class NamesOfAnEditor {
             look(release);
             return found;
         };
-        const options = (done: Map<string, Set<string>>): TimelineOptions => ({ ha, builtOn, done: (uid, names) => names.some(name => done.get(uid)?.has(name)) });
+        const options = (done: Map<string, Set<string> | 'all'>): TimelineOptions => ({
+            ha, builtOn, done: (uid, names) => {
+                const parts = done.get(uid);
+                return parts === 'all' || names.some(name => parts?.has(name));
+            },
+        });
 
         const dumps = baseline.files.map(each => fs.readFileSync(each, 'utf8'));
         const key = keyOf([STATE_FORMAT, project.engine.text, schema, prefix, ha, baseline.name, dumps, partsBefore(snippets, target, options(new Map())).map(each => each.run)]);

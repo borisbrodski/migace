@@ -232,9 +232,20 @@ describe('The parts that a ledger has as done', () => {
     test('are those whose last step ran, by the uid of their snippet; a database without a ledger has none', async () => {
         const database = await bookshop();
         expect(await doneParts(database, 'public', 'mig_')).toEqual(new Map());
-        await database.send(`create table mig_part_run (snippet_uid text, part text, state text, step integer, steps integer);
+        await database.send(`create table mig_snippet (uid text, state text);
+            create table mig_part_run (snippet_uid text, part text, state text, step integer, steps integer);
             insert into mig_part_run values ('01A', 'one', 'done', 1, 1), ('01A', 'two', 'done', 2, 2), ('01A', 'two', 'done', 1, 2), ('01A', 'half', 'done', 1, 2), ('01B', 'failed', 'failed', 1, 1), ('01C', 'x', 'done', 1, 1)`);
 
         expect(await doneParts(database, 'public', 'mig_')).toEqual(new Map([['01A', new Set(['one', 'two'])], ['01C', new Set(['x'])]]));
+    });
+
+    test('a snippet that came with the install never runs: every part of it counts, whatever its name', async () => {
+        const database = await bookshop();
+        await database.send(`create table mig_snippet (uid text, state text);
+            create table mig_part_run (snippet_uid text, part text, state text, step integer, steps integer);
+            insert into mig_snippet values ('01A', 'included'), ('01B', 'done'), ('01C', 'failed');
+            insert into mig_part_run values ('01B', 'one', 'done', 1, 1)`);
+
+        expect(await doneParts(database, 'public', 'mig_')).toEqual(new Map<string, Set<string> | 'all'>([['01A', 'all'], ['01B', new Set(['one'])]]));
     });
 });

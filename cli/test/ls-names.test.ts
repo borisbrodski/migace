@@ -12,7 +12,8 @@ const part = (name: string, ...lines: string[]) => [`  - ${name}:`, ...lines.map
 
 const opened: NamesOfAnEditor[] = [];
 function editor(): NamesOfAnEditor {
-    const names = new NamesOfAnEditor(PGLITE, new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() }));
+    // The process of a test holds more than a language server: the limit for the memory is tried by its own test.
+    const names = new NamesOfAnEditor(PGLITE, new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() }), { memory: () => 0 });
     opened.push(names);
     return names;
 }
@@ -235,6 +236,7 @@ describe('Switching the names off', () => {
         fs.appendFileSync(path.join(folder, 'migace.yaml'), '\neditor:\n  schema-state-seconds: 7\n');
         const asked: number[] = [];
         const names = new NamesOfAnEditor(PGLITE, projects(), {
+            memory: () => 0,
             timer: seconds => {
                 asked.push(seconds);
                 return { expired: Promise.resolve(), stop: () => undefined };

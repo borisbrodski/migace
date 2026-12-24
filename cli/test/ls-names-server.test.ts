@@ -27,7 +27,8 @@ async function editorWith(folder: string) {
     const fromServer = new PassThrough();
     const server = startServer(toServer, fromServer);
     const projects = new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() });
-    const names = new NamesOfAnEditor(PGLITE, projects);
+    // The process of a test holds more than a language server: the limit for the memory is not for it.
+    const names = new NamesOfAnEditor(PGLITE, projects, { memory: () => 0 });
     started.push(names);
     showProjectFindings(server, projects, 20);
     showNames(server, names, 20);
