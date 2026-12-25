@@ -108,6 +108,59 @@ The options of the address are passed to the driver untouched, so `sslmode`, `ss
 
 A command on a database writes a note, once, when its address is one of PostgreSQL, names a host that is not this computer, and has no `sslmode` of `require`, `verify-ca` or `verify-full` (and no `ssl=true`). The reason is in the note: without one of these the driver tries encryption and goes on without it where the server offers none.
 
+## The download, and a run of it on a real server
+
+- **The download** is built by the Java build: `migace-runner-<version>.zip` and `.tar.gz` in `clients/java/build/distributions/`, staged by `npm run stage` in `build/staging/runner/`. One folder: `bin/migace-runner` (a shell script that follows a link to itself, takes the Java of `JAVA_HOME` or of the path, and says which Java it needs when it finds none), `bin/migace-runner.bat`, `lib/` with the runner and the driver, and `README.txt`. The tar keeps the right to run the script; the rights and the order of the files do not follow the computer of the build. The folder of the files in the repository is `clients/java/src/download/`: a folder named `dist` is ignored by git, which the first try showed.
+- **A command without a script** takes `migration-script-pg.sql` of the folder of the run, or else of the folder of the download, which the start script names to the runner. So the developers put the three files of a release into the folder, and a host types no file name.
+- **The test** `tests/samples/runner-download.test.ts` unpacks the staged tar into an empty folder and lets the start script run `init`, `config`, `status`, an install, `start`, `finish` and `check` on a real PostgreSQL, with the scripts of two releases of the Spring Boot sample, built with the staged `mig`. It runs on the three systems; the samples job of the workflow gets a PostgreSQL on macOS and Windows for it. What was typed and printed goes to `build/download-report/transcript.txt`.
+
+**Found by that run,** on the first day that the commands met a real database:
+
+| What `status` said | What was wrong | Now |
+|---|---|---|
+| After the phase `start` of a release without a step of the phase `finish`: "Nothing is left to run." | The phase `finish` still has to run: it marks the database as finished. | "No part is left to run. The phase finish has not run yet: it marks the database as finished at this release." |
+| On an empty database: "Nothing is left to run." | An install is what is left. | "An install builds the schema of this script. No part runs then: each is recorded as included." The status query is not sent there. |
+| `check --output json` | It sent the script. The order of two lines was wrong, and a test of the unit caught it before the run. | It checks. |
+
+- **The JAR of an application** got the status query through the Gradle plugin, which copies the build folder of the script into `META-INF/migace/`. The plugin leaves the file out now, and a test of the plugin looks for it.
+
+## The page of the host (M9.6-AC-15)
+
+`website/src/pages/docs/host/command-line.md`, "Upgrading from a command line", is the first of the ways by hand in the path of the host, before the page for a cluster. Nine of its blocks have the comment `<!-- from the run of the download -->` before them; the test of the download finds the command of each block among the commands that it typed, and the lines of the block in what that command printed, in their order. The address of the database, the user, the folder and the digits of a fingerprint may differ. The examples of `migace-runner.yaml` on the page are held against the JSON Schema by the tests of the commands.
+
+## What is built, by criterion
+
+| Criterion | State |
+|---|---|
+| AC-01 the file, its schema, `init`, messages with file and line | built |
+| AC-02 the four sources, the secret in no output | built; the tests look for the value in everything that a run wrote |
+| AC-03 a secret in the file refused; a file that others can read is a warning | built |
+| AC-04 a command without a shell, its error output shown | built |
+| AC-05 the order of option, environment and file; `config` | built |
+| AC-06 the password and service files of PostgreSQL | found out and written down; a test of the server stage keeps it |
+| AC-07 encryption | built: the options pass, the example verifies the server, a note once |
+| AC-08 `status` | built, with the status query as a file of its own (question 156) |
+| AC-09 `start`, `finish`, `migrate` with the first line, the question, `--yes`, `--dry-run` | built |
+| AC-10 `check` | built |
+| AC-11 `--help` with an example, exit codes, `--output json` | built |
+| AC-12 outside a cluster | built |
+| AC-13 the download in `npm run stage` | built. **The task of the Gradle plugin that puts the script of the project into the archive is not built.** |
+| AC-14 the unpacked archive on a real PostgreSQL | built; it ran on Linux on the computer of the session, and the workflow has to show the other two systems |
+| AC-15 the page | built |
+
+Also still to do: the series of deliberate breaks for the tests of M9.6 that were written with their code in one step (the commands and `status`).
+
+## What was left out that a host of a large installation would ask for first
+
+1. **A list of the programs that a file may run.** `migace-runner.yaml` can name any program as the source of a password, as a kubeconfig can. Kubernetes 1.35 got a list of allowed credential plugins for this reason. The runner has none; it runs a command only from a file that the host named or that lies in the folder of the run or of the user.
+2. **A lock on a connection.** Nothing marks a connection as "production, ask twice", and nothing stops `migrate` where `start` and `finish` are meant. A key such as `confirm: by-name`, where the host types the name of the connection, would be cheap.
+3. **A record of who ran what.** The ledger records every run with its time and its script. It does not record the user of the computer, the name of the connection or the host name of the runner. A large installation wants these in the log of the run.
+4. **Many databases at once.** One command upgrades one database. A host of forty tenants writes a loop; `status` for a group of connections, as a table, is the first thing that such a host would ask for.
+5. **Certificates of clients and Kerberos.** They work as far as the options of the address carry them, and nothing was tried.
+6. **A Java in the download.** The download needs a Java that is installed. A host without one has to install it; an image of the runner for a container would bring it, and is not built.
+7. **A proxy or a tunnel.** A database behind a bastion needs a tunnel that the host opens before the command. The runner cannot open one.
+8. **`status` does not judge a condition.** A step under a condition is listed as one to run, and the script may leave it out.
+
 ## Sources
 
 - PostgreSQL, the password file: https://www.postgresql.org/docs/17/libpq-pgpass.html

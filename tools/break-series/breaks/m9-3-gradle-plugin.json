@@ -388,8 +388,8 @@
     {
       "name": "plugin: the resources take the folder of the proof",
       "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
-      "text": "resources.from(compile.flatMap { it.outputDir }) { it.into(RESOURCES) }",
-      "replacement": "resources.from(test.flatMap { it.outputDir }) { it.into(RESOURCES) }"
+      "text": "resources.from(compile.flatMap { it.outputDir }) {",
+      "replacement": "resources.from(test.flatMap { it.outputDir }) {"
     },
     {
       "name": "plugin: what a build writes is an input",
@@ -504,6 +504,12 @@
       "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/SystemPrograms.kt",
       "text": "if (connection is HttpURLConnection && connection.responseCode != HttpURLConnection.HTTP_OK) {",
       "replacement": "if (false) {"
+    },
+    {
+      "name": "plugin: the JAR carries the status query",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "                    it.exclude(\"*.status.sql\")\n",
+      "replacement": ""
     }
   ]
 }
