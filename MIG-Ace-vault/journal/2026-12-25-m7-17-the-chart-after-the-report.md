@@ -1,0 +1,70 @@
+---
+type: journal
+date: 2026-12-25
+milestones: [M7.17]
+---
+
+# M7.17 The chart after the report
+
+[M7.17](../specs/m7-17-the-chart-after-the-report.md) is in work. This note grows with every group of criteria.
+
+## The rename of a column in two phases (AC-11 to AC-16)
+
+Built. What a project sees is in the guide, [Zero-downtime upgrades](https://migace.openbrod.org/docs/zero-downtime), parts "Renaming a column" and "What MIG-Ace generates instead"; what the generator does is in `migql/constructs/column-rename/construct.md`.
+
+### Can a script hold a statement that the runners send outside a transaction? (AC-15)
+
+Yes, with the contract as it is. A statement has the attribute `outside-transaction`, a runner with autocommit sends it like any other, and the guard of the statement decides whether it is sent. The script has used this since M4.2 for `create index concurrently` of MigQL and since M4.7 for a `batch`. The step of a plan has `cleanup` for it: a try that did not end leaves a row `started` in the ledger, and the next run drops the invalid index before it builds again. So no runner changed, and the contract has no new kind of statement.
+
+What `create index concurrently` cannot be is a statement that code in the database puts together: PostgreSQL refuses it in a function and in a `do`. That is why the indexes are read from `schema/` when the script is built.
+
+### What is built
+
+- **The order of the phase `start`** (AC-14): the new column; the function and the trigger; the indexes and unique constraints; the foreign keys, not valid yet; the copy in portions; the validation of the foreign keys; the mandatory rule in its four steps. The phase `finish` is one step, as before.
+- **Indexes and unique constraints from `schema/`** (AC-15): `migql/generators/postgresql/column-indexes.ts` reads the statements of an install with PostgreSQL's parser: `create index`, the constraints of `create table` and of `alter table … add constraint`. An index counts when the new column is among its columns, also those of `include`, and no expression and no condition of it uses the column. Its text is taken from the word `on` as the author wrote it. A name that the statement does not give is the one that PostgreSQL chooses (`<table>_<columns>_idx`, `_key`), shortened as PostgreSQL shortens it; tried against PGlite.
+- **Names between the phases**: `<prefix>n_` and 24 characters of the MD5 digest of the name in `schema/`. The old column may still hold that name. The phase `finish` gives the names of `schema/`.
+- **Every index of a part of the phase `start`** (AC-15): `create index` of MigQL gets `concurrently`, and `alter table … add constraint … unique` becomes the index, built with `concurrently`, and the constraint from it.
+- **The refusals** (AC-11): a check constraint that uses the column, and an index that uses it in an expression or in its condition. The catalog keeps the expressions and the condition of an index as trees; the step looks for the number of the column in their text (`:varattno <n> `). Tried on PGlite 18 and PostgreSQL 14.
+- **The warning of the build** (AC-12): for a unique constraint and for a unique index of `schema/` that is `deferrable` or `nulls not distinct`.
+- **The hints** (AC-16): `migql/src/constructs/generated-instead.ts` holds the four texts. The editor shows them as information at the operation (`migql.generated-instead`), `mig compile` prints them as `note:` once for a part, and a test holds that the page of the guide has the same words.
+
+### The times (AC-14, AC-15)
+
+`migql/test/server/indexes-while-writing.test.ts`: a table of a million rows with an index and a unique constraint on the column; a second session updates one row after the other with the old name of the column while the phase `start` runs. A third session asks every 5 ms whether the writer waits for a lock, and behind which statement. Measured on PostgreSQL 14 of this computer, three runs each:
+
+| | The phase `start` | The longest write | Behind what it waited |
+|---|---|---|---|
+| Before: the indexes after the copy, built under the ordinary lock | 12.3 to 13.6 s | 887, 943, 994 ms | the build of the index |
+| After: the indexes on the empty column, built with `concurrently` | 12.9 to 14.5 s | 106, 110, 137 ms | one portion of the copy, which holds its rows until it commits |
+
+The steps of one run after the change: the column and the trigger 3 ms; the index 688 ms and the unique index 330 ms, during which no write waited; the copy 11.7 s; the mandatory rule 62 ms. An index of the author on the same table (`create index` in a part of the phase `start`): 0.5 s, 6,000 writes meanwhile, the longest took 2 ms.
+
+The test fails when a write takes as long as the lock limit of a part, 5 s. The numbers are printed as lines `MEASURED`, so the log of the workflow has them for PostgreSQL 18.
+
+A run of the same test next to the whole server stage once showed a write of 1,044 ms that waited for no lock: the disk was busy. The watcher of locks is there to tell the two apart.
+
+### A build that is broken in the middle (AC-15)
+
+The same file: a session that holds an old view of the database makes the build wait before its last step, when the index is in the catalog and not valid; the session of the run is ended there. The index stays, not valid, and the step stays `started`. The next run marks the try `abandoned`, drops the index, builds it, and does the ten steps behind it. `if not exists` alone would have kept the invalid index: the cleanup is what makes the second run right.
+
+### The proof on PGlite
+
+`mig test` runs these statements too. PGlite has one session, so its proof shows that they run and what they leave, not that nobody waits. The editor, which runs the parts of a snippet in one transaction, takes `concurrently` out of the statement, as it did before (`part-states.ts`).
+
+### Choices of the session
+
+Each of them is in question 150.
+
+1. **How the author does it by hand** (AC-11). The criterion says: "a part that adds the constraint or the index for the new column, written by the author, then the rename, which takes what exists already". A constraint for the new column needs the new column. So the author's part adds the column too, and the rename takes a column that is there. It takes it only when it has the type and the collation of the old one and holds no value in any row: a rename to the name of a column with data would overwrite that data with the copy. Before M7.17 a new name that was taken was always an error.
+2. **What "the author did it" means.** The rename cannot compare two conditions. It stops when the old column has a check constraint and the new one has none, and the same for an index with an expression or a condition. With one of each kind on the new column it goes on. The comparison with `schema/` at the end of `mig test` shows a constraint that is missing or wrong.
+3. **The steps of a part follow from `schema/`.** A rename has one more step for every index. So the script of a later release can give a part that a database has run more steps, or fewer, and a step that the ledger does not know as done would run: the phase `finish` a second time. In a script with phases a part now counts as done when its last step is done, whatever number that step had (`migace_begin`). The script without phases is byte for byte what it was. Found by the scenario of the switching manual, whose walk from 1.3.0 failed.
+4. **The plan of a release has the plain forms.** The way to a release is the past and runs in one go with nobody writing (`stopped` in the options of the compiler). The rename there is `alter table … rename column`, which keeps every index and constraint exactly, also those that `schema/` no longer has. With choice 3 the script of the working tree takes such a database.
+5. **A database that jumps over releases.** The rename builds what the `schema/` of the newest release gives the column. A later snippet may have made the same index; then the phase `finish` of the rename drops its own one and keeps that one. The other direction is not solved: a later snippet that drops an index which the `schema/` of today no longer has finds no such index after a rename in phases. The walk of `mig test` from the older release fails with that message, so it does not ship unseen.
+6. **Foreign keys** are still copied from the catalog, now as `not valid` before the copy and validated behind it, under a lock that lets everybody write. A foreign key that the author left not valid stays so.
+7. **What is not built this way:** the index of a primary key that a part adds, the index of `unique` in `add column`, and an index in native SQL, which is sent as written. The guide says so for native SQL.
+8. **A note of `mig compile` is for a snippet that no release has.** A released snippet would print it with every build for ever.
+9. **`nulls not distinct` on a unique index** is lost like on a constraint, with the same warning. The criterion names the constraint only.
+
+### Checks
+
+Not run on PostgreSQL 15 or newer here: this computer has 14, so the tests of the server stage were dry-run on it, and the workflow runs them on 18.

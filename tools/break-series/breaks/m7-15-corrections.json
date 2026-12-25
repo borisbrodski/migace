@@ -186,8 +186,8 @@
     {
       "name": "released plan: its snippets are those of a rolling upgrade",
       "file": "migql/generators/postgresql/released-plan.ts",
-      "text": "releases: reached, ranBeforeRolling })).plan",
-      "replacement": "releases: reached })).plan",
+      "text": "releases: reached, ranBeforeRolling, stopped: true })).plan",
+      "replacement": "releases: reached, stopped: true })).plan",
       "command": "cd migql && npx vitest run test/releases test/plan/released-objects.test.ts test/plan/released-plan.test.ts"
     },
     {

@@ -23,10 +23,13 @@ export function compileCommand(databases: DatabaseProvider): Command {
         async run(invocation: Invocation) {
             const project = await projectOf(invocation, databases);
             const paint = painter(project.color);
-            const plan = await planOf(project, invocation, paint);
-            if (!plan) {
+            const compiled = await compiledOf(project, invocation, paint);
+            if (!compiled) {
                 return EXIT.problem;
             }
+            const { plan } = compiled;
+            // Where the script holds something else than a part says: said once for the part, and by this command only.
+            compiled.notes.forEach(note => invocation.environment.stderr.write(`${note}\n`));
             const output = invocation.options.get('output') as string | undefined;
             const script = writeScript(plan);
             const { file, fingerprint } = writeScriptFiles(script, project, invocation, plan.ha);
@@ -95,7 +98,7 @@ export async function planOf(project: Project, invocation: Invocation, paint: Pa
 
 /** The plan of a project as `planOf` gives it, with the snippets it was compiled from. */
 export async function compiledOf(project: Project, invocation: Invocation, paint: Painter, warnings = true, guard: GuardLevel = 'warning', revision?: string):
-    Promise<{ plan: Plan, loaded: LoadedProject } | undefined> {
+    Promise<{ plan: Plan, loaded: LoadedProject, notes: string[] } | undefined> {
     const { stderr } = invocation.environment;
     const gathered = await gather(project, guard);
     const print = (kind: 'error' | 'warning', message: Message) =>
@@ -107,7 +110,7 @@ export async function compiledOf(project: Project, invocation: Invocation, paint
         gathered.warnings.forEach(message => print('warning', message));
     }
     gathered.errors.forEach(message => print('error', message));
-    return gathered.compiled;
+    return gathered.compiled && { ...gathered.compiled, notes: gathered.notes.map(note => `${gathered.relative(note)}:${note.line}:${note.column}: note: ${note.message}`) };
 }
 
 /** What a project has to say before its script is written: the plan when there is one, and the findings in the order of the files and places. */
@@ -117,6 +120,8 @@ export interface Gathered {
     loaded: LoadedProject;
     errors: Message[];
     warnings: Message[];
+    /** Where the script holds something else than a part says, in a project with rolling upgrades. No findings: a command that builds the script may say them. */
+    notes: Message[];
     /** A name on the list of accepted triggers that no trigger has: perhaps the trigger was renamed, and the new one is not looked at. */
     triggersGone?: { where: string, message: string };
     /** The file of a finding, relative to the project folder, with `/`. */
@@ -179,6 +184,7 @@ export async function gather(project: Project, guard: GuardLevel, loaded?: Loade
         loaded,
         errors: sorted([...errors, ...guarded], relative),
         warnings: sorted([...ofSnippets, ...(compiled?.findings ?? [])], relative),
+        notes: sorted(compiled?.notes ?? [], relative),
         ...(triggersGone ? { triggersGone } : {}),
         relative,
         absolute,

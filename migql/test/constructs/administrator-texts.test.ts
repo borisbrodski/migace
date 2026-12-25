@@ -22,13 +22,19 @@ describe('The text for administrators of a construct', () => {
 
 // M7.12-AC-05, M7.12-AC-07: an action that carries both phases does something else than its plain form
 describe('The text for administrators of a construct in a rolling upgrade', () => {
-    test('is the section "For administrators, in a rolling upgrade" of the constructs that are generated in two phases, and of no other', () => {
-        expect(Object.keys(ADMINISTRATOR_TEXTS_IN_PHASES)).toEqual(['alter-table-drop-column', 'column-rename']);
-        expect(ADMINISTRATOR_TEXTS_IN_PHASES['column-rename']).toMatch(/^In the phase start/);
-        expect(ADMINISTRATOR_TEXTS_IN_PHASES['alter-table-drop-column']).toMatch(/^In the phase start/);
+    test('is the section "For administrators, in a rolling upgrade" of the constructs that are generated in another form there, and of no other', () => {
+        expect(Object.keys(ADMINISTRATOR_TEXTS_IN_PHASES)).toEqual(['alter-table-add-constraint', 'alter-table-drop-column', 'column-rename', 'create-index']);
         for (const text of Object.values(ADMINISTRATOR_TEXTS_IN_PHASES)) {
             expect(text).not.toMatch(/\n/);
-            expect(text).toMatch(/In the phase finish/);
+        }
+        // An action that carries both phases says what each of them does.
+        for (const construct of ['column-rename', 'alter-table-drop-column']) {
+            expect(ADMINISTRATOR_TEXTS_IN_PHASES[construct]).toMatch(/^In the phase start/);
+            expect(ADMINISTRATOR_TEXTS_IN_PHASES[construct]).toMatch(/In the phase finish/);
+        }
+        // M7.17-AC-15: an index is built while the application writes.
+        for (const construct of ['create-index', 'alter-table-add-constraint']) {
+            expect(ADMINISTRATOR_TEXTS_IN_PHASES[construct]).toMatch(/concurrently/);
         }
     });
 

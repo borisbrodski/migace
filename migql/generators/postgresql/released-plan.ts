@@ -34,7 +34,8 @@ export async function releasedPlan(releases: ReleaseSet, release: string, option
     const loaded = await loadSnippetTexts(records.flatMap(record => record.text ?? []));
     // What the release and the releases before it shipped: a release after it says nothing about a database at this one.
     const reached = new ReleaseSet(releases.files.filter(each => releases.upTo(release).includes(each.release)));
-    // The way to a release is the past: no rolling upgrade runs its snippets, whatever they take away for a time.
+    // The way to a release is the past: no rolling upgrade runs its snippets, whatever they take away for a time,
+    // and they run in one go, in the form for a stopped application.
     const ranBeforeRolling = new Set(records.map(record => record.uid));
-    return { plan: (await compileProject(loaded, { ...options, schemaFolder: undefined, schema, releases: reached, ranBeforeRolling })).plan, lacking };
+    return { plan: (await compileProject(loaded, { ...options, schemaFolder: undefined, schema, releases: reached, ranBeforeRolling, stopped: true })).plan, lacking };
 }

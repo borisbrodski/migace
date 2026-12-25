@@ -1,12 +1,12 @@
 import type { GeneratorManager } from 'langium-tools/generator';
 import type { ColumnValue, InsertEntry, Part, Snippet, UpsertEntry } from '../../src/generated/ast.js';
-import { isActionEntry, isAlterTable, isDoEntry, isDropColumn, isInsertEntry, isIntoEntry, isKeyEntry, isNativeEntry, isRowsEntry, isUpsertEntry, isValuesEntry } from '../../src/generated/ast.js';
+import { isActionEntry, isAddConstraint, isAlterTable, isCreateIndex, isDoEntry, isDropColumn, isUnique, isInsertEntry, isIntoEntry, isKeyEntry, isNativeEntry, isRowsEntry, isUpsertEntry, isValuesEntry } from '../../src/generated/ast.js';
 import { nameEntry, partsOf } from '../../src/model/snippet.js';
 import { action } from './actions.js';
 import { conditionsOf } from './conditions.js';
 import { expression } from './expressions.js';
 import { name } from './names.js';
-import { type Context, dropColumnInPhases, NotGeneratedYet, statement, type Step } from './statements.js';
+import { type Context, dropColumnInPhases, NotGeneratedYet, statement, type Step, uniqueInPhases } from './statements.js';
 
 export { type Context, NotGeneratedYet, type Step };
 
@@ -57,6 +57,13 @@ export function generateSteps(part: Part, context: Context = {}): Step[] {
             const written = entry.statement;
             if (context.phases && isAlterTable(written) && isDropColumn(written.action)) {
                 return dropColumnInPhases(written.table, written.action.column);
+            }
+            // With the application running, an index is built in the way that lets it write.
+            if (context.phases && isCreateIndex(written)) {
+                return [statement({ ...written, concurrently: true })];
+            }
+            if (context.phases && isAlterTable(written) && isAddConstraint(written.action) && isUnique(written.action.constraint.rule)) {
+                return uniqueInPhases(written.table, written.action.constraint.name, written.action.constraint.rule.columns);
             }
             return [statement(written)];
         }

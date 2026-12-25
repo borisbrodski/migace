@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { DatabaseProvider } from '@openbrod/migace-core';
-import { compilePlan, loadProject } from '@openbrod/migace-migql';
+import { compilePlan, generatedInsteadText, loadProject } from '@openbrod/migace-migql';
 import { fingerprintOf, PGLITE, writeScript } from '@openbrod/migace-postgresql';
 import { compileCommand } from '../src/compile-command.js';
 import { bookshopCopy, folderWith, mig } from './support.js';
@@ -179,6 +179,22 @@ describe('mig compile', () => {
         const withHa = await mig(['compile'], { cwd: project({ ...finish, 'migace.yaml': 'ha:\n  enabled: true\n' }) });
         expect(withHa.stderr).toBe('');
         expect(withHa.code).toBe(0);
+    });
+
+    // M7.17-AC-16
+    test('with ha.enabled it prints a note for a part that is generated in another form than it says, once for the part, and none without ha.enabled', async () => {
+        const files = { 'migrations/20260303-0900-b.migql.yaml': SNIPPET('20260303-0900-b', '01JG0000000000000000000002',
+            '  - index:', '      do: create index ix_orders_total on orders (total)', '  - drop:', '      do: alter table orders drop column note') };
+
+        const withHa = await mig(['compile'], { cwd: project({ ...files, 'migace.yaml': 'ha:\n  enabled: true\n' }) });
+
+        expect(withHa.code).toBe(0);
+        expect(withHa.stderr.split('\n')).toEqual([
+            `migrations/20260303-0900-b.migql.yaml:4:5: note: ${generatedInsteadText('create-index')}`,
+            `migrations/20260303-0900-b.migql.yaml:6:5: note: ${generatedInsteadText('drop-column')}`,
+            '',
+        ]);
+        expect((await mig(['compile'], { cwd: project(files) })).stderr).toBe('');
     });
 
     // M7.8, choice 5; the list comes from the release files: M7.9-AC-14 in ha.test.ts

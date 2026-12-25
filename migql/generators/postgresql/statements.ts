@@ -1,6 +1,7 @@
 import type {
     AlterTable, ColumnChange, ColumnConstraint, ColumnDefinition, ConstraintRule, Delete, Expression, Statement, TableConstraint, DeleteRule, Update
 } from '../../src/generated/ast.js';
+import { chosenName, type ColumnIndexes } from './column-indexes.js';
 import { dataType, expression, select } from './expressions.js';
 import { name } from './names.js';
 import { deleteRuleText } from '../../src/actions/parameters.js';
@@ -28,6 +29,8 @@ export interface Context {
     phases?: boolean;
     /** The prefix of the names of the ledger tables. What MIG-Ace creates for the time between the phases carries it. Default: `mig_`. */
     prefix?: string;
+    /** With `phases`: the indexes and the unique constraints that `schema/` gives a column. Default: none. */
+    indexesOf?: (table: string, column: string) => ColumnIndexes;
 }
 
 /**
@@ -39,6 +42,31 @@ export function dropColumnInPhases(table: string, column: string): Step[] {
     return [
         { sql: `alter table ${name(table)} alter column ${name(column)} drop not null` },
         { sql: `alter table ${name(table)} drop column ${name(column)}`, phase: 'finish' },
+    ];
+}
+
+/**
+ * An index that is built while the application writes: PostgreSQL then takes no lock that blocks a write, and wants
+ * the statement outside a transaction. A try that did not end leaves an index that is not valid, which goes before
+ * the next try. `words` are what stands between `concurrently` and `on`.
+ */
+export function indexWhileWriting(index: string, unique: boolean, words: string, definition: string): Step {
+    return {
+        sql: `create ${unique ? 'unique ' : ''}index concurrently ${words}${index} ${definition}`,
+        outsideTransaction: true,
+        cleanup: `drop index if exists ${index}`,
+    };
+}
+
+/**
+ * A unique constraint in a rolling upgrade: its index is built first, while the application writes, and the
+ * constraint takes the index. A constraint without a name gets the one that PostgreSQL would choose.
+ */
+export function uniqueInPhases(table: string, constraint: string | undefined, columns: string[]): Step[] {
+    const index = name(constraint ?? chosenName(table, columns, 'key'));
+    return [
+        indexWhileWriting(index, true, '', `on ${name(table)} (${names(columns)})`),
+        { sql: `alter table ${name(table)} add constraint ${index} unique using index ${index}` },
     ];
 }
 

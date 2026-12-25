@@ -856,8 +856,10 @@ ${ha ? `    -- A run of one phase leaves the parts of the other out.
         where exists (select 1 from ${t('part_run')} r where r.snippet_uid = p_uid and r.part = old)
             and not exists (select 1 from ${t('log')} l where l.event = 'renamed' and l.snippet_name = p_snippet and l.part = p_part and l.message = old);
     end if;
-    select r.checksum into v_done from ${t('part_run')} r
-    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' order by r.id desc limit 1;
+${ha ? `    -- A part whose last step is done is done, whatever number that step had: the steps of a rename follow from the
+    -- indexes of schema/, so the script of a later release may give a part that has run more steps, or fewer.
+` : ''}    select r.checksum into v_done from ${t('part_run')} r
+    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and ${ha ? '(r.step = p_step or r.step = r.steps)' : 'r.step = p_step'} and r.state = 'done' order by r.id desc limit 1;
     if found then
         if p_step = p_steps and v_done <> p_checksum then
             raise notice '%, part %: already done, in another version than this script has (ran %, now %)', p_snippet, p_part, v_done, p_checksum;

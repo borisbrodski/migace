@@ -262,14 +262,14 @@
     {
       "name": "plan: the settings of the project are dropped",
       "file": "migql/generators/postgresql/released-plan.ts",
-      "text": "{ ...options, schemaFolder: undefined, schema, releases: reached, ranBeforeRolling }",
-      "replacement": "{ schema, releases: reached, ranBeforeRolling }"
+      "text": "{ ...options, schemaFolder: undefined, schema, releases: reached, ranBeforeRolling, stopped: true }",
+      "replacement": "{ schema, releases: reached, ranBeforeRolling, stopped: true }"
     },
     {
       "name": "plan: the objects of the release are dropped",
       "file": "migql/generators/postgresql/released-plan.ts",
-      "text": "{ ...options, schemaFolder: undefined, schema, releases: reached, ranBeforeRolling }",
-      "replacement": "{ ...options, schemaFolder: undefined, releases: reached, ranBeforeRolling }"
+      "text": "{ ...options, schemaFolder: undefined, schema, releases: reached, ranBeforeRolling, stopped: true }",
+      "replacement": "{ ...options, schemaFolder: undefined, releases: reached, ranBeforeRolling, stopped: true }"
     },
     {
       "name": "objects: without their comments and grants",

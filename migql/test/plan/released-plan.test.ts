@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { PlanError } from '../../generators/postgresql/plan.js';
+import { compileProject, PlanError } from '../../generators/postgresql/plan.js';
 import { releaseObjectsOf } from '../../generators/postgresql/released-objects.js';
 import { releasedPlan } from '../../generators/postgresql/released-plan.js';
 import { readSchemaFolder } from '../../generators/postgresql/schema-folder.js';
@@ -220,5 +220,34 @@ describe('The plan of a release in a project with rolling upgrades', () => {
 
         expect(lacking).toEqual([]);
         expect(plan!.snippets.map(snippet => snippet.name)).toEqual(['20260302-0900-customer-loyalty']);
+    });
+
+    // M7.17-AC-15: the way to a release runs in one go, with the application stopped
+    test('has every part in the form for a stopped application: a rename is one statement that keeps what the column has, and a drop and an index are as written', async () => {
+        const folder = folderWith({ [LOYALTY]: lines('migration: 20260302-0900-customer-loyalty', 'uid: 01JF2A6QW3ZK8M4T7R9B5X0C1D', 'parts:',
+            '  - rename:', '      column-rename: { table: customer, from: mail, to: email }',
+            '  - drop:', '      do: alter table customer drop column note',
+            '  - index:', '      do: create index ix_customer_email on customer (email)',
+            '  - later:', '      do: alter table customer drop column fax', '      phase: finish') });
+        fs.mkdirSync(path.join(folder, 'schema'));
+        await release(folder, '1.1.0');
+
+        const { plan } = await releasedPlan(releasesOf(folder), '1.1.0', { ha: true });
+
+        expect(steps(plan!)).toEqual(['20260302-0900-customer-loyalty: alter table customer rename column mail to email; alter table customer drop column note; '
+            + 'create index ix_customer_email on customer (email); alter table customer drop column fax']);
+        expect(plan!.snippets[0].parts.map(part => part.phase)).toEqual([undefined, undefined, undefined, 'finish']);
+    });
+
+    // M7.17-AC-16
+    test('a snippet that a release has gets no note about what is generated in another form: the note is for the author of a new part', async () => {
+        const folder = folderWith({ [LOYALTY]: loyalty('alter table customer drop column fax') });
+        fs.mkdirSync(path.join(folder, 'schema'));
+        await release(folder, '1.1.0');
+        write(folder, { [REVIEW]: lines('migration: 20260309-1400-review-table', 'uid: 01JF4C9S2M7H5K3P8V6N1Y0E4R', 'parts:', '  - drop:', '      do: alter table customer drop column note') });
+
+        const { notes } = await compileProject(await loadProject(path.join(folder, 'migrations')), { ha: true, releases: releasesOf(folder) });
+
+        expect(notes.map(note => note.file)).toEqual(['20260309-1400-review-table.migql.yaml']);
     });
 });

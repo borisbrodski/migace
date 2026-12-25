@@ -21,3 +21,7 @@ alter table <table> add constraint <name> foreign key (<columns>) references <ta
 ## For administrators
 
 A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.
+
+## For administrators, in a rolling upgrade
+
+The index of a unique constraint is built first, with `create unique index concurrently` outside a transaction: the application writes while the table is read twice. The constraint then takes that index under an ACCESS EXCLUSIVE lock held for a moment. A build that did not end leaves an invalid index, which the next run drops before it tries again.

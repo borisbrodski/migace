@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { URI } from 'langium';
 import { NodeFileSystem } from 'langium/node';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -8,6 +9,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import type { CodeAction } from 'vscode-languageserver';
 import { DiagnosticSeverity } from 'vscode-languageserver';
 import { createMigqlServices } from '../../src/migql-module.js';
+import { GENERATED_INSTEAD, GENERATED_INSTEAD_PAGE } from '../../src/constructs/generated-instead.js';
 import { IssueCodes } from '../../src/validation/migql-validator.js';
 import { lines } from '../support.js';
 
@@ -45,7 +47,7 @@ async function inEditor(parts: string[], projectFile: string | 'no project' = RO
         textDocument: { uri: document.textDocument.uri }, range: diagnostics[0].range, context: { diagnostics: [diagnostics[0]] },
     }) as CodeAction[];
     return {
-        shown: diagnostics.map(each => `${each.range.start.line + 1}:${each.range.start.character + 1} ${each.severity === DiagnosticSeverity.Warning ? 'warning' : 'error'}: ${each.message}`),
+        shown: diagnostics.map(each => `${each.range.start.line + 1}:${each.range.start.character + 1} ${each.severity === DiagnosticSeverity.Warning ? 'warning' : each.severity === DiagnosticSeverity.Information ? 'information' : 'error'}: ${each.message}`),
         codes: diagnostics.map(each => each.code),
         titles: actions.map(action => action.title),
         fixed: TextDocument.applyEdits(document.textDocument, actions[0]?.edit?.changes?.[document.textDocument.uri] ?? []),
@@ -113,14 +115,14 @@ describe('The simple checks of a start part in a project with rolling upgrades',
         expect((await inEditor(part('drop-archive', 'do: drop table order_archive', 'phase: finish'))).shown).toEqual([]);
     });
 
-    test('what the build spreads over the two phases itself has none: the drop of a column, and the action column-rename', async () => {
-        expect((await inEditor(part('drop', 'do: alter table orders drop column note'))).shown).toEqual([]);
-        expect((await inEditor(part('rename', 'column-rename: { table: orders, from: note, to: remark }'))).shown).toEqual([]);
+    test('what the build spreads over the two phases itself has no warning: the drop of a column, and the action column-rename', async () => {
+        expect((await inEditor(part('drop', 'do: alter table orders drop column note'))).shown.filter(each => each.includes('warning'))).toEqual([]);
+        expect((await inEditor(part('rename', 'column-rename: { table: orders, from: note, to: remark }'))).shown.filter(each => each.includes('warning'))).toEqual([]);
     });
 
     test('statements that take nothing away have none', async () => {
         expect((await inEditor([
-            ...part('add', 'do: alter table orders add column note varchar(200)'), ...part('index', 'do: create index ix_orders_note on orders (note)'),
+            ...part('add', 'do: alter table orders add column note varchar(200)'), ...part('index', 'do: create index concurrently ix_orders_note on orders (note)'),
             ...part('optional', 'do: alter table orders alter column note drop not null'), ...part('fill', "do: update orders set note = 'none' where note is null"),
         ])).shown).toEqual([]);
     });
@@ -169,5 +171,51 @@ describe('Quick fix: the phase finish for a part', () => {
         const { fixed } = await inEditor([...part('drop-archive', 'do: |', '  drop table', '    order_archive'), ...part('next', 'do: delete from orders')]);
 
         expect(fixed).toBe(lines(...HEAD, ...part('drop-archive', 'do: |', '  drop table', '    order_archive', 'phase: finish'), ...part('next', 'do: delete from orders')));
+    });
+});
+
+// M7.17-AC-16
+describe('Where a project with rolling upgrades gets something else than the part says', () => {
+    const SEE = ` See ${GENERATED_INSTEAD_PAGE}`;
+
+    test('the editor says so at the operation, as information: what is generated, why, and where the documentation says more', async () => {
+        expect((await inEditor(part('rename', 'column-rename: { table: orders, from: note, to: remark }'))).shown).toEqual([`5:7 information: ${GENERATED_INSTEAD['column-rename']}${SEE}`]);
+        expect((await inEditor(part('drop', 'do: alter table orders drop column note'))).shown).toEqual([`5:11 information: ${GENERATED_INSTEAD['drop-column']}${SEE}`]);
+        expect((await inEditor(part('index', 'do: create unique index ix_orders_note on orders (note)'))).shown).toEqual([`5:11 information: ${GENERATED_INSTEAD['create-index']}${SEE}`]);
+        expect((await inEditor(part('unique', 'do: alter table orders add constraint uq_note unique (note)'))).shown).toEqual([`5:11 information: ${GENERATED_INSTEAD['add-unique']}${SEE}`]);
+    });
+
+    test('the finding has a code of its own, and no quick fix', async () => {
+        const { codes, titles } = await inEditor(part('drop', 'do: alter table orders drop column note'));
+
+        expect(codes).toEqual([IssueCodes.GeneratedInstead]);
+        expect(titles).toEqual([]);
+    });
+
+    test('nothing is said where the part is generated as written: in the phase finish, for an index that the author builds concurrently, and for every other statement', async () => {
+        expect((await inEditor(part('drop', 'do: alter table orders drop column note', 'phase: finish'))).shown).toEqual([]);
+        expect((await inEditor(part('index', 'do: create index ix_orders_note on orders (note)', 'phase: finish'))).shown).toEqual([]);
+        expect((await inEditor(part('index', 'do: create index concurrently ix_orders_note on orders (note)'))).shown).toEqual([]);
+        expect((await inEditor(part('optional', 'do: alter table orders alter column note drop not null'))).shown).toEqual([]);
+        expect((await inEditor(part('add', 'do: alter table orders add column note varchar(200)'))).shown).toEqual([]);
+    });
+
+    test('nothing is said without rolling upgrades, and nothing by a command', async () => {
+        const drop = part('drop', 'do: alter table orders drop column note');
+
+        expect((await inEditor(drop, 'dialects: [postgresql]\n')).shown).toEqual([]);
+        expect((await inEditor(drop, ROLLING, false)).shown).toEqual([]);
+    });
+
+    test('each text is one or two sentences of its own, and the page of the documentation has the same words', () => {
+        const page = fs.readFileSync(fileURLToPath(new URL('../../../website/src/pages/docs/zero-downtime.md', import.meta.url)), 'utf8');
+
+        // The page gives a heading its words in small letters with hyphens as its place.
+        expect('## What MIG-Ace generates instead'.slice(3).toLowerCase().replace(/ /g, '-')).toBe(GENERATED_INSTEAD_PAGE.split('#')[1]);
+        expect(page).toContain('\n## What MIG-Ace generates instead\n');
+        for (const text of Object.values(GENERATED_INSTEAD)) {
+            expect(text).toMatch(/^In a project with rolling upgrades /);
+            expect(page).toContain(text.replace(/"/g, '`'));
+        }
     });
 });

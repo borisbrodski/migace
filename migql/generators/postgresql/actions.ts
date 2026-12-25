@@ -15,7 +15,7 @@ export function action(entry: ActionEntry, context: Context = {}): Step[] {
     switch (actionName(entry)) {
         case 'column-set-not-null': return setNotNull(table, named('column'));
         case 'column-rename': return context.phases
-            ? renameColumnInPhases(table, named('from'), named('to'), context.prefix ?? 'mig_')
+            ? renameColumnInPhases(table, named('from'), named('to'), context.prefix ?? 'mig_', context.indexesOf?.(table, named('to')))
             : [{ sql: `alter table ${name(table)} rename column ${name(named('from'))} to ${name(named('to'))}` }];
         case 'column-ensure': return [{
             sql: ensureColumn(table, named('column'), asType(parameter(entry, 'type'))!, parameter(entry, 'default'), asBoolean(parameter(entry, 'not-null')) ?? false),

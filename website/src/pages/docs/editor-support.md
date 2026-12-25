@@ -100,7 +100,9 @@ which they may still use. "mig test" decides: when its proof of the rolling upgr
 the phase finish.
 ```
 
-These are hints, and only the editor gives them. The [proof](/docs/zero-downtime/) of `mig test` decides. The drop of a column and the action `column-rename` get no hint: MIG-Ace spreads them over the two phases itself.
+These are hints, and only the editor gives them. The [proof](/docs/zero-downtime/) of `mig test` decides. The drop of a column and the action `column-rename` get no such hint: MIG-Ace spreads them over the two phases itself.
+
+Where MIG-Ace generates something else than the part says, the editor tells you so, as an information at the operation: at `column-rename`, at the drop of a column, and at a `create index` or a unique constraint in a start part, whose index is built with `concurrently`. The text says what is generated and why. `mig compile` prints the same once for a part, as a note; see [What MIG-Ace generates instead](/docs/zero-downtime/#what-mig-ace-generates-instead).
 
 ## Quick fixes
 

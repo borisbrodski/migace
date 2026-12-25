@@ -6,6 +6,7 @@ export { definitionsOf, definitionsOfObjects, releaseObjectsOf, schemaOfRelease 
 export { releasedPlan, type ReleasedPlan } from '../generators/postgresql/released-plan.js';
 export { columnsOfCheck, valueForChecks } from '../generators/postgresql/check-values.js';
 export { ADMINISTRATOR_TEXTS } from './constructs/administrator-texts.js';
+export { GENERATED_INSTEAD, GENERATED_INSTEAD_PAGE, generatedInsteadText } from './constructs/generated-instead.js';
 export { expressionProblem, statementProblem } from './expression-check.js';
 export { writtenName } from './written-name.js';
 export { guard, type GuardFinding, type GuardSnippet, messageOf, type ReleasedRecord, ReleaseSet, toRelease } from './releases/guard.js';

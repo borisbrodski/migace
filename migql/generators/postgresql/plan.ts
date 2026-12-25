@@ -8,12 +8,14 @@ import {
 } from '../../src/generated/ast.js';
 import { ADMINISTRATOR_TEXTS, ADMINISTRATOR_TEXTS_IN_PHASES } from '../../src/constructs/administrator-texts.js';
 import { constructOf } from '../../src/constructs/construct-of.js';
+import { generatedInstead, generatedInsteadText } from '../../src/constructs/generated-instead.js';
 import { actionName, asName, parameter } from '../../src/actions/parameters.js';
 import { boundsOf } from '../../src/expect-rows.js';
 import { nameEntry, partsOf, phaseOf, slugOf, SNIPPET_WITHOUT_UID } from '../../src/model/snippet.js';
 import type { Problem, Project, ProjectSnippet } from '../../src/project.js';
 import type { ReleaseSet } from '../../src/releases/guard.js';
 import { conditionsOf } from './conditions.js';
+import { indexesOfColumn } from './column-indexes.js';
 import { generateSteps } from './index.js';
 import { name } from './names.js';
 import { batched } from './statements.js';
@@ -77,6 +79,11 @@ export interface CompileOptions {
     schema?: SchemaFolder;
     /** The release files of the project, for a plan with archived snippets: its message for a database that is too old names the release to install first. */
     releases?: ReleaseSet;
+    /**
+     * With `ha`: the plan is run in one go, with the application stopped, as the way to a release is. Every part then
+     * has the form of a project without rolling upgrades: a rename is the one statement that keeps what the column has.
+     */
+    stopped?: boolean;
     /** The lowest major version of PostgreSQL that the project runs on. A part may call only its functions. Default: the version of PGlite. */
     postgresqlVersion?: number;
     /** The project upgrades while older instances of the application run (`ha.enabled`): its parts have phases. Default: no. */
@@ -117,8 +124,11 @@ export async function compilePlan(project: Project, options: CompileOptions = {}
     return (await compileProject(project, options)).plan;
 }
 
-/** The plan, and its findings with their places. */
-export async function compileProject(project: Project, options: CompileOptions = {}): Promise<{ plan: Plan, findings: Message[] }> {
+/**
+ * The plan, and its findings with their places. The notes are no findings: they say where a project with rolling
+ * upgrades gets something else than a part says.
+ */
+export async function compileProject(project: Project, options: CompileOptions = {}): Promise<{ plan: Plan, findings: Message[], notes: Message[] }> {
     await loadModule();
     const problems = project.problems.filter(problem => problem.severity === 'error').map((problem): Message => ({
         folder: 'migrations', file: problem.file, line: problem.line, column: problem.column, message: problem.message,
@@ -144,10 +154,14 @@ export async function compileProject(project: Project, options: CompileOptions =
         const uid = each.snippet.entries.find(isUidEntry)?.value;
         return uid ? [{ uid, name: nameEntry(each.snippet)!.name }] : [];
     });
-    const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, releases: options.releases, unused: [] };
+    const phases: Phases = {
+        ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, releases: options.releases, unused: [], notes: [],
+        install: schema.install, stopped: options.stopped ?? false,
+    };
     const snippets = project.snippets.filter(each => !each.archived)
         .sort(byName)
         .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, phases));
+    const notes = phases.notes;
     // A project that switched rolling upgrades off keeps its snippets as they are. One finding for all their phases.
     if (phases.unused.length > 0) {
         const [first] = phases.unused;
@@ -177,7 +191,7 @@ export async function compileProject(project: Project, options: CompileOptions =
         findings: findings.map(finding => finding.text),
         ...(options.ha ? { ha: { compatible: options.compatible ?? [], ...(options.compatibleNames ? { names: options.compatibleNames } : {}) } } : {}),
     };
-    return { plan, findings };
+    return { plan, findings, notes };
 }
 
 /** Why a view or a function that goes for a time is an error with rolling upgrades, and what the author can do. */
@@ -213,12 +227,19 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         // the rules for what an author writes into a part are not for them.
         const ownCode = compiled.steps.some(step => step.phase !== undefined) && isRename(part);
         problems.push(...(ownCode ? [] : problemsOfCompiled(compiled, objects, version)).map(problem => at(place, problem)));
+        findings.push(...(ownCode ? lostOptionsOf(part, phases) : []).map(lost => at(place, lost)));
+
         const columns = compiled.steps.flatMap(step => step.columns ?? []);
         // Without rolling upgrades the application is stopped or bears the gap: a warning. With them it runs during the
         // run, in both phases, and would miss what goes: an error, unless no rolling upgrade ever runs this snippet.
         const rolling = phases.ha && !phases.ranBefore?.has(uid ?? '');
         // A snippet that a release has runs in no rolling upgrade that starts at that release or later: the other way out.
         const has = phases.releases?.oldestWith([uid ?? '']) ?? [];
+        // Where the build makes something else than the part says, the author of a new part is told. A released part is not new.
+        const instead = phases.ha && !phases.stopped && has.length === 0 ? generatedInstead(part) : undefined;
+        if (instead) {
+            phases.notes.push(at(place, generatedInsteadText(instead.kind)));
+        }
         const movedBaseline = has.length === 0 ? ''
             : ` If no instance of a release before ${has.join(' or ')} runs any more, move the HA baseline there: mig ha-baseline ${has[0]}.`;
         const goes = (what: string, names: string[], use: string) => {
@@ -242,6 +263,23 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
     };
 }
 
+/**
+ * What a rename in two phases does not keep of the unique constraints and indexes that `schema/` gives the new column:
+ * they are built while the column is empty, where rows without a value are many and a later check has nothing to wait for.
+ */
+function lostOptionsOf(part: Part, phases: Phases): string[] {
+    const rename = part.entries.filter(isActionEntry).find(entry => actionName(entry) === 'column-rename')!;
+    const wanted = indexesOfColumn(phases.install ?? [], asName(parameter(rename, 'table'))!, asName(parameter(rename, 'to'))!);
+    return [...wanted.uniques.map(each => ({ ...each, kind: 'constraint' })), ...wanted.indexes.map(each => ({ ...each, kind: 'index' }))]
+        .filter(each => (each.lost ?? []).length > 0)
+        .map(each => {
+            const [options, them] = each.lost!.length === 1 ? ['option is', 'it'] : ['options are', 'them'];
+            return `the unique ${each.kind} ${each.name} of schema/ is ${each.lost!.join(' and ')}. `
+                + `The rename builds it for the new column while that column is empty, as a plain unique ${each.kind}: the ${options} lost. `
+                + `A part of the phase finish behind the rename can make the ${each.kind} again with ${them}.`;
+        });
+}
+
 /** A part of a snippet as an editor needs it: compiled, or the reason why it is not, with its place in the file. */
 export interface SnippetPart {
     name: string;
@@ -263,7 +301,7 @@ export interface SnippetPart {
 export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[] = [], options: { ha?: boolean, ledgerPrefix?: string } = {}):
     Promise<{ uid: string | undefined, name: string, parts: SnippetPart[] }> {
     await loadModule();
-    const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', unused: [] };
+    const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', unused: [], notes: [] };
     const errors = problems.filter(problem => problem.file === source.file && problem.severity === 'error').map(problem => problem.line - 1);
     return {
         uid: source.snippet.entries.find(isUidEntry)?.value,
@@ -326,6 +364,12 @@ interface Phases {
     releases?: ReleaseSet;
     /** Collected while the parts are compiled: the parts with `phase: finish` in a project without rolling upgrades. */
     unused: Array<{ place: Place, part: string }>;
+    /** The statements of `schema/` that an install runs: they say which indexes the new column of a rename gets. */
+    install?: SchemaStatement[];
+    /** The plan runs with the application stopped: no part is generated in its form for two phases. */
+    stopped?: boolean;
+    /** Collected while the parts are compiled: where a part is generated in another form than it says. */
+    notes: Message[];
 }
 
 /** The compiled part with its phase. Only a project that upgrades while the application runs has a phase `finish`. */
@@ -344,7 +388,7 @@ function inPhase(compiled: PlanPart, part: Part, ha: boolean): PlanPart {
     return { ...compiled, phase: 'finish' };
 }
 
-function compilePart(part: Part, checksum: string, phases: Phases = { ha: false, prefix: 'mig_', unused: [] }): PlanPart {
+function compilePart(part: Part, checksum: string, phases: Phases = { ha: false, prefix: 'mig_', unused: [], notes: [] }): PlanPart {
     const todo = part.entries.find(isTodoEntry);
     if (todo) {
         throw new Error(`a todo is left: ${todo.text}`);
@@ -358,8 +402,8 @@ function compilePart(part: Part, checksum: string, phases: Phases = { ha: false,
     const doc = part.entries.find(isDocEntry)?.text.trimEnd();
     const construct = retired === undefined && stop === undefined ? constructOf(part) : undefined;
     const steps = stop ? [] : stepsOf(part, phases);
-    // An action that carries both phases does something else than its plain form, and says so.
-    const inPhases = steps.some(step => step.phase !== undefined);
+    // An operation that is generated in another form with rolling upgrades does something else than its plain form, and says so.
+    const inPhases = phases.ha && !phases.stopped && generatedInstead(part) !== undefined;
     const administratorText = construct === undefined ? undefined : (inPhases ? ADMINISTRATOR_TEXTS_IN_PHASES[construct] : undefined) ?? ADMINISTRATOR_TEXTS[construct];
     return {
         name: part.name,
@@ -407,7 +451,10 @@ function changesRows(part: Part): boolean {
 
 function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
     // A part that the author put into the phase finish is generated plain: all of it runs there.
-    const steps = generateSteps(part, { phases: phases.ha && phaseOf(part) === 'start', prefix: phases.prefix });
+    const steps = generateSteps(part, {
+        phases: phases.ha && !phases.stopped && phaseOf(part) === 'start', prefix: phases.prefix,
+        indexesOf: (table, column) => indexesOfColumn(phases.install ?? [], table, column),
+    });
     const inPhases = steps.some(step => step.phase !== undefined);
     if (part.entries.some(isNativeEntry)) {
         checkIsOneStatement(steps[0].sql);

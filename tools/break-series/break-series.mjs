@@ -17,7 +17,7 @@ export const BREAKS = [
     ['the default of lock attempts is 1', "lock_attempts: '90',", "lock_attempts: '1',"],
     ['the done row of a step is not written', "            perform pg_temp.migace_end_try('done', null, null, null, null);\n            perform pg_temp.migace_log('done'",
         "            perform 1;\n            perform pg_temp.migace_log('done'"],
-    ['a done step is looked up without its number', "and r.step = p_step and r.state = 'done' order by r.id desc limit 1;", "and r.state = 'done' order by r.id desc limit 1;"],
+    ['a done step is looked up without its number', ": 'r.step = p_step'} and r.state = 'done' order by r.id desc limit 1;", ": 'true'} and r.state = 'done' order by r.id desc limit 1;"],
     // M4.4
     ['the ledger is looked for in the whole search path', "const ledger = `to_regclass(quote_ident(${RUN_SCHEMA}) || '.${prefix}meta')`;", "const ledger = `to_regclass('${prefix}meta')`;"],
     ['the search path of the session stays behind the schema', "    where trim(name) <> ''), false)`),", "    where trim(name) <> '') || ', ' || current_setting('search_path'), false)`),"],
@@ -34,7 +34,7 @@ export const BREAKS = [
         "            perform set_config('migace.try', '', false);\n            if p_stop is not null then\n                raise exception using message = p_stop, errcode = 'MA001';"],
     // M4.5
     ['a part is looked up by its present name only', "and r.part = any(p_names) and r.state = 'done' and r.step = r.steps);", "and r.part = p_names[1] and r.state = 'done' and r.step = r.steps);"],
-    ['a done step is looked up by its present name only', "r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done'", "r.part = p_part and r.step = p_step and r.state = 'done'"],
+    ['a done step is looked up by its present name only', "r.part = any(array[p_part] || p_former) and ${ha ?", "r.part = p_part and ${ha ?"],
     ['a part that cannot be placed never stops the run', '    if v_pending is null then', '    if true then'],
     // M4.6
     ['a schema with objects and no ledger is installed over', "        if v_objects is not null then\n            perform set_config('migace.failed', format('This schema has objects", "        if false then\n            perform set_config('migace.failed', format('This schema has objects"],

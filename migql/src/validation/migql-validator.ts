@@ -19,6 +19,7 @@ import type { MigqlServices } from '../migql-module.js';
 import { sameName } from '../model/names.js';
 import { isConditionName } from '../references/names.js';
 import { boundProblems } from '../expect-rows.js';
+import { generatedInstead, generatedInsteadText } from '../constructs/generated-instead.js';
 import { nameEntry, partsOf, phaseOf, slugOf } from '../model/snippet.js';
 
 export function registerValidationChecks(services: MigqlServices): void {
@@ -54,6 +55,7 @@ export const IssueCodes = {
     PlaceholderWithoutTodo: 'migql.placeholder-without-todo',
     DoHasAction: 'migql.do-has-action',
     StartPartMayBreakOlder: 'migql.start-part-may-break-older',
+    GeneratedInstead: 'migql.generated-instead',
 } as const;
 
 const FILE_ENDING = '.migql.yaml';
@@ -291,6 +293,11 @@ export class MigqlValidator {
         const editor = this.services.validation.EditorChecks;
         if (!editor.enabled || phaseOf(part) === 'finish' || !editor.rolling(AstUtils.getDocument(part))) {
             return;
+        }
+        // Where the build makes something else than the part says, the author is told what, and why.
+        const instead = generatedInstead(part);
+        if (instead) {
+            accept('info', generatedInsteadText(instead.kind), { node: instead.entry, property: instead.property, code: IssueCodes.GeneratedInstead });
         }
         const hint = (taken: string) => `This part runs in the phase start, while instances of the release before still run, and it ${taken} `
             + '"mig test" decides: when its proof of the rolling upgrade refuses the part, the part belongs in the phase finish.';

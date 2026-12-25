@@ -238,8 +238,8 @@ MIG-Ace splits it over the two phases:
 
 | Phase | What happens |
 |---|---|
-| Start | The new column `email` is added, with the type of `mail`. A trigger of MIG-Ace keeps both in step: a write to `mail` by version 1.2.0 also arrives in `email`, and the other way round. The existing values are copied in portions. `email` becomes mandatory where `mail` is, and the unique constraints, foreign keys, check constraints and indexes of `mail` are made again on `email`. |
-| Finish | The trigger is removed, the default moves to `email`, `mail` is dropped, and the constraints and indexes get the names that those of `mail` had. |
+| Start | The new column `email` is added, with the type of `mail`. A trigger of MIG-Ace keeps both in step: a write to `mail` by version 1.2.0 also arrives in `email`, and the other way round. The indexes and unique constraints that `schema/` gives `email` are built while the column is still empty, and the foreign keys of `mail` are made again on `email`. Then the existing values are copied in portions, and `email` becomes mandatory where `mail` is. |
+| Finish | The trigger is removed, the default moves to `email`, `mail` is dropped with its indexes and constraints, and what the start phase built for `email` gets the names that `schema/` gives it. |
 
 Version 1.3.0 of the application uses `email`. Version 1.2.0 keeps using `mail`. Both work until you finish. After the finish phase the table is what a plain rename leaves, so the same snippet serves a project with rolling upgrades and one without.
 
@@ -247,20 +247,75 @@ Version 1.3.0 of the application uses `email`. Version 1.2.0 keeps using `mail`.
 - **The trigger belongs to MIG-Ace.** Its name starts with the prefix of the ledger, `mig_sync_customer_mail`. It is in no `schema/`, the [list of your triggers](#triggers) does not know it, and no comparison reports it.
 - **The proof knows the pair.** For the old version the new column is not a "mandatory column it does not know", and for the new version the old one is not.
 - **Write it without a phase.** `column-rename` with `phase: finish` is an error of the build: the action is in both phases already.
-- **What it cannot rename this way:** a column of the primary key, a column that a foreign key of another table refers to, an identity column, and a column that the database computes. The start phase stops at its first step and says so. Rename such a column with the application stopped, in a native part.
 - **A change of a type** is not an action of its own yet. Add a column of the new type, fill it, and drop the old one in a later release; the proof tells you when a part is in the wrong phase.
 
-What it costs, measured on PostgreSQL 14 with a table of a million rows, 111 MB, while another session wrote to the table all the time:
+### The indexes come from `schema/`
+
+The indexes and unique constraints of the new column are the ones that your `schema/` has for it. MIG-Ace reads them when it builds the script and writes one statement for each: `create index concurrently`, and for a unique constraint the constraint from such an index. PostgreSQL builds an index this way without blocking a write. Between the phases they have names of MIG-Ace, `mig_n_…`, because the old column still holds the names; the finish phase gives them the names of `schema/`.
+
+A unique constraint or index that is `deferrable` or `nulls not distinct` in `schema/` is built as a plain unique one, and `mig compile` warns with its name and the option that is lost. A column that is still empty has only empty values, which `nulls not distinct` would refuse from the second row on. Make the constraint again with its option in a part of the finish phase.
+
+### Columns that it refuses
+
+The start phase stops at its first step, changes nothing and says why, for:
+
+| Column | What to do |
+|---|---|
+| A column of the primary key, a column that a foreign key of another table refers to, an identity column, a column that the database computes | Rename it with the application stopped, in a native part. |
+| A column that a check constraint uses | By hand, see below. |
+| A column that an index uses in an expression or in its condition, such as `lower(mail)` or `where mail is not null` | By hand, see below. |
+
+MIG-Ace never writes the condition of a constraint or the expression of an index again with another name in it: a text that is replaced inside an expression can hit the wrong place. You write these two yourself. Add the new column and what it needs before the rename; the rename then takes the column that is there:
+
+```yaml
+parts:
+  - email-column:
+      do: alter table customer add column email varchar(200)
+  - email-check:
+      constraint-add-check: { table: customer, name: ck_customer_email, check: email <> '' }
+  - rename-mail:
+      column-rename: { table: customer, from: mail, to: email }
+```
+
+The rename takes a column that is there only when it has the type of the old one and holds no value yet, so that nothing in it can be lost. It still stops when the old column has a check constraint and the new one has none, and the same for such an index.
+
+### Three things to know
+
+- **The default moves at finish.** Until then `email` has no default. A row that version 1.3.0 inserts without a value for `email` gets the default of `mail`, by way of the trigger. The corner: version 1.3.0 cannot insert an empty value on purpose while `mail` has a default, because the trigger sees an empty `email` and takes the value of `mail`, which is its default.
+- **The new column wins.** When one statement gives both columns two different values, the value of `email` is kept. No version of your application does that; a script of your own could.
+- **Your triggers fire for the copy.** The copy writes every row once, and each write is an update for the triggers of the table. A trigger that records changes, such as one that writes a row into `customer_history` for every update of `customer`, records one change for every customer. If that is not wanted, let the trigger leave a row alone when only `email` changed, a release before the rename.
+
+### What it costs
+
+Measured on PostgreSQL 14 with a table of a million rows that has an index and a unique constraint on the column, while another session wrote to the table all the time:
 
 | Step | Time | What a write of the old version saw |
 |---|---|---|
-| The new column, the trigger | 14 ms | nothing |
-| The copy of the values | 20 s | 63,000 writes got through; the longest waited 99 ms, for the portion that held its row |
-| The mandatory rule | 0.2 s | nothing |
-| The copies of a unique constraint and of an index | 1.5 s | writes waited for the whole 1.5 s: PostgreSQL builds an index under a lock that blocks writes |
+| The new column, the trigger | 3 ms | nothing |
+| The index and the unique constraint, on the empty column | 1.0 s | nothing: 0 ms of waiting |
+| The copy of the values | 11.7 s | 57,000 writes got through; the longest waited 0.18 s, for the portion that held its row |
+| The mandatory rule | 0.1 s | nothing |
 | The finish phase | 50 ms | |
 
-The table had twice its size afterwards, because the copy writes every row once; the space comes back with the next vacuum. Your own triggers on the table fire for every row that the copy writes.
+Before MIG-Ace built the indexes this way, they were built after the copy under PostgreSQL's ordinary lock, and a write waited 0.9 to 1.0 s on the same table. The table had twice its size afterwards, because the copy writes every row once; the space comes back with the next vacuum.
+
+## What MIG-Ace generates instead
+
+In a few places a project with rolling upgrades gets something else than the part says, because a part of the start phase runs while the application runs. Your editor says so at the part, and `mig compile` prints a note for it:
+
+```text
+$ mig compile
+migrations/20260907-1000-customer-email.migql.yaml:6:5: note: In a project with rolling upgrades this is not one rename. …
+```
+
+| You write, in a part of the start phase | What you are told |
+|---|---|
+| `column-rename` | In a project with rolling upgrades this is not one rename. The phase start adds the column under the new name, keeps both columns the same with a trigger, builds the indexes and unique constraints that schema/ gives the new column, and copies the values; the phase finish drops the old column. So each version of the application finds the name that it knows. |
+| `alter table … drop column` | In a project with rolling upgrades this drop is spread over the two phases. The phase start only lifts the mandatory rule of the column, so that the new version can insert without it; the phase finish drops the column, when no instance of the older version uses it any more. |
+| `create index` | In a project with rolling upgrades this index is built with `concurrently`, in a statement outside a transaction. So the application can write while the index is built; the build takes longer, and the next run clears away a try that did not end. |
+| `alter table … add constraint … unique` | In a project with rolling upgrades the index of this constraint is built first, with `create unique index concurrently` in a statement outside a transaction, and the constraint then takes that index. So the application can write while the index is built. |
+
+A part with `phase: finish` is generated as it is written, and so is every part of a project without rolling upgrades. An index in native SQL is sent as you wrote it: write `concurrently` yourself there.
 
 ## Running the two phases
 
@@ -361,7 +416,7 @@ MIG-Ace handles the common cases for you:
 |---|---|
 | `alter column … set not null` | A sequence of steps that checks the rows without blocking readers and writers. |
 | `add constraint … foreign key` | Adds the constraint first and validates the existing rows afterwards. |
-| `create index concurrently …` | Builds the index while the table stays usable. |
+| `create index concurrently …` | Builds the index while the table stays usable. With rolling upgrades every `create index` of a start part is built this way, see [What MIG-Ace generates instead](#what-mig-ace-generates-instead). |
 | Any schema statement | Waits only briefly for its lock and tries again, instead of making other users queue behind it. |
 
 For statements it cannot make safe, it warns you in the build:

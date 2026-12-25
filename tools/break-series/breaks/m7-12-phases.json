@@ -228,8 +228,8 @@
     {
       "name": "drop: in two phases also with a phase of its own",
       "file": "migql/generators/postgresql/plan.ts",
-      "text": "{ phases: phases.ha && phaseOf(part) === 'start', prefix: phases.prefix }",
-      "replacement": "{ phases: phases.ha, prefix: phases.prefix }",
+      "text": "phases: phases.ha && !phases.stopped && phaseOf(part) === 'start', prefix: phases.prefix,",
+      "replacement": "phases: phases.ha && !phases.stopped, prefix: phases.prefix,",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
@@ -277,8 +277,8 @@
     {
       "name": "rename: the prefix of the ledger is not given",
       "file": "migql/generators/postgresql/plan.ts",
-      "text": "{ phases: phases.ha && phaseOf(part) === 'start', prefix: phases.prefix }",
-      "replacement": "{ phases: phases.ha && phaseOf(part) === 'start' }",
+      "text": "phases: phases.ha && !phases.stopped && phaseOf(part) === 'start', prefix: phases.prefix,",
+      "replacement": "phases: phases.ha && !phases.stopped && phaseOf(part) === 'start',",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
@@ -361,36 +361,22 @@
     {
       "name": "rename: the comment is not copied",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            '    if v_old.comment is not null then',",
-      "replacement": "            '    if false then',",
+      "text": "            '        if v_old.comment is not null then',",
+      "replacement": "            '        if false then',",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
       "name": "rename: the collation is not copied",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `    execute format('alter table %s add column %I %s%s', ${relation}, ${text(to)}, v_old.type, v_old.collation);`,",
-      "replacement": "            `    execute format('alter table %s add column %I %s', ${relation}, ${text(to)}, v_old.type);`,",
+      "text": "            `        execute format('alter table %s add column %I %s%s', ${relation}, ${text(to)}, v_old.type, v_old.collation);`,",
+      "replacement": "            `        execute format('alter table %s add column %I %s', ${relation}, ${text(to)}, v_old.type);`,",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
       "name": "rename: no copy of a foreign key",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `            where c.conrelid = ${relation} and c.contype in ('u', 'f', 'c') and v_old = any(c.conkey) order by c.conname loop`,",
-      "replacement": "            `            where c.conrelid = ${relation} and c.contype in ('u', 'c') and v_old = any(c.conkey) order by c.conname loop`,",
-      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
-    },
-    {
-      "name": "rename: no copy of a check constraint",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `            where c.conrelid = ${relation} and c.contype in ('u', 'f', 'c') and v_old = any(c.conkey) order by c.conname loop`,",
-      "replacement": "            `            where c.conrelid = ${relation} and c.contype in ('u', 'f') and v_old = any(c.conkey) order by c.conname loop`,",
-      "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
-    },
-    {
-      "name": "rename: an index is found by its plain columns only",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "    const usesOldColumn = `exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = i.indexrelid `\n        + `and d.refclassid = 'pg_class'::regclass and d.refobjid = ${relation} and d.refobjsubid = v_old)`;",
-      "replacement": "    const usesOldColumn = 'v_old = any(i.indkey::smallint[])';",
+      "text": "            `        execute format('alter table %s add constraint %I foreign key (%s)%s not valid', ${relation}, ${copyName('v_each.conname')}, ${columnsOf('v_each.conkey')},`,\n            `            substr(v_each.definition, strpos(v_each.definition, ') REFERENCES ') + 1));`,",
+      "replacement": "            '        null;',",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
@@ -408,10 +394,10 @@
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
-      "name": "finish: the copies of the indexes keep their names",
+      "name": "finish: the indexes keep the names between the phases",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "                `        execute format('alter index %I rename to %I', ${copyName('v_name')}, v_name);`,",
-      "replacement": "                '        null;',",
+      "text": "                    `        alter index ${meanwhile(index.name)} rename to ${name(index.name)};`,",
+      "replacement": "                    '        null;',",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
@@ -431,14 +417,14 @@
     {
       "name": "refusal: a column of the primary key is renamed",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `    if exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.contype = 'p' and ${attribute(from)} = any(c.conkey)) then`,",
+      "text": "            `    if exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.contype = 'p' and v_old.number = any(c.conkey)) then`,",
       "replacement": "            `    if false then`,",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
       "name": "refusal: a column that another table refers to is renamed",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `    if exists (select 1 from pg_constraint c where c.confrelid = ${relation} and c.contype = 'f' and ${attribute(from)} = any(c.confkey)) then`,",
+      "text": "            `    if exists (select 1 from pg_constraint c where c.confrelid = ${relation} and c.contype = 'f' and v_old.number = any(c.confkey)) then`,",
       "replacement": "            `    if false then`,",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
@@ -450,9 +436,9 @@
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
-      "name": "refusal: a new name that is taken",
+      "name": "refusal: a new name that is taken by a column of another type",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `    if ${attribute(to)} is not null then`,",
+      "text": "            '    if v_new.computed or v_new.type <> v_old.type || v_old.collation then',",
       "replacement": "            '    if false then',",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
