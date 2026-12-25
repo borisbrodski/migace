@@ -163,6 +163,30 @@ describe('column-rename in a project with rolling upgrades', () => {
         expect(steps[13].sql).toContain(`        alter table customer rename constraint ${constraint} to uq_customer_mail;`);
     });
 
+    // Found by the scenarios of M7.18: an old database runs the rename and the later snippet in one go, and the constraint existed already.
+    test('leaves an index or unique constraint of schema/ to a part behind the rename that creates it by its name, and builds one that a part before it created', async () => {
+        const schemaFolder = `${folderWith({ 'schema/100-tables.sql': [
+            'create table customer (id bigint primary key, email text, name text, constraint uq_customer_email unique (email), unique (email, name));',
+            'create index ix_customer_mail on customer (email);',
+            'create index ix_customer_email_name on customer (email, name);',
+        ].join('\n') })}/schema`;
+        const project = await loadProject(projectWith({
+            '20260301-0900-before': ['parts:', '  - index:', '      do: create index ix_customer_mail on customer (mail)'],
+            '20260302-0900-rename': ['parts:', `  - p:`, `      ${RENAME[0]}`, '  - later-in-the-snippet:', '      do: create index ix_customer_email_name on customer (email, name)'],
+            '20260303-0900-later': ['parts:', '  - unique:', '      do: alter table customer add constraint uq_customer_email unique (email)',
+                '  - without-a-name:', '      do: alter table customer add unique (email, name)',
+                '  - gone:', '      retired: Never mind.', '      do: create index ix_customer_mail on customer (email)'],
+        }));
+
+        const steps = (await compileProject(project, { ha: true, schemaFolder })).plan.snippets[1].parts[0].steps;
+
+        // Only the index that a part before the rename created on the old column is the rename's: the others come with their parts.
+        expect(steps.filter(step => /^create /.test(step.sql) && step.outsideTransaction).map(step => step.sql.replace(/mig_n_[0-9a-f]{24}/, 'mig_n_…')))
+            .toEqual(['create index concurrently if not exists mig_n_… on customer (email)']);
+        expect(steps.at(-1)!.sql).toContain('rename to ix_customer_mail;');
+        expect(steps.at(-1)!.sql).not.toContain('uq_customer_email');
+    });
+
     // M7.17-AC-12
     test('warns about a unique constraint or index of schema/ with an option that the copy on an empty column does not keep, with the option that is lost', async () => {
         const schemaFolder = `${folderWith({ 'schema/100-tables.sql': [

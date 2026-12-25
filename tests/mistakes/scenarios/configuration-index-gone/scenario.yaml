@@ -1,0 +1,58 @@
+about: A part drops an index that every installation has, and in one installation an administrator dropped it long ago. The configuration differs, not the data.
+kind: configuration
+place: start
+repair-kind: edited
+ha: true
+
+mistake:
+  write:
+    migrations/20261201-0900-orders-customer-index-wider.migql.yaml: |
+      migration: 20261201-0900-orders-customer-index-wider
+      uid: 01JM0000000000000000000080
+      doc: The index of the orders of a customer also knows when an order was made.
+
+      parts:
+        - wider-index:
+            do: create index ix_orders_customer_created on orders (customer_id, created_at)
+        - drop-old-index:
+            do: drop index ix_orders_customer
+  change:
+    - file: schema/102-indexes.sql
+      from: "create index ix_orders_customer on orders (customer_id);\n"
+      to: "create index ix_orders_customer_created on orders (customer_id, created_at);\n"
+  fails: { snippet: 20261201-0900-orders-customer-index-wider, part: drop-old-index, message: does not exist }
+
+rows:
+  - drop index ix_orders_customer
+
+by-hand:
+  - create index ix_orders_customer on orders (customer_id)
+
+repair:
+  write:
+    migrations/20261201-0900-orders-customer-index-wider.migql.yaml: |
+      migration: 20261201-0900-orders-customer-index-wider
+      uid: 01JM0000000000000000000080
+      doc: The index of the orders of a customer also knows when an order was made.
+      changed: A database whose administrator had dropped the old index stopped the part. The index is dropped only where it is there.
+
+      parts:
+        - wider-index:
+            do: create index ix_orders_customer_created on orders (customer_id, created_at)
+        - drop-old-index:
+            when: index ix_orders_customer exists
+            do: drop index ix_orders_customer
+
+installations:
+  never-there:
+    start: runs
+  lucky:
+    start: runs
+  broken:
+    start: refused
+    rows:
+      - { query: "select count(*)::text from pg_indexes where indexname in ('ix_orders_customer', 'ix_orders_customer_created')", gives: [["1"]] }
+  repaired-by-hand:
+    start: runs
+  skips:
+    start: runs

@@ -1,0 +1,100 @@
+about: A foreign key from the language of a book to a new list of languages, and one installation has a book with a language that is not on the list. No rolling upgrades.
+kind: foreign-key
+place: without-phases
+repair-kind: retired
+ha: false
+
+mistake:
+  write:
+    migrations/20261201-0900-language-list.migql.yaml: |
+      migration: 20261201-0900-language-list
+      uid: 01JM0000000000000000000050
+      doc: The languages of the books are a list of their own.
+
+      parts:
+        - create-language:
+            do: create table language (code varchar(2) not null, label varchar(50) not null, primary key (code))
+        - add-languages:
+            insert:
+              into: language
+              rows:
+                - { code: 'en', label: 'English' }
+                - { code: 'de', label: 'German' }
+                - { code: 'la', label: 'Latin' }
+        - language-fk:
+            constraint-add-foreign-key:
+              table: book
+              name: fk_book_language
+              columns: [language]
+              references: language
+
+      testdata:
+        - table: language
+          fill: all
+  change:
+    - file: schema/101-generated.sql
+      from: "create table book (\n"
+      to: "create table language (\n  code  varchar(2)  not null,\n  label varchar(50) not null,\n  primary key (code)\n);\n\ncreate table book (\n"
+    - file: schema/101-generated.sql
+      from: "  constraint ck_book_price check (price_cents >= 0)\n"
+      to: "  constraint ck_book_price check (price_cents >= 0),\n  constraint fk_book_language foreign key (language) references language\n"
+  fails: { snippet: 20261201-0900-language-list, part: language-fk, message: violates foreign key constraint }
+
+rows:
+  - update book set language = 'xx' where id = 1
+
+by-hand:
+  - insert into language (code, label) values ('xx', 'Unknown')
+
+repair:
+  write:
+    migrations/20261201-0900-language-list.migql.yaml: |
+      migration: 20261201-0900-language-list
+      uid: 01JM0000000000000000000050
+      doc: The languages of the books are a list of their own.
+      changed: A book with a language that was not on the list stopped the foreign key. Such a language is added to the list first.
+
+      parts:
+        - create-language:
+            do: create table language (code varchar(2) not null, label varchar(50) not null, primary key (code))
+        - add-languages:
+            insert:
+              into: language
+              rows:
+                - { code: 'en', label: 'English' }
+                - { code: 'de', label: 'German' }
+                - { code: 'la', label: 'Latin' }
+        - language-fk:
+            retired: A book with a language that was not on the list stopped it. The parts below add the language and the foreign key.
+            constraint-add-foreign-key:
+              table: book
+              name: fk_book_language
+              columns: [language]
+              references: language
+        - add-missing-languages:
+            native:
+              postgresql: insert into language (code, label) select distinct b.language, 'Unknown' from book b where b.language is not null and not exists (select 1 from language l where l.code = b.language)
+        - language-fk-new:
+            when: not constraint book.fk_book_language exists
+            constraint-add-foreign-key:
+              table: book
+              name: fk_book_language
+              columns: [language]
+              references: language
+        - language-fk-checked:
+            native:
+              postgresql: alter table book validate constraint fk_book_language
+
+      testdata:
+        - table: language
+          fill: all
+
+installations:
+  never-there: {}
+  lucky: {}
+  broken:
+    rows:
+      - { query: "select label from language where code = 'xx'", gives: [["Unknown"]] }
+  repaired-by-hand: {}
+  skips:
+    not-played: The release two before has no column for the language of a book, so it cannot have the row of the mistake.

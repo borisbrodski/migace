@@ -40,8 +40,8 @@
     {
       "name": "plan: archived snippets stay in the plan",
       "file": "migql/generators/postgresql/plan.ts",
-      "text": "    const snippets = project.snippets.filter(each => !each.archived)",
-      "replacement": "    const snippets = project.snippets"
+      "text": "    const active = project.snippets.filter(each => !each.archived).sort(byName);",
+      "replacement": "    const active = [...project.snippets].sort(byName);"
     },
     {
       "name": "plan: archived snippets are not named",

@@ -1,0 +1,53 @@
+about: A data part expects to change two orders at most, and one installation has more of them.
+kind: expect-rows
+place: start
+repair-kind: edited
+ha: true
+
+mistake:
+  write:
+    migrations/20261201-0900-cancel-unknown-orders.migql.yaml: |
+      migration: 20261201-0900-cancel-unknown-orders
+      uid: 01JM0000000000000000000070
+      doc: An order whose status nobody knows is cancelled.
+
+      parts:
+        - cancel-unknown:
+            do: update orders set status = 'CANCELLED' where status = 'no idea'
+            expect-rows: { at-most: 2 }
+  fails: { snippet: 20261201-0900-cancel-unknown-orders, part: cancel-unknown, message: expect-rows }
+
+rows:
+  - insert into orders (id, customer_id, status, created_at, total_cents, status_id) values (900007, 1, 'no idea', now(), 0, (select min(id) from order_status)), (900008, 1, 'no idea', now(), 0, (select min(id) from order_status))
+
+by-hand:
+  - update orders set status = 'CANCELLED' where id in (900007, 900008)
+
+repair:
+  write:
+    migrations/20261201-0900-cancel-unknown-orders.migql.yaml: |
+      migration: 20261201-0900-cancel-unknown-orders
+      uid: 01JM0000000000000000000070
+      doc: An order whose status nobody knows is cancelled.
+      changed: A shop with more than one such order stopped the part. Fifty are plausible.
+
+      parts:
+        - cancel-unknown:
+            do: update orders set status = 'CANCELLED' where status = 'no idea'
+            expect-rows: { at-most: 50 }
+
+installations:
+  never-there:
+    start: runs
+  lucky:
+    start: runs
+  broken:
+    start: refused
+    rows:
+      - { query: "select count(*)::text from orders where status = 'no idea'", gives: [["0"]] }
+  repaired-by-hand:
+    start: runs
+  skips:
+    start: runs
+    rows:
+      - { query: "select count(*)::text from orders where status = 'no idea'", gives: [["0"]] }

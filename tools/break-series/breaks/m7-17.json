@@ -310,7 +310,7 @@
     {
       "name": "plan: the rename does not get the indexes of schema/",
       "file": "migql/generators/postgresql/plan.ts",
-      "text": "        indexesOf: (table, column) => indexesOfColumn(phases.install ?? [], table, column),\n",
+      "text": "        indexesOf: (table, column) => indexesFor(part, phases, table, column),\n",
       "replacement": ""
     },
     {
@@ -871,6 +871,42 @@
       "text": "    document.setIn(name.split('.'), value);",
       "replacement": "    document.setIn(name.split('.'), String(value));",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "plan: what a later part creates is built by the rename too",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    const later = new Set((phases.created?.names ?? []).filter(each => at !== undefined && each.at > at).map(each => each.name));",
+      "replacement": "    const later = new Set<string>();"
+    },
+    {
+      "name": "plan: what a part before the rename created is left to it",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "filter(each => at !== undefined && each.at > at).map(each => each.name));",
+      "replacement": "filter(each => at !== undefined && each.at !== at).map(each => each.name));"
+    },
+    {
+      "name": "plan: a retired part counts as one that creates",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "            if (retired || part.entries.some(isRetiredEntry)) {\n                continue;\n            }",
+      "replacement": ""
+    },
+    {
+      "name": "plan: a unique constraint of a later part is not known by its name",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "            } else if (isAlterTable(statement) && isAddConstraint(statement.action) && isUnique(statement.action.constraint.rule)) {\n                names.push(",
+      "replacement": "            } else if (false as boolean && isAlterTable(statement) && isAddConstraint(statement.action) && isUnique(statement.action.constraint.rule)) {\n                names.push("
+    },
+    {
+      "name": "plan: a unique constraint without a name is not known",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "name: statement.action.constraint.name ?? chosenName(statement.table, statement.action.constraint.rule.columns, 'key') });",
+      "replacement": "name: statement.action.constraint.name ?? '' });"
+    },
+    {
+      "name": "plan: an index of a later part is not known",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "            if (isCreateIndex(statement)) {\n                names.push({ at: order.size - 1, name: statement.name });",
+      "replacement": "            if (false as boolean && isCreateIndex(statement)) {\n                names.push({ at: order.size - 1, name: statement.name });"
     }
   ]
 }

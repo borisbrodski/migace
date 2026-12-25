@@ -1,0 +1,58 @@
+about: The stock of a book becomes a smallint, and one installation has a book with a stock of 40000.
+kind: type
+place: first
+repair-kind: edited
+ha: false
+
+mistake:
+  write:
+    migrations/20261201-0900-book-stock-smallint.migql.yaml: |
+      migration: 20261201-0900-book-stock-smallint
+      uid: 01JM0000000000000000000060
+      doc: The stock of a book is a small number.
+
+      parts:
+        - stock-smallint:
+            do: alter table book alter column stock type smallint
+        - stock-index:
+            do: create index ix_book_stock on book (stock)
+  change:
+    - file: schema/101-generated.sql
+      from: "  stock       integer       not null,\n"
+      to: "  stock       smallint      not null,\n"
+    - file: schema/102-indexes.sql
+      from: "create index ix_review_book on review (book_id);\n"
+      to: "create index ix_review_book on review (book_id);\ncreate index ix_book_stock on book (stock);\n"
+  fails: { snippet: 20261201-0900-book-stock-smallint, part: stock-smallint, message: out of range }
+
+rows:
+  - insert into book (id, title, author, price_cents, stock) values (900006, 'The best seller', 'Ann Author', 990, 40000)
+
+by-hand:
+  - update book set stock = 32767 where stock > 32767
+
+repair:
+  write:
+    migrations/20261201-0900-book-stock-smallint.migql.yaml: |
+      migration: 20261201-0900-book-stock-smallint
+      uid: 01JM0000000000000000000060
+      doc: The stock of a book is a small number.
+      changed: A book with a stock above 32767 stopped the change of the type. Such a stock becomes 32767.
+
+      parts:
+        - stock-smallint:
+            native:
+              postgresql: alter table book alter column stock type smallint using least(stock, 32767)::smallint
+        - stock-index:
+            do: create index ix_book_stock on book (stock)
+
+installations:
+  never-there: {}
+  lucky: {}
+  broken:
+    rows:
+      - { query: "select stock::text from book where id = 900006", gives: [["32767"]] }
+  repaired-by-hand: {}
+  skips:
+    rows:
+      - { query: "select stock::text from book where id = 900006", gives: [["32767"]] }

@@ -1,0 +1,75 @@
+about: A unique constraint on the e-mail address of a customer, and one installation has two customers with one address.
+kind: unique
+place: first
+repair-kind: retired
+ha: true
+
+mistake:
+  write:
+    migrations/20261201-0900-customer-email-unique.migql.yaml: |
+      migration: 20261201-0900-customer-email-unique
+      uid: 01JM0000000000000000000030
+      doc: No two customers have the same e-mail address.
+
+      parts:
+        - email-unique:
+            phase: finish
+            do: alter table customer add constraint uq_customer_email unique (email)
+        - name-index:
+            phase: finish
+            do: create index ix_customer_name on customer (name)
+  change:
+    - file: schema/102-indexes.sql
+      from: "create index ix_review_book on review (book_id);\n"
+      to: "create index ix_review_book on review (book_id);\ncreate index ix_customer_name on customer (name);\n"
+    - file: schema/101-generated.sql
+      from: "  loyalty_level varchar(10)   not null,\n  primary key (id)\n"
+      to: "  loyalty_level varchar(10)   not null,\n  primary key (id),\n  constraint uq_customer_email unique (email)\n"
+  fails: { snippet: 20261201-0900-customer-email-unique, part: email-unique, message: could not create unique index }
+
+rows:
+  - insert into customer (id, name, email, created_at, loyalty_level) values (900003, 'Ann', 'ann@example.org', now(), 'BRONZE'), (900004, 'Ann again', 'ann@example.org', now(), 'BRONZE')
+
+by-hand:
+  - update customer set email = null where id = 900004
+
+repair:
+  write:
+    migrations/20261201-0900-customer-email-unique.migql.yaml: |
+      migration: 20261201-0900-customer-email-unique
+      uid: 01JM0000000000000000000030
+      doc: No two customers have the same e-mail address.
+      changed: Two customers with one address stopped the constraint. The address of the later one is cleared first.
+
+      parts:
+        - email-unique:
+            phase: finish
+            retired: Two customers with one address stopped it. The parts below clear the second address and add the constraint.
+            do: alter table customer add constraint uq_customer_email unique (email)
+        - clear-repeated-email:
+            phase: finish
+            native:
+              postgresql: update customer c set email = null where exists (select 1 from customer o where o.email = c.email and o.id < c.id)
+        - email-unique-checked:
+            phase: finish
+            when: not constraint customer.uq_customer_email exists
+            do: alter table customer add constraint uq_customer_email unique (email)
+        - name-index:
+            phase: finish
+            do: create index ix_customer_name on customer (name)
+
+installations:
+  never-there:
+    start: runs
+  lucky:
+    start: runs
+  broken:
+    start: refused
+    rows:
+      - { query: "select coalesce(email, 'none') from customer where id in (900003, 900004) order by id", gives: [["ann@example.org"], ["none"]] }
+  repaired-by-hand:
+    start: runs
+  skips:
+    start: runs
+    rows:
+      - { query: "select coalesce(email, 'none') from customer where id in (900003, 900004) order by id", gives: [["ann@example.org"], ["none"]] }

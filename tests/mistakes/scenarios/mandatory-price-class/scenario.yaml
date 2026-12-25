@@ -1,0 +1,90 @@
+about: A column is filled by a case without an else and made mandatory, and one installation has a book that no branch fits.
+kind: mandatory-rule
+place: finish
+repair-kind: rows-first
+ha: true
+
+mistake:
+  write:
+    migrations/20261201-0900-book-price-class.migql.yaml: |
+      migration: 20261201-0900-book-price-class
+      uid: 01JM0000000000000000000020
+      doc: Every book has a price class.
+
+      parts:
+        - add-price-class:
+            do: alter table book add column price_class varchar(4)
+        - fill-price-class:
+            phase: finish
+            do: update book set price_class = case when price_cents < 1000 then 'LOW' when price_cents < 5000 then 'MID' when price_cents < 100000 then 'HIGH' end
+        - price-class-mandatory:
+            phase: finish
+            column-set-not-null: { table: book, column: price_class }
+
+      testdata:
+        - table: book
+          fill: all
+        - table: book
+          fill: required
+  change:
+    - file: schema/101-generated.sql
+      from: "  language    varchar(2),\n"
+      to: "  language    varchar(2),\n  price_class varchar(4)    not null,\n"
+  fails: { snippet: 20261201-0900-book-price-class, part: price-class-mandatory, message: is violated by some row }
+
+rows:
+  - insert into book (id, title, author, price_cents, stock) values (900002, 'A first edition', 'Ann Author', 250000, 1)
+
+by-hand:
+  - update book set price_class = 'HIGH' where price_class is null
+
+repair:
+  write:
+    migrations/20261201-0859-book-price-class-rows.migql.yaml: |
+      migration: 20261201-0859-book-price-class-rows
+      uid: 01JM0000000000000000000021
+      doc: A book for 1000.00 or more got no price class. It is of the highest one.
+
+      parts:
+        - highest-class:
+            when: column book.price_class exists
+            do: update book set price_class = 'HIGH' where price_class is null and price_cents >= 100000
+    migrations/20261201-0900-book-price-class.migql.yaml: |
+      migration: 20261201-0900-book-price-class
+      uid: 01JM0000000000000000000020
+      doc: Every book has a price class.
+      changed: A book for 1000.00 or more got no class and stopped the mandatory rule.
+
+      parts:
+        - add-price-class:
+            do: alter table book add column price_class varchar(4)
+        - fill-price-class:
+            phase: finish
+            do: update book set price_class = case when price_cents < 1000 then 'LOW' when price_cents < 5000 then 'MID' else 'HIGH' end
+        - price-class-mandatory:
+            phase: finish
+            column-set-not-null: { table: book, column: price_class }
+
+      testdata:
+        - table: book
+          fill: all
+        - table: book
+          fill: required
+
+installations:
+  never-there:
+    start: runs
+  lucky:
+    start: runs
+  broken:
+    start: refused
+    rows:
+      - { query: "select price_class from book where id = 900002", gives: [["HIGH"]] }
+  repaired-by-hand:
+    start: runs
+    rows:
+      - { query: "select price_class from book where id = 900002", gives: [["HIGH"]] }
+  skips:
+    start: runs
+    rows:
+      - { query: "select price_class from book where id = 900002", gives: [["HIGH"]] }

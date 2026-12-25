@@ -1,0 +1,60 @@
+about: A part waits for a lock longer than its limit, because a long report reads the table. Nothing is wrong with the snippet; the next release comes.
+kind: lock
+place: start
+repair-kind: next-release
+ha: true
+
+mistake:
+  write:
+    migrations/20261201-0900-order-item-note.migql.yaml: |
+      migration: 20261201-0900-order-item-note
+      uid: 01JM0000000000000000000090
+      doc: An item of an order can carry a note.
+
+      parts:
+        - add-note:
+            do: alter table order_item add column note varchar(200)
+
+      testdata:
+        - table: order_item
+          fill: all
+  change:
+    - file: schema/101-generated.sql
+      from: "  quantity    integer       not null,\n"
+      to: "  quantity    integer       not null,\n  note        varchar(200),\n"
+  fails: { snippet: 20261201-0900-order-item-note, part: add-note, message: lock }
+  options: [--param, lock_timeout=300ms, --param, lock_attempts=2, --param, lock_pause=100ms]
+
+holds:
+  - lock table order_item in access share mode
+
+repair:
+  write:
+    migrations/20261215-0900-review-helpful.migql.yaml: |
+      migration: 20261215-0900-review-helpful
+      uid: 01JM0000000000000000000091
+      doc: Readers say how helpful a review was.
+
+      parts:
+        - add-helpful:
+            do: alter table review add column helpful integer
+
+      testdata:
+        - table: review
+          fill: all
+  change:
+    - file: schema/101-generated.sql
+      from: "  review_text varchar(2000),\n"
+      to: "  review_text varchar(2000),\n  helpful     integer,\n"
+
+installations:
+  never-there:
+    start: runs
+  lucky:
+    start: runs
+  broken:
+    start: refused
+  repaired-by-hand:
+    start: runs
+  skips:
+    not-played: The lock is held while the release with the mistake runs, and this installation never runs that release.

@@ -1,0 +1,85 @@
+about: A check that no stock is negative, and one installation has a book with the stock -1. The repair comes two releases later.
+kind: check
+place: finish
+repair-kind: two-releases-later
+ha: true
+
+mistake:
+  write:
+    migrations/20261201-0900-book-stock-check.migql.yaml: |
+      migration: 20261201-0900-book-stock-check
+      uid: 01JM0000000000000000000040
+      doc: The stock of a book is never negative.
+
+      parts:
+        - stock-not-negative:
+            phase: finish
+            constraint-add-check:
+              table: book
+              name: ck_book_stock
+              check: stock >= 0
+  change:
+    - file: schema/101-generated.sql
+      from: "  constraint ck_book_price check (price_cents >= 0)\n"
+      to: "  constraint ck_book_price check (price_cents >= 0),\n  constraint ck_book_stock check (stock >= 0)\n"
+  fails: { snippet: 20261201-0900-book-stock-check, part: stock-not-negative, message: is violated by some row }
+
+rows:
+  - insert into book (id, title, author, price_cents, stock) values (900005, 'Returned twice', 'Ann Author', 990, -1)
+
+by-hand:
+  - update book set stock = 0 where stock < 0
+
+between:
+  write:
+    migrations/20261215-0900-review-helpful.migql.yaml: |
+      migration: 20261215-0900-review-helpful
+      uid: 01JM0000000000000000000041
+      doc: Readers say how helpful a review was.
+
+      parts:
+        - add-helpful:
+            do: alter table review add column helpful integer
+
+      testdata:
+        - table: review
+          fill: all
+  change:
+    - file: schema/101-generated.sql
+      from: "  review_text varchar(2000),\n"
+      to: "  review_text varchar(2000),\n  helpful     integer,\n"
+
+repair:
+  write:
+    migrations/20261201-0900-book-stock-check.migql.yaml: |
+      migration: 20261201-0900-book-stock-check
+      uid: 01JM0000000000000000000040
+      doc: The stock of a book is never negative.
+      changed: A book with a negative stock stopped the check. Such a stock is set to 0 first.
+
+      parts:
+        - stock-floor:
+            phase: finish
+            do: update book set stock = 0 where stock < 0
+        - stock-not-negative:
+            phase: finish
+            constraint-add-check:
+              table: book
+              name: ck_book_stock
+              check: stock >= 0
+
+installations:
+  never-there:
+    start: runs
+  lucky:
+    start: runs
+  broken:
+    start: refused
+    rows:
+      - { query: "select stock::text from book where id = 900005", gives: [["0"]] }
+  repaired-by-hand:
+    start: runs
+  skips:
+    start: runs
+    rows:
+      - { query: "select stock::text from book where id = 900005", gives: [["0"]] }

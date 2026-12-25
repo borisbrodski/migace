@@ -1,0 +1,76 @@
+about: A data part divides by the price of a book, and one installation has a book with the price 0.
+kind: data
+place: middle
+repair-kind: edited
+ha: true
+
+mistake:
+  write:
+    migrations/20261201-0900-book-copies.migql.yaml: |
+      migration: 20261201-0900-book-copies
+      uid: 01JM0000000000000000000010
+      doc: Every book says how many copies of it 100.00 buy.
+
+      parts:
+        - add-copies:
+            do: alter table book add column copies_for_100 integer
+        - fill-copies:
+            do: update book set copies_for_100 = 10000 / price_cents
+
+      testdata:
+        - table: book
+          fill: all
+        - table: book
+          fill: required
+  change:
+    - file: schema/101-generated.sql
+      from: "  language    varchar(2),\n"
+      to: "  language    varchar(2),\n  copies_for_100 integer,\n"
+  fails: { snippet: 20261201-0900-book-copies, part: fill-copies, message: division by zero }
+
+rows:
+  - insert into book (id, title, author, price_cents, stock) values (900001, 'A free leaflet', 'The bookshop', 0, 100)
+
+by-hand:
+  - update book set price_cents = 1 where id = 900001
+
+repair:
+  write:
+    migrations/20261201-0900-book-copies.migql.yaml: |
+      migration: 20261201-0900-book-copies
+      uid: 01JM0000000000000000000010
+      doc: Every book says how many copies of it 100.00 buy.
+      changed: A book with the price 0 stopped the part; such a book gets no number.
+
+      parts:
+        - add-copies:
+            do: alter table book add column copies_for_100 integer
+        - fill-copies:
+            do: update book set copies_for_100 = 10000 / price_cents where price_cents > 0
+
+      testdata:
+        - table: book
+          fill: all
+        - table: book
+          fill: required
+
+installations:
+  never-there:
+    start: runs
+  lucky:
+    start: runs
+    rows:
+      - { query: "select copies_for_100::text from book where id = 1", gives: [["10"]] }
+  broken:
+    start: refused
+    rows:
+      - { query: "select coalesce(copies_for_100::text, 'none') from book where id = 900001", gives: [["none"]] }
+      - { query: "select copies_for_100::text from book where id = 1", gives: [["10"]] }
+  repaired-by-hand:
+    start: runs
+    rows:
+      - { query: "select copies_for_100::text from book where id = 900001", gives: [["10000"]] }
+  skips:
+    start: runs
+    rows:
+      - { query: "select coalesce(copies_for_100::text, 'none') from book where id = 900001", gives: [["none"]] }
