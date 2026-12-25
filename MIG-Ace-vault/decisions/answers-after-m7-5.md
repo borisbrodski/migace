@@ -140,6 +140,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 130 The order of a rename | The owner's order: add the column, create the indexes and the unique constraints, then copy the data in portions. The indexes are built on the column while it is still empty. |
 
+| 130 Indexes without a lock | The owner does not want the author to write parts for it: building an index without blocking writes belongs into the rename of MigQL itself, as other tools for upgrades without downtime do it. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
