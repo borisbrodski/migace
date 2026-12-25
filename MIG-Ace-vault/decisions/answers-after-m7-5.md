@@ -142,6 +142,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 130 Indexes without a lock | The owner does not want the author to write parts for it: building an index without blocking writes belongs into the rename of MigQL itself, as other tools for upgrades without downtime do it. |
 
+| 130 What the author is told | In HA mode the language server warns where the result differs from what the author specified, such as an index that is built with `concurrently`: it explains the situation and refers to the documentation. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

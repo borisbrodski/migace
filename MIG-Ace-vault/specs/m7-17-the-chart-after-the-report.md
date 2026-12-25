@@ -43,4 +43,5 @@ Decided by the owner on 25 December. **[decided]**
   - Without `ha.enabled` nothing changes: the script is byte for byte what it was.
   - A test of the server stage on a table of a million rows: while the index is built, a second session writes rows and never waits longer than the lock limit of a part. The journal has the times next to those of M7.17-AC-14.
   - The proof of `mig test` runs these statements too; PGlite has one session, so what it shows is that they run, not that nothing waits. The journal says so.
+- **M7.17-AC-16** Decided by the owner on 25 December: with `ha.enabled`, the editor tells the author where MIG-Ace makes something else than the part says. At a `column-rename`, at a `drop column` and at a statement that creates an index in a `start` part, a hint of the kind "information" says in one or two sentences what is generated instead (the steps of the two phases; the index built with `concurrently`, outside a transaction) and why, with a link to the page of the documentation. `mig compile` prints the same once for a part, as a note. The texts are in one place and the page has the same words.
 
