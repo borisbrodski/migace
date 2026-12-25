@@ -104,3 +104,28 @@ The scenario `unique-email` failed in its proof before any mistake was played: "
 
 The workflow of the last commit of M7.17 failed in one job: the tests of the Gradle plugin compare the text of the fingerprint file and still expected the format 2. `npm run test:gradle` is in no other local run; it is run before a push that touches that file from now on.
 
+## AC-09: a broken installation is refused the rolling upgrade
+
+Built in the script, in the function that decides at the start of a run of one phase whether that phase may run (`migace_phases`). Before it looks at the state of the upgrade, it asks the ledger:
+
+- Is there a run before this one that **failed or never ended**, that was the run of **another script**, and that **tried a part**?
+- And has **no run ended well** since?
+
+Then the phase is refused before its first part. The message, here for the scenario `divide-by-zero`:
+
+```text
+FAILED: The upgrade of this database to another release failed and was not repaired: 20261201-0900-book-copies, part fill-copies failed on 2026-12-25 17:58 UTC, in a run of the script 1.5.0 (s1:1c55c53e…). A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase.
+```
+
+How the rule was chosen (choice 4 of the spec says: known by its ledger):
+
+- **A run that was only refused does not count.** It tried no part, so it has no row of a part. Otherwise the refusal itself would be the failed run of this script at the next try, and the database would look repaired.
+- **A failed run of this same script does not count.** A second try of the same phase goes on where the first stopped, as before.
+- **A run that ended well since ends it:** the full run of the repair, or the script of the release with the mistake after an administrator repaired the rows. The rule looks at runs, not at single parts, so a part that the repair retired or renamed needs no special case.
+- **A run whose session was lost** counts like a failed one; the message then says "did not end, begun on".
+- **The release of the failed run** is named with its fingerprint where the script knows the name, as everywhere since M7.17.
+
+A full run is not asked: it is the way out. The start check of an application is not changed, so the instances that serve pass it, which every scenario checks while the phase is refused.
+
+After this, all 55 checks of the nine scenarios pass on PostgreSQL 14 of the computer of the session. `npm run test:server` plays them from now on (`npm run test:mistakes:server`).
+

@@ -738,3 +738,95 @@ describe('Phases: cases that a break of the code showed', () => {
         expect(await meta('phase')).toEqual([`finished ${fingerprintOf(script)}`]);
     });
 });
+
+// M7.18-AC-09: a release shipped a mistake, and this database is one where it failed
+describe('The phase start of a script on a database where the upgrade to another release failed', () => {
+    /** The release with the mistake: its second part divides, and a row of the database has a zero there. */
+    const MISTAKE = { ...BEFORE, '20260302-0900-a': ['parts:', '  - add:', '      do: alter table t_a add column share integer', '  - fill:', '      do: update t_a set share = 100 / old_a'] };
+    /** The repair: the part as it should have been. */
+    const REPAIR = { ...BEFORE, '20260302-0900-a': ['parts:', '  - add:', '      do: alter table t_a add column share integer', '  - fill:', '      do: update t_a set share = 100 / old_a where old_a <> 0'] };
+    const mistake = async () => scriptWith(MISTAKE, { ha: true, compatible: [fingerprintOf(await before())!] });
+    const repair = async (more: Record<string, string[]> = {}) => scriptWith({ ...REPAIR, ...more }, { ha: true, compatible: [fingerprintOf(await before())!, fingerprintOf(await mistake())!] });
+
+    /** A database on which the phase start of the release with the mistake failed at its second part. */
+    async function broken(): Promise<void> {
+        await finishedBefore();
+        await exec('insert into t_a (id, old_a) values (1, 4), (2, 0)');
+        expect((await runFailing(await mistake(), { schema: schema(), phase: 'start' })).error).toBe('20260302-0900-a, part fill: division by zero');
+    }
+
+    test('is refused before its first part: the message names the part that failed and when, says that the instances that run go on, and what to do', async () => {
+        await broken();
+        const [{ failed }] = await rows("select to_char(ended_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as failed from mig_part_run where state = 'failed'");
+
+        const { error, notices } = await runFailing(await repair(), { schema: schema(), phase: 'start' });
+
+        expect(error).toBe(`The upgrade of this database to another release failed and was not repaired: 20260302-0900-a, part fill failed on ${failed} UTC, `
+            + `in a run of the script ${fingerprintOf(await mistake())}. A rolling upgrade does not start from what that run left. `
+            + 'The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase.');
+        expect(done(notices)).toEqual([]);
+        // Nothing of the repair ran, and the database is where the failed run left it.
+        expect(await rows('select id, share from t_a order by id')).toEqual([{ id: 1, share: null }, { id: 2, share: null }]);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(await before())}`]);
+    });
+
+    test('is refused again at the next try, and so is the phase finish', async () => {
+        await broken();
+        await runFailing(await repair(), { schema: schema(), phase: 'start' });
+
+        expect((await runFailing(await repair(), { schema: schema(), phase: 'start' })).error).toContain('20260302-0900-a, part fill failed on ');
+        expect((await runFailing(await repair(), { schema: schema(), phase: 'finish' })).error).toContain('stop the application and run this script without a phase.');
+    });
+
+    test('names the release of the failed run with its fingerprint, where the script knows the name', async () => {
+        await broken();
+        const [first, second] = [fingerprintOf(await before())!, fingerprintOf(await mistake())!];
+        const script = await scriptWith(REPAIR, { ha: true, compatible: [first, second], compatibleNames: { [first]: '1.4.0', [second]: '1.5.0' } });
+
+        expect((await runFailing(script, { schema: schema(), phase: 'start' })).error).toContain(`in a run of the script 1.5.0 (${second}). `);
+    });
+
+    test('gives way to a full run, which goes on at the part that failed, with the text of the repair; the next rolling upgrade is a normal one', async () => {
+        await broken();
+        await runFailing(await repair(), { schema: schema(), phase: 'start' });
+
+        const notices = await run(await repair(), { schema: schema() });
+
+        expect(done(notices)).toEqual(['20260302-0900-a, part fill: done']);
+        expect(await rows('select id, share from t_a order by id')).toEqual([{ id: 1, share: 25 }, { id: 2, share: null }]);
+        expect(await meta('phase')).toEqual([`finished ${fingerprintOf(await repair())}`]);
+        const next = await scriptWith({ ...REPAIR, '20260304-0900-c': ['parts:', '  - add:', '      do: alter table t_b add column c integer'] },
+            { ha: true, compatible: [fingerprintOf(await repair())!] });
+        expect(done(await run(next, { schema: schema(), phase: 'start' }))).toEqual(['20260304-0900-c, part add: done']);
+    });
+
+    test('runs when an administrator repaired the rows and ran the script of that release to its end', async () => {
+        await broken();
+        await exec('update t_a set old_a = 1 where old_a = 0');
+        await run(await mistake(), { schema: schema(), phase: 'start' });
+        await run(await mistake(), { schema: schema(), phase: 'finish' });
+
+        const notices = await run(await repair(), { schema: schema(), phase: 'start' });
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+    });
+
+    test('runs when the script that failed is this script: a second try of the same phase goes on where the first stopped', async () => {
+        await broken();
+        await exec('update t_a set old_a = 1 where old_a = 0');
+
+        expect(done(await run(await mistake(), { schema: schema(), phase: 'start' }))).toEqual(['20260302-0900-a, part fill: done']);
+    });
+
+    test('is refused also when the run of the other script never ended: its session was lost in the middle of a part', async () => {
+        await finishedBefore();
+        const lost = await mistake();
+        // The start of the script up to the statement that begins the try of the second part: the session ends there.
+        await interrupted(lost.slice(0, lost.indexOf('-- @migace statement', lost.indexOf("pg_temp.migace_step('UID2', '20260302-0900-a', 'fill'"))), { schema: schema(), phase: 'start' });
+
+        const { error } = await runFailing(await repair(), { schema: schema(), phase: 'start' });
+
+        expect(error).toMatch(/^The upgrade of this database to another release failed and was not repaired: 20260302-0900-a, part fill did not end, begun on \d{4}-\d\d-\d\d \d\d:\d\d UTC, in a run of the script /);
+    });
+});
+

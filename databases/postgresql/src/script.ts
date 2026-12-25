@@ -1713,8 +1713,31 @@ declare
     v_at text;
     v_where text;
     v_message text;
+    v_broken record;
+    v_part record;
 begin
     if current_setting('migace.failed') <> '' or nullif(current_setting('migace.run'), '') is null or ${WHOLE_RUN} then
+        return;
+    end if;
+    -- A database on which the upgrade to another release failed, and no run has ended well since: what that run left
+    -- is the state of no release, so no rolling upgrade starts from it. A full run, with the application stopped, does.
+    -- A run that was only refused tried no part and does not count; a failed run of this script is a try to repeat.
+    select r.id, r.fingerprint into v_broken from ${t('run')} r
+    where r.id < current_setting('migace.run')::bigint and r.outcome in ('failed', 'interrupted') and r.fingerprint is distinct from v_script
+        and exists (select 1 from ${t('part_run')} p where p.run_id = r.id)
+        and not exists (select 1 from ${t('run')} l where l.id > r.id and l.id < current_setting('migace.run')::bigint and l.outcome in ('done', 'nothing to do'))
+    order by r.id desc limit 1;
+    if found then
+        select p.snippet_name, p.part, p.state, coalesce(p.ended_at, p.started_at) as at into v_part from ${t('part_run')} p
+        where p.run_id = v_broken.id order by (p.state in ('failed', 'started')) desc, p.id desc limit 1;
+        v_message := 'The upgrade of this database to another release failed and was not repaired: ' || v_part.snippet_name || ', part ' || v_part.part
+            || case when v_part.state = 'failed' then ' failed on ' else ' did not end, begun on ' end || to_char(v_part.at at time zone 'UTC', 'YYYY-MM-DD HH24:MI')
+            || ' UTC, in a run of the script ' || coalesce((${literal(JSON.stringify(namesOfCompatible(ha)))}::jsonb ->> v_broken.fingerprint) || ' (' || v_broken.fingerprint || ')', v_broken.fingerprint)
+            || '. A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. '
+            || 'To upgrade this database, stop the application and run this script without a phase.';
+        perform set_config('migace.failed', v_message, false);
+        perform pg_temp.migace_log('failed', null, null, null, v_message);
+        raise notice 'FAILED: %', v_message;
         return;
     end if;
     select value into v_state from ${t('meta')} where key = '${PHASE_STATE}';
