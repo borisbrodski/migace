@@ -49,6 +49,13 @@ tasks.withType(JavaCompile).configureEach {
 
 test {
     useJUnitPlatform()
+    // The log of a build names a failed test with its message: on a system of the workflow nobody can open the report.
+    testLogging {
+        events 'failed'
+        exceptionFormat = 'short'
+        showStackTraces = false
+        showCauses = false
+    }
     // The artifacts as they are built and published, for the test that looks into them.
     dependsOn 'jar', 'checkJar', 'publishAllPublicationsToTestRepository', 'downloadZip', 'downloadTar'
     systemProperty 'migace.download.zip', layout.buildDirectory.file("distributions/migace-runner-${project.version}.zip").get().asFile.absolutePath

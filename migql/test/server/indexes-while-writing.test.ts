@@ -102,7 +102,10 @@ describe('The rename of a column on a table of a million rows, in the phase star
             from mig_part_run where part = 'rename' and state = 'done' order by step`);
         console.log(steps.map(step => `MEASURED step ${step.step}: ${step.ms} ms, ${step.sql}`).join('\n'));
         expect(writes).toBeGreaterThan(100);
-        expect(longest).toBeLessThan(LOCK_LIMIT);
+        // The wait for a lock is what must stay under the limit. The whole time of a write also holds what the disk of the computer does:
+        // on Windows in the workflow a write took 1.3, 2.7 and 6.3 s in three runs, with a longest wait for a lock of 1.2 to 1.3 s in each.
+        expect(locked).toBeLessThan(LOCK_LIMIT);
+        expect(longest).toBeLessThan(6 * LOCK_LIMIT);
         expect(await rows(database, 'select count(*)::integer as differing from shop_book where name is distinct from title')).toEqual([{ differing: 0 }]);
         expect((await rows(database, "select indexdef from pg_indexes where tablename = 'shop_book' and indexdef like '%name%' order by 1"))
             .map(row => String(row.indexdef).replace(/INDEX \S+ ON/, 'INDEX … ON'))).toEqual([
@@ -122,7 +125,9 @@ describe('The rename of a column on a table of a million rows, in the phase star
         console.log(`MEASURED index of the author, phase start, ${ROWS} rows: ${Math.round(performance.now() - started)} ms; `
             + `${writes} writes of the older version, the longest took ${Math.round(longest)} ms, the longest wait for a lock ${Math.round(locked)} ms`);
         expect(writes).toBeGreaterThan(100);
-        expect(longest).toBeLessThan(LOCK_LIMIT);
+        // As above: the wait for a lock is the measure, and the whole time of a write only has a wide bound.
+        expect(locked).toBeLessThan(LOCK_LIMIT);
+        expect(longest).toBeLessThan(6 * LOCK_LIMIT);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_shop_book_note'::regclass")).toEqual([{ indisvalid: true }]);
     }, 600_000);
 });

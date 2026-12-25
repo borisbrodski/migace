@@ -172,6 +172,19 @@ Not broken on purpose: the test of the download on a real server and its check o
 7. **A proxy or a tunnel.** A database behind a bastion needs a tunnel that the host opens before the command. The runner cannot open one.
 8. **`status` does not judge a condition.** A step under a condition is listed as one to run, and the script may leave it out.
 
+## The workflow after the first pushes of M9.6
+
+Two runs, for the commits `a802c99` and `e3fb398`, and four kinds of failure. None was a failure of the product; two were mistakes of the new tests on another system.
+
+| Job | What failed | Cause | Done |
+|---|---|---|---|
+| build, Windows, both runs | 57 tests of the Java runner | The new tests of the commands closed the file of the password with the rights of POSIX in their setup. Windows has no such rights. | The setup sets the rights only where the system knows them. The build of the runner now names a failed test with its message in its log: the workflow had shown a number only. |
+| samples, macOS | the test of the download | macOS reaches its temporary folder through a link, `/var` for `/private/var`; the runner printed the real path and the test expected the other. | The test asks the system for the real path of the unpacked folder. On Linux and Windows the test had passed. |
+| build, Windows, second run | the test on a million rows: a write took 6.3 s, over the lock limit of 5 s | The whole time of a write is not the wait for a lock. On Windows in the workflow a write took 1.3, 2.7 and 6.3 s in three runs of this day, and the longest wait for a lock was 1.2 to 1.3 s in each: the rest is the disk of that computer. | The test asserts the wait for a lock, which is what M7.17-AC-15 is about, and gives the whole time a wide bound. Both numbers stay in its `MEASURED` line. |
+| build, Linux, second run | the limits of the fast stage: 405 s as a whole against 370, the language package 168 s against 145, the commands 76 s against 70 | The computer was slow: every part took about twice the time of the run of the morning (200 s as a whole), also the part with nothing but small tests, 1.7 s against 0.8 s. The stage grew by a few tests of the commands, which is not what doubled it. | Nothing changed. It is one more measurement for the question how a limit in seconds can hold on computers that differ by a factor of two: question 157. |
+
+Also seen once: the test "the extension starts on the bookshop in under two seconds" on macOS, 4.5 s, in a run where nothing near it had changed; the same job passed in the run before and in the run after (question 140).
+
 ## Sources
 
 - PostgreSQL, the password file: https://www.postgresql.org/docs/17/libpq-pgpass.html

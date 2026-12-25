@@ -48,7 +48,10 @@ class MainCommandsTest {
         here = Files.createDirectory(folder.resolve("here"));
         Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=1\n-- @migace statement\nselect 1\n".getBytes(StandardCharsets.UTF_8));
         Files.write(folder.resolve("password"), (SECRET + "\n").getBytes(StandardCharsets.UTF_8));
-        Files.setPosixFilePermissions(folder.resolve("password"), java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        // Only its owner reads the file of the password, where the system knows such rights: Windows does not, and warns about none.
+        if (Files.getFileAttributeView(folder.resolve("password"), java.nio.file.attribute.PosixFileAttributeView.class) != null) {
+            Files.setPosixFilePermissions(folder.resolve("password"), java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        }
         write("migace-runner.yaml",
             "connections:",
             "  production:",

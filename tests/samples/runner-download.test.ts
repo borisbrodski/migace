@@ -76,7 +76,8 @@ describe('The download of the runner on a real PostgreSQL', () => {
         const unpacked = temporary('unpacked');
         fs.copyFileSync(path.join(STAGING, 'runner', `${FOLDER}.tar.gz`), path.join(unpacked, 'download.tar.gz'));
         done('tar', ['-xzf', 'download.tar.gz'], unpacked);
-        home = path.join(unpacked, FOLDER);
+        // The folder as the system names it: on macOS the temporary folder is reached through a link, and the runner prints where it really is.
+        home = fs.realpathSync(path.join(unpacked, FOLDER));
 
         // The scripts, as the developers of the sample would hand them over: built with the staged command, in two states.
         const project = temporary('project');
