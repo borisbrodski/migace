@@ -10,7 +10,10 @@ const PAGE = path.join(ROOT, 'website/src/pages/docs/switching-rolling-upgrades.
 type Step =
     | { kind: 'write', file: string, text: string }
     | { kind: 'change', file: string, from: string, to: string }
-    | { kind: 'commands', at: number, commands: Array<{ args: string[], printed: string[] }> };
+    | { kind: 'commands', at: number, own: boolean, commands: Array<{ args: string[], printed: string[] }> };
+
+/** The line above a block of commands that run in a project of their own, as it was before the steps of the page. */
+const OWN = '<!-- in a project of its own -->\n';
 
 /** A value that differs from run to run is written on the page in one form: a fingerprint, and the time of a walk. */
 const even = (line: string) => line.replace(/s1:[0-9a-f]{64}/g, 's1:…').replace(/ in \d+\.\d s/, ' in 0.8 s');
@@ -32,7 +35,7 @@ function stepsOf(page: string): Step[] {
                 commands.at(-1)!.printed.push(line);
             }
         }
-        steps.push({ kind: 'commands', at: match.index, commands, index: match.index });
+        steps.push({ kind: 'commands', at: match.index, own: page.slice(0, match.index).endsWith(OWN), commands, index: match.index });
     }
     return steps.sort((a, b) => a.index - b.index);
 }
@@ -92,8 +95,10 @@ describe('The page Switching rolling upgrades on and off', () => {
                 fs.writeFileSync(path.join(folder, step.file), text.replace(step.from, step.to));
             } else {
                 const lines: string[] = [];
+                // The command that takes the steps of the page is shown on the project as it was before them.
+                const where = step.own ? makeProject('busy', path.join(temporaryFolder(), 'busy'), env) : folder;
                 for (const command of step.commands) {
-                    const printed = printedBy(command.args, folder, env);
+                    const printed = printedBy(command.args, where, env);
                     lines.push(`$ mig ${command.args.join(' ')}`, ...printed);
                     if (printed.join('\n') !== command.printed.join('\n')) {
                         differences.push(`mig ${command.args.join(' ')} prints:\n${printed.join('\n')}\nand the page shows:\n${command.printed.join('\n')}`);
@@ -118,6 +123,7 @@ describe('The page Switching rolling upgrades on and off', () => {
         const commands = stepsOf(fs.readFileSync(PAGE, 'utf8').replace(/\r\n/g, '\n')).flatMap(step => (step.kind === 'commands' ? step.commands.map(command => command.args.join(' ')) : []));
 
         expect(commands).toEqual([
+            'ha enable --name bookshop --relevant 1.2.0,1.2.1,1.3.0 --yes',
             'test',
             'release 1.1.0 --not-ha-relevant', 'release 1.1.1 --not-ha-relevant', 'release 1.2.0 --ha-relevant', 'release 1.2.1 --ha-relevant', 'release 1.3.0 --ha-relevant',
             'ha-baseline', 'ha-baseline 1.2.0',
@@ -127,8 +133,74 @@ describe('The page Switching rolling upgrades on and off', () => {
         ]);
     });
 
+    // M7.17-AC-10
+    test('has the command as its first way, and the steps by hand behind it', () => {
+        const page = fs.readFileSync(PAGE, 'utf8').replace(/\r\n/g, '\n');
+        const [command, byHand, off] = ['\n### With one command\n', '\n### By hand\n', '\n## Switching off\n'].map(heading => page.indexOf(heading));
+
+        expect(command).toBeGreaterThan(page.indexOf('\n## Switching on\n'));
+        expect(byHand).toBeGreaterThan(command);
+        expect(off).toBeGreaterThan(byHand);
+        expect(page.slice(command, byHand)).toContain('$ mig ha enable ');
+        expect(page.slice(byHand, off)).toContain('$ mig ha-baseline 1.2.0');
+        // Switching off stays by hand: there is no command for it.
+        expect(page.slice(off)).not.toContain('$ mig ha ');
+    });
+
     test('is in the navigation of the documentation, and the project of it is made by the script of the three projects', () => {
         expect(fs.readFileSync(path.join(ROOT, 'website/src/lib/nav.ts'), 'utf8')).toContain("{ title: 'Switching rolling upgrades on and off', href: '/docs/switching-rolling-upgrades/' }");
         expect(Object.keys(PROJECTS)).toEqual(['empty', 'busy', 'bookshop']);
+    });
+});
+
+// M7.17-AC-10: the command of the manual, on each of the three projects
+describe('mig ha enable on the three projects', () => {
+    const settings = (folder: string) => fs.readFileSync(path.join(folder, 'migace.yaml'), 'utf8');
+    const statuses = (folder: string) => Object.fromEntries(fs.readdirSync(path.join(folder, 'releases')).sort()
+        .map(name => [name.replace(/\.yaml$/, ''), /^ha-relevant: (\w+)$/m.exec(fs.readFileSync(path.join(folder, 'releases', name), 'utf8'))?.[1]]));
+    const made = (name: string, env: Record<string, string>) => makeProject(name, path.join(temporaryFolder(), name), env);
+
+    test('the empty project: the switch alone, with a word about the missing baseline of the dumps, and no HA baseline while it has no release', () => {
+        const env = cleanEnvironment();
+        const folder = made('empty', env);
+
+        const enabled = mig(['ha', 'enable', '--name', 'bookshop', '--yes'], folder, env);
+
+        expect(enabled.code, enabled.stderr).toBe(0);
+        expect(enabled.stdout.split('\n')[0]).toMatch(/^In the way: the project has no baseline of the dumps/);
+        expect(enabled.stdout).toContain('  No release can be running, so there is no HA baseline and no walk yet.');
+        expect(settings(folder)).toMatch(/name: bookshop\nha:\n {2}enabled: true\n$/);
+        expect(mig(['compile'], folder, env).code).toBe(0);
+    });
+
+    test('the busy project: the status of five releases, the HA baseline at the oldest relevant one, three walks, and a project that is proven afterwards', () => {
+        const env = cleanEnvironment();
+        const folder = made('busy', env);
+
+        const enabled = mig(['ha', 'enable', '--name', 'bookshop', '--relevant', '1.2.0,1.2.1,1.3.0', '--yes'], folder, env);
+
+        expect(enabled.code, `${enabled.stderr}${enabled.stdout}`).toBe(0);
+        expect(statuses(folder)).toEqual({ '1.1.0': 'false', '1.1.1': 'false', '1.2.0': 'true', '1.2.1': 'true', '1.3.0': 'true' });
+        expect(settings(folder)).toMatch(/name: bookshop\nha:\n {2}enabled: true\n {2}baseline: 1\.2\.0\n$/);
+        expect(enabled.stdout).toContain('  The HA baseline is 1.2.0: mig test makes a walk of a rolling upgrade from 1.2.0, 1.2.1 and 1.3.0.');
+        expect(enabled.stdout).toContain('Proven with 1 baseline and 3 walks of rolling upgrades.');
+        expect(enabled.stdout).not.toContain('Left behind');
+        expect(mig(['test'], folder, env).code).toBe(0);
+    });
+
+    test('the bookshop as it is: an older snippet stops the walks from its first releases, so the command moves the HA baseline on and says which releases it leaves behind, and why', () => {
+        const env = cleanEnvironment();
+        const folder = made('bookshop', env);
+
+        const enabled = mig(['ha', 'enable', '--relevant', '1.1.0,1.1.1,1.2.0,1.2.1', '--yes'], folder, env);
+
+        expect(enabled.code, `${enabled.stderr}${enabled.stdout}`).toBe(0);
+        expect(settings(folder)).toMatch(/ha:\n {2}enabled: true\n {2}baseline: 1\.2\.0\n$/);
+        expect(enabled.stdout).toContain('  The HA baseline is 1.2.0: mig test makes a walk of a rolling upgrade from 1.2.0 and 1.2.1.');
+        for (const release of ['1.1.0', '1.1.1']) {
+            expect(enabled.stdout).toContain(`  Left behind: ${release}. It has ha-relevant: true and gets no walk, because the proof fails with it as the HA baseline:\n`
+                + '    migrations/20260615-0900-order-total-bigint.migql.yaml:6:5: error: the views v_order_totals, v_top_customers go for a time');
+        }
+        expect(enabled.stdout).toContain('Proven with 1 baseline and 2 walks of rolling upgrades.');
     });
 });

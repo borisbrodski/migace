@@ -16,6 +16,7 @@ lead: MIG-Ace has a handful of commands. With the Gradle plugin, most of them ar
 | `mig release <version>` | `migRelease` | Writes the release file. |
 | `mig archive` | | Moves the snippets that every database has run into the archive. |
 | `mig ha-baseline [release]` | | Names the oldest release from which a rolling upgrade is proven, or shows it. |
+| `mig ha enable` | | Switches rolling upgrades on in a project that exists. |
 | `mig config` | `migConfig` | Shows the settings in use and where each one comes from. |
 | `mig schemas` | | Writes the JSON Schemas of the files of MIG-Ace into the project, for editors. |
 | `mig ls` | | Starts the language server for editors. |
@@ -155,6 +156,38 @@ For a project with `ha.enabled`. The HA baseline is the oldest release from whic
 - It stops when the release has no file, when its file does not say `ha-relevant: true`, and when the release is older than the baseline of the dumps.
 - Without a release it prints the HA baseline and the releases after it, and names a release file that does not say `ha-relevant` yet.
 - It proves nothing itself. It says where `mig test` will start a walk, and where not: a release that says `ha-relevant: true` and is older than the HA baseline or on another release line, and every release while the project has no baseline of the dumps.
+
+## `mig ha enable`
+
+```text
+$ mig ha enable --name bookshop --relevant 1.2.0,1.2.1,1.3.0 --dry-run
+The plan:
+  migace.yaml
+    name: bookshop
+    ha.enabled: true
+    ha.baseline: 1.2.0
+  releases/1.1.0.yaml
+    ha-relevant: false
+  …
+  The HA baseline is 1.2.0: mig test makes a walk of a rolling upgrade from 1.2.0, 1.2.1 and 1.3.0.
+  Tried in a copy of the project: the proof passes, with 3 walks of a rolling upgrade.
+Nothing was written.
+```
+
+Switches [rolling upgrades](/docs/zero-downtime/) on in a project that has releases already. It takes the steps of the manual, [Switching rolling upgrades on and off](/docs/switching-rolling-upgrades/), where its whole output is shown.
+
+| Option | Meaning |
+|---|---|
+| `--name <name>` | The name of the setup, which a cluster needs. In a terminal the command asks for it. |
+| `--relevant <releases>` | The releases of which instances can still be running, with commas between them, or `none`. Every other release without a status gets `ha-relevant: false`. In a terminal the command asks for every release without a status. |
+| `--yes` | Writes the plan without asking. Without a terminal nothing is written without it. |
+| `--dry-run` | Shows the plan and writes nothing. |
+
+- It tries its changes in a copy of the project folder and writes only after the plan is shown and agreed to: every file, or none.
+- It proposes the oldest relevant release as the HA baseline and, where the proof fails with it, the next one with which the proof passes. The plan names every release that it leaves behind, with the reason.
+- After writing it runs `mig test` and ends with what no command can do.
+- In a project that has `ha.enabled` already it changes nothing.
+- There is no `mig ha disable`. Switching off is a few steps by hand; the manual has them.
 
 ## `mig archive`
 

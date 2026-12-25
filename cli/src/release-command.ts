@@ -232,7 +232,7 @@ async function askRelevance(environment: Environment, version: string): Promise<
 }
 
 /** Changes the key `ha-relevant` of a release file that exists, and nothing else of it. Returns what the command says. */
-function changeRelevance(file: string, shown: string, relevant: boolean): string {
+export function changeRelevance(file: string, shown: string, relevant: boolean): string {
     const text = fs.readFileSync(file, 'utf8');
     const read = readReleaseFile(text);
     if (!read.file) {

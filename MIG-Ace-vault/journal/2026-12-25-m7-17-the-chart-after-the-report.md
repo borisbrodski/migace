@@ -65,6 +65,40 @@ Each of them is in question 150.
 8. **A note of `mig compile` is for a snippet that no release has.** A released snippet would print it with every build for ever.
 9. **`nulls not distinct` on a unique index** is lost like on a constraint, with the same warning. The criterion names the constraint only.
 
-### Checks
+### Checks of this group
 
 Not run on PostgreSQL 15 or newer here: this computer has 14, so the tests of the server stage were dry-run on it, and the workflow runs them on 18.
+
+The series of deliberate breaks, `tools/break-series/breaks/m7-17.json`, in a copy: 78 breaks for this group, of which the first run noticed 76. The two that it missed: a unique constraint of another table inside `create table` counted for the column (no test had such a table), and a foreign key that is added without `not valid` (the result is the same, only the lock differs). Both have a test now, and the second run noticed them.
+
+## The fingerprint file names the releases (AC-01)
+
+- **The file has the format 3.** One more key, `release`, behind the fingerprint: the release whose file holds the fingerprint of the script. Where two releases have the same script, it is the one that no other is built on. A script that is built between two releases has no such key. The entries of `compatible` are objects now, `{ "release": "1.2.0", "fingerprint": "s1:…" }`; the name is the newest release with that fingerprint, as the script has named it since M7.13.
+- **Every project gets `release`,** not only one with rolling upgrades: the file is the same for both.
+- **The script** names a compatible release with its fingerprint in the message of a refused `start`, and names the release at which the database is in the message of a refused `start` or `finish` where it is on its list. It embeds the names of its list only: the script of a release is written before the release has a file, so a name outside the list would give the same project two scripts. A test holds that, after the first try broke the test "at a release it is the script whose fingerprint the release file holds".
+- **The script does not know its own release.** Its text is fixed before the release file exists. So the notice "the database is started at s1:… again" keeps the fingerprint alone; the runner, which reads the fingerprint file, names the release of the run in the head of the list of pods.
+- **The Java reader** no longer reads the file with a pattern: the JSON reader of the runner moved into the source set of the check, so the small artifact `migace-check` has one class more. A file of the format 2 is refused with the two numbers.
+- **The reference runner and the contract** follow: the cases have the format 3, the case 45 an unknown format 4, and the new case 61 a file with every key, which a runner reads over.
+
+Not changed: the message of the start check of an application ("the database holds the fingerprint …, and this build has …"). The criterion names the refused phases and the list of pods.
+
+## The chart (AC-02, AC-03)
+
+- **The strict check on a first install.** The value `migace.strictSetup` takes `true`, `false` and now `always`. With `migace.start: job` and `true`, the chart leaves `--strict-setup` out on `helm install`, where the Job runs before a workload carries the label; the Job then warns and installs. `always` keeps it, and such a first install fails. In the two other ways `true` holds on a first install too: the runner finds its workload.
+- **The rights** are ordinary objects of the release in the ways `init-container` and `manual`.
+- **Choice of the session: with `job` they are hooks under a name of their own, `<release>-migace-hook`.** Helm does not record a hook as an object of the release. An ordinary object with the name of one that a hook left cannot be installed: Helm stops with "exists and cannot be imported into the current release". With one name for both, a release that changes its way, or that was installed with the chart of before, would stop at its next upgrade. The command of the page for the way `job` names the new name.
+
+The tests on a cluster are adapted: scenario 7 lists what is left in each way, and the strict check is tried in all three ways and with `always`. They are run at the end of the milestone; the report of the journal of M7.14 gets its three blocks from that run (AC-04).
+
+## `mig ha enable` (AC-05 to AC-10)
+
+Built as `cli/src/ha-enable-command.ts`, the command `ha` with the one word `enable`. `mig ha disable` answers with the place of the manual.
+
+- **It tries in a copy.** The command copies the project folder, without `.git`, `node_modules`, `build` and `.migace/state`, into the folder for temporary files, makes its changes there with the functions of the commands of the manual (`writeProjectSetting`, the change of `ha-relevant` of `mig release`), and runs `mig test` on the copy. That is how "builds and runs the walks without writing anything" holds, with the code of the proof as it is. The cost: a project whose settings name a folder outside the project folder cannot be tried, and the command says so and names the manual.
+- **The HA baseline.** The relevant releases are tried as the HA baseline from the oldest on. The first with which the proof passes is proposed; each one before it is in the plan as "left behind", with what the proof said: the errors of the build, or the first step that failed with the lines below it.
+- **When the proof passes with none,** the command prints the reason for each and ends with the code 1. Nothing is written.
+- **Every file or none.** The new texts are written next to their files first (`<file>.new`) and take their places only when all of them are there. A test makes the folder of the release files read-only and finds the project file unchanged.
+- **Without a baseline of the dumps** the copy is tried with the build alone, the plan says that nothing is proven, and the proof after writing ends with its own error: the command ends with the code 1 then, and the project is switched on.
+- **The name of the setup** is asked for in a terminal only, and not in a project that has one. Without a terminal and without `--name` the project gets none: it matters in a cluster only.
+- **`--relevant none`** says that no release can be running; the plan has no HA baseline then.
+- **The manual** has "With one command" before "By hand". The block of the command runs in a project of its own (the line `<!-- in a project of its own -->` above it), so the steps by hand that follow still start from a project without rolling upgrades. The acceptance test runs the command on the three projects: in the empty one it writes the switch alone, in the busy one the HA baseline is 1.2.0 with three walks, and in the bookshop it leaves 1.1.0 and 1.1.1 behind, because `20260615-0900-order-total-bigint` takes two views away for a time, and proposes 1.2.0.

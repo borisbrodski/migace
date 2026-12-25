@@ -411,7 +411,7 @@ export function readSettings(environment: Environment, project: string | undefin
 }
 
 /** Writes one setting into the project file. The rest of the file stays as it is, with its comments. */
-export function writeProjectSetting(folder: string, name: string, value: string): void {
+export function writeProjectSetting(folder: string, name: string, value: string | boolean): void {
     const file = path.join(folder, PROJECT_FILE);
     const document = parseDocument(fs.readFileSync(file, 'utf8'));
     document.setIn(name.split('.'), value);

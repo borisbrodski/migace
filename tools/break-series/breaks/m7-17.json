@@ -647,6 +647,230 @@
       "text": " of this run, \" + file.shown(fingerprint) + \":\");",
       "replacement": " of this run, \" + fingerprint + \":\");",
       "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+    },
+    {
+      "name": "ha enable: a project with rolling upgrades is switched on again",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    if (project.settings.get<boolean>('ha.enabled')) {\n        stdout.write([",
+      "replacement": "    if (false as boolean) {\n        stdout.write([",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: disable is taken for a wrong word",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "            if (what === 'disable') {",
+      "replacement": "            if (false as boolean) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: every word is taken for enable",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "            if (what !== 'enable' || more.length > 0) {",
+      "replacement": "            if (false as boolean) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: a folder outside the project is not looked for",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    insideTheProject(project);\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: nothing is said of a missing baseline of the dumps",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    if (baselines.length === 0) {\n        stdout.write('In the way:",
+      "replacement": "    if (false as boolean) {\n        stdout.write('In the way:",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: nothing is said of a release file of the form before",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": ".filter(each => each.texts === undefined || each.objects === undefined)",
+      "replacement": ".filter(() => false)",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the name is asked for though the project has one",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    if (given !== undefined || project.settings.get<string | undefined>('name') !== undefined || !asks) {",
+      "replacement": "    if (given !== undefined || !asks) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the name is asked for without a terminal",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "project.settings.get<string | undefined>('name') !== undefined || !asks) {",
+      "replacement": "project.settings.get<string | undefined>('name') !== undefined) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: none is taken for a release",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        const named = given === 'none' ? [] : given.split(',')",
+      "replacement": "        const named = given.split(',')",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: a release without a file is taken",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        if (unknown !== undefined) {",
+      "replacement": "        if (false as boolean) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: a release that is named keeps the status false",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        return files.filter(file => named.includes(file.release) ? file.haRelevant !== true : file.haRelevant === undefined)",
+      "replacement": "        return files.filter(file => file.haRelevant === undefined)",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: every release without a status is asked for though --relevant is given",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    if (given !== undefined) {\n        const named",
+      "replacement": "    if (given !== undefined && false as boolean) {\n        const named",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: any answer but yes is a no",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    while (!['yes', 'y', 'no', 'n'].includes(answer)) {",
+      "replacement": "    while (false as boolean) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the newest relevant release is tried first",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        for (const baseline of wanted.relevant.length > 0 ? wanted.relevant : [undefined]) {",
+      "replacement": "        for (const baseline of wanted.relevant.length > 0 ? [...wanted.relevant].reverse() : [undefined]) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: a proof that fails is taken",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "            if (proof.code !== EXIT.done) {",
+      "replacement": "            if (false as boolean) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the reason of a release that is left behind is not kept",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "                left.push({ release: baseline ?? 'no HA baseline', reason: reasonOf(proof) });",
+      "replacement": "                left.push({ release: baseline ?? 'no HA baseline', reason: [] });",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: a dry run writes",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    if (options.has('dry-run')) {",
+      "replacement": "    if (false as boolean) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the plan is written without a yes",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    if (!options.has('yes')) {\n        if (!asks) {",
+      "replacement": "    if (false as boolean) {\n        if (!asks) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: a no writes",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        if (!await yes(environment, 'Write this? (yes/no) ')) {",
+      "replacement": "        if (false as boolean) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the files are written in place, one after the other",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "            fs.writeFileSync(next(each.file), each.text);",
+      "replacement": "            fs.writeFileSync(path.join(folder, each.file), each.text);",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: a file that was prepared is left behind",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        for (const each of files) {\n            fs.rmSync(next(each.file), { force: true });\n        }",
+      "replacement": "",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: a project without dumps is tried with the proof",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        const command = proves ? testCommand(databases) : compileCommand(databases);",
+      "replacement": "        const command = testCommand(databases);",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: every project is tried with the build alone",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        const command = proves ? testCommand(databases) : compileCommand(databases);",
+      "replacement": "        const command = compileCommand(databases);",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: an accepted trigger is listed",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        .filter(object => object.kind === 'trigger' && !project.settings.get<string[]>('ha.triggers.allowed').includes(object.name))",
+      "replacement": "        .filter(object => object.kind === 'trigger')",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: every object of schema/ is listed as a trigger",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "        .filter(object => object.kind === 'trigger' && !project.settings.get<string[]>('ha.triggers.allowed').includes(object.name))",
+      "replacement": "        .filter(object => !project.settings.get<string[]>('ha.triggers.allowed').includes(object.name))",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the newest release is asked about first",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "depthOf(one.release) - depthOf(other.release) || (one.release < other.release ? -1 : 1)",
+      "replacement": "depthOf(other.release) - depthOf(one.release) || (one.release < other.release ? 1 : -1)",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the command ends well whatever the proof says",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    return proven;\n}",
+      "replacement": "    return Math.min(proven, EXIT.done);\n}",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the proof is not run after writing",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    const proven = await testCommand(databases).run({ environment, options: new Map([['project', project.settings.folder]]), args: [] });",
+      "replacement": "    const proven = EXIT.done as number;",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the status is written into the project, not into the copy",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "            changeRelevance(path.join(releases, release + RELEASE_ENDING), release, relevant);",
+      "replacement": "            changeRelevance(path.join(project.releases, release + RELEASE_ENDING), release, relevant);",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the settings are written into the project, not into the copy",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "            writeProjectSetting(copy, name, value);",
+      "replacement": "            writeProjectSetting(real, name, value);",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "ha enable: the copy is left behind",
+      "file": "cli/src/ha-enable-command.ts",
+      "text": "    } finally {\n        fs.rmSync(copy, { recursive: true, force: true });\n    }",
+      "replacement": "    } finally {\n        void copy;\n    }",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
+    },
+    {
+      "name": "compile command: a setting is written as a text",
+      "file": "cli/src/settings.ts",
+      "text": "    document.setIn(name.split('.'), value);",
+      "replacement": "    document.setIn(name.split('.'), String(value));",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
     }
   ]
 }

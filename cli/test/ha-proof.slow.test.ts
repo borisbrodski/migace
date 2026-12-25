@@ -116,7 +116,8 @@ describe('mig test in a project with rolling upgrades', () => {
 
         expect((await run(['ha-baseline'], folder)).stdout).toBe(['HA baseline: 1.0.0', 'mig test makes a walk of a rolling upgrade from each of these releases:', '  1.0.0', ''].join('\n'));
         expect((await run(['compile'], folder)).code).toBe(0);
-        expect(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.sql'), 'utf8')).toContain('Compatible is the release 1.0.0; this database does not hold its fingerprint.');
+        // M7.17-AC-01: the release with its fingerprint, never alone.
+        expect(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.sql'), 'utf8')).toMatch(/Compatible is the release 1\.0\.0 \(s1:[0-9a-f]{64}\); this database does not hold its fingerprint\./);
     });
 
     // M7.13-AC-04, finding 3 of the trial: a project that starts with its schema alone

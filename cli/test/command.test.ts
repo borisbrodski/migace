@@ -3,7 +3,7 @@ import { lsCommand } from '../src/ls-command.js';
 import { COMMANDS, type Command, notBuilt } from '../src/main.js';
 import { mig } from './support.js';
 
-const NAMES = ['compile', 'config', 'test', 'baseline', 'make', 'release', 'archive', 'ha-baseline', 'schemas', 'ls'];
+const NAMES = ['compile', 'config', 'test', 'baseline', 'make', 'release', 'archive', 'ha-baseline', 'ha', 'schemas', 'ls'];
 
 // M5.1-AC-02
 describe('mig without a command and mig --help', () => {

@@ -5,6 +5,7 @@ import { baselineCommand } from './baseline-command.js';
 import { compileCommand } from './compile-command.js';
 import { configCommand } from './config-command.js';
 import { haBaselineCommand } from './ha-baseline-command.js';
+import { haCommand } from './ha-enable-command.js';
 import { lsCommand } from './ls-command.js';
 import { makeCommand } from './make-command.js';
 import { releaseCommand } from './release-command.js';
@@ -28,6 +29,7 @@ export const COMMANDS: Command[] = [
     releaseCommand(PGLITE),
     archiveCommand(PGLITE),
     haBaselineCommand(PGLITE),
+    haCommand(PGLITE),
     schemasCommand(PGLITE),
     lsCommand(),
 ];

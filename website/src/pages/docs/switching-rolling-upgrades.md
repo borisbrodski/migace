@@ -19,7 +19,91 @@ Three things that no command can find out for you:
 
 ## Switching on
 
-### 1. Say so in `migace.yaml`
+There are two ways. The command takes the steps for you. The steps by hand come behind it: they are what the command does, and you can follow them one at a time.
+
+### With one command
+
+`mig ha enable` asks what only you know: the name of the setup, and for every release whether instances of it can still be running. Without a terminal you give both as options. Here the releases 1.2.0, 1.2.1 and 1.3.0 can be running, and every other release gets `ha-relevant: false`:
+
+<!-- in a project of its own -->
+```text
+$ mig ha enable --name bookshop --relevant 1.2.0,1.2.1,1.3.0 --yes
+The plan:
+  migace.yaml
+    name: bookshop
+    ha.enabled: true
+    ha.baseline: 1.2.0
+  releases/1.1.0.yaml
+    ha-relevant: false
+  releases/1.1.1.yaml
+    ha-relevant: false
+  releases/1.2.0.yaml
+    ha-relevant: true
+  releases/1.2.1.yaml
+    ha-relevant: true
+  releases/1.3.0.yaml
+    ha-relevant: true
+  The HA baseline is 1.2.0: mig test makes a walk of a rolling upgrade from 1.2.0, 1.2.1 and 1.3.0.
+  Triggers of schema/ that a person has to read, because a trigger fires for the old and the new version alike: trg_order_item_total on order_item (schema/120-functions.sql:12). When it is right for both, list it: ha.triggers.allowed. See https://migace.openbrod.org/docs/zero-downtime#triggers
+  Tried in a copy of the project: the proof passes, with 3 walks of a rolling upgrade.
+wrote migace.yaml
+wrote releases/1.1.0.yaml
+wrote releases/1.1.1.yaml
+wrote releases/1.2.0.yaml
+wrote releases/1.2.1.yaml
+wrote releases/1.3.0.yaml
+
+mig test
+schema A   built from schema/                               ok
+1.1.0      loaded from baselines/1.1.0/                     ok
+1.1.0      migrated: 8 snippets, 15 parts                   ok
+1.1.0      test data: order_status, orders                  ok
+1.1.0      compared: A = B                                  ok
+1.1.0      run again: nothing left to do                    ok
+ha 1.2.0   at 1.2.0: baseline 1.1.0, 6 snippets, 13 parts   ok
+ha 1.2.0   test data up to 1.2.0: order_status, orders      ok
+ha 1.2.0   start: 2 snippets, 2 parts; 1.2.0 still works    ok
+ha 1.2.0   start: the new version works; test data: no rows ok
+ha 1.2.0   views and functions of 1.2.0: as they were       ok
+ha 1.2.0   finish: 1 snippet, 1 part; A = finished          ok
+ha 1.2.0   proven from 1.2.0 in 0.8 s                       ok
+ha 1.2.1   at 1.2.1: baseline 1.1.0, 7 snippets, 14 parts   ok
+ha 1.2.1   test data up to 1.2.1: order_status, orders      ok
+ha 1.2.1   start: 1 snippet, 1 part; 1.2.1 still works      ok
+ha 1.2.1   start: the new version works; test data: no rows ok
+ha 1.2.1   views and functions of 1.2.1: as they were       ok
+ha 1.2.1   finish: 1 snippet, 1 part; A = finished          ok
+ha 1.2.1   proven from 1.2.1 in 0.8 s                       ok
+ha 1.3.0   at 1.3.0: baseline 1.1.0, 8 snippets, 15 parts   ok
+ha 1.3.0   test data up to 1.3.0: order_status, orders      ok
+ha 1.3.0   start: 0 snippets, 0 parts; 1.3.0 still works    ok
+ha 1.3.0   start: the new version works; test data: no rows ok
+ha 1.3.0   views and functions of 1.3.0: as they were       ok
+ha 1.3.0   finish: 0 snippets, 0 parts; A = finished        ok
+ha 1.3.0   proven from 1.3.0 in 0.8 s                       ok
+install    installed on an empty database                   ok
+install    compared: A = installed                          ok
+install    run again: nothing left to do                    ok
+
+Proven with 1 baseline and 3 walks of rolling upgrades.
+
+What no command can do for you:
+  Check that every database holds the fingerprint of a release with a walk: 1.2.0, 1.2.1, 1.3.0. mig has no connection to your databases.
+  The phase start of an upgrade says so when a database holds another fingerprint, and names the way out: one upgrade with the application stopped.
+  The manual: https://migace.openbrod.org/docs/switching-rolling-upgrades/
+```
+
+- **It tries everything in a copy of the project first.** Nothing of your project changes until the plan is shown and you say yes; `--yes` says it beforehand, and `--dry-run` shows the plan and ends. Then every file is written, or none.
+- **It proposes the HA baseline.** That is the oldest release that you named. When the proof fails with it, because a snippet that it does not have yet cannot run while the application runs, the command tries the next release, and the plan names each release that it leaves behind, with the snippet and the reason. A database at such a release gets its upgrade with the application stopped.
+- **It lists the triggers of `schema/`.** A person has to read them; see [Triggers](/docs/zero-downtime/#triggers). The command puts none on the list `ha.triggers.allowed`.
+- **It says first what stands in the way of a proof:** a project without a baseline of the dumps, and a release file of the older form.
+- **It ends with what no command can do:** to check that every database holds the fingerprint of its release. That is the third point of the list above.
+
+In a project that has rolling upgrades already, the command changes nothing and names the two commands of the steps below. There is no command for switching off; see [Switching off](#switching-off).
+
+### By hand
+
+#### 1. Say so in `migace.yaml`
 
 <!-- write migace.yaml -->
 ```yaml
@@ -35,7 +119,7 @@ ha:
 - **`name`** names the setup. You need it in a cluster, where a pod proves that it belongs to this setup; see [Rolling upgrades in Kubernetes](/docs/kubernetes/). Without a cluster it does nothing.
 - **`ha.triggers.allowed`** lists the triggers of `schema/` that you have looked at. A trigger exists once and fires for the writes of the old and of the new version alike, so no proof shows that it is right for both. Without the list every command warns about each trigger. Read [Triggers](/docs/zero-downtime/#triggers) before you put a name there.
 
-### 2. Say for every release whether it can be running
+#### 2. Say for every release whether it can be running
 
 MIG-Ace assumes nothing here. Any command now stops and names the releases that do not say it:
 
@@ -70,7 +154,7 @@ changed releases/1.3.0.yaml
 
 The command changes one key of the release file and nothing else. Commit the files.
 
-### 3. Name the HA baseline
+#### 3. Name the HA baseline
 
 ```text
 $ mig ha-baseline
@@ -84,7 +168,7 @@ wrote migace.yaml
 
 A release that says `ha-relevant: true` and is older than the HA baseline gets no walk, and the command says so. Set such a release to `--not-ha-relevant` when nobody runs it.
 
-### 4. Prove it
+#### 4. Prove it
 
 ```text
 $ mig test
@@ -131,7 +215,7 @@ Two things can stop you here, and both come from snippets that were written when
 
 A snippet that the HA baseline already has is not held to the rules of rolling upgrades. The bookshop shows it: its release 1.2.0 widened the total of an order under two views, which is a warning here and would be an error in a new snippet.
 
-### 5. The first release with rolling upgrades
+### The first release with rolling upgrades
 
 The next change is a rename, which needs both phases. You write it as before:
 
@@ -200,7 +284,7 @@ wrote build/migace/migration-script-pg.sql
 
 A release now needs its status when it is made: `--ha-relevant` for a release that goes to the shops.
 
-### 6. Upgrade a database in two phases
+### Upgrade a database in two phases
 
 On every database, with the script of 1.4.0:
 
