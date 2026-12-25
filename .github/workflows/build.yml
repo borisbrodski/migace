@@ -207,6 +207,30 @@ jobs:
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y "postgresql-$POSTGRESQL_MAJOR"
           echo "MIGACE_POSTGRESQL_BINARIES=/usr/lib/postgresql/$POSTGRESQL_MAJOR" >> "$GITHUB_ENV"
+      # The download of the runner is unpacked and run on a real PostgreSQL on every system (M9.6-AC-14), so macOS and
+      # Windows get the PostgreSQL of the build job too.
+      - name: PostgreSQL from Homebrew
+        if: runner.os == 'macOS'
+        run: |
+          brew install "postgresql@$POSTGRESQL_MAJOR"
+          echo "MIGACE_POSTGRESQL_BINARIES=$(brew --prefix "postgresql@$POSTGRESQL_MAJOR")" >> "$GITHUB_ENV"
+      - name: Cache of the Windows archive of PostgreSQL
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/postgresql-archive
+          key: ${{ env.POSTGRESQL_WINDOWS_ARCHIVE }}
+      - name: PostgreSQL from the archive of the Windows binaries, checked against its committed hash
+        if: runner.os == 'Windows'
+        run: |
+          archive="$RUNNER_TEMP/postgresql-archive"
+          mkdir -p "$archive"
+          if [ ! -f "$archive/$POSTGRESQL_WINDOWS_ARCHIVE" ]; then
+            curl -fsSL -o "$archive/$POSTGRESQL_WINDOWS_ARCHIVE" "https://get.enterprisedb.com/postgresql/$POSTGRESQL_WINDOWS_ARCHIVE"
+          fi
+          (cd "$archive" && sha256sum -c "$GITHUB_WORKSPACE/.github/postgresql/$POSTGRESQL_WINDOWS_ARCHIVE.sha256")
+          7z x -y -bd -o"$RUNNER_TEMP" "$archive/$POSTGRESQL_WINDOWS_ARCHIVE" "pgsql/bin/*" "pgsql/lib/*" "pgsql/share/*" > /dev/null
+          echo "MIGACE_POSTGRESQL_BINARIES=$(cygpath -w "$RUNNER_TEMP/pgsql")" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run test:samples
 

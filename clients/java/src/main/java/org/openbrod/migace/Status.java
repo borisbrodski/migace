@@ -162,7 +162,10 @@ final class Status {
             return;
         }
         if (parts.stream().noneMatch(Part::isLeft)) {
-            out.println("Nothing is left to run.");
+            // A phase finish without a part still has to run: it is what marks the database as finished at the release.
+            String phase = held.ledger.equals("there") ? held.values[2] : null;
+            boolean unfinished = phase != null && !phase.startsWith("finished ") && afterTheWord(phase).equals(file.fingerprint);
+            out.println(unfinished ? "No part is left to run. The phase finish has not run yet: it marks the database as finished at this release." : "Nothing is left to run.");
             return;
         }
         boolean phases = parts.stream().anyMatch(part -> !part.phase.equals("all"));

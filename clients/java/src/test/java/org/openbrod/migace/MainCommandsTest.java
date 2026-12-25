@@ -912,4 +912,17 @@ class MainCommandsTest {
 
         assertEquals("There is no script: neither the folder of the run nor " + folder.resolve("download") + " has a migration-script-pg.sql. Name the file after the options." + NL, errors());
     }
+    // M9.6-AC-08: found with the download on a real server
+    @Test
+    void statusOfAnUpgradeThatIsStartedSaysThatThePhaseFinishHasToRunAlsoWhereNoPartIsLeft() throws Exception {
+        builtFiles(true);
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done", "phase|started " + NEW, "phase-run|done"));
+        driver.database.answers.add(rows("start|a|p|done"));
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("An upgrade to 1.5.0 (" + NEW + ") is started and not finished." + NL
+            + "The script migration-script-pg.sql is 1.5.0 (" + NEW + ")." + NL
+            + "No part is left to run. The phase finish has not run yet: it marks the database as finished at this release." + NL), printed());
+    }
 }
