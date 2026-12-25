@@ -867,4 +867,16 @@ class MainCommandsTest {
         assertNull(driver.properties);
         assertEquals("The file " + folder.resolve("password") + ", which holds the password, is not there." + NL, errors());
     }
+    // M9.6-AC-07
+    @Test
+    void aCommandOnADatabaseSaysOnceThatItsConnectionMayGoWithoutEncryption() {
+        assertEquals(0, run("migrate", "--url", "jdbc:postgresql://db.example.org/bookshop", "--dry-run"));
+
+        assertEquals("note: the connection to db.example.org is not sure to be encrypted (no sslmode). Add sslmode=verify-full to the address, "
+            + "and the certificate of the server is checked too." + NL, errors());
+
+        err.reset();
+        assertEquals(0, run("migrate", "--url", "jdbc:postgresql://db.example.org/bookshop?sslmode=verify-full", "--dry-run"));
+        assertEquals("", errors());
+    }
 }

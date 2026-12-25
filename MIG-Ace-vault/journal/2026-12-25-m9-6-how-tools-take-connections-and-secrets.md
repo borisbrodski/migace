@@ -82,11 +82,31 @@ These are no disagreements, only readings. None needs an answer before the build
 - **The configuration folder of the user** is `$XDG_CONFIG_HOME/migace/` or `~/.config/migace/` on Linux and macOS, and `%APPDATA%\migace\` on Windows.
 - **A credential plugin can run anything.** The file names a program to run, so a file from a stranger is dangerous, as with kubectl. MIG-Ace runs a command only from a file that the host named or that lies in the two places above, never from the project of the developers, and `config` shows the command. A list of allowed programs, as Kubernetes 1.35 has it, is not built; it goes to "what was left out".
 
-## The password and service files of PostgreSQL (M9.6-AC-06), so far
+## The password and service files of PostgreSQL (M9.6-AC-06)
 
-- The JDBC driver reads both since **42.3.2** (February 2022), by its release notes: `jdbc:postgresql://?service=<name>` for the service file, and the password file for a connection without a password.
-- The runner brings 42.7.5 today.
-- Still to do in the build: try both on a real server with the runner as it is, and write down what works, including the names of the variables and properties that the driver reads.
+Nothing of MIG-Ace reads them. The JDBC driver does, since its version **42.3.2** (February 2022, by its release notes), and the runner brings 42.7.5. Tried on 2026-12-25 on a real PostgreSQL 14, with a user that the server asks for a password (`scram-sha-256`), and the runner with its new commands; `migql/test/server/driver-files.test.ts` keeps it as a test of the server stage:
+
+| What was tried | Result |
+|---|---|
+| No password anywhere | the run does not connect |
+| The password in `MIGACE_PASSWORD` | connects |
+| The password file of PostgreSQL, named by `PGPASSFILE`, with a line `host:port:database:user:password` | **connects, with no password given to the runner** |
+| A wrong password in that file | does not connect: the file is what was sent |
+| A wrong password in the file and the right one in `MIGACE_PASSWORD` | connects: what the runner is given wins |
+| An address with a service alone, `jdbc:postgresql://?service=<name>`, and the service file named by `PGSERVICEFILE`, with host, port, dbname and user | **connects** |
+| `migace-runner status` over a service | works |
+
+What follows for the page of the host:
+
+- A host who has `~/.pgpass` and `~/.pg_service.conf` for psql can use both with the runner as they are. In `migace-runner.yaml` such a connection has an address with `?service=<name>` and no `password`.
+- The runner cannot show what a service resolves to: the line before a run names the address as it was given. `config` shows the same.
+- Not tried: the default places of the two files in the home folder (the test names its files by the variables, so that it touches nothing of the person who runs it), and the rule of libpq that a password file which others can read is ignored. The driver's own documentation is the reference for both.
+
+## Encryption (M9.6-AC-07)
+
+The options of the address are passed to the driver untouched, so `sslmode`, `sslrootcert` and the others work as the driver documents them. The example of `init` shows a connection with `sslmode=verify-full` and a certificate of the server.
+
+A command on a database writes a note, once, when its address is one of PostgreSQL, names a host that is not this computer, and has no `sslmode` of `require`, `verify-ca` or `verify-full` (and no `ssl=true`). The reason is in the note: without one of these the driver tries encryption and goes on without it where the server offers none.
 
 ## Sources
 

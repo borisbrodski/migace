@@ -285,6 +285,40 @@ final class Commands {
         return 0;
     }
 
+    /**
+     * M9.6-AC-07: the note for an address of PostgreSQL whose connection may go without encryption to another computer,
+     * or nothing. The driver tries encryption by itself and goes on without it where the server offers none, so only
+     * {@code sslmode=require} and stronger are sure. The options of the address are passed to the driver as they are.
+     */
+    static String encryptionNote(String url) {
+        String prefix = "jdbc:postgresql://";
+        if (!url.startsWith(prefix)) {
+            return null;
+        }
+        String rest = url.substring(prefix.length());
+        int question = rest.indexOf('?');
+        String options = question < 0 ? "" : rest.substring(question + 1);
+        String hosts = (question < 0 ? rest : rest.substring(0, question)).replaceFirst("/.*$", "");
+        String mode = null;
+        for (String option : options.split("&")) {
+            if (option.equals("ssl=true")) {
+                return null;
+            }
+            mode = option.startsWith("sslmode=") ? option : mode;
+        }
+        if (mode != null && Arrays.asList("sslmode=require", "sslmode=verify-ca", "sslmode=verify-full").contains(mode)) {
+            return null;
+        }
+        for (String each : hosts.split(",")) {
+            String host = each.substring(each.indexOf('@') + 1).replaceFirst("(?<!:):\\d+$", "").replaceFirst("^\\[(.*)\\](:\\d+)?$", "$1");
+            if (!host.isEmpty() && !Arrays.asList("localhost", "127.0.0.1", "::1").contains(host)) {
+                return "note: the connection to " + host + " is not sure to be encrypted (" + (mode == null ? "no sslmode" : mode)
+                    + "). Add sslmode=verify-full to the address, and the certificate of the server is checked too.";
+            }
+        }
+        return null;
+    }
+
     /** The commands that go to a database: the three that change it, and the check. */
     private static int onADatabase(String command, Given given, Settings settings, Main.Host host) {
         PrintStream out = host.out;
@@ -301,6 +335,10 @@ final class Commands {
         }
         Main.Call call = new Main.Call();
         call.url = settings.url.value;
+        String note = encryptionNote(call.url);
+        if (note != null) {
+            err.println(note);
+        }
         call.user = settings.user == null ? null : settings.user.value;
         call.scriptFile = script.toString();
         if (settings.schema != null) {
