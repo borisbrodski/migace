@@ -78,7 +78,8 @@ final class Status {
                         + (held.ledger.equals("no usage") ? "no usage on the schema." : "no select on the table " + table + "."));
                     return 1;
                 }
-                if (query != null) {
+                // On an empty database an install builds the schema and records every part: none of them is one to run.
+                if (query != null && !held.ledger.equals("empty")) {
                     parts = new ArrayList<>();
                     try (Statement statement = connection.createStatement()) {
                         statement.execute(query);
@@ -157,6 +158,10 @@ final class Status {
             + ", the schema " + (schema == null ? "of the session" : schema) + ".");
         stateOf(file, held).forEach(out::println);
         out.println("The script " + script.getFileName() + " is " + file.shown(file.fingerprint) + ".");
+        if (held.ledger.equals("empty")) {
+            out.println("An install builds the schema of this script. No part runs then: each is recorded as included.");
+            return;
+        }
         if (parts == null) {
             out.println("What it would run is not known: the file " + statusFile.getFileName() + " is not next to the script. mig compile writes it.");
             return;

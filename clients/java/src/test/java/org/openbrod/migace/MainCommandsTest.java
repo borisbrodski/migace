@@ -677,20 +677,20 @@ class MainCommandsTest {
 
         assertEquals(0, run("status", "--connection", "staging"), errors());
 
+        // An install builds the schema as the script has it and records every part as included: no part runs, so none is listed or asked for.
         assertEquals(String.join(NL,
             "The database of the connection \"staging\": jdbc:scripted:staging, the schema of the session.",
             "It is empty: it has no table and no ledger of MIG-Ace. A run installs the schema only when it is allowed to: migace-runner migrate --install.",
             "The script migration-script-pg.sql is 1.5.0 (" + NEW + ").",
-            "A full run has 2 parts to run:",
-            "  a, part p",
-            "  a, part q",
+            "An install builds the schema of this script. No part runs then: each is recorded as included.",
             ""), printed());
-        assertEquals(Collections.singletonList(STATUS_QUERY), driver.database.sent);
+        assertEquals(Collections.emptyList(), driver.database.sent);
 
         out.reset();
         driver.database.ledger = "no ledger";
         assertEquals(0, run("status", "--connection", "staging"), errors());
         assertTrue(printed().contains(NL + "It has no ledger of MIG-Ace: no script of MIG-Ace has run in this schema." + NL), printed());
+        assertTrue(printed().endsWith("A full run has 2 parts to run:" + NL + "  a, part p" + NL + "  a, part q" + NL), printed());
     }
 
     // M9.6-AC-08

@@ -42,7 +42,13 @@ describe('The download of the runner on a real PostgreSQL', () => {
     let home: string;
     let scripts: { first: string, second: string };
 
-    const runner = (...args: string[]) => ran(path.join(home, 'bin', WINDOWS ? 'migace-runner.bat' : 'migace-runner'), args, home);
+    /** What was typed and printed, in order: `build/download-report/transcript.txt`. The page of the host is written from it. */
+    const transcript: string[] = [];
+    const runner = (...args: string[]) => {
+        const said = ran(path.join(home, 'bin', WINDOWS ? 'migace-runner.bat' : 'migace-runner'), args, home);
+        transcript.push(`$ bin/migace-runner ${args.join(' ')}\n${said.out}${said.err}(exit code ${said.code})\n`);
+        return said;
+    };
     const give = (release: string) => {
         for (const file of fs.readdirSync(release)) {
             fs.copyFileSync(path.join(release, file), path.join(home, file));
@@ -81,11 +87,14 @@ describe('The download of the runner on a real PostgreSQL', () => {
         // The second state: the sample as it is, with its snippet.
         fs.cpSync(schemaOfToday, path.join(migace, 'schema'), { recursive: true });
         later.forEach(([file, text]) => fs.writeFileSync(path.join(migace, 'migrations', file), text));
+        mig('release', '1.1.0', '--ha-relevant');
         mig('compile', '--output', path.join(out, 'second', 'migration-script-pg.sql'));
         scripts = { first: path.join(out, 'first'), second: path.join(out, 'second') };
     });
 
     afterAll(async () => {
+        fs.mkdirSync(path.join(ROOT, 'build/download-report'), { recursive: true });
+        fs.writeFileSync(path.join(ROOT, 'build/download-report/transcript.txt'), transcript.join('\n'));
         await server?.stop();
         folders.forEach(folder => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 }));
     });
@@ -107,8 +116,8 @@ describe('The download of the runner on a real PostgreSQL', () => {
 
         // The host edits the file: the database of the test, whose user needs no password.
         const { host, port, user } = server.connection('bookshop_of_a_host');
-        fs.writeFileSync(path.join(home, 'migace-runner.yaml'), `connections:\n  sample:\n    url: jdbc:postgresql://${host}:${port}/bookshop_of_a_host\n    user: ${user}\n`);
-        const config = runner('config', '--connection', 'sample');
+        fs.writeFileSync(path.join(home, 'migace-runner.yaml'), `connections:\n  production:\n    url: jdbc:postgresql://${host}:${port}/bookshop_of_a_host\n    user: ${user}\n`);
+        const config = runner('config', '--connection', 'production');
 
         expect(config.err).toBe('');
         expect(config.out).toContain(`url         jdbc:postgresql://${host}:${port}/bookshop_of_a_host  (migace-runner.yaml:3)`);
@@ -118,61 +127,63 @@ describe('The download of the runner on a real PostgreSQL', () => {
     test('status of an empty database names the release of the script and what a full run would do, and changes nothing', () => {
         give(scripts.first);
 
-        const status = runner('status', '--connection', 'sample');
+        const status = runner('status', '--connection', 'production');
 
         expect(status.err).toBe('');
         expect(status.out).toContain('It is empty: it has no table and no ledger of MIG-Ace.');
         expect(status.out).toMatch(/The script migration-script-pg\.sql is 1\.0\.0 \(s1:[0-9a-f]{64}\)\./);
+        expect(status.out).toContain('An install builds the schema of this script. No part runs then: each is recorded as included.');
+        expect(status.out).not.toContain('Nothing is left to run.');
         expect(status.code).toBe(0);
         // A run without --install stops on the empty database, which proves that status left it empty.
-        const stopped = runner('migrate', '--connection', 'sample', '--yes');
+        const stopped = runner('migrate', '--connection', 'production', '--yes');
         expect(stopped.code).toBe(1);
         expect(stopped.err).toContain('is empty');
     });
 
     test('migrate with --install installs the first release, and without a keyboard it needs --yes', () => {
-        const unasked = runner('migrate', '--connection', 'sample', '--install');
+        const unasked = runner('migrate', '--connection', 'production', '--install');
         expect(unasked.code).toBe(2);
         expect(unasked.err).toContain('This run has no keyboard to ask at. Give --yes');
 
-        const installed = runner('migrate', '--connection', 'sample', '--install', '--yes');
+        const installed = runner('migrate', '--connection', 'production', '--install', '--yes');
 
-        expect(installed.out).toContain('The full run of migration-script-pg.sql will change the database of the connection "sample": ');
+        expect(installed.out).toContain('The full run of migration-script-pg.sql will change the database of the connection "production": ');
         expect(installed.code, installed.err + installed.out).toBe(0);
-        const status = runner('status', '--connection', 'sample');
+        const status = runner('status', '--connection', 'production');
         expect(status.out).toMatch(/It is finished at 1\.0\.0 \(s1:[0-9a-f]{64}\)\./);
         expect(status.out).toContain('Nothing is left to run.');
-        expect(runner('check', '--connection', 'sample').code).toBe(0);
+        expect(runner('check', '--connection', 'production').code).toBe(0);
     });
 
     test('with the script of the next release, status names the parts of each phase, and start and finish run them', () => {
         give(scripts.second);
 
-        const before = runner('status', '--connection', 'sample');
+        const before = runner('status', '--connection', 'production');
         expect(before.out).toMatch(/It is finished at 1\.0\.0 \(s1:[0-9a-f]{64}\)\./);
         expect(before.out).toMatch(/The phase start has \d+ parts? to run:\n {2}20261222-1051-book-language, part /);
         // The application of the release before still passes its check; the one of this release does not yet.
-        expect(runner('check', '--connection', 'sample').code).toBe(1);
+        expect(runner('check', '--connection', 'production').code).toBe(1);
 
-        const dry = runner('start', '--connection', 'sample', '--dry-run');
+        const dry = runner('start', '--connection', 'production', '--dry-run');
         expect(dry.out).toContain('A dry run: nothing was sent.');
-        expect(runner('status', '--connection', 'sample').out).toBe(before.out);
+        expect(runner('status', '--connection', 'production').out).toBe(before.out);
 
-        const started = runner('start', '--connection', 'sample', '--yes');
+        const started = runner('start', '--connection', 'production', '--yes');
         expect(started.code, started.err + started.out).toBe(0);
         // The snippet of the sample has no part of the phase finish. The phase still has to run: it marks the database as finished.
-        const between = runner('status', '--connection', 'sample');
-        expect(between.out).toMatch(/An upgrade to s1:[0-9a-f]{64} is started and not finished\./);
+        const between = runner('status', '--connection', 'production');
+        expect(between.out).toMatch(/An upgrade to 1\.1\.0 \(s1:[0-9a-f]{64}\) is started and not finished\./);
         expect(between.out).toContain('No part is left to run. The phase finish has not run yet: it marks the database as finished at this release.');
 
-        const finished = runner('finish', '--connection', 'sample', '--yes');
+        const finished = runner('finish', '--connection', 'production', '--yes');
         expect(finished.code, finished.err + finished.out).toBe(0);
         // M9.6-AC-12: outside a cluster the run says once that nobody checked for older instances.
         expect(finished.out.split('Nobody checks whether older instances of the application still run').length - 1).toBe(1);
-        const after = runner('status', '--connection', 'sample', '--output', 'json');
+        const after = runner('status', '--connection', 'production', '--output', 'json');
         const state = JSON.parse(after.out) as { database: { phase: string }, script: { fingerprint: string }, parts: Array<{ state: string }> };
         expect(state.database.phase).toBe(`finished ${state.script.fingerprint}`);
         expect(state.parts.filter(part => part.state === 'to run' || part.state === 'failed')).toEqual([]);
-        expect(runner('check', '--connection', 'sample').code).toBe(0);
+        expect(runner('check', '--connection', 'production').code).toBe(0);
     });
 });
