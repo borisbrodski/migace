@@ -53,7 +53,7 @@ The same file: a session that holds an old view of the database makes the build 
 
 ### Choices of the session
 
-Each of them is in question 150.
+Each of them is in question 151.
 
 1. **How the author does it by hand** (AC-11). The criterion says: "a part that adds the constraint or the index for the new column, written by the author, then the rename, which takes what exists already". A constraint for the new column needs the new column. So the author's part adds the column too, and the rename takes a column that is there. It takes it only when it has the type and the collation of the old one and holds no value in any row: a rename to the name of a column with data would overwrite that data with the copy. Before M7.17 a new name that was taken was always an error.
 2. **What "the author did it" means.** The rename cannot compare two conditions. It stops when the old column has a check constraint and the new one has none, and the same for an index with an expression or a condition. With one of each kind on the new column it goes on. The comparison with `schema/` at the end of `mig test` shows a constraint that is missing or wrong.
