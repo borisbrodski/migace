@@ -290,10 +290,13 @@ final class Commands {
             err.println("No database is named. Give --connection <name>, --url <jdbc url>, or the environment variable MIGACE_URL.");
             return 2;
         }
-        Path script = given.script != null ? host.here.resolve(given.script) : host.here.resolve(SCRIPT);
+        // Without a name it is the script of the folder of the run, or else the one that the developers put into the download.
+        Path script = given.script != null ? host.here.resolve(given.script)
+            : Files.isRegularFile(host.here.resolve(SCRIPT)) || host.home == null ? host.here.resolve(SCRIPT) : host.home.resolve(SCRIPT);
         if (!Files.isRegularFile(script)) {
             err.println(given.script != null ? "The script file " + given.script + " is not there."
-                : "There is no script: the folder of the run has no " + SCRIPT + ". Name the file after the options.");
+                : "There is no script: " + (host.home == null ? "the folder of the run has no " : "neither the folder of the run nor " + host.home + " has a ") + SCRIPT
+                    + ". Name the file after the options.");
             return 2;
         }
         Main.Call call = new Main.Call();

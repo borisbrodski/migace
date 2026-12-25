@@ -50,7 +50,9 @@ tasks.withType(JavaCompile).configureEach {
 test {
     useJUnitPlatform()
     // The artifacts as they are built and published, for the test that looks into them.
-    dependsOn 'jar', 'checkJar', 'publishAllPublicationsToTestRepository'
+    dependsOn 'jar', 'checkJar', 'publishAllPublicationsToTestRepository', 'downloadZip', 'downloadTar'
+    systemProperty 'migace.download.zip', layout.buildDirectory.file("distributions/migace-runner-${project.version}.zip").get().asFile.absolutePath
+    systemProperty 'migace.download.tar', layout.buildDirectory.file("distributions/migace-runner-${project.version}.tar.gz").get().asFile.absolutePath
     systemProperty 'migace.check.jar', layout.buildDirectory.file('libs/migace-check.jar').get().asFile.absolutePath
     systemProperty 'migace.runner.jar', layout.buildDirectory.file('libs/migace-runner.jar').get().asFile.absolutePath
     systemProperty 'migace.repository', layout.buildDirectory.dir('repository').get().asFile.absolutePath
@@ -148,6 +150,53 @@ tasks.register('checkJavadocJar', Jar) {
     archiveClassifier = 'javadoc'
     from tasks.named('checkJavadoc')
 }
+// The download of a host (M9.6): one folder with a start script for each system, the runner and the driver of PostgreSQL,
+// as a zip and as a tar that keeps the right to run the script. It needs a Java that is installed.
+def download = copySpec {
+    // The rights of the files do not follow the computer of the build: every file may be read, and only the start script may be run.
+    filePermissions { unix('rw-r--r--') }
+    dirPermissions { unix('rwxr-xr-x') }
+    into("migace-runner-${project.version}") {
+        from('src/download') {
+            include 'README.txt'
+            filter { String line -> line.replace('@version@', project.version.toString().replace('-SNAPSHOT', '')) }
+        }
+        into('bin') {
+            from('src/download/bin') {
+                include 'migace-runner'
+                filter(org.apache.tools.ant.filters.FixCrLfFilter, eol: org.apache.tools.ant.filters.FixCrLfFilter.CrLf.newInstance('lf'))
+                filePermissions { unix('rwxr-xr-x') }
+            }
+            from('src/download/bin') {
+                include 'migace-runner.bat'
+                filter(org.apache.tools.ant.filters.FixCrLfFilter, eol: org.apache.tools.ant.filters.FixCrLfFilter.CrLf.newInstance('crlf'))
+            }
+        }
+        into('lib') {
+            from tasks.named('jar')
+            // The driver alone: what it names besides itself are annotations for its own build, which no run needs.
+            from configurations.driver.filter { it.name.startsWith('postgresql-') }
+        }
+    }
+}
+tasks.register('downloadZip', Zip) {
+    description = 'The download of a host as a zip.'
+    archiveBaseName = 'migace-runner'
+    with download
+}
+tasks.register('downloadTar', Tar) {
+    description = 'The download of a host as a tar, packed with gzip.'
+    archiveBaseName = 'migace-runner'
+    compression = Compression.GZIP
+    archiveExtension = 'tar.gz'
+    with download
+}
+tasks.withType(AbstractArchiveTask).configureEach {
+    // The same files give the same archive: no time of the build, and the files in the order of their names.
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
 tasks.withType(Javadoc).configureEach {
     options.encoding = 'UTF-8'
     // A comment that is missing is no error of the build; a comment that is wrong is.

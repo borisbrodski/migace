@@ -83,6 +83,8 @@ public final class Main {
         /** The folder of the run, and the folder for the settings of the user. */
         java.nio.file.Path here = Paths.get("").toAbsolutePath();
         java.nio.file.Path ofTheUser;
+        /** The folder of the download, where the start script of one started the run: it names it with the property migace.home. */
+        java.nio.file.Path home = System.getProperty("migace.home") == null ? null : Paths.get(System.getProperty("migace.home"));
         ClusterApi.OfThePod cluster = variables -> ClusterAccess.ofThePod(variables, ClusterAccess.SERVICE_ACCOUNT);
 
         Host(Map<String, String> environment, PrintStream out, PrintStream err) {

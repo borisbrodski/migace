@@ -1,0 +1,27 @@
+#!/bin/sh
+# Starts the runner of MIG-Ace on Linux and macOS.
+# It needs Java 11 or newer: the one of JAVA_HOME, or else the "java" of the PATH.
+
+# The folder of the download, also when this script is reached through a link.
+script=$0
+while [ -h "$script" ]; do
+    target=$(readlink "$script")
+    case $target in
+        /*) script=$target ;;
+        *) script=$(dirname -- "$script")/$target ;;
+    esac
+done
+home=$(CDPATH= cd -- "$(dirname -- "$script")/.." && pwd)
+
+if [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    java=$JAVA_HOME/bin/java
+else
+    java=java
+fi
+if ! command -v "$java" >/dev/null 2>&1; then
+    echo "migace-runner needs Java 11 or newer, and found none. Install one, or set JAVA_HOME to the folder of one." >&2
+    exit 2
+fi
+
+# The star is for Java, not for the shell: every JAR of the folder lib.
+exec "$java" "-Dmigace.home=$home" -cp "$home/lib/*" org.openbrod.migace.Main "$@"

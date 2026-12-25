@@ -28,6 +28,8 @@ function staging(version: string, change: (files: Map<string, string>) => void =
     const files = new Map<string, string>();
     files.set(`npm/migace-${version}.tgz`, 'package');
     files.set(`vscode/migace-${version}.vsix`, 'extension');
+    files.set(`runner/migace-runner-${maven}.zip`, 'download');
+    files.set(`runner/migace-runner-${maven}.tar.gz`, 'download');
     for (const artifact of ['migace-check', 'migace-runner', 'migace-gradle-plugin']) {
         for (const ending of ['.jar', '-sources.jar', '-javadoc.jar']) {
             files.set(`maven/org/openbrod/migace/${artifact}/${maven}/${artifact}-${inFile}${ending}`, 'jar');
@@ -64,6 +66,16 @@ describe('The staging folder', () => {
         expect(missingFrom(staging('0.1.0'), '0.1.0')).toEqual([]);
         expect(missingFrom(staging('0.1.0-dev'), '0.1.0-dev')).toEqual([]);
         expect(staged(staging('0.1.0-dev'), '0.1.0-dev')).toContain('maven/org/openbrod/migace/migace-check/0.1.0-SNAPSHOT/migace-check-0.1.0-SNAPSHOT-sources.jar');
+    });
+
+    // M9.6-AC-13
+    test('has the download of a host, the runner as a folder, as a zip and as a tar with the version of the Maven artifacts', () => {
+        expect(staged(staging('0.1.0-dev'), '0.1.0-dev')).toEqual(expect.arrayContaining(['runner/migace-runner-0.1.0-SNAPSHOT.tar.gz', 'runner/migace-runner-0.1.0-SNAPSHOT.zip']));
+        const folder = staging('0.1.0', files => {
+            files.delete('runner/migace-runner-0.1.0.tar.gz');
+        });
+
+        expect(missingFrom(folder, '0.1.0')).toEqual(['runner/migace-runner-0.1.0.tar.gz']);
     });
 
     test('names every file that is missing: the package, a JAR, a POM, a checksum', () => {

@@ -74,6 +74,7 @@ class MainCommandsTest {
         Main.Host host = new Main.Host(environment, new PrintStream(out, true), new PrintStream(err, true));
         host.here = here;
         host.ofTheUser = folder.resolve("user");
+        host.home = null;
         host.confirm = answer == null ? null : question -> {
             asked.add(question);
             return answer;
@@ -878,5 +879,37 @@ class MainCommandsTest {
         err.reset();
         assertEquals(0, run("migrate", "--url", "jdbc:postgresql://db.example.org/bookshop?sslmode=verify-full", "--dry-run"));
         assertEquals("", errors());
+    }
+    // M9.6-AC-13: the developers put the script into the folder of the download
+    @Test
+    void withoutAScriptInTheFolderOfTheRunTheOneOfTheFolderOfTheDownloadIsTaken() throws Exception {
+        Path download = Files.createDirectory(folder.resolve("download"));
+        Files.move(here.resolve("migration-script-pg.sql"), download.resolve("migration-script-pg.sql"));
+        Main.Host host = new Main.Host(environment, new PrintStream(out, true), new PrintStream(err, true));
+        host.here = here;
+        host.ofTheUser = folder.resolve("user");
+        host.home = download;
+
+        assertEquals(0, Main.run(new String[] {"migrate", "--connection", "staging", "--yes"}, host), errors());
+
+        assertEquals("select 1", driver.database.sent.get(driver.database.sent.size() - 1));
+
+        // The script of the folder of the run comes first.
+        Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=1\n-- @migace statement\nselect 2\n".getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, Main.run(new String[] {"migrate", "--connection", "staging", "--yes"}, host), errors());
+        assertEquals("select 2", driver.database.sent.get(driver.database.sent.size() - 1));
+    }
+
+    @Test
+    void whereNeitherFolderHasAScriptTheMessageNamesBoth() throws Exception {
+        Files.delete(here.resolve("migration-script-pg.sql"));
+        Main.Host host = new Main.Host(environment, new PrintStream(out, true), new PrintStream(err, true));
+        host.here = here;
+        host.ofTheUser = folder.resolve("user");
+        host.home = folder.resolve("download");
+
+        assertEquals(2, Main.run(new String[] {"status", "--connection", "staging"}, host));
+
+        assertEquals("There is no script: neither the folder of the run nor " + folder.resolve("download") + " has a migration-script-pg.sql. Name the file after the options." + NL, errors());
     }
 }

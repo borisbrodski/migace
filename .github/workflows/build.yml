@@ -27,8 +27,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # The slowest system takes 16 minutes. A step that hangs fails here and keeps its log.
-    timeout-minutes: 40
+    # On 2026-12-25 Linux and macOS took 38 minutes, and Windows more than 40, with 21 of them for the coverage run.
+    # A step that hangs fails here and keeps its log.
+    timeout-minutes: 70
     defaults:
       run:
         shell: bash

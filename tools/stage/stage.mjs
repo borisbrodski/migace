@@ -42,12 +42,18 @@ export function staged(folder, version) {
     return filesIn(folder).map(file => file.replace(new RegExp(`-${base.replace(/\./g, '\\.')}-\\d{8}\\.\\d{6}-\\d+`), `-${maven}`)).sort();
 }
 
+/** The download of a host, as files of a staging folder: the runner as a folder, packed as a zip and as a tar, with the version of the Maven artifacts. */
+export function downloads(version) {
+    return ['.zip', '.tar.gz'].map(ending => `runner/migace-runner-${mavenVersion(version)}${ending}`);
+}
+
 /** What a complete staging folder holds for a version: the npm package, the extension for VS Code, and every Maven file with its checksums. */
 export function expectedIn(version) {
     const maven = mavenVersion(version);
     return [
         `npm/migace-${version}.tgz`,
         `vscode/migace-${version}.vsix`,
+        ...downloads(version),
         ...mavenArtifacts.flatMap(({ artifact, files }) => files.flatMap(ending => {
             const file = `maven/${GROUP}/${artifact}/${maven}/${artifact}-${maven}${ending}`;
             return [file, ...SUMS.map(sum => `${file}.${sum}`)];
