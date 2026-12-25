@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Glossary
 description: The terms used on this site, in plain words.
 lead: The terms used on this site, in alphabetical order.
+audience: both
 ---
 
 | Term | Meaning |

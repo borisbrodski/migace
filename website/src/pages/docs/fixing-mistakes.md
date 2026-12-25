@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Fixing mistakes
 description: Changing a released snippet, repairing databases that ran the old version, and other tools for the day something went wrong.
 lead: Sooner or later a migration that was already released turns out to be wrong. MIG-Ace expects this and gives you a clear way through.
+audience: developer
 ---
 
 ## The mistake

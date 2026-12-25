@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Data migrations
 description: Changing rows safely - batches, checks before and after, and expected row counts.
 lead: Many schema changes need the existing rows to change too. MIG-Ace treats these data parts as carefully as the parts that change the schema.
+audience: developer
 ---
 
 ## A data part is a normal part

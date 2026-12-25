@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Test data
 description: Rows that travel with a snippet so every migration is tested on tables that are not empty.
 lead: A migration that works on an empty table proves little. Each snippet therefore brings rows for the tables it changes.
+audience: developer
 ---
 
 ## Why rows belong to a snippet

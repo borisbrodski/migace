@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: With Spring Boot
 description: A Spring Boot application whose schema is what Hibernate expects - MIG-Ace proves the migrations in the build and runs them at the start.
 lead: This page follows a small Spring Boot application, the bookshop sample of the MIG-Ace repository. Hibernate says what the schema must be, MIG-Ace gets every database there, and the application refuses to work on any other schema.
+audience: developer
 ---
 
 The sample is in the repository of MIG-Ace, in `samples/spring-boot-bookshop/`. Every piece of code on this page is taken from it, and a test of MIG-Ace fails when the two differ. Other tests build the sample and start its JAR against a real PostgreSQL.

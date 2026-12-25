@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Conditions
 description: Running a part only when it is needed.
 lead: Not every database is in the same state. A condition lets a part run only where it is needed.
+audience: developer
 ---
 
 ## When you need a condition

@@ -4,6 +4,7 @@ title: Editor support
 description: A language server that knows your schema - completion, checks and quick fixes for snippets in VS Code and IntelliJ IDEA.
 lead: The MIG-Ace editor support knows your database schema. It completes almost everything you type in a snippet, and it reports mistakes before any build runs.
 figure: completion
+audience: developer
 ---
 
 ## It knows your schema

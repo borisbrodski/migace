@@ -1,11 +1,12 @@
 ---
-layout: ../../layouts/Doc.astro
+layout: ../../../layouts/Doc.astro
 title: Rolling upgrades in Kubernetes
 description: The chart of MIG-Ace for Kubernetes - three ways to run the start phase, the finish phase when you say so, a check of the cluster that stops finish while an older pod is left, and what happens when a migration fails.
 lead: A rolling upgrade has a start phase before the new pods come and a finish phase when the old ones are gone. This page shows how the two phases attach to a rollout in Kubernetes, and how MIG-Ace makes sure that finish does not run too early.
+audience: host
 ---
 
-Read [Zero-downtime changes](/docs/zero-downtime/) first. It explains the two phases and what belongs in each.
+An upgrade without downtime has two steps: `start` runs before the first pod of the new release comes, and `finish` when the last pod of the older release is gone. What MIG-Ace does to your database at all is on the [first page of this path](/docs/host/).
 
 ## What you get
 
@@ -36,7 +37,7 @@ The example has two ready sets of values, `values-automated.yaml` for the first 
 
 ### A pod that waits
 
-With `manual`, the init container runs nothing but the [check at the start](/docs/running-migrations/#the-check-at-application-start), again and again, until the database suits the release of the pod. It uses a user of the database that may read the meta table of the ledger and nothing else:
+With `manual`, the init container runs nothing but the check that the application makes at its start, again and again, until the database suits the release of the pod. It uses a user of the database that may read the meta table of the ledger and nothing else:
 
 ```sql
 create role bookshop_reader login password '...';
@@ -94,7 +95,7 @@ And use the helpers in the pod template of every workload that uses the schema:
 
 `migace.env` hands the two marks to the application as the variables `MIGACE_SETUP` and `MIGACE_FINGERPRINT`. Kubernetes fills them from the label and the annotation; that needs no right.
 
-**A pod proves its own marks.** In a cluster, the [start-up check](/docs/running-migrations/#the-check-at-application-start) of an application with rolling upgrades reads the two variables. The application does not start when one is missing, when the setup has another name, or when the fingerprint is not the one of the script in its own JAR. So a pod cannot carry the marks of another release, and a workload you forgot to mark shows at its first start.
+**A pod proves its own marks.** In a cluster, the check at the start of an application with rolling upgrades reads the two variables. The application does not start when one is missing, when the setup has another name, or when the fingerprint is not the one of the script in its own JAR. So a pod cannot carry the marks of another release, and a workload you forgot to mark shows at its first start.
 
 ## The values
 
@@ -122,7 +123,7 @@ migace:
 | `migace.rolling` | `false`: the project has no rolling upgrades (`ha.enabled`). The script runs whole, and there is no phase `finish`. | `true` |
 | `migace.install` | Whether a run may [install an empty database](#a-first-install): `auto`, `always` or `never`. | `auto` |
 | `migace.command` | How the image starts the runner. | `java -cp /app/lib/* org.openbrod.migace.Main` |
-| `migace.database.url`, `user`, `schema` | The database, as JDBC knows it, with the user that may change the schema. Give your application `autosave=conservative` in its address: see [why](/docs/zero-downtime/#which-changes-are-safe). | `url` and `user` required |
+| `migace.database.url`, `user`, `schema` | The database, as JDBC knows it, with the user that may change the schema. Give your application `autosave=conservative` in its address: without it, a few writes of the older pods can fail in the second after `start` added a column. | `url` and `user` required |
 | `migace.database.passwordSecret` | The Secret with the password of that user, and its key. The password is never an argument. With `manual`, nothing of the chart reads it. | key `password` |
 | `migace.wait.user`, `passwordSecret`, `timeout` | With `manual`: the user with which a pod waits, its Secret, and a limit of the wait in seconds. | required with `manual`; no limit |
 | `migace.namespaces` | More namespaces with pods that use the schema. | none |
@@ -215,7 +216,7 @@ The chart gives the permission on `helm install` and not on `helm upgrade`. `mig
 
 ## Running start and finish by hand
 
-With `migace.start: manual`, a host runs the two phases. Neither has a time limit, and a long part shows its progress while it runs: a copy of a column says so after each portion.
+With `migace.start: manual`, a host runs the two phases. Neither has a time limit, and a long step shows its progress while it runs: a copy of a column says so after each portion.
 
 **From a pod that you start in the cluster.** The image of the application holds the runner and the script. The pod runs with the service account of the chart, so `finish` can ask the cluster:
 
@@ -278,16 +279,16 @@ Outside the cluster nobody asks whether an older pod is left, and `finish` says 
 
 A migration that fails does not disturb the application that runs.
 
-**`start` fails in a part.** The pods of the older release go on serving. One of them that restarts, or a replacement of one that was deleted, starts and becomes ready: for the older release the database is as it was. A pod of the new release does not become ready, and its log names the snippet and the part. With `init-container` that log is the run that failed, in the container `migace-start`, and `kubectl get pods` shows the pod as `Init:Error`, with a count of restarts that grows. Kubernetes starts the container again and again; just after a restart its log is still empty, and `kubectl logs <pod> -c migace-start --previous` has the try before. With `manual` the pod that waits says it:
+**`start` fails in the middle.** The pods of the older release go on serving. One of them that restarts, or a replacement of one that was deleted, starts and becomes ready: for the older release the database is as it was. A pod of the new release does not become ready, and its log names the step that failed. With `init-container` that log is the run that failed, in the container `migace-start`, and `kubectl get pods` shows the pod as `Init:Error`, with a count of restarts that grows. Kubernetes starts the container again and again; just after a restart its log is still empty, and `kubectl logs <pod> -c migace-start --previous` has the try before. With `manual` the pod that waits says it:
 
 ```text
 Still waiting. Now: The phase start of a migration script on the schema "public" failed: 20261223-0900-book-indexes, part shop-customer.
 Repair what that run reported, then run the phase start of the migration script of this build.
 ```
 
-Remove the cause and run `start` again: it goes on at the part that failed. With `init-container` the init container of the new pod starts again by itself, after a pause that grows; delete the pod if you do not want to wait. With `job`, run `helm upgrade` again. With `manual`, run `start` again.
+Remove the cause and run `start` again: it goes on at the step that failed. With `init-container` the init container of the new pod starts again by itself, after a pause that grows; delete the pod if you do not want to wait. With `job`, run `helm upgrade` again. With `manual`, run `start` again.
 
-**`finish` fails in a part.** The pods of the new release go on serving, and a replacement of one of them becomes ready. Remove the cause and run `finish` again. A pod of the older release does not start any more from the moment `finish` has begun, also when it failed: `finish` may already have removed what that release needs. So a rollback is no way out of a failed `finish`; repairing it is.
+**`finish` fails in the middle.** The pods of the new release go on serving, and a replacement of one of them becomes ready. Remove the cause and run `finish` again. A pod of the older release does not start any more from the moment `finish` has begun, also when it failed: `finish` may already have removed what that release needs. So a rollback is no way out of a failed `finish`; repairing it is.
 
 ```text
 The schema "public" is being finished at s1:0ea3…: the phase finish of that migration script has begun, and it failed:
@@ -348,4 +349,4 @@ The ServiceAccount, the Role and the RoleBinding are ordinary objects of the rel
 
 `migace.start: job` is the exception. Its Job runs before the release and needs the rights then, so Helm creates them as hooks, under the name `bookshop-migace-hook`, and Helm leaves hooks behind. After `helm uninstall` remove them with `kubectl delete serviceaccount,role,rolebinding bookshop-migace-hook`. The Job of `start` of the last upgrade is a hook too and stays with its pod and its log: `kubectl delete job bookshop-migace-start`. The two names differ so that a release can change its way: an object of the release could not be installed next to one of the same name that a hook left.
 
-See also [OpenShift](/docs/openshift/).
+See also [OpenShift](/docs/host/openshift/).

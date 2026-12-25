@@ -3,7 +3,15 @@ layout: ../../layouts/Doc.astro
 title: How MIG-Ace works
 description: The idea behind MIG-Ace in plain words, and a map of its parts.
 lead: MIG-Ace changes the schema of a PostgreSQL database that is already in use, and proves in every build that the change is correct.
+audience: both
 ---
+
+Do you write migrations, or do you run an application that brings them? Each has a path of its own through these pages, in its own words:
+
+- <a href="/docs/developer/">**You write migrations.**</a> You develop an application with Hibernate and PostgreSQL and change its schema.
+- <a href="/docs/host/">**You run an application that brings them.**</a> You answer for its database, and perhaps for the cluster it runs in.
+
+This page is for both: the idea, and a map of the parts.
 
 ## The idea
 

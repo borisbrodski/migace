@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Getting started
 description: One schema change, from the entity class to a proven migration that runs from your JAR.
 lead: This page follows one small change through the whole process. You change an entity, MIG-Ace writes the migration, proves it, and your application runs it.
+audience: developer
 ---
 
 ## What you need

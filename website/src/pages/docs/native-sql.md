@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Native SQL
 description: Using PostgreSQL-specific SQL in a snippet when the statement language is not enough.
 lead: The statement language covers everyday changes. For everything else you can write PostgreSQL's own SQL in a native part.
+audience: developer
 ---
 
 ## When to use it

@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: New and existing databases
 description: How the ledger tables are created, how a new database is installed, and how a database that existed before MIG-Ace is adopted.
 lead: You never set up MIG-Ace in a database by hand. The migration script looks at the database it is given and decides what to do.
+audience: developer
 ---
 
 ## Three situations
@@ -40,7 +41,7 @@ there, and changes nothing. If this is the database that the application is to s
 which a runner takes as --install and the Java API as installIfEmpty().
 ```
 
-An upgrade is easily pointed at a wrong database: a typing mistake in an address, a fresh volume in place of the old one. Such a database is empty, and a run that installed it without a word would give the application a new schema to start on, without its data. So the install is your decision. In Java it is `MigAce.forSchema(dataSource).installIfEmpty().migrateIfRequired()`; the [chart](/docs/kubernetes/#a-first-install) gives it on `helm install`. A database that has a ledger ignores it.
+An upgrade is easily pointed at a wrong database: a typing mistake in an address, a fresh volume in place of the old one. Such a database is empty, and a run that installed it without a word would give the application a new schema to start on, without its data. So the install is your decision. In Java it is `MigAce.forSchema(dataSource).installIfEmpty().migrateIfRequired()`; the [chart](/docs/host/kubernetes/#a-first-install) gives it on `helm install`. A database that has a ledger ignores it.
 
 Three things happened:
 

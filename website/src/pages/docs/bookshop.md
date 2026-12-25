@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: The bookshop example
 description: The small application that every example on this site uses.
 lead: Every example on this site comes from one application, an online bookshop. This page introduces it once, so the other pages can stay short.
+audience: developer
 ---
 
 ## The application

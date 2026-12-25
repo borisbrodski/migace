@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: How MIG-Ace is tested
 description: Test counts, code coverage and mutation testing of MIG-Ace, with the limits that every build enforces.
 lead: A tool that changes production databases has to be tested harder than the applications that use it. This page says how MIG-Ace is tested, how much of its code the tests reach, and how we check that the tests would notice a mistake.
+audience: both
 ---
 
 > MIG-Ace is in early development. The tests and the coverage on this page are from 18 December 2026, the mutation scores from the full run of 8 December 2026. They cover the parts that exist: the language, the PostgreSQL generation, the migration script with its ledger, the Java runner, and the `mig` command.

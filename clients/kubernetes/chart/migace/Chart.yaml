@@ -3,4 +3,4 @@ name: migace
 description: The Jobs, the rights and the marks of a pod for rolling upgrades of a database schema with MIG-Ace. A library chart, to include in the chart of an application.
 type: library
 version: 0.1.0-dev
-home: https://migace.openbrod.org/docs/kubernetes/
+home: https://migace.openbrod.org/docs/host/kubernetes/

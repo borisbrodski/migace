@@ -1,6 +1,6 @@
 # MIG-Ace in a cluster
 
-What a project needs for rolling upgrades of its schema in Kubernetes and OpenShift. The guide for users is on the website: [Rolling upgrades in Kubernetes](https://migace.openbrod.org/docs/kubernetes/) and [in OpenShift](https://migace.openbrod.org/docs/openshift/).
+What a project needs for rolling upgrades of its schema in Kubernetes and OpenShift. The guide for users is on the website: [Rolling upgrades in Kubernetes](https://migace.openbrod.org/docs/host/kubernetes/) and [in OpenShift](https://migace.openbrod.org/docs/host/openshift/).
 
 | Folder | Content |
 |---|---|

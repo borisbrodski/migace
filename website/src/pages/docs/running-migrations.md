@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Running migrations
 description: The migration script, running it from Java or from the command line, the ledger and the start-up check.
 lead: In production you run one SQL script. It applies what is missing, records every step and checks the result. Your application can run it itself with one line of Java.
+audience: developer
 ---
 
 ## The migration script
@@ -139,7 +140,7 @@ With `--packed` in place of the script file, the program takes the script and it
 | `--install` | Allows the run to install the schema into an [empty database](/docs/first-run/#a-new-empty-database). Without it a run on an empty database stops. |
 | `--phase start`, `--phase finish` | One phase of a [rolling upgrade](/docs/zero-downtime/#running-the-two-phases). Without it the run does everything. |
 | `--check` | Sends nothing: the [check at the start](#the-check-at-application-start) of an application, as a command. |
-| `--wait` | The same check, again and again every two seconds, until the database suits the script. It prints one line when it starts to wait and one for every change of what it sees. `--wait-timeout <seconds>` gives the wait a limit. A [pod that waits](/docs/kubernetes/#a-pod-that-waits) for a migration by hand runs this. |
+| `--wait` | The same check, again and again every two seconds, until the database suits the script. It prints one line when it starts to wait and one for every change of what it sees. `--wait-timeout <seconds>` gives the wait a limit. A [pod that waits](/docs/host/kubernetes/#a-pod-that-waits) for a migration by hand runs this. |
 | `--always` | Sends the script also when the database holds its fingerprint already. |
 | `--param <name>=<value>` | Another parameter of the run, such as a [limit](#limits). |
 

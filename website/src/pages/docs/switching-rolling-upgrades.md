@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Switching rolling upgrades on and off
 description: How a project that exists starts to upgrade while its application runs, step by step, and how it goes back.
 lead: Rolling upgrades are a setting of the project. This page switches them on in a project that has releases and databases already, and off again. Every command of it was run as it stands here.
+audience: developer
 ---
 
 The project of this page is the [bookshop](/docs/bookshop/) a few releases later. Its baseline stands at release 1.1.0, the snippets of that baseline are in `archive/`, and the releases 1.1.1, 1.2.0, 1.2.1 and 1.3.0 came after it. The shops run 1.3.0, and a few still run 1.2.0. Until now every upgrade meant closing the shop for some minutes.
@@ -116,7 +117,7 @@ ha:
 ```
 
 - **`ha.enabled`** is the switch.
-- **`name`** names the setup. You need it in a cluster, where a pod proves that it belongs to this setup; see [Rolling upgrades in Kubernetes](/docs/kubernetes/). Without a cluster it does nothing.
+- **`name`** names the setup. You need it in a cluster, where a pod proves that it belongs to this setup; see [Rolling upgrades in Kubernetes](/docs/host/kubernetes/). Without a cluster it does nothing.
 - **`ha.triggers.allowed`** lists the triggers of `schema/` that you have looked at. A trigger exists once and fires for the writes of the old and of the new version alike, so no proof shows that it is right for both. Without the list every command warns about each trigger. Read [Triggers](/docs/zero-downtime/#triggers) before you put a name there.
 
 #### 2. Say for every release whether it can be running

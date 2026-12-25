@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Views, functions and triggers
 description: Views, functions, procedures and triggers are not migrated. You keep their current definition in the schema folder, and every run replaces what changed.
 lead: You do not write snippets for views, functions, procedures and triggers. You keep their current definition in the schema folder, and every migration run brings the database up to date.
+audience: developer
 ---
 
 ## Why they are different

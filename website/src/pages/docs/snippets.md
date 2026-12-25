@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Snippets
 description: The file format of a migration, its name, its identity and its parts.
 lead: A snippet is one file that describes one change. It is made of named parts, and each part does exactly one thing.
+audience: developer
 ---
 
 ## A complete snippet

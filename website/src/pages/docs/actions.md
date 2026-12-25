@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Actions
 description: Actions are schema changes for which MIG-Ace chooses the statements - a column that becomes mandatory without a long lock, a rename, a foreign key.
 lead: A statement under do runs exactly as you wrote it. An action says what you want and lets MIG-Ace choose the statements that get there safely.
+audience: developer
 ---
 
 ## `do` or an action?

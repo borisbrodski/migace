@@ -1,17 +1,18 @@
 ---
 import Base from './Base.astro';
-import { docsNav, docsFlat } from '../lib/nav';
+import { neighboursOf, sidebarOf, type Audience } from '../lib/nav';
 import CompareDiagram from '../components/CompareDiagram.astro';
 import CompletionDemo from '../components/CompletionDemo.astro';
 
 // Used as the layout of Markdown pages (frontmatter) and directly by .astro pages (props).
 const fm = Astro.props.frontmatter ?? Astro.props;
 const { title, description, lead, figure } = fm;
+// Every page says whose it is; the sidebar shows the path of that reader and the shared part.
+const audience: Audience = fm.audience ?? 'both';
 
 const here = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : Astro.url.pathname + '/';
-const index = docsFlat.findIndex((i) => i.href === here);
-const prev = index > 0 ? docsFlat[index - 1] : undefined;
-const next = index >= 0 && index < docsFlat.length - 1 ? docsFlat[index + 1] : undefined;
+const groups = sidebarOf(audience);
+const { prev, next } = neighboursOf(here, audience);
 ---
 <Base title={`${title} · MIG-Ace`} description={description}>
   <div class="container doc-grid">
@@ -19,7 +20,7 @@ const next = index >= 0 && index < docsFlat.length - 1 ? docsFlat[index + 1] : u
       <details class="doc-menu" open>
         <summary>Documentation</summary>
         <nav aria-label="Documentation">
-          {docsNav.map((group) => (
+          {groups.map((group) => (
             <div class="doc-group">
               <div class="doc-group-title">{group.title}</div>
               {group.items.map((item) => (

@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Releases and branches
 description: Release files, hotfixes, cherry-picks, skipped versions and archiving old snippets.
 lead: MIG-Ace remembers what each release shipped. That is what lets it protect released snippets, test every upgrade path and handle hotfixes.
+audience: developer
 ---
 
 ## Released and unreleased

@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: The desired schema
 description: The schema folder, what MIG-Ace compares, and the fingerprint.
 lead: The desired schema is what your database should look like. You describe it with ordinary SQL files, and Hibernate writes one of them for you.
+audience: developer
 ---
 
 ## The schema folder

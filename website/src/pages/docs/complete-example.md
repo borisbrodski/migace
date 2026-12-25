@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Complete example
 description: One snippet from the bookshop that uses most features together.
 lead: The other pages show one feature at a time. This page shows one real snippet that uses most of them, with notes below.
+audience: developer
 ---
 
 ## The change

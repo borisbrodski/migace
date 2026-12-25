@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Generated snippets
 description: How mig make writes snippets for you from the difference between the expected schema and your migrations.
 lead: For most changes you do not write the migration. You change an entity class, run one command, and MIG-Ace writes the snippet.
+audience: developer
 ---
 
 ## One command

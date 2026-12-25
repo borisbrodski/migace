@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: Commands
 description: The mig commands and the options of the runner.
 lead: MIG-Ace has a handful of commands. With the Gradle plugin, most of them are also a task.
+audience: developer
 ---
 
 ## Overview

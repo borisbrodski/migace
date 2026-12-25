@@ -1,11 +1,12 @@
 ---
-layout: ../../layouts/Doc.astro
+layout: ../../../layouts/Doc.astro
 title: Rolling upgrades in OpenShift
 description: The chart of MIG-Ace under the default rules of OpenShift - any user id, no root, no capability, a read-only file system, and rights in the namespace only.
 lead: OpenShift is Kubernetes with tighter defaults. The chart of MIG-Ace was written for those defaults, so everything on the Kubernetes page holds here too. This page says what is different.
+audience: host
 ---
 
-Read [Rolling upgrades in Kubernetes](/docs/kubernetes/) first.
+Read [Rolling upgrades in Kubernetes](/docs/host/kubernetes/) first.
 
 > The chart is tested on Kubernetes, in a namespace that enforces the level `restricted` of pod security, which sets the same limits as the default rule of OpenShift. It was not yet tested on OpenShift itself.
 

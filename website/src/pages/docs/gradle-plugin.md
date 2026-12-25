@@ -3,6 +3,7 @@ layout: ../../layouts/Doc.astro
 title: The Gradle plugin
 description: The mig commands as tasks of a Gradle build - check proves the migrations, and the JAR carries the migration script.
 lead: With the plugin, your normal build proves the migrations and puts the migration script into your JAR. You install nothing by hand except Node.
+audience: developer
 ---
 
 ## Add it to the build
