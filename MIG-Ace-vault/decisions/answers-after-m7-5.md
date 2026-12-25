@@ -150,6 +150,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 150 A snippet that is merged late | No warning. It is an absolutely common situation. A warning is right only where the outcome would be unexpected for some reason. |
 | 137 A release with a mistake | An important case, to be tested thoroughly. A snippet or part that breaks in production on some data or configuration must not break rolling upgrades for all installations. The installation where it broke stays on the lower version and runs. The team repairs: it disables the broken snippet or part and adds a correct one, with an optional recovery under a `when` condition; or it edits the broken snippet. An installation that never upgraded to the broken version gets its rolling upgrade smoothly. So does one that upgraded and was lucky, because no error occurred. For the broken installations the rolling upgrade may be refused: downtime and a full run of the migration script, to avoid complex situations. A set of tests goes through (almost) all scenarios of this kind, with different kinds of errors, and is built so that scenarios that come up later are added easily. |
 
+| 138 (a) A pod that a host started | Left to the page: who does every step by hand also removes the pod by hand. |
+| By hand, without Kubernetes | Doing it by hand can be just a command on a command line, with no Kubernetes involved. The documentation says so. The command gets a nice, modern way to be configured: the address of the database, the user, tokens and the like. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

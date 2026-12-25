@@ -57,6 +57,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M8.1 The VS Code extension and the schemas in the project](m8-1-vscode-extension-and-schemas.md) | done; questions 8 and 139 to 141 wait for the owner; not published in the marketplace; see the [journal](../journal/2026-12-24-m8-1-vscode-extension-and-schemas.md) |
 | [M8.2 Names from the state of a part](m8-2-names-from-the-state-of-a-part.md) | done; built without savepoints; questions 142 to 145 wait for the owner; see the [journal](../journal/2026-12-24-m8-2-names-from-the-state-of-a-part.md) |
 | [M8.3 IntelliJ IDEA](m8-3-intellij-idea.md) | in work: the comparison and the choice are in the [journal](../journal/2026-12-24-m8-3-intellij-idea.md) (AC-01); the plugin waits for room on the disk of the computer of the session |
+| [M9.6 The runner as a command of a host](m9-6-the-runner-as-a-command-of-a-host.md) | open |
 | [M10.1 Two views of the documentation](m10-1-two-views-of-the-documentation.md) | in work: the owner agreed to the two first pages on 24 December (question 146); the other pages follow |
 | [M9.1 The npm package](m9-1-npm-package.md) | done; see the [journal](../journal/2026-12-22-m9-1-npm-package.md). The name is [reserved](../journal/2026-12-19-npm-name-reserved.md) |
 | [M9.2 The start check for Java applications](m9-2-start-check-for-java.md) | done; see the [journal](../journal/2026-12-22-m9-2-start-check-for-java.md) |
