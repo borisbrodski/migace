@@ -333,7 +333,7 @@ public final class Main {
                         namespaces.add(namespace);
                     }
                 }
-                return new ClusterCheck(api, namespaces, file.name, file.fingerprint, file.compatible).look();
+                return new ClusterCheck(api, namespaces, file).look();
             } catch (FingerprintFile.Unreadable e) {
                 none.setup.add("The fingerprint file of the script " + e.getMessage());
             } catch (IOException e) {

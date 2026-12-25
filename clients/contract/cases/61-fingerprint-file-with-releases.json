@@ -1,0 +1,31 @@
+{
+  "description": "The fingerprint file of a script with phases names the release of the script, the setup, and the releases from which the phase start may run, each with its fingerprint; a release of the list can be without a name. A runner reads over what it does not need: the first check is the same as without these keys.",
+  "script": "-- @migace script format=1\n-- @migace stored-fingerprint\nselect value from mig_meta where key = 'fingerprint'\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
+  "fingerprintFile": "{\n  \"fingerprint\": \"s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\n  \"release\": \"1.3.0\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"name\": \"bookshop\",\n  \"compatible\": [\n    {\n      \"release\": \"1.2.0\",\n      \"fingerprint\": \"s1:cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34\"\n    },\n    {\n      \"fingerprint\": \"s1:ef56ef56ef56ef56ef56ef56ef56ef56ef56ef56ef56ef56ef56ef56ef56ef56\"\n    }\n  ],\n  \"format\": 3\n}\n",
+  "parameters": {
+    "schema": "shop"
+  },
+  "answers": [
+    {},
+    {},
+    {
+      "rows": [
+        [
+          "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select set_config('migace.schema', 'shop', false)",
+      "select set_config('migace.parameters', 'schema', false)",
+      "select value from mig_meta where key = 'fingerprint'",
+      "select 'cleaned up'"
+    ],
+    "notices": [
+      "The database is up to date: s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12."
+    ]
+  }
+}

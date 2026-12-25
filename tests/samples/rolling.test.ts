@@ -58,8 +58,10 @@ describe('The Spring Boot sample as a project with rolling upgrades', () => {
         expect(built.proof).toMatch(/ha 1\.0\.0 +start: 1 snippet, 1 part; 1\.0\.0 still works +ok/);
         expect(built.proof).toMatch(/ha 1\.0\.0 +proven from 1\.0\.0 in \d+\.\d s +ok/);
         expect(built.proof).toContain('Proven with 1 baseline and 1 walk of a rolling upgrade.');
-        expect(before).toMatchObject({ name: 'bookshop', compatible: [] });
-        expect(after).toMatchObject({ name: 'bookshop', compatible: [before.fingerprint] });
+        // M7.17-AC-01: the first build is at its release and says so; the second is built between two releases.
+        expect(before).toMatchObject({ name: 'bookshop', release: '1.0.0', compatible: [] });
+        expect(after).toMatchObject({ name: 'bookshop', compatible: [{ release: '1.0.0', fingerprint: before.fingerprint }] });
+        expect(after).not.toHaveProperty('release');
         // The release file of 1.0.0 holds the fingerprint of the script that the first build ships.
         expect(fs.readFileSync(path.join(second(), PROJECT, 'releases/1.0.0.yaml'), 'utf8')).toContain(`\nfingerprint: ${before.fingerprint}\nha-relevant: true\n`);
         expect(entriesOf(applicationJar(second()))).toContain('META-INF/migace/migration-script-pg.json');

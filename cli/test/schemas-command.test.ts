@@ -128,7 +128,7 @@ describe('The JSON Schema of the fingerprint file', () => {
 
     test('takes the reference to itself that mig compile writes into the file', () => {
         const valid = new Ajv2020({ strict: true }).compile(fingerprintFileSchema());
-        const file = { fingerprint: `s1:${'ab12'.repeat(16)}`, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 2 };
+        const file = { fingerprint: `s1:${'ab12'.repeat(16)}`, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 };
 
         expect(valid({ $schema: '../../.migace/schemas/fingerprint.schema.json', ...file })).toBe(true);
         expect(valid({ $schema: 7, ...file })).toBe(false);

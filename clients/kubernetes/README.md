@@ -4,7 +4,7 @@ What a project needs for rolling upgrades of its schema in Kubernetes and OpenSh
 
 | Folder | Content |
 |---|---|
-| `chart/migace/` | The Helm library chart. The value `migace.start` says who runs the phase `start`: an init container in every pod of the application (`init-container`, the default), a host by hand while the pods wait (`manual`), or a Job that Helm runs before the release (`job`). Beside it: the CronJob and the Job of `finish`, the ServiceAccount, the Role and the RoleBinding, and the helpers `migace.podLabels`, `migace.podAnnotations`, `migace.env`, `migace.initContainers` and `migace.serviceAccountName` for a pod template. |
+| `chart/migace/` | The Helm library chart. The value `migace.start` says who runs the phase `start`: an init container in every pod of the application (`init-container`, the default), a host by hand while the pods wait (`manual`), or a Job that Helm runs before the release (`job`). Beside it: the CronJob and the Job of `finish`, the ServiceAccount, the Role and the RoleBinding (ordinary objects of the release, `<release>-migace`; with `job` hooks under the name `<release>-migace-hook`, which `helm uninstall` leaves), and the helpers `migace.podLabels`, `migace.podAnnotations`, `migace.env`, `migace.initContainers` and `migace.serviceAccountName` for a pod template. |
 | `example/bookshop/` | A chart of the bookshop that uses the library chart, with two ready sets of values: `values-automated.yaml` (the pods migrate themselves) and `values-manual.yaml` (no container may change the schema). The tests render it. |
 | `plain/` | The objects of the default way as plain YAML, for a project without Helm. They are the rendering of the example, written by `node tools/kubernetes/render.mjs`. |
 

@@ -3,5 +3,5 @@
   "fingerprint": "s1:54f9f695e64e79e58b035fec97d901bff62f453fd1746d4a210eb26f800b7395",
   "script": "migration-script-pg.sql",
   "ledger-prefix": "mig_",
-  "format": 2
+  "format": 3
 }

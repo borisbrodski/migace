@@ -71,6 +71,61 @@ function cause(log: string, words: string): string {
     return lines.sort((one, other) => one.length - other.length)[0] ?? '';
 }
 
+/** The runner as a pod that a host starts by hand: the manifest of the guide. It may change the schema; nothing of the chart may, in the way manual. */
+const runnerPod = (name: string, release: Built, args: string[]): string => `apiVersion: v1
+kind: Pod
+metadata:
+  name: ${name}
+  labels: { app: by-hand }
+spec:
+  restartPolicy: Never
+  serviceAccountName: ${RELEASE}-migace
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: migace
+      image: ${release.image}
+      imagePullPolicy: IfNotPresent
+      command: ${JSON.stringify(LAUNCHER)}
+      args: ${JSON.stringify(['--url', URL_OF_THE_DATABASE, '--user', 'bookshop', '--schema', 'public', ...args, '--packed'])}
+      env:
+        - name: MIGACE_PASSWORD
+          valueFrom: { secretKeyRef: { name: bookshop-database, key: password } }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: ["ALL"] }
+      volumeMounts:
+        - { name: tmp, mountPath: /tmp }
+  volumes:
+    - { name: tmp, emptyDir: {} }
+`;
+
+/** Starts the runner by hand, waits for its end, and returns whether it completed, with its log. */
+async function startedByHand(namespace: Namespace, transcript: Transcript, name: string, release: Built, args: string[]): Promise<{ completed: boolean, log: string }> {
+    namespace.apply(runnerPod(name, release, args));
+    let phase = '';
+    await eventually(`the pod ${name} has ended`, 900, () => {
+        phase = namespace.kubectl('get', 'pod', name, '-o', 'jsonpath={.status.phase}');
+        return phase === 'Succeeded' || phase === 'Failed' || phase;
+    });
+    const log = namespace.tried('logs', name).out;
+    transcript.typed(`kubectl apply -f runner-pod.yaml   # ${name}: java … org.openbrod.migace.Main --url … --user bookshop --schema public ${args.join(' ')} --packed\n$ kubectl logs -f ${name}`, `${log}\n(the pod ended: ${phase})`);
+    return { completed: phase === 'Succeeded', log };
+}
+
+const sqlIn = (namespace: Namespace, statement: string): string =>
+    namespace.kubectl('exec', 'deploy/postgresql', '--', 'psql', '-U', 'bookshop', '-d', 'bookshop', '-v', 'ON_ERROR_STOP=1', '-At', '-c', statement);
+
+/** The two users of the way by hand: one for the application, one that may only read the meta table. The owner of the database migrates. */
+function usersOfTheWayByHand(namespace: Namespace): void {
+    namespace.apply(['bookshop-app', 'bookshop-reader'].map(name => `apiVersion: v1\nkind: Secret\nmetadata:\n  name: ${name}\nstringData:\n  password: a-password-of-the-tests\n`).join('---\n'));
+    sqlIn(namespace, "create role bookshop_app login password 'a-password-of-the-tests'; create role bookshop_reader login password 'a-password-of-the-tests'; "
+        + 'alter default privileges for role bookshop in schema public grant select, insert, update, delete on tables to bookshop_app; '
+        + 'alter default privileges for role bookshop in schema public grant usage, select on sequences to bookshop_app');
+}
+
 describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
     const namespace = new Namespace(`-${way}`);
     let transcript: Transcript;
@@ -82,7 +137,7 @@ describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
         transcript.typed(`kubectl ${args.join(' ')}`, `${said.out}${said.err}`);
         return said;
     };
-    const sql = (statement: string): string => namespace.kubectl('exec', 'deploy/postgresql', '--', 'psql', '-U', 'bookshop', '-d', 'bookshop', '-v', 'ON_ERROR_STOP=1', '-At', '-c', statement);
+    const sql = (statement: string): string => sqlIn(namespace, statement);
     const typedSql = (statement: string): void => transcript.typed(`psql -c "${statement}"`, sql(statement));
 
     /** The values of the chart for a release of the sample. */
@@ -120,48 +175,7 @@ describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
     };
     const rolledOut = (): Said => namespace.tried('rollout', 'status', `deployment/${RELEASE}`, '--timeout=900s');
 
-    /** The runner as a pod that a host starts by hand: the manifest of the guide. It may change the schema; nothing of the chart may, in the way manual. */
-    const runnerPod = (name: string, release: Built, args: string[]): string => `apiVersion: v1
-kind: Pod
-metadata:
-  name: ${name}
-  labels: { app: by-hand }
-spec:
-  restartPolicy: Never
-  serviceAccountName: ${RELEASE}-migace
-  securityContext:
-    runAsNonRoot: true
-    seccompProfile: { type: RuntimeDefault }
-  containers:
-    - name: migace
-      image: ${release.image}
-      imagePullPolicy: IfNotPresent
-      command: ${JSON.stringify(LAUNCHER)}
-      args: ${JSON.stringify(['--url', URL_OF_THE_DATABASE, '--user', 'bookshop', '--schema', 'public', ...args, '--packed'])}
-      env:
-        - name: MIGACE_PASSWORD
-          valueFrom: { secretKeyRef: { name: bookshop-database, key: password } }
-      securityContext:
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities: { drop: ["ALL"] }
-      volumeMounts:
-        - { name: tmp, mountPath: /tmp }
-  volumes:
-    - { name: tmp, emptyDir: {} }
-`;
-    /** Starts the runner by hand, waits for its end, and returns whether it completed, with its log. */
-    async function byHand(name: string, release: Built, ...args: string[]): Promise<{ completed: boolean, log: string }> {
-        namespace.apply(runnerPod(name, release, args));
-        let phase = '';
-        await eventually(`the pod ${name} has ended`, 900, () => {
-            phase = namespace.kubectl('get', 'pod', name, '-o', 'jsonpath={.status.phase}');
-            return phase === 'Succeeded' || phase === 'Failed' || phase;
-        });
-        const log = namespace.tried('logs', name).out;
-        transcript.typed(`kubectl apply -f runner-pod.yaml   # ${name}: java … org.openbrod.migace.Main --url … --user bookshop --schema public ${args.join(' ')} --packed\n$ kubectl logs -f ${name}`, `${log}\n(the pod ended: ${phase})`);
-        return { completed: phase === 'Succeeded', log };
-    }
+    const byHand = (name: string, release: Built, ...args: string[]) => startedByHand(namespace, transcript, name, release, args);
     /** The phase finish, as a host starts it in this way. */
     async function finish(name: string, release: Built): Promise<{ completed: boolean, log: string }> {
         if (manual) {
@@ -206,11 +220,7 @@ spec:
         namespace.apply(fs.readFileSync(fileURLToPath(new URL('./postgresql.yaml', import.meta.url)), 'utf8'));
         expect(namespace.tried('rollout', 'status', 'deployment/postgresql', '--timeout=600s').code).toBe(0);
         if (manual) {
-            // The two users of the way by hand: one for the application, one that may only read the meta table. The owner of the database migrates.
-            namespace.apply(['bookshop-app', 'bookshop-reader'].map(name => `apiVersion: v1\nkind: Secret\nmetadata:\n  name: ${name}\nstringData:\n  password: a-password-of-the-tests\n`).join('---\n'));
-            sql("create role bookshop_app login password 'a-password-of-the-tests'; create role bookshop_reader login password 'a-password-of-the-tests'; "
-                + 'alter default privileges for role bookshop in schema public grant select, insert, update, delete on tables to bookshop_app; '
-                + 'alter default privileges for role bookshop in schema public grant usage, select on sequences to bookshop_app');
+            usersOfTheWayByHand(namespace);
         }
     });
 
@@ -441,49 +451,85 @@ spec:
         const after = left();
         transcript.typed('kubectl get deployments,cronjobs,jobs,pods,serviceaccounts,roles,rolebindings -o name', after.join('\n'));
 
-        // The rights of the runner are created before the release, as hooks: Helm does not take hooks away.
-        expect(after).toEqual(expect.arrayContaining([`serviceaccount/${RELEASE}-migace`, `role.rbac.authorization.k8s.io/${RELEASE}-migace`, `rolebinding.rbac.authorization.k8s.io/${RELEASE}-migace`]));
+        // M7.17-AC-03: what is left of the chart, in each way.
+        const rights = [`role.rbac.authorization.k8s.io/${RELEASE}-migace-hook`, `rolebinding.rbac.authorization.k8s.io/${RELEASE}-migace-hook`, `serviceaccount/${RELEASE}-migace-hook`];
         expect(after.filter(name => name.startsWith('deployment') || name.startsWith('cronjob'))).toEqual([]);
-        kubectl('delete', 'serviceaccount,role,rolebinding', `${RELEASE}-migace`);
-        kubectl('delete', 'jobs,pods', '-l', 'app.kubernetes.io/name=migace');
-        kubectl('delete', 'pods', '-l', 'app=by-hand');
-        kubectl('delete', 'jobs', '--all');
+        if (way === 'init-container') {
+            // The rights are ordinary objects of the release, and the Jobs of finish belonged to its CronJob: nothing is left.
+            expect(after).toEqual([]);
+        } else if (way === 'manual') {
+            // Nothing of the chart; only the pods that the host started, which no release knows.
+            expect(after.filter(name => !name.startsWith('pod/'))).toEqual([]);
+            expect(after.length).toBeGreaterThan(0);
+            kubectl('delete', 'pods', '-l', 'app=by-hand');
+        } else {
+            // The Job of start runs before the release and needs its rights then: they are hooks, and Helm does not take hooks away.
+            expect(after.filter(name => !/^(job\.batch|pod)\//.test(name))).toEqual(rights);
+            expect(after).toContain(`job.batch/${RELEASE}-migace-start`);
+            kubectl('delete', 'serviceaccount,role,rolebinding', `${RELEASE}-migace-hook`);
+            kubectl('delete', 'jobs,pods', '-l', 'app.kubernetes.io/name=migace');
+        }
         expect(left()).toEqual([]);
     });
 });
 
-// M7.14-AC-08, and the point (c) of question 118: the check of the setup on a first install
+// M7.17-AC-02, and the point (c) of question 118: the check of the setup on a first install
 describe('The strict check of the setup on a first install', () => {
     const cases = [
-        { way: 'job', passes: false },
-        { way: 'init-container', passes: true },
+        // The Job runs before the release, when no workload carries the label yet: the chart leaves the strict check out there.
+        { way: 'job', strict: 'true', passes: true },
+        // A value forces it, and then the first install fails, as it must.
+        { way: 'job', strict: 'always', passes: false },
+        { way: 'init-container', strict: 'true', passes: true },
+        { way: 'manual', strict: 'true', passes: true },
     ] as const;
 
-    test.each(cases)('with the way $way', async ({ way, passes }) => {
-        const namespace = new Namespace(`-strict-${way}`);
-        const transcript = new Transcript(`strict-setup-${way}`, namespace.name);
+    test.each(cases)('with the way $way and migace.strictSetup: $strict', async ({ way, strict, passes }) => {
+        const namespace = new Namespace(`-strict-${way}-${strict}`);
+        const transcript = new Transcript(`strict-setup-${way}-${strict}`, namespace.name);
         namespace.create();
         try {
             namespace.apply(fs.readFileSync(fileURLToPath(new URL('./postgresql.yaml', import.meta.url)), 'utf8'));
             expect(namespace.tried('rollout', 'status', 'deployment/postgresql', '--timeout=600s').code).toBe(0);
-            transcript.scenario(`A first install with migace.strictSetup: true, the way ${way}`);
+            transcript.scenario(`A first install with migace.strictSetup: ${strict}, the way ${way}`);
+            const manual = way === 'manual';
+            if (manual) {
+                usersOfTheWayByHand(namespace);
+            }
+            const set = manual ? ['--values', path.join(folder, 'values-manual.yaml')] : ['--set', `migace.start=${way}`];
 
-            const installed = namespace.helm('upgrade', '--install', RELEASE, folder, '--set', `migace.start=${way}`, '--set', 'migace.strictSetup=true',
+            const installed = namespace.helm('upgrade', '--install', RELEASE, folder, ...set, '--set', `migace.strictSetup=${strict}`,
                 '--set', `image=${releases.first.image}`, '--set', `migace.image=${releases.first.image}`, '--set-string', `migace.fingerprint=${releases.first.fingerprint}`,
-                '--set-json', `migace.command=${JSON.stringify(LAUNCHER)}`, '--wait', '--timeout', '5m');
-            transcript.typed(`helm upgrade --install ${RELEASE} ./bookshop --set migace.start=${way} --set migace.strictSetup=true --set image=… --wait --timeout 5m`, `${installed.out}${installed.err}`);
-            const log = way === 'job' ? namespace.logs(`job-name=${RELEASE}-migace-start`) : namespace.tried('logs', '-l', APPLICATION, '-c', 'migace-start', '--tail=-1', '--prefix').out;
-            transcript.typed(way === 'job' ? `kubectl logs job/${RELEASE}-migace-start` : 'kubectl logs <a pod of the application> -c migace-start', log);
-
-            expect(installed.code === 0, `${installed.err}\n${log}`).toBe(passes);
-            if (passes) {
-                // In a pod of the application the runner finds its own workload: there is nothing to warn about.
-                expect(log).not.toContain('The setup is not ready for the phase finish');
-                expect(log).toContain('Installed. Every snippet is recorded as included.');
+                '--set-json', `migace.command=${JSON.stringify(LAUNCHER)}`, ...(manual ? [] : ['--wait', '--timeout', '5m']));
+            transcript.typed(`helm upgrade --install ${RELEASE} ./bookshop ${manual ? '--values values-manual.yaml' : `--set migace.start=${way}`} --set migace.strictSetup=${strict} --set image=…${manual ? '' : ' --wait --timeout 5m'}`,
+                `${installed.out}${installed.err}`);
+            let log: string;
+            if (manual) {
+                // The host installs, with the strict check: the workload is there, its pods wait.
+                expect(installed.code, installed.err).toBe(0);
+                const byHand = await startedByHand(namespace, transcript, 'install', releases.first, ['--phase', 'start', '--strict-setup', '--install']);
+                log = byHand.log;
+                expect(byHand.completed, log).toBe(true);
             } else {
+                log = way === 'job' ? namespace.logs(`job-name=${RELEASE}-migace-start`) : namespace.tried('logs', '-l', APPLICATION, '-c', 'migace-start', '--tail=-1', '--prefix').out;
+                transcript.typed(way === 'job' ? `kubectl logs job/${RELEASE}-migace-start` : 'kubectl logs <a pod of the application> -c migace-start', log);
+                expect(installed.code === 0, `${installed.err}\n${log}`).toBe(passes);
+            }
+
+            if (!passes) {
                 // The Job runs before the release: no workload carries the label yet.
                 expect(log).toContain('The setup is not ready for the phase finish: No deployment and no stateful set');
                 expect(log).toContain('On a first install there is none yet.');
+                return;
+            }
+            expect(log).not.toContain('The setup is not ready for the phase finish');
+            expect(log).toContain('Installed. Every snippet is recorded as included.');
+            if (way === 'job') {
+                // Without the strict check the Job says what the phase finish would refuse, and installs.
+                expect(log).toContain('warning: the phase finish would stop for this: No deployment and no stateful set');
+            } else {
+                // In a pod of the application, and next to the pods that wait, the runner finds the workload: there is nothing to warn about.
+                expect(log).not.toContain('the phase finish would stop for this');
             }
         } finally {
             namespace.remove();

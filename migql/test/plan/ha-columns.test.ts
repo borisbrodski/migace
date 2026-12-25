@@ -191,6 +191,15 @@ describe('column-rename in a project with rolling upgrades', () => {
         expect(steps.at(-1)!.sql).toMatch(/alter index shop_n_[0-9a-f]{24} rename to "Ix Mail";/);
     });
 
+    // The rows are checked behind the copy, under a lock that lets everybody write: at first the key only holds for new rows.
+    test('adds a foreign key of the new column as one that is not valid yet, and validates it behind the copy', async () => {
+        const steps = await stepsOf({ ha: true });
+
+        expect(steps[3].sql).toContain("add constraint %I foreign key (%s)%s not valid'");
+        expect(steps[5].sql).toContain("'alter table %s validate constraint %I'");
+        expect(steps[4].sql).toContain('update customer set email = mail');
+    });
+
     test('names the trigger and its function with the prefix of the ledger, and gives the trigger the two columns', async () => {
         const steps = await stepsOf({ ha: true, ledgerPrefix: 'shop_' });
 

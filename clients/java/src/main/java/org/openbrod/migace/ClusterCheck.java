@@ -48,17 +48,19 @@ final class ClusterCheck {
 
     private final ClusterApi api;
     private final List<String> namespaces;
+    private final FingerprintFile file;
     private final String setup;
     private final String fingerprint;
     private final List<String> compatible;
 
-    /** `compatible` is the fingerprints of the older releases, the oldest first: the order in which pods are listed. */
-    ClusterCheck(ClusterApi api, List<String> namespaces, String setup, String fingerprint, List<String> compatible) {
+    /** `file` is the fingerprint file of the script of the run: its setup, its fingerprint, and the older releases, the oldest first, which is the order in which pods are listed. */
+    ClusterCheck(ClusterApi api, List<String> namespaces, FingerprintFile file) {
         this.api = api;
         this.namespaces = namespaces;
-        this.setup = setup;
-        this.fingerprint = fingerprint;
-        this.compatible = compatible;
+        this.file = file;
+        this.setup = file.name;
+        this.fingerprint = file.fingerprint;
+        this.compatible = file.compatible;
     }
 
     Findings look() {
@@ -94,9 +96,10 @@ final class ClusterCheck {
         if (!others.isEmpty()) {
             // The oldest release first, then a script that this one does not know, then a pod that names none; among equals, the name decides.
             others.sort((a, b) -> rank(a[1]) != rank(b[1]) ? Integer.compare(rank(a[1]), rank(b[1])) : a[0].compareTo(b[0]));
-            findings.rollout.add("These pods of the setup " + setup + " do not run the migration script of this run, " + fingerprint + ":");
+            // A host thinks in releases, and the fingerprint proves which build it is: both, where the build knows the name.
+            findings.rollout.add("These pods of the setup " + setup + " do not run the " + (file.release == null ? "migration script" : "release") + " of this run, " + file.shown(fingerprint) + ":");
             for (String[] pod : others) {
-                findings.rollout.add("  " + pod[0] + "  " + (pod[1] == null ? "no annotation " + FINGERPRINT_ANNOTATION : pod[1]) + "  " + pod[2]);
+                findings.rollout.add("  " + pod[0] + "  " + (pod[1] == null ? "no annotation " + FINGERPRINT_ANNOTATION : file.shown(pod[1])) + "  " + pod[2]);
             }
         }
         return findings;

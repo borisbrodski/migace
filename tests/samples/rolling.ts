@@ -127,6 +127,6 @@ export function third(): string {
 }
 
 /** The fingerprint file that a build packed into its JAR. */
-export function packed(folder: string): { fingerprint: string, name?: string, compatible?: string[] } {
+export function packed(folder: string): { fingerprint: string, release?: string, name?: string, compatible?: Array<{ release?: string, fingerprint: string }> } {
     return JSON.parse(fs.readFileSync(path.join(folder, 'build/resources/main/META-INF/migace/migration-script-pg.json'), 'utf8')) as ReturnType<typeof packed>;
 }

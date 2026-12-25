@@ -124,7 +124,7 @@ export function createScriptDatabase() {
             const notices: string[] = [];
             let statements = 0;
             await runChecked(script, parameters, notices, {
-                fingerprintFile: { text: JSON.stringify({ fingerprint: fingerprintOf(script), script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 2 }), script: 'migration-script-pg.sql' },
+                fingerprintFile: { text: JSON.stringify({ fingerprint: fingerprintOf(script), script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 }), script: 'migration-script-pg.sql' },
                 ...options,
                 beforeStatement: async () => {
                     statements++;

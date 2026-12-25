@@ -263,14 +263,22 @@ describe('The phase start', () => {
         const refusal = async (options: CompileOptions) => (await runFailing(await scriptWith(UPGRADE, { ha: true, ...options }), { schema: schema(), phase: 'start' })).error;
 
         expect(await refusal({ compatible: [first, second], compatibleNames: { [first]: '1.2.0', [second]: '1.2.1' } })).toContain(
-            'or that it has started itself. Compatible are the releases 1.2.0 and 1.2.1; this database holds the fingerprint of neither. It has run another script: '
+            `or that it has started itself. Compatible are the releases 1.2.0 (${first}) and 1.2.1 (${second}); this database holds the fingerprint of neither. It has run another script: `
             + 'one that was built before a release, or one that no release file records. Two ways out: ');
         expect(await refusal({ compatible: [first], compatibleNames: { [first]: '1.2.0', [second]: '1.2.1' } })).toContain(
-            'Compatible is the release 1.2.0; this database does not hold its fingerprint. It has run another script: ');
+            `Compatible is the release 1.2.0 (${first}); this database does not hold its fingerprint. It has run another script: `);
         const third = 's1:2222222222222222222222222222222222222222222222222222222222222222';
         expect(await refusal({ compatible: [first, second, third], compatibleNames: { [first]: '1.2.0', [second]: '1.2.1', [third]: '1.3.0' } })).toContain(
-            'Compatible are the releases 1.2.0, 1.2.1 and 1.3.0; this database holds the fingerprint of none of them. ');
+            `Compatible are the releases 1.2.0 (${first}), 1.2.1 (${second}) and 1.3.0 (${third}); this database holds the fingerprint of none of them. `);
         expect(await refusal({ compatible: [], compatibleNames: {} })).toContain('or that it has started itself. The script names no release as compatible: no release of the project has ha-relevant: true from the HA baseline on. Two ways out: ');
+    });
+
+    // The script of a release is written before the release has a file: its own name must not change it.
+    test('is the same script whatever names the project has for releases that are not on its list', async () => {
+        const [first, second] = ['s1:0000000000000000000000000000000000000000000000000000000000000000', 's1:1111111111111111111111111111111111111111111111111111111111111111'];
+
+        expect(await scriptWith(UPGRADE, { ha: true, compatible: [first], compatibleNames: { [first]: '1.2.0', [second]: '1.2.1' } }))
+            .toBe(await scriptWith(UPGRADE, { ha: true, compatible: [first], compatibleNames: { [first]: '1.2.0' } }));
     });
 
     test('stops on a database that another script has started and not finished', async () => {
@@ -299,6 +307,17 @@ describe('The phase start', () => {
 
 // M7.8-AC-07
 describe('The phase finish', () => {
+    // M7.17-AC-01
+    test('names the release at which the database is, with its fingerprint, where the script knows the name', async () => {
+        await finishedBefore();
+        const at = fingerprintOf(await before())!;
+        const script = await scriptWith(UPGRADE, { ha: true, compatible: [at], compatibleNames: { [at]: '1.2.0' } });
+
+        const { error } = await runFailing(script, { schema: schema(), phase: 'finish' });
+
+        expect(error).toBe(`The database is finished at 1.2.0 (${at}). The phase finish of this script, ${fingerprintOf(script)}, runs after its phase start, and start has not run here.`);
+    });
+
     test('stops when start of the script has not run here, and says so', async () => {
         await finishedBefore();
         const script = await upgrade();

@@ -11,8 +11,8 @@
     {
       "name": "chart: the service account comes after the Job of start",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "kind: ServiceAccount\nmetadata:\n  name: {{ include \"migace.name\" . }}\n  namespace: {{ .Release.Namespace }}\n  annotations:\n    {{- include \"migace.beforeTheRelease\" \"-10\"",
-      "replacement": "kind: ServiceAccount\nmetadata:\n  name: {{ include \"migace.name\" . }}\n  namespace: {{ .Release.Namespace }}\n  annotations:\n    {{- include \"migace.beforeTheRelease\" \"10\"",
+      "text": "kind: ServiceAccount\nmetadata:\n  name: {{ $name }}\n  namespace: {{ .Release.Namespace }}\n  {{- if $hooks }}\n  annotations:\n    {{- include \"migace.beforeTheRelease\" \"-10\"",
+      "replacement": "kind: ServiceAccount\nmetadata:\n  name: {{ $name }}\n  namespace: {{ .Release.Namespace }}\n  {{- if $hooks }}\n  annotations:\n    {{- include \"migace.beforeTheRelease\" \"10\"",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
@@ -144,8 +144,8 @@
     {
       "name": "chart: the phase finish gets the strict setup",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "  {{- if and (eq .run \"start\") $migace.strictSetup }}",
-      "replacement": "  {{- if $migace.strictSetup }}",
+      "text": "  {{- if and (eq .run \"start\") (include \"migace.strict\" .root) }}",
+      "replacement": "  {{- if include \"migace.strict\" .root }}",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {
@@ -158,7 +158,7 @@
     {
       "name": "chart: the Jobs run with the default service account",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "  serviceAccountName: {{ include \"migace.name\" .root }}",
+      "text": "  serviceAccountName: {{ include \"migace.rightsName\" .root }}",
       "replacement": "  serviceAccountName: default",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },

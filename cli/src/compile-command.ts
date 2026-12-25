@@ -62,7 +62,8 @@ export function writeScriptFiles(script: string, project: Project, invocation: I
         ensureSchemas(project.settings.folder, version());
     }
     writeFile(fingerprintFileOf(file),
-        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name'), schema));
+        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha), project.settings.get<string | undefined>('name'), schema,
+            releaseWith(project, fingerprint)));
     return { file, fingerprint };
 }
 
@@ -71,14 +72,36 @@ export function fingerprintFileOf(script: string): string {
     return `${script.endsWith('.sql') ? script.slice(0, -'.sql'.length) : script}.json`;
 }
 
+/** A release from which the phase `start` of a script may run: the fingerprint of its script, and its name where the plan knows it. */
+export interface CompatibleRelease {
+    release?: string;
+    fingerprint: string;
+}
+
+/** The compatible list of a plan with phases, as the fingerprint file has it: the oldest release first. */
+export function compatibleReleases(ha: PlanHa): CompatibleRelease[] {
+    return ha.compatible.map(fingerprint => ({ ...(ha.names?.[fingerprint] === undefined ? {} : { release: ha.names[fingerprint] }), fingerprint }));
+}
+
+/** The release whose file holds this fingerprint, the newest of them; nothing for a script that was built between two releases. */
+function releaseWith(project: Project, fingerprint: string): string | undefined {
+    const same = readReleases(project.releases).set.files.filter(file => file.fingerprint === fingerprint);
+    // A release without a change of the schema has the script of the release before it: the one that no other is built on is the newest.
+    const below = new Set(same.flatMap(file => file.basedOn));
+    return same.filter(file => !below.has(file.release)).at(-1)?.release;
+}
+
 /**
  * The text of the fingerprint file: its keys in a fixed order, as `fingerprintFileSchema` says. With the prefix of the
  * ledger, a reader finds the meta table that holds the fingerprint of the database. `schema` is where an editor finds
- * the schema of the file, relative to it.
+ * the schema of the file, relative to it. `release` is the release of the script, where the build knows one.
  */
-export function fingerprintFile(fingerprint: string, script: string, ledgerPrefix: string, compatible?: string[], name?: string, schema?: string): string {
+export function fingerprintFile(fingerprint: string, script: string, ledgerPrefix: string, compatible?: CompatibleRelease[], name?: string, schema?: string, release?: string): string {
     // A script with phases names the releases from which its phase start may run. A script without phases has no such list.
-    const file = { ...(schema === undefined ? {} : { $schema: schema }), fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT };
+    const file = {
+        ...(schema === undefined ? {} : { $schema: schema }), fingerprint, ...(release === undefined ? {} : { release }), script, 'ledger-prefix': ledgerPrefix,
+        ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT,
+    };
     return `${JSON.stringify(file, undefined, 2)}\n`;
 }
 

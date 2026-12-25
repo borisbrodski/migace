@@ -145,17 +145,17 @@ describe('mig compile', () => {
 
         const script = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
         const text = fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8');
-        expect(text).toBe(`{\n  "$schema": "../../.migace/schemas/fingerprint.schema.json",\n  "fingerprint": "${fingerprintOf(script)}",\n  "script": "migration-script-pg.sql",\n  "ledger-prefix": "mig_",\n  "format": 2\n}\n`);
+        expect(text).toBe(`{\n  "$schema": "../../.migace/schemas/fingerprint.schema.json",\n  "fingerprint": "${fingerprintOf(script)}",\n  "script": "migration-script-pg.sql",\n  "ledger-prefix": "mig_",\n  "format": 3\n}\n`);
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(JSON.parse(text)), JSON.stringify(valid.errors)).toBe(true);
-        expect(valid({ fingerprint: 'abc', script: 'a.sql', 'ledger-prefix': 'mig_', format: 2 })).toBe(false);
+        expect(valid({ fingerprint: 'abc', script: 'a.sql', 'ledger-prefix': 'mig_', format: 3 })).toBe(false);
         expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', 'ledger-prefix': 'mig_' })).toBe(false);
         // The form before, without the prefix of the ledger, is no longer one.
         expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', format: 1 })).toBe(false);
-        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', format: 2 })).toBe(false);
+        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', format: 3 })).toBe(false);
         // The prefix is part of the name of a table: it is a name of the database without quotes.
-        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', 'ledger-prefix': 'shop_ledger_', format: 2 })).toBe(true);
-        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', 'ledger-prefix': 'mig"; drop table x; --', format: 2 })).toBe(false);
+        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', 'ledger-prefix': 'shop_ledger_', format: 3 })).toBe(true);
+        expect(valid({ fingerprint: fingerprintOf(script), script: 'a.sql', 'ledger-prefix': 'mig"; drop table x; --', format: 3 })).toBe(false);
     });
 
     // M9.2-AC-03
@@ -211,12 +211,33 @@ describe('mig compile', () => {
         expect(file.compatible).toEqual([]);
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(file), JSON.stringify(valid.errors)).toBe(true);
-        expect(valid({ ...file, compatible: [`s1:${'ab12'.repeat(16)}`] })).toBe(true);
-        expect(valid({ ...file, compatible: ['abc'] })).toBe(false);
+        const fingerprint = `s1:${'ab12'.repeat(16)}`;
+        expect(valid({ ...file, compatible: [{ release: '1.0.0', fingerprint }, { fingerprint }] })).toBe(true);
+        expect(valid({ ...file, compatible: [fingerprint] })).toBe(false);
+        expect(valid({ ...file, compatible: [{ release: '1.0.0' }] })).toBe(false);
+        expect(valid({ ...file, compatible: [{ release: '1.0.0', fingerprint: 'abc' }] })).toBe(false);
+        expect(valid({ ...file, release: '1.1.0' })).toBe(true);
+        expect(valid({ ...file, release: '' })).toBe(false);
 
         const without = project();
         await mig(['compile'], { cwd: without });
         expect(JSON.parse(fs.readFileSync(path.join(without, 'build/migace/migration-script-pg.json'), 'utf8'))).not.toHaveProperty('compatible');
+    });
+
+    // M7.17-AC-01
+    test('the fingerprint file names the release of the script behind its fingerprint, where a release file holds that fingerprint; a project needs no ha.enabled for it', async () => {
+        const folder = project();
+        const keys = () => Object.keys(JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8')) as object);
+        const release = () => (JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8')) as { release?: string }).release;
+
+        expect((await mig(['release', '1.0.0'], { cwd: folder })).code).toBe(0);
+        await mig(['compile'], { cwd: folder });
+        expect(keys()).toEqual(['$schema', 'fingerprint', 'release', 'script', 'ledger-prefix', 'format']);
+        expect(release()).toBe('1.0.0');
+
+        fs.writeFileSync(path.join(folder, 'migrations/20260303-0900-b.migql.yaml'), SNIPPET('20260303-0900-b', '01JG0000000000000000000002', '  - p:', '      do: delete from orders where total < 0'));
+        await mig(['compile'], { cwd: folder });
+        expect(keys()).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'format']);
     });
 
     // M7.10 choice 3

@@ -128,7 +128,7 @@ migace:
 | `migace.namespaces` | More namespaces with pods that use the schema. | none |
 | `migace.finish.run` | `true`: Helm runs `finish` after this upgrade. | `false` |
 | `migace.clusterCheck` | `false`: `finish` does not ask the cluster. | `true` |
-| `migace.strictSetup` | `true`: `start` fails when the setup is not ready for `finish`. | `false` |
+| `migace.strictSetup` | `true`: `start` fails when the setup is not ready for `finish`. `always`: also on the first install with `migace.start: job`, see [What finish checks](#what-finish-checks). | `false` |
 
 One more file of your chart includes everything:
 
@@ -309,15 +309,19 @@ Otherwise it takes its mark back, so that old pods pass their check again, and e
 ```text
 The phase finish does not go on, and its mark is taken back: the cluster does not show that
 every instance of the application runs this release.
-These pods of the setup bookshop do not run the migration script of this run, s1:0ea3…:
-  shop/bookshop-7c9d8-x2x4k  s1:8964…  running, terminating
+These pods of the setup bookshop do not run the release of this run, 1.3.0 (s1:0ea3…):
+  shop/bookshop-7c9d8-x2x4k  1.2.1 (s1:8964…)  running, terminating
 ```
+
+A release is named with its fingerprint, and a build that has no release, such as one between two releases, by its fingerprint alone.
 
 **No information means no finish.** These stop it too: a pod of the setup without the annotation; no workload with the label at all; an answer of the cluster that cannot be read; a cluster that cannot be reached; a missing right, with the Role that grants it in the message.
 
 Pods without the label, and pods with the label of another setup, do not count.
 
-`start` makes the same reads and warns about what `finish` would refuse for a reason of the setup: a missing right, no workload with the label, a pod template without the annotation. With `migace.strictSetup: true` the warning is an error. On a first install there is no workload yet, so leave it off then.
+`start` makes the same reads and warns about what `finish` would refuse for a reason of the setup: a missing right, no workload with the label, a pod template without the annotation. With `migace.strictSetup: true` the warning is an error.
+
+You can leave the value on for a first install. In an init container, and next to pods that wait, the runner finds its own workload. Only the Job of `migace.start: job` runs before the workload exists, so the chart leaves the strict check out of that one run, on `helm install`; the Job then warns and installs. `migace.strictSetup: always` keeps the check there too, and such a first install fails.
 
 ## What finish does not see
 
@@ -340,6 +344,8 @@ The Jobs and the init containers run under the level `restricted` of pod securit
 
 The runner is one Java program and needs nothing more. Your image must name a user that is not root, by its number: `USER 10001` in its Dockerfile. The chart names no user id itself, so that OpenShift can give the pod one of its own; plain Kubernetes then takes the one of the image, and refuses a pod whose image names none. The Role is in your namespace: `get` and `list` on pods, deployments and stateful sets. For another namespace of `migace.namespaces` the chart creates the same Role there, and you need the right to create it.
 
-Helm creates the ServiceAccount, the Role and the RoleBinding before the release, as hooks: the Job of `start` and the first pod need them. `helm uninstall` leaves hooks behind; remove them with `kubectl delete serviceaccount,role,rolebinding bookshop-migace`. With `migace.start: job`, the Job of `start` of the last upgrade is a hook too and stays with its pod and its log: `kubectl delete job bookshop-migace-start`. The Jobs of `finish` that you created from the CronJob go with the CronJob.
+The ServiceAccount, the Role and the RoleBinding are ordinary objects of the release, with the name `bookshop-migace`. `helm uninstall` removes them, and with them everything that the chart created: the Jobs of `finish` that you made from the CronJob go with the CronJob.
+
+`migace.start: job` is the exception. Its Job runs before the release and needs the rights then, so Helm creates them as hooks, under the name `bookshop-migace-hook`, and Helm leaves hooks behind. After `helm uninstall` remove them with `kubectl delete serviceaccount,role,rolebinding bookshop-migace-hook`. The Job of `start` of the last upgrade is a hook too and stays with its pod and its log: `kubectl delete job bookshop-migace-start`. The two names differ so that a release can change its way: an object of the release could not be installed next to one of the same name that a hook left.
 
 See also [OpenShift](/docs/openshift/).

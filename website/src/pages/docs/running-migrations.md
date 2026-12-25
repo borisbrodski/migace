@@ -268,13 +268,18 @@ A run that had nothing to do records the fingerprint too. That matters after an 
 ```json
 {
   "fingerprint": "s1:3799a055c6a4a83e0ab082d5b6c617e7384bd8e400c489aa82045e39b222b4e1",
+  "release": "1.2.1",
   "script": "migration-script-pg.sql",
   "ledger-prefix": "mig_",
-  "format": 2
+  "format": 3
 }
 ```
 
 `mig release` writes the same fingerprint into the [release file](/docs/releases-and-branches/), so it is committed with the release.
+
+- **`release`** is there when a release file of the project holds the fingerprint of the script: the build is at that release. A script that is built between two releases has no such key.
+- **A project with [rolling upgrades](/docs/zero-downtime/)** also gets the list `compatible`: the releases from which the start phase may run, each with its name and the fingerprint of its script.
+- **A message names a release with its fingerprint**, `1.2.1 (s1:3799…)`, and never the name alone: two builds can carry the same version, and the fingerprint proves which script a build holds. A build that the file does not know is named by its fingerprint.
 
 ### The first check
 

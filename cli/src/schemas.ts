@@ -50,7 +50,7 @@ export function settingsSchema(file: SettingsFile): Schema {
 }
 
 /** The version of the form of the fingerprint file. */
-export const FINGERPRINT_FILE_FORMAT = 2;
+export const FINGERPRINT_FILE_FORMAT = 3;
 
 /** The JSON Schema of the fingerprint file that `mig compile` writes next to the script. The client contract holds a copy. */
 export function fingerprintFileSchema(): Schema {
@@ -71,6 +71,11 @@ export function fingerprintFileSchema(): Schema {
                 pattern: '^s1:[0-9a-f]{64}$',
                 description: 'The fingerprint of the script: "s1:" and the SHA-256 digest, in hexadecimal digits, of the script without its line "-- @migace fingerprint …".',
             },
+            release: {
+                type: 'string',
+                minLength: 1,
+                description: 'Only where the build knows it: the release whose release file holds this fingerprint, the newest when several do. A script that was built between two releases has none. A message names a release together with its fingerprint, never alone: two builds can carry the same version.',
+            },
             script: {
                 type: 'string',
                 minLength: 1,
@@ -89,10 +94,23 @@ export function fingerprintFileSchema(): Schema {
             compatible: {
                 type: 'array',
                 items: {
-                    type: 'string',
-                    pattern: '^s1:[0-9a-f]{64}$',
+                    type: 'object',
+                    required: ['fingerprint'],
+                    additionalProperties: false,
+                    properties: {
+                        release: {
+                            type: 'string',
+                            minLength: 1,
+                            description: 'The release behind the fingerprint, the newest when several releases have the same script.',
+                        },
+                        fingerprint: {
+                            type: 'string',
+                            pattern: '^s1:[0-9a-f]{64}$',
+                            description: 'The fingerprint of the script of that release.',
+                        },
+                    },
                 },
-                description: 'Only in the file of a script with phases: the fingerprints of the releases from which the phase start of the script may run. A database that is finished at one of them can be upgraded while its application runs.',
+                description: 'Only in the file of a script with phases: the releases from which the phase start of the script may run, the oldest first, each with the fingerprint of its script. A database that is finished at one of them can be upgraded while its application runs.',
             },
             format: {
                 const: FINGERPRINT_FILE_FORMAT,

@@ -64,14 +64,14 @@
     {
       "name": "fingerprint file: the prefix of the default",
       "file": "cli/src/compile-command.ts",
-      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name'), schema)",
-      "replacement": "fingerprintFile(fingerprint, path.basename(file), 'mig_', ha?.compatible, project.settings.get<string | undefined>('name'), schema)"
+      "text": "fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha),",
+      "replacement": "fingerprintFile(fingerprint, path.basename(file), 'mig_', ha && compatibleReleases(ha),"
     },
     {
       "name": "fingerprint file: no prefix of the ledger",
       "file": "cli/src/compile-command.ts",
-      "text": "const file = { ...(schema === undefined ? {} : { $schema: schema }), fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(name === undefined ? {} : { name }), ...(compatible",
-      "replacement": "const file = { ...(schema === undefined ? {} : { $schema: schema }), fingerprint, script, ...(name === undefined ? {} : { name }), ...(compatible"
+      "text": "...(release === undefined ? {} : { release }), script, 'ledger-prefix': ledgerPrefix,",
+      "replacement": "...(release === undefined ? {} : { release }), script,"
     },
     {
       "name": "settings: a prefix with a capital letter is taken",
@@ -82,8 +82,8 @@
     {
       "name": "runner: the fingerprint file of the form before is read",
       "file": "databases/postgresql/src/runner.ts",
-      "text": "const FINGERPRINT_FILE_FORMAT = 2;",
-      "replacement": "const FINGERPRINT_FILE_FORMAT = 1;"
+      "text": "const FINGERPRINT_FILE_FORMAT = 3;",
+      "replacement": "const FINGERPRINT_FILE_FORMAT = 2;"
     }
   ]
 }

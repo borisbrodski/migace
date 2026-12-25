@@ -54,7 +54,7 @@ A script is a text file. Its line endings are LF or CRLF; a runner reads both. L
 
 A database that holds the fingerprint of a script has run that script without a failure, and the script would find nothing to do. A runner that has the [fingerprint file](#the-fingerprint-file) of the script finds that out with one query and sends no statement of the script.
 
-1. The runner reads the fingerprint file before it sends anything. A file that is there and cannot be read, that has another `format` than `2`, that has no fingerprint in the known form, or whose `script` is not the file name of the script that was given, is an error: the runner refuses, and nothing is sent. A file that is missing is no error: the runner sends the script as without this check.
+1. The runner reads the fingerprint file before it sends anything. A file that is there and cannot be read, that has another `format` than `3`, that has no fingerprint in the known form, or whose `script` is not the file name of the script that was given, is an error: the runner refuses, and nothing is sent. A file that is missing is no error: the runner sends the script as without this check.
 2. After the parameters, and before the first statement, the runner sends the query of the line `-- @migace stored-fingerprint`. The script wrote it: it reads the meta table of the ledger in the schema of the run, with the prefix of the script, and nothing else. It takes no lock and writes nothing. It gives no value when the last run of a script failed or did not end: then the fingerprint that the table holds is that of a run before.
 3. If the answer is one row whose one value is the fingerprint of the file, the database is up to date. The runner passes the notice `The database is up to date: <fingerprint>.` to its caller, sends the statements after `-- @migace finally`, which put the session back, and ends with success. In a run with the parameter `phase` set to `start` the notice is `The phase start of this script has run on this database: <fingerprint>. The phase finish is a run of its own.`: a database that is started at the script gives the same answer as one that is finished at it, and only the second is up to date.
 4. In every other case the runner sends the script as always: another value, no row, more than one row, a row without a value, or a query that the database refuses. A refused query is not reported: the script says what is wrong when it runs.
@@ -83,13 +83,16 @@ A build writes a JSON file next to the script, with the name of the script and `
 |---|---|
 | `$schema` | Only in a file that stands inside the project folder: where an editor finds the schema of the file, as a path relative to the file. A reader reads over it. |
 | `fingerprint` | `s1:` and the SHA-256 digest, in hexadecimal digits, of the script without its fingerprint line and the line end of that line. |
+| `release` | Only where the build knows it: the release whose release file holds this fingerprint, the newest when several do. A script that was built between two releases has none. |
 | `script` | The file name of the script, without a folder. |
 | `ledger-prefix` | The start of the names of the tables of the ledger: small letters, digits and `_`. The meta table is `<ledger-prefix>meta`. |
 | `name` | Only for a project that names its setup: the `name` of `migace.yaml`. In a cluster, every pod that uses the schema carries it as the value of the label `migace.openbrod.org/setup`. |
-| `compatible` | Only for a script with phases: a list of the fingerprints of the releases from which its phase `start` may run. A reader that does not need it reads over it. |
-| `format` | The version of the form of this file: `2`. |
+| `compatible` | Only for a script with phases: the list of the releases from which its phase `start` may run, the oldest first. Each entry is an object with the `fingerprint` of the script of that release and, where it is known, its name as `release`. A reader that does not need the list reads over it. |
+| `format` | The version of the form of this file: `3`. |
 
 The keys stand in this order, with two spaces of indent, LF line ends and a line end at the end of the file.
+
+A message that names a release from this file names it with its fingerprint, `1.0.0 (s1:…)`, and never alone: two builds can carry the same version, and the fingerprint is what proves which script a build holds. Where the file has no name for a fingerprint, the fingerprint stands alone.
 
 ## The check at the start of an application
 

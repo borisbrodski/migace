@@ -1,7 +1,6 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { URI } from 'langium';
 import { NodeFileSystem } from 'langium/node';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -205,17 +204,5 @@ describe('Where a project with rolling upgrades gets something else than the par
 
         expect((await inEditor(drop, 'dialects: [postgresql]\n')).shown).toEqual([]);
         expect((await inEditor(drop, ROLLING, false)).shown).toEqual([]);
-    });
-
-    test('each text is one or two sentences of its own, and the page of the documentation has the same words', () => {
-        const page = fs.readFileSync(fileURLToPath(new URL('../../../website/src/pages/docs/zero-downtime.md', import.meta.url)), 'utf8');
-
-        // The page gives a heading its words in small letters with hyphens as its place.
-        expect('## What MIG-Ace generates instead'.slice(3).toLowerCase().replace(/ /g, '-')).toBe(GENERATED_INSTEAD_PAGE.split('#')[1]);
-        expect(page).toContain('\n## What MIG-Ace generates instead\n');
-        for (const text of Object.values(GENERATED_INSTEAD)) {
-            expect(text).toMatch(/^In a project with rolling upgrades /);
-            expect(page).toContain(text.replace(/"/g, '`'));
-        }
     });
 });

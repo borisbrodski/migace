@@ -125,7 +125,7 @@ class MainInAClusterTest {
         assertEquals(TOOK_BACK, statements());
         assertEquals("The phase finish does not go on, and its mark is taken back: the cluster does not show that every instance of the application runs this release." + LINE
             + "These pods of the setup bookshop do not run the migration script of this run, " + NEW + ":" + LINE
-            + "  shop/bookshop-0  " + OLD + "  running, terminating" + LINE, said(err));
+            + "  shop/bookshop-0  1.1.0 (" + OLD + ")  running, terminating" + LINE, said(err));
     }
 
     // M7.10-AC-02

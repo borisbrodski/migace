@@ -31,7 +31,11 @@ const write = (folder: string, file: string, text: string) => {
 const read = (folder: string, file: string) => fs.readFileSync(path.join(folder, file), 'utf8');
 const run = (args: string[], folder: string) => mig(args, { cwd: folder });
 const fingerprintOf = (folder: string, release: string) => /^fingerprint: (\S+)$/m.exec(read(folder, `releases/${release}.yaml`))![1];
-const fingerprintFile = (folder: string) => JSON.parse(read(folder, 'build/migace/migration-script-pg.json')) as { fingerprint: string, compatible: string[] };
+/** The fingerprint file of the script, with the fingerprints of its compatible list; `named` has the releases behind them. */
+const fingerprintFile = (folder: string) => {
+    const file = JSON.parse(read(folder, 'build/migace/migration-script-pg.json')) as { fingerprint: string, release?: string, compatible?: Array<{ release?: string, fingerprint: string }> };
+    return { ...file, ...(file.compatible ? { compatible: file.compatible.map(each => each.fingerprint), named: file.compatible } : {}) };
+};
 
 /** Releases 1.0.0 with the first snippet and 1.1.0 with the second, both relevant, and names 1.0.0 as the HA baseline. */
 async function released(): Promise<string> {
@@ -82,6 +86,43 @@ describe('The script of a project with rolling upgrades', () => {
 
         expect(fingerprintFile(folder).fingerprint).toBe(fingerprintOf(folder, '1.1.0'));
         expect(fingerprintFile(folder).compatible).toEqual([fingerprintOf(folder, '1.0.0')]);
+    });
+
+    // M7.17-AC-01
+    test('names the release behind every fingerprint of the list in its JSON file, and its own release where it is at one', async () => {
+        const folder = await released();
+
+        await run(['compile'], folder);
+
+        expect(fingerprintFile(folder).named).toEqual([{ release: '1.0.0', fingerprint: fingerprintOf(folder, '1.0.0') }]);
+        expect(fingerprintFile(folder).release).toBe('1.1.0');
+        expect(Object.keys(JSON.parse(read(folder, 'build/migace/migration-script-pg.json')) as object)).toEqual(['$schema', 'fingerprint', 'release', 'script', 'ledger-prefix', 'compatible', 'format']);
+    });
+
+    // M7.17-AC-01
+    test('names no release of its own between two releases: the build knows none', async () => {
+        const folder = await released();
+        write(folder, 'migrations/20260601-0900-order-gift.migql.yaml', GIFT);
+
+        await run(['compile'], folder);
+
+        expect(fingerprintFile(folder)).not.toHaveProperty('release');
+        expect(fingerprintFile(folder).named).toEqual([
+            { release: '1.0.0', fingerprint: fingerprintOf(folder, '1.0.0') }, { release: '1.1.0', fingerprint: fingerprintOf(folder, '1.1.0') },
+        ]);
+    });
+
+    // M7.17-AC-01
+    test('names the newest release behind a fingerprint that two releases share, for the list and for itself', async () => {
+        const folder = await released();
+        expect((await run(['release', '1.1.1', '--ha-relevant'], folder)).code).toBe(0);
+
+        await run(['compile'], folder);
+        expect(fingerprintFile(folder).release).toBe('1.1.1');
+
+        write(folder, 'migrations/20260601-0900-order-gift.migql.yaml', GIFT);
+        await run(['compile'], folder);
+        expect(fingerprintFile(folder).named!.map(each => each.release)).toEqual(['1.0.0', '1.1.1']);
     });
 
     test('names a fingerprint once: a release without a change has the script of the release before', async () => {

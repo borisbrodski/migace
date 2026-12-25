@@ -228,9 +228,9 @@ If the phase `start` is refused, the database is not at a release that the scrip
 ```text
 FAILED: The database is finished at s1:a58f…. The phase start of this script, s1:5442…, runs on a database that is
 finished at a release which the script names as compatible, or that it has started itself. Compatible are the releases
-1.2.0, 1.2.1 and 1.3.0; this database holds the fingerprint of none of them. It has run another script: one that was
-built before a release, or one that no release file records. Two ways out: finish the upgrade before, with the phase
-finish of its script; or upgrade with the application stopped, without a phase.
+1.2.0 (s1:1c7e…), 1.2.1 (s1:9b03…) and 1.3.0 (s1:e46a…); this database holds the fingerprint of none of them. It has
+run another script: one that was built before a release, or one that no release file records. Two ways out: finish the
+upgrade before, with the phase finish of its script; or upgrade with the application stopped, without a phase.
 ```
 
 Then upgrade this database once with the application stopped, which is the same command without `--phase`. From then on it holds the fingerprint of a release, and the next upgrade can be a rolling one.

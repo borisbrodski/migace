@@ -266,8 +266,8 @@
     {
       "name": "chart: by hand, the pod has the service account",
       "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
-      "text": "{{- if eq (include \"migace.start\" .) \"init-container\" }}{{ include \"migace.name\" . }}{{ end -}}",
-      "replacement": "{{ include \"migace.name\" . }}",
+      "text": "{{- if eq (include \"migace.start\" .) \"init-container\" }}{{ include \"migace.rightsName\" . }}{{ end -}}",
+      "replacement": "{{ include \"migace.rightsName\" . }}",
       "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
     },
     {

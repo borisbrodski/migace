@@ -53,8 +53,8 @@
     {
       "name": "refused start: every release of the range, compatible or not",
       "file": "databases/postgresql/src/script.ts",
-      "text": "const names = ha.compatible.flatMap(fingerprint => ha.names![fingerprint] ?? []);",
-      "replacement": "const names = Object.values(ha.names);"
+      "text": "const names = ha.compatible.flatMap(fingerprint => (ha.names![fingerprint] === undefined ? [] : [`${ha.names![fingerprint]} (${fingerprint})`]));",
+      "replacement": "const names = Object.entries(ha.names).map(([fingerprint, release]) => `${release} (${fingerprint})`);"
     },
     {
       "name": "refused start: \"none of them\" for two",

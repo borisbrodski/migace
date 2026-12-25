@@ -100,7 +100,7 @@
     {
       "name": "compile: no fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "    writeFile(fingerprintFileOf(file),\n        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha?.compatible, project.settings.get<string | undefined>('name'), schema));",
+      "text": "    writeFile(fingerprintFileOf(file),\n        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha), project.settings.get<string | undefined>('name'), schema,\n            releaseWith(project, fingerprint)));",
       "replacement": ""
     },
     {
@@ -136,8 +136,8 @@
     {
       "name": "fingerprint file: another order of the keys",
       "file": "cli/src/compile-command.ts",
-      "text": "const file = { ...(schema === undefined ? {} : { $schema: schema }), fingerprint, script, 'ledger-prefix'",
-      "replacement": "const file = { ...(schema === undefined ? {} : { $schema: schema }), script, fingerprint, 'ledger-prefix'"
+      "text": "...(schema === undefined ? {} : { $schema: schema }), fingerprint, ...(release === undefined ? {} : { release }), script, 'ledger-prefix': ledgerPrefix,",
+      "replacement": "...(schema === undefined ? {} : { $schema: schema }), script, fingerprint, ...(release === undefined ? {} : { release }), 'ledger-prefix': ledgerPrefix,"
     },
     {
       "name": "fingerprint file: four spaces",
@@ -154,8 +154,8 @@
     {
       "name": "fingerprint file: another format",
       "file": "cli/src/schemas.ts",
-      "text": "export const FINGERPRINT_FILE_FORMAT = 2;",
-      "replacement": "export const FINGERPRINT_FILE_FORMAT = 3;"
+      "text": "export const FINGERPRINT_FILE_FORMAT = 3;",
+      "replacement": "export const FINGERPRINT_FILE_FORMAT = 4;"
     },
     {
       "name": "release: no fingerprint in the file",

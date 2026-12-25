@@ -211,7 +211,7 @@ describe('The first check of a launcher', () => {
         const broken = script.replace(/^-- @migace stored-fingerprint\n/m, "-- @migace stored-fingerprint\nselect 1 / 0 as no_answer union all\n");
         expect(broken).not.toBe(script);
 
-        const { statements } = await launch(broken, undefined, { fingerprintFile: { text: JSON.stringify({ fingerprint: digestOf(script), script: 'a.sql', 'ledger-prefix': 'mig_', format: 2 }), script: 'a.sql' } });
+        const { statements } = await launch(broken, undefined, { fingerprintFile: { text: JSON.stringify({ fingerprint: digestOf(script), script: 'a.sql', 'ledger-prefix': 'mig_', format: 3 }), script: 'a.sql' } });
 
         expect(statements).toBeGreaterThan(10);
     });

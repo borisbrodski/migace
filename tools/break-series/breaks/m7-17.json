@@ -472,6 +472,181 @@
       "text": ": note: ${note.message}`)",
       "replacement": ": warning: ${note.message}`)",
       "command": "cd cli && npx vitest run test/compile.test.ts"
+    },
+    {
+      "name": "chart: the rights are hooks in every way",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- $hooks := eq (include \"migace.start\" .) \"job\" -}}",
+      "replacement": "{{- $hooks := true -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the rights are never hooks",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- $hooks := eq (include \"migace.start\" .) \"job\" -}}",
+      "replacement": "{{- $hooks := false -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the rights have one name in every way",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{ include \"migace.name\" . }}-hook",
+      "replacement": "{{ include \"migace.name\" . }}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the strict check runs before the workload exists",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- $beforeTheWorkload := and (eq (include \"migace.start\" .) \"job\") .Release.IsInstall -}}",
+      "replacement": "{{- $beforeTheWorkload := false -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the strict check is left out on every helm install",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- $beforeTheWorkload := and (eq (include \"migace.start\" .) \"job\") .Release.IsInstall -}}",
+      "replacement": "{{- $beforeTheWorkload := .Release.IsInstall -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: the strict check is left out with the Job on an upgrade too",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- $beforeTheWorkload := and (eq (include \"migace.start\" .) \"job\") .Release.IsInstall -}}",
+      "replacement": "{{- $beforeTheWorkload := eq (include \"migace.start\" .) \"job\" -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: always does not force the strict check",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if or (eq $strict \"always\") (and (eq $strict \"true\") (not $beforeTheWorkload)) }}yes{{ end -}}",
+      "replacement": "{{- if and (ne $strict \"false\") (not $beforeTheWorkload) }}yes{{ end -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "chart: any value of the strict check is taken",
+      "file": "clients/kubernetes/chart/migace/templates/_resources.tpl",
+      "text": "{{- if not (has $strict (list \"true\" \"false\" \"always\")) -}}",
+      "replacement": "{{- if false -}}",
+      "command": "npx vitest run --config tools/vitest.config.ts kubernetes"
+    },
+    {
+      "name": "fingerprint file: the releases of the list have no names",
+      "file": "cli/src/compile-command.ts",
+      "text": "({ ...(ha.names?.[fingerprint] === undefined ? {} : { release: ha.names[fingerprint] }), fingerprint })",
+      "replacement": "({ fingerprint })",
+      "command": "cd cli && npx vitest run test/compile.test.ts test/ha.test.ts"
+    },
+    {
+      "name": "fingerprint file: no release of its own",
+      "file": "cli/src/compile-command.ts",
+      "text": "fingerprint, ...(release === undefined ? {} : { release }), script,",
+      "replacement": "fingerprint, script,",
+      "command": "cd cli && npx vitest run test/compile.test.ts test/ha.test.ts"
+    },
+    {
+      "name": "fingerprint file: the oldest release that has the fingerprint",
+      "file": "cli/src/compile-command.ts",
+      "text": "    return same.filter(file => !below.has(file.release)).at(-1)?.release;",
+      "replacement": "    return same.at(0)?.release;",
+      "command": "cd cli && npx vitest run test/compile.test.ts test/ha.test.ts"
+    },
+    {
+      "name": "fingerprint file: a release that another one is built on",
+      "file": "cli/src/compile-command.ts",
+      "text": "    return same.filter(file => !below.has(file.release)).at(-1)?.release;",
+      "replacement": "    return same.filter(file => below.has(file.release) || same.length === 1).at(-1)?.release;",
+      "command": "cd cli && npx vitest run test/compile.test.ts test/ha.test.ts"
+    },
+    {
+      "name": "script: a compatible release is named without its fingerprint",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "[`${ha.names![fingerprint]} (${fingerprint})`]",
+      "replacement": "[ha.names![fingerprint]]",
+      "command": "cd migql && npx vitest run test/script/phases.test.ts"
+    },
+    {
+      "name": "script: the state of the database is named by its fingerprint alone",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "coalesce((${literal(JSON.stringify(namesOfCompatible(ha)))}::jsonb ->> v_at) || ' (' || v_at || ')', v_at) || '.',",
+      "replacement": "v_at || '.',",
+      "command": "cd migql && npx vitest run test/script/phases.test.ts"
+    },
+    {
+      "name": "script: the state of the database is named by the release alone",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "::jsonb ->> v_at) || ' (' || v_at || ')', v_at) || '.',",
+      "replacement": "::jsonb ->> v_at), v_at) || '.',",
+      "command": "cd migql && npx vitest run test/script/phases.test.ts"
+    },
+    {
+      "name": "script: a name outside the list changes the script",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    return Object.fromEntries(ha.compatible.flatMap(fingerprint => (ha.names?.[fingerprint] === undefined ? [] : [[fingerprint, ha.names[fingerprint]]])));",
+      "replacement": "    return ha.names ?? {};",
+      "command": "cd migql && npx vitest run test/script/phases.test.ts"
+    },
+    {
+      "name": "java: the form before is read",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/FingerprintFile.java",
+      "text": "        if (!Long.valueOf(FORMAT).equals(format)) {",
+      "replacement": "        if (!Long.valueOf(FORMAT).equals(format) && !Long.valueOf(2).equals(format)) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+    },
+    {
+      "name": "java: a release is shown without its fingerprint",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/FingerprintFile.java",
+      "text": "        return named == null ? fingerprint : named + \" (\" + fingerprint + \")\";",
+      "replacement": "        return named == null ? fingerprint : named;",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+    },
+    {
+      "name": "java: a fingerprint is shown without its release",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/FingerprintFile.java",
+      "text": "        return named == null ? fingerprint : named + \" (\" + fingerprint + \")\";",
+      "replacement": "        return fingerprint;",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+    },
+    {
+      "name": "java: the release of the build is not known",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/FingerprintFile.java",
+      "text": "        if (text(values.get(\"release\")) != null) {",
+      "replacement": "        if (false) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+    },
+    {
+      "name": "java: a list of fingerprints alone is taken",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/FingerprintFile.java",
+      "text": "                if (!(of instanceof String) || !FINGERPRINT.matcher((String) of).matches() || (named != null && !(named instanceof String))) {",
+      "replacement": "                if (false) {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+    },
+    {
+      "name": "java: a release of the list that is no text is taken",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/FingerprintFile.java",
+      "text": " || (named != null && !(named instanceof String))) {",
+      "replacement": ") {",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+    },
+    {
+      "name": "java: the list of pods has fingerprints alone",
+      "file": "clients/java/src/main/java/org/openbrod/migace/ClusterCheck.java",
+      "text": "\"no annotation \" + FINGERPRINT_ANNOTATION : file.shown(pod[1]))",
+      "replacement": "\"no annotation \" + FINGERPRINT_ANNOTATION : pod[1])",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+    },
+    {
+      "name": "java: the head of the list always says migration script",
+      "file": "clients/java/src/main/java/org/openbrod/migace/ClusterCheck.java",
+      "text": "(file.release == null ? \"migration script\" : \"release\")",
+      "replacement": "\"migration script\"",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+    },
+    {
+      "name": "java: the head of the list names the fingerprint alone",
+      "file": "clients/java/src/main/java/org/openbrod/migace/ClusterCheck.java",
+      "text": " of this run, \" + file.shown(fingerprint) + \":\");",
+      "replacement": " of this run, \" + fingerprint + \":\");",
+      "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
     }
   ]
 }

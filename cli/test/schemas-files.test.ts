@@ -79,7 +79,7 @@ describe('The other files of a project', () => {
 /** For each kind of file: a file that is right, and the same with one thing wrong. */
 const SNIPPET = 'migration: 20260302-0900-order-note\nuid: 01JG0000000000000000000001\nparts:\n  - add-note:\n      do: alter table orders add column note varchar(200)\n';
 const RELEASE = 'format: 2\nrelease: 1.0.0\ndate: 2026-03-20\nbased-on: []\nchecksums: {}\nobjects: []\nsnippets: []\n';
-const FINGERPRINT = JSON.stringify({ fingerprint: `s1:${'ab12'.repeat(16)}`, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 2 });
+const FINGERPRINT = JSON.stringify({ fingerprint: `s1:${'ab12'.repeat(16)}`, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 });
 const WRONG: Array<[Kind, string, string, string, string]> = [
     ['snippet', 'an unknown key', SNIPPET, 'uid: ', 'uuid: '],
     ['snippet', 'a wrong type', SNIPPET, 'parts:\n  - add-note:\n      do: alter table orders add column note varchar(200)\n', 'parts: add a note\n'],
@@ -94,7 +94,7 @@ const WRONG: Array<[Kind, string, string, string, string]> = [
     ['release', 'a wrong type', RELEASE, 'objects: []', 'objects: none'],
     ['release', 'a missing mandatory key', RELEASE, 'format: 2\n', ''],
     ['fingerprint', 'an unknown key', FINGERPRINT, '"script"', '"skript"'],
-    ['fingerprint', 'a wrong type', FINGERPRINT, '"format":2', '"format":"2"'],
+    ['fingerprint', 'a wrong type', FINGERPRINT, '"format":3', '"format":"3"'],
     ['fingerprint', 'a missing mandatory key', FINGERPRINT, ',"ledger-prefix":"mig_"', ''],
 ];
 

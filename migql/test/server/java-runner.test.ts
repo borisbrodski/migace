@@ -58,7 +58,7 @@ async function packed(): Promise<{ folder: string, scriptFile: string, fingerpri
     const fingerprint = fingerprintOf(script)!;
     fs.writeFileSync(path.join(resources, 'migration-script-pg.sql'), script);
     fs.writeFileSync(path.join(resources, 'migration-script-pg.json'),
-        `${JSON.stringify({ fingerprint, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 2 }, undefined, 2)}\n`);
+        `${JSON.stringify({ fingerprint, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 }, undefined, 2)}\n`);
     return { folder, scriptFile: path.join(resources, 'migration-script-pg.sql'), fingerprint };
 }
 
@@ -285,7 +285,7 @@ describe.skipIf(!hasJdk)('A phase that fails in the middle, on a real server', (
         const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-java-'));
         const fingerprint = fingerprintOf(script)!;
         fs.writeFileSync(path.join(folder, 'migration-script-pg.sql'), script);
-        fs.writeFileSync(path.join(folder, 'migration-script-pg.json'), `${JSON.stringify({ fingerprint, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 2 }, undefined, 2)}\n`);
+        fs.writeFileSync(path.join(folder, 'migration-script-pg.json'), `${JSON.stringify({ fingerprint, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 }, undefined, 2)}\n`);
         return { scriptFile: path.join(folder, 'migration-script-pg.sql'), fingerprint };
     }
     const program = (database: string, ...options: string[]) => {

@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Reads JSON: the answers of the API of a cluster. The runner has no library, so that it stays one small JAR.
+ * Reads JSON: the fingerprint file of a build, and the answers of the API of a cluster. MIG-Ace has no library for
+ * it, so that the check and the runner stay small JARs.
  * An object is a {@link Map} in the order of its keys, a list a {@link List}, a text a {@link String}, a whole
  * number a {@link Long}, another number a {@link Double}; {@code true}, {@code false} and {@code null} are themselves.
  */

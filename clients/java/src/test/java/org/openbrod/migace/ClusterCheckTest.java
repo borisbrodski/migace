@@ -70,8 +70,20 @@ class ClusterCheckTest {
             + (fingerprint == null ? "" : ", \"annotations\": {\"migace.openbrod.org/fingerprint\": \"" + fingerprint + "\"}") + "}, \"status\": {\"phase\": \"" + phase + "\"}}";
     }
 
+    /** The check of a build between two releases: its file names the two releases before, and no release of its own. */
     static ClusterCheck check(ClusterApi api, String... namespaces) {
-        return new ClusterCheck(api, namespaces.length == 0 ? Arrays.asList("shop") : Arrays.asList(namespaces), "bookshop", NEW, Arrays.asList(OLDER, OLD));
+        return new ClusterCheck(api, namespaces.length == 0 ? Arrays.asList("shop") : Arrays.asList(namespaces), fileOf(null));
+    }
+
+    /** The fingerprint file of the build, at the release that is named, or between two releases. */
+    static FingerprintFile fileOf(String release) {
+        try {
+            return FingerprintFile.read("{\"fingerprint\": \"" + NEW + "\", " + (release == null ? "" : "\"release\": \"" + release + "\", ")
+                + "\"script\": \"migration-script-pg.sql\", \"ledger-prefix\": \"mig_\", \"name\": \"bookshop\", "
+                + "\"compatible\": [{\"release\": \"1.0.0\", \"fingerprint\": \"" + OLDER + "\"}, {\"release\": \"1.1.0\", \"fingerprint\": \"" + OLD + "\"}], \"format\": 3}", "A test");
+        } catch (FingerprintFile.Unreadable e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     static Recorded rolledOut() {
@@ -115,12 +127,24 @@ class ClusterCheckTest {
         assertEquals(Collections.emptyList(), findings.setup);
         assertEquals(Arrays.asList(
             "These pods of the setup bookshop do not run the migration script of this run, " + NEW + ":",
-            "  shop/older-going  " + OLDER + "  running, terminating",
-            "  shop/old-2  " + OLD + "  unknown",
-            "  shop/old-pending  " + OLD + "  pending",
+            "  shop/older-going  1.0.0 (" + OLDER + ")  running, terminating",
+            "  shop/old-2  1.1.0 (" + OLD + ")  unknown",
+            "  shop/old-pending  1.1.0 (" + OLD + ")  pending",
             "  shop/unknown  s1:" + String.join("", Collections.nCopies(64, "9")) + "  running",
             "  shop/a-pod-without-a-mark  no annotation migace.openbrod.org/fingerprint  running"), findings.rollout);
         assertEquals(String.join("\n", findings.rollout), findings.refusal());
+    }
+
+    // M7.17-AC-01
+    @Test
+    void theListNamesTheReleaseOfTheRunWithItsFingerprintWhereTheBuildIsAtARelease() {
+        Recorded api = rolledOut().answer(PODS, pod("new-1", "Running", NEW, false), pod("old-1", "Running", OLD, false));
+
+        ClusterCheck.Findings findings = new ClusterCheck(api, Arrays.asList("shop"), fileOf("1.2.0")).look();
+
+        assertEquals(Arrays.asList(
+            "These pods of the setup bookshop do not run the release of this run, 1.2.0 (" + NEW + "):",
+            "  shop/old-1  1.1.0 (" + OLD + ")  running"), findings.rollout);
     }
 
     // M7.10-AC-03

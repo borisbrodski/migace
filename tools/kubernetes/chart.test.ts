@@ -67,22 +67,22 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start as a Job',
     // M7.10-AC-09
     test('gives a service account with the right to get and list pods, deployments and stateful sets in its namespace, created before the Job of start, and no right for the whole cluster', () => {
         const objects = render();
-        const role = one(objects, 'Role', 'bookshop-migace');
-        const binding = one(objects, 'RoleBinding', 'bookshop-migace');
-        const account = one(objects, 'ServiceAccount', 'bookshop-migace');
+        const role = one(objects, 'Role', 'bookshop-migace-hook');
+        const binding = one(objects, 'RoleBinding', 'bookshop-migace-hook');
+        const account = one(objects, 'ServiceAccount', 'bookshop-migace-hook');
 
         expect(role.rules).toEqual([
             { apiGroups: [''], resources: ['pods'], verbs: ['get', 'list'] },
             { apiGroups: ['apps'], resources: ['deployments', 'statefulsets'], verbs: ['get', 'list'] },
         ]);
-        expect(binding.roleRef).toEqual({ apiGroup: 'rbac.authorization.k8s.io', kind: 'Role', name: 'bookshop-migace' });
-        expect(binding.subjects).toEqual([{ kind: 'ServiceAccount', name: 'bookshop-migace', namespace: 'shop' }]);
+        expect(binding.roleRef).toEqual({ apiGroup: 'rbac.authorization.k8s.io', kind: 'Role', name: 'bookshop-migace-hook' });
+        expect(binding.subjects).toEqual([{ kind: 'ServiceAccount', name: 'bookshop-migace-hook', namespace: 'shop' }]);
         for (const object of [account, role, binding]) {
             expect(object.metadata.namespace).toBe('shop');
             expect(object.metadata.annotations).toEqual({ 'helm.sh/hook': 'pre-install,pre-upgrade', 'helm.sh/hook-weight': '-10', 'helm.sh/hook-delete-policy': 'before-hook-creation' });
         }
         expect(objects.map(object => object.kind).filter(kind => kind.startsWith('Cluster'))).toEqual([]);
-        expect(podsOf(objects).filter(({ of }) => of.includes('migace')).map(({ pod }) => pod.spec.serviceAccountName)).toEqual(['bookshop-migace', 'bookshop-migace']);
+        expect(podsOf(objects).filter(({ of }) => of.includes('migace')).map(({ pod }) => pod.spec.serviceAccountName)).toEqual(['bookshop-migace-hook', 'bookshop-migace-hook']);
         // The message of the runner for a missing right shows the same rules.
         const runner = fs.readFileSync(path.join(ROOT, 'clients/java/src/main/java/org/openbrod/migace/ClusterCheck.java'), 'utf8');
         for (const rule of role.rules) {
@@ -101,9 +101,19 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start as a Job',
         expect(argsOf(one(objects, 'CronJob'))).toEqual(expect.arrayContaining(['--namespaces', 'reports,tools']));
     });
 
+    // M7.17-AC-03: Helm creates a hook and forgets it. An object of the release with the same name could not be installed
+    // next to it, so a release whose way changes would stop; the rights of the Job have a name of their own.
+    test('names the rights that are hooks apart from those that are objects of the release in the other ways', () => {
+        expect(named(render(), 'ServiceAccount').map(account => account.metadata.name)).toEqual(['bookshop-migace-hook']);
+        expect(named(rendered(), 'ServiceAccount').map(account => account.metadata.name)).toEqual(['bookshop-migace']);
+        const long = rendered({ 'migace.start': 'job' }, 'a-release-of-the-bookshop-with-a-name-of-fifty-three');
+        expect(one(long, 'ServiceAccount').metadata.name.length).toBeLessThanOrEqual(63);
+        expect(one(long, 'ServiceAccount').metadata.name).toMatch(/-hook$/);
+    });
+
     // M7.10-AC-06, M7.10-AC-07
     test('passes the two switches on: no check of the cluster to the phase finish, a strict setup to the phase start', () => {
-        const objects = render({ 'migace.clusterCheck': false, 'migace.strictSetup': true });
+        const objects = rendered({ 'migace.start': 'job', 'migace.clusterCheck': false, 'migace.strictSetup': true }, 'bookshop', 'shop', { upgrade: true });
 
         expect(argsOf(one(objects, 'CronJob'))).toContain('--no-cluster-check');
         expect(argsOf(one(objects, 'CronJob'))).not.toContain('--strict-setup');
@@ -111,6 +121,18 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start as a Job',
         expect(argsOf(one(objects, 'Job'))).not.toContain('--no-cluster-check');
         const plain = render();
         expect([...argsOf(one(plain, 'CronJob')), ...argsOf(one(plain, 'Job'))].filter(arg => arg === '--no-cluster-check' || arg === '--strict-setup')).toEqual([]);
+    });
+
+    // M7.17-AC-02: before the first install no workload carries the label of the setup, so the strict check could only fail
+    test('leaves the strict check of the setup out on helm install, where the Job runs before the workload exists, and a value forces it', () => {
+        const start = (strict: unknown, upgrade: boolean) => argsOf(one(rendered({ 'migace.start': 'job', 'migace.strictSetup': strict }, 'bookshop', 'shop', { upgrade }), 'Job'));
+
+        expect(start(true, false)).not.toContain('--strict-setup');
+        expect(start(true, true)).toContain('--strict-setup');
+        expect(start('always', false)).toContain('--strict-setup');
+        expect(start('always', true)).toContain('--strict-setup');
+        expect(start(false, true)).not.toContain('--strict-setup');
+        expect(() => start('sometimes', false)).toThrow('migace.strictSetup is true, false or always, not sometimes');
     });
 
     test('gives the password of the database to the runner from a Secret, never as an argument', () => {
@@ -207,6 +229,27 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start in an init
         expect(spec.initContainers[0].args).toEqual([...DATABASE, '--phase', 'start', '--namespaces', 'reports', '--strict-setup', '--install', '--packed']);
     });
 
+    // M7.17-AC-02: the workload exists when its init container runs, so the strict check passes on a first install too
+    test('keeps the strict check of the setup on helm install: the init container runs in a pod of the workload', () => {
+        const args = (upgrade: boolean) => one(rendered({ 'migace.strictSetup': true }, 'bookshop', 'shop', { upgrade }), 'Deployment').spec.template.spec.initContainers[0].args as string[];
+
+        expect(args(false)).toContain('--strict-setup');
+        expect(args(true)).toContain('--strict-setup');
+    });
+
+    // M7.17-AC-03
+    test('has the service account, the role and the role binding as ordinary objects of the release, which helm uninstall removes', () => {
+        const objects = rendered({ 'migace.namespaces': ['reports'] });
+        const rights = [...named(objects, 'ServiceAccount'), ...named(objects, 'Role'), ...named(objects, 'RoleBinding')];
+
+        expect(rights.map(object => `${object.kind} ${object.metadata.namespace}/${object.metadata.name}`)).toEqual([
+            'ServiceAccount shop/bookshop-migace', 'Role shop/bookshop-migace', 'Role reports/bookshop-migace', 'RoleBinding shop/bookshop-migace', 'RoleBinding reports/bookshop-migace',
+        ]);
+        expect(rights.map(object => object.metadata.annotations)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+        // The Job of the phase finish runs with them.
+        expect(one(objects, 'CronJob').spec.jobTemplate.spec.template.spec.serviceAccountName).toBe('bookshop-migace');
+    });
+
     // M7.14-AC-01
     test('gives the application an access of its own, which can be a user with fewer rights than the one that migrates', () => {
         const objects = rendered({ 'database.user': 'bookshop_app', 'database.passwordSecret': { name: 'bookshop-app', key: 'password' } });
@@ -259,6 +302,15 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start run by han
             securityContext: RESTRICTED,
         });
         expect(spec.serviceAccountName).toBeUndefined();
+    });
+
+    // M7.17-AC-03
+    test('has the service account, the role and the role binding as ordinary objects of the release', () => {
+        const objects = rendered(MANUAL);
+
+        for (const kind of ['ServiceAccount', 'Role', 'RoleBinding']) {
+            expect(one(objects, kind, 'bookshop-migace').metadata.annotations).toBeUndefined();
+        }
     });
 
     test('has no object with an access that may change the schema: no Job, no CronJob, and no word of the Secret of the user that migrates', () => {

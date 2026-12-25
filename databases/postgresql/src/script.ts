@@ -1685,7 +1685,8 @@ function compatibleText(ha: PlanHa): string {
     if (ha.names === undefined) {
         return '';
     }
-    const names = ha.compatible.flatMap(fingerprint => ha.names![fingerprint] ?? []);
+    // A release is named with its fingerprint, never alone: two builds can carry the same version.
+    const names = ha.compatible.flatMap(fingerprint => (ha.names![fingerprint] === undefined ? [] : [`${ha.names![fingerprint]} (${fingerprint})`]));
     if (names.length === 0) {
         return 'The script names no release as compatible: no release of the project has ha-relevant: true from the HA baseline on. ';
     }
@@ -1695,12 +1696,21 @@ function compatibleText(ha: PlanHa): string {
         + 'It has run another script: one that was built before a release, or one that no release file records. ';
 }
 
+/**
+ * The release behind each fingerprint of the compatible list, where the plan knows it. Only those: the script of a
+ * release is written before the release has a file, so a name outside the list would give the same project two scripts.
+ */
+function namesOfCompatible(ha: PlanHa): Record<string, string> {
+    return Object.fromEntries(ha.compatible.flatMap(fingerprint => (ha.names?.[fingerprint] === undefined ? [] : [[fingerprint, ha.names[fingerprint]]])));
+}
+
 function phasesFunction(t: (name: string) => string, ha: PlanHa): string {
     return `create or replace function pg_temp.migace_phases() returns void language plpgsql as $migace$
 declare
     v_phase text := current_setting('migace.phase');
     v_script text := ${FINGERPRINT_OF_RUN};
     v_state text;
+    v_at text;
     v_where text;
     v_message text;
 begin
@@ -1717,7 +1727,9 @@ begin
         perform set_config('migace.phase_done', 'yes', false);
         return;
     end if;
-    v_where := coalesce('The database is ' || replace(replace(replace(v_state, 'finished ', 'finished at '), 'finishing ', 'finishing at '), 'started ', 'started at ') || '.',
+    -- The release behind the fingerprint of the state, where the script knows its name.
+    v_at := substring(v_state from ' (.*)$');
+    v_where := coalesce('The database is ' || split_part(v_state, ' ', 1) || ' at ' || coalesce((${literal(JSON.stringify(namesOfCompatible(ha)))}::jsonb ->> v_at) || ' (' || v_at || ')', v_at) || '.',
         'The database is at no state of an upgrade: no run of a migration script has ended on it without a failure.');
     if v_phase = 'start' then
         if v_state = 'started ' || v_script or (v_state like 'finished %' and substring(v_state from 10) = any (${list(ha.compatible)})) then

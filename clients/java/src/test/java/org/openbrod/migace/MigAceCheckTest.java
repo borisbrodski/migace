@@ -19,7 +19,7 @@ class MigAceCheckTest {
 
     static final String BUILT = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
     static final String OTHER = "s1:cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34";
-    static final String FILE = "{\n  \"fingerprint\": \"" + BUILT + "\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 2\n}\n";
+    static final String FILE = "{\n  \"fingerprint\": \"" + BUILT + "\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 3\n}\n";
 
     /** A database whose meta table holds the given fingerprint and the given state of the last run; nothing for a key leaves its row out. */
     static ScriptedDatabase holding(String fingerprint, String run) {
@@ -302,7 +302,12 @@ class MigAceCheckTest {
     void aFingerprintFileOfAnotherFormIsNamedWithWhatIsWrongAndTheDatabaseIsNotAsked() {
         String[][] wrong = {
             {"no json", "The fingerprint file of this build cannot be read: it is no JSON object."},
-            {FILE.replace("\"format\": 2", "\"format\": 3"), "The fingerprint file of this build has the format 3. This version of MIG-Ace reads the format 2."},
+            {"[\"no\", \"object\"]", "The fingerprint file of this build cannot be read: it is no JSON object."},
+            {FILE.replace("\"format\": 3", "\"format\": 4"), "The fingerprint file of this build has the format 4. This version of MIG-Ace reads the format 3."},
+            // The form before, whose list of compatible releases has fingerprints without names.
+            {FILE.replace("\"format\": 3", "\"format\": 2"), "The fingerprint file of this build has the format 2. This version of MIG-Ace reads the format 3."},
+            {FILE.replace("  \"format\": 3\n", "  \"more\": 1\n"), "The fingerprint file of this build has the format null. This version of MIG-Ace reads the format 3."},
+            {FILE.replace("\"format\": 3", "\"format\": \"3\""), "The fingerprint file of this build has the format \"3\". This version of MIG-Ace reads the format 3."},
             {FILE.replace(BUILT, "abc"), "The fingerprint file of this build has no fingerprint in the form s1:<64 digits>."},
             {FILE.replace("  \"ledger-prefix\": \"mig_\",\n", ""), "The fingerprint file of this build does not name the prefix of the ledger, as small letters, digits and _."},
             {FILE.replace("mig_", "mig\\\"; drop table book; --"), "The fingerprint file of this build does not name the prefix of the ledger, as small letters, digits and _."},
@@ -321,8 +326,9 @@ class MigAceCheckTest {
     // M7.8, choice 5
     @Test
     void theFingerprintFileOfAScriptWithPhasesHasAListOfCompatibleReleasesWhichTheCheckReadsOver() {
-        String withList = FILE.replace("  \"format\": 2", "  \"compatible\": [\n    \"" + OTHER + "\",\n    \"s1:" + "0".repeat(64) + "\"\n  ],\n  \"format\": 2");
-        String withEmptyList = FILE.replace("  \"format\": 2", "  \"compatible\": [],\n  \"format\": 2");
+        String withList = FILE.replace("  \"format\": 3", "  \"compatible\": [\n    {\n      \"release\": \"1.0.0\",\n      \"fingerprint\": \"" + OTHER + "\"\n    },\n"
+            + "    {\n      \"fingerprint\": \"s1:" + "0".repeat(64) + "\"\n    }\n  ],\n  \"format\": 3");
+        String withEmptyList = FILE.replace("  \"format\": 3", "  \"compatible\": [],\n  \"format\": 3");
 
         MigAceCheck.forSchema(holding(BUILT, "done").connection(), "shop").fingerprintFile(withList).verify();
         MigAceCheck.forSchema(holding(BUILT, "done").connection(), "shop").fingerprintFile(withEmptyList).verify();
@@ -497,7 +503,9 @@ class MigAceCheckTest {
 
     // M7.10-AC-01: in a cluster, an application with rolling upgrades proves the marks of its pod.
 
-    static final String ROLLING = FILE.replace("\"format\"", "\"name\": \"bookshop\",\n  \"compatible\": [\"" + OTHER + "\"],\n  \"format\"");
+    static final String ROLLING = FILE.replace("\"format\"", "\"name\": \"bookshop\",\n  \"compatible\": [{\"release\": \"1.1.0\", \"fingerprint\": \"" + OTHER + "\"}],\n  \"format\"");
+    /** The same file of a build that is at a release. */
+    static final String RELEASED = ROLLING.replace("\"script\"", "\"release\": \"1.2.0\",\n  \"script\"");
     static final String HELPERS = " The helpers of the chart of MIG-Ace write the marks into a pod template: migace.podLabels, migace.podAnnotations and migace.env.";
 
     /** The variables of a pod in a cluster; a value that is null leaves its variable out. */
@@ -557,18 +565,49 @@ class MigAceCheckTest {
     // M7.10 choice 3: the fingerprint file of a script with phases names its setup and the older releases, the oldest first.
     @Test
     void theFingerprintFileGivesTheNameOfTheSetupAndTheListOfTheCompatibleReleases() throws Exception {
-        String two = ROLLING.replace("[\"" + OTHER + "\"]", "[\"" + OTHER + "\", \"" + BUILT + "\"]");
+        String one = "[{\"release\": \"1.1.0\", \"fingerprint\": \"" + OTHER + "\"}]";
+        String two = ROLLING.replace(one, "[{\"release\": \"1.1.0\", \"fingerprint\": \"" + OTHER + "\"}, {\"fingerprint\": \"" + BUILT + "\"}]");
 
         assertEquals("bookshop", FingerprintFile.read(ROLLING, "A test").name);
         assertEquals(Arrays.asList(OTHER), FingerprintFile.read(ROLLING, "A test").compatible);
         assertEquals(Arrays.asList(OTHER, BUILT), FingerprintFile.read(two, "A test").compatible);
-        assertTrue(FingerprintFile.read(ROLLING.replace("[\"" + OTHER + "\"]", "[]"), "A test").rolling);
-        assertEquals(new ArrayList<String>(), FingerprintFile.read(ROLLING.replace("[\"" + OTHER + "\"]", "[]"), "A test").compatible);
+        assertTrue(FingerprintFile.read(ROLLING.replace(one, "[]"), "A test").rolling);
+        assertEquals(new ArrayList<String>(), FingerprintFile.read(ROLLING.replace(one, "[]"), "A test").compatible);
         // A file without phases has neither, and a list under another key is not the list of the releases.
         assertFalse(FingerprintFile.read(FILE, "A test").rolling);
         assertEquals(null, FingerprintFile.read(FILE, "A test").name);
-        assertEquals(new ArrayList<String>(), FingerprintFile.read(FILE.replace("\"format\"", "\"more\": [\"" + OTHER + "\"],\n  \"format\""), "A test").compatible);
-        assertEquals(new ArrayList<String>(), FingerprintFile.read(FILE.replace("\"format\"", "\"compatible\": \"" + OTHER + "\",\n  \"format\""), "A test").compatible);
+        assertEquals(new ArrayList<String>(), FingerprintFile.read(FILE.replace("\"format\"", "\"more\": " + one + ",\n  \"format\""), "A test").compatible);
+    }
+
+    // M7.17-AC-01
+    @Test
+    void theFingerprintFileNamesTheReleaseBehindAFingerprintAndAMessageShowsBothWhereTheNameIsKnown() throws Exception {
+        String unknown = "s1:" + "9".repeat(64);
+        FingerprintFile between = FingerprintFile.read(ROLLING, "A test");
+        FingerprintFile released = FingerprintFile.read(RELEASED, "A test");
+
+        assertEquals("1.1.0 (" + OTHER + ")", between.shown(OTHER));
+        // A build between two releases has no name, and neither has a build that the file does not know: the fingerprint stays alone.
+        assertEquals(BUILT, between.shown(BUILT));
+        assertEquals(unknown, between.shown(unknown));
+        assertEquals(null, between.release);
+        assertEquals("1.2.0", released.release);
+        assertEquals("1.2.0 (" + BUILT + ")", released.shown(BUILT));
+        assertEquals("1.1.0 (" + OTHER + ")", released.shown(OTHER));
+        // A release of the list without a name is shown by its fingerprint.
+        assertEquals(OTHER, FingerprintFile.read(ROLLING.replace("\"release\": \"1.1.0\", ", ""), "A test").shown(OTHER));
+    }
+
+    // M7.17-AC-01
+    @Test
+    void aListOfCompatibleReleasesInAnotherFormIsRefusedWithWhatIsWrong() {
+        String one = "[{\"release\": \"1.1.0\", \"fingerprint\": \"" + OTHER + "\"}]";
+        String[] wrong = {"\"" + OTHER + "\"", "[\"" + OTHER + "\"]", "[{\"release\": \"1.1.0\"}]", "[{\"release\": \"1.1.0\", \"fingerprint\": \"abc\"}]", "[{\"release\": 1, \"fingerprint\": \"" + OTHER + "\"}]"};
+        for (String each : wrong) {
+            FingerprintFile.Unreadable failure = assertThrows(FingerprintFile.Unreadable.class, () -> FingerprintFile.read(ROLLING.replace(one, each), "A test"), each);
+
+            assertEquals("names its compatible releases in another form than a list of releases, each with its fingerprint in the form s1:<64 digits>.", failure.getMessage());
+        }
     }
 
     @Test

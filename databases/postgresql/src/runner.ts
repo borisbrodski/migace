@@ -145,7 +145,7 @@ async function stored(query: string, execute: Execute, onNotice: (message: strin
     }
 }
 
-const FINGERPRINT_FILE_FORMAT = 2;
+const FINGERPRINT_FILE_FORMAT = 3;
 
 /**
  * The fingerprint of a fingerprint file. A file that cannot be read, that has another form, or that names another

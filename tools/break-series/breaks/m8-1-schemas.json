@@ -247,15 +247,15 @@
     {
       "name": "compile: no reference in the fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "const file = { ...(schema === undefined ? {} : { $schema: schema }), fingerprint,",
-      "replacement": "const file = { fingerprint,",
+      "text": "        ...(schema === undefined ? {} : { $schema: schema }), fingerprint, ...(release",
+      "replacement": "        fingerprint, ...(release",
       "command": "cd cli && npx vitest run test/compile.test.ts"
     },
     {
       "name": "compile: the reference stands last",
       "file": "cli/src/compile-command.ts",
-      "text": "const file = { ...(schema === undefined ? {} : { $schema: schema }), fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT };",
-      "replacement": "const file = { fingerprint, script, 'ledger-prefix': ledgerPrefix, ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT, ...(schema === undefined ? {} : { $schema: schema }) };",
+      "text": "        ...(schema === undefined ? {} : { $schema: schema }), fingerprint, ...(release === undefined ? {} : { release }), script, 'ledger-prefix': ledgerPrefix,\n        ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT,",
+      "replacement": "        fingerprint, ...(release === undefined ? {} : { release }), script, 'ledger-prefix': ledgerPrefix,\n        ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT, ...(schema === undefined ? {} : { $schema: schema }),",
       "command": "cd cli && npx vitest run test/compile.test.ts"
     },
     {
@@ -336,10 +336,10 @@
       "command": "npx vitest run --config tools/vitest.config.ts version"
     },
     {
-      "name": "java: a key of the fingerprint file is a plain word",
+      "name": "java: a fingerprint file with a reference to its schema is refused",
       "file": "clients/java/src/startCheck/java/org/openbrod/migace/FingerprintFile.java",
-      "text": "    private static final String PAIR = TEXT + \"\\\\s*:\\\\s*(?:\"",
-      "replacement": "    private static final String PAIR = \"\\\"([a-z-]+)\\\"\" + \"\\\\s*:\\\\s*(?:\"",
+      "text": "        Map<?, ?> values = (Map<?, ?>) root;\n        Object format = values.get(\"format\");",
+      "replacement": "        Map<?, ?> values = (Map<?, ?>) root;\n        if (values.containsKey(\"$schema\")) {\n            throw new Unreadable(\"cannot be read: it is no JSON object.\");\n        }\n        Object format = values.get(\"format\");",
       "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
     }
   ]

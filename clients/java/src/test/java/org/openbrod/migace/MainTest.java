@@ -114,7 +114,7 @@ class MainTest {
 
     private static final String FINGERPRINT = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
     private static final String OTHER = "s1:cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34";
-    private static final String FILE = "{\n  \"fingerprint\": \"" + FINGERPRINT + "\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 2\n}\n";
+    private static final String FILE = "{\n  \"fingerprint\": \"" + FINGERPRINT + "\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 3\n}\n";
 
     // M7.6-AC-05
     @Test

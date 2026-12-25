@@ -4,6 +4,36 @@
 {{- end }}
 
 {{/*
+The name of the service account, the role and the role binding. With migace.start: job they are hooks, which Helm
+creates and then forgets, and they have a name of their own: an object of the release with the same name could not
+be installed next to one that a hook left, so a release that changes its way would stop.
+*/}}
+{{- define "migace.rightsName" -}}
+{{- if eq (include "migace.start" .) "job" -}}
+{{ include "migace.name" . }}-hook
+{{- else -}}
+{{ include "migace.name" . }}
+{{- end -}}
+{{- end }}
+
+{{/*
+Whether the phase start stops for a setup that the phase finish would refuse: the value migace.strictSetup.
+
+- false, the default: it warns.
+- true: it stops. With migace.start: job not on "helm install": the Job runs before the release, when no workload
+  carries the label of the setup yet, so the check could only fail there.
+- always: it stops on "helm install" with the Job too.
+*/}}
+{{- define "migace.strict" -}}
+{{- $strict := toString (.Values.migace.strictSetup | default false) -}}
+{{- if not (has $strict (list "true" "false" "always")) -}}
+{{- fail (printf "migace.strictSetup is true, false or always, not %s" $strict) -}}
+{{- end -}}
+{{- $beforeTheWorkload := and (eq (include "migace.start" .) "job") .Release.IsInstall -}}
+{{- if or (eq $strict "always") (and (eq $strict "true") (not $beforeTheWorkload)) }}yes{{ end -}}
+{{- end }}
+
+{{/*
 Everything in one call, for a file of the chart of the application:
 
   {{ include "migace.resources" . }}
@@ -82,31 +112,41 @@ The pod needs a volume "tmp" at /tmp, as the Jobs of the chart have it. With mig
 
 {{/* The service account of a pod of the application: that of the chart where its init container asks the cluster, and none otherwise. */}}
 {{- define "migace.serviceAccountName" -}}
-{{- if eq (include "migace.start" .) "init-container" }}{{ include "migace.name" . }}{{ end -}}
+{{- if eq (include "migace.start" .) "init-container" }}{{ include "migace.rightsName" . }}{{ end -}}
 {{- end }}
 
 {{/*
 The rights of the runner in a pod: a ServiceAccount, and a Role with "get" and "list" on pods, deployments and stateful sets,
 in the namespace of the release and in every namespace of migace.namespaces. Nothing for the whole cluster, and nothing
-of the database. They are created before the release is installed: the Job of start and the first pod need them.
+of the database.
+
+They are ordinary objects of the release, which "helm uninstall" removes: Helm creates them before a workload in any
+case. Only with migace.start: job they are hooks, because the Job of start runs before the release and needs them;
+Helm leaves a hook behind, and "kubectl delete serviceaccount,role,rolebinding <release>-migace-hook" removes them.
 */}}
 {{- define "migace.rbac" -}}
+{{- $hooks := eq (include "migace.start" .) "job" -}}
+{{- $name := include "migace.rightsName" . -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ include "migace.name" . }}
+  name: {{ $name }}
   namespace: {{ .Release.Namespace }}
+  {{- if $hooks }}
   annotations:
     {{- include "migace.beforeTheRelease" "-10" | nindent 4 }}
+  {{- end }}
 {{- range prepend (.Values.migace.namespaces | default list) .Release.Namespace | uniq }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ include "migace.name" $ }}
+  name: {{ $name }}
   namespace: {{ . }}
+  {{- if $hooks }}
   annotations:
     {{- include "migace.beforeTheRelease" "-10" | nindent 4 }}
+  {{- end }}
 rules:
   - apiGroups: [""]
     resources: ["pods"]
@@ -118,17 +158,19 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ include "migace.name" $ }}
+  name: {{ $name }}
   namespace: {{ . }}
+  {{- if $hooks }}
   annotations:
     {{- include "migace.beforeTheRelease" "-10" | nindent 4 }}
+  {{- end }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ include "migace.name" $ }}
+  name: {{ $name }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "migace.name" $ }}
+    name: {{ $name }}
     namespace: {{ $.Release.Namespace }}
 {{- end }}
 {{- end }}
@@ -213,7 +255,7 @@ metadata:
     app.kubernetes.io/instance: {{ .root.Release.Name }}
     app.kubernetes.io/component: {{ ternary "start" .run (eq .run "whole") }}
 spec:
-  serviceAccountName: {{ include "migace.name" .root }}
+  serviceAccountName: {{ include "migace.rightsName" .root }}
   restartPolicy: Never
   securityContext:
     runAsNonRoot: true
@@ -280,7 +322,7 @@ args:
   {{- if and (eq .run "finish") (eq (toString $migace.clusterCheck) "false") }}
   - --no-cluster-check
   {{- end }}
-  {{- if and (eq .run "start") $migace.strictSetup }}
+  {{- if and (eq .run "start") (include "migace.strict" .root) }}
   - --strict-setup
   {{- end }}
   {{- if and (ne .run "finish") (include "migace.installs" .root) }}

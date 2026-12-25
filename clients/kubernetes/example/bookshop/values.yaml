@@ -51,5 +51,6 @@ migace:
     run: false
   # false: the phase finish does not ask the cluster for older pods.
   clusterCheck: true
-  # true: the phase start fails when the setup is not ready for the phase finish.
+  # true: the phase start fails when the setup is not ready for the phase finish. With start: job not on "helm install",
+  # where the Job runs before a workload carries the label of the setup. always: there too.
   strictSetup: false

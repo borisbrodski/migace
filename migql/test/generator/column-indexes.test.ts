@@ -67,6 +67,7 @@ describe('The unique constraints of a column in schema/', () => {
             create table shop_book (id bigint primary key, name text constraint uq_name unique, note text unique, constraint uq_both unique (note, name), unique (id, note));
             alter table only shop_book add constraint uq_later unique (name, id);
             alter table shop_other add constraint uq_other unique (name);
+            create table shop_other (id bigint primary key, name text constraint uq_other_name unique, constraint uq_other_both unique (id, name));
         `).uniques).toEqual([
             { name: 'uq_name', columns: ['name'], lost: [] },
             { name: 'uq_both', columns: ['note', 'name'], lost: [] },
