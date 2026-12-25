@@ -1,10 +1,21 @@
 package org.openbrod.migace;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Where the password of a connection comes from. The file of connections never holds the password itself: it names
@@ -82,6 +93,67 @@ final class SecretSource {
 
         /** A line for the person who runs the program: a warning, or what a command wrote to its error output. */
         void show(String line);
+    }
+
+    /**
+     * The computer of the run: its files, its environment, its processes, and the keyboard where there is one.
+     * What is for the person goes to {@code shown}.
+     */
+    static Computer computer(Map<String, String> environment, PrintStream shown, Main.PasswordPrompt keyboard) {
+        return new Computer() {
+            @Override public String variable(String name) {
+                return environment.get(name);
+            }
+
+            @Override public String file(String path) throws IOException {
+                return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+            }
+
+            @Override public boolean othersCanRead(String path) {
+                Path file = Paths.get(path);
+                try {
+                    if (Files.getFileAttributeView(file, PosixFileAttributeView.class) == null) {
+                        return false;
+                    }
+                    Set<PosixFilePermission> rights = Files.getPosixFilePermissions(file);
+                    return rights.contains(PosixFilePermission.GROUP_READ) || rights.contains(PosixFilePermission.OTHERS_READ);
+                } catch (IOException e) {
+                    return false;
+                }
+            }
+
+            @Override public Ran run(List<String> command) throws IOException, InterruptedException {
+                // The keyboard stays with the command: a helper may ask for a passphrase of its own.
+                Process process = new ProcessBuilder(command).redirectInput(ProcessBuilder.Redirect.INHERIT).start();
+                // Both outputs are read at once: a command that fills one while the other is read would wait for ever.
+                ByteArrayOutputStream errorOutput = new ByteArrayOutputStream();
+                Thread errors = new Thread(() -> copy(process.getErrorStream(), errorOutput));
+                errors.start();
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                copy(process.getInputStream(), output);
+                errors.join();
+                return new Ran(process.waitFor(), new String(output.toByteArray(), StandardCharsets.UTF_8), new String(errorOutput.toByteArray(), StandardCharsets.UTF_8));
+            }
+
+            @Override public String ask() {
+                return keyboard == null ? null : keyboard.ask();
+            }
+
+            @Override public void show(String line) {
+                shown.println(line);
+            }
+        };
+    }
+
+    private static void copy(InputStream from, ByteArrayOutputStream to) {
+        byte[] buffer = new byte[8192];
+        try {
+            for (int read = from.read(buffer); read >= 0; read = from.read(buffer)) {
+                to.write(buffer, 0, read);
+            }
+        } catch (IOException e) {
+            // The command closed its output: what was read is what it printed.
+        }
     }
 
     /**

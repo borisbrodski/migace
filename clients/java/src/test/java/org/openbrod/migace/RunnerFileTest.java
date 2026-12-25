@@ -156,4 +156,25 @@ class RunnerFileTest {
     void anEmptyFileHasNoConnection() throws Exception {
         assertEquals(Arrays.asList(), read("# nothing yet").names());
     }
+
+    @Test
+    void aValueThatIsEmptyIsOneThatIsNotThere() throws Exception {
+        RunnerFile file = read("connections:", "  a:", "    url: jdbc:postgresql://a/b", "    user:", "    schema:   # none", "    password:");
+
+        assertNull(file.connection("a").user);
+        assertNull(file.connection("a").schema);
+        assertNull(file.connection("a").password);
+        assertEquals("migace-runner.yaml:2: the connection \"a\" has no url: the address of its database, such as jdbc:postgresql://db.example.org:5432/bookshop.",
+            refusal("connections:", "  a:", "    url:"));
+    }
+
+    @Test
+    void anEmptyTextInQuotesIsAValueOfTheWrongForm() {
+        assertEquals("migace-runner.yaml:1: \"connections\" is a mapping of names to connections.", refusal("connections: \"\""));
+        assertEquals("migace-runner.yaml:1: \"connections\" is a mapping of names to connections.", refusal("connections: [a]"));
+        assertEquals("migace-runner.yaml:4: a password does not stand in this file. " + FOUR_WAYS, refusal("connections:", "  a:", "    url: jdbc:postgresql://a/b", "    password: \"\""));
+        assertEquals("migace-runner.yaml:4: a password does not stand in this file. " + FOUR_WAYS, refusal("connections:", "  a:", "    url: jdbc:postgresql://a/b", "    password: [a]"));
+        assertEquals("migace-runner.yaml:4: \"file\" is a text: the path of a file that holds the password and nothing else.",
+            refusal("connections:", "  a:", "    url: jdbc:postgresql://a/b", "    password: { file: \"\" }"));
+    }
 }

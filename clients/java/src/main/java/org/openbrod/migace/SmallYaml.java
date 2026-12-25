@@ -175,6 +175,9 @@ final class SmallYaml {
                     throw new Unreadable(line.number, "the list has an entry that is no \"- value\".");
                 }
                 Inline inline = new Inline(line.content.substring(1).trim(), line.number);
+                if (inline.atEnd()) {
+                    throw new Unreadable(line.number, "the list has an entry that is no \"- value\".");
+                }
                 if (inline.startsAKey()) {
                     throw new Unreadable(line.number, "a mapping inside a list is not read." + ONLY);
                 }
@@ -332,6 +335,8 @@ final class SmallYaml {
                     at++;
                 } else if (sign == '"' || sign == '\'') {
                     sequence.items.add(new Text(line, quoted(), true));
+                } else if (sign == '[' || sign == '{') {
+                    throw new Unreadable(line, (sign == '[' ? "a list" : "a mapping") + " inside a list is not read." + ONLY);
                 } else {
                     sequence.items.add(new Text(line, plain(",]"), false));
                 }

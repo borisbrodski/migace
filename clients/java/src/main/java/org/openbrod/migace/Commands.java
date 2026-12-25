@@ -1,0 +1,392 @@
+package org.openbrod.migace;
+
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The runner as a command of a host: {@code migace-runner <command> [options] [<script file>]}. A command takes its
+ * database from a named connection of {@code migace-runner.yaml}, from options or from the environment, says what it
+ * will change before it changes it, and never takes a password as an argument.
+ */
+final class Commands {
+
+    static final String PROGRAM = "migace-runner";
+    static final String SCRIPT = "migration-script-pg.sql";
+
+    private static final String[][] SUMMARIES = {
+        {"init", "writes an example of the file of connections, " + RunnerFile.NAME + ", into this folder"},
+        {"config", "says where each value of the chosen connection comes from; reads no password"},
+        {"status", "changes nothing: says what the database is at and what the script would do"},
+        {"start", "runs the phase start: the changes that older instances of the application can live with"},
+        {"finish", "runs the phase finish: the changes that need every instance to be of the new version"},
+        {"migrate", "runs everything in one go, with the application stopped"},
+        {"check", "changes nothing: the check that an application makes at its start"},
+    };
+
+    private static final String[][] CONNECTION_OPTIONS = {
+        {"--connection <name>", "a connection of " + RunnerFile.NAME},
+        {"--config <file>", "another file of connections than the one of this folder or of the user"},
+        {"--url <jdbc url>", "the address of the database, in place of the one of the connection"},
+        {"--user <user>", "the user, in place of the one of the connection"},
+        {"--schema <schema>", "the schema, in place of the one of the connection; default: the schema of the session"},
+    };
+
+    private static final String[][] CHANGE_OPTIONS = {
+        {"--yes", "does not ask before the change; a run without a keyboard needs it"},
+        {"--dry-run", "says which database would change, and ends"},
+        {"--param <name>=<value>", "another parameter of the run; may be given several times"},
+        {"--always", "sends the script also when the database holds its fingerprint already"},
+    };
+
+    private Commands() {
+    }
+
+    static List<String> names() {
+        List<String> names = new ArrayList<>();
+        for (String[] summary : SUMMARIES) {
+            names.add(summary[0]);
+        }
+        return names;
+    }
+
+    /**
+     * Whether a first argument starts a call with a command. A word that is no option and no file is meant as a
+     * command, also when there is none of that name: the call then says which commands there are.
+     */
+    static boolean isOne(String first) {
+        return first.equals("--help") || !first.startsWith("--") && !first.contains("/") && !first.contains("\\") && !first.contains(".");
+    }
+
+    private static String padded(String[][] rows) {
+        int width = 0;
+        for (String[] row : rows) {
+            width = Math.max(width, row[0].length());
+        }
+        StringBuilder text = new StringBuilder();
+        for (String[] row : rows) {
+            text.append("  ").append(row[0]);
+            for (int space = row[0].length(); space < width + 2; space++) {
+                text.append(' ');
+            }
+            text.append(row[1]).append(System.lineSeparator());
+        }
+        return text.toString();
+    }
+
+    private static String help() {
+        String line = System.lineSeparator();
+        return PROGRAM + " <command> [options] [<script file>]" + line + line
+            + "Commands:" + line + padded(SUMMARIES) + line
+            + "\"" + PROGRAM + " <command> --help\" names the options of a command." + line
+            + "The database: --connection <name> picks a connection of " + RunnerFile.NAME + "; --url, --user and --schema name it directly; the environment variables" + line
+            + "MIGACE_CONNECTION, MIGACE_URL, MIGACE_USER, MIGACE_SCHEMA and MIGACE_PASSWORD do the same. An option wins over the environment, and the" + line
+            + "environment over the file. No option takes a password." + line
+            + "Exit code: 0 done, 1 refused or failed, 2 wrong use." + line;
+    }
+
+    private static String[][] optionsOf(String command) {
+        List<String[]> options = new ArrayList<>();
+        if (!command.equals("init")) {
+            options.addAll(Arrays.asList(CONNECTION_OPTIONS));
+        }
+        if (Arrays.asList("start", "finish", "migrate").contains(command)) {
+            options.addAll(Arrays.asList(CHANGE_OPTIONS));
+        }
+        if (command.equals("migrate")) {
+            options.add(new String[] {"--install", "allows the run to install the schema into an empty database"});
+        }
+        if (command.equals("start")) {
+            options.add(new String[] {"--strict-setup", "in a cluster: fails when the setup is not ready for the phase finish, where it warns otherwise"});
+        }
+        if (command.equals("start") || command.equals("finish")) {
+            options.add(new String[] {"--namespaces <a,b>", "in a cluster: more namespaces whose pods use the schema"});
+        }
+        if (command.equals("finish")) {
+            options.add(new String[] {"--no-cluster-check", "in a cluster: does not ask the cluster whether older instances of the application still run"});
+        }
+        if (command.equals("check")) {
+            options.add(new String[] {"--wait", "runs the check again and again until the database suits the script"});
+            options.add(new String[] {"--wait-timeout <s>", "with --wait: gives up after this many seconds, with the exit code 1"});
+        }
+        options.add(new String[] {"--help", "this text"});
+        return options.toArray(new String[0][]);
+    }
+
+    private static boolean takesAScript(String command) {
+        return !command.equals("init") && !command.equals("config");
+    }
+
+    private static String usageOf(String command) {
+        return PROGRAM + " " + command + " [options]" + (takesAScript(command) ? " [<script file>]" : "");
+    }
+
+    private static String helpOf(String command) {
+        String line = System.lineSeparator();
+        String summary = "";
+        for (String[] each : SUMMARIES) {
+            summary = each[0].equals(command) ? each[1] : summary;
+        }
+        String example = command.equals("init") ? PROGRAM + " init"
+            : PROGRAM + " " + command + " --connection production" + (command.equals("config") ? "" : " " + SCRIPT);
+        return usageOf(command) + line + line
+            + "  " + summary.substring(0, 1).toUpperCase() + summary.substring(1) + "." + line
+            + (takesAScript(command) ? "  Without a script file it is " + SCRIPT + " of this folder." + line : "") + line
+            + padded(optionsOf(command)) + line
+            + "Example:" + line + "  " + example + line;
+    }
+
+    /** The options that a command was given, by their names without the dashes; an option without a value holds "yes". */
+    private static final class Given {
+        final Map<String, String> options = new LinkedHashMap<>();
+        final List<String> parameters = new ArrayList<>();
+        String script;
+    }
+
+    static int run(String[] args, Main.Host host) {
+        PrintStream err = host.err;
+        String command = args[0];
+        if (command.equals("--help")) {
+            host.out.print(help());
+            return 0;
+        }
+        if (!names().contains(command)) {
+            err.println("\"" + command + "\" is no command of the runner. The commands: " + String.join(", ", names()) + ".");
+            err.print(help());
+            return 2;
+        }
+        Given given = new Given();
+        Map<String, Boolean> known = new LinkedHashMap<>();
+        for (String[] option : optionsOf(command)) {
+            known.put(option[0].split(" ")[0], option[0].contains(" "));
+        }
+        for (int index = 1; index < args.length; index++) {
+            String argument = args[index];
+            if (!argument.startsWith("--")) {
+                if (!takesAScript(command) || given.script != null) {
+                    err.println(command + " takes " + (takesAScript(command) ? "one script file" : "no script file") + ": \"" + argument + "\" is one too many.");
+                    err.print(helpOf(command));
+                    return 2;
+                }
+                given.script = argument;
+            } else if (!known.containsKey(argument)) {
+                err.println(command + " has no option " + argument + ".");
+                err.print(helpOf(command));
+                return 2;
+            } else if (!known.get(argument)) {
+                given.options.put(argument.substring(2), "yes");
+            } else if (index + 1 == args.length) {
+                err.println("The option " + argument + " needs a value.");
+                err.print(helpOf(command));
+                return 2;
+            } else if (argument.equals("--param")) {
+                given.parameters.add(args[++index]);
+            } else {
+                given.options.put(argument.substring(2), args[++index]);
+            }
+        }
+        if (given.options.containsKey("help")) {
+            host.out.print(helpOf(command));
+            return 0;
+        }
+        if (command.equals("init")) {
+            return init(host);
+        }
+        try {
+            Settings settings = Settings.of(given.options, host.environment, host.here, host.ofTheUser);
+            if (command.equals("config")) {
+                return config(settings, host);
+            }
+            return onADatabase(command, given, settings, host);
+        } catch (RunnerFile.Refused e) {
+            err.println(e.getMessage());
+            return 2;
+        }
+    }
+
+    /** The example that "init" writes. Its first connection is one to try at once; the others are comments to copy from. */
+    static final String EXAMPLE = String.join("\n",
+        "# The connections of the runner of MIG-Ace.",
+        "#",
+        "# A connection is a database that you upgrade, by a name: \"migace-runner status --connection production\".",
+        "# No password stands in this file, only the place it comes from. So the file can be shared.",
+        "# \"migace-runner config --connection <name>\" says what a connection resolves to, and reads no password.",
+        "",
+        "connections:",
+        "",
+        "  # A database on this computer. The password is asked for at the keyboard.",
+        "  local:",
+        "    url: jdbc:postgresql://localhost:5432/bookshop",
+        "    user: bookshop",
+        "    password: ask",
+        "",
+        "  # The password in a file that only you can read (chmod 600). The connection is encrypted,",
+        "  # and the certificate of the server is checked against the one in sslrootcert.",
+        "#  production:",
+        "#    url: jdbc:postgresql://db.example.org:5432/bookshop?sslmode=verify-full&sslrootcert=/etc/ssl/certs/db-ca.pem",
+        "#    user: bookshop_migration",
+        "#    schema: public",
+        "#    password: { file: /run/secrets/bookshop-db }",
+        "",
+        "  # The password in an environment variable, as a pipeline gives it.",
+        "#  pipeline:",
+        "#    url: jdbc:postgresql://db.example.org:5432/bookshop?sslmode=verify-full",
+        "#    user: bookshop_migration",
+        "#    password: { env: BOOKSHOP_DB_PASSWORD }",
+        "",
+        "  # The password from a command: a vault, or a token of a cloud that lives for minutes.",
+        "  # The command is a list of a program and its arguments; no shell reads it. It runs at every connect.",
+        "  # What it prints is the password and is shown nowhere; what it writes to its error output is shown.",
+        "#  cloud:",
+        "#    url: jdbc:postgresql://db.example.org:5432/bookshop?sslmode=verify-full",
+        "#    user: bookshop_migration",
+        "#    password:",
+        "#      command: [aws, rds, generate-db-auth-token, --hostname, db.example.org, --port, \"5432\", --username, bookshop_migration]",
+        "");
+
+    /** M9.6-AC-01: the example, into the folder of the run. A file that is there stays. */
+    private static int init(Main.Host host) {
+        Path file = host.here.resolve(RunnerFile.NAME);
+        if (Files.exists(file)) {
+            host.err.println(file + " is there already. Nothing was written.");
+            return 1;
+        }
+        try {
+            Files.write(file, EXAMPLE.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            host.err.println(file + " cannot be written: " + e.getMessage());
+            return 1;
+        }
+        host.out.println("Wrote " + file + ". Edit it, then try: " + PROGRAM + " config --connection local");
+        return 0;
+    }
+
+    private static String shown(Settings.Value<?> value, String text, String otherwise) {
+        return value == null ? otherwise : text + (text.endsWith(value.from) ? "" : "  (" + value.from + ")");
+    }
+
+    /** M9.6-AC-05: where each value comes from. Of the password only its source is named, and nothing reads it. */
+    private static int config(Settings settings, Main.Host host) {
+        PrintStream out = host.out;
+        out.println("file        " + (settings.file == null ? "none" : settings.file));
+        out.println("connection  " + shown(settings.connection, settings.connection == null ? null : settings.connection.value, "none"));
+        out.println("url         " + shown(settings.url, settings.url == null ? null : Main.Secrets.hideIn(settings.url.value), "not set: name it with --connection, --url or MIGACE_URL"));
+        out.println("user        " + shown(settings.user, settings.user == null ? null : settings.user.value, "not set: the driver takes the user of the system"));
+        out.println("schema      " + shown(settings.schema, settings.schema == null ? null : settings.schema.value, "not set: the schema of the session"));
+        out.println("password    " + shown(settings.password, settings.password == null ? null : "from " + settings.password.value, "not set: asked for at the keyboard, where there is one"));
+        return 0;
+    }
+
+    /** The commands that go to a database: the three that change it, and the check. */
+    private static int onADatabase(String command, Given given, Settings settings, Main.Host host) {
+        PrintStream out = host.out;
+        PrintStream err = host.err;
+        if (settings.url == null) {
+            err.println("No database is named. Give --connection <name>, --url <jdbc url>, or the environment variable MIGACE_URL.");
+            return 2;
+        }
+        Path script = given.script != null ? host.here.resolve(given.script) : host.here.resolve(SCRIPT);
+        if (!Files.isRegularFile(script)) {
+            err.println(given.script != null ? "The script file " + given.script + " is not there."
+                : "There is no script: the folder of the run has no " + SCRIPT + ". Name the file after the options.");
+            return 2;
+        }
+        Main.Call call = new Main.Call();
+        call.url = settings.url.value;
+        call.user = settings.user == null ? null : settings.user.value;
+        call.scriptFile = script.toString();
+        if (settings.schema != null) {
+            call.parameters.put("schema", settings.schema.value);
+        }
+        for (String parameter : given.parameters) {
+            int equals = parameter.indexOf('=');
+            if (equals < 1) {
+                err.println("--param takes <name>=<value>, not \"" + parameter + "\".");
+                return 2;
+            }
+            call.parameters.put(parameter.substring(0, equals), parameter.substring(equals + 1));
+        }
+        call.password = passwordOf(settings, host);
+        call.always = given.options.containsKey("always");
+        call.strictSetup = given.options.containsKey("strict-setup");
+        call.clusterCheck = !given.options.containsKey("no-cluster-check");
+        if (given.options.containsKey("namespaces")) {
+            call.namespaces.addAll(Arrays.asList(given.options.get("namespaces").split(",")));
+        }
+        if (given.options.containsKey("install")) {
+            call.parameters.put("install", "yes");
+        }
+        if (command.equals("check")) {
+            call.check = true;
+            call.wait = given.options.containsKey("wait");
+            if (given.options.containsKey("wait-timeout")) {
+                try {
+                    call.waitTimeout = Long.parseLong(given.options.get("wait-timeout"));
+                } catch (NumberFormatException e) {
+                    err.println("--wait-timeout takes a number of seconds, not \"" + given.options.get("wait-timeout") + "\".");
+                    return 2;
+                }
+            }
+            return Main.execute(call, host);
+        }
+        if (!command.equals("migrate")) {
+            call.parameters.put("phase", command);
+        }
+        // M9.6-AC-09: first, which database of which connection will change. No password is in it.
+        out.println("The " + (command.equals("migrate") ? "full run" : "phase " + command) + " of " + script.getFileName() + " will change the database "
+            + (settings.connection == null ? "" : "of the connection \"" + settings.connection.value + "\": ") + Main.Secrets.hideIn(call.url)
+            + ", the schema " + (settings.schema == null ? "of the session" : settings.schema.value)
+            + ", as the user " + (call.user == null ? "that the driver takes" : call.user) + ".");
+        if (given.options.containsKey("dry-run")) {
+            out.println("A dry run: nothing was sent.");
+            return 0;
+        }
+        if (!given.options.containsKey("yes")) {
+            if (host.confirm == null) {
+                err.println("This run has no keyboard to ask at. Give --yes to let it change the database without the question.");
+                return 2;
+            }
+            // M9.6-AC-12: outside a cluster nobody checks for older instances, and the question says so.
+            boolean nobodyChecks = command.equals("finish") && host.environment.get("KUBERNETES_SERVICE_HOST") == null;
+            call.toldThatNobodyChecks = nobodyChecks;
+            if (!host.confirm.ask((nobodyChecks ? Main.NOBODY_CHECKS + " " : "") + "Go on?")) {
+                out.println("Nothing was changed.");
+                return 1;
+            }
+        }
+        return Main.execute(call, host);
+    }
+
+    /** The password of the run: from its source at every connect, and the keyboard only once. */
+    private static Main.Password passwordOf(Settings settings, Main.Host host) {
+        SecretSource.Computer computer = SecretSource.computer(host.environment, host.err, host.prompt);
+        if (settings.password == null) {
+            // Nobody said where it comes from: asked for where there is a keyboard, as ever. Without one the driver goes without.
+            String[] typed = new String[1];
+            boolean[] asked = new boolean[1];
+            return () -> {
+                if (!asked[0]) {
+                    asked[0] = true;
+                    typed[0] = computer.ask();
+                }
+                return typed[0];
+            };
+        }
+        SecretSource source = settings.password.value;
+        if (source.kind != SecretSource.Kind.ASK) {
+            return () -> source.read(computer);
+        }
+        String[] typed = new String[1];
+        return () -> {
+            if (typed[0] == null) {
+                typed[0] = source.read(computer);
+            }
+            return typed[0];
+        };
+    }
+}

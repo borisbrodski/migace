@@ -149,4 +149,38 @@ class SmallYamlTest {
         assertEquals("line 1: a second document (---) is not read." + more, message("---", "a: b"));
         assertEquals("line 1: a mapping in braces inside a mapping in braces is not read." + more, message("a: { b: { c: d } }"));
     }
+
+    @Test
+    void theSignsOfATextInDoubleQuotesAreRead() throws Exception {
+        SmallYaml.Mapping file = SmallYaml.read(lines("a: \"one\\ntwo\\tthree \\x\"", "'quoted key': [\"in, a list\", plain , 'single']", "b: { 'quoted': \"x\" , other: y }", "c: [a, b,]"));
+
+        assertEquals("one\ntwo\tthree x", ((SmallYaml.Text) file.entries.get("a")).value);
+        assertEquals(Arrays.asList("in, a list", "plain", "single"), texts(file.entries.get("quoted key")));
+        assertEquals("x", ((SmallYaml.Text) ((SmallYaml.Mapping) file.entries.get("b")).entries.get("quoted")).value);
+        assertEquals("y", ((SmallYaml.Text) ((SmallYaml.Mapping) file.entries.get("b")).entries.get("other")).value);
+        assertEquals(Arrays.asList("a", "b"), texts(file.entries.get("c")));
+    }
+
+    @Test
+    void whatStandsWhereItCannotIsNamedWithItsLine() {
+        String more = " This file takes mappings, lists and texts in one line each.";
+        assertEquals("line 1: a list inside a list is not read." + more, message("a: [b, [c]]"));
+        assertEquals("line 1: a mapping inside a list is not read." + more, message("a: [b, {c: d}]"));
+        assertEquals("line 1: \"\"a key\" b\" is no \"key: value\".", message("\"a key\" b"));
+        assertEquals("line 1: the mapping in braces does not end. A mapping in braces ends in its line.", message("a: { b:"));
+        assertEquals("line 1: the key \"b\" stands twice in this mapping; the first is in line 1.", message("a: { b: 1, b: 2 }"));
+        assertEquals("line 2: the list has an entry that is no \"- value\".", message("a:", "  -"));
+        assertEquals("line 3: the list has an entry that is no \"- value\".", message("a:", "  - one", "    - deeper"));
+        assertEquals("line 1: something stands behind the end of the value: \"x\".", message("a: { b: c } x"));
+        assertEquals("line 2: something stands behind the end of the value: \"x\".", message("a:", "  - \"b\" x"));
+        assertEquals("line 1: the line is indented more than the lines before it, and no key waits for a mapping.", message("  a: b"));
+    }
+
+    @Test
+    void aFileWithTheLineEndsOfWindowsIsReadTheSame() throws Exception {
+        SmallYaml.Mapping file = SmallYaml.read("a: b\r\nc:\r\n  - d\r\n");
+
+        assertEquals("b", ((SmallYaml.Text) file.entries.get("a")).value);
+        assertEquals(Arrays.asList("d"), texts(file.entries.get("c")));
+    }
 }

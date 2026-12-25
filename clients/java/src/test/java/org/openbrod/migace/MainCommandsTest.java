@@ -1,0 +1,552 @@
+package org.openbrod.migace;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+// M9.6: the runner as a command of a host
+class MainCommandsTest {
+
+    private static final String SECRET = "s3cret-of-the-test";
+    private static final String NL = System.lineSeparator();
+
+    @TempDir
+    Path folder;
+
+    private final MainTest.ScriptedDriver driver = new MainTest.ScriptedDriver();
+    private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    private final ByteArrayOutputStream err = new ByteArrayOutputStream();
+    private final Map<String, String> environment = new HashMap<>();
+    private final List<String> asked = new ArrayList<>();
+    /** What the person answers at the keyboard; nothing for a run without one. */
+    private Boolean answer;
+    private Path here;
+
+    @BeforeEach
+    void aProjectOfAHost() throws SQLException, IOException {
+        DriverManager.registerDriver(driver);
+        here = Files.createDirectory(folder.resolve("here"));
+        Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=1\n-- @migace statement\nselect 1\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(folder.resolve("password"), (SECRET + "\n").getBytes(StandardCharsets.UTF_8));
+        Files.setPosixFilePermissions(folder.resolve("password"), java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        write("migace-runner.yaml",
+            "connections:",
+            "  production:",
+            "    url: jdbc:scripted:shop",
+            "    user: bookshop",
+            "    schema: shop",
+            "    password: { file: " + folder.resolve("password") + " }",
+            "  staging:",
+            "    url: jdbc:scripted:staging",
+            "    user: tester");
+    }
+
+    @AfterEach
+    void removeTheDriver() throws SQLException {
+        DriverManager.deregisterDriver(driver);
+    }
+
+    private void write(String name, String... lines) throws IOException {
+        Files.write(here.resolve(name), (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
+    }
+
+    private int run(String... args) {
+        Main.Host host = new Main.Host(environment, new PrintStream(out, true), new PrintStream(err, true));
+        host.here = here;
+        host.ofTheUser = folder.resolve("user");
+        host.confirm = answer == null ? null : question -> {
+            asked.add(question);
+            return answer;
+        };
+        return Main.run(args, host);
+    }
+
+    private String printed() {
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private String errors() {
+        return new String(err.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    // M9.6-AC-09
+    @Test
+    void migrateRunsTheScriptOnTheConnectionOfTheFileWithThePasswordOfItsSource() {
+        int code = run("migrate", "--connection", "production", "--yes");
+
+        assertEquals(0, code, errors());
+        assertEquals(Arrays.asList("select set_config('migace.schema', 'shop', false)", "select set_config('migace.parameters', 'schema', false)", "select 1"), driver.database.sent);
+        assertEquals("bookshop", driver.properties.getProperty("user"));
+        assertEquals(SECRET, driver.properties.getProperty("password"));
+        assertFalse((printed() + errors()).contains(SECRET));
+    }
+
+    // M9.6-AC-09
+    @Test
+    void aCommandThatChangesSaysFirstWhichDatabaseOfWhichConnectionItWillChange() {
+        run("migrate", "--connection", "production", "--yes");
+
+        assertEquals("The full run of migration-script-pg.sql will change the database of the connection \"production\": jdbc:scripted:shop, the schema shop, as the user bookshop."
+            + NL, printed());
+    }
+
+    @Test
+    void theLineNamesWhatIsNotGivenInWords() {
+        run("migrate", "--url", "jdbc:scripted:shop?password=" + SECRET, "--yes");
+
+        assertEquals("The full run of migration-script-pg.sql will change the database jdbc:scripted:shop?password=***, the schema of the session, as the user that the driver takes."
+            + NL, printed());
+    }
+
+    // M7.8-AC-03, M9.6-AC-09
+    @Test
+    void startAndFinishAreThePhasesOfTheRun() {
+        assertEquals(0, run("start", "--connection", "staging", "--yes"), errors());
+        assertEquals(Arrays.asList("select set_config('migace.phase', 'start', false)", "select set_config('migace.parameters', 'phase', false)", "select 1"), driver.database.sent);
+        assertTrue(printed().startsWith("The phase start of migration-script-pg.sql will change the database of the connection \"staging\": jdbc:scripted:staging, "), printed());
+
+        driver.database.sent.clear();
+        assertEquals(0, run("finish", "--connection", "staging", "--yes"), errors());
+        assertEquals("select set_config('migace.phase', 'finish', false)", driver.database.sent.get(0));
+    }
+
+    // M9.6-AC-09
+    @Test
+    void withAKeyboardTheCommandAsksBeforeItChangesAndANoChangesNothing() {
+        answer = false;
+
+        int code = run("migrate", "--connection", "production");
+
+        assertEquals(1, code);
+        assertEquals(Collections.singletonList("Go on?"), asked);
+        assertTrue(driver.database.sent.isEmpty());
+        assertNull(driver.properties);
+        assertTrue(printed().endsWith("Nothing was changed." + NL), printed());
+    }
+
+    // M9.6-AC-09
+    @Test
+    void aYesAtTheKeyboardLetsItRunAndTheOptionYesAsksNobody() {
+        answer = true;
+
+        assertEquals(0, run("migrate", "--connection", "production"), errors());
+        assertEquals(1, asked.size());
+        assertEquals(3, driver.database.sent.size());
+
+        assertEquals(0, run("migrate", "--connection", "production", "--yes"), errors());
+        assertEquals(1, asked.size());
+    }
+
+    // M9.6-AC-09: a pipeline says yes itself
+    @Test
+    void withoutAKeyboardAndWithoutYesNothingRuns() {
+        int code = run("migrate", "--connection", "production");
+
+        assertEquals(2, code);
+        assertTrue(driver.database.sent.isEmpty());
+        assertEquals("This run has no keyboard to ask at. Give --yes to let it change the database without the question." + NL, errors());
+    }
+
+    // M9.6-AC-09
+    @Test
+    void aDryRunEndsAfterTheLineAndAsksNobody() {
+        answer = true;
+
+        int code = run("start", "--connection", "production", "--dry-run");
+
+        assertEquals(0, code);
+        assertEquals(Collections.emptyList(), asked);
+        assertNull(driver.properties);
+        assertEquals("The phase start of migration-script-pg.sql will change the database of the connection \"production\": jdbc:scripted:shop, the schema shop, as the user bookshop."
+            + NL + "A dry run: nothing was sent." + NL, printed());
+    }
+
+    // M9.6-AC-12
+    @Test
+    void outsideAClusterTheQuestionOfFinishSaysThatNobodyCheckedForOlderInstances() {
+        answer = true;
+
+        assertEquals(0, run("finish", "--connection", "staging"), errors());
+
+        assertEquals(Collections.singletonList("Nobody checks whether older instances of the application still run: this run is not in a cluster. Go on?"), asked);
+        // Said once: the question was the place.
+        assertFalse(printed().contains("Nobody checks"), printed());
+    }
+
+    // M9.6-AC-12
+    @Test
+    void withYesTheRunOfFinishSaysItOnceAsEver() {
+        assertEquals(0, run("finish", "--connection", "staging", "--yes"), errors());
+
+        assertEquals(1, printed().split("Nobody checks whether older instances of the application still run: this run is not in a cluster\\.", -1).length - 1, printed());
+    }
+
+    @Test
+    void theOptionsOfTheConnectionWorkWithACommandAndNeedNoFile() throws Exception {
+        Files.delete(here.resolve("migace-runner.yaml"));
+        environment.put("MIGACE_PASSWORD", SECRET);
+
+        int code = run("migrate", "--url", "jdbc:scripted:other", "--user", "owner", "--schema", "s", "--yes", here.resolve("migration-script-pg.sql").toString());
+
+        assertEquals(0, code, errors());
+        assertEquals("owner", driver.properties.getProperty("user"));
+        assertEquals(SECRET, driver.properties.getProperty("password"));
+        assertEquals("select set_config('migace.schema', 's', false)", driver.database.sent.get(0));
+    }
+
+    @Test
+    void aScriptIsNamedOrItIsTheOneOfTheFolderOfTheRun() throws Exception {
+        Path other = Files.write(folder.resolve("other.sql"), "-- @migace script format=1\n-- @migace statement\nselect 2\n".getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(0, run("migrate", "--connection", "staging", "--yes", other.toString()), errors());
+        assertEquals("select 2", driver.database.sent.get(driver.database.sent.size() - 1));
+        assertTrue(printed().startsWith("The full run of other.sql will change "), printed());
+
+        Files.delete(here.resolve("migration-script-pg.sql"));
+        assertEquals(2, run("migrate", "--connection", "staging", "--yes"));
+        assertEquals("There is no script: the folder of the run has no migration-script-pg.sql. Name the file after the options." + NL, errors());
+    }
+
+    // M9.6-AC-01, M9.6-AC-03
+    @Test
+    void aMistakeOfTheFileIsAWrongCallAndNothingIsTried() throws Exception {
+        write("migace-runner.yaml", "connections:", "  production:", "    url: jdbc:scripted:shop", "    password: " + SECRET);
+
+        int code = run("migrate", "--connection", "production", "--yes");
+
+        assertEquals(2, code);
+        assertNull(driver.properties);
+        assertEquals("migace-runner.yaml:4: a password does not stand in this file. " + RunnerFile.FOUR_WAYS + NL, errors());
+    }
+
+    // M9.6-AC-04
+    @Test
+    void aPasswordThatCannotBeHadStopsTheRunBeforeAConnectionIsTried() throws Exception {
+        Files.delete(folder.resolve("password"));
+
+        int code = run("migrate", "--connection", "production", "--yes");
+
+        assertEquals(1, code);
+        assertNull(driver.properties);
+        assertEquals("The file " + folder.resolve("password") + ", which holds the password, is not there." + NL, errors());
+    }
+
+    // M9.6-AC-05
+    @Test
+    void configSaysWhereEachValueComesFromAndOfThePasswordOnlyItsSource() throws Exception {
+        environment.put("MIGACE_USER", "of_the_environment");
+        // The password is not read: its file need not even be there.
+        Files.delete(folder.resolve("password"));
+
+        int code = run("config", "--connection", "production", "--schema", "other");
+
+        assertEquals(0, code, errors());
+        assertEquals(String.join(NL,
+            "file        " + here.resolve("migace-runner.yaml"),
+            "connection  production  (the option --connection)",
+            "url         jdbc:scripted:shop  (migace-runner.yaml:3)",
+            "user        of_the_environment  (the environment variable MIGACE_USER)",
+            "schema      other  (the option --schema)",
+            "password    from the file " + folder.resolve("password") + "  (migace-runner.yaml:6)",
+            ""), printed());
+        assertNull(driver.properties);
+    }
+
+    // M9.6-AC-05
+    @Test
+    void configNamesWhatIsNotSetAndWhatAPasswordWithoutASourceMeans() throws Exception {
+        Files.delete(here.resolve("migace-runner.yaml"));
+
+        assertEquals(0, run("config", "--url", "jdbc:scripted:shop"), errors());
+
+        assertEquals(String.join(NL,
+            "file        none",
+            "connection  none",
+            "url         jdbc:scripted:shop  (the option --url)",
+            "user        not set: the driver takes the user of the system",
+            "schema      not set: the schema of the session",
+            "password    not set: asked for at the keyboard, where there is one",
+            ""), printed());
+    }
+
+    // M9.6-AC-01
+    @Test
+    void initWritesAnExampleWithCommentsThatTheRunnerReads() throws Exception {
+        Files.delete(here.resolve("migace-runner.yaml"));
+
+        int code = run("init");
+
+        assertEquals(0, code, errors());
+        assertEquals("Wrote " + here.resolve("migace-runner.yaml") + ". Edit it, then try: migace-runner config --connection local" + NL, printed());
+        String text = new String(Files.readAllBytes(here.resolve("migace-runner.yaml")), StandardCharsets.UTF_8);
+        RunnerFile file = RunnerFile.read("migace-runner.yaml", text);
+        assertEquals(Collections.singletonList("local"), file.names());
+        assertEquals(SecretSource.Kind.ASK, file.connection("local").password.kind);
+        assertTrue(text.startsWith("# The connections of the runner of MIG-Ace."), text);
+        assertTrue(text.contains("No password stands in this file"), text);
+    }
+
+    // M9.6-AC-01: the examples in the comments are right too
+    @Test
+    void theExamplesThatInitWritesAsCommentsAreConnectionsThatTheRunnerReads() throws Exception {
+        Files.delete(here.resolve("migace-runner.yaml"));
+        run("init");
+        String text = new String(Files.readAllBytes(here.resolve("migace-runner.yaml")), StandardCharsets.UTF_8);
+
+        // A line of an example starts with "#" and two spaces or more: without the "#" it stands where it belongs. A line of explanation has one space.
+        RunnerFile file = RunnerFile.read("migace-runner.yaml", text.replaceAll("(?m)^#(  +\\S)", "$1"));
+
+        assertEquals(Arrays.asList("local", "production", "pipeline", "cloud"), file.names());
+        assertEquals(SecretSource.Kind.FILE, file.connection("production").password.kind);
+        assertEquals(SecretSource.Kind.ENV, file.connection("pipeline").password.kind);
+        assertEquals(SecretSource.Kind.COMMAND, file.connection("cloud").password.kind);
+        assertTrue(file.connection("production").url.contains("sslmode=verify-full"), file.connection("production").url);
+    }
+
+    // M9.6-AC-01
+    @Test
+    void initLeavesAFileThatIsThereAsItIs() throws Exception {
+        String before = new String(Files.readAllBytes(here.resolve("migace-runner.yaml")), StandardCharsets.UTF_8);
+
+        int code = run("init");
+
+        assertEquals(1, code);
+        assertEquals(here.resolve("migace-runner.yaml") + " is there already. Nothing was written." + NL, errors());
+        assertEquals(before, new String(Files.readAllBytes(here.resolve("migace-runner.yaml")), StandardCharsets.UTF_8));
+    }
+
+    // M9.6-AC-11
+    @Test
+    void anUnknownCommandIsAWrongCallThatNamesTheCommands() {
+        assertEquals(2, run("upgrade", "--connection", "production"));
+
+        assertTrue(errors().startsWith("\"upgrade\" is no command of the runner. The commands: init, config, status, start, finish, migrate, check." + NL), errors());
+    }
+
+    // M9.6-AC-11
+    @Test
+    void helpOfTheRunnerNamesEveryCommandAndHelpOfACommandHasAnExample() {
+        assertEquals(0, run("--help"));
+        for (String command : Arrays.asList("init", "config", "status", "start", "finish", "migrate", "check")) {
+            assertTrue(printed().contains(NL + "  " + command + " "), command + ":\n" + printed());
+        }
+        assertTrue(printed().contains("Exit code: 0 done, 1 refused or failed, 2 wrong use."), printed());
+
+        out.reset();
+        assertEquals(0, run("start", "--help"));
+        assertTrue(printed().startsWith("migace-runner start [options] [<script file>]" + NL), printed());
+        assertTrue(printed().contains("Example:" + NL + "  migace-runner start --connection production"), printed());
+        assertTrue(printed().contains("  --yes "), printed());
+        assertNull(driver.properties);
+    }
+
+    @Test
+    void anOptionThatACommandDoesNotHaveIsAWrongCall() {
+        assertEquals(2, run("config", "--yes"));
+        assertTrue(errors().startsWith("config has no option --yes." + NL + "migace-runner config [options]"), errors());
+    }
+    @Test
+    void aCallThatIsNotCompleteOrHasTooMuchIsAWrongCallWithTheHelpOfItsCommand() {
+        assertEquals(2, run("migrate", "--connection"));
+        assertTrue(errors().startsWith("The option --connection needs a value." + NL + "migace-runner migrate [options] [<script file>]"), errors());
+
+        err.reset();
+        assertEquals(2, run("migrate", "--connection", "staging", "a.sql", "b.sql"));
+        assertTrue(errors().startsWith("migrate takes one script file: \"b.sql\" is one too many." + NL), errors());
+
+        err.reset();
+        assertEquals(2, run("config", "a.sql"));
+        assertTrue(errors().startsWith("config takes no script file: \"a.sql\" is one too many." + NL + "migace-runner config [options]" + NL), errors());
+
+        err.reset();
+        assertEquals(2, run("migrate", "--connection", "staging", "--yes", "none.sql"));
+        assertEquals("The script file none.sql is not there." + NL, errors());
+        assertNull(driver.properties);
+    }
+
+    @Test
+    void aRunWithoutADatabaseIsAWrongCallThatNamesTheThreeWays() throws Exception {
+        Files.delete(here.resolve("migace-runner.yaml"));
+
+        assertEquals(2, run("migrate", "--yes"));
+
+        assertEquals("No database is named. Give --connection <name>, --url <jdbc url>, or the environment variable MIGACE_URL." + NL, errors());
+    }
+
+    @Test
+    void theParametersAndTheSwitchesOfARunArePassedOn() {
+        assertEquals(0, run("migrate", "--connection", "staging", "--yes", "--install", "--param", "replace_objects=all", "--param", "note=a=b"), errors());
+
+        assertEquals(Arrays.asList("select set_config('migace.replace_objects', 'all', false)", "select set_config('migace.note', 'a=b', false)", "select set_config('migace.install', 'yes', false)",
+            "select set_config('migace.parameters', 'replace_objects,note,install', false)", "select 1"), driver.database.sent);
+    }
+
+    @Test
+    void aParameterWithoutANameOrAValueIsAWrongCall() {
+        assertEquals(2, run("migrate", "--connection", "staging", "--yes", "--param", "novalue"));
+        assertEquals("--param takes <name>=<value>, not \"novalue\"." + NL, errors());
+        assertNull(driver.properties);
+    }
+
+    // M7.6-AC-05: with --always the database is not asked first
+    @Test
+    void alwaysSendsTheScriptToADatabaseThatHoldsItsFingerprint() throws Exception {
+        String fingerprint = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
+        Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=1\n-- @migace stored-fingerprint\nselect 'stored'\n-- @migace statement\nselect 1\n".getBytes(StandardCharsets.UTF_8));
+        write("migration-script-pg.json", "{", "  \"fingerprint\": \"" + fingerprint + "\",", "  \"script\": \"migration-script-pg.sql\",", "  \"ledger-prefix\": \"mig_\",", "  \"format\": 3", "}");
+
+        assertEquals(0, run("migrate", "--connection", "staging", "--yes", "--always"), errors());
+
+        assertEquals(Collections.singletonList("select 1"), driver.database.sent);
+    }
+
+    // M9.6-AC-10
+    @Test
+    void checkIsTheCheckOfAnApplicationAtItsStartAndChangesNothing() throws Exception {
+        String fingerprint = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
+        write("migration-script-pg.json", "{", "  \"fingerprint\": \"" + fingerprint + "\",", "  \"script\": \"migration-script-pg.sql\",", "  \"ledger-prefix\": \"mig_\",", "  \"format\": 3", "}");
+        ScriptedDatabase.Answer meta = new ScriptedDatabase.Answer();
+        meta.rows.add(Arrays.<Object>asList("fingerprint", fingerprint));
+        meta.rows.add(Arrays.<Object>asList("run", "done"));
+        driver.database.answers.add(meta);
+
+        int code = run("check", "--connection", "production");
+
+        assertEquals(0, code, errors() + printed());
+        assertEquals(SECRET, driver.properties.getProperty("password"));
+        assertTrue(printed().contains("is up to date: " + fingerprint), printed());
+        // Nothing asks before a check, and nothing of the script is sent: the one statement is the question of the check.
+        assertEquals(Collections.emptyList(), asked);
+        assertEquals(Collections.singletonList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), driver.database.sent);
+    }
+
+    // M9.6-AC-10
+    @Test
+    void checkWithoutAFingerprintFileSaysWhichFileItMisses() {
+        assertEquals(1, run("check", "--connection", "staging"));
+
+        assertEquals("The fingerprint file " + here.resolve("migration-script-pg.json") + " is not there. mig compile writes it next to the script." + NL, errors());
+    }
+
+    @Test
+    void theLimitOfAWaitingCheckIsANumberOfSeconds() {
+        assertEquals(2, run("check", "--connection", "staging", "--wait", "--wait-timeout", "soon"));
+
+        assertEquals("--wait-timeout takes a number of seconds, not \"soon\"." + NL, errors());
+    }
+
+    // M9.6-AC-02: the keyboard is asked once, however often the run connects
+    @Test
+    void aPasswordFromTheKeyboardIsAskedForOnceAlsoWhereTheRunConnectsAgain() throws Exception {
+        write("migace-runner.yaml", "connections:", "  typed:", "    url: jdbc:scripted:shop", "    password: ask", "  silent:", "    url: jdbc:scripted:shop");
+        write("migration-script-pg.json", "{", "  \"fingerprint\": \"s1:ab\",", "  \"script\": \"migration-script-pg.sql\",", "  \"ledger-prefix\": \"mig_\",", "  \"format\": 3", "}");
+        driver.refuse = true;
+        int[] typed = new int[1];
+        Main.pause = millis -> { };
+        long[] now = new long[1];
+        Main.clock = () -> now[0] += 2000;
+        for (String connection : Arrays.asList("typed", "silent")) {
+            typed[0] = 0;
+            Main.Host host = new Main.Host(environment, new PrintStream(out, true), new PrintStream(err, true));
+            host.here = here;
+            host.ofTheUser = folder.resolve("user");
+            host.prompt = () -> {
+                typed[0]++;
+                return SECRET;
+            };
+
+            int code = Main.run(new String[] {"check", "--connection", connection, "--wait", "--wait-timeout", "5"}, host);
+
+            assertEquals(1, code);
+            assertEquals(1, typed[0], connection);
+            assertEquals(SECRET, driver.properties.getProperty("password"));
+        }
+        Main.pause = Thread::sleep;
+        Main.clock = System::currentTimeMillis;
+        // The driver of the test repeats the password in its message: the run prints stars in its place.
+        assertFalse((printed() + errors()).contains(SECRET), printed() + errors());
+        assertTrue(printed().contains("password=***"), printed());
+    }
+
+    @Test
+    void theHelpOfACommandWithoutAScriptNamesNone() {
+        assertEquals(0, run("init", "--help"));
+        assertTrue(printed().startsWith("migace-runner init [options]" + NL), printed());
+        assertFalse(printed().contains("script file"), printed());
+        assertFalse(printed().contains("--connection"), printed());
+        assertTrue(printed().contains("Example:" + NL + "  migace-runner init" + NL), printed());
+
+        out.reset();
+        assertEquals(0, run("config", "--help"));
+        assertTrue(printed().contains("Example:" + NL + "  migace-runner config --connection production" + NL), printed());
+
+        out.reset();
+        assertEquals(0, run("check", "--help"));
+        assertTrue(printed().contains("  --wait-timeout <s>"), printed());
+        assertTrue(printed().contains("  Without a script file it is migration-script-pg.sql of this folder." + NL), printed());
+    }
+
+    @Test
+    void configNamesThePasswordOfTheEnvironmentOnce() throws Exception {
+        environment.put("MIGACE_PASSWORD", SECRET);
+
+        assertEquals(0, run("config", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("password    from the environment variable MIGACE_PASSWORD" + NL), printed());
+        assertFalse(printed().contains(SECRET));
+    }
+
+    @Test
+    void initSaysWhenItCannotWrite() throws Exception {
+        Main.Host host = new Main.Host(environment, new PrintStream(out, true), new PrintStream(err, true));
+        host.here = folder.resolve("no-such-folder");
+
+        assertEquals(1, Main.run(new String[] {"init"}, host));
+
+        assertTrue(errors().startsWith(folder.resolve("no-such-folder").resolve("migace-runner.yaml") + " cannot be written: "), errors());
+    }
+
+    @Test
+    void aWordWithADotOrASlashIsAScriptOfTheCallAsItEverWas() {
+        assertTrue(Commands.isOne("migrate"));
+        assertTrue(Commands.isOne("upgrade"));
+        assertTrue(Commands.isOne("--help"));
+        assertFalse(Commands.isOne("--url"));
+        assertFalse(Commands.isOne("script.sql"));
+        assertFalse(Commands.isOne("build/script"));
+        assertFalse(Commands.isOne("build\\script"));
+    }
+
+    // M9.6-AC-09
+    @Test
+    void onlyAYesAtTheKeyboardIsAYes() {
+        for (String yes : Arrays.asList("y", "Y", "yes", "YES", " yes ")) {
+            assertTrue(Main.saysYes(yes), yes);
+        }
+        for (String no : Arrays.asList("", "n", "no", "yess", "j", "ok")) {
+            assertFalse(Main.saysYes(no), no);
+        }
+        // The end of the input, such as Ctrl-D, is no yes.
+        assertFalse(Main.saysYes(null));
+    }
+}

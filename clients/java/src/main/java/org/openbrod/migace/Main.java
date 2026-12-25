@@ -26,6 +26,7 @@ import java.util.logging.Logger;
 public final class Main {
 
     static final String PASSWORD_VARIABLE = "MIGACE_PASSWORD";
+    static final String NOBODY_CHECKS = "Nobody checks whether older instances of the application still run: this run is not in a cluster.";
 
     private static final String USAGE = String.join(System.lineSeparator(),
         "Usage: java -cp migace-runner.jar:<jdbc driver>.jar org.openbrod.migace.Main --url <jdbc url> --user <user> [options] <script file>",
@@ -54,8 +55,66 @@ public final class Main {
 
     public static void main(String[] args) {
         Console console = System.console();
-        System.exit(run(args, System.getenv(), System.out, System.err,
-            console == null ? null : () -> new String(console.readPassword("Password: "))));
+        Host host = new Host(System.getenv(), System.out, System.err);
+        host.prompt = console == null ? null : () -> new String(console.readPassword("Password: "));
+        host.confirm = console == null ? null : question -> saysYes(console.readLine("%s [y/N] ", question));
+        System.exit(run(args, host));
+    }
+
+    /** Whether what was typed after a question is a yes. Anything else, also nothing at all, is a no. */
+    static boolean saysYes(String typed) {
+        return typed != null && typed.trim().matches("(?i)y|yes");
+    }
+
+    /** Asks the person at the keyboard a question that is answered with yes or no. */
+    interface Confirm {
+        boolean ask(String question);
+    }
+
+    /** What a run has around it: its environment, its outputs, the keyboard where there is one, its folders and the cluster. A test gives its own. */
+    static final class Host {
+        final Map<String, String> environment;
+        final PrintStream out;
+        final PrintStream err;
+        /** Asks for a password; nothing without a keyboard. */
+        PasswordPrompt prompt;
+        /** Asks before a change; nothing without a keyboard. */
+        Confirm confirm;
+        /** The folder of the run, and the folder for the settings of the user. */
+        java.nio.file.Path here = Paths.get("").toAbsolutePath();
+        java.nio.file.Path ofTheUser;
+        ClusterApi.OfThePod cluster = variables -> ClusterAccess.ofThePod(variables, ClusterAccess.SERVICE_ACCOUNT);
+
+        Host(Map<String, String> environment, PrintStream out, PrintStream err) {
+            this.environment = environment;
+            this.out = out;
+            this.err = err;
+            this.ofTheUser = Settings.folderOfTheUser(environment, System.getProperty("os.name", ""), System.getProperty("user.home", "."));
+        }
+    }
+
+    /** Gives the password of a connection. It is asked at every connect: a token of a cloud lives for minutes. */
+    interface Password {
+        String get() throws SecretSource.Refused, InterruptedException;
+    }
+
+    /** One run, as its options or its command said it. */
+    static final class Call {
+        String url;
+        String user;
+        Password password;
+        String scriptFile;
+        final Map<String, String> parameters = new LinkedHashMap<>();
+        boolean always;
+        boolean check;
+        boolean wait;
+        Long waitTimeout;
+        boolean packed;
+        boolean clusterCheck = true;
+        boolean strictSetup;
+        final List<String> namespaces = new ArrayList<>();
+        /** The person was told already that nobody checks for older instances: the question before the run said it. */
+        boolean toldThatNobodyChecks;
     }
 
     /** The pause between two checks of a waiting run, in milliseconds. */
@@ -75,11 +134,31 @@ public final class Main {
     }
 
     static int run(String[] args, Map<String, String> environment, PrintStream out, PrintStream err, PasswordPrompt prompt) {
-        return run(args, environment, out, err, prompt, variables -> ClusterAccess.ofThePod(variables, ClusterAccess.SERVICE_ACCOUNT));
+        Host host = new Host(environment, out, err);
+        host.prompt = prompt;
+        return run(args, host);
     }
 
     /** `cluster` opens the API of the cluster for a run in a pod. A test gives recorded answers. */
     static int run(String[] args, Map<String, String> environment, PrintStream out, PrintStream err, PasswordPrompt prompt, ClusterApi.OfThePod cluster) {
+        Host host = new Host(environment, out, err);
+        host.prompt = prompt;
+        host.cluster = cluster;
+        return run(args, host);
+    }
+
+    /**
+     * A call with a command (`migace-runner start ...`) is the one of a host; a call with options alone is the program
+     * as it was before the commands came, and stays what it was.
+     */
+    static int run(String[] args, Host host) {
+        if (args.length > 0 && Commands.isOne(args[0])) {
+            return Commands.run(args, host);
+        }
+        Map<String, String> environment = host.environment;
+        PrintStream out = host.out;
+        PrintStream err = host.err;
+        PasswordPrompt prompt = host.prompt;
         String url = null;
         String user = null;
         String scriptFile = null;
@@ -157,16 +236,56 @@ public final class Main {
             err.println(USAGE);
             return 2;
         }
-        String password = environment.get(PASSWORD_VARIABLE);
-        if (password == null && prompt != null) {
-            password = prompt.ask();
-        }
-        Secrets secrets = new Secrets(url, password);
+        String given = environment.get(PASSWORD_VARIABLE);
+        String password = given == null && prompt != null ? prompt.ask() : given;
+        Call call = new Call();
+        call.url = url;
+        call.user = user;
+        call.password = () -> password;
+        call.scriptFile = scriptFile;
+        call.parameters.putAll(parameters);
+        call.always = always;
+        call.check = check;
+        call.wait = wait;
+        call.waitTimeout = waitTimeout;
+        call.packed = packed;
+        call.clusterCheck = clusterCheck;
+        call.strictSetup = strictSetup;
+        call.namespaces.addAll(namespaces);
+        return execute(call, host);
+    }
+
+    /** Connects with the password of the call, which is read now, and lets `secrets` know it. */
+    private static Connection connect(Call call, Secrets secrets) throws SQLException, SecretSource.Refused, InterruptedException {
+        String password = call.password.get();
+        secrets.know(password);
         Properties properties = new Properties();
-        properties.setProperty("user", user);
+        if (call.user != null) {
+            properties.setProperty("user", call.user);
+        }
         if (password != null) {
             properties.setProperty("password", password);
         }
+        return DriverManager.getConnection(call.url, properties);
+    }
+
+    static int execute(Call call, Host host) {
+        Map<String, String> environment = host.environment;
+        PrintStream out = host.out;
+        PrintStream err = host.err;
+        ClusterApi.OfThePod cluster = host.cluster;
+        String url = call.url;
+        String scriptFile = call.scriptFile;
+        Map<String, String> parameters = call.parameters;
+        boolean always = call.always;
+        boolean check = call.check;
+        boolean wait = call.wait;
+        Long waitTimeout = call.waitTimeout;
+        boolean packed = call.packed;
+        boolean clusterCheck = call.clusterCheck;
+        boolean strictSetup = call.strictSetup;
+        List<String> namespaces = call.namespaces;
+        Secrets secrets = new Secrets(url);
         String schema = parameters.get("schema");
         // The check says in its log that the schema is up to date. Here that line belongs to the output of the program.
         Logger log = Logger.getLogger(MigAceCheck.class.getName());
@@ -201,7 +320,7 @@ public final class Main {
                 String seen = null;
                 while (true) {
                     String now;
-                    try (Connection connection = DriverManager.getConnection(url, properties)) {
+                    try (Connection connection = connect(call, secrets)) {
                         // The program is a step of a deployment, no instance of the application: in a pod it carries no marks.
                         MigAceCheck.forSchema(connection, schema).fingerprintFile(file).environment(environment::get).asAJob().verifyQuietly();
                         return 0;
@@ -232,7 +351,9 @@ public final class Main {
                     : Files.exists(besideTheScript) ? new String(Files.readAllBytes(besideTheScript), StandardCharsets.UTF_8) : null);
             MigAce.Veto veto = null;
             if ("finish".equals(phase) && !inCluster) {
-                out.println("Nobody checks whether older instances of the application still run: this run is not in a cluster.");
+                if (!call.toldThatNobodyChecks) {
+                    out.println(NOBODY_CHECKS);
+                }
             } else if ("finish".equals(phase) && !clusterCheck) {
                 out.println("The cluster is not asked whether older instances of the application still run: --no-cluster-check.");
             } else if ("finish".equals(phase)) {
@@ -252,7 +373,7 @@ public final class Main {
                 }
             }
             if (packed) {
-                try (Connection connection = DriverManager.getConnection(url, properties)) {
+                try (Connection connection = connect(call, secrets)) {
                     StartMigration start = MigAce.forSchema(connection, schema).onNotice(out::println).veto(veto).environment(environment::get).asAJob();
                     parameters.forEach((name, value) -> {
                         if (!name.equals("schema")) {
@@ -274,7 +395,7 @@ public final class Main {
                 migration.always();
             }
             migration.veto(veto);
-            try (Connection connection = DriverManager.getConnection(url, properties)) {
+            try (Connection connection = connect(call, secrets)) {
                 migration.exec(connection);
             }
             return 0;
@@ -290,6 +411,10 @@ public final class Main {
             return 1;
         } catch (MigrationFailedException | SchemaCheckException e) {
             err.println(secrets.hide(e.getMessage()));
+            return 1;
+        } catch (SecretSource.Refused e) {
+            // The password could not be had: no connection was tried.
+            err.println(e.getMessage());
             return 1;
         } finally {
             log.removeHandler(toOutput);
@@ -346,16 +471,22 @@ public final class Main {
     /** Takes passwords out of a text before it is printed: the given one, and one that stands inside the address of the database. */
     static final class Secrets {
         private final String url;
-        private final String password;
+        /** Every password that the run used: a source may give another one at the next connect. */
+        private final List<String> passwords = new ArrayList<>();
 
-        Secrets(String url, String password) {
+        Secrets(String url) {
             this.url = url;
-            this.password = password;
+        }
+
+        void know(String password) {
+            if (password != null && !password.isEmpty() && !passwords.contains(password)) {
+                passwords.add(password);
+            }
         }
 
         String hide(String text) {
             String hidden = text.replace(url, hideIn(url));
-            if (password != null && !password.isEmpty()) {
+            for (String password : passwords) {
                 hidden = hidden.replace(password, "***");
             }
             return hideIn(hidden);
