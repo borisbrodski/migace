@@ -113,6 +113,17 @@ class ArtifactsTest {
         }
     }
 
+    // M9.6-AC-13: a build tool takes the download of a host by the coordinates of the runner.
+    @Test
+    void theDownloadOfAHostIsPublishedWithTheRunnerAsAZipAndAsATar() throws IOException {
+        String base = VERSION.replace("-SNAPSHOT", "");
+
+        List<String> files = published("migace-runner").stream().map(name -> name.replace(base + "-SNAPSHOT", "V").replace(base, "V")).collect(Collectors.toList());
+
+        assertTrue(files.containsAll(List.of("migace-runner-V-download.zip", "migace-runner-V-download.tar.gz")), files.toString());
+        assertFalse(published("migace-check").stream().anyMatch(name -> name.contains("download")), published("migace-check").toString());
+    }
+
     // Choice 1 of M9.2: an application takes one of the two. Gradle refuses a class path with both, because both give the same capability.
     @Test
     void theRunnerSaysToGradleThatItIsTheStartCheckToo() throws IOException {

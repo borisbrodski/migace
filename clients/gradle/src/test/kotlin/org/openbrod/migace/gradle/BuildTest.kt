@@ -54,6 +54,38 @@ class BuildTest {
         assertNotNull(shop.inJar("META-INF/migace/migration-script-pg.sql"))
     }
 
+    /** M9.6-AC-13 */
+    @Test
+    fun `the download of the runner with the proven script of the project inside is one archive, as a zip and as a tar`() {
+        check(Shop.RUNNER_REPOSITORY.isDirectory) { "The Java runner is not published to ${Shop.RUNNER_REPOSITORY}. \"npm run test:gradle\" does it before these tests." }
+        val shop = Shop(folder, newest, repositories = listOf(Shop.RUNNER_REPOSITORY))
+
+        val built = shop.build("migRunnerZip", "migRunnerTar")
+
+        assertEquals(TaskOutcome.SUCCESS, built.task(":migTest")?.outcome)
+        val zip = File(shop.dir, "build/distributions/shop-migace-runner.zip")
+        val entries = java.util.zip.ZipFile(zip).use { file -> file.entries().asSequence().filter { !it.isDirectory }.map { it.name }.sorted().toList() }
+        val root = entries.first().substringBefore('/')
+        assertTrue(Regex("migace-runner-[0-9.]+(-SNAPSHOT)?").matches(root), root)
+        assertEquals(listOf("README.txt", "bin/migace-runner", "bin/migace-runner.bat", "lib/migace-runner.jar", "migration-script-pg.json", "migration-script-pg.sql",
+            "migration-script-pg.status.sql"), entries.map { it.removePrefix("$root/") }.filter { !it.startsWith("lib/postgresql-") })
+        assertEquals(1, entries.count { it.startsWith("$root/lib/postgresql-") })
+        // The script of the archive is the one that the proof of this build ran.
+        val inZip = java.util.zip.ZipFile(zip).use { file -> file.getInputStream(file.getEntry("$root/migration-script-pg.sql")).readBytes().toString(Charsets.UTF_8) }
+        assertEquals(File(shop.dir, "build/migace/test/migration-script-pg.sql").readText(), inZip)
+
+        // The tar holds the same files, and its start script may be run where a system knows such a right.
+        val unpacked = File(folder, "unpacked").apply { mkdirs() }
+        File(shop.dir, "build/distributions/shop-migace-runner.tar.gz").copyTo(File(unpacked, "download.tar.gz"))
+        val tar = ProcessBuilder("tar", "-xzf", "download.tar.gz").directory(unpacked).inheritIO().start()
+        assertEquals(0, tar.waitFor())
+        assertEquals(entries, File(unpacked, root).walkTopDown().filter { it.isFile }.map { "$root/" + it.relativeTo(File(unpacked, root)).invariantSeparatorsPath }.sorted().toList())
+        if (!Shop.WINDOWS) {
+            assertTrue(File(unpacked, "$root/bin/migace-runner").canExecute())
+            assertFalse(File(unpacked, "$root/lib/migace-runner.jar").canExecute())
+        }
+    }
+
     /** M9.3-AC-04 */
     @Test
     fun `a finding is shown with a path that an IDE opens, and the failed command fails its task with the exit code`() {

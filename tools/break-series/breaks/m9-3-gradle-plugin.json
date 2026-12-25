@@ -510,6 +510,30 @@
       "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
       "text": "                    it.exclude(\"*.status.sql\")\n",
       "replacement": ""
+    },
+    {
+      "name": "plugin: the archive of the runner takes the script that was not proven",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "                task.from(test.flatMap { it.outputDir }) {\n                    it.into(\"migace-runner-$mavenVersion\")",
+      "replacement": "                task.from(compile.flatMap { it.outputDir }) {\n                    it.into(\"migace-runner-$mavenVersion\")"
+    },
+    {
+      "name": "plugin: the archive of the runner lacks the status query",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "                    it.include(\"migration-script-pg.sql\", \"migration-script-pg.json\", \"migration-script-pg.status.sql\")",
+      "replacement": "                    it.include(\"migration-script-pg.sql\", \"migration-script-pg.json\")"
+    },
+    {
+      "name": "plugin: every file of the archive may be run",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "if (path.endsWith(\"/bin/migace-runner\")) \"rwxr-xr-x\" else \"rw-r--r--\"",
+      "replacement": "\"rwxr-xr-x\""
+    },
+    {
+      "name": "plugin: the download brings what the runner names",
+      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
+      "text": "            configuration.isTransitive = false\n",
+      "replacement": ""
     }
   ]
 }

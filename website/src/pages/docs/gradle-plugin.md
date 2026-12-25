@@ -70,6 +70,23 @@ A finding is shown with the whole path of its file, so that your IDE opens it wi
 /home/you/shop/src/main/migace/migrations/20260907-1000-customer-email.migql.yaml:6:7: error: a todo is left: Decide
 ```
 
+## One archive for the people who run the database
+
+Not every installation starts its migration from the application. Where a person upgrades the database from a shell, hand them one archive:
+
+```text
+$ ./gradlew migRunnerZip migRunnerTar
+```
+
+| Task | Writes |
+|---|---|
+| `migRunnerZip` | `build/distributions/<project>-migace-runner-<version>.zip` |
+| `migRunnerTar` | the same as `.tar.gz`, which keeps the right to run the start script |
+
+The archive is the download of the runner, with the proven migration script of this build in it, its fingerprint file and its status query. Both tasks run `migTest` first. The runner comes from the repositories of your build, by the coordinates `org.openbrod.migace:migace-runner`, in the version of the plugin; it needs a Java 11 or newer on the computer of the person who runs it, and nothing else.
+
+What they do with it: [Upgrading from a command line](/docs/host/command-line/).
+
 ## Settings
 
 All of them are optional.

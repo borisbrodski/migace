@@ -37,6 +37,38 @@ class PluginTest {
         assertTrue(project.tasks.withType(MigTask::class.java).toList().all { it.group == "migace" && it.description!!.isNotEmpty() })
     }
 
+    /** M9.6-AC-13 */
+    @Test
+    fun `the plugin adds two tasks that pack the runner with the script of the project, as a zip and as a tar in build-distributions`() {
+        val project = project()
+        val maven = MigAcePlugin.VERSION.replace("-dev", "-SNAPSHOT")
+
+        val zip = project.tasks.named("migRunnerZip", org.gradle.api.tasks.bundling.Zip::class.java).get()
+        val tar = project.tasks.named("migRunnerTar", org.gradle.api.tasks.bundling.Tar::class.java).get()
+
+        assertEquals(File(folder, "build/distributions/${project.name}-migace-runner.zip"), zip.archiveFile.get().asFile)
+        assertEquals(File(folder, "build/distributions/${project.name}-migace-runner.tar.gz"), tar.archiveFile.get().asFile)
+        assertEquals(org.gradle.api.tasks.bundling.Compression.GZIP, tar.compression)
+        assertTrue(listOf(zip, tar).all { it.group == "migace" && it.description!!.contains("for a host") && !it.isPreserveFileTimestamps && it.isReproducibleFileOrder })
+        // The script is the proven one: the archive waits for the proof.
+        assertTrue(zip.taskDependencies.getDependencies(zip).any { it.name == "migTest" })
+        // The download comes by the coordinates of the runner, in the version of the plugin, and brings nothing with it.
+        val download = project.configurations.getByName("migaceRunnerDownload")
+        val dependency = download.incoming.dependencies.single() as org.gradle.api.artifacts.ModuleDependency
+        assertEquals("org.openbrod.migace:migace-runner:$maven", "${dependency.group}:${dependency.name}:${dependency.version}")
+        assertEquals(listOf("download" to "zip"), dependency.artifacts.map { it.classifier to it.extension })
+        assertFalse(download.isTransitive || download.isCanBeConsumed)
+    }
+
+    /** M9.6-AC-13 */
+    @Test
+    fun `only the start script of the download may be run, whatever unpacked the download on the way`() {
+        assertEquals("rwxr-xr-x", MigAcePlugin.rightsOf("migace-runner-0.1.0/bin/migace-runner"))
+        assertEquals("rw-r--r--", MigAcePlugin.rightsOf("migace-runner-0.1.0/bin/migace-runner.bat"))
+        assertEquals("rw-r--r--", MigAcePlugin.rightsOf("migace-runner-0.1.0/lib/migace-runner.jar"))
+        assertEquals("rw-r--r--", MigAcePlugin.rightsOf("migace-runner-0.1.0/migration-script-pg.sql"))
+    }
+
     /** M9.3-AC-03, choice 3 */
     @Test
     fun `the project folder of MIG-Ace is src-main-migace, and a build can name another one`() {

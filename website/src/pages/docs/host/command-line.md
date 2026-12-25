@@ -12,6 +12,8 @@ audience: host
 - **The download of the runner,** `migace-runner-<version>.zip` or `.tar.gz`. It is one folder: a start script for Linux and macOS, one for Windows, the runner and the JDBC driver of PostgreSQL.
 - **The three files of a release,** from the developers of the application: the migration script `migration-script-pg.sql`, and next to it `migration-script-pg.json` and `migration-script-pg.status.sql`. Put them into the folder of the download.
 
+The developers can also hand you both in one archive: the download with the three files of their release already in it.
+
 ```text
 migace-runner-0.1.0/
   bin/migace-runner          the start script for Linux and macOS

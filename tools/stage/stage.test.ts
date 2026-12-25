@@ -36,6 +36,9 @@ function staging(version: string, change: (files: Map<string, string>) => void =
         }
         files.set(`maven/org/openbrod/migace/${artifact}/${maven}/${artifact}-${inFile}.pom`, POM(artifact));
     }
+    for (const ending of ['-download.zip', '-download.tar.gz']) {
+        files.set(`maven/org/openbrod/migace/migace-runner/${maven}/migace-runner-${inFile}${ending}`, 'download');
+    }
     const marker = 'org.openbrod.migace.gradle.plugin';
     files.set(`maven/org/openbrod/migace/${marker}/${maven}/${marker}-${inFile}.pom`, POM(marker));
     for (const file of [...files.keys()].filter(name => name.startsWith('maven/'))) {
@@ -56,7 +59,7 @@ describe('The staging folder', () => {
     test('has the npm package and four Maven artifacts: the check, the runner, the Gradle plugin and its marker', () => {
         expect(mavenArtifacts.map((each: { artifact: string, files: string[] }) => `${each.artifact}: ${each.files.join(' ')}`)).toEqual([
             'migace-check: .jar -sources.jar -javadoc.jar .pom',
-            'migace-runner: .jar -sources.jar -javadoc.jar .pom',
+            'migace-runner: .jar -sources.jar -javadoc.jar .pom -download.zip -download.tar.gz',
             'migace-gradle-plugin: .jar -sources.jar -javadoc.jar .pom',
             'org.openbrod.migace.gradle.plugin: .pom',
         ]);

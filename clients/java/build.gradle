@@ -233,6 +233,9 @@ publishing {
         runner(MavenPublication) {
             artifactId = 'migace-runner'
             from components.java
+            // The download of a host, for a build tool that takes it by coordinates: the Gradle plugin puts the script of a project into it.
+            artifact(tasks.named('downloadZip')) { classifier = 'download' }
+            artifact(tasks.named('downloadTar')) { classifier = 'download'; extension = 'tar.gz' }
             describe(pom, 'MIG-Ace runner', 'Runs a migration script of MIG-Ace from a Java application or as a program, and checks at the start of an application that the schema is at the state of its build.')
             // The capability of the start check is for Gradle; a POM cannot say it.
             suppressPomMetadataWarningsFor('apiElements')

@@ -5,6 +5,10 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.tasks.TaskProvider
+import org.gradle.api.tasks.bundling.AbstractArchiveTask
+import org.gradle.api.tasks.bundling.Compression
+import org.gradle.api.tasks.bundling.Tar
+import org.gradle.api.tasks.bundling.Zip
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.gradle.language.jvm.tasks.ProcessResources
 
@@ -24,6 +28,9 @@ class MigAcePlugin : Plugin<Project> {
 
         /** Where the application expects the script and its fingerprint file. */
         const val RESOURCES = "META-INF/migace"
+
+        /** The rights of a file of the download of the runner, by its path in the archive: only the start script for Linux and macOS may be run. */
+        fun rightsOf(path: String): String = if (path.endsWith("/bin/migace-runner")) "rwxr-xr-x" else "rw-r--r--"
     }
 
     override fun apply(project: Project) {
@@ -81,6 +88,38 @@ class MigAcePlugin : Plugin<Project> {
         register("migBaseline", "baseline", MigCommand::class.java, "Makes a baseline, or moves it to a later release. Give the name with --args.") { it.outputs.upToDateWhen { false } }
         register("migRelease", "release", MigCommand::class.java, "Writes the file of a release. Give the version with --args.") { it.outputs.upToDateWhen { false } }
         register("migConfig", "config", MigCommand::class.java, "Shows the settings of the project and where each comes from.") { it.outputs.upToDateWhen { false } }
+
+        // M9.6-AC-13: the one archive that the developers hand to a host. It is the download of the runner, taken by the
+        // coordinates of the runner from the repositories of the project, with the proven script and its two files in its folder.
+        val mavenVersion = VERSION.replace("-dev", "-SNAPSHOT")
+        val download = project.configurations.create("migaceRunnerDownload") { configuration ->
+            configuration.isCanBeConsumed = false
+            configuration.isTransitive = false
+            configuration.description = "The download of the runner of MIG-Ace, into which migRunnerZip and migRunnerTar put the script of the project."
+            configuration.defaultDependencies { it.add(project.dependencies.create("org.openbrod.migace:migace-runner:$mavenVersion:download@zip")) }
+        }
+        fun <T : AbstractArchiveTask> runnerArchive(name: String, type: Class<T>, form: String, configure: (T) -> Unit = {}) =
+            project.tasks.register(name, type) { task ->
+                task.group = GROUP
+                task.description = "Packs the runner of MIG-Ace with the proven migration script of this project as $form, for a host who upgrades a database from a command line."
+                task.archiveBaseName.set(project.name + "-migace-runner")
+                task.destinationDirectory.set(project.layout.buildDirectory.dir("distributions"))
+                task.from(project.zipTree(download.elements.map { it.single().asFile }))
+                task.from(test.flatMap { it.outputDir }) {
+                    it.into("migace-runner-$mavenVersion")
+                    it.include("migration-script-pg.sql", "migration-script-pg.json", "migration-script-pg.status.sql")
+                }
+                // The right to run the start script does not depend on what unpacked the download on the way.
+                task.eachFile { file -> file.permissions { it.unix(rightsOf(file.path)) } }
+                task.isPreserveFileTimestamps = false
+                task.isReproducibleFileOrder = true
+                configure(task)
+            }
+        runnerArchive("migRunnerZip", Zip::class.java, "a zip")
+        runnerArchive("migRunnerTar", Tar::class.java, "a tar") {
+            it.compression = Compression.GZIP
+            it.archiveExtension.set("tar.gz")
+        }
 
         project.plugins.withType(LifecycleBasePlugin::class.java) {
             project.tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(test) }

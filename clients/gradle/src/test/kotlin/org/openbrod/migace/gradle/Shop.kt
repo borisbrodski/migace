@@ -16,6 +16,8 @@ class Shop(
     projectFolder: String = "src/main/migace",
     /** With true, the build takes the plugin by its id and version from the Maven repository to which this build published it. */
     private val published: Boolean = false,
+    /** Maven repositories of the project, as folders. */
+    repositories: List<File> = emptyList(),
 ) {
 
     companion object {
@@ -36,6 +38,9 @@ class Shop(
         /** The Maven repository to which the build of the plugin published it, and the version it has there. */
         val PLUGIN_REPOSITORY = File(System.getProperty("migace.plugin.repository"))
         val PLUGIN_VERSION: String = System.getProperty("migace.plugin.version")
+
+        /** The Maven repository to which the build of the Java runner published it, with the download of a host. */
+        val RUNNER_REPOSITORY = File(System.getProperty("migace.runner.repository"))
 
         val WINDOWS = System.getProperty("os.name").lowercase().startsWith("windows")
 
@@ -64,6 +69,7 @@ class Shop(
                 toolPackage.set("${PACKAGE.path.forKotlin()}")
                 $migace
             }
+            ${if (repositories.isEmpty()) "" else "repositories { ${repositories.joinToString(" ") { "maven { url = uri(\"${it.toURI()}\") }" }} }"}
         """.trimIndent() + "\n")
         File(dir, "src/main/java/shop").mkdirs()
         File(dir, "src/main/java/shop/Shop.java").writeText("package shop;\n\npublic class Shop {\n}\n")

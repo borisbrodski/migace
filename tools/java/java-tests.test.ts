@@ -44,7 +44,8 @@ test('"npm run test:gradle" builds the npm package and checks the Gradle plugin 
     const workflow = fs.readFileSync(`${root}.github/workflows/build.yml`, 'utf8');
     const build = workflow.slice(workflow.indexOf('  build:'), workflow.indexOf('  package-alone:'));
 
-    expect(scripts['test:gradle']).toBe('npm run package && node tools/java.mjs --in clients/gradle check');
+    // The plugin has a task that takes the download of a host by the coordinates of the runner: the runner is published for its tests first.
+    expect(scripts['test:gradle']).toBe('npm run package && node tools/java.mjs --in clients/java publishAllPublicationsToTestRepository && node tools/java.mjs --in clients/gradle check');
     expect(scripts.test).not.toMatch(/gradle/);
     expect(build).toContain('os: [ubuntu-latest, windows-latest, macos-latest]');
     expect(build).toContain('      - run: npm run test:gradle\n');

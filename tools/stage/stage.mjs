@@ -11,7 +11,8 @@ const ARTIFACT = ['.jar', '-sources.jar', '-javadoc.jar', '.pom'];
 /** The Maven artifacts of a release, and the files of each without its checksums. */
 export const mavenArtifacts = [
     { artifact: 'migace-check', files: ARTIFACT },
-    { artifact: 'migace-runner', files: ARTIFACT },
+    // The runner is published with the download of a host, which the Gradle plugin takes by these coordinates.
+    { artifact: 'migace-runner', files: [...ARTIFACT, '-download.zip', '-download.tar.gz'] },
     { artifact: 'migace-gradle-plugin', files: ARTIFACT },
     // The marker lets a build name the plugin by its id: plugins { id("org.openbrod.migace") version "…" }.
     { artifact: 'org.openbrod.migace.gradle.plugin', files: ['.pom'] },

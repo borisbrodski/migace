@@ -144,9 +144,16 @@ A command on a database writes a note, once, when its address is one of PostgreS
 | AC-10 `check` | built |
 | AC-11 `--help` with an example, exit codes, `--output json` | built |
 | AC-12 outside a cluster | built |
-| AC-13 the download in `npm run stage` | built. **The task of the Gradle plugin that puts the script of the project into the archive is not built.** |
+| AC-13 the download in `npm run stage`, and the task of the Gradle plugin | built |
 | AC-14 the unpacked archive on a real PostgreSQL | built; it ran on Linux on the computer of the session, and the workflow has to show the other two systems |
 | AC-15 the page | built |
+
+## The archive of the Gradle plugin (M9.6-AC-13)
+
+- The build of the Java runner publishes the download with the runner, as the artifacts `migace-runner-<version>-download.zip` and `-download.tar.gz`. So a build tool takes it by coordinates, and a release on Maven Central would carry it.
+- The plugin has `migRunnerZip` and `migRunnerTar`: the download, taken through the configuration `migaceRunnerDownload` from the repositories of the project, with `migration-script-pg.sql`, its fingerprint file and its status query from the folder of `migTest` in the folder of the download. The archives are `build/distributions/<project>-migace-runner[-<version>].zip` and `.tar.gz`. Only the start script may be run, whatever unpacked the download on the way.
+- A test with Gradle TestKit builds both in a small project and unpacks the tar; `npm run test:gradle` publishes the runner into the repository of its build first.
+- Not tried: the configuration cache with these two tasks, and a project whose repositories do not have the runner. The message of Gradle for the second names the coordinates.
 
 ## The tests, proven by breaks
 

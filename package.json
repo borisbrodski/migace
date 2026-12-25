@@ -33,7 +33,7 @@
     "test:cluster": "npm run stage && vitest run --config tests/cluster/vitest.config.ts",
     "test:cluster:docker": "npm run stage && node tools/cluster/in-docker.mjs",
     "test:java": "node tools/java.mjs check",
-    "test:gradle": "npm run package && node tools/java.mjs --in clients/gradle check",
+    "test:gradle": "npm run package && node tools/java.mjs --in clients/java publishAllPublicationsToTestRepository && node tools/java.mjs --in clients/gradle check",
     "test:coverage": "vitest run --config vitest.coverage.config.ts --coverage",
     "test:mutation": "stryker run",
     "test:mutation:core": "node tools/with-env.mjs MIGACE_MUTATION_PACKAGE=core stryker run",

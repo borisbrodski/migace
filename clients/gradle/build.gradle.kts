@@ -148,6 +148,8 @@ fun Test.forBuilds() {
     dependsOn("publishAllPublicationsToTestRepository")
     systemProperty("migace.plugin.repository", layout.buildDirectory.dir("repository").get().asFile.absolutePath)
     systemProperty("migace.plugin.version", project.version.toString())
+    // The download of a host, which a task of the plugin takes by the coordinates of the runner: published by the build of the Java runner.
+    systemProperty("migace.runner.repository", File(repository, "clients/java/build/repository").absolutePath)
     systemProperty("migace.testkit", layout.buildDirectory.dir("testkit").get().asFile.absolutePath)
     inputs.file(File(repository, "dist/migace-$migaceVersion.tgz")).withPropertyName("npmPackage").optional()
     inputs.dir(File(repository, "examples/bookshop")).withPropertyName("bookshop")
