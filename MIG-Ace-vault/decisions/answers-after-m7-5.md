@@ -144,6 +144,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 130 What the author is told | In HA mode the language server warns where the result differs from what the author specified, such as an index that is built with `concurrently`: it explains the situation and refers to the documentation. |
 
+| 133 What else uses a column | As built: a rule, a policy, a trigger with a condition and a generated column are left to PostgreSQL, which refuses the part and names the object. The guide lists the four. |
+| 135 A view that goes for a time | As built: with rolling upgrades it is an error for a snippet that the HA baseline does not have, and a warning for an older one. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
