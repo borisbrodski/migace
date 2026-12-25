@@ -7,7 +7,7 @@ const PAGES = fileURLToPath(new URL('../../../website/src/pages', import.meta.ur
 /** Top-level keys of the settings and release files. An example with one of them is no snippet. */
 const SETTINGS_KEYS = /^(dialects|postgresql|schema|migrations|releases|baselines|upgrade-from|ha|reference-tables|ledger|llm|proxy|batch|color|release|editor):/m;
 
-export type ExampleKind = 'snippet' | 'parts' | 'keys' | 'settings';
+export type ExampleKind = 'snippet' | 'parts' | 'keys' | 'settings' | 'runner';
 
 export interface WebsiteExample {
     /** `docs/snippets.md #2` */
@@ -55,6 +55,10 @@ function pages(folder: string): string[] {
 function complete(block: string): { kind: ExampleKind, text: string } {
     const content = block.split('\n').filter(line => line.trim().length > 0 && !line.trim().startsWith('#'));
     const indent = Math.min(...content.map(line => line.length - line.trimStart().length));
+    // The file of connections of the runner of a host is no file of a project: the tests of the commands hold it against its schema.
+    if (indent === 0 && /^connections:/m.test(block)) {
+        return { kind: 'runner', text: block };
+    }
     if (indent === 0 && SETTINGS_KEYS.test(block)) {
         return { kind: 'settings', text: block };
     }

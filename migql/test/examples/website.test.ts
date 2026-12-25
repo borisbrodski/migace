@@ -13,15 +13,15 @@ await loadModule();
 const BOOKSHOP_OBJECTS = readSchemaFolder(fileURLToPath(new URL('../../../examples/bookshop/schema', import.meta.url))).objects;
 
 const examples = websiteExamples();
-const snippets = examples.filter(example => example.kind !== 'settings');
+const snippets = examples.filter(example => example.kind !== 'settings' && example.kind !== 'runner');
 
 // M1-AC-29, M3.2-AC-19, M4.5-AC-17
 describe('Examples of the website', () => {
     test('the website shows complete snippets, fragments with parts, fragments with keys, and settings', () => {
         const count = (kind: string) => examples.filter(example => example.kind === kind).length;
 
-        expect({ snippet: count('snippet'), parts: count('parts'), keys: count('keys'), settings: count('settings') })
-            .toEqual({ snippet: 22, parts: 47, keys: 18, settings: 14 });
+        expect({ snippet: count('snippet'), parts: count('parts'), keys: count('keys'), settings: count('settings'), runner: count('runner') })
+            .toEqual({ snippet: 22, parts: 47, keys: 18, settings: 14, runner: 2 });
     });
 
     for (const example of snippets) {

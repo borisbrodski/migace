@@ -95,6 +95,17 @@ describe('The file of connections of the runner', () => {
         expect(Object.keys(all.connections.cloud.password as object)).toEqual(['command']);
     });
 
+    // M9.6-AC-15: the page of the host shows files that the schema takes.
+    const PAGE = fileURLToPath(new URL('../../website/src/pages/docs/host/command-line.md', import.meta.url));
+    test.runIf(fs.existsSync(PAGE))('as the page of the host shows it is valid against its schema, in every example', () => {
+        const examples = [...fs.readFileSync(PAGE, 'utf8').matchAll(/```yaml\n(connections:[^]*?)\n```/g)].map(([, text]) => text);
+
+        expect(examples.length).toBeGreaterThanOrEqual(2);
+        for (const example of examples) {
+            expect(valid(parseYaml(example)), `${JSON.stringify(valid.errors)}\n${example}`).toBe(true);
+        }
+    });
+
     test('may be empty, and a connection may leave everything but its address out', () => {
         expect(valid(parseYaml('# nothing yet\nconnections:\n'))).toBe(true);
         expect(valid(parseYaml('connections:\n  local:\n    url: jdbc:postgresql://localhost/bookshop\n    user:\n    password:\n'))).toBe(true);

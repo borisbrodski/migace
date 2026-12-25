@@ -13,6 +13,7 @@ This table lists every topic that both views have, with its two pages. A test, `
 |---|---|---|
 | The whole path | [Writing migrations](/docs/developer/) | [What MIG-Ace does to your database](/docs/host/) |
 | An upgrade without downtime | [Zero-downtime changes](/docs/zero-downtime/) | [Rolling upgrades in Kubernetes](/docs/host/kubernetes/) |
+| Running the script on a database | [Running migrations](/docs/running-migrations/) | [Upgrading from a command line](/docs/host/command-line/) |
 | A release with a mistake | [A release shipped a mistake](/docs/shipped-a-mistake/) | [An upgrade failed](/docs/host/upgrade-failed/) |
 
 ## The rules of a page of the host

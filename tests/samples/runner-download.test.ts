@@ -36,6 +36,19 @@ function done(program: string, args: string[], cwd: string): string {
     return out;
 }
 
+/** The page of the host that shows these commands, and its blocks that a run stands behind: each has the comment before it. */
+const PAGE = path.join(ROOT, 'website/src/pages/docs/host/command-line.md');
+const blocksOfThePage = (): string[] => (fs.existsSync(PAGE)
+    ? [...fs.readFileSync(PAGE, 'utf8').matchAll(/<!-- from the run of the download -->\n```text\n([^]*?)\n```/g)].map(([, text]) => text) : []);
+
+/**
+ * A line of the page or of the transcript without what differs between the page and a run: the address of the database,
+ * the user, the folder of the download, and the digits of a fingerprint.
+ */
+const withoutTheRun = (line: string) => line
+    .replace(/jdbc:postgresql:\/\/[^\s,]+/g, 'jdbc:…').replace(/\bs1:[0-9a-f]+…?/g, 's1:…')
+    .replace(/as the user [^\s.]+\./, 'as the user ….').replace(/[^\s]*migace-runner-[^/\\\s]+[/\\]migace-runner\.yaml/g, '…/migace-runner.yaml').trimEnd();
+
 describe('The download of the runner on a real PostgreSQL', () => {
     let server: TemporaryServer;
     /** The unpacked folder, and the scripts of the two releases of the sample, each with its two files next to it. */
@@ -185,5 +198,26 @@ describe('The download of the runner on a real PostgreSQL', () => {
         expect(state.database.phase).toBe(`finished ${state.script.fingerprint}`);
         expect(state.parts.filter(part => part.state === 'to run' || part.state === 'failed')).toEqual([]);
         expect(runner('check', '--connection', 'production').code).toBe(0);
+    });
+
+    // M9.6-AC-15: the commands of the page are run here, and what the page shows is what they printed.
+    test.runIf(blocksOfThePage().length > 0)('the page of the host shows commands of this run with lines that they printed, in their order', () => {
+        const blocks = blocksOfThePage();
+        expect(blocks.length).toBeGreaterThanOrEqual(7);
+        for (const block of blocks) {
+            const [command, ...lines] = block.split('\n').map(withoutTheRun);
+            // A command may be typed several times in a run, such as status: one of the times must have printed these lines.
+            const printed = transcript.filter(entry => entry.split('\n')[0] === command).map(entry => entry.split('\n').slice(1).map(withoutTheRun));
+            expect(printed.length, `the run typed no "${command}"`).toBeGreaterThan(0);
+            const found = printed.some(said => {
+                let from = 0;
+                return lines.every(line => {
+                    const at = said.indexOf(line, from);
+                    from = at + 1;
+                    return at >= 0;
+                });
+            });
+            expect(found, `no run of "${command}" printed these lines in this order:\n${lines.join('\n')}\n\nIt printed:\n${printed.map(said => said.join('\n')).join('\n--\n')}`).toBe(true);
+        }
     });
 });

@@ -84,6 +84,7 @@ export const docsNav: NavGroup[] = [
     audience: 'host',
     items: [
       { title: 'What MIG-Ace does to your database', href: '/docs/host/' },
+      { title: 'Upgrading from a command line', href: '/docs/host/command-line/' },
       { title: 'Rolling upgrades in Kubernetes', href: '/docs/host/kubernetes/' },
       { title: 'Rolling upgrades in OpenShift', href: '/docs/host/openshift/' },
       { title: 'An upgrade failed', href: '/docs/host/upgrade-failed/' },

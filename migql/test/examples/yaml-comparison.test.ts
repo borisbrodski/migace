@@ -20,7 +20,7 @@ function catalogueExamples(): Array<{ title: string, text: string }> {
 
 const examples = [
     ...catalogueExamples(),
-    ...websiteExamples().filter(example => example.kind !== 'settings' && !notBuiltYet(example)),
+    ...websiteExamples().filter(example => example.kind !== 'settings' && example.kind !== 'runner' && !notBuiltYet(example)),
 ];
 
 // M1-AC-30, M3.2-AC-10
