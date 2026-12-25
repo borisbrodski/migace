@@ -4,14 +4,14 @@
     {
       "name": "mig test: --output is ignored",
       "file": "cli/src/test-command.ts",
-      "text": "            writeScriptFiles(script, project, invocation, plan.ha);",
+      "text": "            writeScriptFiles(script, project, invocation, plan);",
       "replacement": "            writeFile(path.join(project.settings.folder, 'build/migace/migration-script-pg.sql'), script);"
     },
     {
       "name": "mig test: no fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "    writeFile(fingerprintFileOf(file),\n        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha), project.settings.get<string | undefined>('name'), schema,\n            releaseWith(project, fingerprint)));\n    return { file, fingerprint };",
-      "replacement": "    return { file, fingerprint };"
+      "text": "    writeFile(fingerprintFileOf(file),\n        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha), project.settings.get<string | undefined>('name'), schema,\n            releaseWith(project, fingerprint)));\n",
+      "replacement": ""
     },
     {
       "name": "mig test: the fingerprint file names the default script",

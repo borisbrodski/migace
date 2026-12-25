@@ -105,3 +105,36 @@ These are no disagreements, only readings. None needs an answer before the build
 - Flyway, environments in TOML: https://documentation.red-gate.com/flyway/reference/configuration/environments-namespace
 - Liquibase, the HashiCorp Vault extension: https://docs.liquibase.com/pro/user-guide/use-the-liquibase-hashicorp-vault-extension
 - Liquibase, the password parameter: https://docs.liquibase.com/oss/reference-guide-4-33/parameters/password
+
+## The build, first part: the file, the sources, the commands
+
+Built on 2026-12-25, in the Java runner (`clients/java`), with no new dependency:
+
+- `SmallYaml`: the part of YAML that the file needs, read by the runner itself. A test found a crash on a list entry without a value before any host did.
+- `RunnerFile`: `migace-runner.yaml`. A password in it, also inside the address, is refused with the four ways; the message does not repeat it.
+- `SecretSource`: file, environment variable, command, keyboard, and the real computer behind them. The output of a command is the password and goes nowhere else; its error output is shown. Of the output only the first line counts, because tools such as `pass` print notes after the password.
+- `Settings`: an option wins over the environment, the environment over the file. A file with one connection needs no name; a file with several does.
+- `Commands`: `init`, `config`, `status`, `start`, `finish`, `migrate`, `check`. A call with options alone, `java … Main --url …`, is what it was: its tests are unchanged and pass.
+
+Choices of the session, each small:
+
+- **A run without a keyboard and without `--yes` changes nothing** and ends with the exit code 2. The spec says that `--yes` answers for a pipeline; a pipeline that forgets it should not change a database by accident.
+- **A "no" at the keyboard** ends with the exit code 1 and the line "Nothing was changed."
+- **No default connection.** kubectl has a current context, and a default that points at production is how the wrong database gets changed. A file with exactly one connection is the one case without a name.
+- **An address from an option or the environment, without `--connection`, takes nothing of the file.** A run that names its database itself should not get the user or the password of another one.
+- **A file with a password that others can read is a warning, whoever owns it.** In a pod, a mounted secret has the mode 0644 unless the volume says `defaultMode: 0400`; the warning then comes at every run, and the page for hosts will say how to end it.
+
+## `status`: who knows what the script would do (question 156)
+
+`status` has to say what a script would still run, by phase, with the names of the parts. The runner cannot know that from the contract: a script is statements with labels, and the phases and the ledger are the script's own matter. Three ways were weighed:
+
+| Way | What changes | Why not, or why |
+|---|---|---|
+| A new marker in the script with a query | every script, and so every fingerprint; an older runner refuses the marker | too much for one command |
+| The parts in the fingerprint file | the file that every application reads at its start grows with the project, and its exact text is fixed in many tests | the check does not need it |
+| **A third file next to the script, `<script>.status.sql`, with one query that only reads** | `mig compile` and `mig test --output` write one file more; no script, no fingerprint and no fingerprint file changes | taken |
+
+The script generator writes the query (`statusQuery` in `databases/postgresql/src/script.ts`): the parts of the plan as values, joined with the ledger of the schema of the run, which is named at run time as in the question for the stored fingerprint. A schema without a ledger gives every part as `to run`, and is no error. The runner sends the parameter of the schema, the question of the start check and this query, and nothing else; it knows nothing of the ledger. The client contract describes the file.
+
+What `status` does not know: a part under `when` is listed as one to run, and the script may leave it out when it comes to it.
+

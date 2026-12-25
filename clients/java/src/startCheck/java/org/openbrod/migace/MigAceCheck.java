@@ -232,7 +232,32 @@ public final class MigAceCheck {
         }
     }
 
+    /**
+     * What the catalog says about the meta table ({@code there}, {@code empty}, {@code no ledger}, {@code no usage} or
+     * {@code no select}), and what the table holds under the keys of the check, in their order. Nothing is judged.
+     */
+    static final class Held {
+        final String ledger;
+        final String[] values;
+
+        Held(String ledger, String[] values) {
+            this.ledger = ledger;
+            this.values = values;
+        }
+    }
+
+    /** For a caller that describes a database and judges nothing, such as the status of the runner: asked on the connection of the check. */
+    Held look(String table) throws SQLException {
+        return ask(connection, table);
+    }
+
     private String[] read(Connection on, String table) throws SQLException {
+        Held held = ask(on, table);
+        judgeTheLedger(held.ledger, table);
+        return held.values;
+    }
+
+    private Held ask(Connection on, String table) throws SQLException {
         String[] held = new String[KEYS.size()];
         try (Statement statement = on.createStatement()) {
             // A statement that fails inside a transaction ends the transaction of the caller, and the check sets no
@@ -240,7 +265,10 @@ public final class MigAceCheck {
             statement.execute(question(table));
             try (ResultSet answer = statement.getResultSet()) {
                 answer.next();
-                judgeTheLedger(answer.getString(1), table);
+                String ledger = answer.getString(1);
+                if (!"there".equals(ledger)) {
+                    return new Held(ledger, held);
+                }
             }
             statement.execute("select key, value from " + (schema == null ? "" : quoted(schema) + ".") + quoted(table) + " where key in ('" + String.join("', '", KEYS) + "')");
             try (ResultSet rows = statement.getResultSet()) {
@@ -252,7 +280,7 @@ public final class MigAceCheck {
                 }
             }
         }
-        return held;
+        return new Held("there", held);
     }
 
     /**

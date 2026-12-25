@@ -112,6 +112,11 @@ final class FingerprintFile {
         return named == null ? fingerprint : named + " (" + fingerprint + ")";
     }
 
+    /** The release of a fingerprint, where the file names one. */
+    String releaseOf(String fingerprint) {
+        return releases.get(fingerprint);
+    }
+
     /**
      * The start of the names of the tables of the ledger. It becomes part of the name of a table in a statement, so
      * anything but a plain name is refused.

@@ -256,7 +256,7 @@ public final class Main {
     }
 
     /** Connects with the password of the call, which is read now, and lets `secrets` know it. */
-    private static Connection connect(Call call, Secrets secrets) throws SQLException, SecretSource.Refused, InterruptedException {
+    static Connection connect(Call call, Secrets secrets) throws SQLException, SecretSource.Refused, InterruptedException {
         String password = call.password.get();
         secrets.know(password);
         Properties properties = new Properties();

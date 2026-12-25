@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { DatabaseProvider } from '@openbrod/migace-core';
 import { compilePlan, generatedInsteadText, loadProject } from '@openbrod/migace-migql';
-import { fingerprintOf, PGLITE, writeScript } from '@openbrod/migace-postgresql';
+import { fingerprintOf, PGLITE, statusQuery, writeScript } from '@openbrod/migace-postgresql';
 import { compileCommand } from '../src/compile-command.js';
 import { bookshopCopy, folderWith, mig } from './support.js';
 
@@ -427,6 +427,20 @@ describe('The reference to the schema in the fingerprint file', () => {
         fs.writeFileSync(path.join(schemas, 'user.schema.json'), '{}\n');
         await mig(['compile'], { cwd: folder });
         expect(fs.readFileSync(path.join(schemas, 'user.schema.json'), 'utf8')).toBe('{}\n');
+    });
+
+    // M9.6-AC-08: the question of a runner about what the script would still do
+    test('the status query of the script is written next to it, as a file of its own that no application needs', async () => {
+        const folder = project();
+        const outside = folderWith({});
+
+        await mig(['compile', '--output', path.join(outside, 'script.sql')], { cwd: folder });
+
+        const plan = await compilePlan(await loadProject(folder));
+        expect(fs.readFileSync(path.join(outside, 'script.status.sql'), 'utf8')).toBe(`${statusQuery(plan)}\n`);
+        expect(fs.readdirSync(outside).sort()).toEqual(['script.json', 'script.sql', 'script.status.sql']);
+        // The fingerprint file is what it was: the check at the start of an application reads nothing new.
+        expect(Object.keys(fingerprintFile(path.join(outside, 'script.json')))).toEqual(['fingerprint', 'script', 'ledger-prefix', 'format']);
     });
 
     test('a file outside the project has none, and no schema is written for it', async () => {

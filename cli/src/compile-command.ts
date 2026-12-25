@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import type { Database, DatabaseProvider, Plan, PlanHa, SchemaModel } from '@openbrod/migace-core';
 import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readReleases, readSchemaFolder, RELEASED_PART } from '@openbrod/migace-migql';
 import { CHANGED_WITHOUT_EFFECT } from '@openbrod/migace-migql';
-import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
+import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, statusQuery, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation, type Option } from './command.js';
 import { atItsRelease, compatibleNamesOf, compatibleOf, haOf, ranBeforeRolling } from './ha.js';
 import { type Painter, painter } from './paint.js';
@@ -32,7 +32,7 @@ export function compileCommand(databases: DatabaseProvider): Command {
             compiled.notes.forEach(note => invocation.environment.stderr.write(`${note}\n`));
             const output = invocation.options.get('output') as string | undefined;
             const script = writeScript(plan);
-            const { file, fingerprint } = writeScriptFiles(script, project, invocation, plan.ha);
+            const { file, fingerprint } = writeScriptFiles(script, project, invocation, plan);
             const parts = plan.snippets.reduce((sum, snippet) => sum + snippet.parts.length, 0);
             invocation.environment.stdout.write([
                 `wrote ${shownPath(output ? invocation.environment.cwd : project.settings.folder, file)}`,
@@ -49,10 +49,11 @@ export function compileCommand(databases: DatabaseProvider): Command {
 export const OUTPUT: Option = { name: 'output', value: 'file', description: `The file of the script. Default: ${DEFAULT_SCRIPT} in the project folder.` };
 
 /**
- * Writes a script and, next to it, its fingerprint file: to the file of `--output`, or else into the build folder of
- * the project.
+ * Writes a script and, next to it, its fingerprint file and its status query: to the file of `--output`, or else into
+ * the build folder of the project. `plan` is the plan that the script was written from.
  */
-export function writeScriptFiles(script: string, project: Project, invocation: Invocation, ha?: PlanHa): { file: string, fingerprint: string } {
+export function writeScriptFiles(script: string, project: Project, invocation: Invocation, plan: Plan): { file: string, fingerprint: string } {
+    const ha = plan.ha;
     const output = invocation.options.get(OUTPUT.name) as string | undefined;
     const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);
     const fingerprint = fingerprintOf(script)!;
@@ -64,7 +65,16 @@ export function writeScriptFiles(script: string, project: Project, invocation: I
     writeFile(fingerprintFileOf(file),
         fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha), project.settings.get<string | undefined>('name'), schema,
             releaseWith(project, fingerprint)));
+    writeFile(statusFileOf(file), `${statusQuery(plan)}\n`);
     return { file, fingerprint };
+}
+
+/**
+ * The file with the question of a runner about what the script would still do on a database: the name of the script
+ * with `.status.sql` in place of `.sql`. A host's runner sends it for `status`; an application does not need it.
+ */
+export function statusFileOf(script: string): string {
+    return `${script.endsWith('.sql') ? script.slice(0, -'.sql'.length) : script}.status.sql`;
 }
 
 /** The file that gives the fingerprint of a script to an application: the name of the script with `.json` in place of `.sql`. */

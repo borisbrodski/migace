@@ -114,6 +114,9 @@ final class Commands {
             options.add(new String[] {"--wait", "runs the check again and again until the database suits the script"});
             options.add(new String[] {"--wait-timeout <s>", "with --wait: gives up after this many seconds, with the exit code 1"});
         }
+        if (command.equals("check") || command.equals("status")) {
+            options.add(new String[] {"--output <form>", "json: the result as one JSON object, for a program that reads it"});
+        }
         options.add(new String[] {"--help", "this text"});
         return options.toArray(new String[0][]);
     }
@@ -321,6 +324,14 @@ final class Commands {
         if (given.options.containsKey("install")) {
             call.parameters.put("install", "yes");
         }
+        boolean json = given.options.containsKey("output");
+        if (json && !given.options.get("output").equals("json")) {
+            err.println("--output takes json, not \"" + given.options.get("output") + "\".");
+            return 2;
+        }
+        if (command.equals("status")) {
+            return Status.of(call, settings, script, json, host);
+        }
         if (command.equals("check")) {
             call.check = true;
             call.wait = given.options.containsKey("wait");
@@ -332,7 +343,7 @@ final class Commands {
                     return 2;
                 }
             }
-            return Main.execute(call, host);
+            return json ? checkAsJson(call, host) : Main.execute(call, host);
         }
         if (!command.equals("migrate")) {
             call.parameters.put("phase", command);
@@ -360,6 +371,21 @@ final class Commands {
             }
         }
         return Main.execute(call, host);
+    }
+
+    /** M9.6-AC-11: the check for a program that reads its result: one object, with whether the database suits the script and what the check said. */
+    private static int checkAsJson(Main.Call call, Main.Host host) {
+        java.io.ByteArrayOutputStream said = new java.io.ByteArrayOutputStream();
+        PrintStream both = new PrintStream(said, true);
+        Main.Host quiet = new Main.Host(host.environment, both, both);
+        quiet.prompt = host.prompt;
+        quiet.cluster = host.cluster;
+        int code = Main.execute(call, quiet);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("suits", code == 0);
+        result.put("message", new String(said.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim());
+        host.out.println(Status.json(result));
+        return code;
     }
 
     /** The password of the run: from its source at every connect, and the keyboard only once. */

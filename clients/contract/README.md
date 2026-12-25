@@ -94,6 +94,21 @@ The keys stand in this order, with two spaces of indent, LF line ends and a line
 
 A message that names a release from this file names it with its fingerprint, `1.0.0 (s1:…)`, and never alone: two builds can carry the same version, and the fingerprint is what proves which script a build holds. Where the file has no name for a fingerprint, the fingerprint stands alone.
 
+## The status query
+
+A build writes a third file next to the script, with the name of the script and `.status.sql` in place of `.sql`. It holds one query that only reads. A runner that tells a host what a script would still do on a database sends it, after the parameter `schema` of the run, and prints its rows; it sends nothing else of the script. An application does not need the file, and a JAR does not carry it.
+
+The query gives one row for every part of the script, in the order of the script, with four texts:
+
+| Column | Meaning |
+|---|---|
+| `phase` | `start` or `finish` for a script with phases, `all` for one without. |
+| `snippet` | The name of the snippet. |
+| `part` | The name of the part. |
+| `state` | `done`: the ledger of the schema records its last step as done, also under a former name. `failed`: its last try failed or never ended. `retired`: the script does not run it. `to run`: everything else, also in a schema without a ledger. |
+
+The script writes the query, because only the script knows its ledger. A runner knows nothing of the tables of the ledger besides the meta table of the check.
+
 ## The check at the start of an application
 
 An application that does not run the script can still learn whether its schema is at the state of its build. It needs `usage` on the schema and `select` on the meta table, and nothing else. It reads four rows of the meta table, with a statement that it builds from the schema and the `ledger-prefix` of the fingerprint file:

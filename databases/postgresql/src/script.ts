@@ -144,6 +144,45 @@ where to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;
 }
 
 /**
+ * The query with which a runner asks, without a change, what the script would still do on a database: one row for
+ * every part of the script, in its order, with its phase (`all` in a script without phases) and its state there:
+ * `done`, `failed` for a part whose last try failed or never ended, `retired`, or `to run`. It is one plain query that
+ * only reads, in the schema of the run. A schema without a ledger has every part to run. The parts are values of the
+ * query, and the table of the ledger is named at run time, as in the question for the stored fingerprint.
+ *
+ * The build writes it into the fingerprint file: a runner sends it and needs to know nothing of the ledger.
+ */
+export function statusQuery(plan: Plan): string {
+    const parts = plan.snippets.flatMap(snippet => snippet.parts.map(part => ({
+        phase: plan.ha ? part.phase ?? 'start' : 'all', uid: snippet.uid, snippet: snippet.name, part: part.name,
+        names: [part.name, ...(part.formerNames ?? [])], retired: snippet.retired !== undefined || part.retired !== undefined,
+    })));
+    if (parts.length === 0) {
+        return 'select null::text as phase, null::text as snippet, null::text as part, null::text as state where false';
+    }
+    const table = `'${plan.ledgerPrefix}part_run'`;
+    // For every part that the ledger knows: whether its last step is done, and how its last try ended.
+    const tries = "select r.snippet_uid as uid, r.part, bool_or(r.state = 'done' and r.step = r.steps) as done, (array_agg(r.state order by r.id desc))[1] as last "
+        + 'from %1$I.%2$I r group by r.snippet_uid, r.part';
+    return `with run as (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema),
+ledger as (
+    select (xpath('/row/uid/text()', x))[1]::text as uid, (xpath('/row/part/text()', x))[1]::text as part,
+        (xpath('/row/done/text()', x))[1]::text as done, (xpath('/row/last/text()', x))[1]::text as last
+    from run, unnest(xpath('/table/row', case when to_regclass(format('%I.%I', run.run_schema, ${table})) is not null
+        then query_to_xml(format($migace_question$${tries}$migace_question$, run.run_schema, ${table}), false, false, '') end)) as x
+)
+select p.phase, p.snippet, p.part,
+    case when p.retired then 'retired'
+        when exists (select 1 from ledger l where l.uid = p.uid and l.part = any(p.names) and l.done = 'true') then 'done'
+        when exists (select 1 from ledger l where l.uid = p.uid and l.part = any(p.names) and l.last in ('failed', 'started')) then 'failed'
+        else 'to run' end as state
+from (values
+${parts.map((each, index) => `    (${index + 1}, ${literal(each.phase)}, ${literal(each.uid)}, ${literal(each.snippet)}, ${literal(each.part)}, ${list(each.names)}, ${each.retired})`).join(',\n')}
+) as p(ordinal, phase, uid, snippet, part, names, retired)
+order by p.ordinal`;
+}
+
+/**
  * The same question for a script with phases. The answer is the fingerprint at which nothing is left for the phase
  * of the run: for \`start\` the one that the database is started, finishing or finished at; for \`finish\` and for a
  * run without a phase the one that it is finished at. A database without a state of the phases is one that a script

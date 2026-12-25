@@ -22,7 +22,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-// M9.6-AC-02 to M9.6-AC-04: the sources of a password on the computer of the test, with its real files and processes
+// M9.6-AC-02, M9.6-AC-03, M9.6-AC-04: the sources of a password on the computer of the test, with its real files and processes
 class RealComputerTest {
 
     private static final String SECRET = "s3cret-of-the-test";
