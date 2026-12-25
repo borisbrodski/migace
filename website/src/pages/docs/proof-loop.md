@@ -117,6 +117,21 @@ at 1.2.1   run again: nothing left to do                    ok
 
 A project without a release has no such upgrade. Where the newest release itself shipped a part that fails on the rows of the baseline, and your working tree holds the [repair](/docs/fixing-mistakes/), the release cannot be reached this way: a note says that this upgrade is not proven, and the proof from the baseline stands. After two release lines there are two newest releases, and each is a start. With [rolling upgrades](/docs/zero-downtime/), the walk from a release that can be running is this upgrade, in two phases.
 
+### A database where the release failed
+
+A release can ship a part that fails on rows that the proof did not know. When you repair such a part, `mig test` upgrades one more database: one on which the release stopped at that part.
+
+```text
+broken     broken at 20261201-0900-book-copies, part fill-… ok
+  broken at 20261201-0900-book-copies, part fill-copies: the release 1.5.0 on baseline 1.0.0
+broken     migrated: 1 snippet, 1 part                      ok
+broken     test data: no rows                               ok
+broken     compared: A = B                                  ok
+broken     run again: nothing left to do                    ok
+```
+
+You declare nothing for it. The proof finds the released parts that your working tree changed or retired, and builds the database from the release files: the parts before ran as the release shipped them, and the part is recorded as failed. Then your script runs on it in full. [A release shipped a mistake](/docs/shipped-a-mistake/) goes through the whole case.
+
 ### Moving the baseline
 
 When no store is on 1.0.0 any more, the baseline moves forward, to a later release. That happens rarely, perhaps once in two years.

@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { docsNav, pathOf } from '../../website/src/lib/nav.js';
-import { DOCS, docsPages } from './pages.js';
+import { DOCS, docsPages, loadNav } from './pages.js';
+
+const { docsNav, pathOf } = await loadNav();
 
 const pages = docsPages();
 

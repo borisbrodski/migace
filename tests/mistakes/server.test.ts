@@ -6,6 +6,7 @@ import { afterAll, describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@openbrod/migace-core';
 import { hasJdk, programArguments, programStarted } from '../../migql/test/server/java-program.js';
 import { useServer } from '../../migql/test/server/support.js';
+import { missingLine, pageBlocks } from './pages.js';
 import { type Base, baseProject, type Built, type Project, scenarioProject } from './project.js';
 import { type Expected, type Installation, INSTALLATIONS, type Scenario } from './scenario.js';
 import { scenarios } from './scenarios.js';
@@ -51,6 +52,11 @@ class Transcript {
 
     installation(name: string): void {
         fs.appendFileSync(this.file, `\n\n== ${name}\n`);
+    }
+
+    /** What was typed and printed for one installation, so far. */
+    of(installation: string): string {
+        return fs.readFileSync(this.file, 'utf8').split(/\n\n== /).find(section => section.startsWith(`${installation}\n`)) ?? '';
     }
 
     typed(command: string, printed: string): void {
@@ -233,6 +239,14 @@ describe.skipIf(!hasJdk).each(all.map(scenario => [scenario.name, scenario] as c
         const again = await runner(transcript, database, project.F);
         expect(again.code, again.said).toBe(0);
     });
+
+    // M7.18-AC-11: the commands and the messages of the pages of the guide are those of a played installation.
+    test.each(pageBlocks().filter(block => block.scenario === scenario.name && (INSTALLATIONS as readonly string[]).includes(block.what)))(
+        'prints what the guide shows for the installation $what', async ({ what, text, page }) => {
+            const { transcript } = await madeFor(scenario);
+
+            expect(missingLine(text, transcript.of(what)), `${page}:\n${text}\n\nThe transcript of ${what}:\n${transcript.of(what)}`).toBeUndefined();
+        });
 });
 
 test('there is at least one scenario', () => {

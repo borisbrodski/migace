@@ -48,6 +48,11 @@ repair:
         - fill-copies:
             do: update book set copies_for_100 = 10000 / price_cents where price_cents > 0
 
+      testdata-before:
+        - table: book
+          fill: all
+          row: { title: 'A free leaflet', price_cents: 0 }
+
       testdata:
         - table: book
           fill: all

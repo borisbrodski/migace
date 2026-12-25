@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
+import { missingLine, pageBlocks } from './pages.js';
 import { type Base, baseProject, type Proofs, RELEASES, scenarioProject } from './project.js';
 import type { Scenario } from './scenario.js';
 import { scenarios } from './scenarios.js';
@@ -67,6 +68,30 @@ describe.concurrent.each(scenarios().map(scenario => [scenario.name, scenario] a
         const { ofRepair } = await proofsOf(scenario);
 
         expect(ofRepair.out).not.toMatch(/^broken /m);
+    });
+});
+
+// M7.18-AC-11: the pages of the guide show what a scenario has and what its proof prints.
+describe('The pages of the guide about a release with a mistake', () => {
+    const named = new Map(scenarios().map(scenario => [scenario.name, scenario]));
+    const blocks = pageBlocks().filter(block => named.has(block.scenario));
+    const snippetOf = (files: Record<string, string>) => Object.values(files).join('\n').trimEnd();
+
+    test.each(blocks.filter(block => block.what === 'the mistake' || block.what === 'the repair'))('show the snippet of the scenario $scenario as it is: $what', ({ scenario, what, text }) => {
+        const { mistake, repair } = named.get(scenario)!;
+
+        expect(text).toBe(snippetOf(what === 'the mistake' ? mistake.write : repair.write));
+    });
+
+    test.each(blocks.filter(block => block.what === 'the proof of the repair'))('show lines that the proof of the repair of $scenario prints', async ({ scenario, text }) => {
+        const { ofRepair } = await proofsOf(named.get(scenario)!);
+
+        expect(missingLine(text, ofRepair.out), ofRepair.out).toBeUndefined();
+    });
+
+    test.runIf(process.env.MISTAKES_ONLY === undefined && pageBlocks().length > 0)('name only scenarios that exist, and show a mistake, a repair and its proof', () => {
+        expect(pageBlocks().filter(block => !named.has(block.scenario))).toEqual([]);
+        expect(blocks.map(block => block.what)).toEqual(expect.arrayContaining(['the mistake', 'the repair', 'the proof of the repair']));
     });
 });
 

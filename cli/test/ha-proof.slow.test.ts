@@ -406,6 +406,18 @@ describe('The walks of mig test', () => {
         expect(code).toBe(0);
     });
 
+    test('fail at their start for a baseline that cannot be loaded', async () => {
+        const folder = await atFirstRelease();
+        const [dump] = fs.readdirSync(path.join(folder, 'baselines/1.0.0')).filter(name => name.endsWith('.sql'));
+        fs.appendFileSync(path.join(folder, 'baselines/1.0.0', dump), '\nselect from a table that is not there;\n');
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(walks(stdout)).toEqual([failed('ha 1.0.0', 'loaded from baselines/1.0.0/')]);
+        expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 1 baseline failed, and 1 of 1 walk of a rolling upgrade failed.');
+    });
+
     test('leave their databases in the folder of --dump, one per walk', async () => {
         const folder = await atSecondRelease();
 

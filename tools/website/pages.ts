@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
 
 export const DOCS = fileURLToPath(new URL('../../website/src/pages/docs', import.meta.url));
 
@@ -34,3 +36,31 @@ export function sentencesOf(prose: string): string[] {
     return prose.split(/\n\s*\n|\n(?=[-|#]|\d+\. )/).flatMap(block => block.replace(/\s+/g, ' ').split(/(?<=[.:?!])\s+(?=[A-Z*`[(])|\s*\|\s*/))
         .map(sentence => sentence.replace(/^[-#*\d. ]+(?=\S)/, match => (match.includes('**') ? '**' : '')).trim()).filter(sentence => sentence !== '' && !/^-+$/.test(sentence));
 }
+
+/** An entry of the navigation of the website, and a group of them for one kind of reader. */
+export interface NavItem { title: string, href: string }
+export interface NavGroup { title: string, audience: 'developer' | 'host' | 'both', items: NavItem[] }
+
+/** What the navigation of the website exports, as far as the tests ask it. */
+export interface Nav {
+    docsNav: NavGroup[];
+    pathOf(audience: 'developer' | 'host'): NavItem[];
+}
+
+/**
+ * The navigation of the website, `website/src/lib/nav.ts`. The website is a project of its own, with its own install
+ * and a tsconfig that names a package of that install; a computer that runs the tests of the tools has neither. So the
+ * file is not imported: its text is turned into JavaScript here, which needs no settings, and that is loaded.
+ */
+export async function loadNav(): Promise<Nav> {
+    const source = fileURLToPath(new URL('../../website/src/lib/nav.ts', import.meta.url));
+    const { outputText } = ts.transpileModule(fs.readFileSync(source, 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-nav-'));
+    try {
+        fs.writeFileSync(path.join(folder, 'nav.mjs'), outputText);
+        return await import(pathToFileURL(path.join(folder, 'nav.mjs')).href) as Nav;
+    } finally {
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
+}
+

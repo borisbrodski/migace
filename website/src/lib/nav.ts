@@ -54,6 +54,7 @@ export const docsNav: NavGroup[] = [
     items: [
       { title: 'Releases and branches', href: '/docs/releases-and-branches/' },
       { title: 'Fixing mistakes', href: '/docs/fixing-mistakes/' },
+      { title: 'A release shipped a mistake', href: '/docs/shipped-a-mistake/' },
       { title: 'Running migrations', href: '/docs/running-migrations/' },
       { title: 'New and existing databases', href: '/docs/first-run/' },
     ],
@@ -85,6 +86,7 @@ export const docsNav: NavGroup[] = [
       { title: 'What MIG-Ace does to your database', href: '/docs/host/' },
       { title: 'Rolling upgrades in Kubernetes', href: '/docs/host/kubernetes/' },
       { title: 'Rolling upgrades in OpenShift', href: '/docs/host/openshift/' },
+      { title: 'An upgrade failed', href: '/docs/host/upgrade-failed/' },
     ],
   },
   {

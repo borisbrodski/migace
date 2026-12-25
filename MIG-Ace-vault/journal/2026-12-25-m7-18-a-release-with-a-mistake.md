@@ -187,3 +187,21 @@ The part of a scenario that needs no server is `tests/mistakes/proof.slow.test.t
 - **A `when` must be false again after the run.** The repair of `mandatory-price-class` had a new snippet under `when: column book.price_class exists`. On a database that was never at the release, the condition is false when the snippet comes, so the part is left out, and true in the next run, so the part runs then. The proof says "the second run did something". The condition that fits is `column book.price_class is nullable`: true only between the two parts of the mistake. This goes into the guide page.
 - **An edit of `expect-rows` alone needs no `changed`,** and one that is given has no effect and gets a warning. The scenario `expect-rows-cancel` lost the line.
 
+## AC-11: the two pages of the guide
+
+- For developers: `website/src/pages/docs/shipped-a-mistake.md`, "A release shipped a mistake": the mistake, the three installations, the repair, what the proof does with it, what each installation prints, the kinds of repair, the rule for a `when`, and where the rows go.
+- For hosts: `website/src/pages/docs/host/upgrade-failed.md`, "An upgrade failed": what they see, that the old version goes on, what to tell the developers, the two steps of the upgrade to the repair, and the case that they repaired the rows themselves.
+
+Both show the scenario `divide-by-zero`. A block of code that the scenario stands behind has the comment `<!-- scenario divide-by-zero: <what> -->` before it. The slow test compares the two snippets word for word and finds the lines of the proof in what `mig test` printed; the server test finds the commands and the lines of the runner in the transcript of the installation, in their order. The connection of the runner, a time and the digits of a fingerprint or a checksum may differ (`tests/mistakes/pages.ts`, with tests in `tools/mistakes/`).
+
+The repair of that scenario got a row of `testdata-before` with the price 0: the mistake as a test, as the page tells the developer to write it.
+
+`tests/mistakes/README.md` says how to add a scenario in ten minutes, with the whole form.
+
+## The workflow after the first push of M7.18
+
+Two things failed there, and both are corrected:
+
+- **A test of the tools imported a file of the website** (`website/src/lib/nav.ts`, the navigation, for M10.1). The website is a project with its own install, and its tsconfig names a package of that install, which a computer that runs the tests of the tools does not have. The test now turns the text of the file into JavaScript itself (`loadNav` in `tools/website/pages.ts`). Tried with the install of the website moved away.
+- **On Windows the coverage of statements was 98.98 %,** below the limit of 99 %. Windows covers about four statements fewer than Linux. Ten tests were added for paths of the proof that had none: the list of repaired parts as a unit, a path that fails at its last step, a baseline that cannot be loaded for a path and for a walk.
+

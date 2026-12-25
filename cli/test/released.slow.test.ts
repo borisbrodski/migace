@@ -304,6 +304,30 @@ describe('mig test --path with releases', () => {
         expect(steps(stdout).at(-1)).toBe('Not proven: the path failed at step 1 of 2, 1.1.0.');
     });
 
+    test('fails at its last step when the script of the working tree leaves another schema than schema/', async () => {
+        const folder = await project();
+        // A column that no snippet adds.
+        write(folder, TABLES, orders('ship_by date', 'gift boolean', 'wrapped boolean'));
+
+        const { code, stdout } = await run(['test', '--path', '1.1.0'], folder);
+
+        expect(code).toBe(1);
+        expect(steps(stdout).filter(line => line.startsWith('tree')).at(-1)).toBe(failed('tree', 'compared: 1 difference'));
+        expect(steps(stdout).at(-1)).toBe('Not proven: the path failed at step 2 of 2, the working tree.');
+    });
+
+    test('stops before its first step when the baseline cannot be loaded', async () => {
+        const folder = await project();
+        const [dump] = fs.readdirSync(path.join(folder, 'baselines/1.0.0')).filter(name => name.endsWith('.sql'));
+        fs.appendFileSync(path.join(folder, 'baselines/1.0.0', dump), '\nselect from a table that is not there;\n');
+
+        const { code, stdout } = await run(['test', '--path', '1.1.0'], folder);
+
+        expect(code).toBe(1);
+        expect(steps(stdout)[0]).toBe(failed('1.0.0', 'loaded from baselines/1.0.0/'));
+        expect(steps(stdout).at(-1)).toBe('Not proven: the baseline 1.0.0 could not be loaded.');
+    });
+
     // M7.11-AC-09
     test('stops at a release whose file is of the form before and names the way to add what it lacks', async () => {
         const folder = await project();
