@@ -138,6 +138,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 129 The limits of the rename in two phases | (a), (b), (c) and (e) are accepted as built: the columns it refuses, the default that moves at `finish`, the new column that wins, the triggers that fire for the copy. (d) becomes stricter: a check constraint or an index on an expression is not copied by replacing the name in its text; the rename refuses such a column and says that the author writes those parts by hand. A plain `unique` in place of a unique constraint with an option stays, with a warning that names the option that is lost. |
 
+| 130 The order of a rename | The owner's order: add the column, create the indexes and the unique constraints, then copy the data in portions. The indexes are built on the column while it is still empty. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
