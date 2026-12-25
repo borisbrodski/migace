@@ -1,0 +1,203 @@
+{
+  "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*SmallYamlTest\" --tests \"*RunnerFileTest\" --tests \"*SecretSourceTest\" --tests \"*RealComputerTest\" --tests \"*SettingsTest\" --tests \"*MainCommandsTest\" --tests \"*EncryptionNoteTest\"",
+  "breaks": [
+    {
+      "name": "file: a password in the address is taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/RunnerFile.java",
+      "text": "        if (!Main.Secrets.hideIn(url).equals(url)) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "file: the word ask in quotes is the keyboard",
+      "file": "clients/java/src/main/java/org/openbrod/migace/RunnerFile.java",
+      "text": "if (node instanceof SmallYaml.Text && !((SmallYaml.Text) node).quoted && ((SmallYaml.Text) node).value.equals(\"ask\")) {",
+      "replacement": "if (node instanceof SmallYaml.Text && ((SmallYaml.Text) node).value.equals(\"ask\")) {"
+    },
+    {
+      "name": "file: two sources of a password are taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/RunnerFile.java",
+      "text": "        if (source.entries.size() != 1) {",
+      "replacement": "        if (source.entries.size() < 1) {"
+    },
+    {
+      "name": "file: an unknown key of a connection is taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/RunnerFile.java",
+      "text": "            if (!KEYS.contains(key)) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "file: a command as a text is taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/RunnerFile.java",
+      "text": "        if (!(command instanceof SmallYaml.Sequence)) {\n            throw at(source.lineOf(\"command\"), \"\\\"command\\\" is a text. \" + A_COMMAND);\n        }",
+      "replacement": "        if (!(command instanceof SmallYaml.Sequence)) {\n            return SecretSource.command(java.util.Arrays.asList(((SmallYaml.Text) command).value.split(\" \")));\n        }"
+    },
+    {
+      "name": "secret: the error output of a command is not shown",
+      "file": "clients/java/src/main/java/org/openbrod/migace/SecretSource.java",
+      "text": "                computer.show(line);\n",
+      "replacement": ""
+    },
+    {
+      "name": "secret: the exit code of a command does not count",
+      "file": "clients/java/src/main/java/org/openbrod/migace/SecretSource.java",
+      "text": "        if (ran.exitCode != 0) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "secret: the whole output of a command is the password",
+      "file": "clients/java/src/main/java/org/openbrod/migace/SecretSource.java",
+      "text": "        String password = firstLine(ran.output, true);",
+      "replacement": "        String password = ran.output;"
+    },
+    {
+      "name": "secret: no warning for a file that others can read",
+      "file": "clients/java/src/main/java/org/openbrod/migace/SecretSource.java",
+      "text": "        if (computer.othersCanRead(name)) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "secret: an empty variable is a password",
+      "file": "clients/java/src/main/java/org/openbrod/migace/SecretSource.java",
+      "text": "                if (value == null || value.isEmpty()) {",
+      "replacement": "                if (value == null) {"
+    },
+    {
+      "name": "secret: the message of a failed command repeats its output",
+      "file": "clients/java/src/main/java/org/openbrod/migace/SecretSource.java",
+      "text": "            throw new Refused(what + \"ended with the exit code \" + ran.exitCode + \".\");",
+      "replacement": "            throw new Refused(what + \"ended with the exit code \" + ran.exitCode + \": \" + ran.output);"
+    },
+    {
+      "name": "settings: the environment wins over an option",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Settings.java",
+      "text": "        if (options.get(option) != null) {",
+      "replacement": "        if (options.get(option) != null && environment.get(variable) == null) {"
+    },
+    {
+      "name": "settings: the file wins over the environment",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Settings.java",
+      "text": "            user != null || connection.user == null ? user : new Value<>(connection.user, connection.from(\"user\")),",
+      "replacement": "            connection.user == null ? user : new Value<>(connection.user, connection.from(\"user\")),"
+    },
+    {
+      "name": "settings: a file with one connection needs its name",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Settings.java",
+      "text": "            if (names.size() != 1) {",
+      "replacement": "            if (names.size() != 0) {"
+    },
+    {
+      "name": "settings: an address of an option takes the rest of a connection",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Settings.java",
+      "text": "        if (address != null && named == null) {",
+      "replacement": "        if (address != null && named == null && options.get(\"config\") != null) {"
+    },
+    {
+      "name": "commands: a dry run sends",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "        if (given.options.containsKey(\"dry-run\")) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "commands: a no runs all the same",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "                out.println(\"Nothing was changed.\");\n                return 1;\n",
+      "replacement": "                out.println(\"Nothing was changed.\");\n"
+    },
+    {
+      "name": "commands: --yes is not needed without a keyboard",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "        if (!given.options.containsKey(\"yes\")) {",
+      "replacement": "        if (!given.options.containsKey(\"yes\") && host.confirm != null) {"
+    },
+    {
+      "name": "commands: the question of finish does not say that nobody checks",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "(nobodyChecks ? Main.NOBODY_CHECKS + \" \" : \"\") + \"Go on?\"",
+      "replacement": "\"Go on?\""
+    },
+    {
+      "name": "commands: the sentence is said in the question and again in the run",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "            call.toldThatNobodyChecks = nobodyChecks;\n",
+      "replacement": ""
+    },
+    {
+      "name": "commands: the keyboard is asked at every connect",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "                if (!asked[0]) {",
+      "replacement": "                if (true) {"
+    },
+    {
+      "name": "commands: a check as JSON sends the script",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "        if (command.equals(\"check\")) {\n            call.check = true;",
+      "replacement": "        if (command.equals(\"check\")) {\n            call.check = !json;"
+    },
+    {
+      "name": "commands: the script of the folder of the download is not looked for",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "            : Files.isRegularFile(host.here.resolve(SCRIPT)) || host.home == null ? host.here.resolve(SCRIPT) : host.home.resolve(SCRIPT);",
+      "replacement": "            : host.here.resolve(SCRIPT);"
+    },
+    {
+      "name": "commands: this computer gets the note about encryption",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "!Arrays.asList(\"localhost\", \"127.0.0.1\", \"::1\").contains(host)",
+      "replacement": "true"
+    },
+    {
+      "name": "commands: sslmode=prefer counts as encrypted",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "Arrays.asList(\"sslmode=require\", \"sslmode=verify-ca\", \"sslmode=verify-full\").contains(mode)",
+      "replacement": "Arrays.asList(\"sslmode=prefer\", \"sslmode=require\", \"sslmode=verify-ca\", \"sslmode=verify-full\").contains(mode)"
+    },
+    {
+      "name": "status: the query is sent to an empty database",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "                if (query != null && !held.ledger.equals(\"empty\")) {",
+      "replacement": "                if (query != null) {"
+    },
+    {
+      "name": "status: a failed part is not one to run",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "            return state.equals(\"to run\") || state.equals(\"failed\");",
+      "replacement": "            return state.equals(\"to run\");"
+    },
+    {
+      "name": "status: an unfinished phase is not named",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "            boolean unfinished = phase != null && !phase.startsWith(\"finished \") && afterTheWord(phase).equals(file.fingerprint);",
+      "replacement": "            boolean unfinished = false;"
+    },
+    {
+      "name": "status: the schema of the run is not set in the session",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "                        statement.execute(\"select set_config('migace.schema', '\" + schema.replace(\"'\", \"''\") + \"', false)\");",
+      "replacement": "                        statement.getClass();"
+    },
+    {
+      "name": "status: a ledger that may not be read is no error",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "                if (held.ledger.startsWith(\"no usage\") || held.ledger.startsWith(\"no select\")) {",
+      "replacement": "                if (false) {"
+    },
+    {
+      "name": "yaml: a key twice is taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/SmallYaml.java",
+      "text": "            if (entries.containsKey(key)) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "yaml: a tab at the start of a line is taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/SmallYaml.java",
+      "text": "            if (indent < line.length() && line.charAt(indent) == '\\t') {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "yaml: a comment sign inside quotes ends the text",
+      "file": "clients/java/src/main/java/org/openbrod/migace/SmallYaml.java",
+      "text": "                } else if (sign == quote) {\n                    return value.toString();",
+      "replacement": "                } else if (sign == quote || sign == '#') {\n                    return value.toString();"
+    }
+  ]
+}

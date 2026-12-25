@@ -148,7 +148,11 @@ A command on a database writes a note, once, when its address is one of PostgreS
 | AC-14 the unpacked archive on a real PostgreSQL | built; it ran on Linux on the computer of the session, and the workflow has to show the other two systems |
 | AC-15 the page | built |
 
-Also still to do: the series of deliberate breaks for the tests of M9.6 that were written with their code in one step (the commands and `status`).
+## The tests, proven by breaks
+
+Forty-three deliberate breaks, in a copy of the repository: `tools/break-series/breaks/m9-6-runner.json` (the file, the sources of a password, the settings, the commands, `status` and the reader of YAML in the Java runner, 33) and `m9-6-build.json` (the status query, the file that the build writes, and the schema, 10). All were noticed at the first run. One more went into the file of the Gradle plugin, `m9-3-gradle-plugin.json`: the JAR carries the status query.
+
+Not broken on purpose: the test of the download on a real server and its check of the page, which need a staged build and a server; they are proven by the three mistakes that the first runs found.
 
 ## What was left out that a host of a large installation would ask for first
 

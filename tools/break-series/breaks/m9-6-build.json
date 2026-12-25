@@ -1,0 +1,65 @@
+{
+  "command": "cd migql && npx vitest run test/script/status-query.test.ts && cd ../cli && npx vitest run test/compile.test.ts test/schemas-files.test.ts test/schemas-command.test.ts",
+  "breaks": [
+    {
+      "name": "status query: a former name is not followed",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        names: [part.name, ...(part.formerNames ?? [])], retired:",
+      "replacement": "        names: [part.name], retired:"
+    },
+    {
+      "name": "status query: a retired part is one to run",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "retired: snippet.retired !== undefined || part.retired !== undefined,\n    })));\n    if (parts.length === 0) {",
+      "replacement": "retired: false,\n    })));\n    if (parts.length === 0) {"
+    },
+    {
+      "name": "status query: every part is of the phase start",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "phase: plan.ha ? part.phase ?? 'start' : 'all', uid: snippet.uid,",
+      "replacement": "phase: plan.ha ? 'start' : 'all', uid: snippet.uid,"
+    },
+    {
+      "name": "status query: a failed try is not seen",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "l.last in ('failed', 'started')) then 'failed'",
+      "replacement": "l.last in ('never')) then 'failed'"
+    },
+    {
+      "name": "status query: the ledger is read where there is none",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "case when to_regclass(format('%I.%I', run.run_schema, ${table})) is not null\n        then query_to_xml(",
+      "replacement": "case when true\n        then query_to_xml("
+    },
+    {
+      "name": "status query: the parts are in the order of their names",
+      "file": "databases/postgresql/src/script.ts",
+      "text": ") as p(ordinal, phase, uid, snippet, part, names, retired)\norder by p.ordinal`;",
+      "replacement": ") as p(ordinal, phase, uid, snippet, part, names, retired)\norder by p.part`;"
+    },
+    {
+      "name": "compile: no status file is written",
+      "file": "cli/src/compile-command.ts",
+      "text": "    writeFile(statusFileOf(file), `${statusQuery(plan)}\\n`);\n",
+      "replacement": ""
+    },
+    {
+      "name": "schema: a password in the address is taken",
+      "file": "cli/src/schemas.ts",
+      "text": "                        not: { anyOf: [{ pattern: '[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]=[^&;\\\\s]' }, { pattern: '://[^/:@\\\\s]*:[^@/\\\\s]*@' }] },\n",
+      "replacement": ""
+    },
+    {
+      "name": "schema: two sources of a password are taken",
+      "file": "cli/src/schemas.ts",
+      "text": "                                maxProperties: 1,\n",
+      "replacement": ""
+    },
+    {
+      "name": "schema: a password as a text is taken",
+      "file": "cli/src/schemas.ts",
+      "text": "                            { const: 'ask', description: 'The password is asked for at the keyboard.' },",
+      "replacement": "                            { type: 'string', description: 'The password is asked for at the keyboard.' },"
+    }
+  ]
+}
