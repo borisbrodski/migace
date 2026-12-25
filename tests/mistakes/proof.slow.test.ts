@@ -1,0 +1,75 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterAll, describe, expect, test } from 'vitest';
+import { type Base, baseProject, type Proofs, RELEASES, scenarioProject } from './project.js';
+import type { Scenario } from './scenario.js';
+import { scenarios } from './scenarios.js';
+
+/**
+ * The part of every scenario that needs no server: what `mig test` says about the project with the mistake, and about
+ * the project with the repair. The installations themselves are played on a real PostgreSQL by `server.test.ts`.
+ */
+const folders: string[] = [];
+const temporaryFolder = () => folders[folders.push(fs.mkdtempSync(path.join(os.tmpdir(), 'migace-mistake-proof-'))) - 1];
+
+afterAll(() => {
+    folders.forEach(folder => fs.rmSync(folder, { recursive: true, force: true }));
+});
+
+const bases = new Map<boolean, Promise<Base>>();
+const proofs = new Map<string, Promise<Proofs>>();
+
+function proofsOf(scenario: Scenario): Promise<Proofs> {
+    if (!proofs.has(scenario.name)) {
+        proofs.set(scenario.name, (async () => {
+            if (!bases.has(scenario.ha)) {
+                bases.set(scenario.ha, baseProject(temporaryFolder(), scenario.ha));
+            }
+            return (await scenarioProject(scenario, await bases.get(scenario.ha)!, temporaryFolder(), true)).proofs!;
+        })());
+    }
+    return proofs.get(scenario.name)!;
+}
+
+describe.concurrent.each(scenarios().map(scenario => [scenario.name, scenario] as const))('The scenario %s', (_, scenario) => {
+    // M7.18-AC-01: the team did not see the mistake.
+    test('is one that the proof of the release with the mistake did not show', async () => {
+        const { ofMistake } = await proofsOf(scenario);
+
+        expect(ofMistake.code, `${ofMistake.err}${ofMistake.out}`).toBe(0);
+    });
+
+    test('has a repair that is proven, without a warning about the snippets of the scenario', async () => {
+        const { ofRepair } = await proofsOf(scenario);
+
+        expect(ofRepair.code, `${ofRepair.err}${ofRepair.out}`).toBe(0);
+        const own = [...Object.keys(scenario.mistake.write), ...Object.keys(scenario.repair.write)];
+        expect(ofRepair.err.split('\n').filter(line => own.some(file => line.startsWith(`${file}:`)))).toEqual([]);
+    });
+
+    // M7.18-AC-08: the proof plays the broken installation by itself, and the author declares nothing.
+    test.skipIf(scenario.repairKind === 'next-release')('has a repair whose proof upgrades a database that is broken at the part of the mistake', async () => {
+        const { ofRepair } = await proofsOf(scenario);
+        const { snippet, part } = scenario.mistake.fails;
+        const newest = scenario.between ? RELEASES.M : RELEASES.R;
+
+        const lines = ofRepair.out.split('\n');
+        const start = lines.indexOf(`  broken at ${snippet}, part ${part}: the release ${newest} on baseline 1.0.0`);
+        expect(start, ofRepair.out).toBeGreaterThan(0);
+        expect(lines.slice(start + 1).filter(line => /^\S/.test(line)).slice(0, 4).map(line => line.replace(/ {2,}/g, '  '))).toEqual([
+            expect.stringMatching(/^broken {2}migrated: \d+ snippets?, \d+ parts? {2}ok$/), expect.stringMatching(/^broken {2}test data: .* {2}ok$/),
+            'broken  compared: A = B  ok', 'broken  run again: nothing left to do  ok',
+        ]);
+    });
+
+    test.runIf(scenario.repairKind === 'next-release')('has no repair, so its proof makes no upgrade of a broken database', async () => {
+        const { ofRepair } = await proofsOf(scenario);
+
+        expect(ofRepair.out).not.toMatch(/^broken /m);
+    });
+});
+
+test('there is at least one scenario', () => {
+    expect(scenarios().length).toBeGreaterThan(0);
+});

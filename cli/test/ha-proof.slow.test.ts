@@ -521,11 +521,12 @@ describe('The views and functions of a release', () => {
     });
 });
 
-// M7.11-AC-06: the way to the release runs the snippets as the release shipped them
+// M7.11-AC-06: the way to the release runs the snippets as the release shipped them. M7.18-AC-10: what the report says then.
 describe('A release that shipped a part which fails on the rows of the baseline', () => {
-    test('fails its walk on the way to the release, with the part and the place; the walk of the release before it goes on', async () => {
-        const BAD = '20260518-1000-order-total';
-        const bad = (divisor: number, ...more: string[]) => snippet(BAD, ['01JG0000000000000000000018', ...more].join('\n'), ...part('halve', `update orders set total = total / ${divisor}`));
+    const BAD = '20260518-1000-order-total';
+    const bad = (divisor: number, ...more: string[]) => snippet(BAD, ['01JG0000000000000000000018', ...more].join('\n'), ...part('halve', `update orders set total = total / ${divisor}`));
+
+    test('gets no walk when the working tree changed that part: no database is at the release with such rows, the report says so, and the upgrade of a broken database stands in', async () => {
         const folder = await atFirstRelease();
         write(folder, file(BAD), bad(0));
         expect((await run(['release', '1.1.0', '--ha-relevant'], folder)).code).toBe(0);
@@ -533,10 +534,36 @@ describe('A release that shipped a part which fails on the rows of the baseline'
 
         const { code, stdout } = await run(['test'], folder);
 
-        expect(code).toBe(1);
-        expect(walks(stdout).filter(line => line.startsWith('ha 1.1.0'))).toEqual([failed('ha 1.1.0', 'at 1.1.0: stopped')]);
-        expect(stdout).toContain(`  ✗ ${BAD}, part halve failed on the way from the baseline 1.0.0 to the release 1.1.0\n`);
+        expect(walks(stdout).filter(line => line.startsWith('ha 1.1.0'))).toEqual([]);
+        expect(stdout).toContain(`note: the walk from the release 1.1.0 is not made: the state of the release cannot be built on the baseline 1.0.0, as the release files have it. ${BAD}, part halve failed: division by zero. `
+            + 'The working tree changed or retired this part, so its upgrade failed wherever the rows are like these, and no such database is at the release. '
+            + `The upgrade of a database that is broken at this part stands in for the walk: the steps "broken at ${BAD}, part halve" of this report.\n`);
+        expect(steps(stdout).filter(line => line.startsWith('broken ')).at(-1)).toBe(ok('broken', 'run again: nothing left to do'));
         expect(walks(stdout).filter(line => line.startsWith('ha 1.0.0')).at(-1)).toBe(ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'));
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline and 1 walk of a rolling upgrade.');
+        expect(code).toBe(0);
+    });
+
+    test('fails its walk when the working tree has that part as it was shipped: the message says that the state cannot be built, where rows that show a mistake belong, and the way out', async () => {
+        const ZERO = '20260517-1000-order-total-zero';
+        const zero = (total: number, ...more: string[]) => snippet(ZERO, ['01JG0000000000000000000017', ...more].join('\n'), ...part('reset', `update orders set total = ${total}`));
+        const folder = await atFirstRelease();
+        write(folder, file(ZERO), zero(0));
+        write(folder, file(BAD), snippet(BAD, '01JG0000000000000000000018', ...part('share', 'update orders set total = 100 / total')));
+        expect((await run(['release', '1.1.0', '--ha-relevant'], folder)).code).toBe(0);
+        // The part that divides is as it was; another part gives it other rows now.
+        write(folder, file(ZERO), zero(1, 'changed: The total of an order is never 0'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(walks(stdout).filter(line => line.startsWith('ha 1.1.0'))).toEqual([failed('ha 1.1.0', 'at 1.1.0: stopped')]);
+        expect(stdout).toContain(`  ✗ ${BAD}, part share failed on the way from the baseline 1.0.0 to the release 1.1.0\n`);
+        expect(stdout).toContain('  The state of the release 1.1.0 cannot be built on the baseline 1.0.0: a part that the release shipped fails there, and the working tree has that part as it was shipped. '
+            + 'Rows that show a mistake of a release belong to its repair: to the test data of the part that is changed for it, or of a new snippet that repairs the rows. '
+            + 'They do not belong to the baseline or to an older snippet. If no instance of 1.1.0 runs any more: mig release 1.1.0 --not-ha-relevant\n');
+        expect(walks(stdout).filter(line => line.startsWith('ha 1.0.0')).at(-1)).toBe(ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'));
+        expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 2 walks of rolling upgrades failed.');
+        expect(code).toBe(1);
     });
 });
 

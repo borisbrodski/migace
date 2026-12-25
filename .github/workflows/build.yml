@@ -109,6 +109,9 @@ jobs:
       # The scenarios of the slow stage, which follow a whole manual with the built command.
       - run: npm run test:acceptance:slow
         if: ${{ !cancelled() }}
+      # The scenarios of a release with a mistake, as far as they need no server: what mig test says about the mistake and about the repair.
+      - run: npm run test:mistakes:slow
+        if: ${{ !cancelled() }}
       # The limits of the Java runner are part of "npm run test:java": Gradle checks them in clients/java.
       - run: npm run test:java
         if: ${{ !cancelled() }}

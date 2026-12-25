@@ -129,3 +129,61 @@ A full run is not asked: it is the way out. The start check of an application is
 
 After this, all 55 checks of the nine scenarios pass on PostgreSQL 14 of the computer of the session. `npm run test:server` plays them from now on (`npm run test:mistakes:server`).
 
+## AC-07: the line of a part that was edited
+
+A part that ran with its old text is not run again. The script said so before, with the two checksums. Where the snippet says why it changed, the line now ends with the reason:
+
+```text
+20261201-0900-book-copies, part fill-copies: already done, in another version than this script has (ran v1:2060bd1b…, now v1:a362900f…), and not run again. Changed: A book with the price 0 stopped the part.
+```
+
+The reasons stand in the script as one value, by the `uid` of the snippet. A project without a `changed` has the script it had. The script of a release that had such a snippet has another fingerprint now: of the bookshop that is the release 1.2.1, whose release file is written again. The script of the bookshop of today has no such snippet, because the one of 1.2.1 is in the archive, so the committed fingerprint of `tools/fingerprint/` is as it was.
+
+## AC-08: the proof plays the broken installation
+
+`mig test` makes one more upgrade for each part at which an installation may be broken that the working tree repairs (`proveBrokenInstallations` in `cli/src/release-proof.ts`). For the newest release and each baseline whose own upgrade passed:
+
+1. The state of the release is built from the release files on the baseline, as for the upgrade "at <release>", with one change: the part fails at its first statement, whatever the rows are. So the parts before it ran with the text of the release, and the ledger holds the failed try as a real run leaves it.
+2. The script of the working tree runs on it in full, as on an installation whose application was stopped.
+3. The result is compared with `schema/`, and the script runs a second time.
+
+The report, for the scenario `divide-by-zero`:
+
+```text
+broken     broken at 20261201-0900-book-copies, part fill-… ok
+  broken at 20261201-0900-book-copies, part fill-copies: the release 1.5.0 on baseline 1.0.0
+broken     migrated: 1 snippet, 1 part                      ok
+broken     test data: no rows                               ok
+broken     compared: A = B                                  ok
+broken     run again: nothing left to do                    ok
+```
+
+A failed one ends the proof with "Not proven: the upgrade of a database that is broken at <snippet>, part <part> failed." A project without a repaired part starts no database for this.
+
+**Which parts.** The spec says: every part that the working tree changed or retired. The scenarios showed three more, and the session added them. Each is a choice of the session, question 153:
+
+- **A part whose `expect-rows`, `batch` or checks alone changed.** These are not in the checksum of a part, so the guard does not see such an edit. But an author edits how a released part runs because it failed somewhere (scenario `expect-rows-cancel`).
+- **The released part that follows a part which the working tree added to the snippet.** The new part prepares what the next one failed on (scenario `check-stock`: a part that sets a negative stock to 0, before the check constraint).
+- **Every part of the snippet behind one of these.** The part that fails is not always the part that was wrong (scenario `mandatory-price-class`: the part that fills the column was wrong, and the mandatory rule behind it is what failed).
+
+**Limits, as built:**
+
+- The part fails at its first statement. A part of several statements, such as a rename in two phases or a part with `batch`, can fail later in reality, with some of its statements done.
+- The state is the one of a full run that failed. In a project with rolling upgrades, a phase `start` that failed has run no part of a later snippet either, but a phase `finish` that failed has run the `start` parts of every snippet. The second is not played by the proof; the scenarios play it on the server.
+- The test rows of the snippet that ran in part are left out, as in every run with test data ("only some of its parts are done"). So rows that show the mistake reach this upgrade only where the part that failed is the first of its snippet, or where they are rows of a new snippet. The coverage rule is not asked in this upgrade: it was asked where every snippet ran whole.
+- A baseline that has run the part gets no such upgrade: no installation of it failed there.
+
+## AC-10: the state of a release cannot be built
+
+A walk of a rolling upgrade starts at the state of its release, which is built from the release files on the baseline. When a part that the release shipped fails there:
+
+- **The working tree repaired that part:** the walk is not made and not counted, and the proof goes on. A note says why, and that the steps "broken at <snippet>, part <part>" stand in for the walk.
+- **The working tree has the part as it was shipped:** the walk fails, as before, and the message now says that the state cannot be built, that rows which show a mistake of a release belong to the test data of the changed part or of a new snippet and not to the baseline or an older snippet, and the way out for a release that no instance runs any more (`mig release <release> --not-ha-relevant`).
+
+## What the proof of the repairs found in the scenarios
+
+The part of a scenario that needs no server is `tests/mistakes/proof.slow.test.ts`, in the slow stage (`npm run test:mistakes:slow`, 87 seconds on the computer of the session, the scenarios side by side): the proof of the project with the mistake passes, the proof of the repair passes without a warning about the snippets of the scenario, and it holds the upgrade "broken at" the part of the mistake. `npm run test:server` plays the installations (46 checks, 81 seconds).
+
+- **A `when` must be false again after the run.** The repair of `mandatory-price-class` had a new snippet under `when: column book.price_class exists`. On a database that was never at the release, the condition is false when the snippet comes, so the part is left out, and true in the next run, so the part runs then. The proof says "the second run did something". The condition that fits is `column book.price_class is nullable`: true only between the two parts of the mistake. This goes into the guide page.
+- **An edit of `expect-rows` alone needs no `changed`,** and one that is given has no effect and gets a warning. The scenario `expect-rows-cancel` lost the line.
+

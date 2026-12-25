@@ -720,7 +720,7 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
     end if;
 end
 $migace$`),
-        ...functions(t, plan.ha).map(sql => sql.includes(SCHEMA) ? inSchema(sql) : statement(sql)),
+        ...functions(t, plan.ha, reasonOfChange(plan.snippets)).map(sql => sql.includes(SCHEMA) ? inSchema(sql) : statement(sql)),
         // A script with phases: is this phase allowed on this database, and is anything left for it?
         ...(ha ? phaseSections() : []),
     ];
@@ -746,7 +746,13 @@ end
 $migace$`,
 ];
 
-function functions(t: (name: string) => string, ha?: PlanHa): string[] {
+/** The reasons of the snippets that say why they changed, by `uid`, as a value of the script; nothing for a plan without one. */
+function reasonOfChange(snippets: PlanSnippet[]): string {
+    const reasons = Object.fromEntries(snippets.filter(each => each.changed !== undefined).map(each => [each.uid, each.changed]));
+    return Object.keys(reasons).length === 0 ? '' : `coalesce(', and not run again. Changed: ' || (${literal(JSON.stringify(reasons))}::jsonb ->> p_uid), '')`;
+}
+
+function functions(t: (name: string) => string, ha: PlanHa | undefined, changed: string): string[] {
     const identity = 'p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer';
     const conditions = 'p_when text[], p_when_text text[], p_before text[], p_before_text text[]';
     return [
@@ -862,7 +868,8 @@ ${ha ? `    -- A part whose last step is done is done, whatever number that step
     where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and ${ha ? '(r.step = p_step or r.step = r.steps)' : 'r.step = p_step'} and r.state = 'done' order by r.id desc limit 1;
     if found then
         if p_step = p_steps and v_done <> p_checksum then
-            raise notice '%, part %: already done, in another version than this script has (ran %, now %)', p_snippet, p_part, v_done, p_checksum;
+            raise notice '%, part %: already done, in another version than this script has (ran %, now %)${changed === '' ? '' : '%'}', p_snippet, p_part, v_done, p_checksum${changed === '' ? '' : `,
+                ${changed}`};
         elsif p_step = p_steps then
             raise notice '%, part %: already done', p_snippet, p_part;
         end if;

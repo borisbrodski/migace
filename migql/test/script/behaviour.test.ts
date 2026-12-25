@@ -351,6 +351,28 @@ describe('A changed project', () => {
         expect((await model()).tables.find(table => table.name === 'customer')!.columns.find(column => column.name === 'a')!.type).toBe('integer');
     });
 
+    // M7.18-AC-07
+    test('the reason of a change is said only for a part that ran in another version: a part that ran as it is, and a part of another snippet, get the plain lines', async () => {
+        await bookshop();
+        const second = { '20260303-0900-b': ['parts:', '  - q:', '      do: alter table customer add column b integer'] };
+        await run(await scriptWith({ ...FIRST, ...second }));
+        const corrected = { '20260302-0900-a': ["changed: It's a larger number now", 'parts:', '  - p:', '      do: alter table customer add column a bigint', '  - r:', '      do: alter table customer add column r integer'] };
+        await run(await scriptWith({ ...corrected, ...second }));
+
+        const notices = await run(await scriptWith({ ...corrected, '20260303-0900-b': ['parts:', '  - q:', '      do: alter table customer add column b bigint'] }));
+
+        expect(notices).toEqual([
+            expect.stringMatching(/^20260302-0900-a, part p: already done, in another version than this script has \(ran v1:[0-9a-f]{64}, now v1:[0-9a-f]{64}\), and not run again\. Changed: It's a larger number now$/),
+            '20260302-0900-a, part r: already done',
+            expect.stringMatching(/^20260303-0900-b, part q: already done, in another version than this script has \(ran v1:[0-9a-f]{64}, now v1:[0-9a-f]{64}\)$/),
+            'Nothing to do.',
+        ]);
+    });
+
+    test('a script of snippets without a reason of a change is the script it was: no word of a reason is in it', async () => {
+        expect(await scriptWith(FIRST)).not.toMatch(/Changed: |migace_changed|v_changed/);
+    });
+
     // M7.1-AC-21
     test('a part of a snippet that says why it changed is skipped where the old version ran, and the ledger keeps the checksum of that version', async () => {
         await bookshop();
@@ -360,7 +382,8 @@ describe('A changed project', () => {
 
         const notices = await run(await scriptWith(corrected));
 
-        expect(notices[0]).toMatch(/^20260302-0900-a, part p: already done, in another version than this script has /);
+        // M7.18-AC-07: one line names the part and the reason of the change.
+        expect(notices[0]).toMatch(/^20260302-0900-a, part p: already done, in another version than this script has \(ran v1:[0-9a-f]{64}, now v1:[0-9a-f]{64}\), and not run again\. Changed: The column has to hold larger numbers$/);
         expect(await rows('select part, checksum from mig_part_run order by id')).toEqual(ran);
         expect((await model()).tables.find(table => table.name === 'customer')!.columns.find(column => column.name === 'a')!.type).toBe('integer');
     });

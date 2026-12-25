@@ -87,12 +87,12 @@ describe('The two stages of the tests', () => {
     // M6.5-AC-12, M6.5-AC-15
     test('have their commands: test, test:slow and test:all; the workflow runs the coverage run in place of npm test', () => {
         const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-        expect(scripts['test:slow']).toBe('npm run test:slow --workspaces --if-present && npm run test:acceptance:slow');
+        expect(scripts['test:slow']).toBe('npm run test:slow --workspaces --if-present && npm run test:acceptance:slow && npm run test:mistakes:slow');
         expect(scripts['test:all']).toBe('npm test && npm run test:slow');
 
         const workflow = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8');
         // M9.1-AC-03: the tests of the npm package need the network, so they are a step of the workflow and no part of npm test.
-        for (const step of ['test:coverage', 'test:tools', 'test:editor', 'test:acceptance', 'test:acceptance:slow', 'test:package']) {
+        for (const step of ['test:coverage', 'test:tools', 'test:editor', 'test:acceptance', 'test:acceptance:slow', 'test:mistakes:slow', 'test:package']) {
             expect(workflow).toContain(`run: npm run ${step}\n`);
         }
         expect(scripts.test).toBe('npm run test --workspaces --if-present && npm run test:tools && npm run test:editor && npm run test:acceptance');
@@ -109,6 +109,7 @@ describe('The two stages of the tests', () => {
         expect(scenarios.filter(file => stageOf(file) === 'slow')).toEqual(['switching.slow.test.ts']);
         const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
         expect(scripts['test:acceptance:slow']).toBe('vitest run --config tests/acceptance/vitest.slow.config.ts');
+        expect(scripts['test:mistakes:slow']).toBe('vitest run --config tests/mistakes/vitest.slow.config.ts');
     });
 
     // M7.16-AC-08: the tests that run a whole command many times, or take seconds each, left the fast stage on 24 December.

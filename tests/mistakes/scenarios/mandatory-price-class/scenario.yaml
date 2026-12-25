@@ -47,7 +47,7 @@ repair:
 
       parts:
         - highest-class:
-            when: column book.price_class exists
+            when: column book.price_class is nullable
             do: update book set price_class = 'HIGH' where price_class is null and price_cents >= 100000
     migrations/20261201-0900-book-price-class.migql.yaml: |
       migration: 20261201-0900-book-price-class

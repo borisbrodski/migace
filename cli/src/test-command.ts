@@ -8,7 +8,7 @@ import { count, expectedSchema, failureText, notComparedLines, OUTPUT, planOf, s
 import { UsageError } from './errors.js';
 import { haOf, rangeWarning } from './ha.js';
 import { proveRollingUpgrades } from './ha-proof.js';
-import { proveFromReleases } from './release-proof.js';
+import { proveBrokenInstallations, proveFromReleases } from './release-proof.js';
 import { type Painter, painter } from './paint.js';
 import { dumpName, startOf, stepAt, stepAtRelease, stepWith, withProjectsAt } from './path.js';
 import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
@@ -80,6 +80,7 @@ export function testCommand(databases: DatabaseProvider): Command {
             // Only from a baseline whose own upgrade passed: what fails there would fail here again, and be reported twice.
             // A walk of a rolling upgrade starts at a release too, and goes through the phases: that release is proven there.
             await proveFromReleases({ proof, project, databases, baselines: proven, plan, script, expected: expected.model, covered: new Set(ha ? ha.range.map(file => file.release) : []) });
+            await proveBrokenInstallations({ proof, project, databases, baselines: proven, plan, script, expected: expected.model });
             if (ha) {
                 await proveRollingUpgrades({ proof, project, databases, ha, baselines, plan, script, expected: expected.model });
             }
@@ -201,6 +202,8 @@ export class Proof {
     private failedBaselines = 0;
     /** The releases from which the upgrade to the working tree failed. */
     private readonly failedReleases: string[] = [];
+    /** The parts at which a broken installation could not be upgraded to the working tree. */
+    private readonly failedBroken: string[] = [];
     private installFailed = false;
     private walks = 0;
     private failedWalks = 0;
@@ -309,6 +312,13 @@ export class Proof {
         }
     }
 
+    /** Counts the upgrade of an installation that is broken at a part, which has reported its own steps. */
+    broken(where: string, passed: boolean): void {
+        if (!passed && !this.failedBroken.includes(where)) {
+            this.failedBroken.push(where);
+        }
+    }
+
     /** Counts a walk of the proof of a rolling upgrade, which has reported its own steps. */
     walked(passed: boolean): void {
         this.walks += 1;
@@ -322,6 +332,7 @@ export class Proof {
             ...(this.failedBaselines > 0 ? [`${this.failedBaselines} of ${count(baselines, 'baseline')} failed`] : []),
             ...(this.failedReleases.length === 1 ? [`the upgrade from the release ${this.failedReleases[0]} failed`] : []),
             ...(this.failedReleases.length > 1 ? [`the upgrades from the releases ${this.failedReleases.join(', ')} failed`] : []),
+            ...(this.failedBroken.length > 0 ? [`the upgrade${this.failedBroken.length === 1 ? '' : 's'} of a database that is broken at ${this.failedBroken.join(' and at ')} failed`] : []),
             ...(this.failedWalks > 0 ? [`${this.failedWalks} of ${walksText(this.walks)} failed`] : []),
             ...(this.installFailed ? ['the install failed'] : []),
         ];
@@ -402,7 +413,8 @@ export class Proof {
      * and the steps after it are still reported.
      */
     async advance(database: Database, label: string, script: string, expected: SchemaModel | undefined, plan: Plan | undefined,
-        texts: { verb: string, side: string, actual: string, expected?: string, where?: string }, project: Project = this.project): Promise<{ model: SchemaModel, covered: boolean } | undefined> {
+        texts: { verb: string, side: string, actual: string, expected?: string, where?: string, coverage?: 'asked before' }, project: Project = this.project):
+        Promise<{ model: SchemaModel, covered: boolean } | undefined> {
         const schema = project.settings.get<string>('postgresql.schema');
         const prefix = project.settings.get<string>('ledger.prefix');
         const run = plan ? await runWithTestData(database, script, plan, schema, prefix) : { ...await runOn(database, script, schema, prefix), tables: [], notes: [], coverage: [] };
@@ -413,8 +425,10 @@ export class Proof {
         const done = await applied(database, schema, prefix);
         this.line(label, label === 'install' ? 'installed on an empty database' : `${texts.verb}: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true, [], notes);
         // A missing test row fails the baseline; the comparison and the second run are still reported.
-        const covered = !plan || this.line(label, `test data: ${run.tables.length > 0 ? run.tables.join(', ') : 'no rows'}`, run.coverage.length === 0,
-            run.coverage.flatMap(problem => problem.split('\n').map((line, index) => (index === 0 ? `✗ ${line}` : line))), run.notes.map(note => `  note: ${note}`));
+        // The coverage rule was asked where every snippet ran whole. A database on which a snippet ran in part lacks the rows of that snippet.
+        const uncovered = texts.coverage === 'asked before' ? [] : run.coverage;
+        const covered = !plan || this.line(label, `test data: ${run.tables.length > 0 ? run.tables.join(', ') : 'no rows'}`, uncovered.length === 0,
+            uncovered.flatMap(problem => problem.split('\n').map((line, index) => (index === 0 ? `✗ ${line}` : line))), run.notes.map(note => `  note: ${note}`));
         const model = await readModel(database, schema, prefix);
         if (!expected) {
             return { model, covered };

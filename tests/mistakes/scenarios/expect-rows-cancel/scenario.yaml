@@ -29,7 +29,6 @@ repair:
       migration: 20261201-0900-cancel-unknown-orders
       uid: 01JM0000000000000000000070
       doc: An order whose status nobody knows is cancelled.
-      changed: A shop with more than one such order stopped the part. Fifty are plausible.
 
       parts:
         - cancel-unknown:

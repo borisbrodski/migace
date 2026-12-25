@@ -4,6 +4,7 @@ import { applied, insertTestRows, readModel, runPhase, runWithTestData, takenAwa
 import { count } from './compile-command.js';
 import type { Ha } from './ha.js';
 import type { Project } from './project.js';
+import { repairedParts } from './release-proof.js';
 import { releasedState, releasesOf } from './released.js';
 import { type Baseline, ledgerSnippets, type Proof } from './test-command.js';
 
@@ -90,7 +91,9 @@ async function walk(input: RollingUpgrades, baseline: Baseline, release: Release
         }
         dump = true;
         const passed = await walked(input, database, baseline, release, state.plan, label, started);
-        made.set(key, { release: name, passed });
+        if (passed !== undefined) {
+            made.set(key, { release: name, passed });
+        }
         return passed;
     } finally {
         if (dump) {
@@ -100,8 +103,11 @@ async function walk(input: RollingUpgrades, baseline: Baseline, release: Release
     }
 }
 
-/** The walk itself, on a database that holds the baseline: to the release, through the phase `start`, through the phase `finish`. */
-async function walked(input: RollingUpgrades, database: Database, baseline: Baseline, release: ReleaseFile, state: Plan, label: string, started: number): Promise<boolean> {
+/**
+ * The walk itself, on a database that holds the baseline: to the release, through the phase `start`, through the phase `finish`.
+ * Nothing when the state of the release cannot be built and the working tree says why: a note names what stands in.
+ */
+async function walked(input: RollingUpgrades, database: Database, baseline: Baseline, release: ReleaseFile, state: Plan, label: string, started: number): Promise<boolean | undefined> {
     const { proof, project, script } = input;
     const schema = project.settings.get<string>('postgresql.schema');
     const prefix = project.settings.get<string>('ledger.prefix');
@@ -111,7 +117,18 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     // Its snippets insert their test rows, as in the proof without phases: these are rows that an older version wrote.
     const reached = await runWithTestData(database, writeScript(state), state, schema, prefix);
     if (reached.failure) {
-        return proof.stopped(label, `at ${name}`, reached.failure, baseline.name, `on the way from the baseline ${baseline.name} to the release ${name}`);
+        // The release shipped a part that fails on these rows. Where the working tree repaired that part, the author knows it:
+        // a database with such rows never got to the release, and the upgrade of a broken one is proven on its own.
+        if (repairedParts(state, input.plan).some(each => `${each.snippet.name}, part ${each.part.name}` === reached.failure!.label)) {
+            proof.note(`note: the walk from the release ${name} is not made: the state of the release cannot be built on the baseline ${baseline.name}, as the release files have it. `
+                + `${reached.failure.label} failed: ${reached.failure.message}. The working tree changed or retired this part, so its upgrade failed wherever the rows are like these, `
+                + `and no such database is at the release. The upgrade of a database that is broken at this part stands in for the walk: the steps "broken at ${reached.failure.label}" of this report.`);
+            return undefined;
+        }
+        const hint = `The state of the release ${name} cannot be built on the baseline ${baseline.name}: a part that the release shipped fails there, and the working tree has that part as it was shipped. `
+            + 'Rows that show a mistake of a release belong to its repair: to the test data of the part that is changed for it, or of a new snippet that repairs the rows. '
+            + `They do not belong to the baseline or to an older snippet. If no instance of ${name} runs any more: mig release ${name} --not-ha-relevant`;
+        return proof.stopped(label, `at ${name}`, { ...reached.failure, hint }, baseline.name, `on the way from the baseline ${baseline.name} to the release ${name}`);
     }
     const before = await applied(database, schema, prefix);
     await finishedAt(database, schema, prefix, release.fingerprint!);

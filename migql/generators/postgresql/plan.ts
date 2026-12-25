@@ -4,7 +4,7 @@ import { type AstNode, GrammarUtils } from 'langium';
 import type { BatchEntry, ExpectRowsEntry, Part, Snippet } from '../../src/generated/ast.js';
 import {
     isActionEntry, isAddConstraint, isAlterColumn, isAlterTable, isBatchEntry, isCreateIndex, isUnique, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
-    isDocEntry, isNativeEntry, isRetiredEntry, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
+    isChangedEntry, isDocEntry, isNativeEntry, isRetiredEntry, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
 } from '../../src/generated/ast.js';
 import { ADMINISTRATOR_TEXTS, ADMINISTRATOR_TEXTS_IN_PHASES } from '../../src/constructs/administrator-texts.js';
 import { constructOf } from '../../src/constructs/construct-of.js';
@@ -211,6 +211,7 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         problems.push(at(placeOf(source, nameEntry(snippet)!, source.file), SNIPPET_WITHOUT_UID));
     }
     const retired = snippet.entries.find(isRetiredEntry)?.reason;
+    const changed = snippet.entries.find(isChangedEntry)?.reason?.trim();
     const doc = snippet.entries.find(isDocEntry)?.text.trimEnd();
     const testRows = testRowsOf(snippet, source.file);
     const partPlace = (part: Part) => placeOf(source, part, `${source.file}, part "${part.name}"`);
@@ -258,6 +259,7 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         slug: slugOf(snippet)!,
         ...(doc ? { doc } : {}),
         ...(retired ? { retired } : {}),
+        ...(changed ? { changed } : {}),
         parts: parts.filter((part): part is PlanPart => part !== undefined),
         ...(testRows.length > 0 ? { testData: testRows } : {}),
         writes: writesOf(snippet),

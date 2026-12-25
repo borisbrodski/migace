@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@openbrod/migace-core';
 import { hasJdk, programArguments, programStarted } from '../../migql/test/server/java-program.js';
 import { useServer } from '../../migql/test/server/support.js';
-import { baseProject, type Built, type Project, scenarioProject } from './project.js';
+import { type Base, baseProject, type Built, type Project, scenarioProject } from './project.js';
 import { type Expected, type Installation, INSTALLATIONS, type Scenario } from './scenario.js';
 import { scenarios } from './scenarios.js';
 
@@ -94,12 +94,12 @@ async function copyOf(template: string): Promise<string> {
 }
 
 /** The base project with or without rolling upgrades, and a database at each of its two releases. Made once for all scenarios. */
-const bases = new Map<boolean, Promise<{ base: ReturnType<typeof baseProject>, atO: string, atP: string }>>();
+const bases = new Map<boolean, Promise<{ base: Base, atO: string, atP: string }>>();
 
-function baseOf(ha: boolean): Promise<{ base: ReturnType<typeof baseProject>, atO: string, atP: string }> {
+function baseOf(ha: boolean): Promise<{ base: Base, atO: string, atP: string }> {
     if (!bases.has(ha)) {
         bases.set(ha, (async () => {
-            const base = baseProject(temporaryFolder(), ha);
+            const base = await baseProject(temporaryFolder(), ha);
             const quiet = { installation: () => undefined, typed: () => undefined } as unknown as Transcript;
             const atO = await copyOf('bookshop_1_0_0');
             expect((await runner(quiet, atO, base.O)).code, 'the script of O on the baseline').toBe(0);
@@ -112,19 +112,19 @@ function baseOf(ha: boolean): Promise<{ base: ReturnType<typeof baseProject>, at
 }
 
 /** The project of a scenario, a database that its repair installed, and its transcript: made once for its installations. */
-const made = new Map<string, Promise<{ project: Project, proofOfR: { code: number, out: string, err: string }, installed: string, transcript: Transcript, atO: string, atP: string }>>();
+const made = new Map<string, Promise<{ project: Project, installed: string, transcript: Transcript, atO: string, atP: string }>>();
 
 function madeFor(scenario: Scenario) {
     if (!made.has(scenario.name)) {
         made.set(scenario.name, (async () => {
             const { base, atO, atP } = await baseOf(scenario.ha);
-            const { proofOfR, ...project } = scenarioProject(scenario, base, temporaryFolder());
+            const project = await scenarioProject(scenario, base, temporaryFolder());
             const transcript = new Transcript(scenario);
             const installed = `mistake_${++databases}`;
             await server().createDatabase(installed);
             transcript.installation('a new database');
             expect((await runner(transcript, installed, project.F, '--install')).code, 'the install of the repair').toBe(0);
-            return { project, proofOfR, installed, transcript, atO, atP };
+            return { project, installed, transcript, atO, atP };
         })());
     }
     return made.get(scenario.name)!;
@@ -187,13 +187,6 @@ async function installationOf(kind: Installation, scenario: Scenario, project: P
 const all = scenarios();
 
 describe.skipIf(!hasJdk).each(all.map(scenario => [scenario.name, scenario] as const))('The scenario %s', (_, scenario) => {
-    // M7.18-AC-01: the team did not see the mistake.
-    test('is one that the proof of the release with the mistake did not show', async () => {
-        const { proofOfR } = await madeFor(scenario);
-
-        expect(proofOfR.code, `${proofOfR.err}${proofOfR.out}`).toBe(0);
-    });
-
     // M7.18-AC-05, M7.18-AC-06
     test.each(INSTALLATIONS.map(kind => [kind, scenario.installations[kind]] as const))('the installation %s', async (kind, expected) => {
         if ('notPlayed' in expected) {

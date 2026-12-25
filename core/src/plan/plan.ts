@@ -82,6 +82,8 @@ export interface PlanSnippet {
     doc?: string;
     /** The reason why the snippet never runs again, if it is retired. */
     retired?: string;
+    /** Why a released snippet was edited. The script says it where a part ran with the text before. */
+    changed?: string;
     parts: PlanPart[];
     /** The rows that the proof inserts for the snippet. They never reach the script. */
     testData?: PlanTestRow[];

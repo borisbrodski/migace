@@ -1,4 +1,4 @@
-import type { Database, DatabaseProvider, Plan, SchemaModel } from '@openbrod/migace-core';
+import type { Database, DatabaseProvider, Plan, PlanPart, PlanSnippet, SchemaModel } from '@openbrod/migace-core';
 import { snippetsUpTo } from '@openbrod/migace-migql';
 import { runWithTestData, writeScript } from '@openbrod/migace-postgresql';
 import type { Project } from './project.js';
@@ -90,4 +90,115 @@ async function upgraded(input: FromReleases, database: Database, baseline: Basel
     const advanced = await proof.advance(database, label, input.script, input.expected, input.plan,
         { verb: 'migrated', side: 'B', actual: `the release ${release} on baseline ${baseline.name} after the migration`, where: `on a database of the release ${release}` });
     return advanced !== undefined && await proof.again(database, label, input.script, advanced.model) && advanced.covered;
+}
+
+/** A released part that the working tree holds in another text, or retired. */
+interface Repaired {
+    snippet: PlanSnippet;
+    part: PlanPart;
+}
+
+/** How a part runs, besides its text: the bounds of its rows, its portions and its checks. The checksum of a part leaves them out. */
+const howItRuns = (part: PlanPart) => JSON.stringify([part.expectRows?.min, part.expectRows?.max, part.batch, part.verifyBefore, part.verifyAfter]);
+
+/**
+ * The parts of a release, as its files have them, at which an installation may be broken that the working tree
+ * repairs: a part with another text, or with other bounds, portions or checks; a part that is retired now; the
+ * released part that follows a part which the working tree added to the snippet, because such a part prepares what
+ * the next one needs; and every part of the snippet behind one of these, because the part that fails is not always
+ * the part that was wrong.
+ */
+export function repairedParts(released: Plan, now: Plan): Repaired[] {
+    return released.snippets.flatMap(snippet => {
+        const current = now.snippets.find(each => each.uid === snippet.uid);
+        if (current === undefined || snippet.retired !== undefined) {
+            return [];
+        }
+        const releasedAs = (part: PlanPart) => snippet.parts.find(each => each.name === part.name || (part.formerNames ?? []).includes(each.name));
+        const afterAdded = new Set(current.parts.filter((part, index) => index > 0 && releasedAs(current.parts[index - 1]) === undefined).map(releasedAs));
+        const repaired = (part: PlanPart) => {
+            const same = current.parts.find(each => releasedAs(each) === part);
+            return same !== undefined
+                && (current.retired !== undefined || same.retired !== undefined || same.checksum !== part.checksum || howItRuns(same) !== howItRuns(part) || afterAdded.has(part));
+        };
+        const first = snippet.parts.findIndex(part => part.retired === undefined && repaired(part));
+        return first < 0 ? [] : snippet.parts.slice(first).filter(part => part.retired === undefined).map(part => ({ snippet, part }));
+    });
+}
+
+/** The label of the steps of the upgrade of a broken installation in the report. */
+const BROKEN = 'broken';
+/** The text by which the failure that the proof made is known. */
+const FAILS_HERE = 'The proof lets the part fail here';
+
+/** The plan of a release in which one part fails at its first statement, whatever the rows are. */
+function failingAt(released: Plan, at: Repaired): Plan {
+    const failing: PlanPart = {
+        name: at.part.name, checksum: at.part.checksum, verifyBefore: [], verifyAfter: [],
+        steps: [{ sql: `do $fails$ begin raise exception '${FAILS_HERE}'; end $fails$`, outsideTransaction: false }],
+    };
+    return { ...released, snippets: released.snippets.map(snippet => (snippet === at.snippet ? { ...snippet, parts: snippet.parts.map(part => (part === at.part ? failing : part)) } : snippet)) };
+}
+
+/**
+ * One more upgrade for every part of the newest release that the working tree changed or retired: the upgrade of an
+ * installation where that part failed.
+ *
+ * The author repairs a part because it failed somewhere. A database where it failed is not a new one and not one at
+ * the release: the parts before ran with the text of the release, and the ledger holds the failed try. So the state
+ * is built from the release files on the baseline, with the part failing at its first statement, and the script of
+ * the working tree runs on it in full, as on an installation whose application was stopped. The result is compared
+ * with `schema/`. A baseline that has run the part cannot have failed there, and gets no such upgrade.
+ */
+export async function proveBrokenInstallations(input: Omit<FromReleases, 'covered'>): Promise<void> {
+    const { project } = input;
+    const releases = releasesOf(project);
+    for (const release of releases.heads()) {
+        // Which parts were repaired is a question to the files alone: a project without one starts no database here.
+        const all = await releasedState(project, releases, release, snippetsUpTo(releases.files, release));
+        for (const at of all.plan ? repairedParts(all.plan, input.plan) : []) {
+            for (const baseline of input.baselines) {
+                await brokenUpgrade(input, releases, release, baseline, `${at.snippet.name}, part ${at.part.name}`, plan => repairedParts(plan, input.plan)
+                    .find(each => each.snippet.uid === at.snippet.uid && each.part.name === at.part.name));
+            }
+        }
+    }
+}
+
+/** The upgrade of one baseline that failed at one part of the release. `partOf` finds the part in the plan that the baseline needs. */
+async function brokenUpgrade(input: Omit<FromReleases, 'covered'>, releases: ReturnType<typeof releasesOf>, release: string, baseline: Baseline, where: string,
+    partOf: (plan: Plan) => Repaired | undefined): Promise<void> {
+    const { proof, project } = input;
+    const schema = project.settings.get<string>('postgresql.schema');
+    const prefix = project.settings.get<string>('ledger.prefix');
+    const database = await input.databases.create();
+    try {
+        await proof.load(database, baseline, BROKEN);
+        const ledger = await ledgerSnippets(database, schema, prefix);
+        const upTo = snippetsUpTo(releases.files, release);
+        // A baseline that is beyond the release, or that has run the snippet, cannot have failed at the part.
+        const state = ledger.some(each => !upTo.has(each.uid)) ? undefined : (await releasedState(project, releases, release, new Set(ledger.map(each => each.uid)))).plan;
+        const at = state ? partOf(state) : undefined;
+        if (!state || !at) {
+            return;
+        }
+        const broken = failingAt(state, at);
+        const reached = await runWithTestData(database, writeScript(broken), broken, schema, prefix);
+        if (!reached.failure) {
+            // The ledger of the baseline holds the part as done.
+            return;
+        }
+        if (reached.failure.label !== where || !reached.failure.message.includes(FAILS_HERE)) {
+            proof.note(`note: a database that is broken at ${where} is not proven: the release ${release} cannot be reached up to that part from the baseline ${baseline.name}, `
+                + `as the release files have it. ${reached.failure.label} failed: ${reached.failure.message}`);
+            return;
+        }
+        proof.step(BROKEN, `broken at ${where}: the release ${release} on baseline ${baseline.name}`, true);
+        const advanced = await proof.advance(database, BROKEN, input.script, input.expected, input.plan,
+            { verb: 'migrated', side: 'B', actual: `a database that is broken at ${where}, after the migration`, where: `on a database that is broken at ${where}`, coverage: 'asked before' });
+        proof.broken(where, advanced !== undefined && await proof.again(database, BROKEN, input.script, advanced.model) && advanced.covered);
+        await proof.dump(database, `broken-${where.replace(', part ', '-')}-from-${baseline.name}`);
+    } finally {
+        await database.close();
+    }
 }
