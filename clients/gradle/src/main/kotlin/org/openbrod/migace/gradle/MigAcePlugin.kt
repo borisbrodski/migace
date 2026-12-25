@@ -87,7 +87,11 @@ class MigAcePlugin : Plugin<Project> {
         }
         project.plugins.withType(JavaPlugin::class.java) {
             project.tasks.named(JavaPlugin.PROCESS_RESOURCES_TASK_NAME, ProcessResources::class.java) { resources ->
-                resources.from(compile.flatMap { it.outputDir }) { it.into(RESOURCES) }
+                // The script and its fingerprint file. The status query next to them is for the runner of a host: no application reads it.
+                resources.from(compile.flatMap { it.outputDir }) {
+                    it.into(RESOURCES)
+                    it.exclude("*.status.sql")
+                }
             }
         }
     }

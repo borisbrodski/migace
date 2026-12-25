@@ -25,6 +25,9 @@ object Scenario {
         assertEquals(File(Shop.REPOSITORY, "tests/acceptance/expected/bookshop-migration-script-pg.sql").readText(), shop.inJar("META-INF/migace/migration-script-pg.sql"))
         val fingerprint = Regex("""^-- @migace fingerprint (\S+)$""", RegexOption.MULTILINE).find(shop.inJar("META-INF/migace/migration-script-pg.sql")!!)!!.groupValues[1]
         assertEquals("{\n  \"fingerprint\": \"$fingerprint\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 3\n}\n", shop.inJar("META-INF/migace/migration-script-pg.json"))
+        // M9.6-AC-08: the status query is for the runner of a host. The build writes it, and the application does not carry it.
+        assertTrue(File(shop.dir, "build/migace/script/migration-script-pg.status.sql").isFile)
+        assertEquals(null, shop.inJar("META-INF/migace/migration-script-pg.status.sql"))
         // The commands write into the build folder of Gradle: the project folder stays as it is.
         assertEquals(emptyList<String>(), File(shop.dir, "src/main/migace/build").walkTopDown().filter { it.isFile }.map { it.relativeTo(shop.dir).invariantSeparatorsPath }.toList())
         // Each command ran once.
