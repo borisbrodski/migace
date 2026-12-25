@@ -49,12 +49,12 @@ tasks.withType(JavaCompile).configureEach {
 
 test {
     useJUnitPlatform()
-    // The log of a build names a failed test with its message: on a system of the workflow nobody can open the report.
-    testLogging {
-        events 'failed'
-        exceptionFormat = 'short'
-        showStackTraces = false
-        showCauses = false
+    // The log of a build names a failed test with its message, also in a quiet build: on a system of the workflow nobody
+    // can open the report, and "tools/java.mjs" runs Gradle with -q, which hides what testLogging writes.
+    afterTest { descriptor, result ->
+        if (result.resultType == TestResult.ResultType.FAILURE) {
+            logger.error("FAILED ${descriptor.className} > ${descriptor.name}: ${result.exceptions.collect { String.valueOf(it.message).take(1500) }.join(' | ')}")
+        }
     }
     // The artifacts as they are built and published, for the test that looks into them.
     dependsOn 'jar', 'checkJar', 'publishAllPublicationsToTestRepository', 'downloadZip', 'downloadTar'

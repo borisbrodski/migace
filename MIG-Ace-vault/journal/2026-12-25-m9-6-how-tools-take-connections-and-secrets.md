@@ -185,6 +185,13 @@ Two runs, for the commits `a802c99` and `e3fb398`, and four kinds of failure. No
 
 Also seen once: the test "the extension starts on the bookshop in under two seconds" on macOS, 4.5 s, in a run where nothing near it had changed; the same job passed in the run before and in the run after (question 140).
 
+### The run after these corrections (`9e73889`)
+
+- **Linux and macOS: the build is green,** and so are the samples on all three systems. So the unpacked download ran `init`, `status`, an install, `start`, `finish` and `check` on a real PostgreSQL on Linux, Windows and macOS (M9.6-AC-14), and the nine scenarios of M7.18 ran on PostgreSQL 18 on all three.
+- **Windows: one test of the Java runner of 350 still failed,** and every other step passed. The log did not name it: `tools/java.mjs` runs Gradle with `-q`, which hides what `testLogging` writes. The build of the runner now writes a failed test with its message as an error line itself; tried in a copy with a test that was made to fail.
+- **The test that is assumed to be the one:** a command with a double quote inside an argument. On Windows a program gets its arguments as one line, and Java does not pass such a quote unchanged. The test has no double quote in its argument on Windows now. If the next run is green there, this was it; if not, the log names the test. For a host this means: on Windows a command for a password should have no double quote inside an argument; a script as the program avoids it. This goes to the page when it is confirmed.
+- **The five breaks for the new code of the Gradle plugin** (the archive, and the status query that stays out of the JAR) were run in a copy with `npm run test:gradle`: all noticed.
+
 ## Sources
 
 - PostgreSQL, the password file: https://www.postgresql.org/docs/17/libpq-pgpass.html

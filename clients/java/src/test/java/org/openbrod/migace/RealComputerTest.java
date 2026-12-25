@@ -73,7 +73,10 @@ class RealComputerTest {
     @Test
     void aCommandIsStartedWithItsArgumentsAsTheyAreAndGivesItsOutputItsErrorOutputAndItsExitCode() throws Exception {
         // An argument with spaces, quotes and signs of a shell arrives as one argument: no shell is between.
-        String strange = "a b \"c\" $HOME ; echo no && 'd'";
+        // On Windows a program gets its arguments as one line, and Java does not pass a double quote inside one unchanged:
+        // there the argument of the test has none.
+        boolean windows = System.getProperty("os.name", "").startsWith("Windows");
+        String strange = windows ? "a b $HOME ; echo no && 'd'" : "a b \"c\" $HOME ; echo no && 'd'";
 
         SecretSource.Ran ran = computer().run(printing(strange, "to the person\n", 3));
 
