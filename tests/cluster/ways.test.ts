@@ -296,7 +296,10 @@ describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
 
         expect(refused.completed).toBe(false);
         expect(refused.log).toContain('The phase finish does not go on, and its mark is taken back');
-        expect(refused.log).toContain(`${releases.first.fingerprint}  running`);
+        // M7.17-AC-01: the pod of the first release is listed by the name of its release, with its fingerprint. The second
+        // build stands between two releases, so the head of the list names its fingerprint alone.
+        expect(refused.log).toContain(`  1.0.0 (${releases.first.fingerprint})  running`);
+        expect(refused.log).toContain(`do not run the migration script of this run, ${releases.second.fingerprint}:`);
 
         transcript.scenario('Finish');
         kubectl('delete', 'deployment', 'straggler');
@@ -373,10 +376,10 @@ describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
                 expect(again.code, `${again.err}\n${seen()}`).toBe(0);
                 transcript.typed(`kubectl logs job/${RELEASE}-migace-start`, namespace.logs(`job-name=${RELEASE}-migace-start`));
                 expect(namespace.logs(`job-name=${RELEASE}-migace-start`)).toContain(`part ${THIRD.start.part}: done`);
-            } else {
-                // The init container starts again by itself, after a pause that grows. A host who does not want to wait deletes the pod.
-                podsOf(releases.third).forEach(pod => kubectl('delete', 'pod', pod.name));
             }
+            // In the way init-container nobody has to do anything: Kubernetes starts the init container again by itself, after a
+            // pause that grows with every try. The test waits for that. A host who does not want to wait deletes the pod; the test
+            // does not, because the pause can end in the same moment, and the log of the run that went on would go with the pod.
             expect(rolledOut().code, seen()).toBe(0);
             if (way === 'init-container') {
                 const pods = podsOf(releases.third).map(pod => pod.name);

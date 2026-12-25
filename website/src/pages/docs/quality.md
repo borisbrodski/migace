@@ -12,7 +12,7 @@ lead: A tool that changes production databases has to be tested harder than the 
 | | Measured | Enforced in every build |
 |---|---|---|
 | **Tests, TypeScript** | 3,037 | all pass |
-| **Tests, Java runner and start check** | 219 | all pass |
+| **Tests, Java runner and start check** | 224 | all pass |
 | **Tests on a real PostgreSQL server** | 66, on versions 15 and 18 | all pass |
 | **Line coverage, TypeScript** | 99.2 % | at least 99 % |
 | **Branch coverage, TypeScript** | 95.4 % | at least 94 % |

@@ -16,11 +16,12 @@ export const BUILT = ['migace-test-bookshop:first', 'migace-test-bookshop:second
 
 /**
  * Kubernetes counts free disk in percent, and below 10 % it starts no pod. The disk of a developer is often fuller
- * than that with many gigabytes free. The cluster of the tests shares that disk, so it only stops at 1 %.
+ * than that with many gigabytes free: on a disk of 1.5 TB even one percent is 15 GB. The cluster of the tests shares
+ * that disk, so its limit is a number of gigabytes: it stops only when the disk is nearly full.
  */
-const KUBELET = [
-    '--kubelet-arg=eviction-hard=imagefs.available<1%,nodefs.available<1%',
-    '--kubelet-arg=eviction-minimum-reclaim=imagefs.available=1%,nodefs.available=1%',
+export const KUBELET = [
+    '--kubelet-arg=eviction-hard=imagefs.available<2Gi,nodefs.available<2Gi',
+    '--kubelet-arg=eviction-minimum-reclaim=imagefs.available=500Mi,nodefs.available=500Mi',
     '--kubelet-arg=image-gc-high-threshold=100',
 ];
 
