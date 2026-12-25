@@ -76,9 +76,35 @@ describe('The other files of a project', () => {
     });
 });
 
+// M9.6-AC-01: the schema and the runner agree about the file of connections
+describe('The file of connections of the runner', () => {
+    const EXAMPLE = fileURLToPath(new URL('../../clients/java/src/main/resources/org/openbrod/migace/migace-runner.example.yaml', import.meta.url));
+    const valid = validators(BOOKSHOP).runner;
+
+    test('as "migace-runner init" writes it is valid against its schema', () => {
+        expect(valid(parseYaml(fs.readFileSync(EXAMPLE, 'utf8'))), JSON.stringify(valid.errors)).toBe(true);
+    });
+
+    test('is valid also with every example of its comments as a connection: the four sources of a password', () => {
+        // A line of an example starts with "#" and two spaces or more: without the "#" it stands where it belongs.
+        const all = parseYaml(fs.readFileSync(EXAMPLE, 'utf8').replace(/^#( {2,}\S)/gm, '$1')) as { connections: Record<string, { password: unknown }> };
+
+        expect(Object.keys(all.connections)).toEqual(['local', 'production', 'pipeline', 'cloud']);
+        expect(valid(all), JSON.stringify(valid.errors)).toBe(true);
+        expect(all.connections.local.password).toBe('ask');
+        expect(Object.keys(all.connections.cloud.password as object)).toEqual(['command']);
+    });
+
+    test('may be empty, and a connection may leave everything but its address out', () => {
+        expect(valid(parseYaml('# nothing yet\nconnections:\n'))).toBe(true);
+        expect(valid(parseYaml('connections:\n  local:\n    url: jdbc:postgresql://localhost/bookshop\n    user:\n    password:\n'))).toBe(true);
+    });
+});
+
 /** For each kind of file: a file that is right, and the same with one thing wrong. */
 const SNIPPET = 'migration: 20260302-0900-order-note\nuid: 01JG0000000000000000000001\nparts:\n  - add-note:\n      do: alter table orders add column note varchar(200)\n';
 const RELEASE = 'format: 2\nrelease: 1.0.0\ndate: 2026-03-20\nbased-on: []\nchecksums: {}\nobjects: []\nsnippets: []\n';
+const RUNNER = 'connections:\n  production:\n    url: jdbc:postgresql://db.example.org:5432/bookshop\n    user: bookshop\n    schema: shop\n    password: { file: /run/secrets/db }\n';
 const FINGERPRINT = JSON.stringify({ fingerprint: `s1:${'ab12'.repeat(16)}`, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 });
 const WRONG: Array<[Kind, string, string, string, string]> = [
     ['snippet', 'an unknown key', SNIPPET, 'uid: ', 'uuid: '],
@@ -96,6 +122,17 @@ const WRONG: Array<[Kind, string, string, string, string]> = [
     ['fingerprint', 'an unknown key', FINGERPRINT, '"script"', '"skript"'],
     ['fingerprint', 'a wrong type', FINGERPRINT, '"format":3', '"format":"3"'],
     ['fingerprint', 'a missing mandatory key', FINGERPRINT, ',"ledger-prefix":"mig_"', ''],
+    ['runner', 'an unknown key', RUNNER, 'user: ', 'username: '],
+    ['runner', 'a wrong type', RUNNER, 'schema: shop', 'schema: [shop]'],
+    ['runner', 'a missing mandatory key', RUNNER, '    url: jdbc:postgresql://db.example.org:5432/bookshop\n', ''],
+    // M9.6-AC-03: no password stands in the file, as a value or inside the address.
+    ['runner', 'a password as a value', RUNNER, 'password: { file: /run/secrets/db }', 'password: s3cret'],
+    ['runner', 'a password in the address', RUNNER, 'bookshop\n', 'bookshop?password=s3cret\n'],
+    ['runner', 'a user with a password in the address', RUNNER, '//db.example.org', '//shop:s3cret@db.example.org'],
+    ['runner', 'two sources of a password', RUNNER, '{ file: /run/secrets/db }', '{ file: /run/secrets/db, env: PASSWORD }'],
+    ['runner', 'a source that is none', RUNNER, '{ file: /run/secrets/db }', '{ path: /run/secrets/db }'],
+    ['runner', 'a command as a line of a shell', RUNNER, '{ file: /run/secrets/db }', '{ command: vault read secret }'],
+    ['runner', 'a command without a program', RUNNER, '{ file: /run/secrets/db }', '{ command: [] }'],
 ];
 
 // M8.1-AC-04

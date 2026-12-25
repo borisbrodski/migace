@@ -369,7 +369,7 @@ describe('The reference to the schema in a snippet that mig make writes', () => 
             '# yaml-language-server: $schema=../.migace/schemas/migql.schema.json',
             'migration: 20261206-0905-customer',
         ]);
-        expect(fs.readdirSync(schemas(folder))).toHaveLength(6);
+        expect(fs.readdirSync(schemas(folder))).toHaveLength(7);
     }, 120_000);
 
     test('follows the folder of the snippets, and schemas that are there stay as they are', async () => {

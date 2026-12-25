@@ -212,45 +212,8 @@ final class Commands {
         }
     }
 
-    /** The example that "init" writes. Its first connection is one to try at once; the others are comments to copy from. */
-    static final String EXAMPLE = String.join("\n",
-        "# The connections of the runner of MIG-Ace.",
-        "#",
-        "# A connection is a database that you upgrade, by a name: \"migace-runner status --connection production\".",
-        "# No password stands in this file, only the place it comes from. So the file can be shared.",
-        "# \"migace-runner config --connection <name>\" says what a connection resolves to, and reads no password.",
-        "",
-        "connections:",
-        "",
-        "  # A database on this computer. The password is asked for at the keyboard.",
-        "  local:",
-        "    url: jdbc:postgresql://localhost:5432/bookshop",
-        "    user: bookshop",
-        "    password: ask",
-        "",
-        "  # The password in a file that only you can read (chmod 600). The connection is encrypted,",
-        "  # and the certificate of the server is checked against the one in sslrootcert.",
-        "#  production:",
-        "#    url: jdbc:postgresql://db.example.org:5432/bookshop?sslmode=verify-full&sslrootcert=/etc/ssl/certs/db-ca.pem",
-        "#    user: bookshop_migration",
-        "#    schema: public",
-        "#    password: { file: /run/secrets/bookshop-db }",
-        "",
-        "  # The password in an environment variable, as a pipeline gives it.",
-        "#  pipeline:",
-        "#    url: jdbc:postgresql://db.example.org:5432/bookshop?sslmode=verify-full",
-        "#    user: bookshop_migration",
-        "#    password: { env: BOOKSHOP_DB_PASSWORD }",
-        "",
-        "  # The password from a command: a vault, or a token of a cloud that lives for minutes.",
-        "  # The command is a list of a program and its arguments; no shell reads it. It runs at every connect.",
-        "  # What it prints is the password and is shown nowhere; what it writes to its error output is shown.",
-        "#  cloud:",
-        "#    url: jdbc:postgresql://db.example.org:5432/bookshop?sslmode=verify-full",
-        "#    user: bookshop_migration",
-        "#    password:",
-        "#      command: [aws, rds, generate-db-auth-token, --hostname, db.example.org, --port, \"5432\", --username, bookshop_migration]",
-        "");
+    /** The example that "init" writes: a resource of the runner. Its first connection is one to try at once; the others are comments to copy from. */
+    static final String EXAMPLE = "migace-runner.example.yaml";
 
     /** M9.6-AC-01: the example, into the folder of the run. A file that is there stays. */
     private static int init(Main.Host host) {
@@ -259,8 +222,8 @@ final class Commands {
             host.err.println(file + " is there already. Nothing was written.");
             return 1;
         }
-        try {
-            Files.write(file, EXAMPLE.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        try (java.io.InputStream example = Commands.class.getResourceAsStream(EXAMPLE)) {
+            Files.copy(example, file);
         } catch (java.io.IOException e) {
             host.err.println(file + " cannot be written: " + e.getMessage());
             return 1;

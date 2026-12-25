@@ -412,7 +412,7 @@ describe('The reference to the schema in the fingerprint file', () => {
         await mig(['compile', '--output', 'out/deep/down/script.sql'], { cwd: folder });
 
         expect(fingerprintFile(path.join(folder, 'out/deep/down/script.json')).$schema).toBe('../../../.migace/schemas/fingerprint.schema.json');
-        expect(fs.readdirSync(path.join(folder, '.migace/schemas'))).toHaveLength(6);
+        expect(fs.readdirSync(path.join(folder, '.migace/schemas'))).toHaveLength(7);
     });
 
     test('a project that lacks one schema gets it; with all of them there, none is touched', async () => {
@@ -422,7 +422,7 @@ describe('The reference to the schema in the fingerprint file', () => {
         fs.rmSync(path.join(schemas, 'user.schema.json'));
 
         await mig(['compile'], { cwd: folder });
-        expect(fs.readdirSync(schemas)).toHaveLength(6);
+        expect(fs.readdirSync(schemas)).toHaveLength(7);
 
         fs.writeFileSync(path.join(schemas, 'user.schema.json'), '{}\n');
         await mig(['compile'], { cwd: folder });

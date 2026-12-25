@@ -220,10 +220,12 @@ Writes one [JSON Schema](https://json-schema.org) for each kind of file of MIG-A
 | `user.schema.json` | the user file |
 | `release.schema.json` | a release file |
 | `fingerprint.schema.json` | the fingerprint file next to the migration script |
+| `migace-runner.schema.json` | `migace-runner.yaml`, the file with which a host names the databases for the runner |
 
 ```text
 $ mig schemas
 wrote .migace/schemas/fingerprint.schema.json
+wrote .migace/schemas/migace-runner.schema.json
 wrote .migace/schemas/migace.local.schema.json
 wrote .migace/schemas/migace.schema.json
 wrote .migace/schemas/migql.schema.json

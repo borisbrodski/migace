@@ -120,6 +120,69 @@ export function fingerprintFileSchema(): Schema {
     };
 }
 
+/**
+ * The JSON Schema of `migace-runner.yaml`, the file with which a host names the databases that the runner upgrades.
+ * The runner reads the file itself and refuses the same things with the line; the schema is for the editor of a host.
+ * `migace-runner init` writes an example, and a test holds the example against this schema.
+ */
+export function runnerFileSchema(): Schema {
+    const text = (description: string) => ({ type: ['string', 'null'], description });
+    return {
+        $schema: DRAFT,
+        title: 'The connections of the runner of MIG-Ace',
+        description: 'The databases that "migace-runner" upgrades, each by a name. No password stands in this file, only the place it comes from.',
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+            connections: {
+                type: ['object', 'null'],
+                description: 'The connections by their names. "--connection <name>" or the environment variable MIGACE_CONNECTION picks one.',
+                additionalProperties: { $ref: '#/$defs/connection' },
+            },
+        },
+        $defs: {
+            connection: {
+                type: 'object',
+                required: ['url'],
+                additionalProperties: false,
+                properties: {
+                    url: {
+                        type: 'string',
+                        description: 'The address of the database for the JDBC driver, with its options, such as jdbc:postgresql://db.example.org:5432/bookshop?sslmode=verify-full. It holds no password.',
+                        // What the runner takes for a password in an address: an option "password", or a user with a password before the host.
+                        not: { anyOf: [{ pattern: '[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]=[^&;\\s]' }, { pattern: '://[^/:@\\s]*:[^@/\\s]*@' }] },
+                    },
+                    user: text('The user that runs the migration. Without it the driver takes the user of the system.'),
+                    schema: text('The schema of the migration. Without it, the schema of the session.'),
+                    password: {
+                        description: 'Where the password comes from: a file, an environment variable, a command whose output is the password, or "ask" for the keyboard. Never the password itself.',
+                        oneOf: [
+                            { type: 'null' },
+                            { const: 'ask', description: 'The password is asked for at the keyboard.' },
+                            {
+                                type: 'object',
+                                additionalProperties: false,
+                                minProperties: 1,
+                                maxProperties: 1,
+                                properties: {
+                                    file: { type: 'string', minLength: 1, description: 'The path of a file that holds the password and nothing else. Only its owner should be able to read it.' },
+                                    env: { type: 'string', minLength: 1, description: 'The name of an environment variable that holds the password.' },
+                                    command: {
+                                        type: 'array',
+                                        minItems: 1,
+                                        items: { type: ['string', 'number', 'boolean'] },
+                                        description: 'A program and its arguments, as a list. No shell reads it. It runs at every connect; what it prints is the password, and what it writes to its error output is shown.',
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                },
+            },
+        },
+    };
+}
+
 /** The folder of the schemas in a project, relative to the project folder. It is committed. */
 export const SCHEMAS_FOLDER = '.migace/schemas';
 
@@ -131,6 +194,7 @@ export const SCHEMA_FILES = {
     local: 'migace.local.schema.json',
     user: 'user.schema.json',
     fingerprint: 'fingerprint.schema.json',
+    runner: 'migace-runner.schema.json',
 } as const;
 
 /** The line by which a schema says which version of MIG-Ace wrote it. */
@@ -162,6 +226,7 @@ export function schemaTexts(version: string): Map<string, string> {
         local: settingsSchema('local'),
         user: settingsSchema('user'),
         fingerprint: fingerprintFileSchema(),
+        runner: runnerFileSchema(),
     };
     const text = ({ $schema, ...rest }: Schema) => `${JSON.stringify({ $schema, $comment: writtenBy(version), ...rest }, null, 2)}\n`;
     return new Map(Object.entries(SCHEMA_FILES).map(([kind, file]) => [file, text(schemas[kind as keyof typeof SCHEMA_FILES])] as const)

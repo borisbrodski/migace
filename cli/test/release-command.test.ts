@@ -840,7 +840,7 @@ describe('The reference to the schema in a release file', () => {
             '# yaml-language-server: $schema=../.migace/schemas/release.schema.json',
             'format: 2',
         ]);
-        expect(fs.readdirSync(path.join(folder, '.migace/schemas'))).toHaveLength(6);
+        expect(fs.readdirSync(path.join(folder, '.migace/schemas'))).toHaveLength(7);
         // The file is read as before: the next release builds on it.
         write(folder, STATUS, status());
         expect((await run(['release', '1.1.0'], folder)).code).toBe(0);

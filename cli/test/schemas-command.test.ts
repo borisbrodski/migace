@@ -7,7 +7,7 @@ import { fingerprintFileSchema, SCHEMA_FILES, SCHEMAS_FOLDER } from '../src/sche
 import { version } from '../src/version.js';
 import { folderWith, mig } from './support.js';
 
-const FILES = ['fingerprint.schema.json', 'migace.local.schema.json', 'migace.schema.json', 'migql.schema.json', 'release.schema.json', 'user.schema.json'];
+const FILES = ['fingerprint.schema.json', 'migace-runner.schema.json', 'migace.local.schema.json', 'migace.schema.json', 'migql.schema.json', 'release.schema.json', 'user.schema.json'];
 const CONTRACT = fileURLToPath(new URL('../../clients/contract/fingerprint-file.schema.json', import.meta.url));
 
 const project = (files: Record<string, string> = {}) => folderWith({ 'migace.yaml': 'dialects: [postgresql]\n', ...files });
