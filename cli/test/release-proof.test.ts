@@ -46,5 +46,7 @@ describe('The parts of a release at which the proof plays a broken installation'
         const old = plan(snippet('a', [part('one', 'v1:one', { retired: 'Long ago' }), part('two')]), snippet('b', [part('one')], { retired: 'Long ago' }), snippet('c', [part('one')]));
 
         expect(names(old, plan(snippet('a', [part('one', 'v1:other', { retired: 'Long ago' }), part('two', 'v1:other')]), snippet('b', [part('one', 'v1:other')], { retired: 'Long ago' })))).toEqual(['a.two']);
+        // A part that was retired in the release and is retired still is no repair, and neither is what stands behind it.
+        expect(names(old, plan(snippet('a', [part('one', 'v1:one', { retired: 'Long ago' }), part('two')]), snippet('b', [part('one')], { retired: 'Long ago' }), snippet('c', [part('one')])))).toEqual([]);
     });
 });

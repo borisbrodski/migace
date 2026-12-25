@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { afterAll, describe, expect, test } from 'vitest';
 // @ts-expect-error A plain script without types.
 import { mavenArtifacts, missingFrom, releaseGaps, staged } from './stage.mjs';
 
@@ -15,9 +15,14 @@ const POM = (artifact: string, more = '') => `<project>
   <scm><url>https://github.com/borisbrodski/migace</url></scm>${more}
 </project>`;
 
+const folders: string[] = [];
+
+afterAll(() => folders.splice(0).forEach(folder => fs.rmSync(folder, { recursive: true, force: true })));
+
 /** A staging folder as `npm run stage` fills it, for a version; a snapshot has the time of its build in the names of its files. */
 function staging(version: string, change: (files: Map<string, string>) => void = () => undefined): string {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-staging-'));
+    folders.push(folder);
     const maven = version.replace('-dev', '-SNAPSHOT');
     const inFile = maven.replace('-SNAPSHOT', '-20261222.101500-1');
     const files = new Map<string, string>();

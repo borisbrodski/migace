@@ -53,6 +53,12 @@ You then have two ways.
 
 **Wait for a release with the repair.** The developers correct the step. Their tool then also tests the upgrade of a database that stopped where yours did.
 
+## If nothing was wrong with your rows
+
+A step can also stop because another session held a lock for too long, or because the connection to the database was lost. Then nothing has to be repaired. Run the same script again, as you started it: it goes on at the step that stopped.
+
+The rest of this page is for the other case: you leave that release out and take a later one.
+
 ## The upgrade to the release with the repair
 
 It takes two steps on a database where an upgrade failed.
@@ -64,10 +70,12 @@ If you start the next upgrade as you always do, with the application running, th
 <!-- scenario divide-by-zero: broken -->
 ```text
 $ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main --url jdbc:postgresql://db.example.org:5432/bookshop --user bookshop --phase start migration-script-pg.sql
-FAILED: The upgrade of this database to another release failed and was not repaired: 20261201-0900-book-copies, part fill-copies failed on 2026-12-02 03:12 UTC, in a run of the script 1.5.0 (s1:27a78966…). A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase.
+FAILED: The upgrade of this database to another release failed and was not repaired: 20261201-0900-book-copies, part fill-copies failed on 2026-12-02 03:12 UTC, in a run of the script 1.5.0 (s1:27a78966…). A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase. Or, if what stopped that run is gone, finish the upgrade to that release with its own script first.
 ```
 
 This is on purpose. A database on which an upgrade stopped half-way is in a state that no release has. Nobody tested an upgrade from it with an application running at the same time. So MIG-Ace does not try, and changes nothing.
+
+The last sentence of the message is the way of the section before: if a lock or a lost connection stopped the run, finish the upgrade to that release with the script of that release. After it, this upgrade runs as usual.
 
 ### 2. Stop the application and run the script in one go
 

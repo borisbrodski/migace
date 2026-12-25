@@ -1,0 +1,95 @@
+{
+  "command": "cd cli && npx vitest run test/release-proof.test.ts && cd ../tools && npx vitest run mistakes",
+  "breaks": [
+    {
+      "name": "repaired: other bounds or checks are no repair",
+      "file": "cli/src/release-proof.ts",
+      "text": " || howItRuns(same) !== howItRuns(part) || afterAdded.has(part));",
+      "replacement": " || afterAdded.has(part));"
+    },
+    {
+      "name": "repaired: the bounds are compared by their spelling",
+      "file": "cli/src/release-proof.ts",
+      "text": "JSON.stringify([part.expectRows?.min, part.expectRows?.max, part.batch,",
+      "replacement": "JSON.stringify([part.expectRows, part.batch,"
+    },
+    {
+      "name": "repaired: the part behind an added one is not one",
+      "file": "cli/src/release-proof.ts",
+      "text": " || howItRuns(same) !== howItRuns(part) || afterAdded.has(part));",
+      "replacement": " || howItRuns(same) !== howItRuns(part));"
+    },
+    {
+      "name": "repaired: the part before the first one is asked for",
+      "file": "cli/src/release-proof.ts",
+      "text": "index > 0 && releasedAs(current.parts[index - 1]) === undefined",
+      "replacement": "releasedAs(current.parts[index - 1]) === undefined"
+    },
+    {
+      "name": "repaired: a part that is retired now is none",
+      "file": "cli/src/release-proof.ts",
+      "text": "(current.retired !== undefined || same.retired !== undefined || same.checksum",
+      "replacement": "(current.retired !== undefined || same.checksum"
+    },
+    {
+      "name": "repaired: a snippet that is retired now has none",
+      "file": "cli/src/release-proof.ts",
+      "text": "(current.retired !== undefined || same.retired !== undefined || same.checksum",
+      "replacement": "(same.retired !== undefined || same.checksum"
+    },
+    {
+      "name": "repaired: the parts behind a repaired one are left out",
+      "file": "cli/src/release-proof.ts",
+      "text": "return first < 0 ? [] : snippet.parts.slice(first).filter(part => part.retired === undefined)",
+      "replacement": "return first < 0 ? [] : snippet.parts.slice(first, first + 1).filter(part => part.retired === undefined)"
+    },
+    {
+      "name": "repaired: a former name is not followed",
+      "file": "cli/src/release-proof.ts",
+      "text": "each.name === part.name || (part.formerNames ?? []).includes(each.name)",
+      "replacement": "each.name === part.name"
+    },
+    {
+      "name": "repaired: a snippet that the release retired counts",
+      "file": "cli/src/release-proof.ts",
+      "text": "if (current === undefined || snippet.retired !== undefined) {",
+      "replacement": "if (current === undefined) {"
+    },
+    {
+      "name": "repaired: a part that the release retired counts",
+      "file": "cli/src/release-proof.ts",
+      "text": "const first = snippet.parts.findIndex(part => part.retired === undefined && repaired(part));",
+      "replacement": "const first = snippet.parts.findIndex(part => repaired(part));"
+    },
+    {
+      "name": "pages: the lines of a block are found in any order",
+      "file": "tests/mistakes/pages.ts",
+      "text": "        from = found + 1;\n",
+      "replacement": ""
+    },
+    {
+      "name": "pages: a time is compared as written",
+      "file": "tests/mistakes/pages.ts",
+      "text": ".replace(/\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC/g, '<time>')",
+      "replacement": ""
+    },
+    {
+      "name": "pages: the digits of a fingerprint are compared",
+      "file": "tests/mistakes/pages.ts",
+      "text": ".replace(/\\b([sv]1):[0-9a-f]+…?/g, '$1:…')",
+      "replacement": ""
+    },
+    {
+      "name": "pages: the note of the transcript stays in the command",
+      "file": "tests/mistakes/pages.ts",
+      "text": ".replace(/ +# the script of .*$/, '')",
+      "replacement": ""
+    },
+    {
+      "name": "pages: a line of dots must be printed",
+      "file": "tests/mistakes/pages.ts",
+      "text": ".filter(line => line !== '…' && line !== '')",
+      "replacement": ".filter(line => line !== '')"
+    }
+  ]
+}

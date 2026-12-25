@@ -36,6 +36,7 @@ First plan. It follows the usual structure of a test concept: goals, test object
 | Integration tests | Do units work together? | parser + generator; model + PGlite; script + PostgreSQL; runner + PostgreSQL | PGlite, real PostgreSQL | next to the code, `clients/contract/` | every commit |
 | System tests | Does the whole tool work? | `mig` commands on a project folder, script on a database | real PostgreSQL | `tests/upgrade-paths/`, `examples/bookshop/` | every push |
 | Acceptance tests | Does it do what the spec promises? | user scenarios from the specs, seen from outside | real PostgreSQL | `tests/acceptance/` | every push |
+| Scenarios as data | Does every kind of installation get the right upgrade after a release with a mistake? | one file for each story, one runner for all: the built `mig` and the Java runner, as a team and a host use them ([M7.18](../specs/m7-18-a-release-with-a-mistake.md)) | PGlite for the proofs, real PostgreSQL for the installations | `tests/mistakes/` | every push |
 
 The amounts follow the test pyramid: many unit tests, fewer integration tests, few system and acceptance tests.
 

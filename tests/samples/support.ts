@@ -4,6 +4,7 @@ import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { afterAll } from 'vitest';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 /** The staging folder, which "npm run stage" fills. The samples take MIG-Ace from nowhere else. */
@@ -13,6 +14,20 @@ export const VERSION = fs.readFileSync(path.join(ROOT, 'version.txt'), 'utf8').t
 export const MAVEN_VERSION = VERSION.replace(/-dev$/, '-SNAPSHOT');
 
 const WINDOWS = process.platform === 'win32';
+
+/** The folders of the copies that a test file made. A built sample is about 70 MB, so none stays behind. */
+const copies: string[] = [];
+
+/** Removes the copies when the tests of the file have ended and its applications are stopped. A folder that cannot be removed fails no test. */
+afterAll(() => {
+    for (const folder of copies.splice(0)) {
+        try {
+            fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+        } catch {
+            // A process of the sample may still hold a file on Windows: the folder stays for the cleaning of the system.
+        }
+    }
+});
 const LEFT_OUT = new Set(['build', '.gradle', 'first-state', 'out', 'lib', 'node_modules']);
 
 /**
@@ -20,7 +35,9 @@ const LEFT_OUT = new Set(['build', '.gradle', 'first-state', 'out', 'lib', 'node
  * `change` gets the folder of the copy before anything is built.
  */
 export function sampleCopy(name: string, change: (folder: string) => void = () => undefined): string {
-    const folder = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'migace-sample-')), name);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-sample-'));
+    copies.push(outside);
+    const folder = path.join(outside, name);
     fs.cpSync(path.join(ROOT, 'samples', name), folder, { recursive: true, filter: source => !LEFT_OUT.has(path.basename(source)) });
     change(folder);
     return folder;

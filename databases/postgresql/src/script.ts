@@ -1741,7 +1741,8 @@ begin
             || case when v_part.state = 'failed' then ' failed on ' else ' did not end, begun on ' end || to_char(v_part.at at time zone 'UTC', 'YYYY-MM-DD HH24:MI')
             || ' UTC, in a run of the script ' || coalesce((${literal(JSON.stringify(namesOfCompatible(ha)))}::jsonb ->> v_broken.fingerprint) || ' (' || v_broken.fingerprint || ')', v_broken.fingerprint)
             || '. A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. '
-            || 'To upgrade this database, stop the application and run this script without a phase.';
+            || 'To upgrade this database, stop the application and run this script without a phase. '
+            || 'Or, if what stopped that run is gone, finish the upgrade to that release with its own script first.';
         perform set_config('migace.failed', v_message, false);
         perform pg_temp.migace_log('failed', null, null, null, v_message);
         raise notice 'FAILED: %', v_message;

@@ -103,6 +103,28 @@ describe('mig test and a part of a release that the working tree changed', () =>
         expect(code).toBe(1);
     });
 
+    test('names one failed upgrade in the last line as one', async () => {
+        const three = (mark: string, ...more: string[]) => snippet(SHARE, [SHARE_UID, ...more].join('\n'), ...part('add-share', 'alter table orders add column share integer'),
+            ...part('mark', `update orders set note = '${mark}'`), ...part('fill-share', `update orders set share = 100 / total where note = '${mark}'`, 'expect-rows: { at-least: 1 }'));
+        const folder = await project(three('counted'), three('counted again', 'changed: The mark says more now'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(steps(stdout).at(-1)).toBe(`Not proven: the upgrade of a database that is broken at ${SHARE}, part fill-share failed.`);
+        expect(code).toBe(1);
+    });
+
+    test('is not made from a baseline whose own upgrade failed: what fails there would fail here again', async () => {
+        const folder = await project(share('update orders set share = 100 / total'), share('update orders set share = 100 / (total - total)', 'changed: A repair that is none'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(steps(stdout)).toContain(`${'1.0.0'.padEnd(10)} ${'migrated: stopped'.padEnd(48)} FAILED`);
+        expect(broken(stdout)).toEqual([]);
+        expect(steps(stdout).at(-1)).toBe('Not proven: 1 of 1 baseline failed.');
+        expect(code).toBe(1);
+    });
+
     test('makes it for a part that was retired, with the new part that does it right', async () => {
         const repaired = snippet(SHARE, [SHARE_UID, 'changed: The part that fills the share is another one now'].join('\n'), ...part('add-share', 'alter table orders add column share integer'),
             ...part('fill-share', 'update orders set share = 100 / total', 'retired: An order with the total 0 stopped it'),
@@ -172,17 +194,42 @@ describe('mig test and a released part that is repaired without another text of 
     });
 
     test('does not ask the coverage rule again: the test rows of the snippet that ran in part are left out, and a later snippet may lean on them', async () => {
-        const REST = '20260519-0900-order-share-rest';
-        // Only a large order gets a share, and the orders of the baseline are small: the one row with a share is a test row of the snippet.
-        const large = (limit: number, ...more: string[]) => share(`update orders set share = 100 / total where total > ${limit}`, ...more);
-        const folder = await project(large(1000), large(2000, 'changed: The limit was too low'));
-        // A new snippet that writes the orders and has no rows of its own: the rows of the snippet before it cover the table.
-        write(folder, file(REST), `migration: ${REST}\nuid: 01JG0000000000000000000009\nparts:\n${part('check', "update orders set note = 'with a share' where share is not null").join('\n')}\n`);
+        const WRAP = '20260518-1000-gift-wrap';
+        const REST = '20260519-0900-gift-label';
+        const gifts = (...more: string[]) => `${orders()}create table gift (\n  id bigint primary key,\n  label varchar(20)${more.map(each => `,\n  ${each}`).join('')}\n);\n`;
+        // The only rows of the table are the test rows of the snippet that adds the column.
+        const wrap = (limit: number, ...more: string[]) => [`migration: ${WRAP}`, `uid: 01JG0000000000000000000008`, ...more, 'parts:', ...part('add-wrap', 'alter table gift add column wrap integer'),
+            ...part('fill-wrap', `update gift set wrap = 1 where id > ${limit}`), 'testdata:', '  - table: gift', '    fill: all', '  - table: gift', '    fill: required'].join('\n') + '\n';
+        const folder = folderWith({ 'migace.yaml': '', [TABLES]: gifts(), [file(NOTE)]: note() });
+        const done = async (...args: string[]) => expect(await run(args, folder), args.join(' ')).toMatchObject({ code: 0 });
+        await done('baseline', '1.0.0', '--no-llm');
+        await done('release', '1.0.0');
+        write(folder, TABLES, gifts('wrap integer'));
+        write(folder, file(WRAP), wrap(1000));
+        await done('release', '1.1.0');
+        write(folder, file(WRAP), wrap(2000, 'changed: The limit was too low'));
+        // A new snippet that writes the table and has no rows of its own: the rows of the snippet before it cover the table.
+        write(folder, file(REST), `migration: ${REST}\nuid: 01JG0000000000000000000009\nparts:\n${part('label', "update gift set label = 'wrapped' where wrap is not null").join('\n')}\n`);
 
         const { code, stdout } = await run(['test'], folder);
 
-        expect(steps(stdout)).toContain(`${'1.0.0'.padEnd(10)} ${'test data: orders'.padEnd(48)} ok`);
-        expect(broken(stdout)).toEqual([ok(START), ok('migrated: 2 snippets, 2 parts'), ok('test data: orders'), ok('compared: A = B'), ok('run again: nothing left to do')]);
+        expect(steps(stdout)).toContain(`${'1.0.0'.padEnd(10)} ${'test data: gift, orders'.padEnd(48)} ok`);
+        // The orders get the rows of the snippet that the baseline holds as included; the gifts get none.
+        expect(broken(stdout)).toEqual([
+            ok(`broken at ${WRAP}, part fill-wrap: the release 1.1.0 on baseline 1.0.0`), ok('migrated: 2 snippets, 2 parts'), ok('test data: orders'), ok('compared: A = B'), ok('run again: nothing left to do'),
+        ]);
+        expect(code).toBe(0);
+    });
+
+    test('plays the part as failed also where its condition is false on the rows of the proof: the part failed somewhere, whatever the baseline has', async () => {
+        const guarded = (fill: string, ...more: string[]) => snippet(SHARE, [SHARE_UID, ...more].join('\n'), ...part('add-share', 'alter table orders add column share integer'),
+            ...part('fill-share', fill, 'when: column orders.gift exists'));
+        const folder = await project(guarded('update orders set share = 100 / total'), guarded('update orders set share = 100 / total where total <> 0', 'changed: An order with the total 0 stopped the part'));
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(broken(stdout)[0]).toBe(ok(START));
+        expect(broken(stdout)).toHaveLength(5);
         expect(code).toBe(0);
     });
 

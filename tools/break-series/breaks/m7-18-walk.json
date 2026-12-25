@@ -1,0 +1,29 @@
+{
+  "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts -t \"A release that shipped a part which fails\"",
+  "breaks": [
+    {
+      "name": "walk: a state that cannot be built fails also where the part is repaired",
+      "file": "cli/src/ha-proof.ts",
+      "text": "if (repairedParts(state, input.plan).some(each => `${each.snippet.name}, part ${each.part.name}` === reached.failure!.label)) {",
+      "replacement": "if (false as boolean) {"
+    },
+    {
+      "name": "walk: a state that cannot be built is excused for any part",
+      "file": "cli/src/ha-proof.ts",
+      "text": "if (repairedParts(state, input.plan).some(each => `${each.snippet.name}, part ${each.part.name}` === reached.failure!.label)) {",
+      "replacement": "if (repairedParts(state, input.plan).length >= 0) {"
+    },
+    {
+      "name": "walk: the failed walk does not say where the rows belong",
+      "file": "cli/src/ha-proof.ts",
+      "text": "{ ...reached.failure, hint }",
+      "replacement": "{ ...reached.failure }"
+    },
+    {
+      "name": "walk: a walk that was not made is kept as a failed one",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        if (passed !== undefined) {\n            made.set(key, { release: name, passed });\n        }",
+      "replacement": "        made.set(key, { release: name, passed: passed ?? false });\n        if (passed === undefined) {\n            return false;\n        }"
+    }
+  ]
+}

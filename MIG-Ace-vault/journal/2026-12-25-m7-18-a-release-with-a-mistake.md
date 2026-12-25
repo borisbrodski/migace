@@ -114,7 +114,7 @@ Built in the script, in the function that decides at the start of a run of one p
 Then the phase is refused before its first part. The message, here for the scenario `divide-by-zero`:
 
 ```text
-FAILED: The upgrade of this database to another release failed and was not repaired: 20261201-0900-book-copies, part fill-copies failed on 2026-12-25 17:58 UTC, in a run of the script 1.5.0 (s1:1c55c53e…). A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase.
+FAILED: The upgrade of this database to another release failed and was not repaired: 20261201-0900-book-copies, part fill-copies failed on 2026-12-25 17:58 UTC, in a run of the script 1.5.0 (s1:1c55c53e…). A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase. Or, if what stopped that run is gone, finish the upgrade to that release with its own script first.
 ```
 
 How the rule was chosen (choice 4 of the spec says: known by its ledger):
@@ -204,4 +204,33 @@ Two things failed there, and both are corrected:
 
 - **A test of the tools imported a file of the website** (`website/src/lib/nav.ts`, the navigation, for M10.1). The website is a project with its own install, and its tsconfig names a package of that install, which a computer that runs the tests of the tools does not have. The test now turns the text of the file into JavaScript itself (`loadNav` in `tools/website/pages.ts`). Tried with the install of the website moved away.
 - **On Windows the coverage of statements was 98.98 %,** below the limit of 99 %. Windows covers about four statements fewer than Linux. Ten tests were added for paths of the proof that had none: the list of repaired parts as a unit, a path that fails at its last step, a baseline that cannot be loaded for a path and for a walk.
+
+## A lock or a lost session is a broken installation too
+
+The scenario `lock-held` has no mistake in a snippet: a report held a lock, and the part gave up at its limit. By the rule of AC-09 this database is broken like the others, and the phase `start` of a later release is refused there. That follows the decision, and it keeps the rule simple: the script cannot know why a part failed.
+
+But the way out that the message named, a run with the application stopped, is more than such a database needs. The other way is tested by the installation `repaired-by-hand` of every scenario: finish the upgrade to the release that failed, with its own script, and the next rolling upgrade is a normal one. The message now ends with that second way: "Or, if what stopped that run is gone, finish the upgrade to that release with its own script first." The page for hosts has a section for it. Question 154 asks whether the owner wants more than the sentence.
+
+## The tests, proven by breaks
+
+Forty deliberate breaks, in a copy of the repository, in four files of `tools/break-series/breaks/`: `m7-18-script.json` (the refusal and the line of an edited part, 11), `m7-18-parts.json` (the list of repaired parts and the reader of the pages, 15), `m7-18-proof.json` (the upgrade of a broken installation, 10) and `m7-18-walk.json` (a release whose state cannot be built, 4). The first run missed six. One was no break. The other five each showed a case without a test, and each got one:
+
+- a part that the release had retired and that is retired still is no repair;
+- a part with a condition that is false on the rows of the proof is played as failed all the same;
+- the coverage rule is not asked in the upgrade of a broken installation: the first test for it could not fail, because another snippet of its project filled the table again;
+- one failed upgrade is named as one in the last line;
+- no such upgrade starts from a baseline whose own upgrade failed.
+
+After that, all forty are noticed.
+
+## The checks before the push
+
+On the computer of the session, on 2026-12-25: lint clean; the coverage run with both stages of the packages, 4,444 tests, lines 99.15 %, statements 99.09 %, branches 94.63 %, functions 99.23 %; the tests of the tools 221, of the extension without VS Code 14, the acceptance tests 22 and 9; the proofs of the scenarios 32; the tests of the installed package 20; the scenarios on PostgreSQL 14, 52; the other tests on a real server, as a dry run on PostgreSQL 14, 86. Not run, because nothing of theirs changed: the Java runner, the Gradle plugin, the tests in VS Code, the samples and the tests with a cluster.
+
+## What is not built, and what the owner may want to look at
+
+- Questions 152, 153, 154 and 155.
+- The proof plays a part that fails at its first statement, in the state of a full run. A part of several statements that fails later, and a phase `finish` that fails after the `start` parts of later snippets have run, are played by the scenarios on the server only (question 153).
+- The message of a refused phase ends, in the runner, with "Stopped. Nothing after the failed part was run.", which is the line of the runner for every run that stops. On a refusal no part failed. The line is as it was.
+- A second run of the runner on a database that is finished sends nothing, because the fingerprint says that the database is up to date. So the scenarios on the server cannot see a script that is not repeatable; the proof sees it, and did (the `when` of `mandatory-price-class`).
 

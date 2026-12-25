@@ -763,7 +763,8 @@ describe('The phase start of a script on a database where the upgrade to another
 
         expect(error).toBe(`The upgrade of this database to another release failed and was not repaired: 20260302-0900-a, part fill failed on ${failed} UTC, `
             + `in a run of the script ${fingerprintOf(await mistake())}. A rolling upgrade does not start from what that run left. `
-            + 'The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase.');
+            + 'The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase. '
+            + 'Or, if what stopped that run is gone, finish the upgrade to that release with its own script first.');
         expect(done(notices)).toEqual([]);
         // Nothing of the repair ran, and the database is where the failed run left it.
         expect(await rows('select id, share from t_a order by id')).toEqual([{ id: 1, share: null }, { id: 2, share: null }]);
@@ -816,6 +817,18 @@ describe('The phase start of a script on a database where the upgrade to another
         await exec('update t_a set old_a = 1 where old_a = 0');
 
         expect(done(await run(await mistake(), { schema: schema(), phase: 'start' }))).toEqual(['20260302-0900-a, part fill: done']);
+    });
+
+    test('runs after a run of another script that was only refused: that run tried no part and left nothing', async () => {
+        await finishedBefore();
+        // A script that does not know the release of this database: its phase start is refused, which is a failed run in the ledger.
+        const stranger = await scriptWith(MISTAKE, { ha: true, compatible: [`s1:${'0'.repeat(64)}`] });
+        expect((await runFailing(stranger, { schema: schema(), phase: 'start' })).error).toContain('runs on a database that is finished at a release which the script names as compatible');
+        expect(await rows("select outcome from mig_run where outcome = 'failed'")).toHaveLength(1);
+
+        const notices = await run(await repair(), { schema: schema(), phase: 'start' });
+
+        expect(done(notices)).toEqual(['20260302-0900-a, part add: done', '20260302-0900-a, part fill: done']);
     });
 
     test('is refused also when the run of the other script never ended: its session was lost in the middle of a part', async () => {

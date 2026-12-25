@@ -1,0 +1,71 @@
+{
+  "command": "cd migql && npx vitest run test/script/phases.test.ts test/script/behaviour.test.ts",
+  "breaks": [
+    {
+      "name": "refusal: a run that was only refused counts as a broken upgrade",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        and exists (select 1 from ${t('part_run')} p where p.run_id = r.id)\n",
+      "replacement": ""
+    },
+    {
+      "name": "refusal: a run whose session was lost does not count",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "r.outcome in ('failed', 'interrupted') and r.fingerprint is distinct from v_script",
+      "replacement": "r.outcome in ('failed') and r.fingerprint is distinct from v_script"
+    },
+    {
+      "name": "refusal: a failed run of this script counts too",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "r.outcome in ('failed', 'interrupted') and r.fingerprint is distinct from v_script",
+      "replacement": "r.outcome in ('failed', 'interrupted')"
+    },
+    {
+      "name": "refusal: a run that ended well since does not end it",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        and not exists (select 1 from ${t('run')} l where l.id > r.id and l.id < current_setting('migace.run')::bigint and l.outcome in ('done', 'nothing to do'))\n",
+      "replacement": ""
+    },
+    {
+      "name": "refusal: a lost session is said to have failed",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "case when v_part.state = 'failed' then ' failed on ' else ' did not end, begun on ' end",
+      "replacement": "' failed on '"
+    },
+    {
+      "name": "refusal: the release of the failed run is not named",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "|| ' UTC, in a run of the script ' || coalesce((${literal(JSON.stringify(namesOfCompatible(ha)))}::jsonb ->> v_broken.fingerprint) || ' (' || v_broken.fingerprint || ')', v_broken.fingerprint)",
+      "replacement": "|| ' UTC, in a run of the script ' || v_broken.fingerprint"
+    },
+    {
+      "name": "refusal: the time is the local one",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "to_char(v_part.at at time zone 'UTC', 'YYYY-MM-DD HH24:MI')",
+      "replacement": "to_char(v_part.at + interval '3 hours', 'YYYY-MM-DD HH24:MI')"
+    },
+    {
+      "name": "edited part: no reason is said",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    return Object.keys(reasons).length === 0 ? '' : `coalesce(",
+      "replacement": "    return Object.keys(reasons).length >= 0 ? '' : `coalesce("
+    },
+    {
+      "name": "edited part: the reason of every snippet is that of the first",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "::jsonb ->> p_uid), '')`;",
+      "replacement": "::jsonb ->> ${literal(Object.keys(reasons)[0])}), '')`;"
+    },
+    {
+      "name": "edited part: a script without a reason has the words of one",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "${changed === '' ? '' : '%'}', p_snippet, p_part, v_done, p_checksum${changed === '' ? '' : `,",
+      "replacement": "${changed === '' ? ' ' : '%'}', p_snippet, p_part, v_done, p_checksum${changed === '' ? '' : `,"
+    },
+    {
+      "name": "plan: the reason of a change is not carried",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        ...(changed ? { changed } : {}),\n",
+      "replacement": ""
+    }
+  ]
+}

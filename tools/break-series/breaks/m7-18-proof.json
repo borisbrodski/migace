@@ -1,0 +1,65 @@
+{
+  "command": "cd cli && npx vitest run --config vitest.both.config.ts test/broken-proof.slow.test.ts",
+  "breaks": [
+    {
+      "name": "broken: the part keeps its conditions",
+      "file": "cli/src/release-proof.ts",
+      "text": "name: at.part.name, checksum: at.part.checksum, verifyBefore: [], verifyAfter: [],",
+      "replacement": "...at.part,"
+    },
+    {
+      "name": "broken: a failure at another part is taken for the one that was made",
+      "file": "cli/src/release-proof.ts",
+      "text": "if (reached.failure.label !== where || !reached.failure.message.includes(FAILS_HERE)) {",
+      "replacement": "if (false as boolean) {"
+    },
+    {
+      "name": "broken: the coverage rule is asked again",
+      "file": "cli/src/release-proof.ts",
+      "text": ", coverage: 'asked before' });",
+      "replacement": " });"
+    },
+    {
+      "name": "broken: a failed upgrade is not counted",
+      "file": "cli/src/release-proof.ts",
+      "text": "proof.broken(where, advanced !== undefined && await proof.again(",
+      "replacement": "proof.broken(where, true || advanced !== undefined && await proof.again("
+    },
+    {
+      "name": "broken: the second run is not made",
+      "file": "cli/src/release-proof.ts",
+      "text": "advanced !== undefined && await proof.again(database, BROKEN, input.script, advanced.model) && advanced.covered);",
+      "replacement": "advanced !== undefined && advanced.covered);"
+    },
+    {
+      "name": "broken: no dump is written",
+      "file": "cli/src/release-proof.ts",
+      "text": "        await proof.dump(database, `broken-${where.replace(', part ', '-')}-from-${baseline.name}`);\n",
+      "replacement": ""
+    },
+    {
+      "name": "proof: the upgrades of broken installations are not made",
+      "file": "cli/src/test-command.ts",
+      "text": "            await proveBrokenInstallations({ proof, project, databases, baselines: proven, plan, script, expected: expected.model });\n",
+      "replacement": ""
+    },
+    {
+      "name": "proof: they are made from every baseline, also one whose upgrade failed",
+      "file": "cli/src/test-command.ts",
+      "text": "await proveBrokenInstallations({ proof, project, databases, baselines: proven,",
+      "replacement": "await proveBrokenInstallations({ proof, project, databases, baselines,"
+    },
+    {
+      "name": "proof: the last line names one failed upgrade as several",
+      "file": "cli/src/test-command.ts",
+      "text": "`the upgrade${this.failedBroken.length === 1 ? '' : 's'} of a database that is broken at",
+      "replacement": "`the upgrades of a database that is broken at"
+    },
+    {
+      "name": "proof: the last line does not name a failed broken upgrade",
+      "file": "cli/src/test-command.ts",
+      "text": "...(this.failedBroken.length > 0 ? [",
+      "replacement": "...(this.failedBroken.length > 99 ? ["
+    }
+  ]
+}
