@@ -102,3 +102,37 @@ Built as `cli/src/ha-enable-command.ts`, the command `ha` with the one word `ena
 - **The name of the setup** is asked for in a terminal only, and not in a project that has one. Without a terminal and without `--name` the project gets none: it matters in a cluster only.
 - **`--relevant none`** says that no release can be running; the plan has no HA baseline then.
 - **The manual** has "With one command" before "By hand". The block of the command runs in a project of its own (the line `<!-- in a project of its own -->` above it), so the steps by hand that follow still start from a project without rolling upgrades. The acceptance test runs the command on the three projects: in the empty one it writes the switch alone, in the busy one the HA baseline is 1.2.0 with three walks, and in the bookshop it leaves 1.1.0 and 1.1.1 behind, because `20260615-0900-order-total-bigint` takes two views away for a time, and proposes 1.2.0.
+
+## The run on a cluster (AC-04)
+
+`npm run test:cluster:docker` on 2026-12-25: 33 tests, all pass, and the cluster with its images is removed. The three blocks of the report are in the [journal of M7.14](2026-12-23-m7-14-ways-to-run-start.md#the-three-points-again-after-m717).
+
+Three things were found on the way:
+
+- **The disk.** The first two runs started no pod: the computer had 15 GB free on a disk of 1.5 TB, which is under one percent, and one percent was the limit that the cluster of the tests had for a full disk. Kubernetes then gives the node the mark `disk-pressure` and schedules nothing. The limit is 2 GB now, a number and not a share (`KUBELET` in `tools/cluster/docker-cluster.mjs`, with a test).
+- **A race in a scenario.** "Start fails in the middle", in the way `init-container`: after the cause was removed, the test deleted the pod of the new release, so that nobody has to wait for the pause of Kubernetes. In one run the init container started again by itself in that same second, went on, and its log went with the pod. The scenario waits for the restart now and deletes nothing. The ledger showed the right thing in both runs: the part failed, then done.
+- **The words of the tests.** Two expectations of the list of pods still had the fingerprint alone.
+
+What the transcripts show of AC-01 without a test asking for it: the message of a `finish` whose `start` has not run names the release of the database, "The database is started at 1.1.0 (s1:d1acf3e8…)", because the third build knows the second as its release 1.1.0.
+
+## The deliberate breaks of the whole milestone
+
+`tools/break-series/breaks/m7-17.json` has 135 breaks: 78 for the rename and the indexes, 25 for the fingerprint file, the names in messages and the chart, 32 for `mig ha enable`. All are noticed; the two that the first run missed are named above.
+
+## Checks at the end
+
+Run on the computer of the session on 2026-12-25, on the state that was pushed:
+
+| Check | Result |
+|---|---|
+| `npm run lint` | clean |
+| `npm test`, the fast stage | core 124, migql 2,666, postgresql 343, cli 662, tools 190, extension 14, scenarios 22: all pass |
+| `npm run test:coverage`, both stages of the packages | 4,399 tests pass; lines 99.08 %, statements 99.03 %, branches 94.51 %, functions 99.18 % |
+| The slow scenario of the manual | 9 pass |
+| `./gradlew check` in `clients/java` | 224 tests pass, with the coverage limits |
+| `npm run test:package` | 20 pass |
+| `npm run test:vscode` | 19 pass |
+| `npm run test:samples` | 13 pass |
+| `npm run test:cluster:docker` | 33 pass |
+| The server stage | dry-run on PostgreSQL 14 for the files that changed; the workflow runs it on 18 |
+

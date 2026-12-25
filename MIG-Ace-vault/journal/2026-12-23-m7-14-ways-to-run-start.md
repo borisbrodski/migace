@@ -693,6 +693,157 @@ The run could know the names: since M7.13 the script holds the names of the rele
 
 **(a), (e), (f)** were not changed and showed nothing new. (a) The CronJob that never runs works as the handle of `kubectl create job --from`, and its Jobs go away with it. (e) A workload counts by the label on its pod template; the deployment `straggler` of scenario 4 was found that way. (f) `DeploymentConfig` was not tried: the cluster of the tests is not OpenShift.
 
+## The three points again, after M7.17
+
+[M7.17](../specs/m7-17-the-chart-after-the-report.md) built what the owner chose for the points (b), (c) and (d) on 24 December. The blocks below are from the transcripts of `npm run test:cluster:docker` of 2026-12-25, all 33 tests of which passed; they are shortened as the blocks above, and the status block of Helm is left out. The blocks of the points above stay as they were printed on 23 December.
+
+**(b) What `helm uninstall` leaves.** In the ways `init-container` and `manual` the service account, the role and the role binding are ordinary objects of the release now. With `job` they are hooks, under a name of their own, `bookshop-migace-hook`.
+
+Automated (`init-container`): nothing is left.
+
+```text
+$ helm uninstall bookshop --wait
+release "bookshop" uninstalled
+
+$ kubectl get deployments,cronjobs,jobs,pods,serviceaccounts,roles,rolebindings -o name
+```
+
+By hand (`manual`): nothing of the chart, only the pods that the host started.
+
+```text
+$ helm uninstall bookshop --wait
+release "bookshop" uninstalled
+
+$ kubectl get deployments,cronjobs,jobs,pods,serviceaccounts,roles,rolebindings -o name
+pod/finish-second
+pod/finish-third
+pod/finish-third-again
+pod/finish-too-early
+pod/install
+pod/start-second
+pod/start-third
+pod/start-third-again
+
+$ kubectl delete pods -l app=by-hand
+pod "finish-second" deleted from shop namespace
+pod "finish-third" deleted from shop namespace
+pod "finish-third-again" deleted from shop namespace
+pod "finish-too-early" deleted from shop namespace
+pod "install" deleted from shop namespace
+pod "start-second" deleted from shop namespace
+pod "start-third" deleted from shop namespace
+pod "start-third-again" deleted from shop namespace
+```
+
+With the Job: the rights, which are hooks, and the Job of `start` of the last upgrade with its pod.
+
+```text
+$ helm uninstall bookshop --wait
+release "bookshop" uninstalled
+
+$ kubectl get deployments,cronjobs,jobs,pods,serviceaccounts,roles,rolebindings -o name
+job.batch/bookshop-migace-start
+pod/bookshop-migace-start-ndvhx
+role.rbac.authorization.k8s.io/bookshop-migace-hook
+rolebinding.rbac.authorization.k8s.io/bookshop-migace-hook
+serviceaccount/bookshop-migace-hook
+
+$ kubectl delete serviceaccount,role,rolebinding bookshop-migace-hook
+serviceaccount "bookshop-migace-hook" deleted from shop namespace
+role.rbac.authorization.k8s.io "bookshop-migace-hook" deleted from shop namespace
+rolebinding.rbac.authorization.k8s.io "bookshop-migace-hook" deleted from shop namespace
+
+$ kubectl delete jobs,pods -l app.kubernetes.io/name=migace
+job.batch "bookshop-migace-start" deleted from shop namespace
+pod "bookshop-migace-start-ndvhx" deleted from shop namespace
+```
+
+**(c) The strict check of the setup on a first install.** `migace.strictSetup: true` passes in all three ways. With the Job the chart leaves `--strict-setup` out on `helm install`, so the Job warns and installs:
+
+```text
+$ helm upgrade --install bookshop ./bookshop --set migace.start=job --set migace.strictSetup=true --set image=… --wait --timeout 5m
+Release "bookshop" does not exist. Installing it now.
+
+$ kubectl logs job/bookshop-migace-start
+[pod/bookshop-migace-start-sd7x9/migace] warning: the phase finish would stop for this: No deployment and no stateful set in the namespace shop carries the label migace.openbrod.org/setup: bookshop on its pod template. On a first install there is none yet.
+[pod/bookshop-migace-start-sd7x9/migace] install, part 101-generated.sql: done
+[pod/bookshop-migace-start-sd7x9/migace] Installed. Every snippet is recorded as included.
+[pod/bookshop-migace-start-sd7x9/migace] Done: 5 steps ran.
+[pod/bookshop-migace-start-sd7x9/migace] The schema "public" is up to date: s1:492ce37a….
+```
+
+`migace.strictSetup: always` forces the check there too, and the first install fails, as it did with `true` before:
+
+```text
+$ helm upgrade --install bookshop ./bookshop --set migace.start=job --set migace.strictSetup=always --set image=… --wait --timeout 5m
+Release "bookshop" does not exist. Installing it now.
+Error: failed pre-install: resource Job/shop/bookshop-migace-start not ready. status: Failed, message: Job Failed. failed: 1/1
+
+$ kubectl logs job/bookshop-migace-start
+[pod/bookshop-migace-start-m9fcf/migace] The setup is not ready for the phase finish: No deployment and no stateful set in the namespace shop carries the label migace.openbrod.org/setup: bookshop on its pod template. On a first install there is none yet.
+```
+
+With the init container:
+
+```text
+$ helm upgrade --install bookshop ./bookshop --set migace.start=init-container --set migace.strictSetup=true --set image=… --wait --timeout 5m
+Release "bookshop" does not exist. Installing it now.
+
+$ kubectl logs <a pod of the application> -c migace-start
+[pod/bookshop-6f89494d5b-gsrbk/migace-start] install, part 101-generated.sql: done
+[pod/bookshop-6f89494d5b-gsrbk/migace-start] Installed. Every snippet is recorded as included.
+[pod/bookshop-6f89494d5b-gsrbk/migace-start] Done: 5 steps ran.
+[pod/bookshop-6f89494d5b-gsrbk/migace-start] The schema "public" is up to date: s1:492ce37a….
+[pod/bookshop-6f89494d5b-ntxqn/migace-start] Nothing to do.
+[pod/bookshop-6f89494d5b-ntxqn/migace-start] The schema "public" is up to date: s1:492ce37a….
+[pod/bookshop-6f89494d5b-z9f9n/migace-start] Nothing to do.
+[pod/bookshop-6f89494d5b-z9f9n/migace-start] The schema "public" is up to date: s1:492ce37a….
+```
+
+By hand, where the host gives `--strict-setup` to the run that installs, while the pods of the release wait:
+
+```text
+$ helm upgrade --install bookshop ./bookshop --values values-manual.yaml --set migace.strictSetup=true --set image=…
+Release "bookshop" does not exist. Installing it now.
+
+$ kubectl apply -f runner-pod.yaml   # install: java … org.openbrod.migace.Main --url … --user bookshop --schema public --phase start --strict-setup --install --packed
+$ kubectl logs -f install
+install, part 101-generated.sql: done
+Installed. Every snippet is recorded as included.
+Done: 5 steps ran.
+The schema "public" is up to date: s1:492ce37a….
+
+(the pod ended: Succeeded)
+```
+
+**(d) The refused `finish` names the release with the fingerprint.** The pod of the first release is listed as `1.0.0 (s1:492ce37a…)`: the fingerprint file of the second build names the release behind that fingerprint. The second build itself stands between two releases, so the head of the list names its fingerprint alone, and so does the notice of the script, which never knows its own release.
+
+Automated:
+
+```text
+$ kubectl create job finish-too-early --from=cronjob/bookshop-migace-finish
+job.batch/finish-too-early created
+
+$ kubectl logs job/finish-too-early
+[pod/finish-too-early-ls488/migace] The phase finish was refused. The mark is taken back: the database is started at s1:d1acf3e8… again.
+[pod/finish-too-early-ls488/migace] The phase finish does not go on, and its mark is taken back: the cluster does not show that every instance of the application runs this release.
+[pod/finish-too-early-ls488/migace] These pods of the setup bookshop do not run the migration script of this run, s1:d1acf3e8…:
+[pod/finish-too-early-ls488/migace]   shop/straggler-665548d468-jfqpq  1.0.0 (s1:492ce37a…)  running
+```
+
+By hand:
+
+```text
+$ kubectl apply -f runner-pod.yaml   # finish-too-early: java … org.openbrod.migace.Main --url … --user bookshop --schema public --phase finish --packed
+$ kubectl logs -f finish-too-early
+The phase finish was refused. The mark is taken back: the database is started at s1:d1acf3e8… again.
+The phase finish does not go on, and its mark is taken back: the cluster does not show that every instance of the application runs this release.
+These pods of the setup bookshop do not run the migration script of this run, s1:d1acf3e8…:
+  shop/straggler-665548d468-kjf7d  1.0.0 (s1:492ce37a…)  running
+
+(the pod ended: Failed)
+```
+
 ## What the coder would choose
 
 1. **(b) Make the rights ordinary objects of the release, except with `migace.start: job`.** Then `helm uninstall` leaves nothing of the chart in the two ways that the owner asked for, and the page loses a paragraph. With the Job they stay hooks, and the page keeps the command.
