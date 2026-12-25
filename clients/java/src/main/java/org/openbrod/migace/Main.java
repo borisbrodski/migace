@@ -361,7 +361,7 @@ public final class Main {
             return hideIn(hidden);
         }
 
-        private static String hideIn(String text) {
+        static String hideIn(String text) {
             return text
                 .replaceAll("(?i)(password=)[^&;\\s]*", "$1***")
                 .replaceAll("(://[^/:@\\s]*:)[^@/\\s]*@", "$1***@");
