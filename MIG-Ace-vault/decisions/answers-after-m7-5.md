@@ -155,6 +155,14 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 140 The start of the extension | (b) for now: the language server starts with the first snippet, and the time that was measured is acceptable. The test keeps its limit on Linux and Windows and a higher one on the macOS computers of the workflow. |
 
+## Sixth round, 27 December 2026
+
+| Topic | Decision |
+|---|---|
+| 141 The settings files in the editor | The language server of MIG-Ace is for `*.migql.yaml`. It is good that it is not active on a plain `.yaml` file. So no completion and no hover for `migace.yaml` are built into it. A file ending of its own for settings, such as `.migcfg.yaml`, could come after the prototype. |
+| 142 A `when` in the editor | The editor cannot cover every case exactly without playing a scenario. The default: inside the snippet that is edited every `when` counts as true, for completion and everything else the editor does there; behind that snippet it counts as false. Such conditional snippets are mostly repairs, which can be left out on the long way from the baseline to the newest state. After the prototype: a scenario that rebuilds an upgrade path which led to a problem, so that a snippet or part is checked against the situation it is written for. |
+| 144 An older or unrelated snippet in the editor | A snippet that is older, or that is not in the folder where snippets are expected, is edited without a state of the database: no suggestions, warnings, hovers or quick fixes that need the names of tables and columns. Everything else that helps with editing stays. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

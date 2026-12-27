@@ -31,3 +31,10 @@ Add an entry when a decision says "later" or "not in the first version". Remove 
 
 In the prototype every change of a type fails the proof of a rolling upgrade, also `varchar(100)` to `varchar(200)` and `integer` to `bigint`; the author makes a new column. Decided on 22 December 2026, see [Answers after M7.5](decisions/answers-after-m7-5.md). To look at again when all the relevant databases are supported: which wider types pass, on which database. With it, what the proof does not look at yet: `on delete` and `on update` of a foreign key, an identity that changes from `by default` to `always`, the increment of a sequence against the allocation size of Hibernate, domains and materialized views (question 113).
 
+## The editor: settings files and scenarios
+
+Decided on 27 December 2026, see [Answers after M7.5](decisions/answers-after-m7-5.md).
+
+- **A file ending of its own for settings,** such as `.migcfg.yaml`, so that the language server of MIG-Ace can offer completion and hover there without being active on every `.yaml` file. In the prototype the settings files are served by the schemas of the project.
+- **A scenario for a snippet in the editor.** A conditional snippet is written for one situation, mostly a repair. The editor could rebuild the upgrade path that led to that situation and check the snippet or part against it. In the prototype a `when` counts as true inside the snippet that is edited and as false behind it.
+
