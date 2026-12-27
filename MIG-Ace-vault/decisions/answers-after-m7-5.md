@@ -173,6 +173,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | Native code in the editor, more exactly | Not SQL alone: also PL/pgSQL, PL/SQL and the like, everything that one can execute. A permissive grammar is fine. Every error of such a reading becomes a warning, and a special comment switches a specific finding off, because a newer syntax may be in use. |
 | 149, 157 Tests before a commit | (c): the limit counts something that does not depend on the computer. And the workflow on GitHub is used more: commit and push, go on developing, and look at the result of the workflow later. Before a commit only a very small set of tests runs, chosen by the change and not always the same. The project may need more modules or libraries, so that a change touches one or two and the tests are those of that part; the same can be had without splitting, by a better structure of code and tests. Maybe a tool exists that works out which tests cover the changed code. |
 
+| The tool the owner meant | Blood, the new programming language of the makers of OpenCode. The review looked at what it promises for testing again after a change; the principle is in [M7.20](../specs/m7-20-tests-that-follow-the-change.md). |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
