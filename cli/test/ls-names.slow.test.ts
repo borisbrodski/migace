@@ -386,6 +386,33 @@ describe('The state before a snippet', () => {
         expect((await namesOf(bookshopCopy(), 'migace.yaml')).unchecked).toBe('the file is no snippet of the project');
         expect((await namesOf(temporaryFolder(), NEW, text)).unchecked).toBe('the folder is no project');
     });
+
+    // M8.5-AC-03
+    test('is not there for an archived snippet, and no state is built for it: the reason says that it is archived', async () => {
+        const folder = bookshopCopy();
+        fs.mkdirSync(path.join(folder, 'archive/2026'), { recursive: true });
+        const [first] = fs.readdirSync(path.join(folder, 'migrations')).filter(name => name.endsWith('.migql.yaml')).sort();
+        fs.renameSync(path.join(folder, 'migrations', first), path.join(folder, 'archive/2026', first));
+
+        const found = await namesOf(folder, `archive/2026/${first}`);
+
+        expect(found.unchecked).toBe('the snippet is archived');
+        expect(found.findings).toEqual([]);
+        expect(fs.existsSync(path.join(folder, STATE_FOLDER))).toBe(false);
+    });
+
+    // M8.5-AC-03
+    test('is not there for a snippet file outside the folder of the snippets, and no state is built for it: the reason names the folder', async () => {
+        const folder = bookshopCopy();
+        fs.mkdirSync(path.join(folder, 'drafts'));
+        fs.writeFileSync(path.join(folder, 'drafts/idea.migql.yaml'), snippet(part('add-note', 'do: alter table orders add column note varchar(200)')));
+
+        const found = await namesOf(folder, 'drafts/idea.migql.yaml');
+
+        expect(found.unchecked).toBe('the file is outside migrations/, the folder of the snippets of the project');
+        expect(found.findings).toEqual([]);
+        expect(fs.existsSync(path.join(folder, STATE_FOLDER))).toBe(false);
+    });
 });
 
 // M8.2-AC-08

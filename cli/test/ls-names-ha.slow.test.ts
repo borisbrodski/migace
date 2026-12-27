@@ -129,9 +129,12 @@ describe('With rolling upgrades, the names that a part meets', () => {
 // M8.2-AC-01
 describe('A snippet that the baseline has run', () => {
     test('has no state before it: its names are not checked, and the reason says so', async () => {
-        const found = await namesOf(project([part('at-start', 'delete from orders where gift')]), NOTE);
+        const folder = project([part('at-start', 'delete from orders where gift')]);
+        const found = await namesOf(folder, NOTE);
 
         expect(found.unchecked).toBe('the baseline 1.0.0 has run this snippet');
         expect(found.before).toEqual([]);
+        // M8.5-AC-03: the release file of the baseline says so, and no state is built to learn it.
+        expect(fs.existsSync(path.join(folder, '.migace/state'))).toBe(false);
     });
 });

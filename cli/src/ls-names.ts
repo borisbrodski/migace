@@ -213,6 +213,15 @@ export class NamesOfAnEditor {
         const { project, loaded, migrations } = open;
         const relative = slashes(path.relative(migrations, file));
         if (!loaded.snippets.some(each => each.file === relative && !each.archived)) {
+            // An archived snippet and a snippet file that lies elsewhere get everything that needs no names of the database.
+            // No state is built for them: the reason is what the editor shows.
+            const inside = (folder: string | undefined) => folder !== undefined && !path.relative(folder, file).startsWith('..') && !path.isAbsolute(path.relative(folder, file));
+            if (file.endsWith('.migql.yaml') && inside(project.archive)) {
+                return unchecked('the snippet is archived');
+            }
+            if (file.endsWith('.migql.yaml')) {
+                return unchecked(`the file is outside ${slashes(path.relative(project.settings.folder, migrations))}/, the folder of the snippets of the project`);
+            }
             return unchecked('the file is no snippet of the project');
         }
         if (project.settings.get<string>('editor.schema-state') === 'off') {
@@ -274,7 +283,7 @@ export class NamesOfAnEditor {
         const before = partsBefore(snippets, target, options(new Map()));
         const chain = [keyOf([STATE_FORMAT, project.engine.text, schema, prefix, ha, baseline.name, dumps.map(each => each.digest)])];
         before.forEach(each => chain.push(keyOf([chain.at(-1), each.run])));
-        return { schema, options, dumps: dumps.map(each => each.text), key: chain.at(-1)!, chain, before };
+        return { schema, options, builtOn, dumps: dumps.map(each => each.text), key: chain.at(-1)!, chain, before };
     }
 
     private async worked(read: Exclude<Awaited<ReturnType<NamesOfAnEditor['read']>>, NamesOfASnippet>, plan: ReturnType<NamesOfAnEditor['planOf']>, file: string,
@@ -282,6 +291,12 @@ export class NamesOfAnEditor {
         const { project, baseline, prefix, snippets, target } = read;
         const { schema, options, dumps, key, chain } = plan;
         const root = project.settings.folder;
+        // A baseline stands at a release. Where that release has its file, the file says what the baseline has run, and
+        // no state is built to learn it. Without the file the ledger of the baseline says it, below.
+        if (target.release !== undefined && read.releases.some(each => each.release === baseline.name)
+            && (target.release === baseline.name || plan.builtOn(baseline.name).has(target.release))) {
+            return unchecked(`the baseline ${baseline.name} has run this snippet`);
+        }
         const off = (reason: string): NamesOfASnippet => {
             this.switchedOff.set(root, `${reason} Names are not checked until the editor is started again.`);
             return { ...unchecked(this.switchedOff.get(root)!), off: true };
