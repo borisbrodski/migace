@@ -53,6 +53,14 @@ One script, `tools/test-change.mjs`, behind `npm run test:change`. It has no dep
 - **M7.20-AC-06** One rule for new tests goes into the coding rules: a test of one check, one construct, one generator or one function imports that unit, and not the whole set of services, where the unit can be tested alone. Existing tests are not rewritten for it.
 - **M7.20-AC-07** After two weeks of work with it, a note in the journal: how often the workflow found what the small set missed, in which area, and how many new tests follow M7.20-AC-06. The owner decides from it whether the language package is split.
 
+## The testing must not get worse
+
+The owner's condition of 27 December. **[decided]**
+
+- **M7.20-AC-08** Nothing leaves the workflow: every stage and every job that runs on a push today still runs on every push, on the three systems. This milestone moves no test out of the workflow and removes none.
+- **M7.20-AC-09** The number of tests of each part is written into a committed file by the workflow's own count, and a test of `tools/` fails when a number drops without a line in that file that says why. So a test that is deleted, skipped or no longer found by its configuration shows.
+- **M7.20-AC-10** A red workflow is never left: `node tools/workflow-result.mjs` ends with an error code when the newest finished run of `candidate` is red, and the rule of M7.20-AC-05 says that it is run before every push. The journal of every milestone names the run of its last commit.
+
 ## Not taken, with the reason
 
 `--since-last-run` as the gate, a tool that caches by package, and a store of results of our own: see the research.

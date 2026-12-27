@@ -8,6 +8,11 @@ One note per milestone or feature, written before the work starts. Use the templ
 
 A spec contains: goal, non-goals, the notes it builds on, numbered acceptance criteria (`M1-AC-01`), and open points. Every acceptance criterion gets at least one test that names it.
 
+
+## The order for the next session
+
+Set by the review on 27 December: [M7.20](m7-20-tests-that-follow-the-change.md) first, because it changes how the others are worked; then [M7.19](m7-19-waiting-for-a-run.md), [M8.5](m8-5-the-editor-after-the-answers.md), and on with [M10.1](m10-1-two-views-of-the-documentation.md) and [M8.3](m8-3-intellij-idea.md). The questions 151 to 156 wait for the owner and block none of these.
+
 | Spec | Status |
 |---|---|
 | [M0 Workspace](m0-workspace.md) | done; Windows (M0-AC-04, M0-AC-06) was shown with M1.1 |
