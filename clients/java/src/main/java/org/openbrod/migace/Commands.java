@@ -114,6 +114,10 @@ final class Commands {
             options.add(new String[] {"--wait", "runs the check again and again until the database suits the script"});
             options.add(new String[] {"--wait-timeout <s>", "with --wait: gives up after this many seconds, with the exit code 1"});
         }
+        if (Arrays.asList("start", "finish", "migrate", "check").contains(command)) {
+            options.add(new String[] {"--wait-for-run <s>", command.equals("check") ? "waits at most this many seconds for a run that another process makes; without it the check does not wait"
+                : "waits at most this many seconds for a run that another process makes; without it the run waits for as long as it takes"});
+        }
         if (command.equals("check") || command.equals("status")) {
             options.add(new String[] {"--output <form>", "json: the result as one JSON object, for a program that reads it"});
         }
@@ -340,6 +344,14 @@ final class Commands {
         }
         if (command.equals("status")) {
             return Status.of(call, settings, script, json, host);
+        }
+        if (given.options.containsKey("wait-for-run")) {
+            try {
+                call.waitForRun = Long.parseLong(given.options.get("wait-for-run"));
+            } catch (NumberFormatException e) {
+                err.println("--wait-for-run takes a number of seconds, not \"" + given.options.get("wait-for-run") + "\".");
+                return 2;
+            }
         }
         if (command.equals("check")) {
             call.check = true;

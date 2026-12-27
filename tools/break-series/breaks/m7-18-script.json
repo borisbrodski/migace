@@ -8,28 +8,16 @@
       "replacement": ""
     },
     {
-      "name": "refusal: a run whose session was lost does not count",
-      "file": "databases/postgresql/src/script.ts",
-      "text": "r.outcome in ('failed', 'interrupted') and r.fingerprint is distinct from v_script",
-      "replacement": "r.outcome in ('failed') and r.fingerprint is distinct from v_script"
-    },
-    {
       "name": "refusal: a failed run of this script counts too",
       "file": "databases/postgresql/src/script.ts",
-      "text": "r.outcome in ('failed', 'interrupted') and r.fingerprint is distinct from v_script",
-      "replacement": "r.outcome in ('failed', 'interrupted')"
+      "text": "r.outcome = 'failed' and r.fingerprint is distinct from v_script",
+      "replacement": "r.outcome = 'failed'"
     },
     {
       "name": "refusal: a run that ended well since does not end it",
       "file": "databases/postgresql/src/script.ts",
       "text": "        and not exists (select 1 from ${t('run')} l where l.id > r.id and l.id < current_setting('migace.run')::bigint and l.outcome in ('done', 'nothing to do'))\n",
       "replacement": ""
-    },
-    {
-      "name": "refusal: a lost session is said to have failed",
-      "file": "databases/postgresql/src/script.ts",
-      "text": "case when v_part.state = 'failed' then ' failed on ' else ' did not end, begun on ' end",
-      "replacement": "' failed on '"
     },
     {
       "name": "refusal: the release of the failed run is not named",

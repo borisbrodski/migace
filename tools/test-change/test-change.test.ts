@@ -210,6 +210,19 @@ describe('The tests that a changed file picks, by the first row of the table tha
         ]);
     });
 
+    // Found on 27 December: a change of the script left two files of breaks behind, and the small set did not see it.
+    test('a source file picks the tests of the files of deliberate breaks too, which name texts of the sources', () => {
+        const repo = repository([...SHOP, 'tools/break-series/series.test.ts', 'tools/break-series/break-series.test.ts', 'clients/java/src/main/java/org/openbrod/migace/Main.java']);
+        const tools = (file: string) => (picks([file], repo) as Picks).runs.find(run => run.run === 'tools')?.files ?? [];
+
+        expect(tools('databases/postgresql/src/script.ts')).toEqual(['tools/break-series/break-series.test.ts', 'tools/break-series/series.test.ts']);
+        expect(tools('clients/java/src/main/java/org/openbrod/migace/Main.java')).toEqual(['tools/break-series/break-series.test.ts', 'tools/break-series/series.test.ts']);
+        expect(tools('MIG-Ace-vault/roadmap.md')).toEqual([]);
+        expect(tools('website/src/pages/docs/host/index.md')).not.toContain('tools/break-series/series.test.ts');
+        // A source file that was deleted picks them through nothing: the tests of the breaks run with the next change.
+        expect(tools('cli/src/gone.ts')).toEqual([]);
+    });
+
     test('every row of the table has a name, and a folder or file that a row names exists in this repository', () => {
         const named = (TABLE as Array<{ name: string, picks: Array<{ tests?: string, otherwise?: string[] }> }>)
             .flatMap(row => row.picks.flatMap(pick => [pick.tests, ...(pick.otherwise ?? [])]))

@@ -58,8 +58,8 @@
     {
       "name": "script: a failed run stores the fingerprint",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        raise notice 'Stopped. Nothing after the failed part was run.';\n        return;",
-      "replacement": "        raise notice 'Stopped. Nothing after the failed part was run.';"
+      "text": "        raise notice '%', case when v_at is null then 'Stopped. No part was run.' else 'Stopped. Nothing after the failed part was run.' end;\n        return;",
+      "replacement": "        raise notice '%', case when v_at is null then 'Stopped. No part was run.' else 'Stopped. Nothing after the failed part was run.' end;"
     },
     {
       "name": "script: a run stores no fingerprint",

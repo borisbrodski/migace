@@ -256,6 +256,20 @@ class MainCommandsTest {
             + "The file is read as a whole: a mistake in one connection stops every command, also a command for another connection." + NL, errors());
     }
 
+    // M7.19-AC-02
+    @Test
+    void aCommandThatRunsOrChecksTakesTheSecondsToWaitForARunOfAnotherProcess() {
+        assertEquals(2, run("migrate", "--url", "jdbc:scripted:shop", "--wait-for-run", "soon", "--yes"));
+        assertEquals("--wait-for-run takes a number of seconds, not \"soon\"." + NL, errors());
+
+        for (String command : Arrays.asList("start", "finish", "migrate", "check")) {
+            run(command, "--help");
+            assertTrue(printed().contains("--wait-for-run <s>"), command + ": " + printed());
+        }
+        run("status", "--help");
+        assertFalse(printed().substring(printed().lastIndexOf("migace-runner status")).contains("--wait-for-run"), printed());
+    }
+
     // Question 161 (a)
     @Test
     void configNamesTheProgramOfAPasswordCommandAndNotItsArguments() throws Exception {
@@ -692,8 +706,30 @@ class MainCommandsTest {
         driver.database.answers.add(rows("start|a|p|done", "finish|a|q|to run"));
         assertEquals(0, run("status", "--connection", "staging"), errors());
         assertTrue(printed().contains(NL + "An upgrade to 1.5.0 (" + NEW + ") is finishing: its phase finish has begun and not ended." + NL
-            + "A run of a phase is going on now, or one never ended." + NL), printed());
+            + "A run of a phase is going on now." + NL), printed());
         assertTrue(printed().contains(NL + "The phase start has nothing to run." + NL + "The phase finish has 1 part to run:" + NL), printed());
+
+        // M7.19-AC-06: the lock says whether a run is going on. A mark without the lock is of a run that ended without a word.
+        out.reset();
+        driver.database.sent.clear();
+        driver.database.lockAsked.clear();
+        driver.database.answers.clear();
+        driver.database.runsGoingOn.add(false);
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|running", "phase|finishing " + NEW, "phase-run|running: 20261201-0900-book-copies, part drop-old"));
+        driver.database.answers.add(rows("start|a|p|done", "finish|a|q|to run"));
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+        assertTrue(printed().contains(NL + "The last run of a phase ended without a word: 20261201-0900-book-copies, part drop-old. "
+            + "Its session was lost, or its process was stopped. The next run goes on there." + NL), printed());
+
+        // M7.19-AC-10
+        out.reset();
+        driver.database.sent.clear();
+        driver.database.answers.clear();
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done", "phase|started " + NEW, "phase-run|no lock: 20261201-0900-book-copies, part fill-copies"));
+        driver.database.answers.add(rows("start|a|p|to run"));
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+        assertTrue(printed().contains(NL + "The last run of a phase gave up at a lock: 20261201-0900-book-copies, part fill-copies. "
+            + "Nothing is wrong with the database: the next run goes on there." + NL), printed());
     }
 
     // M9.6-AC-08
@@ -881,14 +917,14 @@ class MainCommandsTest {
 
     // M9.6-AC-08
     @Test
-    void statusOfADatabaseWithoutAFingerprintOrWithARunThatNeverEndedSaysSo() throws Exception {
+    void statusOfADatabaseWithoutAFingerprintAndWithARunThatIsGoingOnSaysSo() throws Exception {
         builtFiles(true);
         driver.database.answers.add(rows("run|running"));
         driver.database.answers.add(rows("all|a|p|to run"));
 
         assertEquals(0, run("status", "--connection", "staging"), errors());
 
-        assertTrue(printed().contains(NL + "It holds no fingerprint: no run has ended there without a failure." + NL + "A run is going on now, or one never ended." + NL), printed());
+        assertTrue(printed().contains(NL + "It holds no fingerprint: no run has ended there without a failure." + NL + "A run is going on now." + NL), printed());
     }
 
     // M9.6-AC-08

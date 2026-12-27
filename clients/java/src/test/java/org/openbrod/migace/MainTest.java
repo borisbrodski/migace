@@ -284,6 +284,51 @@ class MainTest {
         assertEquals(4, driver.database.sent.size());
     }
 
+    // M7.19-AC-02
+    @Test
+    void theOptionWaitForRunLetsTheCheckWaitForARunOfAnotherProcessForThatManySeconds() throws IOException {
+        Files.write(folder.resolve("migration-script-pg.json"), FILE.getBytes(StandardCharsets.UTF_8));
+        driver.database.answers.add(meta(OTHER, "running: 20260302-0900-a, part p"));
+        driver.database.autoCommit = true;
+        long[] now = {0};
+        Main.clock = () -> now[0];
+        Main.pause = millis -> now[0] += millis;
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--check", "--wait-for-run", "2", script.toString());
+
+        assertEquals(1, code, output());
+        assertEquals("Waiting for the end of a run of the migration script on the schema of the connection: 20260302-0900-a, part p." + System.lineSeparator()
+            + "A run of the migration script on the schema of the connection has not ended after 2 seconds of waiting: 20260302-0900-a, part p. "
+            + "Start the application again when the migration has finished." + System.lineSeparator(), output());
+        assertEquals(2000L, now[0]);
+    }
+
+    // M7.19-AC-02
+    @Test
+    void aRunOfAScriptWaitsFirstForARunOfAnotherProcessThatHoldsTheLockAndSaysSo() throws IOException {
+        Files.write(folder.resolve("migration-script-pg.json"), FILE.getBytes(StandardCharsets.UTF_8));
+        driver.database.autoCommit = true;
+        driver.database.runsGoingOn.addAll(Arrays.asList(true, false));
+        long[] now = {0};
+        Main.clock = () -> now[0];
+        Main.pause = millis -> now[0] += millis;
+
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", script.toString());
+
+        assertEquals(0, code, output());
+        assertTrue(output().startsWith("Waiting for the end of a run of the migration script on the schema of the connection." + System.lineSeparator()), output());
+        assertEquals(250L, now[0]);
+    }
+
+    // M7.19-AC-02
+    @Test
+    void theOptionWaitForRunTakesANumberOfSeconds() {
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--check", "--wait-for-run", "soon", script.toString());
+
+        assertEquals(2, code);
+        assertTrue(output().startsWith("--wait-for-run takes a number of seconds, not \"soon\"." + System.lineSeparator()), output());
+    }
+
     // M7.14-AC-02
     @Test
     void aLimitOfTheWaitWithoutAWaitIsAMistakeOfTheCall() {

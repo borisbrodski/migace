@@ -126,8 +126,8 @@
     {
       "name": "wait: any text as the limit",
       "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
-      "text": "                if (!value.matches(\"\\\\d{1,9}\")) {",
-      "replacement": "                if (value.isEmpty()) {",
+      "text": "                if (!value.matches(\"\\\\d{1,9}\")) {\n                    err.println(\"--wait-timeout takes",
+      "replacement": "                if (value.isEmpty()) {\n                    err.println(\"--wait-timeout takes",
       "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainTest\""
     },
     {

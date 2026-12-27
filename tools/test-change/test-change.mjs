@@ -77,6 +77,14 @@ export const TABLE = [
     { name: 'the workflow and the scripts of the root', changed: /^(\.github\/|package\.json$|vitest[^/]*\.config\.ts$|eslint\.config\.[a-z]+$)/, picks: TOOLS_TESTS },
 ];
 
+/**
+ * Picked beside the row of the table: the files of deliberate breaks name texts of the sources, each of which must
+ * occur once, so a change of a source picks the tests that hold them to it.
+ */
+export const ALSO = [
+    { changed: /^(core|migql|databases|cli|clients|editors\/vscode\/src|tools)\/.+\.(ts|mjs|java|kt|kts|gradle)$/, tests: ['tools/break-series/'] },
+];
+
 const filled = (template, groups) => template.replace(/\$(\d)/g, (_, index) => groups[Number(index)]);
 
 /** The test files that a pick of a row gives for a changed file, where the pick names tests. */
@@ -132,6 +140,9 @@ export function picks(changed, repository) {
     const unplaced = [];
     const leave = (what, file) => left.set(what, [...(left.get(what) ?? []), file]);
     for (const file of sorted(changed)) {
+        if (repository.exists(file)) {
+            tests.push(...ALSO.filter(also => also.changed.test(file)).flatMap(also => also.tests).flatMap(folder => repository.testFiles(folder)));
+        }
         const found = rowOf(file, repository);
         if (found === undefined) {
             unplaced.push(file);

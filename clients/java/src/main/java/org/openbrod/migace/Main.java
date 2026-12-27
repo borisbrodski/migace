@@ -42,6 +42,8 @@ public final class Main {
         "  --check                 sends nothing: compares the fingerprint file of the script with the fingerprint that the database holds",
         "  --wait                  sends nothing: runs the check of --check again and again until the database suits the script, and ends then",
         "  --wait-timeout <s>      with --wait: gives up after this many seconds, with the exit code 1; without it the wait has no limit",
+        "  --wait-for-run <s>      waits at most this many seconds for a run of the script that another process makes;",
+        "                          without it a run waits for as long as it takes, and a check does not wait",
         "  --packed                takes the script and its fingerprint file from the class path, at META-INF/migace/, as an application does at its start",
         "  --namespaces <a,b>      with --phase in a cluster: more namespaces whose pods use the schema, beside the one of this run",
         "  --no-cluster-check      with --phase finish in a cluster: does not ask the cluster whether older instances of the application still run",
@@ -111,6 +113,8 @@ public final class Main {
         boolean check;
         boolean wait;
         Long waitTimeout;
+        /** The seconds for which a run of another process is waited for; nothing: a run waits without a limit, and a check does not wait. */
+        Long waitForRun;
         boolean packed;
         boolean clusterCheck = true;
         boolean strictSetup;
@@ -169,6 +173,7 @@ public final class Main {
         boolean check = false;
         boolean wait = false;
         Long waitTimeout = null;
+        Long waitForRun = null;
         boolean packed = false;
         boolean clusterCheck = true;
         boolean strictSetup = false;
@@ -223,6 +228,14 @@ public final class Main {
                 }
                 waitTimeout = Long.parseLong(value);
                 index++;
+            } else if (argument.equals("--wait-for-run") && value != null) {
+                if (!value.matches("\\d{1,9}")) {
+                    err.println("--wait-for-run takes a number of seconds, not \"" + value + "\".");
+                    err.println(USAGE);
+                    return 2;
+                }
+                waitForRun = Long.parseLong(value);
+                index++;
             } else if (argument.equals("--packed")) {
                 packed = true;
             } else if (!argument.startsWith("--") && scriptFile == null) {
@@ -250,6 +263,7 @@ public final class Main {
         call.check = check;
         call.wait = wait;
         call.waitTimeout = waitTimeout;
+        call.waitForRun = waitForRun;
         call.packed = packed;
         call.clusterCheck = clusterCheck;
         call.strictSetup = strictSetup;
@@ -283,6 +297,14 @@ public final class Main {
         boolean check = call.check;
         boolean wait = call.wait;
         Long waitTimeout = call.waitTimeout;
+        java.time.Duration waitForRun = call.waitForRun == null ? null : java.time.Duration.ofSeconds(call.waitForRun);
+        java.util.function.LongConsumer shortPause = milliseconds -> {
+            try {
+                pause.milliseconds(milliseconds);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
         boolean packed = call.packed;
         boolean clusterCheck = call.clusterCheck;
         boolean strictSetup = call.strictSetup;
@@ -324,7 +346,11 @@ public final class Main {
                     String now;
                     try (Connection connection = connect(call, secrets)) {
                         // The program is a step of a deployment, no instance of the application: in a pod it carries no marks.
-                        MigAceCheck.forSchema(connection, schema).fingerprintFile(file).environment(environment::get).asAJob().verifyQuietly();
+                        MigAceCheck asked = MigAceCheck.forSchema(connection, schema).fingerprintFile(file).environment(environment::get).asAJob();
+                        if (waitForRun != null) {
+                            asked.waitForRun(waitForRun).waiting(clock, shortPause, out::println);
+                        }
+                        asked.verifyQuietly();
                         return 0;
                     } catch (SQLException | SchemaCheckException e) {
                         if (!wait) {
@@ -377,6 +403,9 @@ public final class Main {
             if (packed) {
                 try (Connection connection = connect(call, secrets)) {
                     StartMigration start = MigAce.forSchema(connection, schema).onNotice(out::println).veto(veto).environment(environment::get).asAJob();
+                    if (waitForRun != null) {
+                        start.waitForRun(waitForRun);
+                    }
                     parameters.forEach((name, value) -> {
                         if (!name.equals("schema")) {
                             start.parameter(name, value);
@@ -398,6 +427,11 @@ public final class Main {
             }
             migration.veto(veto);
             try (Connection connection = connect(call, secrets)) {
+                if (Files.exists(fingerprintFile)) {
+                    // A run of another process holds the lock of the schema: this run waits for it here, where it can say so.
+                    MigAceCheck lock = MigAceCheck.forSchema(connection, schema).fingerprintFile(new String(Files.readAllBytes(fingerprintFile), StandardCharsets.UTF_8));
+                    (waitForRun == null ? lock.waitForRunWithoutALimit() : lock.waitForRun(waitForRun)).waiting(clock, shortPause, out::println).waitForARunToEnd(connection);
+                }
                 migration.exec(connection);
             }
             return 0;

@@ -121,6 +121,10 @@ final class Status {
         return value.substring(value.indexOf(' ') + 1);
     }
 
+    private static String whereOf(String run) {
+        return run.contains(": ") ? ": " + run.substring(run.indexOf(": ") + 2) : "";
+    }
+
     /** The lines about the state of the database: where it is at, and how its last run ended. */
     private static List<String> stateOf(FingerprintFile file, MigAceCheck.Held held) {
         List<String> lines = new ArrayList<>();
@@ -147,8 +151,12 @@ final class Status {
         }
         if (run != null && run.startsWith("failed")) {
             lines.add("The last run" + ofAPhase + " failed" + (run.contains(": ") ? ": " + run.substring(run.indexOf(": ") + 2) : "") + ".");
+        } else if (run != null && run.startsWith("no lock")) {
+            lines.add("The last run" + ofAPhase + " gave up at a lock" + whereOf(run) + ". Nothing is wrong with the database: the next run goes on there.");
         } else if (run != null && run.startsWith("running")) {
-            lines.add("A run" + ofAPhase + " is going on now, or one never ended.");
+            // The lock of the run says whether it is going on. A mark without the lock is of a run that could not say that it ended.
+            lines.add(held.runGoingOn ? "A run" + ofAPhase + " is going on now" + whereOf(run) + "."
+                : "The last run" + ofAPhase + " ended without a word" + whereOf(run) + ". Its session was lost, or its process was stopped. The next run goes on there.");
         }
         return lines;
     }
