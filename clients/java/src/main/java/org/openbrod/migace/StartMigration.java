@@ -36,9 +36,8 @@ public final class StartMigration {
     private MigAce.Veto veto;
     private java.util.function.Function<String, String> environment = System::getenv;
     private boolean instance = true;
-    /** How long a start waits for a run of another process that has not ended, in milliseconds, and how often it asks again. */
-    private long patience = 60_000;
-    private static final long ASKS_AGAIN_AFTER = 250;
+    /** How long a start waits for a run of another process that has not ended: without a limit, unless the caller sets one. */
+    private java.time.Duration patience;
     private java.util.function.LongSupplier clock = System::currentTimeMillis;
     private java.util.function.LongConsumer pause = milliseconds -> {
         try {
@@ -179,31 +178,43 @@ public final class StartMigration {
     }
 
     private void migrate(MigAce migration, Connection on) {
-        migration.exec(on);
         MigAceCheck given = MigAceCheck.forSchema(on, schema).fingerprintFile(fingerprintFile).environment(environment);
         MigAceCheck check = instance ? given : given.asAJob();
-        // Another instance that starts at the same time sends the script too. Its run waits for this one and then
-        // has nothing to do, but for that moment the database says that a run has not ended. So such a run is
-        // waited for, for a time, before the check that counts is made.
-        long until = clock.getAsLong() + patience;
-        while (true) {
-            try {
-                check.verifyQuietly();
-                return;
-            } catch (SchemaOutOfDateException e) {
-                if (!e.runHasNotEnded() || clock.getAsLong() >= until) {
-                    throw MigAceCheck.reported(e);
-                }
-                pause.accept(ASKS_AGAIN_AFTER);
-            } catch (SchemaCheckException e) {
-                throw MigAceCheck.reported(e);
-            }
+        // A run of another instance may be going on: of an instance that started at the same time, or of a step of the
+        // deployment. The start waits for it by the lock of the run, for as long as it takes or as long as the caller
+        // allows, and then judges what the database holds.
+        (patience == null ? check.waitForRunWithoutALimit() : check.waitForRun(patience)).waiting(clock, pause, this::say);
+        try {
+            check.waitForARunToEnd(on);
+            migration.exec(on);
+            check.verifyQuietly();
+        } catch (SchemaCheckException e) {
+            throw MigAceCheck.reported(e);
+        } catch (SQLException e) {
+            throw new MigrationFailedException(e.getMessage(), e.getSQLState(), false, e);
         }
     }
 
-    /** The time for which a start waits for a run of another process, the clock, and the pause between two questions: for a test. */
-    StartMigration waiting(long milliseconds, java.util.function.LongSupplier clockOfTheTest, java.util.function.LongConsumer pauseOfTheTest) {
-        this.patience = milliseconds;
+    private void say(String line) {
+        if (listener != null) {
+            listener.notice(line);
+        } else {
+            System.getLogger(StartMigration.class.getName()).log(System.Logger.Level.INFO, line);
+        }
+    }
+
+    /**
+     * The longest time for which the start waits for a run of the migration script that another process makes. Without
+     * this call it waits for as long as that run takes: waiting is no failure. After the time the start fails, and its
+     * message says that the application is to be started again when the migration has finished.
+     */
+    public StartMigration waitForRun(java.time.Duration atMost) {
+        this.patience = atMost;
+        return this;
+    }
+
+    /** The clock and the pause between two questions for the lock of a run: for a test. */
+    StartMigration waiting(java.util.function.LongSupplier clockOfTheTest, java.util.function.LongConsumer pauseOfTheTest) {
         this.clock = clockOfTheTest;
         this.pause = pauseOfTheTest;
         return this;

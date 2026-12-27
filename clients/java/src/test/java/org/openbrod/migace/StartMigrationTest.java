@@ -48,28 +48,108 @@ class StartMigrationTest {
     void aRunOfAnotherProcessThatHasNotEndedIsWaitedForAndTheCheckIsMadeAgain() {
         ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY,
             rows("fingerprint", BUILT, "run", "running"), rows("fingerprint", BUILT, "run", "running: 20260302-0900-a, part p"), rows("fingerprint", BUILT, "run", "done"));
+        // The connection of an application: every statement is a transaction of its own.
+        database.autoCommit = true;
         List<Long> pauses = new ArrayList<>();
         long[] now = {0};
 
-        MigAce.forSchema(database.connection(), "shop").waiting(60_000, () -> now[0], millis -> { pauses.add(millis); now[0] += millis; }).migrateIfRequired();
+        MigAce.forSchema(database.connection(), "shop").waiting(() -> now[0], millis -> { pauses.add(millis); now[0] += millis; }).migrateIfRequired();
 
         assertEquals(Arrays.asList(250L, 250L), pauses);
         assertEquals(Arrays.asList(SELECT, SELECT, SELECT), database.sent.subList(4, database.sent.size()));
     }
 
+    // M7.19-AC-02
     @Test
-    void theWaitForARunOfAnotherProcessHasAnEndAndThenTheStartFailsWithWhatTheCheckSaysThen() {
-        ScriptedDatabase.Answer running = rows("fingerprint", BUILT, "run", "running");
-        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, running, running, running, running, running);
+    void withALimitTheWaitForARunOfAnotherProcessHasAnEndAndThenTheStartSaysToStartAgainWhenTheMigrationHasFinished() {
+        ScriptedDatabase.Answer running = rows("fingerprint", BUILT, "run", "running: 20260302-0900-a, part p");
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, running);
+        // The connection of an application: every statement is a transaction of its own.
+        database.autoCommit = true;
         long[] now = {0};
 
         SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class,
-            () -> MigAce.forSchema(database.connection(), "shop").waiting(600, () -> now[0], millis -> now[0] += millis).migrateIfRequired());
+            () -> MigAce.forSchema(database.connection(), "shop").waitForRun(java.time.Duration.ofSeconds(2)).waiting(() -> now[0], millis -> now[0] += millis).migrateIfRequired());
 
-        assertEquals("A run of the migration script on the schema \"shop\" has not ended. Wait for its end. If it was interrupted, run the migration script of this build again.",
-            failure.getMessage());
-        // At 0, 250 and 500 ms the run was still there; at 750 ms the time was over, and the check that counts was made.
-        assertEquals(8, database.sent.size());
+        assertEquals("A run of the migration script on the schema \"shop\" has not ended after 2 seconds of waiting: 20260302-0900-a, part p. "
+            + "Start the application again when the migration has finished.", failure.getMessage());
+        // Before the script the lock was free. Then, at 0, 250, … and 1750 ms the run was still there and the start waited; at 2000 ms the time was over.
+        assertEquals(1 + 9, database.lockAsked.size());
+    }
+
+    // M7.19-AC-02: by default a start waits for a run of another instance for as long as it takes.
+    @Test
+    void withoutALimitAStartWaitsForARunOfAnotherProcessForAsLongAsItTakesAndSaysSoOnceAMinute() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "running: 20260302-0900-a, part p"));
+        // The connection of an application: every statement is a transaction of its own.
+        database.autoCommit = true;
+        database.metaFrom.put(1 + 1000, rows("fingerprint", BUILT, "run", "done"));
+        long[] now = {0};
+        List<String> notices = new ArrayList<>();
+
+        MigAce.forSchema(database.connection(), "shop").onNotice(notices::add).waiting(() -> now[0], millis -> now[0] += millis).migrateIfRequired();
+
+        // A thousand questions, a quarter of a second apart: more than four minutes, and a run that held the lock all that time.
+        assertEquals(1 + 1000, database.lockAsked.size());
+        assertEquals(Arrays.asList(
+            "Waiting for the end of a run of the migration script on the schema \"shop\": 20260302-0900-a, part p.",
+            "Still waiting for the end of a run of the migration script on the schema \"shop\", for 1 minute: 20260302-0900-a, part p.",
+            "Still waiting for the end of a run of the migration script on the schema \"shop\", for 2 minutes: 20260302-0900-a, part p.",
+            "Still waiting for the end of a run of the migration script on the schema \"shop\", for 3 minutes: 20260302-0900-a, part p.",
+            "Still waiting for the end of a run of the migration script on the schema \"shop\", for 4 minutes: 20260302-0900-a, part p."),
+            notices.subList(notices.size() - 5, notices.size()));
+    }
+
+    // M7.19-AC-02: a run of another instance holds the lock before it has marked anything. The start waits for it by the
+    // lock, with its lines, before it sends the script.
+    @Test
+    void beforeItSendsTheScriptAStartWaitsForARunThatHoldsTheLockAndNamesWhereThatRunIs() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        database.autoCommit = true;
+        // The lock is asked for, and where the run is: twice a run holds the lock, the second time between two of its parts.
+        database.runsGoingOn.addAll(Arrays.asList(true, true, true, false));
+        database.metaFrom.put(1, rows("fingerprint", "s1:" + "0".repeat(64), "run", "running: 20260302-0900-a, part p"));
+        database.metaFrom.put(3, rows("fingerprint", BUILT, "run", "done"));
+        List<Long> pauses = new ArrayList<>();
+        List<String> notices = new ArrayList<>();
+        long[] now = {0};
+
+        MigAce.forSchema(database.connection(), "shop").onNotice(notices::add).waiting(() -> now[0], millis -> { pauses.add(millis); now[0] += millis; }).migrateIfRequired();
+
+        assertEquals(Arrays.asList(250L, 250L), pauses);
+        assertEquals("Waiting for the end of a run of the migration script on the schema \"shop\": 20260302-0900-a, part p.", notices.get(0));
+        // The runner begins its work on the connection after the lock was free: all four questions stand before it.
+        List<String> before = database.log.subList(0, database.log.indexOf("autocommit true"));
+        assertEquals(4, before.stream().filter("ask for the lock in autocommit true"::equals).count(), database.log.toString());
+    }
+
+    // M7.19-AC-02
+    @Test
+    void theWaitBeforeTheScriptHasTheLimitOfTheCallerToo() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        database.autoCommit = true;
+        database.runsGoingOn.add(true);
+        long[] now = {0};
+
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAce.forSchema(database.connection(), "shop").waitForRun(java.time.Duration.ofSeconds(1)).waiting(() -> now[0], millis -> now[0] += millis).migrateIfRequired());
+
+        assertEquals("A run of the migration script on the schema \"shop\" has not ended after 1 second of waiting. Start the application again when the migration has finished.", failure.getMessage());
+        assertEquals(Arrays.asList(), database.sent.stream().filter(sql -> !sql.startsWith("select key, value from")).collect(java.util.stream.Collectors.toList()));
+    }
+
+    // M7.19-AC-06
+    @Test
+    void aMarkOfARunThatDiedIsNotWaitedFor() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "running: 20260302-0900-a, part p"));
+        database.runsGoingOn.add(false);
+        List<Long> pauses = new ArrayList<>();
+
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAce.forSchema(database.connection(), "shop").waiting(() -> 0, pauses::add).migrateIfRequired());
+
+        assertTrue(failure.getMessage().startsWith("The last run of the migration script on the schema \"shop\" ended without a word: 20260302-0900-a, part p."), failure.getMessage());
+        assertEquals(Arrays.asList(), pauses);
     }
 
     @Test
@@ -77,7 +157,7 @@ class StartMigrationTest {
         ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "failed: 20260302-0900-a, part p"));
         List<Long> pauses = new ArrayList<>();
 
-        assertThrows(SchemaOutOfDateException.class, () -> MigAce.forSchema(database.connection(), "shop").waiting(60_000, () -> 0, pauses::add).migrateIfRequired());
+        assertThrows(SchemaOutOfDateException.class, () -> MigAce.forSchema(database.connection(), "shop").waiting(() -> 0, pauses::add).migrateIfRequired());
 
         assertEquals(Arrays.asList(), pauses);
     }

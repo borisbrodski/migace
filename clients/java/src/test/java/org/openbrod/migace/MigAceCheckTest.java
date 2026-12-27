@@ -150,6 +150,121 @@ class MigAceCheckTest {
             assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(holding(OTHER, "failed").connection(), "shop").fingerprintFile(FILE).verify()).getMessage());
     }
 
+    private static final String RUNNING = "running: 20260615-0900-order-total-bigint, part widen-total";
+
+    // M7.19-AC-06: the lock is the truth, not a mark.
+    @Test
+    void aMarkThatSaysRunningWhileNobodyHoldsTheLockIsARunThatDied() {
+        ScriptedDatabase database = holding(BUILT, RUNNING);
+        database.runsGoingOn.add(false);
+
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertEquals("The last run of the migration script on the schema \"shop\" ended without a word: 20260615-0900-order-total-bigint, part widen-total. "
+            + "Its session was lost, or its process was stopped. Nothing is wrong with what it left: run the migration script of this build, and it goes on there.", failure.getMessage());
+        assertFalse(failure.runHasNotEnded());
+        assertEquals(1, database.lockAsked.size());
+        assertTrue(database.lockAsked.get(0).contains("(1296648001::bigint << 32) | s.oid::bigint"), database.lockAsked.get(0));
+        assertTrue(database.lockAsked.get(0).contains("s.nspname = 'shop'"), database.lockAsked.get(0));
+        // Got, the lock is given back in the same statement: nothing of it stays in the session.
+        assertTrue(database.lockAsked.get(0).contains("case when pg_try_advisory_lock_shared(k.key) then not pg_advisory_unlock_shared(k.key) else true end"), database.lockAsked.get(0));
+    }
+
+    // M7.19-AC-03
+    @Test
+    void theLockIsNotAskedForWhenNoMarkSaysThatARunIsGoingOn() {
+        ScriptedDatabase database = holding(BUILT, "done");
+
+        MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify();
+
+        assertEquals(java.util.Collections.emptyList(), database.lockAsked);
+    }
+
+    // M7.19-AC-03
+    @Test
+    void withoutASchemaTheLockIsThatOfTheSchemaOfTheSession() {
+        ScriptedDatabase database = holding(BUILT, RUNNING);
+
+        assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection()).fingerprintFile(FILE).verify());
+
+        assertTrue(database.lockAsked.get(0).contains("s.nspname = current_schema()"), database.lockAsked.get(0));
+    }
+
+    // M7.19-AC-03
+    @Test
+    void byDefaultTheCheckDoesNotWaitForARun() {
+        ScriptedDatabase database = holding(BUILT, RUNNING);
+
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertTrue(failure.runHasNotEnded());
+        assertEquals(1, database.lockAsked.size());
+    }
+
+    // M7.19-AC-02, M7.19-AC-03
+    @Test
+    void withWaitForRunTheCheckAsksForTheLockAgainUntilTheRunHasEndedAndThenJudgesWhatTheDatabaseHolds() {
+        ScriptedDatabase database = holding(OTHER, RUNNING);
+        database.autoCommit = true;
+        database.runsGoingOn.addAll(Arrays.asList(true, true, true));
+        // After the third question the run has ended: the meta table holds the fingerprint of this build, and the run is done.
+        database.metaFrom.put(3, holding(BUILT, "done").answers.get(0));
+        long[] now = {0};
+        java.util.List<Long> pauses = new java.util.ArrayList<>();
+        java.util.List<String> said = new java.util.ArrayList<>();
+
+        MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).waitForRun(java.time.Duration.ofMinutes(10))
+            .waiting(() -> now[0], milliseconds -> { pauses.add(milliseconds); now[0] += 40_000; }, said::add).verify();
+
+        assertEquals(Arrays.asList(250L, 250L, 250L), pauses);
+        assertEquals(Arrays.asList(
+            "Waiting for the end of a run of the migration script on the schema \"shop\": 20260615-0900-order-total-bigint, part widen-total.",
+            "Still waiting for the end of a run of the migration script on the schema \"shop\", for 1 minute: 20260615-0900-order-total-bigint, part widen-total."), said);
+    }
+
+    // M7.19-AC-02
+    @Test
+    void afterTheLimitOfWaitForRunTheCheckFailsAndSaysToStartAgainWhenTheMigrationHasFinished() {
+        ScriptedDatabase database = holding(OTHER, RUNNING);
+        database.autoCommit = true;
+        long[] now = {0};
+
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE)
+            .waitForRun(java.time.Duration.ofSeconds(2)).waiting(() -> now[0], milliseconds -> now[0] += milliseconds, line -> { }).verify());
+
+        assertEquals("A run of the migration script on the schema \"shop\" has not ended after 2 seconds of waiting: 20260615-0900-order-total-bigint, part widen-total. "
+            + "Start the application again when the migration has finished.", failure.getMessage());
+        assertEquals(2000L, now[0]);
+        assertEquals(9, database.lockAsked.size());
+    }
+
+    // M7.19-AC-03
+    @Test
+    void insideATransactionOfTheCallerTheCheckDoesNotWaitBecauseAWaitThereHoldsTheRunUp() {
+        ScriptedDatabase database = holding(OTHER, RUNNING);
+        database.autoCommit = false;
+        java.util.List<Long> pauses = new java.util.ArrayList<>();
+
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE)
+            .waitForRun(java.time.Duration.ofMinutes(1)).waiting(() -> 0, pauses::add, line -> { }).verify());
+
+        assertEquals("A run of the migration script on the schema \"shop\" has not ended: 20260615-0900-order-total-bigint, part widen-total. "
+            + "The check does not wait for it here: its connection is inside a transaction of the caller, and a transaction that stays open holds up an index that the run builds. "
+            + "Start the application again when the migration has finished.", failure.getMessage());
+        assertEquals(java.util.Collections.emptyList(), pauses);
+        assertEquals(Arrays.asList("ask in autocommit false", "send in autocommit false", "ask for the lock in autocommit false"), database.log);
+    }
+
+    // M7.19-AC-10
+    @Test
+    void aRunThatGaveUpAtALockIsNamedAsOneAfterWhichNothingIsWrong() {
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(holding(OTHER, "no lock: 20260615-0900-order-total-bigint, part widen-total").connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertEquals("The last run of the migration script on the schema \"shop\" gave up at a lock: 20260615-0900-order-total-bigint, part widen-total. "
+            + "Nothing is wrong with the database: run the migration script of this build again when the table is free.", failure.getMessage());
+    }
+
     // M9.2-AC-02
     @Test
     void aRunThatHasNotEndedIsNamedWithTheSnippetAndThePartWhereItIs() {

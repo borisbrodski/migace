@@ -36,6 +36,16 @@ final class ScriptedDatabase {
     final List<String> asked = new ArrayList<>();
     /** What the catalog says about the meta table of the ledger. */
     String ledger = "there";
+    /**
+     * The questions for the lock of a run that were sent, each also in the log. They take none of the answers: each is
+     * answered from {@link #runsGoingOn}, one after the other, and the last answer stays. Without one, a run holds the lock
+     * when the meta table says so.
+     */
+    final List<String> lockAsked = new ArrayList<>();
+    final List<Boolean> runsGoingOn = new ArrayList<>();
+    /** What the meta table holds from the given question for the lock on: for a run that ends while somebody waits. */
+    final java.util.Map<Integer, Answer> metaFrom = new java.util.HashMap<>();
+    private Answer lastMeta;
     /** The error of the question to the catalog, for a database that cannot answer it. */
     String catalogError;
 
@@ -77,7 +87,25 @@ final class ScriptedDatabase {
                         current[0].rows.add(java.util.Arrays.<Object>asList(ledger));
                         return true;
                     }
-                    current[0] = sent.size() < answers.size() ? answers.get(sent.size()) : new Answer();
+                    if (sql.contains("pg_try_advisory_lock_shared")) {
+                        lockAsked.add(sql);
+                        log.add("ask for the lock in autocommit " + autoCommit);
+                        // Without a word of the test the lock is held when the meta table, as it was read last, says that a run is going on.
+                        boolean goingOn = runsGoingOn.isEmpty() ? lastMeta != null && lastMeta.rows.stream().anyMatch(row -> String.valueOf(row.get(1)).startsWith("running"))
+                            : runsGoingOn.get(Math.min(lockAsked.size(), runsGoingOn.size()) - 1);
+                        current[0] = new Answer();
+                        current[0].rows.add(java.util.Arrays.<Object>asList(goingOn));
+                        return true;
+                    }
+                    boolean meta = sql.startsWith("select key, value from");
+                    // Somebody who waits reads the meta table again: it holds what it held, until the test says otherwise.
+                    current[0] = sent.size() < answers.size() ? answers.get(sent.size()) : meta && lastMeta != null ? lastMeta : new Answer();
+                    if (meta) {
+                        for (int asks = 1; asks <= lockAsked.size(); asks++) {
+                            current[0] = metaFrom.getOrDefault(asks, current[0]);
+                        }
+                        lastMeta = current[0];
+                    }
                     sent.add(sql);
                     log.add("send in autocommit " + autoCommit);
                     if (current[0].during != null) {
@@ -120,6 +148,7 @@ final class ScriptedDatabase {
                     return true;
                 }
                 case "getObject": return row[0].get((Integer) args[0] - 1);
+                case "getBoolean": return row[0].get((Integer) args[0] - 1);
                 case "getString": {
                     Object value = row[0].get((Integer) args[0] - 1);
                     return value == null ? null : value.toString();

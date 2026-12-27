@@ -49,6 +49,21 @@ public final class MigAceCheck {
     private String fingerprintFile;
     private java.util.function.Function<String, String> environment = System::getenv;
     private boolean instance = true;
+    /** How long the check waits for a run of another process: nothing by default, and {@code null} inside means without a limit. */
+    private boolean waits;
+    private java.time.Duration patience;
+    /** How often a waiting check asks for the lock again, in milliseconds, and how often it says that it waits. */
+    private static final long ASKS_AGAIN_AFTER = 250;
+    private static final long SAYS_AGAIN_AFTER = 60_000;
+    private java.util.function.LongSupplier clock = System::currentTimeMillis;
+    private java.util.function.LongConsumer pause = milliseconds -> {
+        try {
+            Thread.sleep(milliseconds);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    };
+    private java.util.function.Consumer<String> waitingSaid = line -> LOG.log(System.Logger.Level.INFO, line);
 
     private MigAceCheck(DataSource dataSource, Connection connection, String schema) {
         this.dataSource = dataSource;
@@ -133,6 +148,36 @@ public final class MigAceCheck {
         return failure;
     }
 
+    /**
+     * Lets the check wait for a run of the migration script that another process makes, for at most the given time.
+     * Without this call the check does not wait: it fails and says that a run has not ended.
+     *
+     * <p>Whether a run is going on is said by the lock of the run, which the database takes away when the session of
+     * the run ends, however it ends. The check asks for that lock with the call that does not block, gives it back in
+     * the same statement, and asks again after a short pause. It does not wait inside a transaction of the caller: a
+     * transaction that stays open holds up an index that the run builds without blocking writes.
+     */
+    public MigAceCheck waitForRun(java.time.Duration atMost) {
+        this.waits = true;
+        this.patience = atMost;
+        return this;
+    }
+
+    /** Waits for a run of another process for as long as it takes: for the start of an application that migrates. */
+    MigAceCheck waitForRunWithoutALimit() {
+        this.waits = true;
+        this.patience = null;
+        return this;
+    }
+
+    /** The clock, the pause between two questions and where the lines of a waiting check go: for a test, and for a caller that prints them. */
+    MigAceCheck waiting(java.util.function.LongSupplier clockOfTheCaller, java.util.function.LongConsumer pauseOfTheCaller, java.util.function.Consumer<String> said) {
+        this.clock = clockOfTheCaller;
+        this.pause = pauseOfTheCaller;
+        this.waitingSaid = said;
+        return this;
+    }
+
     /** The check for a caller that reports a failure itself, as the program of the runner does: it prints the message, and waits and asks again. */
     void verifyQuietly() {
         FingerprintFile file;
@@ -144,9 +189,89 @@ public final class MigAceCheck {
             throw new SchemaCheckException("The fingerprint file of this build " + e.getMessage(), null);
         }
         proveTheMarks(file);
-        String[] held = held(table);
-        judge(file.fingerprint, held);
+        Waiting waiting = new Waiting();
+        while (true) {
+            Held held = held(table);
+            try {
+                judge(file.fingerprint, held);
+                break;
+            } catch (SchemaOutOfDateException e) {
+                if (!e.runHasNotEnded() || !waits) {
+                    throw e;
+                }
+                String where = where(held.running());
+                if (held.inATransaction) {
+                    throw new SchemaOutOfDateException("A run of the migration script on the schema " + name() + " has not ended" + where + ". "
+                        + "The check does not wait for it here: its connection is inside a transaction of the caller, and a transaction that stays open holds up an index that the run builds. "
+                        + "Start the application again when the migration has finished.", true);
+                }
+                waiting.once(where);
+            }
+        }
         LOG.log(System.Logger.Level.INFO, "The schema " + name() + " is up to date: " + file.fingerprint + ".");
+    }
+
+    private static String counted(long number, String thing) {
+        return number + " " + thing + (number == 1 ? "" : "s");
+    }
+
+    /** One wait for a run of another process: it says that it waits when it begins and then once a minute, and it ends at the limit of the caller. */
+    private final class Waiting {
+        private final long began = clock.getAsLong();
+        private long said = -1;
+
+        /** Called each time the run is found to be going on: says what is to say, gives up at the limit, or pauses. */
+        void once(String where) {
+            long now = clock.getAsLong();
+            if (patience != null && now - began >= patience.toMillis()) {
+                throw new SchemaOutOfDateException("A run of the migration script on the schema " + name() + " has not ended after " + counted(patience.toMillis() / 1000, "second")
+                    + " of waiting" + where + ". Start the application again when the migration has finished.", true);
+            }
+            if (said < 0) {
+                waitingSaid.accept("Waiting for the end of a run of the migration script on the schema " + name() + where + ".");
+                said = now;
+            } else if (now - said >= SAYS_AGAIN_AFTER) {
+                waitingSaid.accept("Still waiting for the end of a run of the migration script on the schema " + name() + ", for " + counted((now - began) / 60_000, "minute") + where + ".");
+                said = now;
+            }
+            pause.accept(ASKS_AGAIN_AFTER);
+        }
+    }
+
+    /**
+     * Waits until no run of a migration script holds the lock of the schema: for a caller that is about to send a
+     * script itself. A run holds the lock from its first statement on, before it has marked anything, so here the lock
+     * is asked for without a look at the marks. Inside a transaction of the caller nothing is waited for.
+     */
+    void waitForARunToEnd(Connection on) throws SQLException {
+        if (!on.getAutoCommit()) {
+            return;
+        }
+        Waiting waiting = new Waiting();
+        while (true) {
+            try (Statement statement = on.createStatement()) {
+                if (!runGoingOn(statement)) {
+                    return;
+                }
+            }
+            String where = "";
+            try {
+                where = where(ask(on, FingerprintFile.read(fingerprintFile != null ? fingerprintFile : textOfTheResource(), "This version of MIG-Ace").ledgerPrefix() + "meta").running());
+            } catch (FingerprintFile.Unreadable | SQLException e) {
+                // Where the run is, is for the line only. The check that follows the script says what is wrong with the file or the database.
+            }
+            waiting.once(where);
+        }
+    }
+
+    /** Whether a run holds the lock of the schema. One statement that does not block: got, the lock is given back at once, and nothing of it stays. */
+    private boolean runGoingOn(Statement statement) throws SQLException {
+        statement.execute("select case when pg_try_advisory_lock_shared(k.key) then not pg_advisory_unlock_shared(k.key) else true end"
+            + " from (select (1296648001::bigint << 32) | s.oid::bigint as key from pg_catalog.pg_namespace s where s.nspname = "
+            + (schema == null ? "current_schema()" : text(schema)) + ") k");
+        try (ResultSet lock = statement.getResultSet()) {
+            return lock.next() && lock.getBoolean(1);
+        }
     }
 
     /**
@@ -219,7 +344,7 @@ public final class MigAceCheck {
     }
 
     /** The fingerprint and the state of the last run that the meta table holds; nothing for one that it does not hold. */
-    private String[] held(String table) {
+    private Held held(String table) {
         try {
             if (connection != null) {
                 return read(connection, table);
@@ -239,10 +364,27 @@ public final class MigAceCheck {
     static final class Held {
         final String ledger;
         final String[] values;
+        /**
+         * Whether a run holds the lock of the schema. Asked only when a mark of the table says that a run is going on:
+         * the lock is the truth, and a mark without it is of a run that died.
+         */
+        boolean runGoingOn;
+        /** Whether the connection of the question is inside a transaction of the caller. */
+        boolean inATransaction;
 
         Held(String ledger, String[] values) {
             this.ledger = ledger;
             this.values = values;
+        }
+
+        /** The mark of a run that says it is going on, of the whole run or of a phase; nothing where neither says so. */
+        String running() {
+            for (int key : new int[] {1, 3}) {
+                if (values[key] != null && values[key].startsWith("running")) {
+                    return values[key];
+                }
+            }
+            return null;
         }
     }
 
@@ -251,10 +393,10 @@ public final class MigAceCheck {
         return ask(connection, table);
     }
 
-    private String[] read(Connection on, String table) throws SQLException {
+    private Held read(Connection on, String table) throws SQLException {
         Held held = ask(on, table);
         judgeTheLedger(held.ledger, table);
-        return held.values;
+        return held;
     }
 
     private Held ask(Connection on, String table) throws SQLException {
@@ -279,8 +421,13 @@ public final class MigAceCheck {
                     }
                 }
             }
+            Held answer = new Held("there", held);
+            answer.inATransaction = !on.getAutoCommit();
+            if (answer.running() != null) {
+                answer.runGoingOn = runGoingOn(statement);
+            }
+            return answer;
         }
-        return new Held("there", held);
     }
 
     /**
@@ -338,7 +485,8 @@ public final class MigAceCheck {
      * instances go on; from the mark {@code finishing} on it is that of the new release. The state of a run of one
      * phase is under {@code phase-run}.
      */
-    private void judge(String built, String[] held) {
+    private void judge(String built, Held asked) {
+        String[] held = asked.values;
         String fingerprint = held[0];
         String run = held[1] == null ? "" : held[1];
         String phase = held[2];
@@ -347,7 +495,14 @@ public final class MigAceCheck {
             throw new SchemaOutOfDateException("The last run of the migration script on the schema " + name() + " failed" + where(run) + ". "
                 + "Repair what that run reported, then run the migration script of this build.");
         }
+        if (run.startsWith("no lock")) {
+            throw new SchemaOutOfDateException("The last run of the migration script on the schema " + name() + " gave up at a lock" + where(run) + ". "
+                + "Nothing is wrong with the database: run the migration script of this build again when the table is free.");
+        }
         if (run.startsWith("running")) {
+            if (!asked.runGoingOn) {
+                throw died("The last run of the migration script", run, "run the migration script of this build");
+            }
             throw new SchemaOutOfDateException("A run of the migration script on the schema " + name() + " has not ended" + where(run) + ". "
                 + "Wait for its end. If it was interrupted, run the migration script of this build again.", true);
         }
@@ -366,8 +521,15 @@ public final class MigAceCheck {
         // The phase start of the next release may be on its way: then it is not this fingerprint that is wrong.
         // A database that a script without phases left has no state of a phase yet, and its first phase start may fail too.
         if (phaseRun.startsWith("running")) {
+            if (!asked.runGoingOn) {
+                throw died("The phase start of a migration script", phaseRun, "run the phase start of the migration script of this build");
+            }
             throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " has not ended" + where(phaseRun) + ". "
                 + "This application starts when the phase start of its script has ended.", true);
+        }
+        if (phaseRun.startsWith("no lock")) {
+            throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " gave up at a lock" + where(phaseRun) + ". "
+                + "Nothing is wrong with the database: run the phase start of the migration script of this build again when the table is free.");
         }
         if (phaseRun.startsWith("failed")) {
             throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " failed" + where(phaseRun) + ". "
@@ -381,8 +543,14 @@ public final class MigAceCheck {
             + ", and this build has " + built + ". Run the migration script of this build first.");
     }
 
+    /** A mark says that a run is going on, and nobody holds the lock of the run: the run is over, and it could not say so. */
+    private SchemaOutOfDateException died(String what, String state, String toDo) {
+        return new SchemaOutOfDateException(what + " on the schema " + name() + " ended without a word" + where(state) + ". "
+            + "Its session was lost, or its process was stopped. Nothing is wrong with what it left: " + toDo + ", and it goes on there.");
+    }
+
     /** The snippet and the part of a state such as {@code failed: <snippet>, part <part>}, as the end of a sentence. */
     private static String where(String state) {
-        return state.contains(": ") ? state.substring(state.indexOf(": ")) : "";
+        return state != null && state.contains(": ") ? state.substring(state.indexOf(": ")) : "";
     }
 }
