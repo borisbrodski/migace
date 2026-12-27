@@ -176,6 +176,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | The tool the owner meant | Blood, the new programming language of the makers of OpenCode. The review looked at what it promises for testing again after a change; the principle is in [M7.20](../specs/m7-20-tests-that-follow-the-change.md). |
 | Tests after a change: no project of its own | The idea is used, and maybe a framework is found that has something similar. No new project is started out of it. |
 
+| 154 Waiting is not a broken state | When something else holds what a run needs, the run waits or fails, and that is no broken state. The default: it waits as long as it takes. Optionally it fails, with the message that it is to be started again when the other has finished. This holds for another instance that upgrades the database, and the review reads it for a lock on a table too. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
