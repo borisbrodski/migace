@@ -199,6 +199,14 @@ Also seen once: the test "the extension starts on the bookshop in under two seco
 - **What this says about the product, and what it does not:** the copy does not hold a lock for long by itself. On a disk that stalls for seconds, every commit stalls, also the one of a portion, and a write that meets a row of that portion waits with it. Smaller portions would make that meeting rarer and the wait no shorter. Nothing was changed in the copy.
 - **Linux, the tests in VS Code:** the first suite never started. The question for the version of VS Code failed without a message, and the run went on with the second suite, which passed; the log had no failed test in it. The runner of these tests now finds and downloads VS Code once, before any suite, tries three times, and names a suite that failed.
 
+### The run of `a06aabc`: green on the three systems (2026-12-27)
+
+Every job passed on Linux, Windows and macOS: the build with the coverage limits, the tests on a real PostgreSQL 18 with the scenarios of M7.18, the Java runner, the package and the Gradle plugin; the samples with the download of the runner; and the tests in VS Code. With it M7.17, M7.18 and M9.6 are done.
+
+- **The build on macOS passed at its second try.** The first failed at one limit of time: an answer of the language server while a state is built took 1,102 ms against 1,000 ms. The same test had passed in every other run of these days. It belongs to the question of limits of time on the computers of the workflow (questions 140 and 157).
+- **Windows, the test on a million rows:** the longest wait for a lock was 2.0 s, and the longest write to the table that the upgrade never touches 3.1 s. The disk of that computer makes a write wait for seconds by itself, which is what the new measure is for.
+- **Coverage on Windows:** 99.05 % of the statements, 99.09 % of the lines.
+
 ## Sources
 
 - PostgreSQL, the password file: https://www.postgresql.org/docs/17/libpq-pgpass.html

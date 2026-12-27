@@ -64,6 +64,8 @@ export const NOT_BY_A_TEST = {
     'M7.14-AC-15': 'the report for the owner in the journal of M7.14, written from the transcripts that tests/cluster/ways.test.ts writes into build/cluster-report/',
     'M7.14-AC-16': 'the part "The points of question 118" of that report',
     'M7.14-AC-17': 'the part "What a person had to know" of that report',
+    'M7.17-AC-04': 'the part "The three points again, after M7.17" of the report in the journal of M7.14, from the run of npm run test:cluster:docker on 2026-12-25',
+    'M7.17-AC-13': 'the website page Zero-downtime changes, in the part on renaming a column: "Columns that it refuses" and "Three things to know"',
     'M9.2-AC-13': 'the website pages Running migrations, Commands and status, and the README of clients/java',
     'M9.4-AC-11': 'the note Stable state and release, section 6, and the journal of M9.4',
     'M9.3-AC-13': 'the website pages The Gradle plugin, Getting started, Commands and status',

@@ -51,8 +51,8 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.14 Ways to run `start` in a cluster | An init container in every pod, `start` by hand with pods that wait, or a Job; a failed `start` leaves the older version able to start. | done; question 118 waits for the owner, who has the report |
 | M7.15 Corrections after the review of M7.11 | Functions and procedures that use a changed column, the proof from the newest release, digests for every text of a release file. | done; questions 133 to 136 |
 | M7.16 Corrections after the review of M7.12 to M8.2 | A changed view and what is built on it, messages of `finish` and of the start check, a narrower type in the editor. | done |
-| M7.17 The chart after the report | Names of releases with the fingerprints, the first install in strict mode, an uninstall that leaves nothing; `mig ha enable`; the rename with indexes built without a lock. | built; question 151 |
-| M7.18 A release with a mistake | The installations that never met the mistake, that were lucky, and that broke; the proof plays the broken one; a set of scenarios on a real server, made to grow. | built; questions 152 and 153 |
+| M7.17 The chart after the report | Names of releases with the fingerprints, the first install in strict mode, an uninstall that leaves nothing; `mig ha enable`; the rename with indexes built without a lock. | done |
+| M7.18 A release with a mistake | The installations that never met the mistake, that were lucky, and that broke; the proof plays the broken one; a set of scenarios on a real server, made to grow. | done |
 | M10.1 Two views of the documentation | The website shows MIG-Ace from the view of the developer and from the view of the host, each in its own words. | the two first pages are written and wait for the review of the owner, question 146 |
 | M8.1 The VS Code extension and the schemas in the project | One extension with the language server, the schemas in `.migace/schemas/`, quick fixes, the simple checks for rolling upgrades. | done; questions 8 and 139 to 141 wait for the owner |
 | M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | done; questions 142 to 145 wait for the owner |
@@ -63,4 +63,4 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M9.3 Gradle plugin | In Kotlin: `check` runs `mig test`, the JAR carries the script. | done |
 | M9.4 Staging and samples | A local staging repository; a Spring Boot sample and a plain Java sample use MIG-Ace by coordinates. | done |
 | M9.5 First release | 0.1.0 on npm and Maven Central, by the owner; the documentation checked against the tool; the website loses its banner; a trial in a real project. | |
-| M9.6 The runner as a command of a host | Named connections in a file, secrets from a file, a variable, a command or the keyboard, commands for each step, one download. | built; question 156 |
+| M9.6 The runner as a command of a host | Named connections in a file, secrets from a file, a variable, a command or the keyboard, commands for each step, one download. | done |

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { INSTALLATIONS, KINDS, PLACES, readScenario, REPAIRS } from '../../tests/mistakes/scenario.js';
+import { scenarios } from '../../tests/mistakes/scenarios.js';
 
 const lines = (...text: string[]) => `${text.join('\n')}\n`;
 
@@ -111,5 +112,34 @@ describe('A scenario of a release with a mistake', () => {
 
     test('knows the five installations, in the order in which they are played', () => {
         expect(INSTALLATIONS).toEqual(['never-there', 'lucky', 'broken', 'repaired-by-hand', 'skips']);
+    });
+});
+
+describe('The scenarios of a release with a mistake, as a set', () => {
+    const all = scenarios();
+    const the = <T>(values: T[]) => [...new Set(values)].sort();
+
+    // M7.18-AC-02
+    test('have every kind of mistake at least once', () => {
+        expect(the(all.map(scenario => scenario.kind))).toEqual(the([...KINDS]));
+    });
+
+    // M7.18-AC-03
+    test('have every place of the mistake at least once: the first part, one in the middle, the phase start, the phase finish, and a project without phases', () => {
+        expect(the(all.map(scenario => scenario.place))).toEqual(the([...PLACES]));
+        // A place of a phase needs a project with rolling upgrades, and the place without phases a project without them.
+        expect(all.filter(scenario => (scenario.place === 'start' || scenario.place === 'finish') && !scenario.ha).map(scenario => scenario.name)).toEqual([]);
+        expect(all.filter(scenario => scenario.place === 'without-phases' && scenario.ha).map(scenario => scenario.name)).toEqual([]);
+    });
+
+    // M7.18-AC-04
+    test('have every kind of repair at least once, and the one two releases later has a release in between', () => {
+        expect(the(all.map(scenario => scenario.repairKind))).toEqual(the([...REPAIRS]));
+        expect(all.filter(scenario => (scenario.repairKind === 'two-releases-later') !== (scenario.between !== undefined)).map(scenario => scenario.name)).toEqual([]);
+    });
+
+    // M7.18-AC-05
+    test('play the broken installation in every scenario, and say why where another one is not played', () => {
+        expect(all.filter(scenario => 'notPlayed' in scenario.installations.broken).map(scenario => scenario.name)).toEqual([]);
     });
 });
