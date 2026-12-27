@@ -64,3 +64,4 @@ Read [How to use this vault](how-to-use-this-vault.md) before you change anythin
 - [Open questions](questions/open-questions.md)
 - [Specs](specs/README.md)
 - [Journal](journal/README.md)
+- [Test specs](test-specs/README.md) and [test findings](test-findings/README.md): for the tester, an agent that plays scenarios. The coder ignores both.

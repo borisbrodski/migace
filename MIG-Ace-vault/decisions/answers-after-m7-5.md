@@ -178,6 +178,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 154 Waiting is not a broken state | When something else holds what a run needs, the run waits or fails, and that is no broken state. The default: it waits as long as it takes. Optionally it fails, with the message that it is to be started again when the other has finished. This holds for another instance that upgrades the database, and the review reads it for a lock on a table too. |
 
+| 153 The proof of a broken installation | The three more kinds of part stay. |
+| A tester | More testing on real scenarios is needed. A new collection of specs, test specs, which the coder ignores. A second agent, with a cheaper model, its own hardware and a lot of time, plays all kinds of scenarios and looks for every weird, unexpected situation. The scenarios include rolling upgrades in Kubernetes, with load, so that real problems of responsiveness show. No large amounts of data for now: up to a million rows in some tables are enough to keep a database busy. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
