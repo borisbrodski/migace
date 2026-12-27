@@ -1,0 +1,101 @@
+{
+  "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts test/lsp/testdata-names.test.ts",
+  "breaks": [
+    {
+      "name": "completion: nothing is offered after drop index",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "        return 'index';\n    }\n    const inCondition",
+      "replacement": "        return undefined;\n    }\n    const inCondition"
+    },
+    {
+      "name": "completion: nothing is offered after next value for",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "        return 'sequence';\n    }",
+      "replacement": "        return undefined;\n    }"
+    },
+    {
+      "name": "completion: the word index asks for an index outside a condition too",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "    if (!inCondition) {\n        return undefined;\n    }\n",
+      "replacement": ""
+    },
+    {
+      "name": "completion: behind the dot of a constraint the indexes are offered",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "        return 'constraint';",
+      "replacement": "        return 'index';"
+    },
+    {
+      "name": "completion: the constraints of every table are offered",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "(table === undefined ? [] : objects.constraints.get(table) ?? [])",
+      "replacement": "[...objects.constraints.values()].flat()"
+    },
+    {
+      "name": "completion: an index is offered without its table",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "offer(index, `index on ${table}`, order)",
+      "replacement": "offer(index, 'index', order)"
+    },
+    {
+      "name": "completion: a sequence with a space in its name is inserted without quotes",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "label: name, insertText: writtenName(name), detail, kind: CompletionItemKind.Reference",
+      "replacement": "label: name, insertText: name, detail, kind: CompletionItemKind.Reference"
+    },
+    {
+      "name": "test rows: testdata-before gets the columns behind the snippet",
+      "file": "migql/src/lsp/names-of-parts.ts",
+      "text": "const names = kind === 'testdata:' ? known?.end : known?.start;",
+      "replacement": "const names = known?.end;"
+    },
+    {
+      "name": "test rows: testdata-before gets the mandatory columns behind the snippet",
+      "file": "migql/src/lsp/names-of-parts.ts",
+      "text": "const objects = kind === 'testdata:' ? known?.endObjects : known?.startObjects;",
+      "replacement": "const objects = known?.endObjects;"
+    },
+    {
+      "name": "test rows: a column that the row has is offered again",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "            if (!given.has(column)) {\n                acceptor(context, { label: column",
+      "replacement": "            if (true) {\n                acceptor(context, { label: column"
+    },
+    {
+      "name": "test rows: a column is offered without its type",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "label: column, insertText: writtenName(column), detail: type, kind: CompletionItemKind.Field",
+      "replacement": "label: column, insertText: writtenName(column), detail: '', kind: CompletionItemKind.Field"
+    },
+    {
+      "name": "test rows: a column that is not there is no error",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "            if (!columns.has(value.column)) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "test rows: a column that is not there gets no close names",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "const close = closeNames(value.column, [...columns.keys()]);",
+      "replacement": "const close: string[] = [];"
+    },
+    {
+      "name": "test rows: no hint for the mandatory columns that a row leaves out",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "        if (ordered.length > 0) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "test rows: a column that the row gives is named as left out",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": ".filter(column => !given.has(column) && columns.has(column));",
+      "replacement": ".filter(column => columns.has(column));"
+    },
+    {
+      "name": "test rows: a row of testdata-before is said to stand after the snippet",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "const when = kind === 'testdata:' ? 'after this snippet' : 'before this snippet runs';",
+      "replacement": "const when = 'after this snippet';"
+    }
+  ]
+}

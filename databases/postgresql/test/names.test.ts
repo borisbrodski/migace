@@ -74,7 +74,7 @@ describe('What a schema has besides its tables and columns, read from a database
     const SHOP = `
         create table customer (id bigint primary key, name varchar(100) not null, email varchar(255) constraint uq_customer_email unique, level varchar(10) not null default 'NEW');
         create table orders (id bigint generated always as identity primary key, customer_id bigint not null constraint fk_orders_customer references customer,
-            total_cents bigint not null constraint ck_orders_total check (total_cents >= 0), doubled bigint generated always as (total_cents * 2) stored, note text);
+            total_cents bigint not null constraint ck_orders_total check (total_cents >= 0), doubled bigint generated always as (total_cents * 2) stored not null, note text);
         create index ix_orders_customer on orders (customer_id);
         create sequence invoice_number;
         create view v_orders as select id from orders;

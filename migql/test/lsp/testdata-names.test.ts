@@ -19,7 +19,8 @@ function known(): string {
     const uri = `file:///testdata-${++files}/20260309-1400-review-helpful-${files}.migql.yaml`;
     services.migql.lsp.NamesOfParts.set(uri, {
         parts: [{ start: { line: 2, character: 2 }, end: { line: 3, character: 80 } }], before: [BEFORE],
-        start: BEFORE, end: AFTER, startObjects: objects(['id', 'stars']), endObjects: objects(['id', 'stars', 'helpful']),
+        // Behind the snippet the stars may be empty, and the new column is mandatory.
+        start: BEFORE, end: AFTER, startObjects: objects(['id', 'stars']), endObjects: objects(['id', 'helpful']),
     });
     return uri;
 }

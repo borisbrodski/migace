@@ -1,0 +1,91 @@
+{
+  "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/ls-names.slow.test.ts test/ls-names-ha.slow.test.ts",
+  "breaks": [
+    {
+      "name": "condition: a name that is not there in a part with an undecided condition is no error",
+      "file": "cli/src/ls-names.ts",
+      "text": "...(failure?.missing ? [missing(part, failure.missing, run.before[place], text, run.objects[place])] :",
+      "replacement": "...(failure?.missing && place < 0 ? [missing(part, failure.missing, run.before[place], text, run.objects[place])] :"
+    },
+    {
+      "name": "condition: a part with an undecided condition is not reached",
+      "file": "cli/src/ls-names.ts",
+      "text": "reached[each.index] &&= ran || tried || place === last;",
+      "replacement": "reached[each.index] &&= ran || place === last;"
+    },
+    {
+      "name": "condition: a part that is left out gets the note of a part that runs",
+      "file": "cli/src/ls-names.ts",
+      "text": "            if (run.leftOut.includes(place)) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "condition: a part without a condition gets a note too",
+      "file": "cli/src/ls-names.ts",
+      "text": "if (each.index === undefined || place >= last || 'skipped' in each.run || each.run.when === undefined) {",
+      "replacement": "if (each.index === undefined || place >= last || 'skipped' in each.run) {"
+    },
+    {
+      "name": "files: an archived snippet is called no snippet of the project",
+      "file": "cli/src/ls-names.ts",
+      "text": "            if (file.endsWith('.migql.yaml') && inside(project.archive)) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "files: a snippet file outside the folder of the snippets is called no snippet",
+      "file": "cli/src/ls-names.ts",
+      "text": "            if (file.endsWith('.migql.yaml')) {\n                return unchecked(`the file is outside",
+      "replacement": "            if (false) {\n                return unchecked(`the file is outside"
+    },
+    {
+      "name": "files: a state is built to learn that the baseline has run a snippet",
+      "file": "cli/src/ls-names.ts",
+      "text": "        if (target.release !== undefined && read.releases.some(each => each.release === baseline.name)",
+      "replacement": "        if (false && target.release !== undefined && read.releases.some(each => each.release === baseline.name)"
+    },
+    {
+      "name": "objects: a sequence that is not there is called a table",
+      "file": "cli/src/ls-names.ts",
+      "text": "const name: MissingName = isSequence ? { kind: 'sequence', name: found.name } : found;",
+      "replacement": "const name: MissingName = found;"
+    },
+    {
+      "name": "objects: an index that is not there is no name that PostgreSQL missed",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "        if (index !== undefined) {\n            return { kind: 'index', name: index };\n        }\n",
+      "replacement": ""
+    },
+    {
+      "name": "objects: an index that is not there gets no close names",
+      "file": "cli/src/ls-names.ts",
+      "text": "        : name.kind === 'index' ? [...objects?.indexes.keys() ?? []]",
+      "replacement": "        : name.kind === 'index' ? []"
+    },
+    {
+      "name": "objects: the parts do not get the objects that they meet",
+      "file": "cli/src/ls-names.ts",
+      "text": "                objects[each.index] = run.objects[place];\n",
+      "replacement": ""
+    },
+    {
+      "name": "test rows: the state behind the snippet is the state before it",
+      "file": "cli/src/ls-names.ts",
+      "text": "start: run.before[0], startObjects: run.objects[0], end: run.after, endObjects: run.objectsAfter,",
+      "replacement": "start: run.before[0], startObjects: run.objects[0], end: run.before[0], endObjects: run.objects[0],"
+    },
+    {
+      "name": "server: a question about a file that is no snippet reaches the language",
+      "file": "migql/src/lsp/server.ts",
+      "text": "                if (other === 'asked') {",
+      "replacement": "                if (false) {",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    },
+    {
+      "name": "server: a notice about a file that is no snippet is taken in",
+      "file": "migql/src/lsp/server.ts",
+      "text": "                if (other === 'told') {",
+      "replacement": "                if (false) {",
+      "command": "cd cli && npx vitest run test/ls-server.test.ts"
+    }
+  ]
+}

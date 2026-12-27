@@ -50,7 +50,8 @@ export async function readObjects(database: Database, schema: string, ledgerPref
         select 'mandatory', t.relname::text, a.attname::text
         from pg_attribute a join pg_class t on t.oid = a.attrelid join pg_namespace n on n.oid = t.relnamespace
         where n.nspname = $1 and t.relkind in ('r', 'p') and left(t.relname, length($2)) <> $2
-            and a.attnum > 0 and not a.attisdropped and a.attnotnull and not a.atthasdef and a.attidentity = '' and a.attgenerated = ''
+            -- A computed column has its expression where a default stands in the catalog: it goes with the columns that have one.
+            and a.attnum > 0 and not a.attisdropped and a.attnotnull and not a.atthasdef and a.attidentity = ''
         ) found order by kind, "table" collate "C" nulls first, name collate "C"`, [schema, ledgerPrefix]) as Array<{ kind: string, table: string | null, name: string }>;
     const constraints = new Map<string, string[]>();
     const mandatory = new Map<string, string[]>();

@@ -1,0 +1,71 @@
+{
+  "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts test/names.test.ts",
+  "breaks": [
+    {
+      "name": "condition: what a part with an undecided condition changes stays for the parts behind it",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "                await database.send('rollback to savepoint migace_undecided');\n",
+      "replacement": ""
+    },
+    {
+      "name": "condition: the failure of a part with an undecided condition is lost",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "                if (typeof tried === 'object') {\n                    failed.push({ part: index, ...tried });\n                }\n",
+      "replacement": ""
+    },
+    {
+      "name": "condition: a part that is left out is not named",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "            } else if (outcome === 'left out') {\n                leftOut.push(index);\n            } else if (outcome === 'ran' && !('skipped' in part)",
+      "replacement": "            } else if (outcome === 'ran' && !('skipped' in part)"
+    },
+    {
+      "name": "condition: before the snippet a part that is left out is not named",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "        } else if (outcome === 'left out') {\n            leftOut.push(index);\n        }\n    }\n    return { undecided, failed: [], leftOut };",
+      "replacement": "        }\n    }\n    return { undecided, failed: [], leftOut };"
+    },
+    {
+      "name": "objects: every part meets the objects of the first part",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "                met = undefined;\n",
+      "replacement": ""
+    },
+    {
+      "name": "objects: the mandatory rules of PostgreSQL 18 are listed as constraints",
+      "file": "databases/postgresql/src/names.ts",
+      "text": " and k.contype <> 'n'",
+      "replacement": ""
+    },
+    {
+      "name": "objects: the sequence of an identity column is listed",
+      "file": "databases/postgresql/src/names.ts",
+      "text": "            and not exists (select 1 from pg_depend d where d.objid = s.oid and d.classid = 'pg_class'::regclass and d.deptype = 'i')\n",
+      "replacement": ""
+    },
+    {
+      "name": "objects: a column with a default must be given by a row",
+      "file": "databases/postgresql/src/names.ts",
+      "text": " and not a.atthasdef",
+      "replacement": ""
+    },
+    {
+      "name": "objects: an identity column must be given by a row",
+      "file": "databases/postgresql/src/names.ts",
+      "text": " and a.attidentity = ''",
+      "replacement": ""
+    },
+    {
+      "name": "objects: a column that may be empty must be given by a row",
+      "file": "databases/postgresql/src/names.ts",
+      "text": " and a.attnotnull",
+      "replacement": ""
+    },
+    {
+      "name": "objects: the indexes of the ledger are listed",
+      "file": "databases/postgresql/src/names.ts",
+      "text": "        where n.nspname = $1 and left(t.relname, length($2)) <> $2\n        union all\n        select 'sequence'",
+      "replacement": "        where n.nspname = $1\n        union all\n        select 'sequence'"
+    }
+  ]
+}

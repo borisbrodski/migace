@@ -45,9 +45,8 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
         }
         const object = placeOfAnObject(context);
         const place = object ? undefined : placeOfAName(next);
-        if (object && !this.objectsOffered.has(context)) {
-            // The words before the place decide, whatever the grammar expects next: once for the place.
-            this.objectsOffered.add(context);
+        if (object) {
+            // The words before the place decide, whatever the grammar expects next. Completion keeps a name once, however often it is offered.
             this.completionForObjects(context, object, acceptor);
         } else if (place) {
             this.completionForNames(context, place, acceptor);
@@ -112,8 +111,6 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
             (table === undefined ? [] : objects.constraints.get(table) ?? []).forEach((constraint, order) => offer(constraint, `constraint of ${table}`, order));
         }
     }
-
-    private readonly objectsOffered = new WeakSet<CompletionContext>();
 
     /**
      * The columns of the table of a row of test data that the row does not give yet: as the table is behind the snippet

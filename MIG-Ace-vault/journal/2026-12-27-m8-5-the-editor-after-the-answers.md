@@ -74,4 +74,13 @@ The look is in the note [Tree-sitter grammars for SQL](2026-12-27-tree-sitter-gr
 - **AC-05, `drop constraint`:** question 164.
 - **AC-07, the colours of native SQL:** question 165.
 - **AC-08** (the page lists what is built). The page has the sections for AC-01 to AC-04; AC-05 and AC-06 are to add.
-- The tests of this milestone are not proven by a series of deliberate breaks yet; the entries of `m8-2-names.json` were brought in line with the changed code several times.
+
+## The tests, proven by deliberate breaks
+
+Three series in a copy of the repository, on 27 December: `m8-5-states.json` (11 breaks, the database of the editor), `m8-5-language.json` (16, completion and the check of test rows) and `m8-5-editor.json` (14, the language server with its database). All 41 were noticed in the end. What the first runs showed:
+
+- **A test was too weak.** The rows of `testdata-before` got the mandatory columns behind the snippet, and no test saw it, because the columns that the table does not have before the snippet were filtered out afterwards. The test now has a column that is mandatory before the snippet and not behind it.
+- **Two pieces of code changed nothing and were removed.** A guard that offered the indexes once for a place: completion keeps a name once anyway. And the condition that leaves a computed column out of the columns that a row must give: PostgreSQL keeps the expression of a computed column where a default stands, so the condition for a default covers it.
+- One test came with the series: no index is offered where a new index gets its name.
+
+The entries of `m8-2-names.json` were brought in line with the changed code four times while this was built; each time the small set of `npm run test:change` said so before the commit.
