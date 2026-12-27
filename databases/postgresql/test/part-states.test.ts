@@ -163,11 +163,12 @@ describe('A part with a condition', () => {
         expect((await statesOfParts(database, 'public', 'mig_', [after('01B', 'first', 'again'), part('select 1')])).before.map(names => columns(names, 'orders').length)).toEqual([3, 3]);
     });
 
-    test('that asks for rows cannot be decided: the database of an editor has none. The part is not run, and the run goes on', async () => {
+    // M8.5-AC-01
+    test('that asks for rows cannot be decided: the database of an editor has none. The part is run as one that runs, and what it changes is taken back', async () => {
         const database = await bookshop();
 
-        const { before, stopped, undecided } = await statesOfParts(database, 'public', 'mig_', [
-            { steps: [{ sql: "update orders set note = 'x'" }], when: "pg_temp.migace_has_rows('orders')" },
+        const { before, stopped, undecided, failed, leftOut } = await statesOfParts(database, 'public', 'mig_', [
+            { steps: [{ sql: 'alter table orders add column only_here date' }, { sql: 'update orders set only_here = current_date' }], when: "pg_temp.migace_has_rows('orders')" },
             { steps: [{ sql: 'alter table orders add column ship_by date' }], when: "not pg_temp.migace_has_rows('orders')" },
             part('alter table orders add column later date'),
             part('select 1'),
@@ -175,7 +176,55 @@ describe('A part with a condition', () => {
 
         expect(stopped).toBeUndefined();
         expect(undecided).toEqual([0, 1]);
+        expect(failed).toEqual([]);
+        expect(leftOut).toEqual([]);
+        // The second step of the first part met the column of its first step; the parts behind it do not.
+        expect(columns(before[1], 'orders')).toEqual(['id', 'total_cents', 'note']);
         expect(columns(before[3], 'orders')).toEqual(['id', 'total_cents', 'note', 'later']);
+    });
+
+    // M8.5-AC-01, M8.5-AC-02
+    test('that asks for rows, in a part with a name that is not there: the failure is of that part alone, and the run goes on behind it', async () => {
+        const database = await bookshop();
+
+        const { before, stopped, undecided, failed } = await statesOfParts(database, 'public', 'mig_', [
+            { steps: [{ sql: 'update orders set no_such_column = 1' }], when: "pg_temp.migace_has_rows('orders')" },
+            part('alter table orders add column later date'),
+            part('select 1'),
+        ]);
+
+        expect(stopped).toBeUndefined();
+        expect(undecided).toEqual([0]);
+        expect(failed).toEqual([{ part: 0, message: 'column "no_such_column" of relation "orders" does not exist', missing: { kind: 'column', name: 'no_such_column', table: 'orders' } }]);
+        expect(columns(before[2], 'orders')).toEqual(['id', 'total_cents', 'note', 'later']);
+    });
+
+    // M8.5-AC-01, M8.5-AC-02
+    test('about the structure is answered from the state: the part runs, or it is left out and named as left out', async () => {
+        const database = await bookshop();
+
+        const { before, undecided, leftOut } = await statesOfParts(database, 'public', 'mig_', [
+            { steps: [{ sql: 'alter table orders add column with_note date' }], when: "exists (select 1 from information_schema.columns where table_name = 'orders' and column_name = 'note')" },
+            { steps: [{ sql: 'alter table orders add column without date' }], when: "exists (select 1 from information_schema.columns where table_name = 'orders' and column_name = 'no_such')" },
+            part('select 1'),
+        ]);
+
+        expect(undecided).toEqual([]);
+        expect(leftOut).toEqual([1]);
+        expect(columns(before[2], 'orders')).toEqual(['id', 'total_cents', 'note', 'with_note']);
+    });
+
+    // Behind the snippet that is edited a condition that asks for rows counts as false: the part is not run.
+    test('that asks for rows, in a part before the snippet of the editor: the part is not run', async () => {
+        const database = await bookshop();
+
+        const result = await runParts(database, 'public', 'mig_', [
+            { steps: [{ sql: 'alter table orders add column only_here date' }], when: "pg_temp.migace_has_rows('orders')" },
+            part('alter table orders add column later date'),
+        ]);
+
+        expect(result).toEqual({ undecided: [0], failed: [], leftOut: [] });
+        expect(columns((await statesOfParts(database, 'public', 'mig_', [part('select 1')])).before[0], 'orders')).toEqual(['id', 'total_cents', 'note', 'later']);
     });
 
     test('that cannot be asked stops the run like a part that fails', async () => {
@@ -225,7 +274,7 @@ describe('The parts before a snippet', () => {
             { steps: [{ sql: 'alter table orders add column after_ship date' }], when: "pg_temp.migace_ran('01A', array['ship-by'])" },
         ]);
 
-        expect(result).toEqual({ undecided: [] });
+        expect(result).toEqual({ undecided: [], failed: [], leftOut: [1] });
         expect(columns(await readNames(database, 'public', 'mig_'), 'orders')).toEqual(['id', 'total_cents', 'note', 'ship_by', 'after_ship']);
         expect((await statesOfParts(database, 'public', 'mig_', [{ steps: [{ sql: 'drop table customer' }], when: "pg_temp.migace_ran('01A', array['ship-by'])" }, part('select 1')])).before[1].has('customer')).toBe(false);
     });
@@ -235,12 +284,12 @@ describe('The parts before a snippet', () => {
 
         const result = await runParts(database, 'public', 'mig_', [part('alter table orders add column ship_by date'), part('update nothing set x = 1'), part('alter table orders add column later date')]);
 
-        expect(result).toEqual({ undecided: [], stopped: { part: 1, message: 'relation "nothing" does not exist', missing: { kind: 'table', name: 'nothing' } } });
+        expect(result).toEqual({ undecided: [], failed: [], leftOut: [], stopped: { part: 1, message: 'relation "nothing" does not exist', missing: { kind: 'table', name: 'nothing' } } });
         expect(columns(await readNames(database, 'public', 'mig_'), 'orders')).toEqual(['id', 'total_cents', 'note', 'ship_by']);
     });
 
     test('a part that is not run here ends it too', async () => {
-        expect(await runParts(await bookshop(), 'public', 'mig_', [{ skipped: 'a native part for oracle' }, part('select 1')])).toEqual({ undecided: [], stopped: { part: 0, message: 'a native part for oracle' } });
+        expect(await runParts(await bookshop(), 'public', 'mig_', [{ skipped: 'a native part for oracle' }, part('select 1')])).toEqual({ undecided: [], failed: [], leftOut: [], stopped: { part: 0, message: 'a native part for oracle' } });
     });
 });
 

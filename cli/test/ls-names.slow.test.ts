@@ -180,19 +180,52 @@ describe('A part that the database of the editor cannot run', () => {
         expect(found.columns(1, 'orders')).toContain('status');
     });
 
-    test('a part whose condition asks for rows is not run, and says so: the parts behind it are checked', async () => {
+    // M8.5-AC-01, M8.5-AC-02
+    test('a part whose condition asks for rows is checked like any other, and what it changes is not there for the part behind it', async () => {
         const found = await namesOf(bookshopCopy(), NEW, snippet(
-            part('when-rows', 'when: table orders has rows', 'do: update orders set nothing_like_it = 1'),
-            part('behind', 'do: update orders set nothing_like_it = 1'),
+            part('when-rows', 'when: table orders has rows', 'do: alter table orders add column only_here date'),
+            part('behind', 'do: update orders set only_here = current_date'),
         ));
 
         expect(found.shown).toEqual([
-            '4:5-14 note: Whether this part runs depends on rows, and the database of the editor has none: its names are not checked.',
-            '8:29-44 error: The table orders has no column nothing_like_it when this part runs.',
+            '4:5-14 note: The condition of this part asks for rows, and the database of the editor has none: the part is checked as one that runs, and what it changes is not there for the parts behind it.',
+            '8:29-38 error: The table orders has no column only_here when this part runs.',
         ]);
-        // A part that was not run is not reached; the one behind it is, and failed.
-        expect(found.reached).toEqual([false, true]);
-        expect(found.after).toEqual([undefined, undefined]);
+        // Both parts are reached: the conditional one was run and taken back.
+        expect(found.reached).toEqual([true, true]);
+        expect(found.columns(1, 'orders')).not.toContain('only_here');
+    });
+
+    // M8.5-AC-01, M8.5-AC-02
+    test('a name that is not there in such a part is an error at the name, and the parts behind it are still checked', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('when-rows', 'when: table orders has rows', 'do: update orders set nothing_like_it = 1'),
+            part('behind', 'do: update orders set nothing_either = 1'),
+        ));
+
+        expect(found.shown).toEqual([
+            '4:5-14 note: The condition of this part asks for rows, and the database of the editor has none: the part is checked as one that runs, and what it changes is not there for the parts behind it.',
+            '6:29-44 error: The table orders has no column nothing_like_it when this part runs.',
+            '8:29-43 error: The table orders has no column nothing_either when this part runs.',
+        ]);
+        expect(found.reached).toEqual([true, true]);
+    });
+
+    // M8.5-AC-01, M8.5-AC-02
+    test('a condition about the structure is answered from the state: the part runs or is left out, and the note says which and why', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('holds', 'when: column orders.status exists', 'do: alter table orders add column with_status date'),
+            part('does-not', 'when: column orders.no_such exists', 'do: update orders set nothing_like_it = 1'),
+            part('behind', 'do: update orders set with_status = current_date'),
+        ));
+
+        expect(found.shown).toEqual([
+            '4:5-10 note: The condition of this part holds in the state before it: the part runs here.',
+            '7:5-13 note: The condition of this part does not hold in the state before it: the part is left out here, and its names are not checked.',
+        ]);
+        // The part that is left out is not checked, so it is not reached; the one behind it meets the column of the first.
+        expect(found.reached).toEqual([true, false, true]);
+        expect(found.columns(2, 'orders')).toContain('with_status');
     });
 });
 
@@ -473,7 +506,8 @@ describe('With rolling upgrades, a released snippet of the bookshop', () => {
         const found = await namesOf(folder, 'migrations/20260622-0900-repair-order-status.migql.yaml');
 
         expect(found.unchecked).toBeUndefined();
-        expect(found.shown).toEqual([]);
+        // M8.5-AC-02: the part has a condition about the structure, and the note says what the editor took.
+        expect(found.shown).toEqual(['6:5-11 note: The condition of this part holds in the state before it: the part runs here.']);
         expect([...found.before[0]!.keys()]).toEqual(expect.arrayContaining(['order_status', 'review']));
         expect(found.columns(0, 'customer')).toContain('loyalty_level');
         expect(found.columns(0, 'customer')).not.toContain('email');

@@ -23,8 +23,16 @@ export interface MissingName {
 export interface PartsRun {
     /** The part at which the run stopped: it failed, or it is not run here. With the name that PostgreSQL missed, when that is why. */
     stopped?: { part: number, message: string, missing?: MissingName };
-    /** The parts whose condition asks for rows. The database of an editor has none, so they were not run, and the run went on. */
+    /**
+     * The parts whose condition asks for rows. The database of an editor has none, so the condition has no answer. In
+     * the snippet of the editor such a part is run as one that runs, so that its names are checked, and then taken
+     * back: what it changes is not there for the parts behind it. Before that snippet it is not run.
+     */
     undecided: number[];
+    /** The parts of `undecided` that failed when they were run. Such a failure is of that part alone: the run goes on. */
+    failed: Array<{ part: number, message: string, missing?: MissingName }>;
+    /** The parts whose condition asks for the structure, and that the state answers with no: they are left out. */
+    leftOut: number[];
 }
 
 export interface StatesOfParts extends PartsRun {
@@ -111,25 +119,31 @@ export async function doneParts(database: Database, schema: string, ledgerPrefix
  */
 export async function runParts(database: Database, schema: string, ledgerPrefix: string, parts: PartToRun[]): Promise<PartsRun> {
     const undecided: number[] = [];
+    const leftOut: number[] = [];
     for (const [index, part] of parts.entries()) {
         await database.send('begin');
         const outcome = await runPart(database, schema, part);
         await database.send(typeof outcome === 'object' ? 'rollback' : 'commit');
         if (typeof outcome === 'object') {
-            return { undecided, stopped: { part: index, ...outcome } };
+            return { undecided, failed: [], leftOut, stopped: { part: index, ...outcome } };
         }
         if (outcome === 'undecided') {
             undecided.push(index);
+        } else if (outcome === 'left out') {
+            leftOut.push(index);
         }
     }
-    return { undecided };
+    return { undecided, failed: [], leftOut };
 }
 
 /**
  * Runs the parts of a snippet on a database that is at the state before the snippet, and reads the names before each
  * part. The parts run in one transaction that is taken back at the end: the database is afterwards as it was, and the
- * next run starts from the same state. No savepoint is used. The run stops at the first part that fails or is not
- * run; what the parts behind it would meet is not known.
+ * next run starts from the same state. The run stops at the first part that fails or is not run; what the parts
+ * behind it would meet is not known.
+ *
+ * A part whose condition asks for rows is run between a savepoint and the way back to it: its names are checked like
+ * those of any part, and what it changes is gone for the parts behind it. When it fails, only that part failed.
  *
  * A statement that cannot run in a transaction, such as an index that is built concurrently, runs in its plain form:
  * the names do not depend on how an index is built.
@@ -141,6 +155,8 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     }
     const before: SchemaNames[] = [];
     const undecided: number[] = [];
+    const failed: PartsRun['failed'] = [];
+    const leftOut: number[] = [];
     let stopped: StatesOfParts['stopped'];
     let after: SchemaNames | undefined;
     await database.send('begin');
@@ -158,6 +174,15 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
                 stopped = { part: index, ...outcome };
             } else if (outcome === 'undecided') {
                 undecided.push(index);
+                await database.send('savepoint migace_undecided');
+                const tried = await runPart(database, schema, { ...part, when: undefined });
+                await database.send('rollback to savepoint migace_undecided');
+                await database.send('release savepoint migace_undecided');
+                if (typeof tried === 'object') {
+                    failed.push({ part: index, ...tried });
+                }
+            } else if (outcome === 'left out') {
+                leftOut.push(index);
             } else if (outcome === 'ran' && !('skipped' in part) && !part.steps.every(step => onlyChangesRows(step.sql))) {
                 names = undefined;
             }
@@ -167,7 +192,7 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     } finally {
         await database.send('rollback');
     }
-    return { before, undecided, ...(stopped ? { stopped } : { after }) };
+    return { before, undecided, failed, leftOut, ...(stopped ? { stopped } : { after }) };
 }
 
 type Outcome = 'ran' | 'left out' | 'undecided' | { message: string, missing?: MissingName };

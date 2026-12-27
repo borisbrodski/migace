@@ -346,16 +346,32 @@ export class NamesOfAnEditor {
         const last = run.stopped?.part ?? edited.length;
         edited.forEach((each, place) => {
             if (each.index !== undefined) {
-                const ran = place < last && !run.undecided.includes(place);
+                // A part whose condition asks for rows was run and taken back: it is checked, and it leaves nothing behind.
+                const tried = place < last && run.undecided.includes(place);
+                const ran = place < last && !tried && !run.leftOut.includes(place);
                 before[each.index] = run.before[place];
                 after[each.index] = ran ? run.before[place + 1] ?? run.after : undefined;
-                reached[each.index] &&= ran || place === last;
+                reached[each.index] &&= ran || tried || place === last;
             }
         });
         const text = texts(file) ?? fs.readFileSync(file, 'utf8');
-        const findings: NameFinding[] = run.undecided.flatMap(place => {
-            const index = edited[place].index;
-            return index === undefined ? [] : [note(target.parts[index], 'Whether this part runs depends on rows, and the database of the editor has none: its names are not checked.')];
+        // One sentence at every part of this snippet with a condition: what the editor took, and why.
+        const findings: NameFinding[] = edited.flatMap((each, place): NameFinding[] => {
+            if (each.index === undefined || place >= last || 'skipped' in each.run || each.run.when === undefined) {
+                return [];
+            }
+            const part = target.parts[each.index];
+            if (run.leftOut.includes(place)) {
+                return [note(part, 'The condition of this part does not hold in the state before it: the part is left out here, and its names are not checked.')];
+            }
+            if (!run.undecided.includes(place)) {
+                return [note(part, 'The condition of this part holds in the state before it: the part runs here.')];
+            }
+            const failure = run.failed.find(failed => failed.part === place);
+            return [
+                note(part, 'The condition of this part asks for rows, and the database of the editor has none: the part is checked as one that runs, and what it changes is not there for the parts behind it.'),
+                ...(failure?.missing ? [missing(part, failure.missing, run.before[place], text)] : failure ? [note(part, `This part fails in the database of the editor: ${failure.message}`)] : []),
+            ];
         });
         if (run.stopped) {
             const at = edited[run.stopped.part];
