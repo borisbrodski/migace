@@ -134,6 +134,13 @@ describe('The tests that a changed file picks, by the first row of the table tha
         expect(runs(['databases/postgresql/src/script.ts'])).toEqual({ migql: ['migql/test/script/phases.test.ts'] });
     });
 
+    // Found on 27 December: a change of the script passed its tests in memory and failed five tests on a real server.
+    test('the script of the database names the tests on a real server as left to the workflow, because they see every change of it', () => {
+        expect(picked(['databases/postgresql/src/script.ts']).left).toEqual([
+            { what: 'the tests on a real server and the scenarios of a mistake, which see every change of the script (npm run test:server)', files: ['databases/postgresql/src/script.ts'] },
+        ]);
+    });
+
     test('the bookshop, a scenario of a mistake and a sample pick nothing and are named as left to the workflow', () => {
         const found = picked(['examples/bookshop/snippets/add-language.migql.yaml', 'tests/mistakes/scenarios/divide-by-zero/scenario.yaml', 'samples/spring-boot/build.gradle.kts']);
 

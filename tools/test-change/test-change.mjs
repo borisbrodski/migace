@@ -36,7 +36,10 @@ export const TABLE = [
     { name: 'a page of the website', changed: /^website\/src\/pages\//, picks: PAGES_TESTS },
     { name: 'the website', changed: /^website\//, picks: [{ tests: 'tools/website/' }] },
 
-    { name: 'the script of the database', changed: /^databases\/postgresql\/src\/script\.ts$/, picks: [{ tests: 'migql/test/script/' }] },
+    {
+        name: 'the script of the database', changed: /^databases\/postgresql\/src\/script\.ts$/,
+        picks: [{ tests: 'migql/test/script/' }, { left: 'the tests on a real server and the scenarios of a mistake, which see every change of the script (npm run test:server)' }],
+    },
     { name: 'the reader of the schema', changed: /^databases\/postgresql\/src\/(schema-reader|catalog-queries)\.ts$/, picks: [{ tests: 'databases/postgresql/test/reader.test.ts' }] },
     { name: 'the client contract', changed: /^clients\/contract\//, picks: [{ tests: 'databases/postgresql/test/contract.test.ts' }] },
     { name: 'mig compile', changed: /^cli\/src\/compile-command\.ts$/, picks: [{ tests: 'cli/test/compile.test.ts' }] },

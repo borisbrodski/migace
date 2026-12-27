@@ -124,6 +124,7 @@ Each with the row that would have caught it.
 |---|---|---|
 | `databases/postgresql/src/script.ts`, the rule of the refused phase (M7.19) | `tests/mistakes/server.test.ts`: the scenario `lock-held` expected a refusal, and a block of the host page showed the old message. The commit after it repaired both. | None before a commit: these are tests on a real server. The script is the one file that every scenario depends on; who changes it plays the scenarios by hand, `npm run test:mistakes:server`. |
 | The same file, and four Java files | `tools/break-series/`: seventeen entries of the files of deliberate breaks named texts that the change had removed. Two pushes went out red in the step of the tools. | Added: a changed source file also picks `tools/break-series/` (`ALSO` in the table). |
+| The same file, the statement that records a failure outside a transaction (M7.19) | Five tests of `migql/test/server/`: they expected the line of a run that ended without a word where the run is now recorded as failed, and the old words of a step that waits for a lock. The tests had passed on a real server before that statement was added, and were not run again. | Added: the row of the script names the tests on a real server as left to the workflow, with their command, each time the script is changed. No small set can run them. |
 | `tests/acceptance/expected/…` | Nothing failed; the file was named as not placed. | Added: a file that the acceptance tests read is left to the workflow by name. A changed acceptance test still runs itself. |
 
 ## Not done
