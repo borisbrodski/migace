@@ -12,12 +12,12 @@ export const RUNS = [
     { name: 'databases/postgresql', folder: 'databases/postgresql', tests: 'databases/postgresql/' },
     { name: 'cli', folder: 'cli', tests: 'cli/' },
     { name: 'tools', folder: '.', tests: 'tools/', config: 'tools/vitest.config.ts', script: 'test:tools' },
-    { name: 'editor', folder: '.', tests: 'editors/vscode/test/', config: 'editors/vscode/vitest.config.ts', script: 'test:editor' },
+    { name: 'editor', folder: '.', tests: 'editors/vscode/test/unit/', config: 'editors/vscode/vitest.config.ts', script: 'test:editor' },
     { name: 'acceptance', folder: '.', tests: 'tests/acceptance/', config: 'tests/acceptance/vitest.config.ts', script: 'test:acceptance' },
 ];
 
 /** Test files that a run of the fast stage does not take, although they are below its folder. */
-const NOT_OF_THE_FAST_STAGE = [/^editors\/vscode\/test\/e2e\//, /\/test\/llm-real\//, /\/test\/server\//];
+const NOT_OF_THE_FAST_STAGE = [/\/test\/llm-real\//, /\/test\/server\//];
 
 const PACKAGES = '(core|migql|databases/postgresql|cli)';
 const TOOLS_TESTS = [{ tests: 'tools/' }];
@@ -57,13 +57,21 @@ export const TABLE = [
         picks: [{ tests: '$1/test/$2.test.ts' }, { tests: '$1/test/$2.slow.test.ts' }, { tests: '$1/test/$2/' }],
     },
 
+    { name: 'a helper of the tests of an area', changed: new RegExp(`^${PACKAGES}/test/(.+)/[^/]+$`), picks: [{ tests: '$1/test/$2/' }], whereThereIs: true },
+    { name: 'a helper of every test of a package', changed: new RegExp(`^${PACKAGES}/test/[^/]+$`), picks: [{ left: 'a helper of every test of a package' }] },
+
     { name: 'the bookshop', changed: /^examples\/bookshop\//, picks: [{ left: 'the bookshop' }] },
     { name: 'a scenario of a mistake', changed: /^tests\/mistakes\/scenarios\//, picks: [{ left: 'the scenarios of a release with a mistake' }] },
+    { name: 'the code that plays the scenarios', changed: /^tests\/mistakes\//, picks: [{ tests: 'tools/mistakes/' }, { left: 'the scenarios of a release with a mistake' }] },
+    { name: 'the tests of the samples, of the package and of a cluster', changed: /^tests\/(samples|package|cluster|switching)\//, picks: [{ left: 'the tests of the samples, of the package and of a cluster' }] },
+    { name: 'the tests in VS Code', changed: /^editors\/vscode\/test\/e2e\//, picks: [{ left: 'the tests in VS Code' }] },
     { name: 'a sample', changed: /^samples\//, picks: [{ left: 'the samples' }] },
     { name: 'the Java runner', changed: /^clients\/java\//, picks: [{ command: 'node tools/java.mjs --in clients/java test' }] },
     { name: 'the Gradle plugin', changed: /^clients\/gradle\//, picks: [{ command: 'node tools/java.mjs --in clients/gradle test' }] },
     { name: 'the chart', changed: /^clients\/kubernetes\//, picks: [{ tests: 'tools/kubernetes/chart.test.ts' }] },
     { name: 'the extension', changed: /^editors\/vscode\/src\//, picks: [{ command: 'npm run test:editor' }] },
+    { name: 'the step of the workflow that counts', changed: /^tools\/counted\.mjs$/, picks: [{ tests: 'tools/test-counts/' }] },
+    { name: 'a command of tools/ with a folder of its name', changed: /^tools\/([^/]+)\.mjs$/, picks: [{ tests: 'tools/$1/' }], whereThereIs: true },
     { name: 'a tool with a test of its name', changed: /^tools\/(?:.+\/)?([^/]+)\.(?:mjs|ts)$/, picks: [{ named: '$1.test.ts', below: 'tools/' }], whereThereIs: true },
     { name: 'a folder of tools/', changed: /^tools\/([^/]+)\//, picks: [{ tests: 'tools/$1/' }], whereThereIs: true },
     { name: 'the workflow and the scripts of the root', changed: /^(\.github\/|package\.json$|vitest[^/]*\.config\.ts$|eslint\.config\.[a-z]+$)/, picks: TOOLS_TESTS },

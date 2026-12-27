@@ -46,12 +46,13 @@ const SHOP = [
     'tests/samples/runner-download.test.ts', 'tests/acceptance/switching.test.ts',
     'clients/java/src/main/java/org/openbrod/migace/Main.java', 'clients/gradle/src/main/kotlin/MigAcePlugin.kt',
     'clients/kubernetes/chart/templates/job.yaml', 'tools/kubernetes/chart.test.ts',
-    'editors/vscode/src/project.ts', 'editors/vscode/test/project.test.ts', 'editors/vscode/test/e2e/suite.test.ts',
+    'editors/vscode/src/project.ts', 'editors/vscode/test/unit/project.test.ts', 'editors/vscode/test/e2e/suite.test.ts',
     'tools/stage.mjs', 'tools/stage/stage.mjs', 'tools/stage/stage.test.ts', 'tools/stages/stages.test.ts', 'tools/with-env.mjs',
     'tools/website/pages.ts', 'tools/website/pages.test.ts', 'tools/website/two-views.test.ts',
     'MIG-Ace-vault/roadmap.md', 'website/src/pages/docs/host/index.md', 'website/src/lib/nav.ts', 'migql/test/examples/website.test.ts',
     'tools/samples/page.test.ts', 'tools/mistakes/pages.test.ts',
     '.github/workflows/build.yml', 'package.json', 'CLAUDE.md', 'version.txt',
+    'migql/test/examples/website-examples.ts', 'migql/test/support.ts', 'tests/mistakes/scenarios.ts', 'tools/mistakes/scenario.test.ts', 'editors/vscode/test/e2e/run.mjs', 'tests/samples/support.ts',
 ];
 
 const picked = (changed: string[], related: Record<string, string[]> = {}) => picks(changed, repository(SHOP, related)) as Picks;
@@ -152,7 +153,7 @@ describe('The tests that a changed file picks, by the first row of the table tha
 
     test('a source file of the extension runs the tests of the extension that need no VS Code', () => {
         expect(picked(['editors/vscode/src/project.ts']).commands).toEqual([{ command: 'npm run test:editor', folder: '.' }]);
-        expect(runs(['editors/vscode/test/project.test.ts'])).toEqual({ editor: ['editors/vscode/test/project.test.ts'] });
+        expect(runs(['editors/vscode/test/unit/project.test.ts'])).toEqual({ editor: ['editors/vscode/test/unit/project.test.ts'] });
     });
 
     test('a file of tools/ picks the test file of the same name, wherever it is, or else the tests of its folder', () => {
@@ -160,6 +161,7 @@ describe('The tests that a changed file picks, by the first row of the table tha
         expect(runs(['tools/stage/stage.mjs'])).toEqual({ tools: ['tools/stage/stage.test.ts'] });
         expect(runs(['tools/website/pages.ts'])).toEqual({ tools: ['tools/website/pages.test.ts'] });
         expect(runs(['tools/website/sorted.ts'])).toEqual({ tools: ['tools/website/pages.test.ts', 'tools/website/two-views.test.ts'] });
+        expect(runs(['tools/stages.mjs'])).toEqual({ tools: ['tools/stages/stages.test.ts'] });
         expect(picked(['tools/with-env.mjs']).unplaced).toEqual(['tools/with-env.mjs']);
     });
 
@@ -175,8 +177,25 @@ describe('The tests that a changed file picks, by the first row of the table tha
 
     test('the chart picks its test in tools/, and the workflow or the scripts of the root pick all of tools/', () => {
         expect(runs(['clients/kubernetes/chart/templates/job.yaml'])).toEqual({ tools: ['tools/kubernetes/chart.test.ts'] });
-        expect(runs(['.github/workflows/build.yml']).tools).toHaveLength(7);
-        expect(runs(['package.json']).tools).toHaveLength(7);
+        expect(runs(['.github/workflows/build.yml']).tools).toHaveLength(8);
+        expect(runs(['package.json']).tools).toHaveLength(8);
+    });
+
+    test('a helper of the tests picks the tests of its folder; a helper of a whole package is left to the workflow', () => {
+        expect(runs(['migql/test/examples/website-examples.ts'])).toEqual({ migql: ['migql/test/examples/website.test.ts'] });
+        expect(picked(['migql/test/support.ts'])).toMatchObject({ runs: [], left: [{ what: 'a helper of every test of a package', files: ['migql/test/support.ts'] }] });
+    });
+
+    test('the code that plays the scenarios of a mistake picks its tests in tools/; the tests in VS Code and of the samples are left to the workflow', () => {
+        const found = picked(['tests/mistakes/scenarios.ts', 'editors/vscode/test/e2e/run.mjs', 'tests/samples/support.ts']);
+
+        expect(found.runs).toEqual([{ run: 'tools', files: ['tools/mistakes/pages.test.ts', 'tools/mistakes/scenario.test.ts'] }]);
+        expect(found.left).toEqual([
+            { what: 'the scenarios of a release with a mistake', files: ['tests/mistakes/scenarios.ts'] },
+            { what: 'the tests in VS Code', files: ['editors/vscode/test/e2e/run.mjs'] },
+            { what: 'the tests of the samples, of the package and of a cluster', files: ['tests/samples/support.ts'] },
+        ]);
+        expect(found.unplaced).toEqual([]);
     });
 
     test('a file that no row places is named, and so is a source file without a test of its name', () => {
@@ -205,13 +224,13 @@ describe('The tests that a changed file picks, by the first row of the table tha
 // M7.20-AC-01
 describe('What the script runs', () => {
     test('one call of Vitest for each package, from the fast configuration, with the picked files relative to its folder', () => {
-        const found = picked(['core/test/names.test.ts', 'migql/src/lsp/server.ts', 'tools/stage.mjs', 'editors/vscode/test/project.test.ts']);
+        const found = picked(['core/test/names.test.ts', 'migql/src/lsp/server.ts', 'tools/stage.mjs', 'editors/vscode/test/unit/project.test.ts']);
 
         expect(vitestCalls(found)).toEqual([
             { name: 'core', folder: 'core', command: 'npx vitest run test/names.test.ts' },
             { name: 'migql', folder: 'migql', command: 'npx vitest run test/lsp/hover.test.ts' },
             { name: 'tools', folder: '.', command: 'npx vitest run --config tools/vitest.config.ts tools/stage/stage.test.ts' },
-            { name: 'editor', folder: '.', command: 'npx vitest run --config editors/vscode/vitest.config.ts editors/vscode/test/project.test.ts' },
+            { name: 'editor', folder: '.', command: 'npx vitest run --config editors/vscode/vitest.config.ts editors/vscode/test/unit/project.test.ts' },
         ]);
     });
 

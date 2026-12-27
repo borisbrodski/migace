@@ -11,7 +11,7 @@ Both lists are a first version. **[direction]** A step that turns out to be miss
 
 ## Why two lists
 
-`npm test` is what a developer runs many times a day. It is the fast stage: it takes about two minutes and needs no network, no database server and no Java. **[decided]** Everything that is slower or needs more is a command of its own, and these lists say when it is run. `npm run test:slow` is the slow stage, which runs before every push; see [Coding rules](coding-rules.md).
+`npm test` is the fast stage: it needs no network, no database server and no Java. **[decided]** Everything that is slower or needs more is a command of its own, and these lists say when it is run. Since M7.20 a developer runs `npm run test:change` before a commit, a small set that the change picks, and the workflow runs both stages after the push; see [Coding rules](coding-rules.md).
 
 ## Stable state
 

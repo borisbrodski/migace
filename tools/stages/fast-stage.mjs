@@ -1,28 +1,66 @@
-// The time of the fast stage, "npm test", part by part. The stage is run before every commit, so it has a limit on
-// the Linux computer of the workflow, and a limit for each part. A test that takes seconds belongs in the slow stage.
+// The fast stage, "npm test", part by part. What it costs is counted, not timed: the number of its test files that
+// start a database or a whole command has a limit for each part. The seconds are measured and printed, and fail
+// nothing, because a shared computer of the workflow is a third slower on one day than on another.
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { stageOf } from './stages.mjs';
 
-/** The parts of "npm test", in its order: the folder in which the command of each runs. */
+/** The parts of "npm test", in its order: the folder in which the command of each runs, and the folder of its tests. */
 export const PARTS = [
-    { name: 'core', folder: 'core', command: 'npm test' },
-    { name: 'migql', folder: 'migql', command: 'npm test' },
-    { name: 'databases/postgresql', folder: 'databases/postgresql', command: 'npm test' },
-    { name: 'cli', folder: 'cli', command: 'npm test' },
-    { name: 'tools', folder: '.', command: 'npm run test:tools' },
-    { name: 'editor', folder: '.', command: 'npm run test:editor' },
-    { name: 'acceptance', folder: '.', command: 'npm run test:acceptance' },
+    { name: 'core', folder: 'core', command: 'npm test', tests: 'core/test' },
+    { name: 'migql', folder: 'migql', command: 'npm test', tests: 'migql/test' },
+    { name: 'databases/postgresql', folder: 'databases/postgresql', command: 'npm test', tests: 'databases/postgresql/test' },
+    { name: 'cli', folder: 'cli', command: 'npm test', tests: 'cli/test' },
+    { name: 'tools', folder: '.', command: 'npm run test:tools', tests: 'tools' },
+    { name: 'editor', folder: '.', command: 'npm run test:editor', tests: 'editors/vscode/test/unit' },
+    { name: 'acceptance', folder: '.', command: 'npm run test:acceptance', tests: 'tests/acceptance' },
 ];
 
 /**
- * The seconds at which the whole fast stage fails on the Linux computer of the workflow. The aim is five minutes on
- * a computer of usual speed. The computers of the workflow are shared, and the same tests took a third longer on one
- * of them than on another: this is the time of the slower one and a sixth more.
+ * The number of test files of each part that start a database or a whole command, on 27 December 2026. A new test
+ * of one unit imports that unit alone and adds nothing here; a test that needs more is a slow test.
  */
-export const TOTAL = 370;
+export const LIMITS = { 'core': 0, 'migql': 21, 'databases/postgresql': 10, 'cli': 12, 'tools': 9, 'editor': 0, 'acceptance': 7 };
+
+/** What a test file that starts a database, a server or a command has in its text, or in a helper beside it. */
+const STARTS = [/\bPGlite\b/i, /\bcreate(Bookshop)?Database\(/, /\bworkerDatabases\(/, /\bspawn(Sync)?\(/, /\bexec(File)?Sync\(/, /\bexecFile\(/, /\bmig\(\[/, /\bstartServer\(/, /\brunCommand\(/];
+
+/** The folder of the tests to which a test file belongs: helpers are followed inside it, not into the sources. */
+function folderOfTests(file) {
+    const parts = file.split('/');
+    const at = parts.indexOf('test');
+    return at >= 0 ? parts.slice(0, at + 1).join('/') : path.posix.dirname(file);
+}
 
 /**
- * The seconds at which each part fails there, set in the same way. The journal of M7.16 has what was measured.
+ * Whether a test file starts a database or a whole command: its text says so, or the text of a helper that it
+ * imports from the folder of its tests. `read` gives the text of a file, or nothing for a file that is not there.
  */
-export const LIMITS = { 'core': 10, 'migql': 145, 'databases/postgresql': 80, 'cli': 70, 'tools': 10, 'editor': 5, 'acceptance': 75 };
+export function startsSomething(file, read, inside = folderOfTests(file), seen = new Set()) {
+    const text = read(file);
+    if (text === undefined || seen.has(file)) {
+        return false;
+    }
+    seen.add(file);
+    if (STARTS.some(pattern => pattern.test(text))) {
+        return true;
+    }
+    return [...text.matchAll(/from '(\.{1,2}\/[^']+)\.js'/g)]
+        .map(found => path.posix.normalize(path.posix.join(path.posix.dirname(file), `${found[1]}.ts`)))
+        .filter(helper => helper.startsWith(`${inside}/`))
+        .some(helper => startsSomething(helper, read, inside, seen));
+}
+
+/** The test files of the fast stage of a part that start a database or a whole command, relative to the repository. */
+export function heavyFiles(part, root) {
+    const read = file => fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), 'utf8') : undefined;
+    return fs.readdirSync(path.join(root, part.tests), { withFileTypes: true, recursive: true })
+        .filter(entry => entry.isFile() && entry.name.endsWith('.test.ts'))
+        .map(entry => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+        .filter(file => !file.includes('node_modules/') && stageOf(file) === 'fast')
+        .filter(file => startsSomething(file, read))
+        .sort();
+}
 
 /**
  * Runs the parts one after the other and gives the seconds of each. `run` runs a command in a folder and gives its
@@ -40,14 +78,11 @@ export function measured(run, now = () => Date.now()) {
     return seconds;
 }
 
-const shown = seconds => Math.round(seconds * 10) / 10;
+const WHAT = 'test files that start a database or a whole command';
 
-/** What is over its limit, as sentences: a part, and the stage as a whole. */
-export function overTheLimits(seconds, limits = LIMITS, total = TOTAL) {
-    const parts = Object.entries(seconds).filter(([name, took]) => took > limits[name])
-        .map(([name, took]) => `The fast stage of ${name} took ${shown(took)} s; its limit is ${limits[name]} s.`);
-    const whole = Object.values(seconds).reduce((sum, took) => sum + took, 0);
-    return whole > total
-        ? [...parts, `The fast stage took ${shown(whole)} s as a whole; its limit is ${total} s. A test that takes seconds belongs in the slow stage: name its file *.slow.test.ts.`]
-        : parts;
+/** What is not at its limit, as sentences: a part with more heavy test files than its limit, or with fewer. */
+export function overTheLimits(found, limits = LIMITS) {
+    return Object.entries(found).filter(([name, count]) => count !== limits[name]).map(([name, count]) => count > limits[name]
+        ? `The fast stage of ${name} has ${count} ${WHAT}; its limit is ${limits[name]}. A test of one unit imports that unit alone; a test that needs a database or a command belongs in the slow stage: name its file *.slow.test.ts.`
+        : `The fast stage of ${name} has ${count} ${WHAT}; its limit is still ${limits[name]}. Lower the limit in tools/stages/fast-stage.mjs.`);
 }

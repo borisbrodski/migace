@@ -438,7 +438,11 @@ describe('mig ha enable says what stands in the way, before it asks', () => {
 
 // M7.17-AC-07
 describe('mig ha enable writes every file or none', () => {
-    test.skipIf(process.platform === 'win32')('a release file that cannot be written leaves the project file as it was', async () => {
+    // The test takes the right to write from a folder. Windows has no such right of a folder, and the user root
+    // writes everywhere whatever the rights say: for both the command would write, so the test is left out.
+    const writesEverywhere = process.platform === 'win32' || process.getuid?.() === 0;
+
+    test.skipIf(writesEverywhere)('a release file that cannot be written leaves the project file as it was', async () => {
         const folder = await shop();
         const before = written(folder);
         fs.chmodSync(path.join(folder, 'releases'), 0o555);

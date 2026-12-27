@@ -94,34 +94,34 @@ jobs:
       # The test steps run although an earlier one failed, so that one run shows every problem of a platform.
       # The fast and the slow stage of the tests of the packages in one run, each test once. It fails too when the
       # coverage of the TypeScript sources falls below the limits in vitest.coverage.config.ts.
-      - run: npm run test:coverage
+      - run: node tools/counted.mjs packages npm run test:coverage
         if: ${{ !cancelled() }}
-      # The fast stage as a developer runs it, measured part by part. The tests of the tools read the result and fail
-      # when a part, or the whole stage, is over its limit: this is the computer for which the limits are set.
+      # The fast stage as a developer runs it, measured part by part. The seconds are printed and fail nothing: what
+      # has a limit is the number of its test files that start a database or a whole command (tools/stages/).
       - run: node tools/fast-stage.mjs
         if: ${{ !cancelled() && runner.os == 'Linux' }}
       # The rest of "npm test": the tests of the tools, those of the extension that need no VS Code, and the scenarios with the built command.
-      - run: npm run test:tools
+      - run: node tools/counted.mjs tools npm run test:tools
         if: ${{ !cancelled() }}
-      - run: npm run test:editor
+      - run: node tools/counted.mjs editor npm run test:editor
         if: ${{ !cancelled() }}
-      - run: npm run test:acceptance
+      - run: node tools/counted.mjs acceptance npm run test:acceptance
         if: ${{ !cancelled() }}
       # The scenarios of the slow stage, which follow a whole manual with the built command.
-      - run: npm run test:acceptance:slow
+      - run: node tools/counted.mjs acceptance-slow npm run test:acceptance:slow
         if: ${{ !cancelled() }}
       # The scenarios of a release with a mistake, as far as they need no server: what mig test says about the mistake and about the repair.
-      - run: npm run test:mistakes:slow
+      - run: node tools/counted.mjs mistakes-slow npm run test:mistakes:slow
         if: ${{ !cancelled() }}
       # The limits of the Java runner are part of "npm run test:java": Gradle checks them in clients/java.
-      - run: npm run test:java
+      - run: node tools/counted.mjs java npm run test:java
         if: ${{ !cancelled() }}
       # The tests that start a real PostgreSQL server, the one installed above.
-      - run: npm run test:server
+      - run: node tools/counted.mjs server npm run test:server
         if: ${{ !cancelled() }}
       # The npm package "migace": built, installed into an empty folder outside the repository, and run through npx.
       # The install asks the npm registry for the dependencies of the package.
-      - run: npm run test:package
+      - run: node tools/counted.mjs package npm run test:package
         if: ${{ !cancelled() }}
       - name: The times of the commands of the package on this system
         if: ${{ !cancelled() }}
@@ -133,7 +133,7 @@ jobs:
         run: npm publish --dry-run
       # The Gradle plugin in clients/gradle: its unit tests with their coverage limits, and builds of a small Java project
       # with Gradle TestKit, on the oldest and the newest supported Gradle, with the npm package built in this step.
-      - run: npm run test:gradle
+      - run: node tools/counted.mjs gradle npm run test:gradle
         if: ${{ !cancelled() }}
       # The expected files in the repository must be what the generators produce now.
       - run: npm run test:generate
@@ -144,6 +144,11 @@ jobs:
             git diff
             exit 1
           fi
+      # The numbers of tests that the steps above counted, held against the committed ones: a test that was deleted,
+      # is skipped or is no longer found by its configuration fails here. The line it prints is read by
+      # "node tools/test-counts.mjs take".
+      - run: node tools/test-counts.mjs check build
+        if: ${{ !cancelled() }}
 
   package-alone:
     # The npm package in a folder that has only the package: the files of the repository are removed before it is used.
@@ -232,7 +237,9 @@ jobs:
           7z x -y -bd -o"$RUNNER_TEMP" "$archive/$POSTGRESQL_WINDOWS_ARCHIVE" "pgsql/bin/*" "pgsql/lib/*" "pgsql/share/*" > /dev/null
           echo "MIGACE_POSTGRESQL_BINARIES=$(cygpath -w "$RUNNER_TEMP/pgsql")" >> "$GITHUB_ENV"
       - run: npm ci
-      - run: npm run test:samples
+      - run: node tools/counted.mjs samples npm run test:samples
+      - run: node tools/test-counts.mjs check samples
+        if: ${{ !cancelled() }}
 
   vscode:
     # The extension for VS Code in a real VS Code, which the test downloads. It opens a copy of the bookshop, waits for
@@ -261,10 +268,12 @@ jobs:
       - name: The tests in VS Code
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a npm run test:vscode
+            xvfb-run -a node tools/counted.mjs vscode npm run test:vscode
           else
-            npm run test:vscode
+            node tools/counted.mjs vscode npm run test:vscode
           fi
+      - run: node tools/test-counts.mjs check vscode
+        if: ${{ !cancelled() }}
 
   node-download:
     # The Gradle plugin downloads the Node that it names from nodejs.org, checks it and builds with it. Every other test

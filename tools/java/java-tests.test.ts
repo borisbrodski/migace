@@ -48,7 +48,7 @@ test('"npm run test:gradle" builds the npm package and checks the Gradle plugin 
     expect(scripts['test:gradle']).toBe('npm run package && node tools/java.mjs --in clients/java publishAllPublicationsToTestRepository && node tools/java.mjs --in clients/gradle check');
     expect(scripts.test).not.toMatch(/gradle/);
     expect(build).toContain('os: [ubuntu-latest, windows-latest, macos-latest]');
-    expect(build).toContain('      - run: npm run test:gradle\n');
+    expect(build).toContain('      - run: node tools/counted.mjs gradle npm run test:gradle\n');
     // The libraries of both Gradle projects are kept between runs.
     expect(build).toContain('cache-dependency-path: |\n            clients/java/*.gradle\n            clients/gradle/*.gradle.kts\n');
 });

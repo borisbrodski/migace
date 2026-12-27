@@ -34,8 +34,9 @@ mise install           # the pinned Node and JDK
 npm install            # installs every package; fails on an unsupported Node version
 npm run build          # generates the Langium parser and compiles every package
 npm run lint           # ESLint, including the rule that keeps core/ free of database code
+npm run test:change    # before a commit: the lint and the small set of tests that the change picks
 npm test               # the fast stage of the tests; needs no database server, no JDK and no network
-npm run test:slow      # the slow stage: the round trips of mig make and whole commands on the bookshop; before a push
+npm run test:slow      # the slow stage: the round trips of mig make and whole commands on the bookshop
 npm run test:java      # the tests of the Java runner, with Gradle; needs a JDK
 npm run test:gradle    # builds the npm package, then the tests of the Gradle plugin; needs a JDK and the network
 npm run stage          # every artifact in build/staging/, as a stranger would get it, and what a public release still lacks

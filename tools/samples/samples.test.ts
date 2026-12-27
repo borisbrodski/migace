@@ -46,7 +46,7 @@ describe('The job of the workflow for the samples', () => {
     test('stages and runs the samples on the three systems, on a push to candidate and at night', () => {
         expect(job).toContain('os: [ubuntu-latest, windows-latest, macos-latest]');
         expect(job).toContain("if: github.ref == 'refs/heads/candidate' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'");
-        expect(job).toContain('      - run: npm run test:samples\n');
+        expect(job).toContain('      - run: node tools/counted.mjs samples npm run test:samples\n');
         // The application of the sample starts on Linux, on the PostgreSQL that the job installs there.
         expect(job).toContain("if: runner.os == 'Linux'");
         expect(job).toContain('MIGACE_POSTGRESQL_BINARIES=');

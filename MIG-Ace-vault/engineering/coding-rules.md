@@ -24,18 +24,32 @@ Notes on applying it:
 - Step 2 is not optional. Do not write the test and the implementation in one go.
 - If the implementation needs something no test asks for, write that test first.
 
-## Two stages of tests
+## Tests before a commit, and after a push
 
-The tests are in two stages. **[decided]** ([M6.5](../specs/m6-5-corrections.md))
+Decided by the owner on 27 December; built with [M7.20](../specs/m7-20-tests-that-follow-the-change.md). **[decided]**
 
-| Stage | Command | When |
-|---|---|---|
-| Fast | `npm test` | in every TDD cycle, and before every commit |
-| Slow | `npm run test:slow` | before every push; and always after a change of `cli/src/make/`, of the schema model, of the reader or of the generators |
+1. **Before a commit: `npm run test:change`.** It runs the lint for the changed files and the small set of tests that the change picks, by the table at the top of `tools/test-change/test-change.mjs`. It names what it left to the workflow and the files that no row of the table places.
+2. **Commit, push, and go on with the work.** The workflow runs everything on Linux, Windows and macOS.
+3. **Before the next push, and at the end of every milestone: `node tools/workflow-result.mjs`.** It prints the result of the newest pushes: green, running, or red with the jobs, the steps and the tests that failed. It ends with an error code when the newest finished run is red.
+4. **A red run is repaired before new work is pushed on top of it.**
+5. **A milestone is done only when the workflow of its last commit is green on the three systems.** The journal note of the milestone names that run.
+
+When the small set missed a failure that the workflow found, one line goes into the journal: the change, the test, and the row of the table that would have caught it. Correct the table with it.
+
+The whole stages are still there, to run by hand: when the workflow shows a failure to look into, or before a change that the small set cannot judge, such as one of the schema model, of the reader or of the generators.
+
+| Stage | Command |
+|---|---|
+| Fast | `npm test` |
+| Slow | `npm run test:slow` |
 
 `npm run test:all` runs both. A test file of the slow stage is named `*.slow.test.ts`; every other test file is in the fast stage. The slow stage has the round trips of `mig make` and the tests that run whole commands on the bookshop many times. A test of `tools/` fails when a test file is in no stage or in both. The coverage run and the workflow run both stages in one run.
 
-A new test goes into the fast stage. Move a file to the slow stage only when the fast stage would take more than three minutes on the Linux runner of the workflow with it.
+**A new test of one unit imports that unit alone.** **[decided]** A test of one check, one construct, one generator or one function imports that unit, and not the whole set of services, where the unit can be tested alone. Almost every test of the language package builds the whole set of services today, so a change of one file is reached by nearly every test, and no tool can pick a small set by imports. Existing tests are not rewritten for it.
+
+**The fast stage has a limit that counts.** For each part of `npm test`, the number of test files that start a database or a whole command has the number of 27 December as its limit (`LIMITS` in `tools/stages/fast-stage.mjs`). A test file counts when its text, or the text of a helper beside it, creates a database, starts a server or a process, or calls `mig` with its arguments. One more fails a test of `tools/`: the new test is written against the unit, or it is a slow test. The seconds of the stage are measured in the workflow and printed; they fail nothing, because a shared computer is a third slower on one day than on another.
+
+**The testing must not get worse.** **[decided]** Nothing leaves the workflow: a test of `tools/` names every step and every job that ran on 27 December. The workflow counts the tests of each part that passed (`tools/counted.mjs`), and the last step of a job fails when a part ran fewer tests than `tools/test-counts/counts.json` has for that system. `node tools/test-counts.mjs take` writes the numbers of the newest green run into the file; a number that drops is taken only with `--why "<reason>"`, and the reason stays in the file.
 
 ## Deliberate breaks
 

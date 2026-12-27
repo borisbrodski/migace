@@ -72,7 +72,9 @@ No test needs Docker. The tests on a real server start the PostgreSQL that is in
 
 Every push is built and tested on **Linux, Windows and macOS**: all tests, the coverage limits, and the tests on a real PostgreSQL 18. PostgreSQL 15, the oldest supported version, runs every night on Linux. Every night, too, the lists of the functions that come with PostgreSQL 15, 16, 17 and 18 are written again from the packages of the PostgreSQL project and compared with the committed ones.
 
-The tests are in two stages. The fast stage, `npm test`, takes about two minutes and runs before every commit. The slow stage, `npm run test:slow`, has the round trips of `mig make` and the tests that run whole commands on the example project many times; it runs before every push. A test of the tools fails when a test file is in no stage or in both, so no test can drop out unnoticed. The build runs both stages in one run, together with the coverage limits.
+The tests are in two stages. The fast stage, `npm test`, needs no database server, no JDK and no network. The slow stage, `npm run test:slow`, has the round trips of `mig make` and the tests that run whole commands on the example project many times. A test of the tools fails when a test file is in no stage or in both, so no test can drop out unnoticed. The build runs both stages in one run on every push, together with the coverage limits.
+
+Before a commit a developer runs `npm run test:change`: the lint and the small set of tests that the change picks, by a table in the repository. Everything else runs in the build after the push. The build counts the tests of each of its parts, and fails when a part ran fewer tests than a committed file says: a test that is deleted, skipped or no longer found shows.
 
 ## Run it yourself
 
