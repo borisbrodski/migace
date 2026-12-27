@@ -120,12 +120,35 @@ select key, value from "<schema>"."<ledger-prefix>meta" where key in ('fingerpri
 | Key of the meta table | Value |
 |---|---|
 | `fingerprint` | The fingerprint of the script of the last run without a failure. |
-| `run` | The state of the last run: `running`, `done` or `failed`. Behind `: ` stands where the run is or where it failed, as `<snippet>, part <part>`; a failure outside a part has no such place. A run that ended in the middle stays `running`. A ledger that an earlier version of the script wrote has no such row. |
+| `run` | The state of the last run: `running`, `done`, `failed` or `no lock`. Behind `: ` stands where the run is, where it failed, or where it gave up at a lock, as `<snippet>, part <part>`; a failure outside a part has no such place. The value is written when a part or an object starts, never at the start of a run: a run that finds nothing to do leaves it as it is. A run that ended without a word stays `running`. A ledger that an earlier version of the script wrote has no such row. |
 
 | `phase` | Only in a database of a script with phases: how far an upgrade is. `started <fingerprint>`, `finishing <fingerprint>` or `finished <fingerprint>`. While an upgrade is started, `fingerprint` is still that of the release before; with the mark `finishing` it becomes that of the new release. |
 | `phase-run` | The state of the last run of one phase, in the forms of `run`. A run of one phase leaves `run` as it is, so that the instances of the release before pass their check while `start` runs and after a part of it failed. |
 
 The schema is at the state of the build when `run` is `done` or missing, and `fingerprint` is the fingerprint of the file or `phase` is `started` with it. When neither holds and `phase-run` is `running` or `failed`, the phase `start` of the next release has not ended: the message says that, with the snippet and the part. The Java library does this in `MigAceCheck`; see `clients/java/README.md`.
+
+### The lock of a run is the truth
+
+Whether a run is going on is said by the advisory lock of the run, not by a row of a table. A run holds the lock from its first statement to its last, for its schema: the key is `(1296648001 << 32) | <oid of the schema>`. PostgreSQL takes the lock away when the session of the run ends, however it ends. The rows `run` and `phase-run` say where a run is or was, for the messages.
+
+So a check that reads `running` asks for the lock, with one statement that does not block and that gives the lock back at once when it gets it:
+
+```sql
+select case when pg_try_advisory_lock_shared(k.key) then not pg_advisory_unlock_shared(k.key) else true end
+from (select (1296648001::bigint << 32) | s.oid::bigint as key from pg_catalog.pg_namespace s where s.nspname = '<schema>') k
+```
+
+| The row says | The lock is | What it means |
+|---|---|---|
+| `running` | held | A run is going on. The check fails and says so, or waits: see below. |
+| `running` | free | The run is over and could not say so: its session was lost, or its process was stopped. The check reports a run that ended without a word, at that part. The next run goes on there. |
+| anything else | not asked | The check asks for no lock. |
+
+The check needs no right for this statement. It sets nothing in the session and leaves no lock behind, also inside a transaction of the caller. Until M7.19 the check took no lock at all and read `running` as "wait or try again".
+
+**Waiting.** An application that migrates at its start waits for a run of another instance: before it sends the script, and when its check meets a run. It asks for the lock with the statement above, pauses a tenth of a second and asks again, each time in a transaction of its own that ends. It does not use the call that blocks: a session that blocks in `pg_advisory_lock` keeps a transaction open, and `create index concurrently` of the run waits for every older transaction, so the two would wait for each other. For the same reason nothing is waited for inside a transaction of the caller. By default the wait has no limit; with a limit the call fails and says that the application is to be started again when the migration has finished. A check alone does not wait unless it is told to.
+
+**A pooler.** All of this needs a session of its own. Behind a pooler in transaction mode every transaction of a client gets the next free backend, and a lock of a session belongs to the backend: another client is given the same lock, and the lock stays held after the run is over. The script also keeps its state in settings of its session, and fails there. So a run, a check and a waiting instance connect to the server itself, or through a pooler in session mode.
 
 ## The cases
 

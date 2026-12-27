@@ -116,6 +116,16 @@ The limits in seconds (`TOTAL`, the seconds of each part) and their test are gon
 
 Both go to the open questions as tests that fail now and then.
 
+## What the small set missed, in its first hours
+
+Each with the row that would have caught it.
+
+| The change | What failed | The row |
+|---|---|---|
+| `databases/postgresql/src/script.ts`, the rule of the refused phase (M7.19) | `tests/mistakes/server.test.ts`: the scenario `lock-held` expected a refusal, and a block of the host page showed the old message. The commit after it repaired both. | None before a commit: these are tests on a real server. The script is the one file that every scenario depends on; who changes it plays the scenarios by hand, `npm run test:mistakes:server`. |
+| The same file, and four Java files | `tools/break-series/`: seventeen entries of the files of deliberate breaks named texts that the change had removed. Two pushes went out red in the step of the tools. | Added: a changed source file also picks `tools/break-series/` (`ALSO` in the table). |
+| `tests/acceptance/expected/…` | Nothing failed; the file was named as not placed. | Added: a file that the acceptance tests read is left to the workflow by name. A changed acceptance test still runs itself. |
+
 ## Not done
 
 - **M7.20-AC-07** is a note after two weeks of work. It is due on 10 January.

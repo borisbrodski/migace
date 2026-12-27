@@ -187,10 +187,11 @@ describe('The tests that a changed file picks, by the first row of the table tha
     });
 
     test('the code that plays the scenarios of a mistake picks its tests in tools/; the tests in VS Code and of the samples are left to the workflow', () => {
-        const found = picked(['tests/mistakes/scenarios.ts', 'editors/vscode/test/e2e/run.mjs', 'tests/samples/support.ts']);
+        const found = picked(['tests/mistakes/scenarios.ts', 'editors/vscode/test/e2e/run.mjs', 'tests/samples/support.ts', 'tests/acceptance/expected/bookshop-migration-script-pg.sql']);
 
         expect(found.runs).toEqual([{ run: 'tools', files: ['tools/mistakes/pages.test.ts', 'tools/mistakes/scenario.test.ts'] }]);
         expect(found.left).toEqual([
+            { what: 'the acceptance tests, which build the tool first', files: ['tests/acceptance/expected/bookshop-migration-script-pg.sql'] },
             { what: 'the scenarios of a release with a mistake', files: ['tests/mistakes/scenarios.ts'] },
             { what: 'the tests in VS Code', files: ['editors/vscode/test/e2e/run.mjs'] },
             { what: 'the tests of the samples, of the package and of a cluster', files: ['tests/samples/support.ts'] },

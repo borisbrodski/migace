@@ -65,6 +65,7 @@ export const TABLE = [
     { name: 'the code that plays the scenarios', changed: /^tests\/mistakes\//, picks: [{ tests: 'tools/mistakes/' }, { left: 'the scenarios of a release with a mistake' }] },
     { name: 'the tests of the samples, of the package and of a cluster', changed: /^tests\/(samples|package|cluster|switching)\//, picks: [{ left: 'the tests of the samples, of the package and of a cluster' }] },
     { name: 'the tests in VS Code', changed: /^editors\/vscode\/test\/e2e\//, picks: [{ left: 'the tests in VS Code' }] },
+    { name: 'what the acceptance tests read', changed: /^tests\/acceptance\//, picks: [{ left: 'the acceptance tests, which build the tool first' }] },
     { name: 'a sample', changed: /^samples\//, picks: [{ left: 'the samples' }] },
     { name: 'the Java runner', changed: /^clients\/java\//, picks: [{ command: 'node tools/java.mjs --in clients/java test' }] },
     { name: 'the Gradle plugin', changed: /^clients\/gradle\//, picks: [{ command: 'node tools/java.mjs --in clients/gradle test' }] },

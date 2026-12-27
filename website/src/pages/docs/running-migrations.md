@@ -102,7 +102,7 @@ Session session = entityManager.unwrap(Session.class);
 session.doWork(connection -> MigAce.forSchema(connection, "public").migrateIfRequired());
 ```
 
-If several application instances start together, one migrates and the others wait until it has finished.
+If several application instances start together, one migrates and the others wait until it has finished: see [An instance that meets a run of another instance](#an-instance-that-meets-a-run-of-another-instance).
 
 In a project that upgrades while older instances keep running, the call at the start is `migrateStart()`, and a step of the deployment calls `migrateFinish()` later. See [Zero-downtime changes](/docs/zero-downtime/#running-the-two-phases).
 
@@ -350,9 +350,26 @@ Before the check throws, it writes the message to the logger of the Java platfor
 - It sends two statements that only read. The first asks the catalog whether the table `mig_meta` of your schema is there and whether the user may read it. Only then the second one reads the table. Neither sets anything in the session, takes a lock of its own or changes anything.
 - It sets no savepoint. You can call it on a connection inside a transaction, also one of a container that allows no savepoints: a schema without a ledger and a missing right fail no statement, so your transaction stays usable.
 - The user of the application needs `usage` on the schema and `select` on `mig_meta`, and nothing else of the ledger.
-- The script writes the state of its run into that table: `running`, `done` or `failed`, with the snippet and the part. So the check knows a failed run without reading the rest of the ledger.
+- The script writes the state of its run into that table: `running`, `done`, `failed`, or `no lock` for a run that gave up at a lock, with the snippet and the part. So the check knows a failed run without reading the rest of the ledger. `running` is written when a part starts, not when the run starts.
 
-`migrateIfRequired()` ends with the same check, so an application that migrates at its start does not need a second one. When several instances start at the same time, one of them runs the script and the others wait for it. An instance that finds a run of another one not ended yet asks again every quarter of a second, for up to a minute, before it gives up with the message of the check.
+`migrateIfRequired()` ends with the same check, so an application that migrates at its start does not need a second one.
+
+### An instance that meets a run of another instance
+
+When several instances start at the same time, one of them runs the script and the others wait for it. What says that a run is going on is the lock of the run, an advisory lock for the schema that the run holds from its first statement to its last. PostgreSQL takes it away when the session of the run ends, however it ends. The state in the meta table only says where a run is, for the messages.
+
+- **`migrateIfRequired()`, `migrateStart()` and `migrateFinish()` wait** for a run of another instance: before they send the script, and when the check at their end meets a run. They ask for the lock with a call that does not block, give it back at once when they get it, and ask again a tenth of a second later. They print one line when they start to wait, with the snippet and the part that the other run is at, and one line each minute.
+- **By default the wait has no limit:** waiting is no failure. `waitForRun(Duration)` sets one, and `--wait-for-run <seconds>` for the runner as a program. After it the call fails with a `SchemaOutOfDateException` whose message says to start the application again when the migration has finished.
+- **`MigAceCheck.verify()` does not wait** unless it is told to, with the same `waitForRun(Duration)`. It asks for the lock only when the meta table says that a run is going on, with one statement that leaves nothing behind in the session, also inside a transaction of the caller. Inside such a transaction it does not wait: a transaction that stays open holds up an index that the run builds with `concurrently`.
+- **A run that died is told from a run that goes on.** When the meta table says `running` and nobody holds the lock, the run is over: its session was lost, or its process was stopped. The check then says that the last run ended without a word, with the snippet and the part, and the next run goes on there. A run with nothing to do marks nothing, so two instances that start together never see each other as running.
+
+```java
+MigAce.forSchema(dataSource, "public")
+    .waitForRun(Duration.ofMinutes(10))
+    .migrateIfRequired();
+```
+
+**A pooler in transaction mode breaks this, and the run.** Behind PgBouncer with `pool_mode = transaction`, every transaction gets the next free backend. A lock of a session then belongs to the backend and not to the client: a second run is given the same lock, and the lock stays held when the run is over. The script keeps its state in settings of its session and fails with `unrecognized configuration parameter`. Tried with PgBouncer 1.16.1 on PostgreSQL 14. The data source of the migration and of the check must reach the server itself, or go through a pooler in session mode.
 
 The same check is an option of the program, for a pipeline that wants to know before it starts the application:
 

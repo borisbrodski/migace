@@ -53,6 +53,14 @@ You can read them like any table, and a backup takes them along. A database that
 - **It never changes anything that is not in the script.** What a run will do, you can read before the run.
 - **It never keeps your session changed.** When the application calls the runner on one of its own connections, the connection comes back with the settings it had.
 
+## How it connects, and what a pooler means
+
+A run needs one connection to the database that stays its own from the first statement to the last. On it, the run holds a lock for its schema, so that never two runs work at the same time. The database takes this lock away when the connection ends, however it ends. That lock, and no entry in a table, says whether a run is going on.
+
+- **An instance that meets a run waits for it.** An application that upgrades the database at its own start, and finds a run of another instance, waits until that run has ended, and says so in its log once a minute. It asks the database for the lock every tenth of a second and never blocks anything. By default it waits for as long as the run takes. You can set a limit, `--wait-for-run <seconds>` for the runner; after it the start fails and says that the application is to be started again when the migration has finished.
+- **A run that dies is noticed.** If the connection of a run is lost, or its process is stopped, the lock is free again within about a second: MIG-Ace asks the database to look at its client that often. The next run says that the run before it ended without a word, and goes on where that one stopped. Nobody waits for a run that is gone. A PostgreSQL server on Windows cannot look at its client in the middle of a statement; there the lock is free when the statement that was running has ended.
+- **Do not put a pooler in transaction mode between the runner and the database.** Such a pooler, PgBouncer with `pool_mode = transaction` for example, gives every transaction of a client the next free connection to the server. Then the lock of a run belongs to no one: a second run can get the same lock, and the lock can stay held when the run is over. The script itself also fails there, with `unrecognized configuration parameter`, because it keeps its state in its session. This was tried with PgBouncer 1.16 on PostgreSQL 14. Connect the runner, and an application that upgrades or checks at its start, to the server itself or through a pooler in session mode. The other connections of the application may go through any pooler.
+
 ## The rights it needs
 
 | Who | Needs |
