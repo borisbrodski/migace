@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { closeNames, type Database, type DatabaseProvider, type SchemaNames } from '@openbrod/migace-core';
+import { closeNames, type Database, type DatabaseProvider, type SchemaNames, type SchemaObjects } from '@openbrod/migace-core';
 import { partsOfSnippet, readReleases, type SnippetPart, statementsOf } from '@openbrod/migace-migql';
 import {
     copyLine, doneParts, hasLedger, loadStatements, type MissingName, openForNames, psqlCommand, runParts, StatementFailed, statesOfParts, withoutRestrict,
@@ -63,6 +63,8 @@ export function greyOf(found: NamesOfASnippet, text: string | undefined): GreyTe
 export interface NamesOfASnippet {
     /** The names that each part meets, by the index of the part. Empty when the names are not checked. */
     before: Array<SchemaNames | undefined>;
+    /** The constraints, indexes and sequences that each part meets, by the index of the part. */
+    objects?: Array<SchemaObjects | undefined>;
     /** Where each part stands, by its index: an editor finds the part of a place with it. */
     parts: Range[];
     /** The names behind each part that ran here, by the index of the part. */
@@ -356,6 +358,7 @@ export class NamesOfAnEditor {
             return off(`the language server uses more than ${megabytes} MB of memory, the limit of editor.schema-state-memory.`);
         }
         const before: Array<SchemaNames | undefined> = target.parts.map(() => undefined);
+        const objects: Array<SchemaObjects | undefined> = target.parts.map(() => undefined);
         const after: Array<SchemaNames | undefined> = target.parts.map(() => undefined);
         const reached = target.parts.map(() => true);
         const last = run.stopped?.part ?? edited.length;
@@ -365,6 +368,7 @@ export class NamesOfAnEditor {
                 const tried = place < last && run.undecided.includes(place);
                 const ran = place < last && !tried && !run.leftOut.includes(place);
                 before[each.index] = run.before[place];
+                objects[each.index] = run.objects[place];
                 after[each.index] = ran ? run.before[place + 1] ?? run.after : undefined;
                 reached[each.index] &&= ran || tried || place === last;
             }
@@ -405,7 +409,7 @@ export class NamesOfAnEditor {
                 findings.push(note(target.parts[behind.index!], `The names of this part and of the parts behind it are not checked: ${at.snippet}, part ${at.part} ${fails}`));
             }
         }
-        return { before, after, reached, parts: target.parts.map(part => part.range), findings, from: state.from, followed: partsBehind(snippets, target, options(done)).length > 0 };
+        return { before, objects, after, reached, parts: target.parts.map(part => part.range), findings, from: state.from, followed: partsBehind(snippets, target, options(done)).length > 0 };
     }
 
     private statesOf(folder: string): SchemaStates {
@@ -529,7 +533,7 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
         try {
             await names.of(folder, file, each => typedText(server, each), async found => {
                 followed = found.followed === true;
-                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, after: found.after, reached: found.reached } : undefined);
+                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, objects: found.objects, after: found.after, reached: found.reached } : undefined);
                 tell({ uri, state: found.off ? 'off' : found.unchecked === undefined ? 'checked' : 'unchecked', ...(found.unchecked === undefined ? {} : { reason: found.unchecked }) });
                 if (found.off && !said.has(found.unchecked!)) {
                     said.add(found.unchecked!);

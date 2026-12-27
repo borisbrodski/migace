@@ -1,4 +1,4 @@
-import type { SchemaNames } from '@openbrod/migace-core';
+import type { SchemaNames, SchemaObjects } from '@openbrod/migace-core';
 
 type Range = { start: { line: number, character: number }, end: { line: number, character: number } };
 
@@ -6,6 +6,8 @@ type Range = { start: { line: number, character: number }, end: { line: number, 
 export interface NamesOfAFile {
     parts: Range[];
     before: Array<SchemaNames | undefined>;
+    /** The constraints, indexes and sequences that each part meets, where they are known. */
+    objects?: Array<SchemaObjects | undefined>;
     /** The names behind each part, where the part ran in the database of the one who worked them out. */
     after?: Array<SchemaNames | undefined>;
     /** Whether the run reached each part. A part that it did not reach keeps the names that were known for completion, and they are not checked. */
@@ -34,6 +36,13 @@ export class NamesOfParts {
         const names = this.byFile.get(uri);
         const index = this.indexOf(names, line);
         return index < 0 ? undefined : names!.before[index];
+    }
+
+    /** The constraints, indexes and sequences that the part meets in whose lines a line stands. */
+    objectsAt(uri: string, line: number): SchemaObjects | undefined {
+        const names = this.byFile.get(uri);
+        const index = this.indexOf(names, line);
+        return index < 0 ? undefined : names!.objects?.[index];
     }
 
     /** The names before and behind the part in whose lines a line stands, each where it is known, for a part that the run reached. */

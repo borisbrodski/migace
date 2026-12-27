@@ -1,5 +1,5 @@
-import type { Database, SchemaNames } from '@openbrod/migace-core';
-import { readNames } from './names.js';
+import type { Database, SchemaNames, SchemaObjects } from '@openbrod/migace-core';
+import { readNames, readObjects } from './names.js';
 
 /** A statement of a part, with the columns, as `table.column`, that it drops or gives another type. */
 export interface StepToRun {
@@ -41,6 +41,8 @@ export interface StatesOfParts extends PartsRun {
      * before that part: nothing later is known.
      */
     before: SchemaNames[];
+    /** The constraints, indexes and sequences that each part meets, by the index of the part, as `before` has the names. */
+    objects: SchemaObjects[];
     /** The names behind the last part, when the run came to its end. */
     after?: SchemaNames;
 }
@@ -154,6 +156,7 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
         return database.statesOfPartsThere(schema, ledgerPrefix, parts);
     }
     const before: SchemaNames[] = [];
+    const objects: SchemaObjects[] = [];
     const undecided: number[] = [];
     const failed: PartsRun['failed'] = [];
     const leftOut: number[] = [];
@@ -163,9 +166,12 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     try {
         // The names are read again only behind a part that can have changed them.
         let names: SchemaNames | undefined;
+        let met: SchemaObjects | undefined;
         for (const [index, part] of parts.entries()) {
             names ??= await readNames(database, schema, ledgerPrefix);
+            met ??= await readObjects(database, schema, ledgerPrefix);
             before.push(names);
+            objects.push(met);
             if (stopped) {
                 continue;
             }
@@ -185,6 +191,7 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
                 leftOut.push(index);
             } else if (outcome === 'ran' && !('skipped' in part) && !part.steps.every(step => onlyChangesRows(step.sql))) {
                 names = undefined;
+                met = undefined;
             }
         }
         // Behind a run that stopped, these are the names before the part that stopped it, and nobody takes them.
@@ -192,7 +199,7 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     } finally {
         await database.send('rollback');
     }
-    return { before, undecided, failed, leftOut, ...(stopped ? { stopped } : { after }) };
+    return { before, objects, undecided, failed, leftOut, ...(stopped ? { stopped } : { after }) };
 }
 
 type Outcome = 'ran' | 'left out' | 'undecided' | { message: string, missing?: MissingName };

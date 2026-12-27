@@ -38,8 +38,13 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
         if (bounds) {
             return this.completionForBounds(context, bounds, acceptor);
         }
-        const place = placeOfAName(next);
-        if (place) {
+        const object = placeOfAnObject(context);
+        const place = object ? undefined : placeOfAName(next);
+        if (object && !this.objectsOffered.has(context)) {
+            // The words before the place decide, whatever the grammar expects next: once for the place.
+            this.objectsOffered.add(context);
+            this.completionForObjects(context, object, acceptor);
+        } else if (place) {
             this.completionForNames(context, place, acceptor);
         }
         if (startsAValue(next.feature)) {
@@ -79,6 +84,31 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
             }
         }
     }
+
+    /**
+     * The indexes, the sequences, or the constraints of the table before the dot: those that exist when a run reaches
+     * the part. Without them nothing is offered here.
+     */
+    private completionForObjects(context: CompletionContext, place: 'index' | 'constraint' | 'sequence', acceptor: CompletionAcceptor): void {
+        const objects = this.names.objectsAt(context.document.uri.toString(), context.position.line);
+        if (!objects) {
+            return;
+        }
+        const offer = (name: string, detail: string, order: number) => acceptor(context, {
+            label: name, insertText: writtenName(name), detail, kind: CompletionItemKind.Reference, sortText: `0${String(order).padStart(5, '0')}`, data: place,
+        });
+        if (place === 'index') {
+            [...objects.indexes].forEach(([index, table], order) => offer(index, `index on ${table}`, order));
+        } else if (place === 'sequence') {
+            objects.sequences.forEach((sequence, order) => offer(sequence, 'sequence', order));
+        } else {
+            const qualifier = /(?:([A-Za-z_][A-Za-z0-9_]*)|"([^"]+)")\s*\.\s*[A-Za-z0-9_"]*$/.exec(context.textDocument.getText().slice(0, context.offset));
+            const table = qualifier?.[1] ?? qualifier?.[2];
+            (table === undefined ? [] : objects.constraints.get(table) ?? []).forEach((constraint, order) => offer(constraint, `constraint of ${table}`, order));
+        }
+    }
+
+    private readonly objectsOffered = new WeakSet<CompletionContext>();
 
     /** The functions of MigQL, each with what it does, and after them their aliases, marked as such. */
     private completionForFunctions(context: CompletionContext, acceptor: CompletionAcceptor): void {
@@ -218,8 +248,8 @@ function isNameOfColumnValue(feature: GrammarAST.AbstractElement): boolean {
 }
 
 /**
- * Whether a table or a column is the next thing to write: the name of a table in a statement, the name of a column in
- * a statement, or a value, where the name of a column can stand.
+ * Whether a name of the schema is the next thing to write: the name of a table in a statement, the name of a column in
+ * a statement, a value, where the name of a column can stand, or an index, a constraint or a sequence.
  */
 function placeOfAName(next: NextFeature): 'table' | 'column' | 'value' | undefined {
     const feature = next.feature;
@@ -231,6 +261,32 @@ function placeOfAName(next: NextFeature): 'table' | 'column' | 'value' | undefin
         return undefined;
     }
     return next.property === 'table' ? 'table' : next.property === 'column' || next.property === 'columns' ? 'column' : undefined;
+}
+
+/**
+ * Whether an index, a constraint or a sequence is the next thing to write. The words before the place say it:
+ * `drop index`, and in a condition `index`, `sequence` and the dot behind `constraint <table>`; `next value for` takes a
+ * sequence everywhere. The grammar is not asked: in a condition the word `index` can also be the name of a column, and
+ * then it expects an operator next and no name.
+ */
+function placeOfAnObject(context: CompletionContext): 'index' | 'constraint' | 'sequence' | undefined {
+    const before = context.textDocument.getText().slice(0, context.offset);
+    const word = '[A-Za-z0-9_"]*$';
+    if (new RegExp(`\\bnext\\s+value\\s+for\\s+${word}`, 'i').test(before)) {
+        return 'sequence';
+    }
+    if (new RegExp(`\\bdrop\\s+index\\s+(concurrently\\s+)?${word}`, 'i').test(before)) {
+        return 'index';
+    }
+    const inCondition = AstUtils.getContainerOfType(context.node, node => isWhenEntry(node) || isVerifyEntry(node) || isLetDefinition(node)) !== undefined;
+    if (!inCondition) {
+        return undefined;
+    }
+    if (new RegExp(`\\bconstraint\\s+(?:[A-Za-z_][A-Za-z0-9_]*|"[^"]+")\\s*\\.\\s*${word}`, 'i').test(before)) {
+        return 'constraint';
+    }
+    const question = new RegExp(`\\b(index|sequence)\\s+${word}`, 'i').exec(before);
+    return question ? question[1].toLowerCase() as 'index' | 'sequence' : undefined;
 }
 
 /** The action in which the cursor stands. */

@@ -180,6 +180,18 @@ describe('A part that the database of the editor cannot run', () => {
         expect(found.columns(1, 'orders')).toContain('status');
     });
 
+    // M8.5-AC-05
+    test('each part has the indexes, constraints and sequences that it meets, for the completion', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('index', 'do: create index ix_orders_note_first on orders (status)'),
+            part('behind', 'do: drop index ix_orders_note_first'),
+        ));
+
+        expect(found.shown).toEqual([]);
+        expect(found.objects!.map(each => each?.indexes.get('ix_orders_note_first'))).toEqual([undefined, 'orders']);
+        expect(found.objects![0]!.constraints.get('orders')!.length).toBeGreaterThan(0);
+    });
+
     // M8.5-AC-01, M8.5-AC-02
     test('a part whose condition asks for rows is checked like any other, and what it changes is not there for the part behind it', async () => {
         const found = await namesOf(bookshopCopy(), NEW, snippet(

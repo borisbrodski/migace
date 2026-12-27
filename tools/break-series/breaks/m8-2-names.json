@@ -662,7 +662,7 @@
     {
       "name": "server names: completion gets no names",
       "file": "cli/src/ls-names.ts",
-      "text": "                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, after: found.after, reached: found.reached } : undefined);\n",
+      "text": "                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, objects: found.objects, after: found.after, reached: found.reached } : undefined);\n",
       "replacement": "",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
@@ -718,8 +718,8 @@
     {
       "name": "completion: a name is inserted without quotes",
       "file": "migql/src/lsp/migql-completion-provider.ts",
-      "text": "label: name, insertText: writtenName(name), detail",
-      "replacement": "label: name, insertText: name, detail",
+      "text": "label: name, insertText: writtenName(name), detail, kind: kind === 'table'",
+      "replacement": "label: name, insertText: name, detail, kind: kind === 'table'",
       "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts"
     },
     {
@@ -1169,8 +1169,8 @@
     {
       "name": "names behind: a run that came to its end has none",
       "file": "databases/postgresql/src/part-states.ts",
-      "text": "return { before, undecided, failed, leftOut, ...(stopped ? { stopped } : { after }) };",
-      "replacement": "return { before, undecided, failed, leftOut, ...(stopped ? { stopped } : {}) };",
+      "text": "return { before, objects, undecided, failed, leftOut, ...(stopped ? { stopped } : { after }) };",
+      "replacement": "return { before, objects, undecided, failed, leftOut, ...(stopped ? { stopped } : {}) };",
       "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
     },
     {
@@ -1288,15 +1288,15 @@
     {
       "name": "shown: the names behind a part do not reach the colours",
       "file": "cli/src/ls-names.ts",
-      "text": "{ parts: found.parts, before: found.before, after: found.after, reached: found.reached }",
-      "replacement": "{ parts: found.parts, before: found.before, reached: found.reached }",
+      "text": "{ parts: found.parts, before: found.before, objects: found.objects, after: found.after, reached: found.reached }",
+      "replacement": "{ parts: found.parts, before: found.before, objects: found.objects, reached: found.reached }",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {
       "name": "shown: the parts that were not reached do not reach the colours",
       "file": "cli/src/ls-names.ts",
-      "text": "{ parts: found.parts, before: found.before, after: found.after, reached: found.reached }",
-      "replacement": "{ parts: found.parts, before: found.before, after: found.after }",
+      "text": "{ parts: found.parts, before: found.before, objects: found.objects, after: found.after, reached: found.reached }",
+      "replacement": "{ parts: found.parts, before: found.before, objects: found.objects, after: found.after }",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-server.slow.test.ts --bail 1"
     },
     {

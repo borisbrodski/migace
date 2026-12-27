@@ -199,6 +199,19 @@ describe('A part with a condition', () => {
         expect(columns(before[2], 'orders')).toEqual(['id', 'total_cents', 'note', 'later']);
     });
 
+    // M8.5-AC-05
+    test('the constraints, indexes and sequences that each part meets are read with its names', async () => {
+        const database = await bookshop();
+
+        const { objects } = await statesOfParts(database, 'public', 'mig_', [
+            part('create index ix_orders_note on orders (note)'),
+            part('create sequence invoice_number'),
+            part('select 1'),
+        ]);
+
+        expect(objects.map(each => [[...each.indexes.keys()].includes('ix_orders_note'), each.sequences])).toEqual([[false, []], [true, []], [true, ['invoice_number']]]);
+    });
+
     // M8.5-AC-01, M8.5-AC-02
     test('about the structure is answered from the state: the part runs, or it is left out and named as left out', async () => {
         const database = await bookshop();

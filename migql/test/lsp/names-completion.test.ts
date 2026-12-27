@@ -11,6 +11,13 @@ const CUSTOMER = new Map([['id', 'bigint'], ['Full Name', 'text']]);
 const BEFORE = new Map([['orders', ORDERS], ['customer', CUSTOMER], ['Order Item', new Map([['id', 'bigint']])]]);
 const WITH_SHIP_BY = new Map([...BEFORE, ['orders', new Map([...ORDERS, ['ship_by', 'date']])]]);
 
+const OBJECTS = {
+    constraints: new Map([['orders', ['ck_orders_total', 'fk_orders_customer', 'orders_pkey']], ['customer', ['customer_pkey']]]),
+    indexes: new Map([['ix_orders_customer', 'orders'], ['orders_pkey', 'orders'], ['customer_pkey', 'customer']]),
+    sequences: ['invoice_number', 'Order No'],
+    mandatory: new Map([['orders', ['id', 'total_cents']]]),
+};
+
 let files = 0;
 
 /** What is offered at the place marked with <|> in the statement of the second part of a snippet with two parts. */
@@ -21,6 +28,7 @@ async function offered(statement: string, known = true): Promise<CompletionItem[
         services.migql.lsp.NamesOfParts.set(uri, {
             parts: [{ start: { line: 2, character: 2 }, end: { line: 3, character: 60 } }, { start: { line: 4, character: 2 }, end: { line: 5, character: 200 } }],
             before: [BEFORE, WITH_SHIP_BY],
+            objects: [OBJECTS, OBJECTS],
         });
     }
     let items: CompletionItem[] = [];
@@ -35,7 +43,7 @@ async function offered(statement: string, known = true): Promise<CompletionItem[
     return items;
 }
 
-const names = (items: CompletionItem[], kind: 'table' | 'column') => items.filter(item => item.data === kind).map(item => item.label);
+const names = (items: CompletionItem[], kind: 'table' | 'column' | 'index' | 'constraint' | 'sequence') => items.filter(item => item.data === kind).map(item => item.label);
 const detail = (items: CompletionItem[], label: string) => items.find(item => item.label === label)?.detail;
 
 // M8.2-AC-04
@@ -131,5 +139,58 @@ describe('The names of the parts of a file', () => {
         expect(store.at('file:///b', 2)).toBeUndefined();
         store.set('file:///a', undefined);
         expect(store.at('file:///a', 2)).toBeUndefined();
+    });
+});
+
+// M8.5-AC-05
+describe('Completion of the indexes, constraints and sequences of a schema', () => {
+    /** What is offered at the place marked with <|> in the condition of the second part. */
+    async function inCondition(condition: string): Promise<CompletionItem[]> {
+        const uri = `file:///names-${++files}/20260302-0900-x.migql.yaml`;
+        services.migql.lsp.NamesOfParts.set(uri, {
+            parts: [{ start: { line: 2, character: 2 }, end: { line: 3, character: 60 } }, { start: { line: 4, character: 2 }, end: { line: 6, character: 200 } }],
+            before: [BEFORE, WITH_SHIP_BY], objects: [OBJECTS, OBJECTS],
+        });
+        let items: CompletionItem[] = [];
+        await completion({
+            text: lines('migration: 20260302-0900-x', 'parts:', '  - add-ship-by:', '      do: alter table orders add column ship_by date', '  - second:', `      when: ${condition}`,
+                '      do: delete from orders'),
+            index: 0, parseOptions: { documentUri: uri }, assert: completions => { items = completions.items; },
+        });
+        return items;
+    }
+
+    test('after drop index the indexes are offered, each with its table in the detail, and no table', async () => {
+        const items = await offered('drop index <|>');
+
+        expect(names(items, 'index')).toEqual(['ix_orders_customer', 'orders_pkey', 'customer_pkey']);
+        expect(detail(items, 'ix_orders_customer')).toBe('index on orders');
+        expect(names(items, 'table')).toEqual([]);
+    });
+
+    test('in the question whether an index exists the indexes are offered', async () => {
+        expect(names(await inCondition('index <|> exists'), 'index')).toEqual(['ix_orders_customer', 'orders_pkey', 'customer_pkey']);
+    });
+
+    test('in the question whether a constraint exists the constraints of its table are offered behind the dot, and the tables before it', async () => {
+        const items = await inCondition('constraint orders.<|> exists');
+
+        expect(names(items, 'constraint')).toEqual(['ck_orders_total', 'fk_orders_customer', 'orders_pkey']);
+        expect(detail(items, 'ck_orders_total')).toBe('constraint of orders');
+        expect(names(await inCondition('constraint <|>'), 'table')).toEqual(['orders', 'customer', 'Order Item']);
+    });
+
+    test('where a statement or a question takes a sequence the sequences are offered, a name with a space in quotes', async () => {
+        const inQuestion = await inCondition('sequence <|> exists');
+
+        expect(names(inQuestion, 'sequence')).toEqual(['invoice_number', 'Order No']);
+        expect(inQuestion.find(item => item.label === 'Order No')?.insertText).toBe('"Order No"');
+        expect(names(await offered('insert into orders (id) values (next value for <|>)'), 'sequence')).toEqual(['invoice_number', 'Order No']);
+    });
+
+    test('without the objects of the schema none of them is offered', async () => {
+        const items = await offered('drop index <|>', false);
+
+        expect(names(items, 'index')).toEqual([]);
     });
 });
