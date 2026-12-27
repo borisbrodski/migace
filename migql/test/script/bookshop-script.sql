@@ -1,7 +1,7 @@
 -- @migace script format=1
 -- @migace statement
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:26cee592fe52e3009b19a33f66f07e839b9b7647db7ec8798de9dc1b08be224f
+-- @migace fingerprint s1:dc09f909e29a897895aaf6dcaf68c2baccfda5a7ea1274cff742c38c609ae4b3
 $migace_fingerprint$, false)
 -- @migace stored-fingerprint
 select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint
@@ -11,7 +11,16 @@ where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
 select set_config('migace.session_search_path', current_setting('search_path'), false),
     set_config('migace.session_lock_timeout', current_setting('lock_timeout'), false),
     set_config('migace.session_statement_timeout', current_setting('statement_timeout'), false),
+    set_config('migace.session_client_check', current_setting('client_connection_check_interval'), false),
     set_config('migace.session_saved', 'yes', false)
+-- @migace statement
+do $migace$
+begin
+    perform set_config('client_connection_check_interval', '1s', false);
+exception when others then
+    null;
+end
+$migace$
 -- @migace statement
 do $migace$
 declare
@@ -2048,6 +2057,16 @@ select set_config('search_path', current_setting('migace.session_search_path'), 
 where current_setting('migace.session_saved', true) = 'yes'
 -- @migace statement
 do $migace$
+begin
+    if current_setting('migace.session_saved', true) = 'yes' then
+        perform set_config('client_connection_check_interval', current_setting('migace.session_client_check'), false);
+    end if;
+exception when others then
+    null;
+end
+$migace$
+-- @migace statement
+do $migace$
 declare
     v_schema oid := to_regnamespace(quote_ident(nullif(current_setting('migace.run_schema', true), '')));
 begin
@@ -2068,4 +2087,4 @@ begin
 end
 $migace$
 -- @migace statement
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name

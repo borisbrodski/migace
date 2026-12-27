@@ -216,7 +216,7 @@ class MigAceCheckTest {
         MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).waitForRun(java.time.Duration.ofMinutes(10))
             .waiting(() -> now[0], milliseconds -> { pauses.add(milliseconds); now[0] += 40_000; }, said::add).verify();
 
-        assertEquals(Arrays.asList(250L, 250L, 250L), pauses);
+        assertEquals(Arrays.asList(100L, 100L, 100L), pauses);
         assertEquals(Arrays.asList(
             "Waiting for the end of a run of the migration script on the schema \"shop\": 20260615-0900-order-total-bigint, part widen-total.",
             "Still waiting for the end of a run of the migration script on the schema \"shop\", for 1 minute: 20260615-0900-order-total-bigint, part widen-total."), said);
@@ -235,7 +235,8 @@ class MigAceCheckTest {
         assertEquals("A run of the migration script on the schema \"shop\" has not ended after 2 seconds of waiting: 20260615-0900-order-total-bigint, part widen-total. "
             + "Start the application again when the migration has finished.", failure.getMessage());
         assertEquals(2000L, now[0]);
-        assertEquals(9, database.lockAsked.size());
+        // Asked at 0, 100, … and 2000 ms.
+        assertEquals(21, database.lockAsked.size());
     }
 
     // M7.19-AC-03

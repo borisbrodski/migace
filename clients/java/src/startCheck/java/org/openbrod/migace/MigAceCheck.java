@@ -53,7 +53,7 @@ public final class MigAceCheck {
     private boolean waits;
     private java.time.Duration patience;
     /** How often a waiting check asks for the lock again, in milliseconds, and how often it says that it waits. */
-    private static final long ASKS_AGAIN_AFTER = 250;
+    private static final long ASKS_AGAIN_AFTER = 100;
     private static final long SAYS_AGAIN_AFTER = 60_000;
     private java.util.function.LongSupplier clock = System::currentTimeMillis;
     private java.util.function.LongConsumer pause = milliseconds -> {

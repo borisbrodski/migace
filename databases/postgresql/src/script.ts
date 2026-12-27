@@ -39,7 +39,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
  */
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
-    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout',
+    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check',
     'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
@@ -578,7 +578,18 @@ function start(plan: Plan): Section[] {
         statement(`select set_config('migace.session_search_path', current_setting('search_path'), false),
     set_config('migace.session_lock_timeout', current_setting('lock_timeout'), false),
     set_config('migace.session_statement_timeout', current_setting('statement_timeout'), false),
+    set_config('migace.session_client_check', current_setting('client_connection_check_interval'), false),
     set_config('migace.session_saved', 'yes', false)`),
+        // A runner that is killed says nothing, and a server that works on a long statement does not look at its client
+        // until the statement ends: the run would hold its lock all that time, and everybody who waits for it would wait.
+        // So the server is asked to look once a second. Not every system can: where it cannot, the setting stays.
+        statement(`do $migace$
+begin
+    perform set_config('client_connection_check_interval', '1s', false);
+exception when others then
+    null;
+end
+$migace$`),
         // A mistyped parameter is never ignored. The runner names the parameters it sent in migace.parameters.
         statement(`do $migace$
 declare
@@ -1947,6 +1958,15 @@ $migace_in_schema$`),
     set_config('lock_timeout', current_setting('migace.session_lock_timeout'), false),
     set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false)
 where current_setting('migace.session_saved', true) = 'yes'`),
+        statement(`do $migace$
+begin
+    if current_setting('migace.session_saved', true) = 'yes' then
+        perform set_config('client_connection_check_interval', current_setting('migace.session_client_check'), false);
+    end if;
+exception when others then
+    null;
+end
+$migace$`),
         statement(`do $migace$
 declare
     v_schema oid := to_regnamespace(quote_ident(nullif(current_setting('migace.run_schema', true), '')));

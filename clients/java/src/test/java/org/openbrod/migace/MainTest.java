@@ -317,7 +317,7 @@ class MainTest {
 
         assertEquals(0, code, output());
         assertTrue(output().startsWith("Waiting for the end of a run of the migration script on the schema of the connection." + System.lineSeparator()), output());
-        assertEquals(250L, now[0]);
+        assertEquals(100L, now[0]);
     }
 
     // M7.19-AC-02

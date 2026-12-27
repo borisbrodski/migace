@@ -55,7 +55,7 @@ class StartMigrationTest {
 
         MigAce.forSchema(database.connection(), "shop").waiting(() -> now[0], millis -> { pauses.add(millis); now[0] += millis; }).migrateIfRequired();
 
-        assertEquals(Arrays.asList(250L, 250L), pauses);
+        assertEquals(Arrays.asList(100L, 100L), pauses);
         assertEquals(Arrays.asList(SELECT, SELECT, SELECT), database.sent.subList(4, database.sent.size()));
     }
 
@@ -73,8 +73,8 @@ class StartMigrationTest {
 
         assertEquals("A run of the migration script on the schema \"shop\" has not ended after 2 seconds of waiting: 20260302-0900-a, part p. "
             + "Start the application again when the migration has finished.", failure.getMessage());
-        // Before the script the lock was free. Then, at 0, 250, … and 1750 ms the run was still there and the start waited; at 2000 ms the time was over.
-        assertEquals(1 + 9, database.lockAsked.size());
+        // Before the script the lock was free. Then, at 0, 100, … and 1900 ms the run was still there and the start waited; at 2000 ms the time was over.
+        assertEquals(1 + 21, database.lockAsked.size());
     }
 
     // M7.19-AC-02: by default a start waits for a run of another instance for as long as it takes.
@@ -83,14 +83,14 @@ class StartMigrationTest {
         ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "running: 20260302-0900-a, part p"));
         // The connection of an application: every statement is a transaction of its own.
         database.autoCommit = true;
-        database.metaFrom.put(1 + 1000, rows("fingerprint", BUILT, "run", "done"));
+        database.metaFrom.put(1 + 2500, rows("fingerprint", BUILT, "run", "done"));
         long[] now = {0};
         List<String> notices = new ArrayList<>();
 
         MigAce.forSchema(database.connection(), "shop").onNotice(notices::add).waiting(() -> now[0], millis -> now[0] += millis).migrateIfRequired();
 
-        // A thousand questions, a quarter of a second apart: more than four minutes, and a run that held the lock all that time.
-        assertEquals(1 + 1000, database.lockAsked.size());
+        // Two and a half thousand questions, a tenth of a second apart: more than four minutes, and a run that held the lock all that time.
+        assertEquals(1 + 2500, database.lockAsked.size());
         assertEquals(Arrays.asList(
             "Waiting for the end of a run of the migration script on the schema \"shop\": 20260302-0900-a, part p.",
             "Still waiting for the end of a run of the migration script on the schema \"shop\", for 1 minute: 20260302-0900-a, part p.",
@@ -116,7 +116,7 @@ class StartMigrationTest {
 
         MigAce.forSchema(database.connection(), "shop").onNotice(notices::add).waiting(() -> now[0], millis -> { pauses.add(millis); now[0] += millis; }).migrateIfRequired();
 
-        assertEquals(Arrays.asList(250L, 250L), pauses);
+        assertEquals(Arrays.asList(100L, 100L), pauses);
         assertEquals("Waiting for the end of a run of the migration script on the schema \"shop\": 20260302-0900-a, part p.", notices.get(0));
         // The runner begins its work on the connection after the lock was free: all four questions stand before it.
         List<String> before = database.log.subList(0, database.log.indexOf("autocommit true"));
