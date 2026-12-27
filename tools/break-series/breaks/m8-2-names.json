@@ -550,7 +550,7 @@
     {
       "name": "names: a missing name is no error",
       "file": "cli/src/ls-names.ts",
-      "text": "                    findings.push(missing(part, run.stopped.missing, run.before[run.stopped.part], text));",
+      "text": "                    findings.push(missing(part, run.stopped.missing, run.before[run.stopped.part], text, run.objects[run.stopped.part]));",
       "replacement": "",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },

@@ -389,7 +389,7 @@ export class NamesOfAnEditor {
             const failure = run.failed.find(failed => failed.part === place);
             return [
                 note(part, 'The condition of this part asks for rows, and the database of the editor has none: the part is checked as one that runs, and what it changes is not there for the parts behind it.'),
-                ...(failure?.missing ? [missing(part, failure.missing, run.before[place], text)] : failure ? [note(part, `This part fails in the database of the editor: ${failure.message}`)] : []),
+                ...(failure?.missing ? [missing(part, failure.missing, run.before[place], text, run.objects[place])] : failure ? [note(part, `This part fails in the database of the editor: ${failure.message}`)] : []),
             ];
         });
         if (run.stopped) {
@@ -399,7 +399,7 @@ export class NamesOfAnEditor {
             if (at.index !== undefined) {
                 const part = target.parts[at.index];
                 if (run.stopped.missing) {
-                    findings.push(missing(part, run.stopped.missing, run.before[run.stopped.part], text));
+                    findings.push(missing(part, run.stopped.missing, run.before[run.stopped.part], text, run.objects[run.stopped.part]));
                 }
                 if (behind) {
                     findings.push(note(part, `The names in the parts behind this part are not checked: ${'skipped' in at.run ? sentence(at.run.skipped) : `this part ${fails}`}`));
@@ -452,9 +452,12 @@ const note = (part: SnippetPart, message: string): NameFinding => ({ range: name
 const wordOf = (name: string) => new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, 'i');
 
 /** The error for a name that PostgreSQL did not find in a part: at the name in the text of the part, with the names that are close. */
-function missing(part: SnippetPart, name: MissingName, names: SchemaNames, text: string): NameFinding {
+function missing(part: SnippetPart, found: MissingName, names: SchemaNames, text: string, objects?: SchemaObjects): NameFinding {
     const lines = text.split('\n');
     const body = lines.slice(part.range.start.line + 1, part.range.end.line + 1);
+    // PostgreSQL calls a sequence that it does not find a relation, as it calls a table. The words before the name say which it is.
+    const isSequence = found.kind === 'table' && new RegExp(`next\\s+value\\s+for\\s+"?${found.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"?(?![A-Za-z0-9_])`, 'i').test(body.join('\n'));
+    const name: MissingName = isSequence ? { kind: 'sequence', name: found.name } : found;
     let range = nameOf(part);
     for (const [offset, line] of body.entries()) {
         const found = wordOf(name.name).exec(line);
@@ -466,10 +469,16 @@ function missing(part: SnippetPart, name: MissingName, names: SchemaNames, text:
     }
     const used = [...names.keys()].filter(table => wordOf(table).test(body.join('\n')));
     const candidates = name.kind === 'table' ? [...names.keys()]
+        : name.kind === 'index' ? [...objects?.indexes.keys() ?? []]
+        : name.kind === 'sequence' ? [...objects?.sequences ?? []]
+        : name.kind === 'constraint' ? [...(name.table !== undefined ? objects?.constraints.get(name.table) ?? [] : [...objects?.constraints.values() ?? []].flat())]
         : [...new Set((name.table !== undefined && names.has(name.table) ? [name.table] : used.length > 0 ? used : [...names.keys()]).flatMap(table => [...names.get(table)!.keys()]))];
     const close = closeNames(name.name, candidates);
     const meant = close.length === 0 ? '' : ` Did you mean ${close.length === 1 ? close[0] : `${close.slice(0, -1).join(', ')} or ${close.at(-1)!}`}?`;
     const says = name.kind === 'table' ? `The table ${name.name} does not exist when this part runs.`
+        : name.kind === 'index' ? `The index ${name.name} does not exist when this part runs.`
+        : name.kind === 'sequence' ? `The sequence ${name.name} does not exist when this part runs.`
+        : name.kind === 'constraint' ? `The table ${name.table ?? ''} has no constraint ${name.name} when this part runs.`
         : name.table !== undefined ? `The table ${name.table} has no column ${name.name} when this part runs.`
             : `The column ${name.name} does not exist when this part runs.`;
     return { range, severity: 1, message: says + meant, source: 'MIG-Ace names' };

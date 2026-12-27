@@ -192,6 +192,30 @@ describe('A part that the database of the editor cannot run', () => {
         expect(found.objects![0]!.constraints.get('orders')!.length).toBeGreaterThan(0);
     });
 
+    // M8.5-AC-05
+    test('an index that does not exist when the part runs is an error at its name, with the indexes that are close', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('index', 'do: create index ix_orders_status on orders (status)'),
+            part('behind', 'do: drop index ix_orders_staus'),
+        ));
+
+        expect(found.shown).toEqual(['7:22-37 error: The index ix_orders_staus does not exist when this part runs. Did you mean ix_orders_status?']);
+    });
+
+    // M8.5-AC-05
+    test('a sequence that does not exist when the part runs is an error at its name, and it is called a sequence', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('sequence', 'native:', '  postgresql: create sequence invoice_number'),
+            part('behind', 'do: update orders set total_cents = next value for invoice_numbr'),
+            part('last', 'do: delete from orders'),
+        ));
+
+        expect(found.shown).toEqual([
+            '8:58-71 error: The sequence invoice_numbr does not exist when this part runs. Did you mean invoice_number?',
+            '7:5-11 note: The names in the parts behind this part are not checked: this part fails in the database of the editor.',
+        ]);
+    });
+
     // M8.5-AC-01, M8.5-AC-02
     test('a part whose condition asks for rows is checked like any other, and what it changes is not there for the part behind it', async () => {
         const found = await namesOf(bookshopCopy(), NEW, snippet(

@@ -13,9 +13,9 @@ export interface StepToRun {
  */
 export type PartToRun = { steps: StepToRun[], when?: string, ran?: { uid: string, part: string } } | { skipped: string };
 
-/** A name that PostgreSQL did not find: a table, or a column, with its table where PostgreSQL names it. */
+/** A name that PostgreSQL did not find: a table, a column or a constraint, with its table where PostgreSQL names it, an index or a sequence. */
 export interface MissingName {
-    kind: 'table' | 'column';
+    kind: 'table' | 'column' | 'index' | 'constraint' | 'sequence';
     name: string;
     table?: string;
 }
@@ -61,6 +61,7 @@ function runsThere(database: Database): database is DatabaseInAThread {
 
 const UNDEFINED_TABLE = '42P01';
 const UNDEFINED_COLUMN = '42703';
+const UNDEFINED_OBJECT = '42704';
 /** The schema with what a run for names records: nothing of it is in the names of the schema of the project. */
 const OWN_SCHEMA = 'migace_editor';
 
@@ -273,8 +274,20 @@ function inATransaction(statement: string): string {
 function missingName(error: unknown): MissingName | undefined {
     const { code, message } = error as { code?: string, message?: string };
     if (code === UNDEFINED_TABLE) {
+        const sequence = /^sequence "(.+)" does not exist$/.exec(message ?? '')?.[1];
+        if (sequence !== undefined) {
+            return { kind: 'sequence', name: sequence };
+        }
         const table = /^relation "(.+)" does not exist$/.exec(message ?? '')?.[1];
         return table === undefined ? undefined : { kind: 'table', name: table };
+    }
+    if (code === UNDEFINED_OBJECT) {
+        const index = /^index "(.+)" does not exist$/.exec(message ?? '')?.[1];
+        if (index !== undefined) {
+            return { kind: 'index', name: index };
+        }
+        const constraint = /^constraint "(.+)" of relation "(.+)" does not exist$/.exec(message ?? '');
+        return constraint ? { kind: 'constraint', name: constraint[1], table: constraint[2] } : undefined;
     }
     if (code !== UNDEFINED_COLUMN) {
         return undefined;
