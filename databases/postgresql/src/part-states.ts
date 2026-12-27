@@ -45,6 +45,8 @@ export interface StatesOfParts extends PartsRun {
     objects: SchemaObjects[];
     /** The names behind the last part, when the run came to its end. */
     after?: SchemaNames;
+    /** What else the schema has behind the last part, when the run came to its end. */
+    objectsAfter?: SchemaObjects;
 }
 
 /**
@@ -163,6 +165,7 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     const leftOut: number[] = [];
     let stopped: StatesOfParts['stopped'];
     let after: SchemaNames | undefined;
+    let objectsAfter: SchemaObjects | undefined;
     await database.send('begin');
     try {
         // The names are read again only behind a part that can have changed them.
@@ -197,10 +200,11 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
         }
         // Behind a run that stopped, these are the names before the part that stopped it, and nobody takes them.
         after = names ?? await readNames(database, schema, ledgerPrefix);
+        objectsAfter = met ?? await readObjects(database, schema, ledgerPrefix);
     } finally {
         await database.send('rollback');
     }
-    return { before, objects, undecided, failed, leftOut, ...(stopped ? { stopped } : { after }) };
+    return { before, objects, undecided, failed, leftOut, ...(stopped ? { stopped } : { after, objectsAfter }) };
 }
 
 type Outcome = 'ran' | 'left out' | 'undecided' | { message: string, missing?: MissingName };

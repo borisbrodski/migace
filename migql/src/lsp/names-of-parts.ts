@@ -10,6 +10,11 @@ export interface NamesOfAFile {
     objects?: Array<SchemaObjects | undefined>;
     /** The names behind each part, where the part ran in the database of the one who worked them out. */
     after?: Array<SchemaNames | undefined>;
+    /** The names before the first part of the snippet and behind its last one, and what else the schema has at these two points: for its test rows. */
+    start?: SchemaNames;
+    end?: SchemaNames;
+    startObjects?: SchemaObjects;
+    endObjects?: SchemaObjects;
     /** Whether the run reached each part. A part that it did not reach keeps the names that were known for completion, and they are not checked. */
     reached?: boolean[];
 }
@@ -43,6 +48,17 @@ export class NamesOfParts {
         const names = this.byFile.get(uri);
         const index = this.indexOf(names, line);
         return index < 0 ? undefined : names!.objects?.[index];
+    }
+
+    /**
+     * The names that the rows of test data of a file meet: those before the snippet for `testdata-before`, those behind
+     * it for `testdata`, each with the columns that a row must give. Nothing where they are not known.
+     */
+    ofTestRows(uri: string, kind: 'testdata:' | 'testdata-before:'): { names: SchemaNames, mandatory: ReadonlyMap<string, readonly string[]> } | undefined {
+        const known = this.byFile.get(uri);
+        const names = kind === 'testdata:' ? known?.end : known?.start;
+        const objects = kind === 'testdata:' ? known?.endObjects : known?.startObjects;
+        return names ? { names, mandatory: objects?.mandatory ?? new Map() } : undefined;
     }
 
     /** The names before and behind the part in whose lines a line stands, each where it is known, for a part that the run reached. */

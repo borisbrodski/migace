@@ -180,6 +180,17 @@ describe('A part that the database of the editor cannot run', () => {
         expect(found.columns(1, 'orders')).toContain('status');
     });
 
+    // M8.5-AC-06
+    test('the rows of test data get the names before the snippet and behind it, with the columns that a row must give', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(part('add-note', 'do: alter table orders add column note varchar(200) not null')));
+
+        expect([found.start!.get('orders')!.has('note'), found.end!.get('orders')!.has('note')]).toEqual([false, true]);
+        expect([found.startObjects!.mandatory.get('orders')!.includes('note'), found.endObjects!.mandatory.get('orders')!.includes('note')]).toEqual([false, true]);
+        // Behind a run that stopped, the state behind the snippet is not known.
+        const stopped = await namesOf(bookshopCopy(), NEW, snippet(part('fails', 'do: update orders set nothing_like_it = 1'), part('behind', 'do: delete from orders')));
+        expect(stopped.end).toBeUndefined();
+    });
+
     // M8.5-AC-05
     test('each part has the indexes, constraints and sequences that it meets, for the completion', async () => {
         const found = await namesOf(bookshopCopy(), NEW, snippet(

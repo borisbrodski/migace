@@ -69,6 +69,11 @@ export interface NamesOfASnippet {
     parts: Range[];
     /** The names behind each part that ran here, by the index of the part. */
     after?: Array<SchemaNames | undefined>;
+    /** The names before the snippet and behind it, with what else the schema has there: the rows of test data meet these. Behind a run that stopped the end is not known. */
+    start?: SchemaNames;
+    end?: SchemaNames;
+    startObjects?: SchemaObjects;
+    endObjects?: SchemaObjects;
     /** Whether the run reached each part: the names of a part that it did not reach are not checked. */
     reached?: boolean[];
     findings: NameFinding[];
@@ -409,7 +414,8 @@ export class NamesOfAnEditor {
                 findings.push(note(target.parts[behind.index!], `The names of this part and of the parts behind it are not checked: ${at.snippet}, part ${at.part} ${fails}`));
             }
         }
-        return { before, objects, after, reached, parts: target.parts.map(part => part.range), findings, from: state.from, followed: partsBehind(snippets, target, options(done)).length > 0 };
+        return { before, objects, after, reached, start: run.before[0], startObjects: run.objects[0], end: run.after, endObjects: run.objectsAfter,
+            parts: target.parts.map(part => part.range), findings, from: state.from, followed: partsBehind(snippets, target, options(done)).length > 0 };
     }
 
     private statesOf(folder: string): SchemaStates {
@@ -542,7 +548,7 @@ export function showNames(server: StartedServer, names: NamesOfAnEditor, pause =
         try {
             await names.of(folder, file, each => typedText(server, each), async found => {
                 followed = found.followed === true;
-                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, objects: found.objects, after: found.after, reached: found.reached } : undefined);
+                known.set(uri, found.unchecked === undefined ? { parts: found.parts, before: found.before, objects: found.objects, after: found.after, reached: found.reached, start: found.start, end: found.end, startObjects: found.startObjects, endObjects: found.endObjects } : undefined);
                 tell({ uri, state: found.off ? 'off' : found.unchecked === undefined ? 'checked' : 'unchecked', ...(found.unchecked === undefined ? {} : { reason: found.unchecked }) });
                 if (found.off && !said.has(found.unchecked!)) {
                     said.add(found.unchecked!);

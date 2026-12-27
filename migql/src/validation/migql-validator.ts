@@ -1,8 +1,9 @@
 import { type AstNode, AstUtils, CstUtils, GrammarUtils, type IndexManager, UriUtils, type ValidationAcceptor, type ValidationChecks } from 'langium';
 import type { Range } from 'vscode-languageserver-types';
+import { closeNames } from '@openbrod/migace-core';
 import type {
     ActionEntry, ColumnValue, DataType, DeleteRule, DoEntry, ExpectRowsEntry, Expression, FormerNamesEntry, FlowMap, FunctionCall, LetDefinition, MigqlAstType, NameEntry, NameList, NameRef, Part, PartEntry, PartsEntry,
-    Placeholder, RanCondition, RemovedEnsureColumn, RemovedRenameColumn, Snippet, TypeValue, UidEntry, UpsertEntry,
+    Placeholder, RanCondition, RemovedEnsureColumn, RemovedRenameColumn, Snippet, TestRow, TypeValue, UidEntry, UpsertEntry,
 } from '../generated/ast.js';
 import {
     isActionEntry, isAsEntry, isBatchEntry, isColumnRef, isColumnReferences, isFillEntry, isRowEntry, isTableEntry, isTestdataEntry, isColumnValue, isDeleteRule, isDoEntry, isForeignKey, isFormerNamesEntry, isFlowMap, isInsertEntry, isIntoEntry, isKeyEntry, isNameEntry, isNameList, isNameRef, isNativeEntry,
@@ -436,6 +437,7 @@ export class MigqlValidator {
                     given.add(value.column);
                     this.checkTestValue(value.value, named, accept);
                 }
+                this.checkColumnsOfTestRow(row, list.kind, given, dash, accept);
                 for (const as of row.entries.filter(isAsEntry)) {
                     if (named.has(as.name)) {
                         accept('error', `The name "${as.name}" is given to a row above already. A name stands for one row of the snippet.`, { node: as, property: 'name' });
@@ -443,6 +445,34 @@ export class MigqlValidator {
                     named.add(as.name);
                 }
             }
+        }
+    }
+
+    /**
+     * In an editor that knows the names of the schema: a column of a test row that its table does not have at that point
+     * is an error, and the mandatory columns without a default that the row leaves out are named in a hint. A row of
+     * `testdata` meets the table as it is behind the snippet, a row of `testdata-before` as it is before the snippet.
+     */
+    private checkColumnsOfTestRow(row: TestRow, kind: 'testdata:' | 'testdata-before:', given: ReadonlySet<string>, dash: { node: AstNode, range: Range }, accept: ValidationAcceptor): void {
+        const table = row.entries.find(isTableEntry)?.table;
+        const known = this.services.lsp.NamesOfParts.ofTestRows(AstUtils.getDocument(row).uri.toString(), kind);
+        const columns = table === undefined ? undefined : known?.names.get(table);
+        if (!columns) {
+            return;
+        }
+        const when = kind === 'testdata:' ? 'after this snippet' : 'before this snippet runs';
+        for (const value of row.entries.filter(isRowEntry).flatMap(entry => (entry.map ? entry.map.values : entry.values))) {
+            if (!columns.has(value.column)) {
+                const close = closeNames(value.column, [...columns.keys()]);
+                const meant = close.length === 0 ? '' : ` Did you mean ${close.length === 1 ? close[0] : `${close.slice(0, -1).join(', ')} or ${close.at(-1)!}`}?`;
+                accept('error', `The table ${table} has no column ${value.column} ${when}.${meant}`, { node: value, property: 'column' });
+            }
+        }
+        const left = (known!.mandatory.get(table!) ?? []).filter(column => !given.has(column) && columns.has(column));
+        const ordered = [...columns.keys()].filter(column => left.includes(column));
+        if (ordered.length > 0) {
+            const listed = ordered.length === 1 ? ordered[0] : `${ordered.slice(0, -1).join(', ')} and ${ordered.at(-1)!}`;
+            accept('hint', `The row gives no value for ${listed}, which ${ordered.length === 1 ? 'is mandatory and has' : 'are mandatory and have'} no default. The proof fills ${ordered.length === 1 ? 'it' : 'them'}.`, dash);
         }
     }
 

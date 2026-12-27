@@ -6,7 +6,8 @@ import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { commentOf } from '../grammar-comments.js';
 import { actionOf, parametersOf } from '../actions/parameters.js';
 import {
-    type ActionEntry, type ExpectRowsEntry, isActionEntry, isExpectRowsEntry, isLetDefinition, isPart, isVerifyEntry, isWhenEntry,
+    type ActionEntry, type ExpectRowsEntry, isActionEntry, isExpectRowsEntry, isLetDefinition, isPart, isRowEntry, isTableEntry, isTestdataEntry, isTestRow, isVerifyEntry, isWhenEntry,
+    type TestRow,
 } from '../generated/ast.js';
 import type { MigqlServices } from '../migql-module.js';
 import { writtenName } from '../written-name.js';
@@ -33,6 +34,10 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
         const action = isNameOfColumnValue(next.feature) ? actionAt(context) : undefined;
         if (action) {
             return this.completionForParameters(context, action, acceptor);
+        }
+        const row = isNameOfColumnValue(next.feature) ? AstUtils.getContainerOfType(context.node, isTestRow) : undefined;
+        if (row) {
+            return this.completionForTestRow(context, row, acceptor);
         }
         const bounds = isNameOfColumnValue(next.feature) ? AstUtils.getContainerOfType(context.node, isExpectRowsEntry) : undefined;
         if (bounds) {
@@ -109,6 +114,26 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
     }
 
     private readonly objectsOffered = new WeakSet<CompletionContext>();
+
+    /**
+     * The columns of the table of a row of test data that the row does not give yet: as the table is behind the snippet
+     * for `testdata`, and as it is before the snippet for `testdata-before`.
+     */
+    private completionForTestRow(context: CompletionContext, row: TestRow, acceptor: CompletionAcceptor): void {
+        const list = AstUtils.getContainerOfType(row, isTestdataEntry);
+        const table = row.entries.find(isTableEntry)?.table;
+        const columns = list && table !== undefined ? this.names.ofTestRows(context.document.uri.toString(), list.kind)?.names.get(table) : undefined;
+        if (!columns) {
+            return;
+        }
+        const given = new Set(row.entries.filter(isRowEntry).flatMap(entry => (entry.map ? entry.map.values : entry.values)).map(value => value.column));
+        let order = 0;
+        for (const [column, type] of columns) {
+            if (!given.has(column)) {
+                acceptor(context, { label: column, insertText: writtenName(column), detail: type, kind: CompletionItemKind.Field, sortText: `0${String(order++).padStart(5, '0')}`, data: 'column' });
+            }
+        }
+    }
 
     /** The functions of MigQL, each with what it does, and after them their aliases, marked as such. */
     private completionForFunctions(context: CompletionContext, acceptor: CompletionAcceptor): void {
