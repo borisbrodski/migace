@@ -188,6 +188,11 @@ describe('Completion of the indexes, constraints and sequences of a schema', () 
         expect(names(await offered('insert into orders (id) values (next value for <|>)'), 'sequence')).toEqual(['invoice_number', 'Order No']);
     });
 
+    test('where a new index gets its name, and where the word index is a name in a statement, no index is offered', async () => {
+        expect(names(await offered('create index <|>'), 'index')).toEqual([]);
+        expect(names(await offered('update orders set note = index <|>'), 'index')).toEqual([]);
+    });
+
     test('without the objects of the schema none of them is offered', async () => {
         const items = await offered('drop index <|>', false);
 

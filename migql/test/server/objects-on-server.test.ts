@@ -123,16 +123,22 @@ describe('Replacing objects while the application works', () => {
 
     // M4.6-AC-44
     test('a call that runs while its function is replaced ends with the old body; the next call uses the new one', async () => {
-        const body = (answer: string) => `create function slow_answer() returns text language plpgsql as $$ begin perform pg_sleep(1); return '${answer}'; end $$;`;
+        // The call takes five seconds, far longer than a run of the script on the slowest computer of the workflow: the
+        // replacement did not wait for the call when the run has ended and the call has not. A limit in milliseconds
+        // measured the computer here: on Windows the run once took 1,047 ms against a limit of 700.
+        const body = (answer: string) => `create function slow_answer() returns text language plpgsql as $$ begin perform pg_sleep(5); return '${answer}'; end $$;`;
         const database = await installed(body('old'));
         const caller = await connect(database);
+        let callEnded = false;
 
-        const running = caller.query('select slow_answer() as answer');
+        const running = caller.query('select slow_answer() as answer').then(result => {
+            callEnded = true;
+            return result;
+        });
         await sleep(300);
-        const started = performance.now();
         await run(database, await scriptWithObjects(body('new')));
 
-        expect(performance.now() - started).toBeLessThan(700);
+        expect(callEnded).toBe(false);
         expect((await running).rows).toEqual([{ answer: 'old' }]);
         expect((await caller.query('select slow_answer() as answer')).rows).toEqual([{ answer: 'new' }]);
     });
