@@ -138,6 +138,21 @@ class StartMigrationTest {
         assertEquals(Arrays.asList(), database.sent.stream().filter(sql -> !sql.startsWith("select key, value from")).collect(java.util.stream.Collectors.toList()));
     }
 
+    // M7.19-AC-03: a wait inside a transaction of the caller would hold up the run that is waited for.
+    @Test
+    void insideATransactionOfTheCallerAStartDoesNotWaitBeforeItSendsTheScript() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        database.autoCommit = false;
+        database.runsGoingOn.add(true);
+        List<Long> pauses = new ArrayList<>();
+        long[] now = {0};
+
+        MigAce.forSchema(database.connection(), "shop").waitForRun(java.time.Duration.ofSeconds(1)).waiting(() -> now[0], millis -> { pauses.add(millis); now[0] += millis; }).migrateIfRequired();
+
+        assertEquals(Arrays.asList(), pauses);
+        assertEquals(Arrays.asList(), database.lockAsked);
+    }
+
     // M7.19-AC-06
     @Test
     void aMarkOfARunThatDiedIsNotWaitedFor() {

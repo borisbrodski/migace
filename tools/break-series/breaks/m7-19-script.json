@@ -1,0 +1,65 @@
+{
+  "command": "cd migql && npx vitest run test/script/phases.test.ts test/script/behaviour.test.ts test/script/last-run.test.ts",
+  "breaks": [
+    {
+      "name": "mark: a run marks the database as running at its start",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    insert into ${t('log')} (run_id, at, event) values (v_run, clock_timestamp(), 'run started');\n    if v_died > 0 then",
+      "replacement": "    insert into ${t('log')} (run_id, at, event) values (v_run, clock_timestamp(), 'run started');\n    insert into ${t('meta')} (key, value) values ('run', 'running') on conflict (key) do update set value = excluded.value;\n    if v_died > 0 then"
+    },
+    {
+      "name": "mark: an object that is replaced does not say that the run is running",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    perform pg_temp.migace_running('objects', v_label);\n",
+      "replacement": ""
+    },
+    {
+      "name": "mark: the end of a run does not write over the state that is there",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "else 'done' end)\n    on conflict (key) do update set value = excluded.value;\n    if v_gave_up then",
+      "replacement": "else 'done' end)\n    on conflict (key) do nothing;\n    if v_gave_up then"
+    },
+    {
+      "name": "died: a run that died is not announced",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if v_died > 0 then",
+      "replacement": "    if false then"
+    },
+    {
+      "name": "broken: a run that ended without a word breaks an installation again",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "r.outcome = 'failed' and r.fingerprint is distinct from v_script",
+      "replacement": "r.outcome in ('failed', 'interrupted') and r.fingerprint is distinct from v_script"
+    },
+    {
+      "name": "broken: a run that gave up at a lock breaks an installation",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "r.outcome = 'failed' and r.fingerprint is distinct from v_script",
+      "replacement": "r.outcome in ('failed', 'gave up at a lock') and r.fingerprint is distinct from v_script"
+    },
+    {
+      "name": "refusal: a refused run ends with the line of a failed part",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "case when v_at is null then 'Stopped. No part was run.' else",
+      "replacement": "case when false then 'Stopped. No part was run.' else"
+    },
+    {
+      "name": "outside: a statement that failed outside a transaction is not recorded",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "outcome = 'failed' where id = v_run and outcome = 'running';\n    if not found then",
+      "replacement": "outcome = 'failed' where false;\n    if not found then"
+    },
+    {
+      "name": "outside: the failure is recorded without its place",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "'failed' || coalesce(': ' || v_at, ''))\n    on conflict (key) do update set value = excluded.value;\nend\n$migace$$migace_body$",
+      "replacement": "'failed')\n    on conflict (key) do update set value = excluded.value;\nend\n$migace$$migace_body$"
+    },
+    {
+      "name": "outside: the statement that records a failure does not ask whether there is a run",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if nullif(current_setting('migace.run', true), '') is null or coalesce(current_setting('migace.failed', true), '') <> '' then",
+      "replacement": "    if coalesce(current_setting('migace.failed', true), '') <> '' then"
+    }
+  ]
+}

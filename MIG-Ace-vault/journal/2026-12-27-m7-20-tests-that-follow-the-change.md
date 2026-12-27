@@ -130,9 +130,9 @@ Each with the row that would have caught it.
 ## Not done
 
 - **M7.20-AC-07** is a note after two weeks of work. It is due on 10 January.
-- The numbers of the first run are not in the committed file yet, see above.
+- **Done later the same day:** the numbers of the first green run with the counted steps, run 52160951382 of `4030cfb`, are in `tools/test-counts/counts.json`, and a test of `tools/` asks for a number of every part on every system. On Linux: 4,470 tests of the packages, 299 of the tools, 14 of the extension without VS Code, 22 and 9 acceptance tests, 35 proofs of the scenarios, 370 of the Java runner, 163 on a real server, 20 of the npm package, 116 of the Gradle plugin, 20 of the samples, 19 in VS Code. Windows has one test of the packages, one of the Java runner and five of the plugin fewer, and 12 of the samples; macOS has 271 tests of the tools where the others have 299, and 12 of the samples. Why macOS runs 28 tests of the tools fewer is not looked into yet.
 - Of question 161, only (e) is done here, with a test of `tools/` that holds every test which takes the right to write away to the rule; (a) to (d) go with M7.19.
 
-## The run of the last commit
+## The workflow
 
-Named at the end of this note when the workflow has run: see "The workflow" below.
+Run 52160951382, of the commit `4030cfb`, is the first green run with everything of this milestone in it: green on Linux, Windows and macOS. Its last steps printed the numbers above. The run of `b05e2aa`, the commit that brought the counted steps, was red in one job: the start of the extension on macOS took longer than its limit, the failure of question 160.

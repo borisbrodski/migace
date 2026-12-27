@@ -245,15 +245,39 @@ class MigAceCheckTest {
         ScriptedDatabase database = holding(OTHER, RUNNING);
         database.autoCommit = false;
         java.util.List<Long> pauses = new java.util.ArrayList<>();
+        long[] now = {0};
 
         SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE)
-            .waitForRun(java.time.Duration.ofMinutes(1)).waiting(() -> 0, pauses::add, line -> { }).verify());
+            .waitForRun(java.time.Duration.ofMinutes(1)).waiting(() -> now[0], milliseconds -> { pauses.add(milliseconds); now[0] += 30_000; }, line -> { }).verify());
 
         assertEquals("A run of the migration script on the schema \"shop\" has not ended: 20260615-0900-order-total-bigint, part widen-total. "
             + "The check does not wait for it here: its connection is inside a transaction of the caller, and a transaction that stays open holds up an index that the run builds. "
             + "Start the application again when the migration has finished.", failure.getMessage());
         assertEquals(java.util.Collections.emptyList(), pauses);
         assertEquals(Arrays.asList("ask in autocommit false", "send in autocommit false", "ask for the lock in autocommit false"), database.log);
+    }
+
+    // M7.19-AC-06: the same holds for the key of a phase.
+    @Test
+    void aPhaseStartThatSaysRunningWhileNobodyHoldsTheLockIsARunThatDied() {
+        ScriptedDatabase database = inPhase(OTHER, "finished " + OTHER, "running: 20260302-0900-a, part add");
+        database.runsGoingOn.add(false);
+
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertEquals("The phase start of a migration script on the schema \"shop\" ended without a word: 20260302-0900-a, part add. "
+            + "Its session was lost, or its process was stopped. Nothing is wrong with what it left: run the phase start of the migration script of this build, and it goes on there.", failure.getMessage());
+        assertFalse(failure.runHasNotEnded());
+    }
+
+    // M7.19-AC-10
+    @Test
+    void aPhaseStartThatGaveUpAtALockIsNamedAsOneAfterWhichNothingIsWrong() {
+        SchemaOutOfDateException failure = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(inPhase(OTHER, "finished " + OTHER, "no lock: 20260302-0900-a, part add").connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertEquals("The phase start of a migration script on the schema \"shop\" gave up at a lock: 20260302-0900-a, part add. "
+            + "Nothing is wrong with the database: run the phase start of the migration script of this build again when the table is free.", failure.getMessage());
     }
 
     // M7.19-AC-10

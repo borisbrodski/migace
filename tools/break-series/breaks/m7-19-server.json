@@ -1,0 +1,59 @@
+{
+  "command": "cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/hard-cases test/server/objects-on-server test/server/data-parts-on-server",
+  "breaks": [
+    {
+      "name": "lock: a waiting step says so with every try",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if p_attempt = 1 then\n        perform set_config('migace.lock_since'",
+      "replacement": "    if true then\n        perform set_config('migace.lock_since'"
+    },
+    {
+      "name": "lock: a waiting step never says that it still waits",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    elsif clock_timestamp() - current_setting('migace.lock_said')::timestamptz >= ",
+      "replacement": "    elsif false and clock_timestamp() - current_setting('migace.lock_said')::timestamptz >= "
+    },
+    {
+      "name": "lock: a step that still waits says so with every try",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    elsif clock_timestamp() - current_setting('migace.lock_said')::timestamptz >= pg_temp.migace_setting('lock_report', '${LIMITS.lock_report}')::interval then",
+      "replacement": "    elsif true then"
+    },
+    {
+      "name": "lock: a run that gave up is recorded as a failed run",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "v_outcome := case when v_gave_up then 'gave up at a lock' when v_failed",
+      "replacement": "v_outcome := case when false then 'gave up at a lock' when v_failed"
+    },
+    {
+      "name": "lock: the state of a run that gave up says failed",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_failed",
+      "replacement": "case when false then 'no lock' || coalesce(': ' || v_at, '') when v_failed"
+    },
+    {
+      "name": "lock: a run that gave up ends with the line of a failed part",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if v_gave_up then\n        raise notice 'Stopped at a lock.",
+      "replacement": "    if false then\n        raise notice 'Stopped at a lock."
+    },
+    {
+      "name": "lock: a run that gave up does not say that nothing is wrong",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "o_message := format('no lock within %s in %s. Locked by another session: %s. Nothing is wrong with the database: start the same run again when the table is free.',",
+      "replacement": "o_message := format('no lock within %s in %s. Locked by another session: %s.',"
+    },
+    {
+      "name": "lock: the log of a run that gave up says failed",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    perform pg_temp.migace_log('gave up at a lock', p_snippet, p_part, p_step, p_message);",
+      "replacement": "    perform pg_temp.migace_log('failed', p_snippet, p_part, p_step, p_message);"
+    },
+    {
+      "name": "lock: the first line of a wait does not say who holds the lock",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "raise notice '%: waiting for a lock. Held by another session: %. Each try takes at most %; tries: %.', p_label, coalesce(o_detail, 'unknown'),",
+      "replacement": "raise notice '%: waiting for a lock. Held by another session: %. Each try takes at most %; tries: %.', p_label, 'unknown',"
+    }
+  ]
+}

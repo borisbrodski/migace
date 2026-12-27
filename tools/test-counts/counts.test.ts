@@ -104,6 +104,13 @@ describe('A number that drops shows', () => {
     test('the committed file follows its own rule', () => {
         expect(problemsOf(committed)).toEqual([]);
     });
+
+    test('the committed file has a number for every part on every system, taken from a run of the workflow', () => {
+        for (const system of ['linux', 'win32', 'darwin'] as const) {
+            expect(Object.keys(committed[system]).sort(), system).toEqual((PARTS as Part[]).map(part => part.name).sort());
+            expect(Object.values(committed[system]).every(count => Number.isInteger(count.tests) && count.tests > 0 && count.most >= count.tests), system).toBe(true);
+        }
+    });
 });
 
 // M7.20-AC-08

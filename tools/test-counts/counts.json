@@ -1,6 +1,153 @@
 {
-  "linux": {},
-  "win32": {},
-  "darwin": {},
+  "linux": {
+    "packages": {
+      "tests": 4470,
+      "most": 4470
+    },
+    "tools": {
+      "tests": 299,
+      "most": 299
+    },
+    "editor": {
+      "tests": 14,
+      "most": 14
+    },
+    "acceptance": {
+      "tests": 22,
+      "most": 22
+    },
+    "acceptance-slow": {
+      "tests": 9,
+      "most": 9
+    },
+    "mistakes-slow": {
+      "tests": 35,
+      "most": 35
+    },
+    "java": {
+      "tests": 370,
+      "most": 370
+    },
+    "server": {
+      "tests": 163,
+      "most": 163
+    },
+    "package": {
+      "tests": 20,
+      "most": 20
+    },
+    "gradle": {
+      "tests": 116,
+      "most": 116
+    },
+    "samples": {
+      "tests": 20,
+      "most": 20
+    },
+    "vscode": {
+      "tests": 19,
+      "most": 19
+    }
+  },
+  "win32": {
+    "samples": {
+      "tests": 12,
+      "most": 12
+    },
+    "vscode": {
+      "tests": 19,
+      "most": 19
+    },
+    "packages": {
+      "tests": 4469,
+      "most": 4469
+    },
+    "tools": {
+      "tests": 299,
+      "most": 299
+    },
+    "editor": {
+      "tests": 14,
+      "most": 14
+    },
+    "acceptance": {
+      "tests": 22,
+      "most": 22
+    },
+    "acceptance-slow": {
+      "tests": 9,
+      "most": 9
+    },
+    "mistakes-slow": {
+      "tests": 35,
+      "most": 35
+    },
+    "java": {
+      "tests": 369,
+      "most": 369
+    },
+    "server": {
+      "tests": 163,
+      "most": 163
+    },
+    "package": {
+      "tests": 20,
+      "most": 20
+    },
+    "gradle": {
+      "tests": 111,
+      "most": 111
+    }
+  },
+  "darwin": {
+    "vscode": {
+      "tests": 19,
+      "most": 19
+    },
+    "packages": {
+      "tests": 4470,
+      "most": 4470
+    },
+    "tools": {
+      "tests": 271,
+      "most": 271
+    },
+    "editor": {
+      "tests": 14,
+      "most": 14
+    },
+    "acceptance": {
+      "tests": 22,
+      "most": 22
+    },
+    "acceptance-slow": {
+      "tests": 9,
+      "most": 9
+    },
+    "mistakes-slow": {
+      "tests": 35,
+      "most": 35
+    },
+    "java": {
+      "tests": 370,
+      "most": 370
+    },
+    "server": {
+      "tests": 163,
+      "most": 163
+    },
+    "package": {
+      "tests": 20,
+      "most": 20
+    },
+    "gradle": {
+      "tests": 116,
+      "most": 116
+    },
+    "samples": {
+      "tests": 12,
+      "most": 12
+    }
+  },
   "lowered": []
 }

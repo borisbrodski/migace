@@ -116,8 +116,21 @@ Every place in the script, the runners and the check where a mark of a table was
 | AC-10, AC-11 | `migql/test/script/phases.test.ts`, `migql/test/script/behaviour.test.ts` |
 | AC-12 | the scenarios `lock-held` and `session-lost`, played by `tests/mistakes/server.test.ts` |
 
+## The tests, proven by deliberate breaks
+
+Three series in a copy of the repository, on 27 December: `m7-19-script.json` (10 breaks, the script in memory), `m7-19-server.json` (9, on the PostgreSQL 14 of this computer, as a dry run) and `m7-19-java.json` (20). Every break was noticed.
+
+One break of the first form of the list was not noticed and was taken out, because it changes nothing that can be seen: the statement that records a failure outside a transaction asks first whether the run has failed already, and then updates only a run that still says `running`. The first question only saves a statement.
+
+Three tests were added for the series: a phase `start` that died, a phase `start` that gave up at a lock, and a start of an application inside a transaction of the caller, which does not wait before it sends the script.
+
+## The workflow
+
+Run 52160951382, of the commit `4030cfb`: green on Linux, Windows and macOS, with PostgreSQL 18. It has the script, the Java runner, the scenarios and the tests on a real server of this milestone. The pushes before it were red: see "What the small set missed" in the [journal of M7.20](2026-12-27-m7-20-tests-that-follow-the-change.md).
+
+On Windows the test of a killed runner passed within its wider limit: a PostgreSQL server on Windows does not take `client_connection_check_interval`.
+
 ## Not done
 
-- **The tests of this milestone are not proven by a series of deliberate breaks yet.** Several were written with their code, not before it. A file `m7-19.json` is still to write and to run.
-- **Nothing was run on Windows or macOS here.** The tests on a server ran on PostgreSQL 14 of this computer, as a dry run; the workflow has PostgreSQL 18 on the three systems.
 - **Question 163,** what to do about a pooler in transaction mode, waits for the owner.
+- The break files and three more tests came after run 52160951382; the run of that commit is named in the status of the spec when it is green.

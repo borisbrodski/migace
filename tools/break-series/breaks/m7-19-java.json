@@ -1,0 +1,125 @@
+{
+  "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\" --tests \"*StartMigrationTest\" --tests \"*MainTest\" --tests \"*MainCommandsTest\"",
+  "breaks": [
+    {
+      "name": "check: the lock is asked for although no mark says that a run is going on",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "            if (answer.running() != null) {",
+      "replacement": "            if (true) {"
+    },
+    {
+      "name": "check: a mark of a run without the lock is a run that goes on",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "            if (!asked.runGoingOn) {\n                throw died(\"The last run of the migration script\", run,",
+      "replacement": "            if (false) {\n                throw died(\"The last run of the migration script\", run,"
+    },
+    {
+      "name": "check: a mark of a phase without the lock is a run that goes on",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "            if (!asked.runGoingOn) {\n                throw died(\"The phase start of a migration script\", phaseRun,",
+      "replacement": "            if (false) {\n                throw died(\"The phase start of a migration script\", phaseRun,"
+    },
+    {
+      "name": "check: it waits inside a transaction of the caller",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "                if (held.inATransaction) {",
+      "replacement": "                if (false) {"
+    },
+    {
+      "name": "check: the first line of a wait is not said",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "            if (said < 0) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "check: a waiting check says so with every question",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "            } else if (now - said >= SAYS_AGAIN_AFTER) {",
+      "replacement": "            } else if (true) {"
+    },
+    {
+      "name": "check: a run that gave up at a lock is judged by the fingerprint alone",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (run.startsWith(\"no lock\")) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "check: a phase start that gave up at a lock is judged by the fingerprint alone",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (phaseRun.startsWith(\"no lock\")) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "check: the lock is that of the schema of the session, whatever schema was given",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "+ (schema == null ? \"current_schema()\" : text(schema)) + \") k\");",
+      "replacement": "+ \"current_schema()\" + \") k\");"
+    },
+    {
+      "name": "check: a lock that was got is kept",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "then not pg_advisory_unlock_shared(k.key) else true end",
+      "replacement": "then false else true end"
+    },
+    {
+      "name": "check: the pause between two questions is a quarter of a second",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "    private static final long ASKS_AGAIN_AFTER = 100;",
+      "replacement": "    private static final long ASKS_AGAIN_AFTER = 250;"
+    },
+    {
+      "name": "start: it does not wait for the lock before it sends the script",
+      "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+      "text": "            check.waitForARunToEnd(on);\n",
+      "replacement": ""
+    },
+    {
+      "name": "start: it waits before the script inside a transaction of the caller",
+      "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+      "text": "        if (!on.getAutoCommit()) {\n            return;\n        }\n        Waiting waiting = new Waiting();",
+      "replacement": "        Waiting waiting = new Waiting();"
+    },
+    {
+      "name": "start: the limit of the caller is not taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+      "text": "(patience == null ? check.waitForRunWithoutALimit() : check.waitForRun(patience))",
+      "replacement": "check.waitForRunWithoutALimit()"
+    },
+    {
+      "name": "start: the lines of a wait do not reach the listener of the caller",
+      "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+      "text": "        if (listener != null) {\n            listener.notice(line);",
+      "replacement": "        if (false) {\n            listener.notice(line);"
+    },
+    {
+      "name": "program: a run of a script does not wait for the lock first",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                    (waitForRun == null ? lock.waitForRunWithoutALimit() : lock.waitForRun(waitForRun)).waiting(clock, shortPause, out::println).waitForARunToEnd(connection);\n",
+      "replacement": ""
+    },
+    {
+      "name": "program: the check does not take the option --wait-for-run",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                        if (waitForRun != null) {\n                            asked.waitForRun(waitForRun)",
+      "replacement": "                        if (false) {\n                            asked.waitForRun(waitForRun)"
+    },
+    {
+      "name": "program: any text is taken as the seconds of --wait-for-run",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+      "text": "                if (!value.matches(\"\\\\d{1,9}\")) {\n                    err.println(\"--wait-for-run takes",
+      "replacement": "                if (value.isEmpty()) {\n                    err.println(\"--wait-for-run takes"
+    },
+    {
+      "name": "status: a mark without the lock is a run that goes on",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "lines.add(held.runGoingOn ? \"A run\"",
+      "replacement": "lines.add(true ? \"A run\""
+    },
+    {
+      "name": "status: a run that gave up at a lock is not named",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "        } else if (run != null && run.startsWith(\"no lock\")) {",
+      "replacement": "        } else if (false) {"
+    }
+  ]
+}
