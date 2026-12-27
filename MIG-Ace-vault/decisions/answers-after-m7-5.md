@@ -167,6 +167,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 145 Completion | Native SQL gets no support for now beyond basic syntax highlighting. The names of constraints and indexes, of sequences, and the columns of the rows of test data should be completed. |
 | 148 Waiting for a run | The owner asks whether an instance cannot simply wait for a lock, such as one on a main table of the ledger, and not ask again and again. |
 
+| Native SQL and tree-sitter | The idea of the owner: tree-sitter is used inside the language server of MIG-Ace, to give native SQL syntax highlighting, validation and simple completion for several databases (PostgreSQL, MySQL, Oracle and more), the same in every editor. |
+| 148 Waiting for a run, decided | An instance waits by a lock, and by default without a limit: a default of one minute is bad. The lock must go when the connection that holds it is closed. MIG-Ace does not set a mark and wait for the mark to be taken back, which never happens when the other process is killed. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
