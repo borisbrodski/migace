@@ -192,6 +192,13 @@ Also seen once: the test "the extension starts on the bookshop in under two seco
 - **The test that is assumed to be the one:** a command with a double quote inside an argument. On Windows a program gets its arguments as one line, and Java does not pass such a quote unchanged. The test has no double quote in its argument on Windows now. If the next run is green there, this was it; if not, the log names the test. For a host this means: on Windows a command for a password should have no double quote inside an argument; a script as the program avoids it. This goes to the page when it is confirmed.
 - **The five breaks for the new code of the Gradle plugin** (the archive, and the status query that stays out of the JAR) were run in a copy with `npm run test:gradle`: all noticed.
 
+### The run of `bc4fea2`, read on 2026-12-27
+
+- **The tests of the Java runner pass on Windows.** The test with the double quote inside an argument was the one. For a host: on Windows a command for a password should have no double quote inside an argument.
+- **Windows, the test on a million rows, again, and this time the wait was for a lock:** a write of the older version waited 7.9 s behind a portion of the copy. The copy took 53 s there, against 12 s on Linux. A portion is 64 blocks, some thousands of rows, and takes a fraction of a second; what took long was its commit, which waits for the disk, and the portion holds its rows until then. On the same computer a write that waited for no lock at all took 6.3 s two runs earlier. So the test now measures the disk too: a fourth session writes one row of a table that the upgrade never touches, and the wait for a lock is judged beyond the longest such write. On the computer of the session: the wait for a lock 213 ms, the write to the table of its own 7 ms.
+- **What this says about the product, and what it does not:** the copy does not hold a lock for long by itself. On a disk that stalls for seconds, every commit stalls, also the one of a portion, and a write that meets a row of that portion waits with it. Smaller portions would make that meeting rarer and the wait no shorter. Nothing was changed in the copy.
+- **Linux, the tests in VS Code:** the first suite never started. The question for the version of VS Code failed without a message, and the run went on with the second suite, which passed; the log had no failed test in it. The runner of these tests now finds and downloads VS Code once, before any suite, tries three times, and names a suite that failed.
+
 ## Sources
 
 - PostgreSQL, the password file: https://www.postgresql.org/docs/17/libpq-pgpass.html

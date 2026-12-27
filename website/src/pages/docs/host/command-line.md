@@ -75,7 +75,7 @@ url         jdbc:postgresql://db.example.org:5432/bookshop  (migace-runner.yaml:
 
 The rules of a command:
 
-- **It is a list:** a program and its arguments. No shell reads it, so a space or a `$` in an argument is that sign and nothing more.
+- **It is a list:** a program and its arguments. No shell reads it, so a space or a `$` in an argument is that sign and nothing more. On Windows, keep double quotes out of the arguments: a program gets its arguments as one line there, and a quote inside one does not arrive unchanged. A script as the program avoids it.
 - **It runs at every connect.** A token that lives for fifteen minutes is fetched when it is needed.
 - **What it prints is the password** and is shown nowhere. Of several lines the first counts.
 - **What it writes to its error output is shown to you.** A program that fails, or prints nothing, stops the run before any connection is tried.

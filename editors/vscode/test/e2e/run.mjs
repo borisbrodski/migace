@@ -9,6 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { setTimeout as pause } from 'node:timers/promises';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
 
 const here = fileURLToPath(new URL('../..', import.meta.url));
@@ -42,9 +43,30 @@ const vsix = option('--vsix');
 const download = { version: process.env.MIGACE_VSCODE_VERSION ?? 'stable', ...(process.env.MIGACE_VSCODE_CACHE ? { cachePath: process.env.MIGACE_VSCODE_CACHE } : { cachePath: path.join(here, '.vscode-test') }) };
 const extensions = path.join(temporary, 'x');
 
+/**
+ * The VS Code of the tests, found and downloaded once, before any suite. Its server does not answer now and then: on
+ * 2026-12-25 a suite never started in the workflow because the question for the version failed, and the run went on
+ * with the next suite. A suite that never started says nothing about the extension, so the download is tried again.
+ */
+let downloaded;
+async function vscode() {
+    for (let attempt = 1; downloaded === undefined; attempt++) {
+        try {
+            downloaded = await downloadAndUnzipVSCode(download);
+        } catch (error) {
+            console.error(`VS Code could not be found or downloaded, try ${attempt} of 3: ${error instanceof Error ? error.message || error.name : String(error)}`);
+            if (attempt === 3) {
+                throw error;
+            }
+            await pause(15_000);
+        }
+    }
+    return downloaded;
+}
+
 /** Installs the packed extension into the folder of extensions of the test, with the command of VS Code itself. */
 async function sampleWithThePackedExtension() {
-    const [cli, ...args] = resolveCliArgsFromVSCodeExecutablePath(await downloadAndUnzipVSCode(download));
+    const [cli, ...args] = resolveCliArgsFromVSCodeExecutablePath(await vscode());
     const install = spawnSync(cli, [...args, '--install-extension', path.resolve(vsix), '--extensions-dir', extensions, '--user-data-dir', path.join(temporary, 'u0')],
         { encoding: 'utf8', shell: process.platform === 'win32' });
     console.log((install.stdout + install.stderr).trim());
@@ -62,14 +84,14 @@ let code = 0;
 try {
     for (const [suite, workspace] of SUITES) {
         const failed = await runTests({
-            ...download,
+            vscodeExecutablePath: await vscode(),
             // The packed extension is installed already; the tests then belong to an extension that has nothing of its own.
             extensionDevelopmentPath: vsix ? path.join(here, 'test/e2e/driver') : here,
             extensionTestsPath: path.join(here, 'out/test/index.js'),
             launchArgs: [workspace, ...(vsix ? [] : ['--disable-extensions']), '--disable-workspace-trust', '--user-data-dir', path.join(temporary, `u${SUITES.findIndex(each => each[0] === suite)}`), '--extensions-dir', extensions],
             extensionTestsEnv: { MIGACE_E2E_SUITE: suite, MIGACE_E2E_WORKSPACE: workspace, MIGACE_E2E_INSTALLED: installed, MIGACE_E2E_ROLLING: rolling, MIGACE_E2E_VERSION: version, MIGACE_E2E_EXTENSIONS: extensions, ...(process.env.MIGACE_E2E_DEBUG ? { MIGACE_E2E_DEBUG: '1' } : {}) },
         }).then(() => 0, error => {
-            console.error(error instanceof Error ? error.message : error);
+            console.error(`The suite ${suite} failed: ${error instanceof Error ? error.message || error.name : String(error)}`);
             return 1;
         });
         code = code || failed;
