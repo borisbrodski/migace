@@ -91,7 +91,8 @@ describe('A batch on a real server', () => {
             '20260302-0900-a, part touch: portion 1, 10 rows so far', '20260302-0900-a, part touch: portion 2, 20 rows so far',
             '20260302-0900-a, part touch: portion 3, 30 rows so far',
         ]);
-        expect(notices.some(notice => notice.startsWith('20260302-0900-a, part touch: no lock within 200ms, attempt 1 of 200'))).toBe(true);
+        // M7.19-AC-09: the step says that it waits when the waiting starts, with who holds the lock.
+        expect(notices.some(notice => notice.startsWith('20260302-0900-a, part touch: waiting for a lock. Held by another session: orders: process '))).toBe(true);
         expect(await rows(database, 'select touched, count(*)::integer as orders from orders group by touched')).toEqual([{ touched: 1, orders: 30 }]);
         expect((await rows(database, "select state from mig_part_run order by id")).map(row => row.state).at(-1)).toBe('done');
     });

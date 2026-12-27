@@ -270,7 +270,8 @@ describe('A session that is used again', () => {
             .toBe('20260302-0900-a, part index: column "no_such_column" does not exist');
         const started = performance.now();
         // The try of the first session is abandoned; what it may have left is removed first.
-        expect(await notices(second, corrected)).toEqual([DIED, 'index "ix_customer_x" does not exist, skipping', '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
+        // The first session lives and sent the last statements of the script: its run is recorded as failed, not as one that ended without a word.
+        expect(await notices(second, corrected)).toEqual(['index "ix_customer_x" does not exist, skipping', '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(performance.now() - started).toBeLessThan(3000);
         expect(await notices(first, corrected)).toEqual(['20260302-0900-a, part index: already done', 'Nothing to do.']);
         expect((await first.query("select current_setting('search_path') as path")).rows).toEqual([{ path: '"$user", public' }]);
@@ -298,7 +299,7 @@ describe('A statement outside a transaction on a real server', () => {
         expect((await rows(database, 'select state from mig_part_run')).map(row => row.state)).toEqual(['started']);
         expect((await runner.query("select current_setting('lock_timeout') as limit")).rows).toEqual([{ limit: '1min' }]);
         await writer.query('commit');
-        expect(await run(database, script)).toEqual([DIED, '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
+        expect(await run(database, script)).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
     });
 

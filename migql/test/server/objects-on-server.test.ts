@@ -145,7 +145,9 @@ describe('Replacing objects while the application works', () => {
         const changed = await scriptWithObjects('create view v as select sum(total) + 1 as total from orders;');
         const quick = { lock_timeout: '200ms', lock_pause: '100ms', lock_attempts: '3' };
 
-        await expect(run(database, changed, quick)).rejects.toThrow('objects, part view v: no lock within 200ms, attempt 3 of 3. Locked by another session: orders');
+        // M7.19-AC-09: with a limit of tries the run gives up, and says that nothing is wrong.
+        await expect(run(database, changed, quick)).rejects.toThrow('objects, part view v: no lock within 200ms in 3 tries. Locked by another session: orders. '
+            + 'Nothing is wrong with the database: start the same run again when the table is free.');
         expect((await rows(database, "select state from mig_part_run where snippet_uid = '@objects' and part = 'view v' order by id")).map(row => row.state))
             .toEqual(['done', 'no lock', 'no lock', 'failed']);
 

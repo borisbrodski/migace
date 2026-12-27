@@ -3,6 +3,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import pg from 'pg';
 
 // A folder with the unpacked package of PgBouncer in root/ (apt-get download pgbouncer; dpkg -x pgbouncer_*.deb root).
@@ -11,7 +12,7 @@ const bin = '/usr/lib/postgresql/14/bin';
 const data = path.join(here, 'data');
 const PORT = 54391;
 const POOLED = 54392;
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = ms => wait(ms);
 
 fs.rmSync(data, { recursive: true, force: true });
 execFileSync(path.join(bin, 'initdb'), ['-D', data, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8'], { stdio: 'ignore' });

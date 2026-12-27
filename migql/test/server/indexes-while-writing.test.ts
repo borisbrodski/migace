@@ -184,7 +184,9 @@ describe('An index of a rename whose build is broken in the middle', () => {
         const again = await run(database, upgrade, { phase: 'start' });
 
         // The three steps before the index are done; the run makes the index and the ten steps behind it, up to the end of the phase.
-        expect(again).toEqual(['20260301-0900-r, part p: already done', 'Done: 10 steps ran.']);
+        // M7.19-AC-06: the session of the first run was ended by the server, so that run could not say that it ended.
+        expect(again).toEqual(['The run before this one ended without a word: its session was lost, its process was stopped, or it failed where it could record nothing. This run goes on where it stopped.',
+            '20260301-0900-r, part p: already done', 'Done: 10 steps ran.']);
         expect((await rows(database, ofTheRename)).map(row => row.indisvalid)).toEqual([true, true]);
         expect((await rows(database, "select state from mig_part_run where part = 'rename' and step = 4 order by id")).map(row => row.state)).toEqual(['abandoned', 'done']);
         expect(await rows(database, 'select count(*)::integer as differing from shop_book where name is distinct from title')).toEqual([{ differing: 0 }]);
