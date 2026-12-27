@@ -1,0 +1,70 @@
+[
+ {
+  "file": "examples/bookshop/schema/101-generated.sql",
+  "sql": "-- Tables, keys and sequences of the bookshop, as Hibernate writes them from the entity classes.\n\ncreate sequence bookshop_seq start with 1 increment by 50;"
+ },
+ {
+  "file": "examples/bookshop/schema/101-generated.sql",
+  "sql": "create table customer (\n  id            bigint        not null,\n  name          varchar(100)  not null,\n  email         varchar(255),\n  created_at    timestamp     not null,\n  loyalty_level varchar(10)   not null,\n  primary key (id)\n);"
+ },
+ {
+  "file": "examples/bookshop/schema/101-generated.sql",
+  "sql": "create table book (\n  id          bigint        not null,\n  title       varchar(200)  not null,\n  author      varchar(200)  not null,\n  price_cents integer       not null,\n  stock       integer       not null,\n  primary key (id),\n  constraint ck_book_price check (price_cents >= 0)\n);"
+ },
+ {
+  "file": "examples/bookshop/schema/101-generated.sql",
+  "sql": "create table order_status (\n  id    bigint      not null,\n  code  varchar(20) not null,\n  label varchar(50) not null,\n  primary key (id),\n  constraint uq_order_status_code unique (code)\n);"
+ },
+ {
+  "file": "examples/bookshop/schema/101-generated.sql",
+  "sql": "create table orders (\n  id          bigint        not null,\n  customer_id bigint        not null references customer,\n  status      varchar(20)   not null,\n  created_at  timestamp     not null,\n  total_cents bigint        not null,\n  status_id   bigint        not null,\n  ship_by     date,\n  primary key (id),\n  constraint fk_orders_status foreign key (status_id) references order_status\n);"
+ },
+ {
+  "file": "examples/bookshop/schema/101-generated.sql",
+  "sql": "create table order_item (\n  id          bigint        not null,\n  order_id    bigint        not null references orders,\n  book_id     bigint        not null references book,\n  quantity    integer       not null,\n  price_cents integer       not null,\n  primary key (id)\n);"
+ },
+ {
+  "file": "examples/bookshop/schema/101-generated.sql",
+  "sql": "create table review (\n  id          bigint         not null,\n  book_id     bigint         not null,\n  customer_id bigint         not null,\n  stars       integer        not null check (stars between 1 and 5),\n  review_text varchar(2000),\n  created_at  timestamp      not null,\n  primary key (id),\n  constraint fk_review_book foreign key (book_id) references book,\n  constraint fk_review_customer foreign key (customer_id) references customer\n);"
+ },
+ {
+  "file": "examples/bookshop/schema/102-indexes.sql",
+  "sql": "-- Indexes that Hibernate does not create.\n\ncreate index ix_orders_customer on orders (customer_id);"
+ },
+ {
+  "file": "examples/bookshop/schema/102-indexes.sql",
+  "sql": "create index ix_review_book on review (book_id);"
+ },
+ {
+  "file": "examples/bookshop/schema/103-search.sql",
+  "sql": "-- Find a book by its title, whatever the case of its letters: the search compares lower(title).\n-- MigQL indexes name columns only, so the snippet that adds this index is a native part.\n\ncreate index ix_book_title_lower on book (lower(title));"
+ },
+ {
+  "file": "examples/bookshop/schema/110-views.sql",
+  "sql": "create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id;"
+ },
+ {
+  "file": "examples/bookshop/schema/110-views.sql",
+  "sql": "-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000;"
+ },
+ {
+  "file": "examples/bookshop/schema/110-views.sql",
+  "sql": "comment on view v_top_customers is 'Customers whose orders add up to 1000 or more';"
+ },
+ {
+  "file": "examples/bookshop/schema/120-functions.sql",
+  "sql": "create function refresh_order_total() returns trigger\nlanguage plpgsql as $$\nbegin\n  update orders o\n  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)\n                     from order_item i\n                     where i.order_id = o.id)\n  where o.id = coalesce(new.order_id, old.order_id);\n  return null;\nend $$;"
+ },
+ {
+  "file": "examples/bookshop/schema/120-functions.sql",
+  "sql": "create trigger trg_order_item_total\n  after insert or update or delete on order_item\n  for each row execute function refresh_order_total();"
+ },
+ {
+  "file": "examples/bookshop/schema/120-functions.sql",
+  "sql": "-- Called by a nightly job of the shop: orders that stay open too long are cancelled.\ncreate procedure cancel_open_orders(older_than interval)\nlanguage sql\nbegin atomic\n  update orders\n  set status_id = (select id from order_status where code = 'CANCELLED')\n  where status_id = (select id from order_status where code = 'OPEN')\n    and created_at < now() - older_than;\nend;"
+ },
+ {
+  "file": "examples/bookshop/schema/130-reference-data.sql",
+  "sql": "-- Rows that a new database needs from the first day. The existing shops got them from the part add-statuses.\ninsert into order_status (id, code, label) values\n  (1, 'OPEN',      'Open'),\n  (2, 'PAID',      'Paid'),\n  (3, 'SHIPPED',   'Shipped'),\n  (4, 'CANCELLED', 'Cancelled'),\n  (5, 'UNKNOWN',   'Unknown');"
+ }
+]

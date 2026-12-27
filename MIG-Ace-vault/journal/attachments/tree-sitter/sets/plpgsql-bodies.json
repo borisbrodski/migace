@@ -1,0 +1,47 @@
+[
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260610-0900-orders-note.sql",
+  "from": "pg-repo-constructs",
+  "sql": "\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = 'orders'::regclass and a.attname = 'note' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table orders add column note varchar(500);\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod = 504 then\n        null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod between 5 and 503 then\n        alter table orders alter column note type varchar(500);\n    else\n        raise exception 'column-ensure orders.note varchar(500): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n"
+ },
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260610-0910-review-title.sql",
+  "from": "pg-repo-constructs",
+  "sql": "\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = 'review'::regclass and a.attname = 'title' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table review add column title varchar(200) default 'Untitled' not null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod = 204 then\n        null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod between 5 and 203 then\n        alter table review alter column title type varchar(200);\n    else\n        raise exception 'column-ensure review.title varchar(200): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n"
+ },
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260610-0910-review-title.sql",
+  "from": "pg-repo-constructs",
+  "sql": "\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = 'book'::regclass and a.attname = 'weight' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table book add column weight numeric(10, 3);\n    elsif existing.atttypid = 'numeric'::regtype and existing.atttypmod = 655367 then\n        null;\n    elsif existing.atttypid = 'numeric'::regtype and existing.atttypmod <> -1 and (existing.atttypmod - 4) & 65535 = 3 and (existing.atttypmod - 4) >> 16 < 10 then\n        alter table book alter column weight type numeric(10, 3);\n    else\n        raise exception 'column-ensure book.weight numeric(10, 3): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n"
+ },
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260801-1000-loyalty-level-mixed-case.sql",
+  "from": "pg-repo-constructs",
+  "sql": "\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = '\"Customer\"'::regclass and a.attname = 'Loyalty Level' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table \"Customer\" add column \"Loyalty Level\" varchar(20);\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod = 24 then\n        null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod between 5 and 23 then\n        alter table \"Customer\" alter column \"Loyalty Level\" type varchar(20);\n    else\n        raise exception 'column-ensure Customer.Loyalty Level varchar(20): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n"
+ },
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260801-1000-loyalty-level-mixed-case.sql",
+  "from": "pg-repo-constructs",
+  "sql": "\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = '\"Customer\"'::regclass and a.attname = 'key' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table \"Customer\" add column key varchar(40);\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod = 44 then\n        null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod between 5 and 43 then\n        alter table \"Customer\" alter column key type varchar(40);\n    else\n        raise exception 'column-ensure Customer.key varchar(40): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n"
+ },
+ {
+  "file": "examples/bookshop/schema/120-functions.sql",
+  "from": "pg-repo-bookshop",
+  "sql": "\nbegin\n  update orders o\n  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)\n                     from order_item i\n                     where i.order_id = o.id)\n  where o.id = coalesce(new.order_id, old.order_id);\n  return null;\nend "
+ },
+ {
+  "file": "postgres-general.sql",
+  "from": "pg-general",
+  "sql": "\nbegin\n  if not exists (select 1 from pg_roles where rolname = 'shop_app') then\n    create role shop_app login;\n  end if;\nend "
+ },
+ {
+  "file": "postgres-general.sql",
+  "from": "pg-general",
+  "sql": "\ndeclare\n  r record;\n  n integer := 0;\nbegin\n  for r in select id from orders where status = 'OPEN' loop\n    update orders set status = 'CANCELLED' where id = r.id;\n    n := n + 1;\n  end loop;\n  raise notice 'cancelled % orders', n;\nexception\n  when unique_violation then\n    raise warning 'duplicate';\n  when others then\n    raise exception 'failed: %', sqlerrm using errcode = 'P0001';\nend\n"
+ },
+ {
+  "file": "postgres-general.sql",
+  "from": "pg-general",
+  "sql": "\ndeclare\n  v_now timestamptz := clock_timestamp();\n  v_count int;\nbegin\n  if tg_op = 'UPDATE' and new is not distinct from old then\n    return old;\n  elsif tg_op = 'DELETE' then\n    return old;\n  end if;\n  new.updated_at := v_now;\n  select count(*) into v_count from audit where row_id = new.id;\n  while v_count > 100 loop\n    delete from audit where id = (select min(id) from audit where row_id = new.id);\n    v_count := v_count - 1;\n  end loop;\n  begin\n    insert into audit (row_id, at) values (new.id, v_now);\n  exception when unique_violation then\n    null;\n  end;\n  return new;\nend;\n"
+ }
+]

@@ -4,9 +4,9 @@ date: 2026-12-27
 milestones: [M8.5]
 ---
 
-# M8.5: the editor after the answers. The first four criteria
+# M8.5: the editor after the answers
 
-From the [spec](../specs/m8-5-the-editor-after-the-answers.md). Built on 27 December: M8.5-AC-01 to AC-04.
+From the [spec](../specs/m8-5-the-editor-after-the-answers.md). Built on 27 December: M8.5-AC-01 to AC-04, AC-05 as far as MigQL has a place for it, and AC-06; the look of AC-07 and the proposal of AC-07a.
 
 ## A part with a condition (AC-01, AC-02)
 
@@ -40,10 +40,38 @@ The language server was already bound to the files `*.migql.yaml` by the extensi
 
 **Found by the test:** an editor that is set up to send every YAML file to the server made it throw, "The service registry contains no services for the extension '.yaml'", and a question about such a file never got an answer. Now the server takes in nothing about a file that is no snippet: a question gets the answer "nothing", and a notice that the file was opened or changed is dropped (`otherFileOf` in `migql/src/lsp/server.ts`). A saved `migace.yaml` is reported as a file on the disk, names no document, and still shows the refusal of the project.
 
+## Indexes, sequences and constraints (AC-05)
+
+Built for the places that MigQL has:
+
+| Place | What completion offers | A name that is not there |
+|---|---|---|
+| `drop index <name>` | the indexes, each with its table | "The index … does not exist when this part runs", with the indexes that are close |
+| `index <name> exists` in a condition | the indexes | no finding: the question is what asks |
+| `constraint <table>.<name> exists` | the tables, and behind the dot the constraints of that table | no finding |
+| `sequence <name> exists`, `next value for <name>` | the sequences | for `next value for`: "The sequence … does not exist when this part runs", with those that are close |
+
+The constraints, the indexes and the sequences that each part meets are read with its names, in one more question to the catalog (`readObjects` in `databases/postgresql/src/names.ts`). The sequence of an identity column is left out, because no statement names it, and so is the mandatory rule that PostgreSQL 18 keeps as a constraint with a name of its own.
+
+**Found:** in a condition, the grammar reads the word `index` as the name of a column and expects an operator next, so its list of what can follow has no name in it. Completion therefore decides these places from the words before the cursor, and not from the grammar (`placeOfAnObject` in the completion provider).
+
+**Not built:** completion after `drop constraint`. MigQL has no such statement: question 164.
+
+## The rows of test data (AC-06)
+
+- **Completion** in a row of `testdata` offers the columns of its table as they are behind the snippet, and in `testdata-before` as they are before it, with their types, and without the columns that the row has already.
+- **A column that the table does not have at that point** is an error at its name, with the names that are close: "The table review has no column helpfull after this snippet. Did you mean helpful?"
+- **The mandatory columns without a default that a row leaves out** are named in a hint at the dash of the row: "The row gives no value for id and helpful, which are mandatory and have no default. The proof fills them." A row always has `fill`, so the proof gives such a column a value; the hint says which ones.
+
+The check is one of the language, in `migql/src/validation/migql-validator.ts`, and it reads the names that the language server has worked out for the file. Without them, as in a command, it checks nothing. Behind a part that stops the run the state behind the snippet is not known, and the rows of `testdata` are then not checked.
+
+## Native SQL (AC-07, AC-07a)
+
+The look is in the note [Tree-sitter grammars for SQL](2026-12-27-tree-sitter-grammars-for-sql.md), with the proposal of AC-07a at its start. Nothing is built: the grammar of PostgreSQL has 15 MB, and how MIG-Ace brings it is question 165.
+
 ## Not built yet
 
-- **AC-05** (constraints, indexes, sequences). MigQL has no statement `drop constraint`: question 164.
-- **AC-06** (the columns of test rows).
-- **AC-07, AC-07a** (the look at tree-sitter, the colours of native SQL, the proposal).
-- **AC-08** (the page lists what is built). The page has the three sections for AC-01 to AC-04 already.
-- The tests of AC-01 to AC-04 are not proven by a series of deliberate breaks yet; six entries of `m8-2-names.json` were brought in line with the changed code.
+- **AC-05, `drop constraint`:** question 164.
+- **AC-07, the colours of native SQL:** question 165.
+- **AC-08** (the page lists what is built). The page has the sections for AC-01 to AC-04; AC-05 and AC-06 are to add.
+- The tests of this milestone are not proven by a series of deliberate breaks yet; the entries of `m8-2-names.json` were brought in line with the changed code several times.

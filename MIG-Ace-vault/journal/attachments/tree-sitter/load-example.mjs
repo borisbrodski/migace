@@ -1,0 +1,10 @@
+import { Parser, Language } from 'web-tree-sitter';
+const t0 = performance.now();
+await Parser.init();
+const postgres = await Language.load(new URL('./dl/gmr-postgres/tree-sitter-postgres.wasm', import.meta.url).pathname);
+const parser = new Parser();
+parser.setLanguage(postgres);
+const t1 = performance.now();
+const tree = parser.parse('alter table orders add column note text;');
+console.log(`ready in ${(t1 - t0).toFixed(1)} ms, parsed in ${(performance.now() - t1).toFixed(2)} ms, ABI ${postgres.abiVersion}, hasError ${tree.rootNode.hasError}`);
+console.log(tree.rootNode.toString().slice(0, 150));

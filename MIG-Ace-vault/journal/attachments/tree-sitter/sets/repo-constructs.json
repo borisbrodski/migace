@@ -1,0 +1,426 @@
+[
+ {
+  "file": "migql/constructs/alter-table-add-column/generated/postgresql/20260302-0900-customer-loyalty.sql",
+  "sql": "-- 20260302-0900-customer-loyalty\n\n-- part: add-column\nalter table customer add column loyalty_level varchar(10);"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-column/generated/postgresql/20260525-1100-orders-ship-by.sql",
+  "sql": "-- 20260525-1100-orders-ship-by\n\n-- part: add-ship-by\nalter table orders add column ship_by date;"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-column/generated/postgresql/20260525-1100-orders-ship-by.sql",
+  "sql": "-- part: add-note\nalter table orders add column note varchar(500) not null default '';"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-column/generated/postgresql/20260801-0910-loyalty-level-mixed-case.sql",
+  "sql": "-- 20260801-0910-loyalty-level-mixed-case\n\n-- part: add-column\nalter table \"Customer\" add column \"Loyalty Level\" varchar(10);"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-column/generated/postgresql/20260801-0910-loyalty-level-mixed-case.sql",
+  "sql": "-- part: add-upper-case-column\nalter table \"Customer\" add column \"CreatedAt\" timestamp;"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-constraint/generated/postgresql/20260309-1410-review-foreign-keys.sql",
+  "sql": "-- 20260309-1410-review-foreign-keys\n\n-- part: fk-book\nalter table review add constraint fk_review_book foreign key (book_id) references book;"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-constraint/generated/postgresql/20260309-1410-review-foreign-keys.sql",
+  "sql": "-- part: fk-customer\nalter table review add constraint fk_review_customer foreign key (customer_id) references customer (id);"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-constraint/generated/postgresql/20260310-0910-review-on-delete.sql",
+  "sql": "-- 20260310-0910-review-on-delete\n\n-- part: fk-book\nalter table review add constraint fk_review_book foreign key (book_id) references book on delete restrict;"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-constraint/generated/postgresql/20260310-0910-review-on-delete.sql",
+  "sql": "-- part: fk-customer\nalter table review add constraint fk_review_customer foreign key (customer_id) references customer (id) on delete no action;"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-constraint/generated/postgresql/20260601-0900-book-price-check.sql",
+  "sql": "-- 20260601-0900-book-price-check\n\n-- part: price-not-negative\nalter table book add constraint ck_book_price check (price_cents >= 0);"
+ },
+ {
+  "file": "migql/constructs/alter-table-add-constraint/generated/postgresql/20260601-0900-book-price-check.sql",
+  "sql": "-- part: unique-code\nalter table order_status add constraint uq_order_status_label unique (label);"
+ },
+ {
+  "file": "migql/constructs/alter-table-alter-column/generated/postgresql/20260302-0910-loyalty-mandatory.sql",
+  "sql": "-- 20260302-0910-loyalty-mandatory\n\n-- part: make-mandatory\nalter table customer alter column loyalty_level set not null;"
+ },
+ {
+  "file": "migql/constructs/alter-table-alter-column/generated/postgresql/20260615-0900-order-total-bigint.sql",
+  "sql": "-- 20260615-0900-order-total-bigint\n\n-- part: widen-total\nalter table orders alter column total_cents type bigint;"
+ },
+ {
+  "file": "migql/constructs/alter-table-alter-column/generated/postgresql/20260615-0900-order-total-bigint.sql",
+  "sql": "-- part: widen-price\nalter table order_item alter column price_cents type bigint;"
+ },
+ {
+  "file": "migql/constructs/alter-table-alter-column/generated/postgresql/20260615-0900-order-total-bigint.sql",
+  "sql": "-- part: default-level\nalter table customer alter column loyalty_level set default 'BRONZE';"
+ },
+ {
+  "file": "migql/constructs/alter-table-alter-column/generated/postgresql/20260615-0900-order-total-bigint.sql",
+  "sql": "-- part: no-default\nalter table customer alter column loyalty_level drop default;"
+ },
+ {
+  "file": "migql/constructs/alter-table-alter-column/generated/postgresql/20260615-0900-order-total-bigint.sql",
+  "sql": "-- part: optional-again\nalter table customer alter column loyalty_level drop not null;"
+ },
+ {
+  "file": "migql/constructs/alter-table-drop-column/generated/postgresql/20261116-0900-drop-old-status.sql",
+  "sql": "-- 20261116-0900-drop-old-status\n\n-- part: drop-old-status\nalter table orders drop column status;"
+ },
+ {
+  "file": "migql/constructs/alter-table-drop-column/generated/postgresql/20261116-0910-drop-customer-mail.sql",
+  "sql": "-- 20261116-0910-drop-customer-mail\n\n-- part: drop-mail\nalter table customer drop column mail;"
+ },
+ {
+  "file": "migql/constructs/alter-table-rename-column/generated/postgresql/20260801-1030-key-to-upper-case-plain.sql",
+  "sql": "-- 20260801-1030-key-to-upper-case-plain\n\n-- part: rename\nalter table \"Customer\" rename column key to \"Key\";"
+ },
+ {
+  "file": "migql/constructs/alter-table-rename-column/generated/postgresql/20260907-1020-customer-email-plain.sql",
+  "sql": "-- 20260907-1020-customer-email-plain\n\n-- part: rename\nalter table customer rename column mail to email;"
+ },
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260610-0900-orders-note.sql",
+  "sql": "-- 20260610-0900-orders-note\n\n-- part: note-column\ndo $ensure$\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = 'orders'::regclass and a.attname = 'note' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table orders add column note varchar(500);\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod = 504 then\n        null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod between 5 and 503 then\n        alter table orders alter column note type varchar(500);\n    else\n        raise exception 'column-ensure orders.note varchar(500): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n$ensure$;"
+ },
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260610-0910-review-title.sql",
+  "sql": "-- 20260610-0910-review-title\n\n-- part: title-column\ndo $ensure$\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = 'review'::regclass and a.attname = 'title' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table review add column title varchar(200) default 'Untitled' not null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod = 204 then\n        null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod between 5 and 203 then\n        alter table review alter column title type varchar(200);\n    else\n        raise exception 'column-ensure review.title varchar(200): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n$ensure$;"
+ },
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260610-0910-review-title.sql",
+  "sql": "-- part: weight-column\ndo $ensure$\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = 'book'::regclass and a.attname = 'weight' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table book add column weight numeric(10, 3);\n    elsif existing.atttypid = 'numeric'::regtype and existing.atttypmod = 655367 then\n        null;\n    elsif existing.atttypid = 'numeric'::regtype and existing.atttypmod <> -1 and (existing.atttypmod - 4) & 65535 = 3 and (existing.atttypmod - 4) >> 16 < 10 then\n        alter table book alter column weight type numeric(10, 3);\n    else\n        raise exception 'column-ensure book.weight numeric(10, 3): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n$ensure$;"
+ },
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260801-1000-loyalty-level-mixed-case.sql",
+  "sql": "-- 20260801-1000-loyalty-level-mixed-case\n\n-- part: loyalty-level\ndo $ensure$\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = '\"Customer\"'::regclass and a.attname = 'Loyalty Level' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table \"Customer\" add column \"Loyalty Level\" varchar(20);\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod = 24 then\n        null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod between 5 and 23 then\n        alter table \"Customer\" alter column \"Loyalty Level\" type varchar(20);\n    else\n        raise exception 'column-ensure Customer.Loyalty Level varchar(20): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n$ensure$;"
+ },
+ {
+  "file": "migql/constructs/column-ensure/generated/postgresql/20260801-1000-loyalty-level-mixed-case.sql",
+  "sql": "-- part: key-is-longer\ndo $ensure$\ndeclare\n    existing record;\nbegin\n    select a.atttypid, a.atttypmod, format_type(a.atttypid, a.atttypmod) as type into existing\n    from pg_attribute a\n    where a.attrelid = '\"Customer\"'::regclass and a.attname = 'key' and a.attnum > 0 and not a.attisdropped;\n    if not found then\n        alter table \"Customer\" add column key varchar(40);\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod = 44 then\n        null;\n    elsif existing.atttypid = 'varchar'::regtype and existing.atttypmod between 5 and 43 then\n        alter table \"Customer\" alter column key type varchar(40);\n    else\n        raise exception 'column-ensure Customer.key varchar(40): the column exists as %. It can neither be kept nor widened.', existing.type;\n    end if;\nend\n$ensure$;"
+ },
+ {
+  "file": "migql/constructs/column-rename/generated/postgresql/20260801-0920-key-to-upper-case.sql",
+  "sql": "-- 20260801-0920-key-to-upper-case\n\n-- part: rename\nalter table \"Customer\" rename column key to \"Key\";"
+ },
+ {
+  "file": "migql/constructs/column-rename/generated/postgresql/20260801-0920-key-to-upper-case.sql",
+  "sql": "-- part: rename-with-space\nalter table \"Customer\" rename column \"Email\" to \"E Mail\";"
+ },
+ {
+  "file": "migql/constructs/column-rename/generated/postgresql/20260907-1000-customer-email.sql",
+  "sql": "-- 20260907-1000-customer-email\n\n-- part: rename\nalter table customer rename column mail to email;"
+ },
+ {
+  "file": "migql/constructs/column-rename/generated/postgresql/20260907-1010-review-text.sql",
+  "sql": "-- 20260907-1010-review-text\n\n-- part: rename\nalter table review rename column review_text to body;"
+ },
+ {
+  "file": "migql/constructs/column-set-not-null/generated/postgresql/20260302-0920-loyalty-mandatory.sql",
+  "sql": "-- 20260302-0920-loyalty-mandatory\n\n-- part: make-mandatory\n-- step 1 of 4\nalter table customer add constraint customer_loyalty_level_not_null check (loyalty_level is not null) not valid;"
+ },
+ {
+  "file": "migql/constructs/column-set-not-null/generated/postgresql/20260302-0920-loyalty-mandatory.sql",
+  "sql": "-- step 2 of 4\nalter table customer validate constraint customer_loyalty_level_not_null;"
+ },
+ {
+  "file": "migql/constructs/column-set-not-null/generated/postgresql/20260302-0920-loyalty-mandatory.sql",
+  "sql": "-- step 3 of 4\nalter table customer alter column loyalty_level set not null;"
+ },
+ {
+  "file": "migql/constructs/column-set-not-null/generated/postgresql/20260302-0920-loyalty-mandatory.sql",
+  "sql": "-- step 4 of 4\nalter table customer drop constraint customer_loyalty_level_not_null;"
+ },
+ {
+  "file": "migql/constructs/column-set-not-null/generated/postgresql/20260801-1020-email-mandatory-mixed-case.sql",
+  "sql": "-- 20260801-1020-email-mandatory-mixed-case\n\n-- part: make-mandatory\n-- step 1 of 4\nalter table \"Customer\" add constraint \"Customer_Email_not_null\" check (\"Email\" is not null) not valid;"
+ },
+ {
+  "file": "migql/constructs/column-set-not-null/generated/postgresql/20260801-1020-email-mandatory-mixed-case.sql",
+  "sql": "-- step 2 of 4\nalter table \"Customer\" validate constraint \"Customer_Email_not_null\";"
+ },
+ {
+  "file": "migql/constructs/column-set-not-null/generated/postgresql/20260801-1020-email-mandatory-mixed-case.sql",
+  "sql": "-- step 3 of 4\nalter table \"Customer\" alter column \"Email\" set not null;"
+ },
+ {
+  "file": "migql/constructs/column-set-not-null/generated/postgresql/20260801-1020-email-mandatory-mixed-case.sql",
+  "sql": "-- step 4 of 4\nalter table \"Customer\" drop constraint \"Customer_Email_not_null\";"
+ },
+ {
+  "file": "migql/constructs/constraint-add-check/generated/postgresql/20260601-0910-book-price-check.sql",
+  "sql": "-- 20260601-0910-book-price-check\n\n-- part: price-not-negative\n-- step 1 of 2\nalter table book add constraint ck_book_price check (price_cents >= 0) not valid;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-check/generated/postgresql/20260601-0910-book-price-check.sql",
+  "sql": "-- step 2 of 2\nalter table book validate constraint ck_book_price;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-check/generated/postgresql/20260601-0920-stock-check.sql",
+  "sql": "-- 20260601-0920-stock-check\n\n-- part: stock-known\n-- step 1 of 2\nalter table book add constraint ck_book_stock check (true) not valid;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-check/generated/postgresql/20260601-0920-stock-check.sql",
+  "sql": "-- step 2 of 2\nalter table book validate constraint ck_book_stock;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-check/generated/postgresql/20260601-0920-stock-check.sql",
+  "sql": "-- part: title-or-author\n-- step 1 of 2\nalter table book add constraint \"CK Book Title\" check (length(trim(title)) > 0 or author is not null) not valid;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-check/generated/postgresql/20260601-0920-stock-check.sql",
+  "sql": "-- step 2 of 2\nalter table book validate constraint \"CK Book Title\";"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260309-1430-review-foreign-keys.sql",
+  "sql": "-- 20260309-1430-review-foreign-keys\n\n-- part: fk-book\n-- step 1 of 2\nalter table review add constraint fk_review_book foreign key (book_id) references book not valid;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260309-1430-review-foreign-keys.sql",
+  "sql": "-- step 2 of 2\nalter table review validate constraint fk_review_book;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260309-1430-review-foreign-keys.sql",
+  "sql": "-- part: fk-customer\n-- step 1 of 2\nalter table review add constraint fk_review_customer foreign key (customer_id) references customer (id) not valid;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260309-1430-review-foreign-keys.sql",
+  "sql": "-- step 2 of 2\nalter table review validate constraint fk_review_customer;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260310-0900-review-on-delete.sql",
+  "sql": "-- 20260310-0900-review-on-delete\n\n-- part: fk-book\n-- step 1 of 2\nalter table review add constraint fk_review_book foreign key (book_id) references book on delete cascade not valid;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260310-0900-review-on-delete.sql",
+  "sql": "-- step 2 of 2\nalter table review validate constraint fk_review_book;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260310-0900-review-on-delete.sql",
+  "sql": "-- part: fk-customer\n-- step 1 of 2\nalter table review add constraint fk_review_customer foreign key (customer_id) references customer on delete set null not valid;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260310-0900-review-on-delete.sql",
+  "sql": "-- step 2 of 2\nalter table review validate constraint fk_review_customer;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260701-0910-price-edition-key.sql",
+  "sql": "-- 20260701-0910-price-edition-key\n\n-- part: fk-edition\n-- step 1 of 2\nalter table book_price add constraint \"FK Price Edition\" foreign key (book_id, currency) references book_edition (book_id, currency) not valid;"
+ },
+ {
+  "file": "migql/constructs/constraint-add-foreign-key/generated/postgresql/20260701-0910-price-edition-key.sql",
+  "sql": "-- step 2 of 2\nalter table book_price validate constraint \"FK Price Edition\";"
+ },
+ {
+  "file": "migql/constructs/create-index/generated/postgresql/20260309-1420-review-book-index.sql",
+  "sql": "-- 20260309-1420-review-book-index\n\n-- part: index-book\ncreate index ix_review_book on review (book_id);"
+ },
+ {
+  "file": "migql/constructs/create-index/generated/postgresql/20260401-0830-orders-customer-index.sql",
+  "sql": "-- 20260401-0830-orders-customer-index\n\n-- part: index\n-- outside transaction\ncreate index concurrently ix_orders_customer on orders (customer_id, created_at);"
+ },
+ {
+  "file": "migql/constructs/create-index/generated/postgresql/20260401-0830-orders-customer-index.sql",
+  "sql": "-- part: unique-mail\ncreate unique index ux_customer_mail on customer (mail);"
+ },
+ {
+  "file": "migql/constructs/create-index/generated/postgresql/20260801-1010-customer-email-mixed-case.sql",
+  "sql": "-- 20260801-1010-customer-email-mixed-case\n\n-- part: index\ncreate index \"IX Customer Email\" on \"Customer\" (\"Email\", email);"
+ },
+ {
+  "file": "migql/constructs/create-table/generated/postgresql/20260309-1400-review-table.sql",
+  "sql": "-- 20260309-1400-review-table\n\n-- part: create-table\ncreate table review (\n    id bigint not null,\n    book_id bigint not null,\n    customer_id bigint not null,\n    stars integer not null check (stars between 1 and 5),\n    review_text varchar(2000),\n    created_at timestamp not null,\n    primary key (id)\n);"
+ },
+ {
+  "file": "migql/constructs/create-table/generated/postgresql/20260311-0900-wish-list.sql",
+  "sql": "-- 20260311-0900-wish-list\n\n-- part: create-table\ncreate table wish (\n    id bigint not null primary key,\n    customer_id bigint not null references customer (id) on delete cascade,\n    book_id bigint references book on delete set null,\n    constraint fk_wish_book foreign key (book_id) references book (id) on delete set null\n);"
+ },
+ {
+  "file": "migql/constructs/create-table/generated/postgresql/20260518-1000-order-status-table.sql",
+  "sql": "-- 20260518-1000-order-status-table\n\n-- part: create-status-table\ncreate table order_status (\n    id bigint not null,\n    code varchar(20) not null,\n    label varchar(50) not null default 'Unknown',\n    primary key (id),\n    constraint uq_order_status_code unique (code)\n);"
+ },
+ {
+  "file": "migql/constructs/create-table/generated/postgresql/20260518-1000-order-status-table.sql",
+  "sql": "-- part: create-legacy-table\ncreate table order_status_legacy (\n    order_id bigint not null references orders,\n    old_status varchar(20)\n);"
+ },
+ {
+  "file": "migql/constructs/create-table/generated/postgresql/20260520-0900-price-history.sql",
+  "sql": "-- 20260520-0900-price-history\n\n-- part: create-table\ncreate table price_history (\n    id bigint not null primary key,\n    book_id bigint not null,\n    price_cents numeric(12, 2) not null default 0,\n    valid_from date not null,\n    constraint fk_price_history_book foreign key (book_id) references book (id),\n    constraint ck_price_history_price check (price_cents >= 0)\n);"
+ },
+ {
+  "file": "migql/constructs/create-table/generated/postgresql/20260801-0900-order-item-mixed-case.sql",
+  "sql": "-- 20260801-0900-order-item-mixed-case\n\n-- part: create-table\ncreate table \"Order Item\" (\n    \"Id\" bigint not null,\n    \"Line Item\" integer not null,\n    \"Quantity\" integer not null default 1,\n    \"check\" varchar(10),\n    primary key (\"Id\"),\n    constraint \"UQ Order Item\" unique (\"Line Item\")\n);"
+ },
+ {
+  "file": "migql/constructs/delete/generated/postgresql/20260612-0900-remove-empty-items.sql",
+  "sql": "-- 20260612-0900-remove-empty-items\n\n-- part: remove-empty-items\ndelete from order_item where quantity = 0;"
+ },
+ {
+  "file": "migql/constructs/delete/generated/postgresql/20260612-0910-remove-orphan-reviews.sql",
+  "sql": "-- 20260612-0910-remove-orphan-reviews\n\n-- part: remove-orphans\ndelete from review r where not exists (select 1 from book b where b.id = r.book_id);"
+ },
+ {
+  "file": "migql/constructs/delete/generated/postgresql/20260612-0910-remove-orphan-reviews.sql",
+  "sql": "-- part: remove-all\ndelete from order_status_legacy;"
+ },
+ {
+  "file": "migql/constructs/drop-index/generated/postgresql/20260420-0900-drop-orders-extra-index.sql",
+  "sql": "-- 20260420-0900-drop-orders-extra-index\n\n-- part: drop-index\ndrop index ix_orders_extra;"
+ },
+ {
+  "file": "migql/constructs/drop-index/generated/postgresql/20260420-0910-drop-review-index.sql",
+  "sql": "-- 20260420-0910-drop-review-index\n\n-- part: drop-index\n-- outside transaction\ndrop index concurrently ix_review_book;"
+ },
+ {
+  "file": "migql/constructs/drop-table/generated/postgresql/20261201-0900-drop-order-status-legacy.sql",
+  "sql": "-- 20261201-0900-drop-order-status-legacy\n\n-- part: drop-legacy\ndrop table order_status_legacy;"
+ },
+ {
+  "file": "migql/constructs/drop-table/generated/postgresql/20261201-0910-drop-price-history.sql",
+  "sql": "-- 20261201-0910-drop-price-history\n\n-- part: drop-history\ndrop table price_history;"
+ },
+ {
+  "file": "migql/constructs/former-names/generated/postgresql/20260518-1000-order-status.sql",
+  "sql": "-- 20260518-1000-order-status\n\n-- part: normalize-status\nupdate orders set status = upper(trim(status));"
+ },
+ {
+  "file": "migql/constructs/former-names/generated/postgresql/20260520-0900-order-status-codes.sql",
+  "sql": "-- 20260520-0900-order-status-codes\n\n-- part: upper-codes\nupdate orders set status = upper(status);"
+ },
+ {
+  "file": "migql/constructs/former-names/generated/postgresql/20260520-0900-order-status-codes.sql",
+  "sql": "-- part: trim-codes\nupdate orders set status = trim(status);"
+ },
+ {
+  "file": "migql/constructs/insert-select/generated/postgresql/20260620-0900-archive-old-orders.sql",
+  "sql": "-- 20260620-0900-archive-old-orders\n\n-- part: archive-old-orders\ninsert into orders_archive (id, customer_id, created_at, total_cents) select o.id, o.customer_id, o.created_at, o.total_cents from orders o where o.created_at < date '2020-01-01';"
+ },
+ {
+  "file": "migql/constructs/insert-select/generated/postgresql/20260620-0910-keep-odd-values.sql",
+  "sql": "-- 20260620-0910-keep-odd-values\n\n-- part: keep-odd-values\ninsert into order_status_legacy (order_id, old_status) select o.id, o.status from orders o where o.status_id = (select id from order_status where code = 'UNKNOWN');"
+ },
+ {
+  "file": "migql/constructs/insert-select/generated/postgresql/20260620-0910-keep-odd-values.sql",
+  "sql": "-- part: copy-all\ninsert into book_copy (id, title) select id, title from book;"
+ },
+ {
+  "file": "migql/constructs/insert-values/generated/postgresql/20260518-1020-unknown-status.sql",
+  "sql": "-- 20260518-1020-unknown-status\n\n-- part: add-unknown-status\ninsert into order_status (id, code, label) values (nextval('bookshop_seq'), 'UNKNOWN', 'Unknown');"
+ },
+ {
+  "file": "migql/constructs/insert-values/generated/postgresql/20260518-1030-open-status.sql",
+  "sql": "-- 20260518-1030-open-status\n\n-- part: add-open-status\ninsert into order_status (id, code, label) values (1, 'OPEN', 'Open');"
+ },
+ {
+  "file": "migql/constructs/insert-values/generated/postgresql/20260801-0950-order-status-yaml-form-mixed-case.sql",
+  "sql": "-- 20260801-0950-order-status-yaml-form-mixed-case\n\n-- part: add-status\ninsert into \"Order Status\" (\"Code\", \"Display Label\") values ('SHIPPED', 'Shipped');"
+ },
+ {
+  "file": "migql/constructs/question-column-exists/generated/postgresql/20260901-1000-customer-mail.sql",
+  "sql": "-- 20260901-1000-customer-mail\n\n-- part: customer-mail\n-- when: not exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'customer' and a.attname = 'mail' and a.attnum > 0 and not a.attisdropped)\nalter table customer add column mail varchar(255);"
+ },
+ {
+  "file": "migql/constructs/question-column-exists/generated/postgresql/20260901-1010-order-note.sql",
+  "sql": "-- 20260901-1010-order-note\n\n-- part: order-note\n-- when: exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'orders' and a.attname = 'note' and a.attnum > 0 and not a.attisdropped)\nupdate orders set note = trim(note);"
+ },
+ {
+  "file": "migql/constructs/question-column-has-type/generated/postgresql/20260901-1500-wider-mail.sql",
+  "sql": "-- 20260901-1500-wider-mail\n\n-- part: wider-mail\n-- when: exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'customer' and a.attname = 'mail' and a.attnum > 0 and not a.attisdropped and format_type(a.atttypid, a.atttypmod) = 'character varying(255)')\nalter table customer alter column mail type varchar(320);"
+ },
+ {
+  "file": "migql/constructs/question-column-has-type/generated/postgresql/20260901-1510-longer-name.sql",
+  "sql": "-- 20260901-1510-longer-name\n\n-- part: longer-name\n-- when: exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'customer' and a.attname = 'name' and a.attnum > 0 and not a.attisdropped and format_type(a.atttypid, a.atttypmod) = 'character varying(100)')\nalter table customer alter column name type varchar(200);"
+ },
+ {
+  "file": "migql/constructs/question-column-nullable/generated/postgresql/20260901-1400-customer-mail-default.sql",
+  "sql": "-- 20260901-1400-customer-mail-default\n\n-- part: customer-mail-default\n-- when: exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'customer' and a.attname = 'mail' and a.attnum > 0 and not a.attisdropped and not a.attnotnull)\nupdate customer set mail = '' where mail is null;"
+ },
+ {
+  "file": "migql/constructs/question-column-nullable/generated/postgresql/20260901-1410-order-status-mandatory.sql",
+  "sql": "-- 20260901-1410-order-status-mandatory\n\n-- part: order-status-mandatory\n-- when: exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'orders' and a.attname = 'status' and a.attnum > 0 and not a.attisdropped and a.attnotnull)\nupdate orders set status = upper(status);"
+ },
+ {
+  "file": "migql/constructs/question-constraint-exists/generated/postgresql/20260901-1200-book-price-positive.sql",
+  "sql": "-- 20260901-1200-book-price-positive\n\n-- part: book-price-positive\n-- when: not exists (select 1 from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'book' and k.conname = 'book_price_positive')\nalter table book add constraint book_price_positive check (price_cents > 0);"
+ },
+ {
+  "file": "migql/constructs/question-constraint-exists/generated/postgresql/20260901-1210-fix-stock.sql",
+  "sql": "-- 20260901-1210-fix-stock\n\n-- part: fix-stock\n-- when: not exists (select 1 from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'book' and k.conname = 'book_stock_check')\nupdate book set stock = 0 where stock < 0;"
+ },
+ {
+  "file": "migql/constructs/question-index-exists/generated/postgresql/20260901-1100-orders-customer-index.sql",
+  "sql": "-- 20260901-1100-orders-customer-index\n\n-- part: orders-customer-index\n-- when: not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'ix_orders_customer' and c.relkind in ('i', 'I'))\ncreate index ix_orders_customer on orders (customer_id);"
+ },
+ {
+  "file": "migql/constructs/question-index-exists/generated/postgresql/20260901-1110-drop-old-index.sql",
+  "sql": "-- 20260901-1110-drop-old-index\n\n-- part: drop-old-index\n-- when: exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'ix_orders_status_old' and c.relkind in ('i', 'I'))\ndrop index ix_orders_status_old;"
+ },
+ {
+  "file": "migql/constructs/question-sequence-exists/generated/postgresql/20260901-1300-first-customer.sql",
+  "sql": "-- 20260901-1300-first-customer\n\n-- part: first-customer\n-- when: exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'bookshop_seq' and c.relkind in ('S'))\ninsert into customer (id, name, created_at) values (nextval('bookshop_seq'), 'First', date '2026-09-01');"
+ },
+ {
+  "file": "migql/constructs/question-sequence-exists/generated/postgresql/20260901-1310-order-numbers.sql",
+  "sql": "-- 20260901-1310-order-numbers\n\n-- part: order-numbers\n-- when: not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'order_seq' and c.relkind in ('S'))\nalter table orders add column order_number bigint;"
+ },
+ {
+  "file": "migql/constructs/question-table-exists/generated/postgresql/20260901-0900-review-table.sql",
+  "sql": "-- 20260901-0900-review-table\n\n-- part: review-table\n-- when: not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'review' and c.relkind in ('r', 'p'))\ncreate table review (\n    id bigint primary key,\n    book_id bigint not null,\n    stars integer not null\n);"
+ },
+ {
+  "file": "migql/constructs/question-table-exists/generated/postgresql/20260901-0910-legacy-status.sql",
+  "sql": "-- 20260901-0910-legacy-status\n\n-- part: legacy-status\n-- when: exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and c.relname = 'order_status_legacy' and c.relkind in ('r', 'p'))\ndrop table order_status_legacy;"
+ },
+ {
+  "file": "migql/constructs/question-table-has-rows/generated/postgresql/20260901-1600-first-customer.sql",
+  "sql": "-- 20260901-1600-first-customer\n\n-- part: first-customer\n-- when: not pg_temp.migace_has_rows('customer')\ninsert into customer (id, name, created_at) values (1, 'First', date '2026-09-01');"
+ },
+ {
+  "file": "migql/constructs/question-table-has-rows/generated/postgresql/20260901-1610-empty-orders.sql",
+  "sql": "-- 20260901-1610-empty-orders\n\n-- part: empty-orders\n-- when: pg_temp.migace_has_rows('orders')\nupdate orders set status = trim(status);"
+ },
+ {
+  "file": "migql/constructs/update/generated/postgresql/20260302-0905-fill-loyalty.sql",
+  "sql": "-- 20260302-0905-fill-loyalty\n\n-- part: fill-existing\nupdate customer set loyalty_level = 'BRONZE';"
+ },
+ {
+  "file": "migql/constructs/update/generated/postgresql/20260518-1010-link-status.sql",
+  "sql": "-- 20260518-1010-link-status\n\n-- part: link-status\nupdate orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id is null;"
+ },
+ {
+  "file": "migql/constructs/update/generated/postgresql/20260518-1010-link-status.sql",
+  "sql": "-- part: two-columns\nupdate book set stock = 0, price_cents = price_cents * 2 where stock < 0;"
+ },
+ {
+  "file": "migql/constructs/update/generated/postgresql/20260525-1105-ship-by-default.sql",
+  "sql": "-- 20260525-1105-ship-by-default\n\n-- part: ship-within-a-week\nupdate orders set ship_by = current_date + make_interval(days => 7) where ship_by is null and created_at < current_timestamp;"
+ },
+ {
+  "file": "migql/constructs/update/generated/postgresql/20260801-0930-email-mixed-case.sql",
+  "sql": "-- 20260801-0930-email-mixed-case\n\n-- part: copy-email\nupdate \"Customer\" \"C\" set \"Email\" = upper(\"C\".email) where \"C\".\"Email\" is null and \"C\".\"Id\" > 0;"
+ },
+ {
+  "file": "migql/constructs/update/generated/postgresql/20260910-0900-customer-name-aliases.sql",
+  "sql": "-- 20260910-0900-customer-name-aliases\n\n-- part: tidy-names\nupdate customer c set name = coalesce(upper(substr(c.name, 1, 1)), '') || coalesce(lower(substr(c.name, 2, length(c.name))), '') where char_length(c.name) > 0;"
+ },
+ {
+  "file": "migql/constructs/upsert/generated/postgresql/20260518-1040-order-statuses.sql",
+  "sql": "-- 20260518-1040-order-statuses\n\n-- part: statuses\ninsert into order_status (id, code, label) values\n    (1, 'OPEN', 'Open'),\n    (2, 'PAID', 'Paid'),\n    (3, 'SHIPPED', 'Shipped')\non conflict (code) do update set id = excluded.id, label = excluded.label;"
+ },
+ {
+  "file": "migql/constructs/upsert/generated/postgresql/20260701-0900-book-prices.sql",
+  "sql": "-- 20260701-0900-book-prices\n\n-- part: euro-prices\ninsert into book_price (book_id, currency, price_cents) values\n    (1, 'EUR', 990),\n    (2, 'EUR', 1490)\non conflict (book_id, currency) do update set price_cents = excluded.price_cents;"
+ },
+ {
+  "file": "migql/constructs/upsert/generated/postgresql/20260701-0900-book-prices.sql",
+  "sql": "-- part: one-status\ninsert into order_status (code, label) values ('UNKNOWN', 'It''s unknown')\non conflict (code) do update set label = excluded.label;"
+ },
+ {
+  "file": "migql/constructs/upsert/generated/postgresql/20260801-0940-order-status-mixed-case.sql",
+  "sql": "-- 20260801-0940-order-status-mixed-case\n\n-- part: statuses\ninsert into \"Order Status\" (\"Code\", \"Display Label\") values\n    ('OPEN', 'Open'),\n    ('PAID', 'Paid')\non conflict (\"Code\") do update set \"Display Label\" = excluded.\"Display Label\";"
+ }
+]
