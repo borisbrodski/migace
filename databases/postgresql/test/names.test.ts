@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Database } from '@openbrod/migace-core';
-import { PGLITE, readNames } from '../src/index.js';
+import { PGLITE, readNames, readObjects } from '../src/index.js';
 
 const databases: Database[] = [];
 afterEach(async () => {
@@ -66,5 +66,43 @@ describe('The names of a schema, read from a database', () => {
 
         expect([...(await readNames(database, 'public', 'mig_'))]).toEqual([['empty_one', new Map()]]);
         expect((await readNames(database, 'nowhere', 'mig_')).size).toBe(0);
+    });
+});
+
+// M8.5-AC-05, M8.5-AC-06
+describe('What a schema has besides its tables and columns, read from a database', () => {
+    const SHOP = `
+        create table customer (id bigint primary key, name varchar(100) not null, email varchar(255) constraint uq_customer_email unique, level varchar(10) not null default 'NEW');
+        create table orders (id bigint generated always as identity primary key, customer_id bigint not null constraint fk_orders_customer references customer,
+            total_cents bigint not null constraint ck_orders_total check (total_cents >= 0), doubled bigint generated always as (total_cents * 2) stored, note text);
+        create index ix_orders_customer on orders (customer_id);
+        create sequence invoice_number;
+        create view v_orders as select id from orders;
+        create table mig_meta (key text primary key, value text not null);
+        create index mig_ix on mig_meta (value);
+    `;
+
+    test('the constraints of each table by their names, the indexes with their tables, and the sequences; nothing of the ledger', async () => {
+        const objects = await readObjects(await databaseWith(SHOP), 'public', 'mig_');
+
+        expect([...objects.constraints]).toEqual([
+            ['customer', ['customer_pkey', 'uq_customer_email']],
+            ['orders', ['ck_orders_total', 'fk_orders_customer', 'orders_pkey']],
+        ]);
+        expect([...objects.indexes]).toEqual([['customer_pkey', 'customer'], ['ix_orders_customer', 'orders'], ['orders_pkey', 'orders'], ['uq_customer_email', 'customer']]);
+        // The sequence behind an identity column belongs to its column: no statement names it.
+        expect(objects.sequences).toEqual(['invoice_number']);
+    });
+
+    test('the columns of each table that a row must give: mandatory, without a default, not an identity and not computed', async () => {
+        const objects = await readObjects(await databaseWith(SHOP), 'public', 'mig_');
+
+        expect([...objects.mandatory]).toEqual([['customer', ['id', 'name']], ['orders', ['customer_id', 'total_cents']]]);
+    });
+
+    test('an empty schema has none of them', async () => {
+        const objects = await readObjects(await databaseWith('select 1'), 'public', 'mig_');
+
+        expect([[...objects.constraints], [...objects.indexes], objects.sequences, [...objects.mandatory]]).toEqual([[], [], [], []]);
     });
 });
