@@ -207,7 +207,7 @@
     {
       "name": "parts before: the run goes on behind a part that failed",
       "file": "databases/postgresql/src/part-states.ts",
-      "text": "            return { undecided, stopped: { part: index, ...outcome } };",
+      "text": "            return { undecided, failed: [], leftOut, stopped: { part: index, ...outcome } };",
       "replacement": "            continue;",
       "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
     },
@@ -543,8 +543,8 @@
     {
       "name": "names: a part whose condition asks for rows says nothing",
       "file": "cli/src/ls-names.ts",
-      "text": "            return index === undefined ? [] : [note(",
-      "replacement": "            return index !== undefined ? [] : [note(",
+      "text": "            if (!run.undecided.includes(place)) {\n                return [note(part, 'The condition of this part holds in the state before it: the part runs here.')];\n            }",
+      "replacement": "            if (!run.undecided.includes(place)) {\n                return [note(part, 'The condition of this part holds in the state before it: the part runs here.')];\n            }\n            if (place >= 0) {\n                return [];\n            }",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
@@ -1169,15 +1169,15 @@
     {
       "name": "names behind: a run that came to its end has none",
       "file": "databases/postgresql/src/part-states.ts",
-      "text": "return { before, undecided, ...(stopped ? { stopped } : { after }) };",
-      "replacement": "return { before, undecided, ...(stopped ? { stopped } : {}) };",
+      "text": "return { before, undecided, failed, leftOut, ...(stopped ? { stopped } : { after }) };",
+      "replacement": "return { before, undecided, failed, leftOut, ...(stopped ? { stopped } : {}) };",
       "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
     },
     {
       "name": "reached: a part that was not run counts as run",
       "file": "cli/src/ls-names.ts",
-      "text": "const ran = place < last && !run.undecided.includes(place);",
-      "replacement": "const ran = place < last;",
+      "text": "const ran = place < last && !tried && !run.leftOut.includes(place);",
+      "replacement": "const ran = place < last && !tried;",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
@@ -1197,14 +1197,14 @@
     {
       "name": "reached: the part that stopped the run is not reached",
       "file": "cli/src/ls-names.ts",
-      "text": "reached[each.index] &&= ran || place === last;",
-      "replacement": "reached[each.index] &&= ran;",
+      "text": "reached[each.index] &&= ran || tried || place === last;",
+      "replacement": "reached[each.index] &&= ran || tried;",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "reached: every part is reached",
       "file": "cli/src/ls-names.ts",
-      "text": "reached[each.index] &&= ran || place === last;",
+      "text": "reached[each.index] &&= ran || tried || place === last;",
       "replacement": "reached[each.index] &&= true;",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
