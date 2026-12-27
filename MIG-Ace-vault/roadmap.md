@@ -53,14 +53,14 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.16 Corrections after the review of M7.12 to M8.2 | A changed view and what is built on it, messages of `finish` and of the start check, a narrower type in the editor. | done |
 | M7.17 The chart after the report | Names of releases with the fingerprints, the first install in strict mode, an uninstall that leaves nothing; `mig ha enable`; the rename with indexes built without a lock. | done |
 | M7.18 A release with a mistake | The installations that never met the mistake, that were lucky, and that broke; the proof plays the broken one; a set of scenarios on a real server, made to grow. | done |
-| M7.19 Waiting for a run | An instance waits for a run of another by the lock of the run; a run with nothing to do marks nothing. | in work: built; the break series and the workflow are left |
+| M7.19 Waiting for a run | An instance waits for a run of another by the lock of the run; a run with nothing to do marks nothing. | done |
 | M7.20 Tests that follow the change | A small set of tests picked by the change before a commit; everything in the workflow after the push; a limit that counts and does not time. | in work: built; the first numbers of the workflow and the note after two weeks are left |
 | M10.1 Two views of the documentation | The website shows MIG-Ace from the view of the developer and from the view of the host, each in its own words. | the two first pages are written and wait for the review of the owner, question 146 |
 | M8.1 The VS Code extension and the schemas in the project | One extension with the language server, the schemas in `.migace/schemas/`, quick fixes, the simple checks for rolling upgrades. | done; questions 8 and 139 to 141 wait for the owner |
 | M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | done; questions 142 to 145 wait for the owner |
 | M8.3 IntelliJ IDEA | A plugin that brings the same language server; the way is chosen from a comparison first. | in work: the way is chosen, the LSP API of the platform |
 | M8.4 Eclipse | The language server in Eclipse. | after M8.3 |
-| M8.5 The editor after the answers of 27 December | A `when` in the editor, an older or unrelated snippet without a state, no completion in the settings files. | spec written |
+| M8.5 The editor after the answers of 27 December | A `when` in the editor, an older or unrelated snippet without a state, no completion in the settings files. | in work: built but the colours of native SQL and `drop constraint`, which wait for the questions 164 and 165 |
 | M9.1 npm package | `npm install migace` gives the command `mig`. One version for every artifact. | done |
 | M9.2 Start check for Java | A small Maven artifact: an application verifies the fingerprint at its start, or migrates first. | done |
 | M9.3 Gradle plugin | In Kotlin: `check` runs `mig test`, the JAR carries the script. | done |

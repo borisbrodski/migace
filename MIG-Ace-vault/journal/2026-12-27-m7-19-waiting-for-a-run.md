@@ -133,4 +133,4 @@ On Windows the test of a killed runner passed within its wider limit: a PostgreS
 ## Not done
 
 - **Question 163,** what to do about a pooler in transaction mode, waits for the owner.
-- The break files and three more tests came after run 52160951382; the run of that commit is named in the status of the spec when it is green.
+- Nothing else. The break files and three more tests came after run 52160951382; run 52172950865, of the commit `8fa5b9f`, has them and is green on Linux, Windows and macOS. With it the milestone is done.

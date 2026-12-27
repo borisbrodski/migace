@@ -84,3 +84,7 @@ Three series in a copy of the repository, on 27 December: `m8-5-states.json` (11
 - One test came with the series: no index is offered where a new index gets its name.
 
 The entries of `m8-2-names.json` were brought in line with the changed code four times while this was built; each time the small set of `npm run test:change` said so before the commit.
+
+## The workflow
+
+Run 52172950865, of the commit `8fa5b9f`: green on Linux, Windows and macOS, the tests in VS Code included. It has everything of this note.
