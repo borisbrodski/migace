@@ -39,7 +39,7 @@ The project of a scenario is the bookshop with two releases more: 1.3.0, and 1.4
 
 ```yaml
 about: One sentence. It is the first line of the transcript.
-kind: data            # mandatory-rule, unique, check, foreign-key, type, data, expect-rows, configuration or lock
+kind: data            # mandatory-rule, unique, check, foreign-key, type, data, expect-rows, configuration, lock or lost-session
 place: middle         # first, middle, start, finish or without-phases
 repair-kind: edited   # edited, retired, rows-first, two-releases-later or next-release
 ha: true              # a project with rolling upgrades
@@ -54,6 +54,7 @@ mistake:
       to: "  language    varchar(2),\n  copies_for_100 integer,\n"
   fails: { snippet: 20261201-0900-book-copies, part: fill-copies, message: division by zero }
   options: []         # options of the runner for the run that fails, such as a short limit for a lock
+  loses-session: false  # true: the server ends the session of that run while its part waits for the lock of holds
 
 rows:                 # SQL that makes the part fail; an installation that is not lucky has run it
   - insert into book (id, title, author, price_cents, stock) values (900001, 'A free leaflet', 'The bookshop', 0, 100)
@@ -91,6 +92,10 @@ A key that the form does not know, and an installation without an entry, stop th
 - **The proof of the release with the mistake passes.** Otherwise the team would have seen the mistake. `mig test` inserts two rows into every table that a snippet changes: one with a value in every column and one with the mandatory columns only, with the number 1, a text made of the name of the column, and the date 2000-01-01. Your mistake must hide from these and from the rows of the baseline.
 - **The proof of the repair passes,** without a warning about the snippets of the scenario.
 - **The proof of the repair upgrades a broken database:** its report has the steps `broken at <snippet>, part <part>` for the part of `mistake.fails`. A scenario with `repair-kind: next-release` has no repair and no such steps.
+
+## A stop that is no mistake
+
+Two scenarios have no mistake of the team in them, and their installation `broken` is not broken (M7.19): `lock-held`, where the run gives up at a lock after the tries that the host allowed, and `session-lost`, where the server ends the session of the run in the middle of a part. In both, the phase `start` of the next release runs on that installation and goes on at the part that stopped. An installation is broken only by a part whose statement the database refused with an error of its own.
 
 ## The pages of the guide
 

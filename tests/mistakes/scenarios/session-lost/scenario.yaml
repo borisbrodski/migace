@@ -1,0 +1,64 @@
+about: The session of an upgrade is lost in the middle of a part, because the server ends it while the part waits for a table that a long report reads. Nothing is wrong with the snippet; the next release comes.
+kind: lost-session
+place: start
+repair-kind: next-release
+ha: true
+
+mistake:
+  write:
+    migrations/20261201-0900-customer-newsletter.migql.yaml: |
+      migration: 20261201-0900-customer-newsletter
+      uid: 01JM0000000000000000000095
+      doc: A customer can ask for the newsletter.
+
+      parts:
+        - add-newsletter:
+            do: alter table customer add column newsletter boolean
+
+      testdata:
+        - table: customer
+          fill: all
+  change:
+    - file: schema/101-generated.sql
+      from: "  loyalty_level varchar(10)   not null,\n"
+      to: "  loyalty_level varchar(10)   not null,\n  newsletter    boolean,\n"
+  fails: { snippet: 20261201-0900-customer-newsletter, part: add-newsletter, message: waiting for a lock }
+  options: [--param, lock_timeout=300ms, --param, lock_pause=100ms]
+  loses-session: true
+
+holds:
+  - lock table customer in access share mode
+
+repair:
+  write:
+    migrations/20261215-0900-review-helpful.migql.yaml: |
+      migration: 20261215-0900-review-helpful
+      uid: 01JM0000000000000000000096
+      doc: Readers say how helpful a review was.
+
+      parts:
+        - add-helpful:
+            do: alter table review add column helpful integer
+
+      testdata:
+        - table: review
+          fill: all
+  change:
+    - file: schema/101-generated.sql
+      from: "  review_text varchar(2000),\n"
+      to: "  review_text varchar(2000),\n  helpful     integer,\n"
+
+installations:
+  never-there:
+    start: runs
+  lucky:
+    start: runs
+  broken:
+    start: runs
+    says:
+      - "The run before this one ended without a word"
+      - "20261201-0900-customer-newsletter, part add-newsletter: done"
+  repaired-by-hand:
+    start: runs
+  skips:
+    not-played: The session is lost while the release with the mistake runs, and this installation never runs that release.

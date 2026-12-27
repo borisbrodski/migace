@@ -68,6 +68,15 @@ describe('A scenario of a release with a mistake', () => {
             + 'Every scenario says what each installation gets, or why it is not played: not-played: <reason>.');
     });
 
+    // M7.19-AC-12
+    test('may say that the session of the run is lost while its part waits for what another session holds; without such a session that is an error', () => {
+        const lost = WHOLE.map(line => (line.startsWith('  fails:') ? `${line}\n  loses-session: true` : line));
+
+        expect(readScenario('phone', lines(...lost, 'holds:', '  - lock table customer in access share mode')).mistake.losesSession).toBe(true);
+        expect(readScenario('phone', lines(...WHOLE)).mistake.losesSession).toBe(false);
+        expect(() => readScenario('phone', lines(...lost))).toThrow('mistake.loses-session needs holds: the session of the run is ended while its part waits for the lock that another session holds.');
+    });
+
     test('names a kind of mistake, a place and a kind of repair of the lists of the spec', () => {
         const with_ = (line: string, other: string) => lines(...WHOLE.map(each => (each.startsWith(line) ? other : each)));
 

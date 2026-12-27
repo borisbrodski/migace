@@ -6,7 +6,7 @@ import { parse } from 'yaml';
  */
 
 /** The kinds of mistake of M7.18-AC-02. */
-export const KINDS = ['mandatory-rule', 'unique', 'check', 'foreign-key', 'type', 'data', 'expect-rows', 'configuration', 'lock'] as const;
+export const KINDS = ['mandatory-rule', 'unique', 'check', 'foreign-key', 'type', 'data', 'expect-rows', 'configuration', 'lock', 'lost-session'] as const;
 /** Where the part with the mistake stands, M7.18-AC-03. */
 export const PLACES = ['first', 'middle', 'start', 'finish', 'without-phases'] as const;
 /** The kinds of repair of M7.18-AC-04. */
@@ -41,8 +41,11 @@ export interface Scenario {
     repairKind: typeof REPAIRS[number];
     /** Whether the project upgrades while its application runs. */
     ha: boolean;
-    /** `options` are options of the runner for the run of the release with the mistake, such as a short limit for a lock. */
-    mistake: Files & { fails: { snippet: string, part: string, message: string }, options: string[] };
+    /**
+     * `options` are options of the runner for the run of the release with the mistake, such as a short limit for a lock.
+     * With `losesSession` the server ends the session of that run while its part waits for what the session of `holds` has.
+     */
+    mistake: Files & { fails: { snippet: string, part: string, message: string }, options: string[], losesSession: boolean };
     /** The statements that give an installation the rows, or the configuration, on which the part fails. */
     rows: string[];
     /** Statements of a session that stays open, in one transaction, while the release with the mistake runs on the installation where it fails. */
@@ -76,7 +79,10 @@ export function readScenario(name: string, text: string): Scenario {
         refuse(`installations has no entry for ${missing.join(', ')}. Every scenario says what each installation gets, or why it is not played: not-played: <reason>.`);
     }
     const mistake = (written.mistake ?? {}) as Written;
-    known(mistake, ['write', 'change', 'fails', 'options'], 'mistake', 'mistake', refuse);
+    known(mistake, ['write', 'change', 'fails', 'options', 'loses-session'], 'mistake', 'mistake', refuse);
+    if (mistake['loses-session'] === true && ((written.holds ?? []) as string[]).length === 0) {
+        refuse('mistake.loses-session needs holds: the session of the run is ended while its part waits for the lock that another session holds.');
+    }
     return {
         name,
         about: String(written.about ?? refuse('about is missing: one sentence that says what the scenario shows.')),
@@ -84,7 +90,7 @@ export function readScenario(name: string, text: string): Scenario {
         place: one('place', PLACES, 'places of a mistake'),
         repairKind: one('repair-kind', REPAIRS, 'kinds of repair'),
         ha,
-        mistake: { ...filesOf(mistake), fails: (mistake.fails ?? refuse('mistake.fails is missing: the snippet, the part and a piece of the message of the database.')) as Scenario['mistake']['fails'], options: (mistake.options ?? []) as string[] },
+        mistake: { ...filesOf(mistake), fails: (mistake.fails ?? refuse('mistake.fails is missing: the snippet, the part and a piece of the message of the database.')) as Scenario['mistake']['fails'], options: (mistake.options ?? []) as string[], losesSession: mistake['loses-session'] === true },
         rows: (written.rows ?? []) as string[],
         holds: (written.holds ?? []) as string[],
         byHand: (written['by-hand'] ?? []) as string[],

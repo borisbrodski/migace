@@ -197,8 +197,9 @@ A migration sometimes has to wait: another session holds a lock on the table it 
 | Parameter | Meaning | Default |
 |---|---|---|
 | `lock_timeout` | How long one wait for a lock may take | a few seconds |
-| `lock_attempts` | How often a statement is tried again | enough for about fifteen minutes in all |
+| `lock_attempts` | How often a statement is tried again before the run gives up | no limit: waiting for a lock is no failure |
 | `lock_pause` | The pause between two attempts | a few seconds |
+| `lock_report` | How often a step that waits for a lock says so | once a minute |
 | `statement_timeout` | How long one statement may run | no limit |
 
 The value `0` means no limit.

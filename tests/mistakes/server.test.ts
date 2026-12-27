@@ -137,6 +137,32 @@ function madeFor(scenario: Scenario) {
 }
 
 /**
+ * M7.19-AC-12: the server ends the session of a run, in the middle of a part. The part has begun and waits for the lock
+ * that `holder` has; then every other session on the database is ended, as a server does that is restarted or an
+ * administrator who clears sessions away.
+ */
+async function sessionLostAt(database: string, part: string, holder: Awaited<ReturnType<typeof connect>>): Promise<void> {
+    const watcher = await connect(database);
+    try {
+        const began = Date.now();
+        // The part has begun when a session of the database waits for a lock: only the run asks for one. What the part
+        // writes into the ledger is not seen from here, because the tries of a step are one transaction.
+        while ((await watcher.query("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rowCount === 0) {
+            if (Date.now() - began > 60_000) {
+                throw new Error(`The run did not reach the part ${part} within a minute.`);
+            }
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        // Long enough for the first try to give up: the run has said that it waits, and asks again.
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        const holderPid = (await holder.query('select pg_backend_pid() as pid')).rows[0].pid as number;
+        await watcher.query('select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and pid <> $1', [holderPid]);
+    } finally {
+        await watcher.end();
+    }
+}
+
+/**
  * Brings a database to what the installation is before the release with the repair comes. `serving` is the release
  * whose instances run on it: the one before the mistake, or the one with the mistake where its phase finish has begun.
  */
@@ -164,7 +190,11 @@ async function installationOf(kind: Installation, scenario: Scenario, project: P
     for (const step of steps) {
         // From the phase finish on, the instances of the release before do not start any more: those of the release with the mistake serve.
         serving = step.includes('finish') ? project.R : serving;
-        const ran = await runner(transcript, database, project.R, ...scenario.mistake.options, ...step);
+        const running = runner(transcript, database, project.R, ...scenario.mistake.options, ...step);
+        if (scenario.mistake.losesSession && holder !== undefined) {
+            await sessionLostAt(database, fails.part, holder);
+        }
+        const ran = await running;
         if (ran.code !== 0) {
             failed = ran;
             break;

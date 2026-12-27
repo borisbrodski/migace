@@ -55,9 +55,14 @@ You then have two ways.
 
 ## If nothing was wrong with your rows
 
-A step can also stop because another session held a lock for too long, or because the connection to the database was lost. Then nothing has to be repaired. Run the same script again, as you started it: it goes on at the step that stopped.
+A run can also stop although no step failed. Then nothing has to be repaired, and the database is not counted as one where an upgrade failed.
 
-The rest of this page is for the other case: you leave that release out and take a later one.
+- **Another session holds a table.** A step that needs a table waits for it. It never makes the application wait behind it: it asks for the table for a few seconds, gives up, pauses and asks again. It says so when it starts to wait, with the session that holds the table, and then once a minute. By default it does this for as long as it takes. If you gave the run a limit, `--param lock_attempts=<number>`, it ends when the limit is reached and says `Nothing is wrong with the database: start the same run again when the table is free.`
+- **The run ended without a word.** The connection to the database was lost, or the process of the runner was stopped. The step that was in work is rolled back by the database.
+
+In both cases, run a script again: the same one, or the one of a later release, with the application running as always. It goes on at the step that stopped. After a run that ended without a word it says so in its first line.
+
+The rest of this page is for the other case: a step failed, you leave that release out and take a later one.
 
 ## The upgrade to the release with the repair
 
@@ -70,12 +75,10 @@ If you start the next upgrade as you always do, with the application running, th
 <!-- scenario divide-by-zero: broken -->
 ```text
 $ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main --url jdbc:postgresql://db.example.org:5432/bookshop --user bookshop --phase start migration-script-pg.sql
-FAILED: The upgrade of this database to another release failed and was not repaired: 20261201-0900-book-copies, part fill-copies failed on 2026-12-02 03:12 UTC, in a run of the script 1.5.0 (s1:27a78966…). A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase. Or, if what stopped that run is gone, finish the upgrade to that release with its own script first.
+FAILED: The upgrade of this database to another release failed and was not repaired: 20261201-0900-book-copies, part fill-copies failed on 2026-12-02 03:12 UTC, in a run of the script 1.5.0 (s1:27a78966…). A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase.
 ```
 
 This is on purpose. A database on which an upgrade stopped half-way is in a state that no release has. Nobody tested an upgrade from it with an application running at the same time. So MIG-Ace does not try, and changes nothing.
-
-The last sentence of the message is the way of the section before: if a lock or a lost connection stopped the run, finish the upgrade to that release with the script of that release. After it, this upgrade runs as usual.
 
 ### 2. Stop the application and run the script in one go
 
