@@ -153,6 +153,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 138 (a) A pod that a host started | Left to the page: who does every step by hand also removes the pod by hand. |
 | By hand, without Kubernetes | Doing it by hand can be just a command on a command line, with no Kubernetes involved. The documentation says so. The command gets a nice, modern way to be configured: the address of the database, the user, tokens and the like. |
 
+| 140 The start of the extension | (b) for now: the language server starts with the first snippet, and the time that was measured is acceptable. The test keeps its limit on Linux and Windows and a higher one on the macOS computers of the workflow. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
