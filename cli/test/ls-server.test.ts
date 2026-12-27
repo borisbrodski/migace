@@ -104,6 +104,30 @@ describe('A language server that shows the findings of mig compile', () => {
         expect((await shown(widening, messages => messages.length > 0)).join()).toMatch(/go for a time/);
     }, 60_000);
 
+    // M8.5-AC-04: the language server is for snippets. In the settings files an editor completes from the schemas of the
+    // project with its YAML support; this server offers nothing there, also when an editor opens such a file with it.
+    test('offers no completion and no hover in migace.yaml and the other settings files, and still shows a refusal of the project there', async () => {
+        const folder = bookshopCopy();
+        const { editor, shown } = await editorWith(new ProjectsOfAnEditor(PGLITE, quiet()), folder);
+        const at = (file: string) => ({ textDocument: { uri: uriOfFile(file) }, position: { line: 0, character: 0 } });
+
+        for (const name of ['migace.yaml', 'migace.local.yaml', 'releases/1.2.0.yaml']) {
+            const file = path.join(folder, name);
+            const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : 'llm:\n  endpoint: http://localhost:1\n';
+            // An editor that is set up to send every YAML file to this server.
+            await editor.sendNotification('textDocument/didOpen', { textDocument: { uri: uriOfFile(file), languageId: 'yaml', version: 1, text } });
+
+            const completion = await editor.sendRequest('textDocument/completion', at(file)) as { items: unknown[] } | unknown[] | null;
+            expect(Array.isArray(completion) ? completion : completion?.items ?? [], name).toEqual([]);
+            expect(await editor.sendRequest('textDocument/hover', at(file)), name).toBeNull();
+        }
+
+        const projectFile = path.join(folder, 'migace.yaml');
+        fs.writeFileSync(projectFile, 'dialects: [postgresql]\nledger:\n  prefix: Mig\n');
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(projectFile), type: 2 }] });
+        expect(await shown(projectFile, messages => messages.length > 0)).toEqual(['ledger.prefix takes the start of a name: small letters, digits and _, and no digit first.']);
+    }, 60_000);
+
     test('the start that mig ls uses does the same over two streams that it is given', async () => {
         const folder = bookshopCopy();
         const file = path.join(folder, 'migrations', '20261206-0900-order-total.migql.yaml');

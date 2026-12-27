@@ -65,10 +65,10 @@ Colours, grey text and progress are standard parts of the language server protoc
 - **It is kept on your disk,** in `.migace/state/` of the project. The folder keeps itself out of git. The next start of the editor restores the state and builds nothing. The folder holds the newest four states.
 - **The states form one chain.** The state before a later snippet is the state before an earlier one and the parts between them. So when you move on to another snippet, the editor goes on from the state it has, and the baseline alone is kept as a state of its own: its dump is loaded once, whatever changes in the snippets.
 - **A part that cannot run leaves the state as it was.** That is a part that does not parse yet, a part that fails for another reason than a name, and a native part for another database. The parts behind it are still completed, from the state before it, and one note at the part says that the names behind it are not checked.
-- **A part with `when` runs when its condition holds.** A condition that asks for rows, such as `table orders has rows`, has no answer in a database without rows: the part is not run, and a note says that its names are not checked.
+- **A part with `when` is edited like any other.** A condition about the structure, such as `column orders.status exists`, is answered from the state before the part: the part runs or is left out, and a part that is left out is grey. A condition that asks for rows, such as `table orders has rows`, has no answer in a database without rows. Such a part is checked as one that runs: its names are checked and completed against the state before it. What it changes is not there for the parts behind it, and for every later snippet. A note at the part says in one sentence which of these the editor took.
 - **With [rolling upgrades](/docs/zero-downtime/),** a part of the phase `start` still sees what the `finish` parts of earlier snippets of the same release will remove, and a part of the phase `finish` does not.
 - **An edit can break a later snippet.** When you rename a column that a snippet behind yours still uses, the error belongs to that snippet. A second after you stop typing, the editor runs on through the snippets behind yours and shows the first part that fails, in the file of its snippet. That file does not have to be open: it is marked in the list of problems and in the explorer. Mend your edit and the mark is gone.
-- **A snippet that the baseline has already run** has no state before it. Its names are not checked: it is grey when you stay on it, and the tooltip of the status bar says why.
+- **Three kinds of snippet get the basic support, and no state is built for them:** a snippet that the newest baseline has already run, a snippet in the archive, and a file `*.migql.yaml` that lies outside the folder of the snippets of the project. They keep the grammar, the keys, the actions and functions, the findings that need no database, and the quick fixes for `uid`, `former-names` and `changed`. They get nothing that needs the names of tables and columns: no suggestion, no warning, no hover, no quick fix and no colour of that kind. The text is grey when you stay on it, and the status bar says why in a few words.
 
 ### Switching it off
 
@@ -155,6 +155,12 @@ migration: 20260309-1400-review-table
 ```
 
 The path is relative to the file. The YAML support of VS Code, IntelliJ IDEA, Neovim and others reads this line. Add it yourself to a snippet you write by hand, and to `migace.yaml` with `$schema=.migace/schemas/migace.schema.json`.
+
+## The settings files
+
+The language server of MIG-Ace is for snippets, the files `*.migql.yaml`. It offers no completion and no hover in `migace.yaml`, `migace.local.yaml`, a release file or any other YAML file, and the extension does not start for a YAML file that is no file of MIG-Ace.
+
+Completion and hover in the settings files come from the JSON Schemas of the project and the YAML support of your editor, as the section before says. One thing the language server does for the project file: when you save a `migace.yaml` that the commands would refuse, the refusal is shown in the file, with the text of the commands.
 
 ## How it is built
 

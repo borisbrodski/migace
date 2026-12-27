@@ -40,6 +40,15 @@ export function startServer(input: NodeJS.ReadableStream = process.stdin, output
     const connection = createConnection(ProposedFeatures.all, input, output, {
         messageStrategy: {
             handleMessage(message, next) {
+                // This server is for snippets. What an editor sends about another file, such as migace.yaml, is not
+                // taken in: a question gets the answer "nothing", and a notice that the file was opened or changed is dropped.
+                const other = otherFileOf(message);
+                if (other === 'asked') {
+                    return next({ ...message, method: NOTHING } as typeof message);
+                }
+                if (other === 'told') {
+                    return;
+                }
                 const file = fileAskedAbout(message);
                 if (file !== undefined) {
                     seen.last = file;
@@ -49,6 +58,7 @@ export function startServer(input: NodeJS.ReadableStream = process.stdin, output
             },
         },
     });
+    connection.onRequest(NOTHING, () => null);
     const services = createMigqlServices({ connection, ...NodeFileSystem });
     services.migql.validation.EditorChecks.enabled = true;
     SEEN.set(services, seen);
@@ -58,6 +68,22 @@ export function startServer(input: NodeJS.ReadableStream = process.stdin, output
     });
     startLanguageServer(services.shared);
     return services;
+}
+
+/** The method under which a question about a file that is no snippet is answered: with nothing. */
+const NOTHING = 'migace/nothing';
+
+/**
+ * Whether a message is about one document that is no snippet: a question (`asked`) or a notice (`told`). A message
+ * about files on the disk, such as a saved migace.yaml, names no document and is none of the two.
+ */
+function otherFileOf(message: object): 'asked' | 'told' | undefined {
+    const { id, method, params } = message as { id?: unknown, method?: unknown, params?: { textDocument?: { uri?: unknown } } };
+    const uri = params?.textDocument?.uri;
+    if (typeof method !== 'string' || typeof uri !== 'string' || uri.toLowerCase().endsWith('.migql.yaml')) {
+        return undefined;
+    }
+    return id !== undefined ? 'asked' : 'told';
 }
 
 /** The file of a question that the editor asks about one file. What it only reports, such as an edit, is no question. */
