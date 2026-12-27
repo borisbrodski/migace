@@ -692,8 +692,11 @@ class MainCommandsTest {
         out.reset();
         driver.database.ledger = "no ledger";
         assertEquals(0, run("status", "--connection", "staging"), errors());
-        assertTrue(printed().contains(NL + "It has no ledger of MIG-Ace: no script of MIG-Ace has run in this schema." + NL), printed());
-        assertTrue(printed().endsWith("A full run has 2 parts to run:" + NL + "  a, part p" + NL + "  a, part q" + NL), printed());
+        // Tables of somebody else: the script refuses such a schema and changes nothing there, so no part is one to run.
+        assertTrue(printed().endsWith("It has no ledger of MIG-Ace: no script of MIG-Ace has run in this schema." + NL
+            + "The script migration-script-pg.sql is 1.5.0 (" + NEW + ")." + NL
+            + "It does not run here: a schema with objects and no ledger is not one of MIG-Ace, and a run changes nothing in it." + NL), printed());
+        assertEquals(Collections.emptyList(), driver.database.sent);
     }
 
     // M9.6-AC-08

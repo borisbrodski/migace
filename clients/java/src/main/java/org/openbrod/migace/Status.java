@@ -78,8 +78,9 @@ final class Status {
                         + (held.ledger.equals("no usage") ? "no usage on the schema." : "no select on the table " + table + "."));
                     return 1;
                 }
-                // On an empty database an install builds the schema and records every part: none of them is one to run.
-                if (query != null && !held.ledger.equals("empty")) {
+                // Only a schema with a ledger has parts to run. On an empty one an install builds the schema and records every part,
+                // and a schema with objects and no ledger is refused by the script.
+                if (query != null && held.ledger.equals("there")) {
                     parts = new ArrayList<>();
                     try (Statement statement = connection.createStatement()) {
                         statement.execute(query);
@@ -160,6 +161,10 @@ final class Status {
         out.println("The script " + script.getFileName() + " is " + file.shown(file.fingerprint) + ".");
         if (held.ledger.equals("empty")) {
             out.println("An install builds the schema of this script. No part runs then: each is recorded as included.");
+            return;
+        }
+        if (!held.ledger.equals("there")) {
+            out.println("It does not run here: a schema with objects and no ledger is not one of MIG-Ace, and a run changes nothing in it.");
             return;
         }
         if (parts == null) {

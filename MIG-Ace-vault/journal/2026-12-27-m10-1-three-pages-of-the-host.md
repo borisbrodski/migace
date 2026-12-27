@@ -1,0 +1,50 @@
+---
+type: journal
+date: 2026-12-27
+---
+
+# M10.1: three more pages of the host, written from a real run
+
+After M9.6 the runner has commands that a host can type, and a test that types them on a real PostgreSQL. So three pages of the path of the host could be written from what really happens:
+
+| Page | File |
+|---|---|
+| The first install | `website/src/pages/docs/host/first-install.md` |
+| An upgrade with the application stopped | `website/src/pages/docs/host/upgrade-stopped.md` |
+| An upgrade without downtime | `website/src/pages/docs/host/upgrade-without-downtime.md` |
+
+With "Upgrading from a command line" (M9.6) and "An upgrade failed" (M7.18) the path of the host now has eight pages. Its order in the navigation: the first page, the command line, the first install, the upgrade with the application stopped, the upgrade without downtime, Kubernetes, OpenShift, an upgrade that failed. The command line stands before the three pages that use it; M10.1-AC-02 lists "every step by hand" later, and M9.6-AC-15 asks for the command line as the first of the ways by hand, before the cluster.
+
+## How the pages stay true (M10.1-AC-05)
+
+The criterion asks that every command and message on a page of the host is real, with the texts of messages taken from the code by the build of the website. What is built is another way to the same end: a block of a page that a run stands behind has the comment `<!-- from the run of the download -->` before it, and `tests/samples/runner-download.test.ts`, which runs in the workflow on the three systems, finds the command of every such block among the commands that it typed and the lines of the block in what that command printed, in their order. 25 blocks of four pages are held this way. The address of the database, its user, the name of the connection, the folder and the digits of a fingerprint may differ.
+
+A page that goes out of step fails that test, as the build of the website would. A message is still typed once, by the one who writes the page. Whether that is enough for the criterion is a question for the owner: question 158.
+
+## What the run found, while the pages were written
+
+Each was seen in the transcript before it was written into a page:
+
+- **A schema with tables of somebody else:** `status` listed the steps of the script as "to run" there. The script refuses such a schema and changes nothing in it. `status` says that now, lists no step and sends no query.
+- **Between the two phases both versions pass their check.** The test asks with the files of the new release and with the script of the release before.
+- **After the phase `finish` the version before is shut out.** Its check fails. Its message ends with "Run the migration script of this build first.", which is the wrong advice for an older build on a newer database: its script changes nothing there. The check knows only the fingerprint of its own build, so it cannot tell older from newer. Not changed; question 159.
+
+## Left for M10.1
+
+The pages of the path that do not exist yet: a database that is older than the oldest release the script supports; the messages of the runner and of the check, each with what to do; the rights in the database and in the cluster as a page of its own (they are a section of the first page today); the settings of the chart as a page of its own (a section of the Kubernetes page today); and the developer's page for the Helm chart.
+
+## The start of the extension on macOS, after question 140 was closed
+
+Question 140 was closed on 2026-12-27: the limits of the test stay, 2 seconds on Linux and Windows and 4 on macOS, because the measured time was acceptable. The times it was decided on were 1.9 and 2.5 seconds on macOS. In the seven runs of the workflow from 2026-12-25 to 2026-12-27 the same test measured on macOS:
+
+| Run of the commit | Start of the extension on macOS |
+|---|---|
+| `95940b2` | 2,808 ms |
+| `a802c99` | 4,518 ms, failed |
+| `e3fb398` | 1,125 ms |
+| `9e73889` | 5,711 ms, failed |
+| `bc4fea2` | 1,958 ms |
+| `a06aabc` | 1,993 ms |
+| `87d6e70` | 5,128 ms, failed |
+
+Three of seven are over the limit, with no change of the extension or of the language server between them. On Linux and Windows the test passed in every one of these runs. The job was run again each time and passed then. The limit was not changed, because it is decided; the numbers go back to the owner as question 160.

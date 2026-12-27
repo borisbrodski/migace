@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { startTemporaryServer, type TemporaryServer } from '@openbrod/migace-postgresql';
 import { entriesOf, MAVEN_VERSION, ROOT, STAGING, VERSION } from './support.js';
@@ -36,10 +37,10 @@ function done(program: string, args: string[], cwd: string): string {
     return out;
 }
 
-/** The page of the host that shows these commands, and its blocks that a run stands behind: each has the comment before it. */
-const PAGE = path.join(ROOT, 'website/src/pages/docs/host/command-line.md');
-const blocksOfThePage = (): string[] => (fs.existsSync(PAGE)
-    ? [...fs.readFileSync(PAGE, 'utf8').matchAll(/<!-- from the run of the download -->\n```text\n([^]*?)\n```/g)].map(([, text]) => text) : []);
+/** The pages of the host that show these commands, and their blocks that a run stands behind: each has the comment before it. */
+const PAGES = path.join(ROOT, 'website/src/pages/docs/host');
+const blocksOfThePages = (): Array<{ page: string, text: string }> => (fs.existsSync(PAGES) ? fs.readdirSync(PAGES).filter(name => name.endsWith('.md')).sort() : [])
+    .flatMap(page => [...fs.readFileSync(path.join(PAGES, page), 'utf8').matchAll(/<!-- from the run of the download -->\n```text\n([^]*?)\n```/g)].map(([, text]) => ({ page, text })));
 
 /**
  * A line of the page or of the transcript without what differs between the page and a run: the address of the database,
@@ -47,7 +48,10 @@ const blocksOfThePage = (): string[] => (fs.existsSync(PAGE)
  */
 const withoutTheRun = (line: string) => line
     .replace(/jdbc:postgresql:\/\/[^\s,]+/g, 'jdbc:…').replace(/\bs1:[0-9a-f]+…?/g, 's1:…')
-    .replace(/as the user [^\s.]+\./, 'as the user ….').replace(/[^\s]*migace-runner-[^/\\\s]+[/\\]migace-runner\.yaml/g, '…/migace-runner.yaml').trimEnd();
+    .replace(/as the user [^\s.]+\./, 'as the user ….').replace(/[^\s]*migace-runner-[^/\\\s]+[/\\]migace-runner\.yaml/g, '…/migace-runner.yaml')
+    // The name of the connection and the folder of a script that is named are those of the page or of the test.
+    .replace(/--connection \S+/, '--connection …').replace(/the connection "[^"]+"/, 'the connection "…"').replace(/ \S*[/\\]migration-script-pg\.sql$/, ' …/migration-script-pg.sql')
+    .replace(/of the database \S+ is empty/, 'of the database … is empty').trimEnd();
 
 describe('The download of the runner on a real PostgreSQL', () => {
     let server: TemporaryServer;
@@ -189,6 +193,9 @@ describe('The download of the runner on a real PostgreSQL', () => {
         const between = runner('status', '--connection', 'production');
         expect(between.out).toMatch(/An upgrade to 1\.1\.0 \(s1:[0-9a-f]{64}\) is started and not finished\./);
         expect(between.out).toContain('No part is left to run. The phase finish has not run yet: it marks the database as finished at this release.');
+        // Between the phases both versions of the application pass their check: the new one, and the one before with the files of its own release.
+        expect(runner('check', '--connection', 'production').code).toBe(0);
+        expect(runner('check', '--connection', 'production', path.join(scripts.first, 'migration-script-pg.sql')).code).toBe(0);
 
         const finished = runner('finish', '--connection', 'production', '--yes');
         expect(finished.code, finished.err + finished.out).toBe(0);
@@ -199,17 +206,60 @@ describe('The download of the runner on a real PostgreSQL', () => {
         expect(state.database.phase).toBe(`finished ${state.script.fingerprint}`);
         expect(state.parts.filter(part => part.state === 'to run' || part.state === 'failed')).toEqual([]);
         expect(runner('check', '--connection', 'production').code).toBe(0);
+        // After the phase finish the version before is shut out: its check, with the files of its own release, fails.
+        const shutOut = runner('check', '--connection', 'production', path.join(scripts.first, 'migration-script-pg.sql'));
+        expect(shutOut.code, shutOut.out + shutOut.err).toBe(1);
+    });
+
+    // M10.1-AC-02, M10.1-AC-05: what the pages of the host about an upgrade with the application stopped show.
+    test('an upgrade with the application stopped is one run, a second run finds nothing to do, and a database of somebody else is left alone', async () => {
+        await server.createDatabase('bookshop_stopped');
+        await server.createDatabase('of_somebody_else');
+        const { host, port, user } = server.connection('bookshop_stopped');
+        fs.appendFileSync(path.join(home, 'migace-runner.yaml'), `  stopped:\n    url: jdbc:postgresql://${host}:${port}/bookshop_stopped\n    user: ${user}\n`
+            + `  other:\n    url: jdbc:postgresql://${host}:${port}/of_somebody_else\n    user: ${user}\n`);
+        give(scripts.first);
+        expect(runner('migrate', '--connection', 'stopped', '--install', '--yes').code).toBe(0);
+        give(scripts.second);
+
+        const upgraded = runner('migrate', '--connection', 'stopped', '--yes');
+
+        expect(upgraded.code, upgraded.err + upgraded.out).toBe(0);
+        expect(upgraded.out).toContain('20261222-1051-book-language, part book-add-column-language: done');
+        // One run does both phases: the database is finished at the release, and its application passes its check.
+        expect(runner('status', '--connection', 'stopped').out).toMatch(/It is finished at 1\.1\.0 \(s1:[0-9a-f]{64}\)\.\n.*\nNothing is left to run\./);
+        const again = runner('migrate', '--connection', 'stopped', '--yes');
+        expect(again.code).toBe(0);
+        expect(again.out).toMatch(/The database is up to date: s1:[0-9a-f]{64}\./);
+
+        // A database that has tables and no ledger of MIG-Ace: nothing of the script is run there, with or without --install.
+        const client = new pg.Client(server.connection('of_somebody_else'));
+        await client.connect();
+        await client.query('create table inventory (id integer primary key)');
+        await client.end();
+        const status = runner('status', '--connection', 'other');
+        expect(status.out).toContain('It has no ledger of MIG-Ace: no script of MIG-Ace has run in this schema.');
+        expect(status.out).toContain('It does not run here: a schema with objects and no ledger is not one of MIG-Ace, and a run changes nothing in it.');
+        expect(status.out).not.toContain('to run');
+        for (const options of [['--yes'], ['--install', '--yes']]) {
+            const refused = runner('migrate', '--connection', 'other', ...options);
+            expect(refused.code, refused.err + refused.out).toBe(1);
+        }
+        const still = new pg.Client(server.connection('of_somebody_else'));
+        await still.connect();
+        expect((await still.query("select tablename from pg_tables where schemaname = 'public' order by 1")).rows).toEqual([{ tablename: 'inventory' }]);
+        await still.end();
     });
 
     // M9.6-AC-15: the commands of the page are run here, and what the page shows is what they printed.
-    test.runIf(blocksOfThePage().length > 0)('the page of the host shows commands of this run with lines that they printed, in their order', () => {
-        const blocks = blocksOfThePage();
+    test.runIf(blocksOfThePages().length > 0)('the pages of the host show commands of this run with lines that they printed, in their order', () => {
+        const blocks = blocksOfThePages();
         expect(blocks.length).toBeGreaterThanOrEqual(7);
-        for (const block of blocks) {
-            const [command, ...lines] = block.split('\n').map(withoutTheRun);
+        for (const { page, text } of blocks) {
+            const [command, ...lines] = text.split('\n').map(withoutTheRun);
             // A command may be typed several times in a run, such as status: one of the times must have printed these lines.
-            const printed = transcript.filter(entry => entry.split('\n')[0] === command).map(entry => entry.split('\n').slice(1).map(withoutTheRun));
-            expect(printed.length, `the run typed no "${command}"`).toBeGreaterThan(0);
+            const printed = transcript.filter(entry => withoutTheRun(entry.split('\n')[0]) === command).map(entry => entry.split('\n').slice(1).map(withoutTheRun));
+            expect(printed.length, `${page}: the run typed no "${command}"`).toBeGreaterThan(0);
             const found = printed.some(said => {
                 let from = 0;
                 return lines.every(line => {
@@ -218,7 +268,7 @@ describe('The download of the runner on a real PostgreSQL', () => {
                     return at >= 0;
                 });
             });
-            expect(found, `no run of "${command}" printed these lines in this order:\n${lines.join('\n')}\n\nIt printed:\n${printed.map(said => said.join('\n')).join('\n--\n')}`).toBe(true);
+            expect(found, `${page}: no run of "${command}" printed these lines in this order:\n${lines.join('\n')}\n\nIt printed:\n${printed.map(said => said.join('\n')).join('\n--\n')}`).toBe(true);
         }
     });
 });

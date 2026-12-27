@@ -12,7 +12,8 @@ This table lists every topic that both views have, with its two pages. A test, `
 | Topic | The developer's page | The host's page |
 |---|---|---|
 | The whole path | [Writing migrations](/docs/developer/) | [What MIG-Ace does to your database](/docs/host/) |
-| An upgrade without downtime | [Zero-downtime changes](/docs/zero-downtime/) | [Rolling upgrades in Kubernetes](/docs/host/kubernetes/) |
+| An upgrade without downtime | [Zero-downtime changes](/docs/zero-downtime/) | [An upgrade without downtime](/docs/host/upgrade-without-downtime/) |
+| A new database | [New and existing databases](/docs/first-run/) | [The first install](/docs/host/first-install/) |
 | Running the script on a database | [Running migrations](/docs/running-migrations/) | [Upgrading from a command line](/docs/host/command-line/) |
 | A release with a mistake | [A release shipped a mistake](/docs/shipped-a-mistake/) | [An upgrade failed](/docs/host/upgrade-failed/) |
 

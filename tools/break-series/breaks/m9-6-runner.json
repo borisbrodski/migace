@@ -152,9 +152,9 @@
       "replacement": "Arrays.asList(\"sslmode=prefer\", \"sslmode=require\", \"sslmode=verify-ca\", \"sslmode=verify-full\").contains(mode)"
     },
     {
-      "name": "status: the query is sent to an empty database",
+      "name": "status: the query is sent to a database without a ledger",
       "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
-      "text": "                if (query != null && !held.ledger.equals(\"empty\")) {",
+      "text": "                if (query != null && held.ledger.equals(\"there\")) {",
       "replacement": "                if (query != null) {"
     },
     {
@@ -198,6 +198,12 @@
       "file": "clients/java/src/main/java/org/openbrod/migace/SmallYaml.java",
       "text": "                } else if (sign == quote) {\n                    return value.toString();",
       "replacement": "                } else if (sign == quote || sign == '#') {\n                    return value.toString();"
+    },
+    {
+      "name": "status: a schema of somebody else is said to have parts to run",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "        if (!held.ledger.equals(\"there\")) {\n            out.println(\"It does not run here:",
+      "replacement": "        if (false) {\n            out.println(\"It does not run here:"
     }
   ]
 }
