@@ -67,17 +67,15 @@ Whether the application's own user may change the schema is your choice. Both wa
 These pages follow, in this order. Each is written for you, and none sends you to a page for developers to understand a step.
 
 1. **What MIG-Ace does to a database, and what it never does.** This page.
-2. **The first install,** into an empty database.
-3. **An upgrade with the application stopped.**
-4. **An upgrade without downtime:** its two steps, `start` and `finish`, and who decides when each of them runs.
-5. **In a cluster:** the three ways to run `start`, and two ready sets of values, one that automates and one that leaves every step to you.
-6. **Every step by hand.**
-7. **After a failed run:** what it leaves, and how to go on.
-8. **A database that is older than the oldest release the script supports.**
-9. **The messages** of the runner and of the check at the start of the application, each with what to do.
-10. **The rights** in the database and in the cluster.
-11. **OpenShift.**
-12. **The settings of the connection** that an application needs when it is upgraded without downtime.
+2. **[Upgrading from a command line](/docs/host/command-line/):** the runner, the file with your databases, and where a password comes from. The pages after it use these commands.
+3. **[The first install](/docs/host/first-install/),** into an empty database.
+4. **[An upgrade with the application stopped](/docs/host/upgrade-stopped/).**
+5. **[An upgrade without downtime](/docs/host/upgrade-without-downtime/):** its two steps, `start` and `finish`, and who decides when each of them runs.
+6. **[In a cluster](/docs/host/kubernetes/):** the three ways to run `start`, and two ready sets of values, one that automates and one that leaves every step to you.
+7. **[OpenShift](/docs/host/openshift/).**
+8. **[An upgrade failed](/docs/host/upgrade-failed/):** what it leaves, and how to go on.
+
+Not written yet: a database that is older than the oldest release the script supports; the messages of the runner and of the check at the start of the application, each with what to do; the rights in the database and in the cluster, as a page of their own; and the settings of the connection that an application needs when it is upgraded without downtime.
 
 ## From the other side
 
