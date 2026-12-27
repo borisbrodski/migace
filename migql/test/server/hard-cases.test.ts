@@ -9,6 +9,9 @@ const { bookshop, connect, run, rows, model, server } = useServer();
 
 const sleep = (milliseconds: number) => new Promise(resolve => setTimeout(resolve, milliseconds));
 
+/** M7.19-AC-06: what a run says first when the run before it left its row as running: the lock is free, so that run is over. */
+const DIED = 'The run before this one ended without a word: its session was lost, its process was stopped, or it failed where it could record nothing. This run goes on where it stopped.';
+
 /** Every step of every part that the ledger knows, with the number of its successful rows. */
 const doneRows = (database: string) => rows(database,
     "select snippet_name, part, step, count(*) filter (where state = 'done')::integer as done from mig_part_run group by 1, 2, 3 order by 1, 2, 3");
@@ -128,7 +131,7 @@ describe('A run whose connection is closed', () => {
 
         await killer.query('update orders set total_cents = 1 where id = 3');
         expect(await run(database, script)).toEqual([
-            '20260302-0900-a, part before: already done', '20260302-0900-a, part long: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.',
+            DIED, '20260302-0900-a, part before: already done', '20260302-0900-a, part long: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.',
         ]);
         expect(await rows(database, 'select stock from book order by id')).toEqual([{ stock: 4 }, { stock: 1 }, { stock: 8 }]);
         expect((await rows(database, 'select outcome from mig_run order by id')).map(row => row.outcome)).toEqual(['interrupted', 'done']);
@@ -161,7 +164,10 @@ describe('A lock that another session holds', () => {
         await lock.release();
         const notices = await running;
 
-        expect(notices[0]).toBe('20260302-0900-a, part column: no lock within 300ms, attempt 1 of 20. Locked by another session: customer');
+        // M7.19-AC-09: one line when the waiting starts, with the table, the session that holds the lock and since when.
+        expect(notices[0]).toMatch(/^20260302-0900-a, part column: waiting for a lock\. Held by another session: customer: process \d+, user \w+, application bookshop-report, AccessExclusiveLock since \d{4}-\d\d-\d\d [^.]*\.\d+[+-]\d\d\. Each try takes at most 300ms; tries: 20\.$/);
+        // The next line comes after a minute, not with every try.
+        expect(notices.filter(notice => notice.includes('waiting for a lock'))).toHaveLength(1);
         expect(notices.slice(-3)).toEqual(['20260302-0900-a, part column: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.']);
         const attempts = (await rows(database, "select state from mig_part_run where part = 'column' order by id")).map(row => row.state);
         expect(attempts.length).toBeGreaterThanOrEqual(2);
@@ -174,9 +180,16 @@ describe('A lock that another session holds', () => {
         const lock = await lockedBy(database, 'customer');
         const script = await scriptWith(COLUMN);
 
-        const message = await failure(run(database, script, { ...QUICK, lock_attempts: '2' }));
+        const notices: string[] = [];
+        const message = await failure(run(database, script, { ...QUICK, lock_attempts: '2' }, notices));
 
-        expect(message).toBe('20260302-0900-a, part column: no lock within 300ms, attempt 2 of 2. Locked by another session: customer');
+        // M7.19-AC-09: with a limit of tries the run ends, and says that nothing is wrong and what to do.
+        expect(message).toBe('20260302-0900-a, part column: no lock within 300ms in 2 tries. Locked by another session: customer. '
+            + 'Nothing is wrong with the database: start the same run again when the table is free.');
+        expect(notices.at(-1)).toBe('Stopped at a lock. Nothing is wrong with the database: start the same run again when the table is free.');
+        // M7.19-AC-10: the ledger has the kind of the end of the run, and the state for a reader of the meta table.
+        expect(await rows(database, 'select outcome from mig_run order by id')).toEqual([{ outcome: 'gave up at a lock' }]);
+        expect(await rows(database, "select value from mig_meta where key = 'run'")).toEqual([{ value: 'no lock: 20260302-0900-a, part column' }]);
         expect((await rows(database, 'select part, state, error_code from mig_part_run order by id')).map(row => `${row.part} ${row.state} ${row.error_code}`))
             .toEqual(['column no lock 55P03', 'column failed 55P03']);
         expect((await model(database)).tables.find(table => table.name === 'book')!.columns.map(column => column.name)).not.toContain('b');
@@ -185,7 +198,7 @@ describe('A lock that another session holds', () => {
         const tries = await rows(database, "select error_detail from mig_part_run where part = 'column' order by id");
         expect(tries.map(row => row.error_detail)).toEqual([expect.stringMatching(blocker), expect.stringMatching(blocker)]);
         const log = await rows(database, "select event, message from mig_log where part = 'column' order by id");
-        expect(log.map(row => row.event)).toEqual(['started', 'no lock', 'attempt', 'started', 'failed']);
+        expect(log.map(row => row.event)).toEqual(['started', 'no lock', 'attempt', 'started', 'gave up at a lock']);
         expect(log[1].message).toMatch(/Locked by another session: customer\. customer: process \d+, user \w+, application bookshop-report, AccessExclusiveLock since /);
         expect(JSON.stringify(await rows(database, 'select * from mig_part_run')) + JSON.stringify(await rows(database, 'select * from mig_log'))).not.toContain('lock table');
 
@@ -202,7 +215,8 @@ describe('A lock that another session holds', () => {
 
         const message = await failure(run(database, script, { ...QUICK, lock_attempts: '1' }));
 
-        expect(message).toBe('20260302-0900-a, part column: no lock within 300ms, attempt 1 of 1. Locked by another session: customer');
+        expect(message).toBe('20260302-0900-a, part column: no lock within 300ms in 1 try. Locked by another session: customer. '
+            + 'Nothing is wrong with the database: start the same run again when the table is free.');
         await lock.release();
         await elsewhere.release();
     });
@@ -217,20 +231,25 @@ describe('A lock that another session holds', () => {
         expect(message).toBe('20260302-0900-a, part slow: canceling statement due to statement timeout');
     });
 
-    test('lock_attempts 0 means no limit', async () => {
+    // M7.19-AC-09
+    test('without a parameter a step waits for the lock without an end, and says so once a minute, or as often as lock_report says', async () => {
         const database = await bookshop();
         const lock = await lockedBy(database, 'customer');
         const script = await scriptWith(COLUMN);
 
-        const running = run(database, script, { lock_timeout: '100ms', lock_pause: '0', lock_attempts: '0' });
+        const running = run(database, script, { lock_timeout: '100ms', lock_pause: '0', lock_report: '600ms' });
         // Long enough for a slow computer too: on a runner of the workflow the run once needed more than a second to reach its first attempt.
         await sleep(4000);
         await lock.release();
         const notices = await running;
 
-        expect(notices[0]).toBe('20260302-0900-a, part column: no lock within 100ms, attempt 1 without a limit. Locked by another session: customer');
-        expect(notices.length).toBeGreaterThan(6);
+        expect(notices[0]).toMatch(/^20260302-0900-a, part column: waiting for a lock\. Held by another session: customer: .* Each try takes at most 100ms; tries: without a limit\.$/);
+        const still = notices.filter(notice => notice.startsWith('20260302-0900-a, part column: still waiting for a lock, for '));
+        expect(still.length).toBeGreaterThanOrEqual(2);
+        expect(still.length).toBeLessThanOrEqual(7);
+        expect(still[0]).toMatch(/^20260302-0900-a, part column: still waiting for a lock, for \d+ seconds?\. Held by another session: customer: process \d+, /);
         expect(notices.slice(-3)).toEqual(['20260302-0900-a, part column: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.']);
+        expect(await rows(database, 'select outcome from mig_run')).toEqual([{ outcome: 'done' }]);
     });
 });
 
@@ -251,7 +270,7 @@ describe('A session that is used again', () => {
             .toBe('20260302-0900-a, part index: column "no_such_column" does not exist');
         const started = performance.now();
         // The try of the first session is abandoned; what it may have left is removed first.
-        expect(await notices(second, corrected)).toEqual(['index "ix_customer_x" does not exist, skipping', '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
+        expect(await notices(second, corrected)).toEqual([DIED, 'index "ix_customer_x" does not exist, skipping', '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(performance.now() - started).toBeLessThan(3000);
         expect(await notices(first, corrected)).toEqual(['20260302-0900-a, part index: already done', 'Nothing to do.']);
         expect((await first.query("select current_setting('search_path') as path")).rows).toEqual([{ path: '"$user", public' }]);
@@ -279,7 +298,7 @@ describe('A statement outside a transaction on a real server', () => {
         expect((await rows(database, 'select state from mig_part_run')).map(row => row.state)).toEqual(['started']);
         expect((await runner.query("select current_setting('lock_timeout') as limit")).rows).toEqual([{ limit: '1min' }]);
         await writer.query('commit');
-        expect(await run(database, script)).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
+        expect(await run(database, script)).toEqual([DIED, '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
     });
 
@@ -315,7 +334,7 @@ describe('A statement outside a transaction on a real server', () => {
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: false }]);
         expect((await rows(database, 'select state from mig_part_run')).map(row => row.state)).toEqual(['started']);
 
-        expect(await run(database, script)).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
+        expect(await run(database, script)).toEqual([DIED, '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
         expect((await rows(database, 'select state from mig_part_run order by id')).map(row => row.state)).toEqual(['abandoned', 'done']);
     });

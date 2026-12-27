@@ -89,10 +89,9 @@ export function useServer() {
             return name;
         },
         connect,
-        /** Runs a script with the reference runner on a connection of its own. Returns the notices. */
-        run: async (database: string, script: string, parameters: Record<string, string> = {}): Promise<string[]> => {
+        /** Runs a script with the reference runner on a connection of its own. Returns the notices; a run that fails leaves them in `notices`. */
+        run: async (database: string, script: string, parameters: Record<string, string> = {}, notices: string[] = []): Promise<string[]> => {
             const client = await connect(database);
-            const notices: string[] = [];
             try {
                 await runScript(script, executeOn(client), { parameters: { ...RUN_PARAMETERS, ...parameters }, onNotice: notice => notices.push(notice) });
             } finally {

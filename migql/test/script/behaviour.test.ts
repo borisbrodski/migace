@@ -240,17 +240,19 @@ describe('Limits', () => {
 
         const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), lock_timout: '1s' });
 
-        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, statement_timeout, replace_objects, install.');
+        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install.');
         expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);
     });
 
     // M4.4-AC-16, M4.4-AC-17
-    test('every limit has a default: one wait for a lock takes seconds, all attempts together at least fifteen minutes, a statement has no limit', () => {
+    // M7.19-AC-09: waiting for a lock is no failure, so the number of attempts has no limit by default.
+    test('every limit has a default: one wait for a lock takes seconds, the attempts have no limit, a waiting step says so once a minute, a statement has no limit', () => {
         const seconds = (value: string) => Number(value.replace(/s$/, ''));
 
-        expect(Object.keys(LIMITS)).toEqual(['lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout']);
+        expect(Object.keys(LIMITS)).toEqual(['lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout']);
         expect(seconds(LIMITS.lock_timeout)).toBeLessThanOrEqual(10);
-        expect(Number(LIMITS.lock_attempts) * (seconds(LIMITS.lock_timeout) + seconds(LIMITS.lock_pause))).toBeGreaterThanOrEqual(15 * 60);
+        expect(LIMITS.lock_attempts).toBe('0');
+        expect(LIMITS.lock_report).toBe('1min');
         expect(LIMITS.statement_timeout).toBe('0');
     });
 });
@@ -734,12 +736,17 @@ describe('A statement outside a transaction', () => {
 
         expect(error).toMatch(/^20260302-0900-a, part index: could not create unique index "ux_customer_name"/);
         expect(await states()).toEqual(['index 1/1 started']);
+        // M7.19-AC-11: the database gave its error to the runner alone, but the session lives and sends the last statements of
+        // the script: the run is recorded as failed at that part, not as one that ended without a word.
+        expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'failed' }]);
+        expect(await rows("select value from mig_meta where key = 'run'")).toEqual([{ value: 'failed: 20260302-0900-a, part index' }]);
+        expect(await rows("select event, message from mig_log where event = 'run ended'")).toEqual([{ event: 'run ended', message: 'failed' }]);
 
         await exec('delete from customer where id = 3');
         expect(await run(script)).toEqual(['20260302-0900-a, part index: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.']);
         expect(await states()).toEqual(['index 1/1 abandoned', 'index 1/1 done', 'after 1/1 done']);
         expect(await rows("select indisvalid from pg_index where indexrelid = 'ux_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
-        expect(await rows("select outcome from mig_run order by id")).toEqual([{ outcome: 'interrupted' }, { outcome: 'done' }]);
+        expect(await rows("select outcome from mig_run order by id")).toEqual([{ outcome: 'failed' }, { outcome: 'done' }]);
     });
 });
 
@@ -903,7 +910,7 @@ describe('Former names in the ledger', () => {
 
         expect(error).toBe('20260302-0900-a: the ledger has the part "link-staus", which this script does not know, and the parts link-status, more did not run. ' +
             'If a part was renamed, give it its old name: former-names: [link-staus]');
-        expect(notices).toEqual([expect.stringMatching(/^20260302-0900-a: FAILED: /), 'Stopped. Nothing after the failed part was run.']);
+        expect(notices).toEqual([expect.stringMatching(/^20260302-0900-a: FAILED: /), 'Stopped. No part was run.']);
         expect(await states()).toEqual(['link-staus 1/1 done']);
         expect(await rows("select outcome from mig_run order by id")).toEqual([{ outcome: 'done' }, { outcome: 'failed' }]);
 

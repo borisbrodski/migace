@@ -755,6 +755,15 @@ describe('The phase start of a script on a database where the upgrade to another
         expect((await runFailing(await mistake(), { schema: schema(), phase: 'start' })).error).toBe('20260302-0900-a, part fill: division by zero');
     }
 
+    /** The phase start of the release with the mistake, whose session ends when the try of its second part has begun and its statement has not run. */
+    async function lostInTheSecondPart(): Promise<void> {
+        const lost = await mistake();
+        const step = lost.indexOf("select pg_temp.migace_step('UID2', '20260302-0900-a', 'fill'");
+        expect(step).toBeGreaterThan(0);
+        await interrupted(lost.slice(0, lost.lastIndexOf('-- @migace statement', step)), { schema: schema(), phase: 'start' });
+        expect(await rows("select state from mig_part_run where part = 'fill'")).toEqual([{ state: 'started' }]);
+    }
+
     test('is refused before its first part: the message names the part that failed and when, says that the instances that run go on, and what to do', async () => {
         await broken();
         const [{ failed }] = await rows("select to_char(ended_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as failed from mig_part_run where state = 'failed'");
@@ -763,9 +772,10 @@ describe('The phase start of a script on a database where the upgrade to another
 
         expect(error).toBe(`The upgrade of this database to another release failed and was not repaired: 20260302-0900-a, part fill failed on ${failed} UTC, `
             + `in a run of the script ${fingerprintOf(await mistake())}. A rolling upgrade does not start from what that run left. `
-            + 'The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase. '
-            + 'Or, if what stopped that run is gone, finish the upgrade to that release with its own script first.');
+            + 'The instances of the application that run now are not touched and go on. To upgrade this database, stop the application and run this script without a phase.');
         expect(done(notices)).toEqual([]);
+        // Question 161 (d): a refusal ran no part, and its last line does not speak of a failed part.
+        expect(notices.at(-1)).toBe('Stopped. No part was run.');
         // Nothing of the repair ran, and the database is where the failed run left it.
         expect(await rows('select id, share from t_a order by id')).toEqual([{ id: 1, share: null }, { id: 2, share: null }]);
         expect(await meta('phase')).toEqual([`finished ${fingerprintOf(await before())}`]);
@@ -831,15 +841,45 @@ describe('The phase start of a script on a database where the upgrade to another
         expect(done(notices)).toEqual(['20260302-0900-a, part add: done', '20260302-0900-a, part fill: done']);
     });
 
-    test('is refused also when the run of the other script never ended: its session was lost in the middle of a part', async () => {
+    // M7.19-AC-10
+    test('goes on at the part where the run of the other script ended without a word: a lost session breaks no installation', async () => {
         await finishedBefore();
-        const lost = await mistake();
-        // The start of the script up to the statement that begins the try of the second part: the session ends there.
-        await interrupted(lost.slice(0, lost.indexOf('-- @migace statement', lost.indexOf("pg_temp.migace_step('UID2', '20260302-0900-a', 'fill'"))), { schema: schema(), phase: 'start' });
+        await exec('insert into t_a (id, old_a) values (1, 4)');
+        await lostInTheSecondPart();
+
+        const notices = await run(await repair(), { schema: schema(), phase: 'start' });
+
+        expect(notices[0]).toBe('The run before this one ended without a word: its session was lost, its process was stopped, or it failed where it could record nothing. This run goes on where it stopped.');
+        expect(done(notices)).toEqual(['20260302-0900-a, part fill: done']);
+        expect(await rows('select outcome from mig_run order by id desc limit 2')).toEqual([{ outcome: 'done' }, { outcome: 'interrupted' }]);
+        expect(await rows("select event, message from mig_log where event = 'run before did not end'")).toHaveLength(1);
+    });
+
+    // M7.19-AC-11
+    test('is refused for a part whose statement the database refused, whatever the error: of the data, of an object that is missing', async () => {
+        await finishedBefore();
+        const missing = await scriptWith({ ...BEFORE, '20260302-0900-a': ['parts:', '  - fill:', '      native:', '        postgresql: update no_such_table set a = 1'] },
+            { ha: true, compatible: [fingerprintOf(await before())!] });
+        expect((await runFailing(missing, { schema: schema(), phase: 'start' })).error).toContain('no_such_table');
+        expect(await rows("select error_code from mig_part_run where state = 'failed'")).toEqual([{ error_code: '42P01' }]);
 
         const { error } = await runFailing(await repair(), { schema: schema(), phase: 'start' });
 
-        expect(error).toMatch(/^The upgrade of this database to another release failed and was not repaired: 20260302-0900-a, part fill did not end, begun on \d{4}-\d\d-\d\d \d\d:\d\d UTC, in a run of the script /);
+        expect(error).toMatch(/^The upgrade of this database to another release failed and was not repaired: 20260302-0900-a, part fill failed on /);
+    });
+
+    // M7.19-AC-10, M7.19-AC-11
+    test('is not refused after a run of the other script that gave up at a lock: the ledger has the kind, and the code of the error', async () => {
+        await finishedBefore();
+        await exec('insert into t_a (id, old_a) values (1, 4)');
+        // PGlite has one session, so the lock is played: the try of the part is recorded as the script records a try that got no lock.
+        await lostInTheSecondPart();
+        await exec("update mig_part_run set state = 'failed', error_code = '55P03', error_message = 'no lock within 5s in 2 tries', ended_at = clock_timestamp() where part = 'fill'");
+        await exec("update mig_run set outcome = 'gave up at a lock', ended_at = clock_timestamp() where outcome = 'running'");
+
+        const notices = await run(await repair(), { schema: schema(), phase: 'start' });
+
+        expect(done(notices)).toEqual(['20260302-0900-a, part fill: done']);
     });
 });
 

@@ -41,7 +41,7 @@ describe('A script of a project with archived snippets', () => {
         // M7.12-AC-11: the message says what to do.
         expect(error).toBe('This database is older than the oldest version that this version of the application can upgrade: its ledger does not have the snippet 20250301-0900-old, which is archived. '
             + 'Install an older version of the application first, one that still has this snippet, and upgrade the database with it. Then install this version again.');
-        expect(notices).toEqual([`FAILED: ${error}`, 'Stopped. Nothing after the failed part was run.']);
+        expect(notices).toEqual([`FAILED: ${error}`, 'Stopped. No part was run.']);
         expect(await columns()).toEqual([]);
         expect(await rows('select count(*)::integer as parts from mig_part_run')).toEqual([{ parts: 0 }]);
         expect(await rows("select event, message from mig_log where event = 'failed'")).toEqual([{ event: 'failed', message: error }]);

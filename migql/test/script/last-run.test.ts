@@ -63,16 +63,44 @@ describe('The state of the last run in the meta table', () => {
         expect(await rows('select outcome from mig_run')).toEqual([{ outcome: 'running' }]);
     });
 
-    test('a run after a run that is done is running from its start, before any part of it starts', async () => {
+    // M7.19-AC-01
+    test('a run that finds nothing to do does not mark the database as running, at no moment of it', async () => {
         await bookshop(READY);
         const script = await scriptWith(SNIPPET);
         await run(script);
         expect(await state()).toEqual(['done']);
 
-        // The second run has no part to start. It is lost before its end.
+        // The second run has no part to start. It is lost before its end: the state is what it was before it.
         await interrupted(script.slice(0, script.indexOf('-- @migace statement\nselect pg_temp.migace_finish()')));
 
-        expect(await state()).toEqual(['running']);
+        expect(await state()).toEqual(['done']);
+        expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'done' }, { outcome: 'running' }]);
+    });
+
+    // M7.19-AC-01
+    test('the first run of a database that has nothing to do leaves the state done, although no part wrote it', async () => {
+        await bare();
+        const script = await scriptWith({});
+
+        await run(script);
+        await run(script);
+
+        expect(await state()).toEqual(['done']);
+    });
+
+    // M7.19-AC-01
+    test('a run that replaces a view marks the database as running while it does so, with the object', async () => {
+        await bare();
+        const tables = 'create table orders (id bigint primary key, total integer);\n';
+        const withView = (body: string) => scriptWith(SNIPPET_ON_ORDERS, { schemaFolder: folderWith({ '10-tables.sql': tables, '20-objects.sql': `create view v_totals as ${body};` }) });
+        await run(await withView('select id from orders'));
+        const script = await withView('select id, total from orders');
+
+        // Lost behind the statement that replaced the view.
+        const at = script.indexOf('-- @migace statement\nselect pg_temp.migace_finish()');
+        await interrupted(script.slice(0, at));
+
+        expect((await state())[0]).toMatch(/^running: objects, part view v_totals/);
     });
 
     test('a failure of a view or a function is named with the object', async () => {

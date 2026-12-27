@@ -15,15 +15,17 @@ const MARKER = '-- @migace';
 /**
  * The limits of a run and their defaults. Each is a parameter of the run; `0` means no limit.
  * One wait for a lock is short, because every statement of the application queues behind a waiting migration.
- * The attempts together give fifteen minutes. A statement has no time limit.
+ * By default a step asks again without an end: waiting is no failure. A statement has no time limit.
  */
 export const LIMITS = {
     /** How long one wait for a lock may take. */
     lock_timeout: '5s',
-    /** How often a step is tried when it got no lock. */
-    lock_attempts: '90',
+    /** How often a step is tried when it got no lock, before the run gives up. Without a limit by default. */
+    lock_attempts: '0',
     /** The pause between two attempts. */
     lock_pause: '5s',
+    /** How often a step that waits for a lock says so. */
+    lock_report: '1min',
     /** How long one statement of the script may take, its waits for locks included. */
     statement_timeout: '0',
 };
@@ -36,9 +38,9 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
  * The last statements of the script set each of them back to empty.
  */
 export const RUN_SETTINGS = [
-    'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'statement_timeout', 'parameters',
+    'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout',
-    'failed', 'failed_at', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
+    'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
 /** The snippet under which the statements of an install are recorded in the ledger. */
@@ -83,7 +85,7 @@ export function writeScript(plan: Plan): string {
     ];
     // The fingerprint line stands inside a text in dollar quotes: a comment for a reader and a runner, a value for the run.
     const before = [`${MARKER} script format=${ha ? SCRIPT_FORMAT_WITH_PHASES : SCRIPT_FORMAT}`, `${MARKER} statement`, "select set_config('migace.fingerprint', $migace_fingerprint$", ''].join('\n');
-    const after = ['$migace_fingerprint$, false)', `${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix, ha), ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp(ha).map(sectionText), ''].join('\n');
+    const after = ['$migace_fingerprint$, false)', `${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix, ha), ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp(ha, name => `${SCHEMA}.${plan.ledgerPrefix}${name}`).map(sectionText), ''].join('\n');
     return `${before}${FINGERPRINT_LINE}${digestOf(before + after)}\n${after}`;
 }
 
@@ -610,7 +612,7 @@ $migace$`)] : []),
     from unnest(array[${RUN_SCHEMA}] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)`),
-        statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
+        statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.gave_up', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false)`),
         statement(`select set_config('migace.views', ${literal(viewsOf(plan))}, false), set_config('migace.routines', ${literal(routinesOf(plan))}, false)`),
         // One run at a time. A run that waits here must not hold a transaction open: "create index concurrently" of the run
@@ -636,6 +638,7 @@ from (select coalesce(nullif(current_setting('migace.lock_timeout', true), ''), 
 declare
     v_format integer;
     v_run bigint;
+    v_died integer;
     v_missing text;
     v_objects text[];
     v_mode text := 'migrate';${ha ? '' : `
@@ -746,13 +749,18 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
     end if;
     insert into ${t('meta')} (key, value) values ('format', '${LEDGER_FORMAT}') on conflict (key) do nothing;
     perform set_config('migace.mode', v_mode, false);
+    -- This run holds the lock of the schema, so a run that still says running is over: its session was lost or its
+    -- process was stopped. The lock says whether a run is going on; the rows and the marks say where it was.
     update ${t('run')} set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
+    get diagnostics v_died = row_count;
     insert into ${t('run')} (started_at, outcome, fingerprint) values (clock_timestamp(), 'running', ${FINGERPRINT_OF_RUN}) returning id into v_run;
-    -- The state of the last run, for a reader of the meta table alone, such as the start check of an application.
-    ${ha ? `-- A run of one phase writes under a key of its own: older instances of the application read the other one and must go on.
-    insert into ${t('meta')} (key, value) values (${RUN_STATE_KEY}, 'running') on conflict (key) do update set value = excluded.value;` : `insert into ${t('meta')} (key, value) values ('${RUN_STATE}', 'running') on conflict (key) do update set value = excluded.value;`}
     perform set_config('migace.run', v_run::text, false);
     insert into ${t('log')} (run_id, at, event) values (v_run, clock_timestamp(), 'run started');
+    if v_died > 0 then
+        insert into ${t('log')} (run_id, at, event, message) values (v_run, clock_timestamp(), 'run before did not end',
+            'The run before this one ended without a word: its session was lost, its process was stopped, or it failed where it could record nothing.');
+        raise notice 'The run before this one ended without a word: its session was lost, its process was stopped, or it failed where it could record nothing. This run goes on where it stopped.';
+    end if;
     if current_setting('migace.waited_since') <> '' then
         insert into ${t('log')} (run_id, at, event, message) values (v_run, clock_timestamp(), 'waited',
             format('waited %s for the lock of another run', clock_timestamp() - current_setting('migace.waited_since')::timestamptz));
@@ -834,12 +842,21 @@ begin
     return v_id;
 end
 $migace$`,
+        // The state of the run, for a reader of the meta table alone, such as the start check of an application. It is
+        // written when a part or an object starts, never at the start of the run: a run that finds nothing to do marks
+        // nothing. Whether a run is going on is said by its lock; this says where it is, for the messages.
+        `create or replace function pg_temp.migace_running(p_snippet text, p_part text) returns void language plpgsql as $migace$
+begin
+    insert into ${t('meta')} (key, value) values (${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`}, format('running: %s, part %s', p_snippet, p_part))
+    on conflict (key) do update set value = excluded.value;
+end
+$migace$`,
         `create or replace function pg_temp.migace_start_try(${identity}, p_sql text) returns void language plpgsql as $migace$
 begin
     perform set_config('migace.try', pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'started', p_sql, clock_timestamp(),
         null, null, null, null)::text, false);
     perform pg_temp.migace_log('started', p_snippet, p_part, p_step, null);
-    update ${t('meta')} set value = format('running: %s, part %s', p_snippet, p_part) where key = ${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`};
+    perform pg_temp.migace_running(p_snippet, p_part);
 end
 $migace$`,
         `create or replace function pg_temp.migace_end_try(p_state text, p_code text, p_message text, p_detail text, p_context text) returns void language plpgsql as $migace$
@@ -1073,24 +1090,69 @@ $migace$`,
         `create or replace function pg_temp.migace_count(p_number bigint, p_thing text) returns text language sql immutable as $migace$
     select p_number || ' ' || p_thing || case when p_number = 1 then '' else 's' end
 $migace$`,
+        // A try that got no lock: who holds it, what to record, and whether the limit of tries is reached. It says that
+        // the step waits when the waiting starts and then as often as lock_report says, not with every try.
+        `create or replace function pg_temp.migace_no_lock(p_label text, p_attempt integer, p_attempts integer, out o_message text, out o_detail text, out o_give_up boolean)
+    language plpgsql as $migace$
+declare
+    v_locked text;
+    v_waited interval;
+begin
+    o_detail := pg_temp.migace_blockers();
+    select string_agg(distinct split_part(blocker, ':', 1), ', ') into v_locked from unnest(string_to_array(o_detail, '; ')) as blocker;
+    o_give_up := p_attempt = p_attempts;
+    if o_give_up then
+        o_message := format('no lock within %s in %s. Locked by another session: %s. Nothing is wrong with the database: start the same run again when the table is free.',
+            current_setting('lock_timeout'), case when p_attempts = 1 then '1 try' else p_attempts || ' tries' end, coalesce(v_locked, 'unknown'));
+        return;
+    end if;
+    o_message := format('no lock within %s, attempt %s %s. Locked by another session: %s',
+        current_setting('lock_timeout'), p_attempt, case when p_attempts = 0 then 'without a limit' else 'of ' || p_attempts end, coalesce(v_locked, 'unknown'));
+    if p_attempt = 1 then
+        perform set_config('migace.lock_since', clock_timestamp()::text, false), set_config('migace.lock_said', clock_timestamp()::text, false);
+        raise notice '%: waiting for a lock. Held by another session: %. Each try takes at most %; tries: %.', p_label, coalesce(o_detail, 'unknown'),
+            current_setting('lock_timeout'), case when p_attempts = 0 then 'without a limit' else p_attempts::text end;
+    elsif clock_timestamp() - current_setting('migace.lock_said')::timestamptz >= pg_temp.migace_setting('lock_report', '${LIMITS.lock_report}')::interval then
+        perform set_config('migace.lock_said', clock_timestamp()::text, false);
+        v_waited := clock_timestamp() - current_setting('migace.lock_since')::timestamptz;
+        raise notice '%: still waiting for a lock, for %. Held by another session: %.', p_label,
+            case when v_waited < interval '2 minutes' then pg_temp.migace_count(extract(epoch from v_waited)::bigint, 'second')
+                else pg_temp.migace_count((extract(epoch from v_waited) / 60)::bigint, 'minute') end, coalesce(o_detail, 'unknown');
+    end if;
+end
+$migace$`,
+        // The limit of tries is reached. The run ends here, and the ledger says that it gave up at a lock: that is no
+        // failure of a statement, and it breaks no installation.
+        `create or replace function pg_temp.migace_give_up(${identity}, p_sql text, p_started timestamptz, p_message text, p_detail text) returns void language plpgsql as $migace$
+begin
+    if current_setting('migace.try') <> '' then
+        perform pg_temp.migace_end_try('failed', '55P03', p_message, p_detail, null);
+    else
+        perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'failed', p_sql, p_started, '55P03', p_message, p_detail, null);
+    end if;
+    perform set_config('migace.failed', format('%s, part %s: %s', p_snippet, p_part, p_message), false);
+    perform set_config('migace.failed_at', format('%s, part %s', p_snippet, p_part), false);
+    perform set_config('migace.gave_up', 'yes', false);
+    perform pg_temp.migace_log('gave up at a lock', p_snippet, p_part, p_step, p_message);
+    raise notice '%, part %: STOPPED AT A LOCK: %', p_snippet, p_part, p_message;
+end
+$migace$`,
         `create or replace function pg_temp.migace_lock_attempt(${identity}, p_sql text, p_started timestamptz, p_attempt integer, p_attempts integer)
     returns boolean language plpgsql as $migace$
 declare
-    v_detail text := pg_temp.migace_blockers();
-    v_locked text;
+    v_detail text;
     v_message text;
+    v_give_up boolean;
 begin
-    -- A statement that waits for a lock makes everybody behind it wait too. It gives up after lock_timeout and tries again, or the run fails.
-    select string_agg(distinct split_part(blocker, ':', 1), ', ') into v_locked from unnest(string_to_array(v_detail, '; ')) as blocker;
-    v_message := format('no lock within %s, attempt %s %s. Locked by another session: %s',
-        current_setting('lock_timeout'), p_attempt, case when p_attempts = 0 then 'without a limit' else 'of ' || p_attempts end, coalesce(v_locked, 'unknown'));
-    if p_attempt = p_attempts then
-        perform pg_temp.migace_fail(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, p_started, '55P03', v_message, v_detail, null);
+    -- A statement that waits for a lock makes everybody behind it wait too. It gives up after lock_timeout and tries
+    -- again: without an end by default, because waiting is no failure. With a limit of tries the run ends there.
+    select o_message, o_detail, o_give_up into v_message, v_detail, v_give_up from pg_temp.migace_no_lock(format('%s, part %s', p_snippet, p_part), p_attempt, p_attempts);
+    if v_give_up then
+        perform pg_temp.migace_give_up(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, p_started, v_message, v_detail);
         return false;
     end if;
     perform pg_temp.migace_end_try('no lock', '55P03', v_message, v_detail, null);
     perform pg_temp.migace_log('no lock', p_snippet, p_part, p_step, v_message || coalesce('. ' || v_detail, ''));
-    raise notice '%, part %: %', p_snippet, p_part, v_message;
     perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '${LIMITS.lock_pause}')::interval));
     perform pg_temp.migace_log('attempt', p_snippet, p_part, p_step,
         format('attempt %s %s', p_attempt + 1, case when p_attempts = 0 then 'without a limit' else 'of ' || p_attempts end));
@@ -1463,7 +1525,7 @@ declare
     v_started timestamptz := clock_timestamp();
     v_attempts integer := pg_temp.migace_setting('lock_attempts', '${LIMITS.lock_attempts}')::integer;
     v_attempt integer := 0;
-    v_locked text;
+    v_give_up boolean;
     v_code text;
     v_message text;
     v_detail text;
@@ -1485,6 +1547,7 @@ ${ha ? `    -- A run of one phase. start creates what is new, and replaces a tri
         return;
     end if;
 ` : ''}    v_action := case when v_exists then 'replaced' else 'created' end;
+    perform pg_temp.migace_running('objects', v_label);
     loop
         v_attempt := v_attempt + 1;
         begin
@@ -1521,18 +1584,13 @@ ${ha ? `    -- A run of one phase. start creates what is new, and replaces a tri
             exit;
         exception
             when lock_not_available then
-                v_detail := pg_temp.migace_blockers();
-                select string_agg(distinct split_part(blocker, ':', 1), ', ') into v_locked from unnest(string_to_array(v_detail, '; ')) as blocker;
-                v_message := format('no lock within %s, attempt %s %s. Locked by another session: %s',
-                    current_setting('lock_timeout'), v_attempt, case when v_attempts = 0 then 'without a limit' else 'of ' || v_attempts end,
-                    coalesce(v_locked, 'unknown'));
-                if v_attempt = v_attempts then
-                    perform pg_temp.migace_fail('${OBJECTS}', 'objects', v_label, p_checksum, 1, 1, p_sql, v_started, '55P03', v_message, v_detail, null);
+                select o_message, o_detail, o_give_up into v_message, v_detail, v_give_up from pg_temp.migace_no_lock(v_label, v_attempt, v_attempts);
+                if v_give_up then
+                    perform pg_temp.migace_give_up('${OBJECTS}', 'objects', v_label, p_checksum, 1, 1, p_sql, v_started, v_message, v_detail);
                     return;
                 end if;
                 perform pg_temp.migace_record('${OBJECTS}', 'objects', v_label, p_checksum, 1, 1, 'no lock', p_sql, v_started, '55P03', v_message, v_detail, null);
                 perform pg_temp.migace_log('no lock', 'objects', v_label, null, v_message || coalesce('. ' || v_detail, ''));
-                raise notice '%: %', v_label, v_message;
                 perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '${LIMITS.lock_pause}')::interval));
                 v_started := clock_timestamp();
             when others then
@@ -1635,19 +1693,28 @@ $migace$`] : []),
 declare
     v_run bigint := nullif(current_setting('migace.run'), '')::bigint;
     v_failed boolean := current_setting('migace.failed') <> '';
+    v_gave_up boolean := current_setting('migace.gave_up') <> '';
+    v_at text := nullif(current_setting('migace.failed_at'), '');
     v_executed integer := current_setting('migace.executed')::integer;
+    v_outcome text;
 begin
     if v_run is null then
         return;
     end if;
-    update ${t('run')} set ended_at = clock_timestamp(),
-        outcome = case when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end
-    where id = v_run;
-    perform pg_temp.migace_log('run ended', null, null, null, case when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end);
-    update ${t('meta')} set value = case when v_failed then 'failed' || coalesce(': ' || nullif(current_setting('migace.failed_at'), ''), '') else 'done' end
-    where key = ${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`};
+    -- A run that gave up at a lock did not fail: nothing is wrong with the database, and the same run goes on later.
+    v_outcome := case when v_gave_up then 'gave up at a lock' when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end;
+    update ${t('run')} set ended_at = clock_timestamp(), outcome = v_outcome where id = v_run;
+    perform pg_temp.migace_log('run ended', null, null, null, v_outcome);
+    insert into ${t('meta')} (key, value) values (${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`},
+        case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)
+    on conflict (key) do update set value = excluded.value;
+    if v_gave_up then
+        raise notice 'Stopped at a lock. Nothing is wrong with the database: start the same run again when the table is free.';
+        return;
+    end if;
     if v_failed then
-        raise notice 'Stopped. Nothing after the failed part was run.';
+        -- A run that was refused before its first part has no part that failed.
+        raise notice '%', case when v_at is null then 'Stopped. No part was run.' else 'Stopped. Nothing after the failed part was run.' end;
         return;
     end if;
 ${ha ? `    -- The state of the phases, written with the end of the step. A whole run and the phase finish end at finished:
@@ -1767,9 +1834,12 @@ begin
     end if;
     -- A database on which the upgrade to another release failed, and no run has ended well since: what that run left
     -- is the state of no release, so no rolling upgrade starts from it. A full run, with the application stopped, does.
-    -- A run that was only refused tried no part and does not count; a failed run of this script is a try to repeat.
+    -- Broken is only a part whose statement the database refused with an error of its own: the outcome failed. A run
+    -- that gave up at a lock (the error 55P03 of its last try) and a run that ended without a word have outcomes of
+    -- their own and broke nothing: the next run goes on at that part. A run that was only refused tried no part and
+    -- does not count; a failed run of this script is a try to repeat.
     select r.id, r.fingerprint into v_broken from ${t('run')} r
-    where r.id < current_setting('migace.run')::bigint and r.outcome in ('failed', 'interrupted') and r.fingerprint is distinct from v_script
+    where r.id < current_setting('migace.run')::bigint and r.outcome = 'failed' and r.fingerprint is distinct from v_script
         and exists (select 1 from ${t('part_run')} p where p.run_id = r.id)
         and not exists (select 1 from ${t('run')} l where l.id > r.id and l.id < current_setting('migace.run')::bigint and l.outcome in ('done', 'nothing to do'))
     order by r.id desc limit 1;
@@ -1777,11 +1847,10 @@ begin
         select p.snippet_name, p.part, p.state, coalesce(p.ended_at, p.started_at) as at into v_part from ${t('part_run')} p
         where p.run_id = v_broken.id order by (p.state in ('failed', 'started')) desc, p.id desc limit 1;
         v_message := 'The upgrade of this database to another release failed and was not repaired: ' || v_part.snippet_name || ', part ' || v_part.part
-            || case when v_part.state = 'failed' then ' failed on ' else ' did not end, begun on ' end || to_char(v_part.at at time zone 'UTC', 'YYYY-MM-DD HH24:MI')
+            || ' failed on ' || to_char(v_part.at at time zone 'UTC', 'YYYY-MM-DD HH24:MI')
             || ' UTC, in a run of the script ' || coalesce((${literal(JSON.stringify(namesOfCompatible(ha)))}::jsonb ->> v_broken.fingerprint) || ' (' || v_broken.fingerprint || ')', v_broken.fingerprint)
             || '. A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. '
-            || 'To upgrade this database, stop the application and run this script without a phase. '
-            || 'Or, if what stopped that run is gone, finish the upgrade to that release with its own script first.';
+            || 'To upgrade this database, stop the application and run this script without a phase.';
         perform set_config('migace.failed', v_message, false);
         perform pg_temp.migace_log('failed', null, null, null, v_message);
         raise notice 'FAILED: %', v_message;
@@ -1845,8 +1914,35 @@ $migace$`),
  * The statements after "-- @migace finally", which a runner sends also after an error. They leave the session as it was
  * before the run: its search path and limits, no lock and no function of MIG-Ace, and no setting of the run.
  */
-function cleanUp(ha: boolean): Section[] {
+function cleanUp(ha: boolean, t: (name: string) => string): Section[] {
     return [
+        // A statement failed where the script could record nothing: one outside a transaction, whose error the database
+        // gave to the runner alone. The session lives, so the run did not end without a word: it failed at that part.
+        // The try stays as it is, started: the next run abandons it and clears away what it may have left.
+        statement(`do $migace_in_schema$
+begin
+    -- Without a run there is no ledger to write to, and its schema is not known: a database that was up to date got no statement.
+    if nullif(current_setting('migace.run', true), '') is null or coalesce(current_setting('migace.failed', true), '') <> '' then
+        return;
+    end if;
+    execute replace($migace_body$do $migace$
+declare
+    v_run bigint := current_setting('migace.run')::bigint;
+    v_at text;
+begin
+    update ${t('run')} set ended_at = clock_timestamp(), outcome = 'failed' where id = v_run and outcome = 'running';
+    if not found then
+        return;
+    end if;
+    select format('%s, part %s', p.snippet_name, p.part) into v_at from ${t('part_run')} p
+    where p.id = nullif(current_setting('migace.try', true), '')::bigint and p.state = 'started';
+    insert into ${t('log')} (run_id, at, event, message) values (v_run, clock_timestamp(), 'run ended', 'failed');
+    insert into ${t('meta')} (key, value) values (${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`}, 'failed' || coalesce(': ' || v_at, ''))
+    on conflict (key) do update set value = excluded.value;
+end
+$migace$$migace_body$, '${SCHEMA}', quote_ident(${RUN_SCHEMA}));
+end
+$migace_in_schema$`),
         statement(`select set_config('search_path', current_setting('migace.session_search_path'), false),
     set_config('lock_timeout', current_setting('migace.session_lock_timeout'), false),
     set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false)
