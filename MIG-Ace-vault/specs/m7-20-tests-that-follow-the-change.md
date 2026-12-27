@@ -8,48 +8,55 @@ milestone: M7.20
 
 ## Goal
 
-Before a commit, the coder runs a very small set of tests that the change itself picks, in about a minute. Everything else runs in the workflow after the push, while the work goes on. A change that breaks something far away is found by the workflow within the hour, and the coder looks.
+Before a commit, the coder runs a small set of tests that the change picks, in about a minute. Everything else runs in the workflow after the push, while the work goes on.
 
 ## Builds on
 
-- [Answers after M7.5](../decisions/answers-after-m7-5.md), sixth round: the row "149, 157 Tests before a commit". **[decided]**
-- The two stages of today, `node tools/fast-stage.mjs`, and the workflow `build.yml`.
+- [Answers after M7.5](../decisions/answers-after-m7-5.md), sixth round: a small set chosen by the change before a commit, the workflow for the rest; use the idea of Blood and a tool that exists, start no project of its own; the review does the research. **[decided]**
+- The research: [Tests picked by a change](../journal/2026-12-27-tests-picked-by-a-change.md). Read it first. In short: Vitest can pick tests by imports, and in this repository that picks nearly every test for nearly every file, because the tests of a package all build the whole set of services. So the small set is chosen by folder, with a short table, and Vitest's choice is used where it is narrow.
 
-## How to work
+## What to build
 
-Look first, in the documentation of today, at what picks tests by a change: what Vitest has for it (the tests related to files, and to what changed since a commit), what tools for a workspace of several packages do, what Gradle has for the two Java builds, and tools that record which test ran which code and pick from that record. The tool that the owner had in mind is Blood, the programming language that the makers of OpenCode released on 22 December 2026 (blood-lang.org), which takes the idea from the language Unison; see "What Blood promises" below. Write a page to the journal with what each can do here and what it misses, then choose. The choice is the coder's unless it needs a new dependency that runs at every commit; then ask.
+One script, `tools/test-change.mjs`, behind `npm run test:change`. It has no dependency and no store. A day of work is the measure.
 
-## What Blood promises, and what MIG-Ace can take from it
+1. **The changed files** are those that git reports for the working tree: staged, not staged and new. `npm run test:change -- <revision>` takes the difference to a revision.
+2. **Each changed file picks tests by the first rule that fits:**
 
-Looked up by the review on 27 December 2026, from the project's own pages and first reports; Blood is an early pre-alpha, and its numbers are its own.
+| Changed file | Tests |
+|---|---|
+| a test file | itself |
+| `<package>/src/<area>/…` where `<package>/test/<area>/` exists | that folder |
+| `core/…` | all of `core/` (8 files, 4 s), and in `migql/` what `vitest list --changed --filesOnly` picks |
+| a file under `migql/generators/` | what `vitest list --changed --filesOnly` picks in `migql/`, if that is at most 30 files; otherwise `migql/test/generator/` |
+| `migql/constructs/<name>/…`, with its expected SQL | the tests of that construct |
+| `migql/grammar/…` | `migql/test/parser/`, `migql/test/lexer/` and `migql/test/linking/`; the rest is for the workflow |
+| `cli/src/make/…` | `cli/test/make/`, fast files only |
+| another file of `cli/src/` | the test file of the same name, where there is one |
+| `examples/bookshop/…`, `tests/mistakes/scenarios/…`, `samples/…` | nothing before the commit; named in the output as left to the workflow |
+| `clients/java/…`, `clients/gradle/…` | `./gradlew test` of that build, which skips what is up to date |
+| `editors/vscode/src/…` | `npm run test:editor` |
+| `tools/…` | the test file of the same name |
+| `MIG-Ace-vault/…`, `website/…` | nothing |
+| anything else | nothing, and the file is named as not placed |
 
-- Its compiler keeps every definition in a store, under a digest of its content, and remembers the results of its checks. After an edit it checks again only what the change can reach, and `blood test` skips every test whose result cannot have changed. The project says that a change of one line in its own 3.6 million lines is checked in about 0.2 seconds. A report that tried it found: change nothing and nothing runs; change one function and only its test runs.
-- Unison did this first: its code lives in an SQLite database as syntax trees under their digests, and a test that always gives the same answer runs again only when something it depends on changed.
-- What makes it sound there: a function says which outside services it uses, so a test can be known to depend on its code alone.
-
-MIG-Ace is written in TypeScript, Kotlin and Java, and no compiler here knows the dependencies of a test by definition. The principle, one level coarser, is what some tools for builds already do: they keep the result of a task under a digest of its inputs and do not run it again while the digest is the same. Whether one of them fits this repository with little setting up is what the look finds out. MIG-Ace takes such a tool or goes without; it builds none.
-
-## Choices of this spec
-
-Each is **[direction]**.
-
-1. **A tool that exists, set up, and nothing built.** The owner's word of 27 December: use the idea, and maybe find a framework that has something like it; do not start a new project out of it. **[decided]** So MIG-Ace writes no store of results and no digests of its own. `npm run test:change` is a thin command over what the chosen tool gives: what Vitest has for the tests of changed files, or a tool for a workspace that keeps the result of a task under a digest of its inputs and skips it when nothing changed, and the same of Gradle for the two Java builds. A day of work is the measure for the whole milestone without the report of M7.20-AC-09; where a tool needs more than setting up, take the simpler one.
-2. **What follows from a file that is no code** is written down in one place, a small table in `tools/`: an expected SQL file and its construct, a `scenario.yaml` and its runner, a file of `schema/` of the bookshop and the tests that read the bookshop, the grammar and the whole language package.
-3. **No split into more packages now.** First measure how well the choice by the change works with the packages as they are.
+   The table is data at the top of the script. Fill in the folders that exist; where a row of this table does not fit what is there, correct the row and say so in the journal.
+3. **It runs** the lint for the changed files, then one call of Vitest for each package with the picked files and folders, from the fast configuration. Slow test files are never run by it; those that a rule picked are listed.
+4. **It prints,** in this order: what it ran and the seconds; the slow tests and the kinds of file it left to the workflow; the files it could not place. With nothing changed it says so and runs nothing.
 
 ## Acceptance criteria
 
-- **M7.20-AC-01** The page of the journal and the choice, before code.
-- **M7.20-AC-02** `npm run test:change` runs the type check and the lint of the packages that changed and the tests that the change picks, from both stages. It prints which tests it picked and why, in one line each, and how long it took. With nothing changed it runs nothing and says so.
-- **M7.20-AC-02a** A check that the chosen tool does not skip wrongly, kept small: for five test files of different packages, a file that the test imports and a file that it reads are changed, and the command runs the test again. What the tool cannot see, such as a file that a test reads, is told to it in its own settings; if it has no such setting, those tests always run.
-- **M7.20-AC-03** A change of a package runs the picked tests of the packages that use it too, by the dependencies of the workspace. A change that the tool cannot place, such as a file that no rule and no import knows, runs the fast stage of that package and names the file, so that the table of choice 2 grows.
-- **M7.20-AC-04** For the two Java builds: the unit tests of the changed build, without the tests that need a database or a cluster.
-- **M7.20-AC-05** On twenty real commits of the history, taken from different milestones, the command is run as it would have been before each: the journal has, for each, the tests picked, the seconds, and whether a test that failed in the workflow at that commit was among them. The aim is under a minute for a usual change on the coder's computer; the journal says what it is.
-- **M7.20-AC-06** The workflow runs everything as today on every push. A job at its end writes a short result that `node tools/workflow-result.mjs` prints for the newest pushes: green, or the jobs and tests that failed, with the commit.
-- **M7.20-AC-07** The limit of the fast stage counts what does not depend on the computer: the number of tests of the fast stage that start a database or a whole command, for each part, with the number of today as the limit. The seconds are printed and fail nothing. The limits in seconds go.
-- **M7.20-AC-08** `CLAUDE.md` and the coding rules say the new way: before a commit `npm run test:change`; push; go on; look at the workflow with `node tools/workflow-result.mjs` before the next push and at the end of every milestone; a red run is repaired before new work is pushed on top of it; a milestone is done only when the workflow of its last commit is green on the three systems. The review has put a first form of the rule into `CLAUDE.md`; make it exact.
-- **M7.20-AC-09** After two weeks of work with it, a note in the journal: how often the workflow found what the small set missed, in which part of the code, and whether a split into more packages, or another structure of the tests, would have caught it. That note is what the owner decides the question of more modules from.
+- **M7.20-AC-01** The script of "What to build", with unit tests for the table: for each row a changed file and the tests it must pick.
+- **M7.20-AC-02** On the twenty newest commits of `candidate` that changed code, the script is run with the difference of each commit. The journal has, for each: what it picked, the seconds, and whether a test that the workflow showed as failing for that commit was among the picked ones. The aim is under a minute on the coder's computer for a commit that touches one area.
+- **M7.20-AC-03** The workflow runs everything as today on every push. `node tools/workflow-result.mjs` prints the result of the newest pushes from `gh`: green, or the jobs and the tests that failed, with the commit. No new job is needed for it if `gh run view` gives the names.
+- **M7.20-AC-04** The limit of the fast stage counts and does not time: the number of test files of the fast stage that start a database or a whole command, for each part, with the number of today as its limit. The seconds are printed and fail nothing. The limits in seconds go, with their code.
+- **M7.20-AC-05** `CLAUDE.md` and the coding rules say the way of working exactly; the review put a first form into `CLAUDE.md`: before a commit `npm run test:change`; commit, push, go on; before the next push and at the end of every milestone `node tools/workflow-result.mjs`; a red run is repaired before new work is pushed on top of it; a milestone is done only when the workflow of its last commit is green on the three systems.
+- **M7.20-AC-06** One rule for new tests goes into the coding rules: a test of one check, one construct, one generator or one function imports that unit, and not the whole set of services, where the unit can be tested alone. Existing tests are not rewritten for it.
+- **M7.20-AC-07** After two weeks of work with it, a note in the journal: how often the workflow found what the small set missed, in which area, and how many new tests follow M7.20-AC-06. The owner decides from it whether the language package is split.
+
+## Not taken, with the reason
+
+`--since-last-run` as the gate, a tool that caches by package, and a store of results of our own: see the research.
 
 ## What to write down
 
-Every time the small set missed a failure, one line: the change, the test, and why the choice did not see it.
+Every time the small set missed a failure, one line: the change, the test, and which row of the table would have caught it.
