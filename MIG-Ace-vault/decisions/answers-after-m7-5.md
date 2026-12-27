@@ -163,6 +163,10 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | 142 A `when` in the editor | The editor cannot cover every case exactly without playing a scenario. The default: inside the snippet that is edited every `when` counts as true, for completion and everything else the editor does there; behind that snippet it counts as false. Such conditional snippets are mostly repairs, which can be left out on the long way from the baseline to the newest state. After the prototype: a scenario that rebuilds an upgrade path which led to a problem, so that a snippet or part is checked against the situation it is written for. |
 | 144 An older or unrelated snippet in the editor | A snippet that is older, or that is not in the folder where snippets are expected, is edited without a state of the database: no suggestions, warnings, hovers or quick fixes that need the names of tables and columns. Everything else that helps with editing stays. |
 
+| 142 A `when` in the editor, more exactly | The smart way: a conditional part can be edited well, with everything the editor offers, and it is ignored for the parts and snippets behind it. What a conditional part changes does not get into the later state of the database. |
+| 145 Completion | Native SQL gets no support for now beyond basic syntax highlighting. The names of constraints and indexes, of sequences, and the columns of the rows of test data should be completed. |
+| 148 Waiting for a run | The owner asks whether an instance cannot simply wait for a lock, such as one on a main table of the ledger, and not ask again and again. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

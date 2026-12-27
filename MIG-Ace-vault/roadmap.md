@@ -53,6 +53,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M7.16 Corrections after the review of M7.12 to M8.2 | A changed view and what is built on it, messages of `finish` and of the start check, a narrower type in the editor. | done |
 | M7.17 The chart after the report | Names of releases with the fingerprints, the first install in strict mode, an uninstall that leaves nothing; `mig ha enable`; the rename with indexes built without a lock. | done |
 | M7.18 A release with a mistake | The installations that never met the mistake, that were lucky, and that broke; the proof plays the broken one; a set of scenarios on a real server, made to grow. | done |
+| M7.19 Waiting for a run | An instance waits for a run of another by the lock of the run; a run with nothing to do marks nothing. | spec written |
 | M10.1 Two views of the documentation | The website shows MIG-Ace from the view of the developer and from the view of the host, each in its own words. | the two first pages are written and wait for the review of the owner, question 146 |
 | M8.1 The VS Code extension and the schemas in the project | One extension with the language server, the schemas in `.migace/schemas/`, quick fixes, the simple checks for rolling upgrades. | done; questions 8 and 139 to 141 wait for the owner |
 | M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | done; questions 142 to 145 wait for the owner |
