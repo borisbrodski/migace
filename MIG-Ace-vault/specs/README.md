@@ -55,6 +55,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 | [M7.17 The chart after the report](m7-17-the-chart-after-the-report.md) | done; question 151 waits for the owner; see the [journal](../journal/2026-12-25-m7-17-the-chart-after-the-report.md) |
 | [M7.18 A release with a mistake](m7-18-a-release-with-a-mistake.md) | done; questions 152 to 155 wait for the owner; see the [journal](../journal/2026-12-25-m7-18-a-release-with-a-mistake.md) |
 | [M7.19 Waiting for a run](m7-19-waiting-for-a-run.md) | open |
+| [M7.20 Tests that follow the change](m7-20-tests-that-follow-the-change.md) | open; do this first, it changes how the other milestones are worked |
 | [M8.1 The VS Code extension and the schemas in the project](m8-1-vscode-extension-and-schemas.md) | done; questions 8 and 139 to 141 wait for the owner; not published in the marketplace; see the [journal](../journal/2026-12-24-m8-1-vscode-extension-and-schemas.md) |
 | [M8.2 Names from the state of a part](m8-2-names-from-the-state-of-a-part.md) | done; built without savepoints; questions 142 to 145 wait for the owner; see the [journal](../journal/2026-12-24-m8-2-names-from-the-state-of-a-part.md) |
 | [M8.3 IntelliJ IDEA](m8-3-intellij-idea.md) | in work: the comparison and the choice are in the [journal](../journal/2026-12-24-m8-3-intellij-idea.md) (AC-01); the plugin waits for room on the disk of the computer of the session |
