@@ -301,6 +301,11 @@ final class Commands {
         }
         Main.Call call = new Main.Call();
         call.url = settings.url.value;
+        if (given.options.containsKey("url") && !Main.Secrets.hideIn(call.url).equals(call.url)) {
+            err.println("The address of --url holds a password. An argument of a command can be read by other users of this computer while the command runs. "
+                + "Take it out of the address and give it another way: a file of connections with " + RunnerFile.FOUR_WAYS.substring(RunnerFile.FOUR_WAYS.indexOf("password:")).replaceFirst("\\.$", "")
+                + ", or the environment variable " + Main.PASSWORD_VARIABLE + ".");
+        }
         String note = encryptionNote(call.url);
         if (note != null) {
             err.println(note);

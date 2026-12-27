@@ -244,7 +244,9 @@ final class SecretSource {
             case ENV:
                 return "the environment variable " + name;
             case COMMAND:
-                return "the command " + String.join(" ", command);
+                // An argument may be a token: the program and the number of its arguments say enough.
+                int arguments = command.size() - 1;
+                return "the command " + command.get(0) + (arguments == 0 ? ", without arguments" : ", with " + arguments + (arguments == 1 ? " argument" : " arguments"));
             default:
                 return "the keyboard";
         }

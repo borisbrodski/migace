@@ -55,6 +55,9 @@ final class Settings {
         return configured != null && !configured.isEmpty() ? Paths.get(configured, "migace") : Paths.get(home, ".config", "migace");
     }
 
+    /** What the message of a mistake in the file ends with: a command for one connection stops at a mistake in another. */
+    static final String AS_A_WHOLE = "The file is read as a whole: a mistake in one connection stops every command, also a command for another connection.";
+
     /**
      * {@code options} holds the options {@code url}, {@code user}, {@code schema}, {@code connection} and {@code config}
      * that were given. {@code here} is the folder of the run.
@@ -83,7 +86,13 @@ final class Settings {
                 + ". \"migace-runner init\" writes one.");
         }
         String shown = option != null ? option : path.equals(inTheFolder) ? RunnerFile.NAME : path.toString();
-        RunnerFile file = RunnerFile.read(shown, textOf(path));
+        String text = textOf(path);
+        RunnerFile file;
+        try {
+            file = RunnerFile.read(shown, text);
+        } catch (RunnerFile.Refused e) {
+            throw new RunnerFile.Refused(e.getMessage() + " " + AS_A_WHOLE);
+        }
         if (named == null) {
             List<String> names = file.names();
             if (names.isEmpty()) {

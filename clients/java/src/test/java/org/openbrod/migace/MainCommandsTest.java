@@ -240,7 +240,51 @@ class MainCommandsTest {
 
         assertEquals(2, code);
         assertNull(driver.properties);
-        assertEquals("migace-runner.yaml:4: a password does not stand in this file. " + RunnerFile.FOUR_WAYS + NL, errors());
+        assertEquals("migace-runner.yaml:4: a password does not stand in this file. " + RunnerFile.FOUR_WAYS + " " + Settings.AS_A_WHOLE + NL, errors());
+    }
+
+    // Question 161 (c)
+    @Test
+    void aMistakeInOneConnectionStopsACommandForAnotherAndTheMessageSaysWhy() throws Exception {
+        write("migace-runner.yaml", "connections:", "  production:", "    url: jdbc:scripted:shop", "  staging:", "    url: jdbc:scripted:staging", "    pasword: ask");
+
+        int code = run("migrate", "--connection", "production", "--yes");
+
+        assertEquals(2, code);
+        assertNull(driver.properties);
+        assertEquals("migace-runner.yaml:6: \"pasword\" is no key of a connection. The keys: url, user, schema, password. "
+            + "The file is read as a whole: a mistake in one connection stops every command, also a command for another connection." + NL, errors());
+    }
+
+    // Question 161 (a)
+    @Test
+    void configNamesTheProgramOfAPasswordCommandAndNotItsArguments() throws Exception {
+        write("migace-runner.yaml", "connections:", "  production:", "    url: jdbc:scripted:shop", "    password: { command: [vault, read, \"--token=" + SECRET + "\", secret/bookshop] }");
+
+        assertEquals(0, run("config", "--connection", "production"));
+
+        assertTrue(printed().contains("password    from the command vault, with 3 arguments  (migace-runner.yaml:4)"), printed());
+        assertFalse((printed() + errors()).contains(SECRET), printed() + errors());
+    }
+
+    // Question 161 (b)
+    @Test
+    void aPasswordInsideTheAddressOfAnOptionIsTakenWithAWarning() {
+        run("migrate", "--url", "jdbc:scripted:shop?password=" + SECRET, "--yes");
+
+        assertEquals("The address of --url holds a password. An argument of a command can be read by other users of this computer while the command runs. "
+            + "Take it out of the address and give it another way: a file of connections with password: { file: <path> }, password: { env: <variable> }, "
+            + "password: { command: [<program>, <argument>] } or password: ask, or the environment variable MIGACE_PASSWORD." + NL, errors());
+    }
+
+    @Test
+    void anAddressWithoutAPasswordAndAnAddressOfTheEnvironmentGiveNoSuchWarning() {
+        run("migrate", "--url", "jdbc:scripted:shop", "--yes");
+        assertEquals("", errors());
+
+        environment.put("MIGACE_URL", "jdbc:scripted:shop?password=" + SECRET);
+        run("migrate", "--yes");
+        assertFalse(errors().contains("An argument of a command"), errors());
     }
 
     // M9.6-AC-04

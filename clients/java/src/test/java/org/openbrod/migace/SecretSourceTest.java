@@ -187,7 +187,10 @@ class SecretSourceTest {
     void aSourceSaysWhatItIsWithoutAnythingSecret() {
         assertEquals("the file /run/secrets/db", SecretSource.file("/run/secrets/db").toString());
         assertEquals("the environment variable BOOKSHOP_PASSWORD", SecretSource.env("BOOKSHOP_PASSWORD").toString());
-        assertEquals("the command vault kv get -field=password secret/bookshop", SecretSource.command(Arrays.asList("vault", "kv", "get", "-field=password", "secret/bookshop")).toString());
+        // Question 161 (a): an argument of the command may be a token, so only the program and the number of arguments are named.
+        assertEquals("the command vault, with 4 arguments", SecretSource.command(Arrays.asList("vault", "kv", "get", "-field=password", "secret/bookshop")).toString());
+        assertEquals("the command pass, with 1 argument", SecretSource.command(Arrays.asList("pass", "bookshop")).toString());
+        assertEquals("the command print-the-password, without arguments", SecretSource.command(Arrays.asList("print-the-password")).toString());
         assertEquals("the keyboard", SecretSource.ask().toString());
     }
 }
