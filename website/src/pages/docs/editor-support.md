@@ -23,12 +23,15 @@ In the picture above, `ship_by` is offered although no database has that column 
 | At the start of a statement | `alter table`, `create index`, `update` and the other statements |
 | After `update`, `from`, `alter table`, `references` | The tables of your schema |
 | After `set`, in `where`, in a column list | The columns of that table, with type and whether they are mandatory |
-| After `drop constraint`, `drop index` | The constraints and indexes that exist |
-| After `next value for` | Your sequences |
+| After `drop index`, and in the question `index … exists` | The indexes that exist at that part, each with its table |
+| In the question `constraint <table>.… exists` | The constraints of that table |
+| After `next value for`, and in the question `sequence … exists` | Your sequences |
 | In an expression | Functions such as `upper`, `trim`, `coalesce`, `days` |
 | In `ran …` | Snippet names, then the part names of that snippet, then release names |
-| In a `testdata` row | The columns of the chosen table that still have no value |
+| In a `testdata` row | The columns of the chosen table that still have no value, with their types: as the table is after the snippet, and for `testdata-before` as it is before it |
 | In `insert … values` | The columns of the target table, mandatory ones first |
+
+A name of an index or a sequence that does not exist when its part runs is an error at the name, with the names that are close, as for a table or a column. The same holds for a column in a row of test data that its table does not have at that point. And when a row leaves out a column that is mandatory and has no default, a hint at the row names it: the proof gives such a column a value.
 
 ## The schema at that point in time
 
