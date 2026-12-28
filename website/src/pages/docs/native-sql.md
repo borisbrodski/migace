@@ -69,6 +69,34 @@ migrations/20260612-0900-book-stock.migql.yaml, part "stock-view": creates the v
 - `cascade` is refused in a `drop` and in `alter table … drop column`. It drops the views and triggers that depend on the object without naming them. Without `cascade`, a run drops the views of `schema/` that stand in the way of a change and creates them again.
 - Materialized views are not brought up to date by a run. A native part creates, refreshes, changes and drops them.
 
+## A backslash in a text
+
+PostgreSQL can read a backslash in an ordinary text in two ways. The standard of SQL takes it for a backslash: `'C:\new'` is six characters. PostgreSQL before 9.1 took it for the start of an escape, and a database can still be set to that with `standard_conforming_strings = off`: there `'C:\new'` is `C:`, a line break and `ew`. An application that grew up with the old way may run on such a database to this day.
+
+A migration must not mean two things. So MIG-Ace does not ask the database: **your project says how its native SQL is read**, and every run reads it that way, in the [proof loop](/docs/proof-loop/), in the editor and on every database of every installation. What `mig test` proved is what runs.
+
+```yaml
+# migace.yaml
+postgresql:
+  native-sql:
+    standard-conforming-strings: off   # the default is on, the standard
+```
+
+- The setting is for native parts alone. A `do` statement and everything that MIG-Ace itself sends are always read the standard way.
+- A run switches the reading for its own session, and for a native part only while that part runs. No session of your application is touched, so a rolling upgrade is not disturbed.
+- With `on`, a backslash in an ordinary text is the standard, and nothing is said about it.
+- With `off`, `mig compile` and the editor warn at every ordinary text of native SQL that has a backslash:
+
+```text
+migrations/20261201-0900-book-title-trim.migql.yaml:6:5: warning: the text '\\s+$' has a backslash, which the native SQL of this project reads as an escape: postgresql.native-sql.standard-conforming-strings is off. Written with an E before it, with every backslash as the old way reads it, a text means the same with both values; when every such text is written so, the project can leave the setting alone. See https://migace.openbrod.org/docs/native-sql#a-backslash-in-a-text
+```
+
+The way out of the setting is the text with `E` before it. `E'\\s+$'` is read the same with both values, in every database and by every tool: the pattern `\s+$`. When every text with a backslash is written so, take the setting out of `migace.yaml`.
+
+One thing the build cannot do: its reader of SQL knows the standard way alone. A text that only the old way can read, such as `'it\'s'` with a quote behind a backslash, stops `mig compile` with the message of PostgreSQL. Write it as `E'it\'s'` or as `'it''s'`.
+
+**A pattern that found nothing.** The mistake that this guards against is quiet. A part trims the titles of the books with `regexp_replace(title, '\\s+$', '')`. Its author tried it on a database that reads the old way, where the two backslashes are one, and the pattern means "blanks at the end". Read the standard way they stay two, and the pattern means "a backslash and the letter s at the end". It finds no title, fails nowhere, and the next part, a check that no title ends with a blank, fails on the installations that have such a title. In the proof loop the same happens once a row of the [test data](/docs/test-data/) has such a title. [You shipped a mistake](/docs/shipped-a-mistake/) shows how such a release is repaired.
+
 ## What you give up
 
 For a native part MIG-Ace cannot do what it does for a `do` statement:

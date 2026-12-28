@@ -1,0 +1,75 @@
+about: A pattern in native SQL with two backslashes, which only the old way of reading a text makes one. The part that was to trim the titles found none, and one installation has a title that ends with a blank. No rolling upgrades.
+kind: backslash
+place: without-phases
+repair-kind: retired
+ha: false
+
+mistake:
+  write:
+    migrations/20261201-0900-book-title-trim.migql.yaml: |
+      migration: 20261201-0900-book-title-trim
+      uid: 01JM00000000000000000000A0
+      doc: No title of a book ends with a blank.
+
+      parts:
+        - trim-titles:
+            native:
+              postgresql: update book set title = regexp_replace(title, '\\s+$', '')
+        - title-trimmed:
+            native:
+              postgresql: alter table book add constraint ck_book_title_trimmed check (title not like '% ')
+
+      testdata:
+        - table: book
+          fill: all
+  change:
+    - file: schema/101-generated.sql
+      from: "  constraint ck_book_price check (price_cents >= 0)\n"
+      to: "  constraint ck_book_price check (price_cents >= 0),\n  constraint ck_book_title_trimmed check (title not like '% ')\n"
+  fails: { snippet: 20261201-0900-book-title-trim, part: title-trimmed, message: is violated by some row }
+
+rows:
+  - insert into book (id, title, author, price_cents, stock) values (900011, 'A title with a blank at its end ', 'Ann Author', 990, 3)
+
+by-hand:
+  - update book set title = rtrim(title) where title like '% '
+
+repair:
+  write:
+    migrations/20261201-0900-book-title-trim.migql.yaml: |
+      migration: 20261201-0900-book-title-trim
+      uid: 01JM00000000000000000000A0
+      doc: No title of a book ends with a blank.
+      changed: The pattern of the first part had two backslashes, which the standard reading of a text takes for a backslash and a letter. It found no title, and a title that ends with a blank stopped the check.
+
+      parts:
+        - trim-titles:
+            retired: Its pattern never found a title. The part below has the pattern in a text with E, which is read the same in every database.
+            native:
+              postgresql: update book set title = regexp_replace(title, '\\s+$', '')
+        - trim-titles-right:
+            native:
+              postgresql: update book set title = regexp_replace(title, E'\\s+$', '')
+        - title-trimmed:
+            native:
+              postgresql: alter table book add constraint ck_book_title_trimmed check (title not like '% ')
+
+      testdata-before:
+        - table: book
+          fill: all
+          row: { title: 'A title with a blank at its end ' }
+
+      testdata:
+        - table: book
+          fill: all
+
+installations:
+  never-there: {}
+  lucky: {}
+  broken:
+    rows:
+      - { query: "select title from book where id = 900011", gives: [["A title with a blank at its end"]] }
+  repaired-by-hand: {}
+  skips:
+    rows:
+      - { query: "select title from book where id = 900011", gives: [["A title with a blank at its end"]] }

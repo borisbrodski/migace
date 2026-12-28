@@ -20,6 +20,8 @@ const DEFAULTS = [
     ['dialects', 'postgresql', 'default'],
     ['postgresql.version', '18', 'default'],
     ['postgresql.schema', 'public', 'default'],
+    // M7.21-AC-22
+    ['postgresql.native-sql.standard-conforming-strings', 'on', 'default'],
     ['schema', 'schema/', 'default'],
     ['migrations', 'migrations/', 'default'],
     ['baselines', 'baselines/', 'default'],
@@ -63,6 +65,16 @@ describe('The project folder', () => {
 
         expect(code).toBe(0);
         expect(settingRows(stdout)).toContainEqual(['postgresql.schema', 'shop', 'migace.yaml']);
+    });
+
+    // M7.21-AC-22
+    test.each([['off', 'off'], ['false', 'off'], ['on', 'on'], ['true', 'on'], ['"off"', 'off']])('the way native SQL reads a backslash is written as %s and is %s', async (written, value) => {
+        const project = folderWith({ 'migace.yaml': `postgresql:\n  native-sql:\n    standard-conforming-strings: ${written}\n` });
+
+        const { code, stdout } = await mig(['config', '--project', project]);
+
+        expect(code).toBe(0);
+        expect(settingRows(stdout)).toContainEqual(['postgresql.native-sql.standard-conforming-strings', value, 'migace.yaml']);
     });
 
     test('named by --project must have migace.yaml', async () => {
@@ -113,6 +125,7 @@ describe('The project file', () => {
             ['dialects', 'postgresql', 'migace.yaml'],
             ['postgresql.version', '16', 'migace.yaml'],
             ['postgresql.schema', 'Shop One', 'migace.yaml'],
+            ['postgresql.native-sql.standard-conforming-strings', 'on', 'default'],
             ['schema', 'db/schema/', 'migace.yaml'],
             ['migrations', 'db/migrations/', 'migace.yaml'],
             ['baselines', 'db/baselines/', 'migace.yaml'],
@@ -121,7 +134,7 @@ describe('The project file', () => {
             // M7.3 choice 1
             ['archive', 'db/archive/', 'migace.yaml'],
             ['ledger.prefix', 'lg_', 'migace.yaml'],
-            ...DEFAULTS.slice(10),
+            ...DEFAULTS.slice(11),
         ]);
     });
 
@@ -139,7 +152,7 @@ describe('A key that this version does not know', () => {
         const { code, stderr } = await config({ 'migace.yaml': 'dialects: [postgresql]\nmigration: db/migrations\n' });
 
         expect(code).toBe(2);
-        expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: name, dialects, postgresql.version, postgresql.schema, ' +
+        expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: name, dialects, postgresql.version, postgresql.schema, postgresql.native-sql.standard-conforming-strings, ' +
             'schema, migrations, baselines, releases, archive, ledger.prefix, ha.enabled, ha.baseline, ha.max-releases, ha.triggers.track, ha.triggers.allowed, ha.triggers.unknown, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc, editor.schema-state, editor.schema-state-seconds, editor.schema-state-memory.\n');
     });
 
@@ -185,7 +198,10 @@ describe('A key that this version does not know', () => {
 describe('A value of the wrong kind', () => {
     test.each([
         ['just a text', 'migace.yaml:1: the file holds settings: one name and its value per line.'],
-        ['postgresql: 16', 'migace.yaml:1: postgresql takes the settings below it: postgresql.version, postgresql.schema, postgresql.server, postgresql.binaries.'],
+        ['postgresql: 16', 'migace.yaml:1: postgresql takes the settings below it: postgresql.version, postgresql.schema, postgresql.native-sql.standard-conforming-strings, postgresql.server, postgresql.binaries.'],
+        // M7.21-AC-22
+        ['postgresql:\n  native-sql:\n    standard-conforming-strings: sometimes', 'migace.yaml:3: postgresql.native-sql.standard-conforming-strings takes on or off.'],
+        ['postgresql:\n  native-sql: off', 'migace.yaml:2: postgresql.native-sql takes the settings below it: postgresql.native-sql.standard-conforming-strings.'],
         ['schema:', 'migace.yaml:1: schema takes a folder, relative to the project folder.'],
         ['schema: { path: db }', 'migace.yaml:1: schema takes a folder, relative to the project folder.'],
         ['postgresql:\n  version: "16"', 'migace.yaml:2: postgresql.version takes a whole number, the major version of PostgreSQL in production, such as 16.'],

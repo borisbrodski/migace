@@ -5,8 +5,8 @@ import { parse } from 'yaml';
  * A scenario is data. One runner plays every folder, so a new scenario is a new file and no new code.
  */
 
-/** The kinds of mistake of M7.18-AC-02. */
-export const KINDS = ['mandatory-rule', 'unique', 'check', 'foreign-key', 'type', 'data', 'expect-rows', 'configuration', 'lock', 'lost-session'] as const;
+/** The kinds of mistake of M7.18-AC-02, and `backslash` of M7.21-AC-25: a text of native SQL that is read another way than its author meant. */
+export const KINDS = ['mandatory-rule', 'unique', 'check', 'foreign-key', 'type', 'data', 'expect-rows', 'configuration', 'lock', 'lost-session', 'backslash'] as const;
 /** Where the part with the mistake stands, M7.18-AC-03. */
 export const PLACES = ['first', 'middle', 'start', 'finish', 'without-phases'] as const;
 /** The kinds of repair of M7.18-AC-04. */

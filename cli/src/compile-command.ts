@@ -7,7 +7,7 @@ import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed
 import { type Command, EXIT, type Invocation, type Option } from './command.js';
 import { atItsRelease, compatibleNamesOf, compatibleOf, haOf, ranBeforeRolling } from './ha.js';
 import { type Painter, painter } from './paint.js';
-import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
+import { compileOptionsOf, type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 import { ensureSchemas, FINGERPRINT_FILE_FORMAT, schemaReference } from './schemas.js';
 import { version } from './version.js';
 
@@ -182,7 +182,7 @@ export async function gather(project: Project, guard: GuardLevel, loaded?: Loade
     let errors: Message[] = [];
     try {
         compiled = await compileProject(loaded, {
-            schemaFolder, ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),
+            schemaFolder, ...compileOptionsOf(project),
             compatible: ha && compatibleOf(ha),
             compatibleNames: ha && compatibleNamesOf(ha),
             ranBeforeRolling: ha && ranBeforeRolling(ha),

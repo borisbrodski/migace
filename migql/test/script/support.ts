@@ -28,6 +28,7 @@ export const baseline = () => RELEASE_1_0_0.map(file => fs.readFileSync(path.joi
 /** The state of a session that a run must not change. */
 export const SESSION_STATE = `select current_setting('search_path') as search_path, current_setting('lock_timeout') as lock_timeout,
     current_setting('statement_timeout') as statement_timeout,
+    current_setting('standard_conforming_strings') as strings,
     (select coalesce(string_agg(name || '=' || value, ', ' order by name), '') from (select name, current_setting('migace.' || name, true) as value
         from unnest(array[${RUN_SETTINGS.map(name => `'${name}'`).join(', ')}]) as name) settings where value <> '') as settings,
     (select count(*)::integer from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()) as locks,

@@ -6,6 +6,11 @@
 export interface Plan {
     /** The prefix of the names of the ledger tables. */
     ledgerPrefix: string;
+    /**
+     * Set for a project whose native SQL reads a backslash in an ordinary text as an escape: its native steps have
+     * `strings`, and a run says so on a database that reads it the other way.
+     */
+    nativeStrings?: 'off';
     /** In the order in which they run. */
     snippets: PlanSnippet[];
     /** The archived snippets, in the order of their names. Not there in a project without an archive. */
@@ -173,6 +178,11 @@ export interface PlanStep {
      * before this step, and a run of the phase `finish` goes on with it.
      */
     phase?: 'finish';
+    /**
+     * Set for native SQL of a project that reads a backslash in an ordinary text as an escape, as PostgreSQL did before
+     * 9.1 (`standard_conforming_strings` is `off`): the statement is read so, and nothing else of a run is.
+     */
+    strings?: 'off';
 }
 
 export interface PlanCondition {

@@ -41,6 +41,7 @@ reference-tables:
 | `name` | The name of the setup, such as `bookshop`. In a cluster, every pod that uses the schema carries it as a label; see [Rolling upgrades in Kubernetes](/docs/host/kubernetes/). At most 63 letters, digits, `-`, `_` and `.`. | none |
 | `dialects` | The databases the project supports. See [Native SQL](/docs/native-sql/). | `postgresql` |
 | `postgresql.version` | The major PostgreSQL version of the temporary database. Use the version you run in production. | required |
+| `postgresql.native-sql.standard-conforming-strings` | How the native SQL of your snippets reads a backslash in an ordinary text: `on` is the standard of SQL, `off` the way of PostgreSQL before 9.1, where a backslash starts an escape. See [A backslash in a text](/docs/native-sql/#a-backslash-in-a-text). | `on` |
 | `schema` | The folder with the [desired schema](/docs/desired-schema/). | `schema/` |
 | `migrations` | The folder with the snippets. | `migrations/` |
 | `releases` | The folder with the [release files](/docs/releases-and-branches/). | `releases/` |

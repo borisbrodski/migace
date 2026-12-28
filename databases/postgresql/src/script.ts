@@ -14,6 +14,8 @@ export const LEDGER_FORMAT = 4;
 const FINGERPRINT_RULE = 's1';
 
 const MARKER = '-- @migace';
+/** The part of the guide for hosts about a database that reads a backslash in a text the way of PostgreSQL before 9.1. */
+const STRINGS_PAGE = 'https://migace.openbrod.org/docs/host/#a-database-that-reads-a-backslash-the-old-way';
 /** What psql needs to run the script as a runner does: it stops at the first error, and every statement is a transaction of its own. */
 const SETTINGS_OF_PSQL = ['\\set ON_ERROR_STOP on', '\\set AUTOCOMMIT on'];
 /** The variable of psql that the query of a guard sets, and that the `\if` around the guarded statement reads. */
@@ -48,7 +50,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
  */
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
-    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check',
+    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning',
     'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
@@ -560,7 +562,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         // The start of the try is committed on its own, before the statement runs: a try that never ends still leaves its row.
         return [
             { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former}, ${doc})` },
-            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list(step?.columns ?? [])}, ${range})` },
+            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list(step?.columns ?? [])}, ${range}${step?.strings ? `, ${literal(step.strings)}` : ''})` },
         ];
     }
 }
@@ -613,7 +615,22 @@ function start(plan: Plan): Section[] {
     set_config('migace.session_lock_timeout', current_setting('lock_timeout'), false),
     set_config('migace.session_statement_timeout', current_setting('statement_timeout'), false),
     set_config('migace.session_client_check', current_setting('client_connection_check_interval'), false),
+    set_config('migace.session_strings', current_setting('standard_conforming_strings'), false),
+    set_config('migace.session_escape_warning', current_setting('escape_string_warning'), false),
     set_config('migace.session_saved', 'yes', false)`),
+        // A database can be set to read a backslash in an ordinary text as an escape, as PostgreSQL did before 9.1. The
+        // script is written the standard way, so its session reads it that way: this statement comes before the first
+        // statement with a backslash in a text, and psql follows the value that the server reports. The sessions of
+        // the application are not touched.
+        statement("select set_config('standard_conforming_strings', 'on', false)"),
+        // The native SQL of a project is read as the project says, whatever the database is set to. A host is told once, where the two differ.
+        statement(`do $migace$
+begin
+    if current_setting('migace.session_strings') <> '${plan.nativeStrings ?? 'on'}' then
+        raise notice 'This database reads a backslash in an ordinary text another way than the project of this script: standard_conforming_strings is % here, and ${plan.nativeStrings ?? 'on'} for the native SQL of the project. The native SQL of the script is read as the project says, not as this database does, and everything else of the run the standard way. No other session of the database is touched. See ${STRINGS_PAGE}', current_setting('migace.session_strings');
+    end if;
+end
+$migace$`),
         // A runner that is killed says nothing, and a server that works on a long statement does not look at its client
         // until the statement ends: the run would hold its lock all that time, and everybody who waits for it would wait.
         // So the server is asked to look once a second. Not every system can: where it cannot, the setting stays.
@@ -1223,7 +1240,7 @@ begin
 end
 $migace$`,
         `create or replace function pg_temp.migace_step(${identity}, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[],
-    p_min integer, p_max integer, p_expect text) returns void language plpgsql as $migace$
+    p_min integer, p_max integer, p_expect text, p_strings text default null) returns void language plpgsql as $migace$
 declare
     v_untrue integer;
     v_rows bigint;
@@ -1249,8 +1266,17 @@ begin
             if p_columns is not null then
                 perform pg_temp.migace_clear_views(p_snippet, p_part, p_columns);
             end if;
+            -- Native SQL of a project that reads a backslash in an ordinary text the old way: this one statement is read so.
+            -- The value goes back right behind it, and a failure takes it back with everything else of the try.
+            -- PostgreSQL would warn at every such backslash; the build of the project has said it already.
+            if p_strings is not null then
+                perform set_config('standard_conforming_strings', p_strings, true), set_config('escape_string_warning', 'off', true);
+            end if;
             execute p_sql;
             get diagnostics v_rows = row_count;
+            if p_strings is not null then
+                perform set_config('standard_conforming_strings', 'on', true), set_config('escape_string_warning', current_setting('migace.session_escape_warning'), true);
+            end if;
             -- expect-rows: a number outside the bounds undoes the statement, as every failure of a step does.
             if p_expect is not null then
                 if v_rows < p_min or v_rows > coalesce(p_max, v_rows) then
@@ -2037,6 +2063,9 @@ begin
     end loop;
 end
 $migace$`),
+        // The last statement with a backslash in a text stands before this one: from here on the session reads as it did before the run.
+        statement(`select set_config('standard_conforming_strings', current_setting('migace.session_strings'), false)
+where current_setting('migace.session_saved', true) = 'yes'`),
         // What the caller named as a parameter goes first, also a name that this script does not know: the list itself is one of the settings below.
         statement(`select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'`),

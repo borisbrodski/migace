@@ -256,9 +256,9 @@
     },
     {
       "name": "cli: ha.enabled is not given to the compiler",
-      "file": "cli/src/compile-command.ts",
-      "text": "ha: project.settings.get<boolean>('ha.enabled'),\n            compatible:",
-      "replacement": "ha: false,\n            compatible:"
+      "file": "cli/src/project.ts",
+      "text": "ha: project.settings.get<boolean>('ha.enabled'),\n        nativeStrings:",
+      "replacement": "ha: false,\n        nativeStrings:"
     },
     {
       "name": "settings: ha.enabled takes any value",

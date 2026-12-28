@@ -39,7 +39,7 @@ The project of a scenario is the bookshop with two releases more: 1.3.0, and 1.4
 
 ```yaml
 about: One sentence. It is the first line of the transcript.
-kind: data            # mandatory-rule, unique, check, foreign-key, type, data, expect-rows, configuration, lock or lost-session
+kind: data            # mandatory-rule, unique, check, foreign-key, type, data, expect-rows, configuration, lock, lost-session or backslash
 place: middle         # first, middle, start, finish or without-phases
 repair-kind: edited   # edited, retired, rows-first, two-releases-later or next-release
 ha: true              # a project with rolling upgrades

@@ -52,6 +52,29 @@ describe('The names before each part of a snippet', () => {
     });
 });
 
+// M7.21-AC-22
+describe('Native SQL of a project that reads a backslash the old way', () => {
+    // The text has four characters the standard way and three the old way, where two backslashes are one.
+    const lengthIsNot = (length: number) => `select 1 / (length('a\\\\b') - ${length})`;
+    const old = (sql: string): PartToRun => ({ steps: [{ sql, strings: 'off' }] });
+
+    test('is read the old way, the part behind it the standard way again, and a part that fails says what the database said', async () => {
+        const database = await bookshop();
+
+        const { stopped } = await statesOfParts(database, 'public', 'mig_', [old(lengthIsNot(4)), part(lengthIsNot(3)), old(lengthIsNot(3)), part('select 1')]);
+
+        expect(stopped).toEqual({ part: 2, message: 'division by zero' });
+    });
+
+    test('leaves the session of the editor as it was', async () => {
+        const database = await bookshop();
+
+        await statesOfParts(database, 'public', 'mig_', [old(lengthIsNot(4))]);
+
+        expect(await database.query("select current_setting('standard_conforming_strings') as strings, current_setting('escape_string_warning') as warning")).toEqual([{ strings: 'on', warning: 'on' }]);
+    });
+});
+
 // M8.2-AC-03, M8.2-AC-05, M8.2-AC-10
 describe('A part that fails', () => {
     test('for a table that does not exist: the run stops there, and says which table PostgreSQL misses', async () => {

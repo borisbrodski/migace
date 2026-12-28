@@ -35,6 +35,15 @@ describe('The parts that run before a snippet', () => {
         ]);
     });
 
+    // M7.21-AC-22
+    test('a step of native SQL that reads a backslash the old way is run so in the database of an editor too', () => {
+        const first = snippet('20260101-a', [part('a1', { steps: [{ sql: "update orders set note = 'a\\\\b'", outsideTransaction: false, strings: 'off' }] })]);
+
+        expect(partsBefore([first, c], c, NO_RELEASES).map(each => each.run)).toEqual([
+            { steps: [{ sql: "update orders set note = 'a\\\\b'", strings: 'off' }], ran: { uid: 'uid-20260101-a', part: 'a1' } },
+        ]);
+    });
+
     test('a part that is retired, a part that only stops a run, and a part that the baseline has as done run nothing', () => {
         const first = snippet('20260101-a', [part('retired', { retired: 'never again' }), part('stop', { stop: 'Do this by hand', steps: [] }), part('done'), part('renamed', { formerNames: ['old-name'] }), part('open')]);
         const done = (uid: string, names: string[]) => uid === 'uid-20260101-a' && (names.includes('done') || names.includes('old-name'));

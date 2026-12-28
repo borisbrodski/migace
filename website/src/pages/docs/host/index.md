@@ -59,6 +59,20 @@ Do not change the schema of the application in a way that means something to it,
 
 If you need such a change, take it away before an upgrade and add it again after it. Better still, ask the developers to ship it, so that every installation has it and every upgrade is tested with it.
 
+## A database that reads a backslash the old way
+
+Your database may be set to read a backslash in a text as PostgreSQL did before version 9.1 (`standard_conforming_strings = off`), because the application once needed it. You do not have to change that for an upgrade.
+
+A run switches the setting for its own session to the standard and gives the session back as it was. One step can be different: where the developers wrote SQL of their own and say that their project reads it the old way, that one statement is read the old way, whatever your database is set to. No other session is touched, so the application goes on as it is while an upgrade runs.
+
+When your database and the project of the developers read differently, a run tells you once:
+
+```text
+This database reads a backslash in an ordinary text another way than the project of this script: standard_conforming_strings is off here, and on for the native SQL of the project. The native SQL of the script is read as the project says, not as this database does, and everything else of the run the standard way. No other session of the database is touched. See https://migace.openbrod.org/docs/host/#a-database-that-reads-a-backslash-the-old-way
+```
+
+This is information, and nothing to repair. The developers proved the upgrade with the reading of their project, and that is the reading it runs with on your database.
+
 ## How it connects, and what a pooler means
 
 A run needs one connection to the database that stays its own from the first statement to the last. On it, the run holds a lock for its schema, so that never two runs work at the same time. The database takes this lock away when the connection ends, however it ends. That lock, and no entry in a table, says whether a run is going on.

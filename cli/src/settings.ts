@@ -56,6 +56,9 @@ const folder = (name: string, doc: string): Definition => ({
     show: value => `${String(value)}/`,
 });
 
+/** The setting that says how the native SQL of a project reads a backslash in an ordinary text: `on` or `off`. */
+export const NATIVE_STRINGS = 'postgresql.native-sql.standard-conforming-strings';
+
 export const DEFINITIONS: Definition[] = [
     {
         // The name of the setup: every workload of a cluster that uses the schema carries it as the value of a label.
@@ -109,6 +112,19 @@ export const DEFINITIONS: Definition[] = [
                 throw new WrongValue('postgresql.schema takes a name.');
             }
             return value;
+        },
+    },
+    {
+        // How the native SQL of the project reads a backslash in an ordinary text. Everything else of a run reads the standard way.
+        name: NATIVE_STRINGS, kind: 'project', default: 'on',
+        doc: 'How the native SQL of the snippets reads a backslash in an ordinary text: on is the standard of SQL, off the way of PostgreSQL before 9.1, where a backslash is an escape. '
+            + 'It is the setting standard_conforming_strings of PostgreSQL, for native parts alone.',
+        schema: { enum: ['on', 'off', true, false] },
+        check: value => {
+            if (value !== 'on' && value !== 'off' && typeof value !== 'boolean') {
+                throw new WrongValue(`${NATIVE_STRINGS} takes on or off.`);
+            }
+            return value === true ? 'on' : value === false ? 'off' : value;
         },
     },
     folder('schema', 'The desired schema: the files that say how the database is to be.'),
@@ -339,6 +355,7 @@ const GROUPS = new Set([...DEFINITIONS.map(each => each.name), ...NOT_BUILT]
 /** What each group of settings is about, for an editor. */
 export const GROUP_DOCS: Record<string, string> = {
     'postgresql': 'The settings of PostgreSQL.',
+    'postgresql.native-sql': 'How MIG-Ace runs the native SQL of a part.',
     'ledger': 'The settings of the ledger: the tables in which a database records what ran.',
     'ha': 'The settings of rolling upgrades.',
     'ha.triggers': 'How the proof of a rolling upgrade treats the triggers of schema/.',

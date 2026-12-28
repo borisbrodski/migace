@@ -11,6 +11,7 @@ import { UsageError } from './errors.js';
 import type { ProjectsOfAnEditor } from './ls-findings.js';
 import { partsBefore, partsBehind, partsOfEdited, type SnippetOfTimeline, type TimelineOptions } from './names-timeline.js';
 import { keyOf, SchemaStates } from './schema-states.js';
+import { compileOptionsOf } from './project.js';
 import { findProject } from './settings.js';
 import { type Baseline, findBaselines } from './test-command.js';
 
@@ -246,7 +247,7 @@ export class NamesOfAnEditor {
         const releases = readReleases(project.releases).set.files;
         const snippets: Array<SnippetOfTimeline & { file: string }> = [];
         for (const source of loaded.snippets.filter(each => !each.archived)) {
-            const compiled = await partsOfSnippet(source, loaded.problems, { ha, ledgerPrefix: prefix });
+            const compiled = await partsOfSnippet(source, loaded.problems, compileOptionsOf(project));
             snippets.push({ ...compiled, file: source.file, release: releases.find(release => release.snippets.has(compiled.uid ?? ''))?.release });
         }
         return { project, baseline, prefix, ha, releases, snippets, migrations, target: snippets.find(each => each.file === relative)! };

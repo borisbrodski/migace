@@ -11,7 +11,7 @@ import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, scriptOf, scriptWith } from '../s
 import { hasJdk, programArguments } from './java-program.js';
 import { LEDGER, RUN_PARAMETERS, useServer } from './support.js';
 
-const { bookshop, run, rows, model, server } = useServer();
+const { bookshop, connect, run, rows, model, server } = useServer();
 let databases = 0;
 
 /** What a run leaves in the ledger beside the tries of its parts, without times: its runs, its snippets, its objects, and what the meta table holds. */
@@ -377,5 +377,68 @@ describe('The page for hosts about psql', () => {
         if (fs.existsSync(PAGE)) {
             expect(blocksOfThePage().length).toBeGreaterThanOrEqual(6);
         }
+    });
+});
+
+// M7.21-AC-21, M7.21-AC-24
+describe('A database that reads a backslash in a text the old way', () => {
+    /** A copy of the bookshop whose new sessions have `standard_conforming_strings = off`, as an old application may ask for. */
+    async function oldWay(): Promise<string> {
+        const database = await bookshop();
+        await rows(database, `alter database "${database}" set standard_conforming_strings = off`);
+        expect(await rows(database, 'show standard_conforming_strings')).toEqual([{ standard_conforming_strings: 'off' }]);
+        return database;
+    }
+    const SAID = /^This database reads a backslash in an ordinary text another way than the project of this script: standard_conforming_strings is off here, and on for the native SQL of the project\./;
+
+    test('the script of the bookshop runs on it with the reference runner, with psql and with the Java runner, and gives what it gives on a database that reads the standard way', async () => {
+        const script = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
+        const scriptFile = scriptFileOf(script);
+        const standard = await bookshop();
+        const notices = await run(standard, script);
+        const [withRunner, withPsql, withJava] = [await oldWay(), await oldWay(), await oldWay()];
+
+        const ofRunner = await run(withRunner, script);
+        const ofPsql = psql(withPsql, scriptFile);
+
+        expect(ofRunner[0]).toMatch(SAID);
+        expect(ofRunner.slice(1)).toEqual(notices);
+        expect(ofPsql.errors).toEqual([]);
+        expect(ofPsql.notices[0]).toMatch(SAID);
+        expect(ofPsql.notices.slice(1)).toEqual(notices);
+        for (const database of [withRunner, withPsql]) {
+            expect(differencesText(compare(await model(standard), await model(database)))).toBe('');
+            expect(await ledgerOf(database)).toEqual(await ledgerOf(standard));
+            // A session that starts after the run reads the old way, as before it.
+            expect(await rows(database, 'show standard_conforming_strings')).toEqual([{ standard_conforming_strings: 'off' }]);
+        }
+        if (hasJdk) {
+            const ofJava = java(withJava, [scriptFile]);
+            expect(ofJava.errors).toBe('');
+            expect(ofJava.lines.slice(1)).toEqual(notices);
+            expect(await ledgerOf(withJava)).toEqual(await ledgerOf(standard));
+        }
+    });
+
+    test('a second session of that database reads the old way while the run goes on and after it: the run changes its own session alone', async () => {
+        const database = await oldWay();
+        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - wait:', '      native:', '        postgresql: select pg_sleep(1.5)',
+            '  - text:', "      do: update customer set name = 'a\\\\b' where id = 1"] });
+        const other = await connect(database);
+        const itsWay = async () => (await other.query("select current_setting('standard_conforming_strings') as way, 'a\\\\b' as text")).rows[0];
+        // Two backslashes are one for a session that reads the old way.
+        expect(await itsWay()).toEqual({ way: 'off', text: 'a\\b' });
+
+        const running = run(database, script);
+        await new Promise(resolve => setTimeout(resolve, 600));
+        const during = await itsWay();
+        const started = (await rows(database, 'select count(*)::integer as started from mig_part_run where part = \'wait\'')) as Array<{ started: number }>;
+        await running;
+
+        expect(started).toEqual([{ started: 1 }]);
+        expect(during).toEqual({ way: 'off', text: 'a\\b' });
+        expect(await itsWay()).toEqual({ way: 'off', text: 'a\\b' });
+        // The part of MigQL was read the standard way: two backslashes are two.
+        expect(await rows(database, 'select name from customer where id = 1')).toEqual([{ name: 'a\\\\b' }]);
     });
 });

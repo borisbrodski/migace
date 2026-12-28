@@ -1,0 +1,185 @@
+{
+  "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts && cd ../../migql && npx vitest run test/script/behaviour.test.ts test/generator/native-strings.test.ts test/plan/parts-of-snippet.test.ts && cd ../cli && npx vitest run test/compile.test.ts test/settings.test.ts test/names-timeline.test.ts test/schemas.test.ts",
+  "breaks": [
+    {
+      "name": "strings: the session of a run keeps the reading of the database",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        statement(\"select set_config('standard_conforming_strings', 'on', false)\"),",
+      "replacement": "        statement('select 1'),"
+    },
+    {
+      "name": "strings: the session is left with the standard reading",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "statement(`select set_config('standard_conforming_strings', current_setting('migace.session_strings'), false)",
+      "replacement": "statement(`select set_config('standard_conforming_strings', 'on', false)"
+    },
+    {
+      "name": "strings: a native part of a project with the old reading is read the standard way",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "perform set_config('standard_conforming_strings', p_strings, true), set_config('escape_string_warning', 'off', true);",
+      "replacement": "perform set_config('escape_string_warning', 'off', true);"
+    },
+    {
+      "name": "strings: the old reading stays behind the native statement",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "perform set_config('standard_conforming_strings', 'on', true), set_config('escape_string_warning', current_setting('migace.session_escape_warning'), true);",
+      "replacement": "perform set_config('escape_string_warning', current_setting('migace.session_escape_warning'), true);"
+    },
+    {
+      "name": "strings: PostgreSQL warns at every backslash of a native part",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "perform set_config('standard_conforming_strings', p_strings, true), set_config('escape_string_warning', 'off', true);",
+      "replacement": "perform set_config('standard_conforming_strings', p_strings, true);"
+    },
+    {
+      "name": "strings: every step of a script gets the old reading",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "${step?.strings ? `, ${literal(step.strings)}` : ''})` },",
+      "replacement": "${`, 'off'`})` },"
+    },
+    {
+      "name": "strings: no step of a script gets the old reading",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "${step?.strings ? `, ${literal(step.strings)}` : ''})` },",
+      "replacement": "${''})` },"
+    },
+    {
+      "name": "strings: a run never says that the database reads another way",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if current_setting('migace.session_strings') <> '${plan.nativeStrings ?? 'on'}' then",
+      "replacement": "    if false then"
+    },
+    {
+      "name": "strings: a run says it also when both read the same way",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if current_setting('migace.session_strings') <> '${plan.nativeStrings ?? 'on'}' then",
+      "replacement": "    if true then"
+    },
+    {
+      "name": "strings: the notice names the standard reading for every project",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "and ${plan.nativeStrings ?? 'on'} for the native SQL of the project",
+      "replacement": "and on for the native SQL of the project"
+    },
+    {
+      "name": "plan: a native step of a project with the old reading has no mark",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        ...(native && phases.oldStrings ? { strings: 'off' as const } : {}),\n",
+      "replacement": ""
+    },
+    {
+      "name": "plan: every step of such a project has the mark",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "...(native && phases.oldStrings ? { strings: 'off' as const } : {}),",
+      "replacement": "...(phases.oldStrings ? { strings: 'off' as const } : {}),"
+    },
+    {
+      "name": "plan: a native step has the mark in every project",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "...(native && phases.oldStrings ? { strings: 'off' as const } : {}),",
+      "replacement": "...(native ? { strings: 'off' as const } : {}),"
+    },
+    {
+      "name": "plan: the plan does not say that the project reads the old way",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        ...(options.nativeStrings === 'off' ? { nativeStrings: 'off' as const } : {}),\n",
+      "replacement": ""
+    },
+    {
+      "name": "plan: no warning at a text with a backslash",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "findings.push(...compiled.steps.filter(step => step.strings === 'off').flatMap(",
+      "replacement": "findings.push(...compiled.steps.filter(() => false).flatMap("
+    },
+    {
+      "name": "plan: the warning comes in every project",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "findings.push(...compiled.steps.filter(step => step.strings === 'off').flatMap(",
+      "replacement": "findings.push(...compiled.steps.flatMap("
+    },
+    {
+      "name": "plan: the parts of one snippet are compiled without the setting",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "unused: [], notes: [], oldStrings: options.nativeStrings === 'off' };",
+      "replacement": "unused: [], notes: [] };"
+    },
+    {
+      "name": "plan: the hint for a text that only the old way reads comes in every project",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "const old = oldStrings && sql.includes('\\\\') ?",
+      "replacement": "const old = sql.includes('\\\\') ?"
+    },
+    {
+      "name": "plan: the hint is missing",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "const old = oldStrings && sql.includes('\\\\') ?",
+      "replacement": "const old = false ?"
+    },
+    {
+      "name": "texts: a text with E counts",
+      "file": "migql/generators/postgresql/native-strings.ts",
+      "text": "token.text.startsWith(\"'\") && ",
+      "replacement": ""
+    },
+    {
+      "name": "texts: a text without a backslash counts",
+      "file": "migql/generators/postgresql/native-strings.ts",
+      "text": " && token.text.includes('\\\\')).map(",
+      "replacement": ").map("
+    },
+    {
+      "name": "texts: the same text is named twice",
+      "file": "migql/generators/postgresql/native-strings.ts",
+      "text": "return [...new Set(tokens",
+      "replacement": "return [...(tokens"
+    },
+    {
+      "name": "texts: a statement that cannot be read stops the build here",
+      "file": "migql/generators/postgresql/native-strings.ts",
+      "text": "    } catch {\n        return [];\n    }",
+      "replacement": "    } catch (error) {\n        throw error;\n    }"
+    },
+    {
+      "name": "editor: a native step of a project with the old reading is run the standard way",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "await database.send(`set local standard_conforming_strings = ${step.strings}; set local escape_string_warning = off`);",
+      "replacement": "await database.send('select 1');"
+    },
+    {
+      "name": "editor: the old reading stays for the parts behind",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "await database.send('set local standard_conforming_strings = on');",
+      "replacement": "await database.send('select 1');"
+    },
+    {
+      "name": "cli: the timeline of an editor drops the mark of a step",
+      "file": "cli/src/names-timeline.ts",
+      "text": ", ...(step.strings ? { strings: step.strings } : {})",
+      "replacement": ""
+    },
+    {
+      "name": "cli: the setting takes any value",
+      "file": "cli/src/settings.ts",
+      "text": "            if (value !== 'on' && value !== 'off' && typeof value !== 'boolean') {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "cli: true is off",
+      "file": "cli/src/settings.ts",
+      "text": "return value === true ? 'on' : value === false ? 'off' : value;",
+      "replacement": "return value === true ? 'off' : value === false ? 'on' : value;"
+    },
+    {
+      "name": "cli: the default is the old reading",
+      "file": "cli/src/settings.ts",
+      "text": "name: NATIVE_STRINGS, kind: 'project', default: 'on',",
+      "replacement": "name: NATIVE_STRINGS, kind: 'project', default: 'off',"
+    },
+    {
+      "name": "cli: the options of a project for a compile leave the setting out",
+      "file": "cli/src/project.ts",
+      "text": "        nativeStrings: project.settings.get(NATIVE_STRINGS),\n",
+      "replacement": ""
+    }
+  ]
+}

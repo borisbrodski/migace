@@ -19,6 +19,7 @@ import { chosenName, type ColumnIndexes, indexesOfColumn } from './column-indexe
 import { generateSteps } from './index.js';
 import { name } from './names.js';
 import { batched } from './statements.js';
+import { BACKSLASH_PAGE, ordinaryTextsWithBackslash } from './native-strings.js';
 import { testRowsOf, writesOf } from './testdata.js';
 import { readSchemaFolder, type SchemaFolder, type SchemaObject, type SchemaStatement } from './schema-folder.js';
 import { callProblems, DEFAULT_POSTGRESQL_VERSION } from './calls.js';
@@ -86,6 +87,11 @@ export interface CompileOptions {
     stopped?: boolean;
     /** The lowest major version of PostgreSQL that the project runs on. A part may call only its functions. Default: the version of PGlite. */
     postgresqlVersion?: number;
+    /**
+     * How the native SQL of the project reads a backslash in an ordinary text: `on` is the standard, `off` the way of
+     * PostgreSQL before 9.1 (the setting `standard_conforming_strings`). Everything else of a run is read the standard way. Default: `on`.
+     */
+    nativeStrings?: 'on' | 'off';
     /** The project upgrades while older instances of the application run (`ha.enabled`): its parts have phases. Default: no. */
     ha?: boolean;
     /** With `ha`: the fingerprints of the releases from which the phase `start` of the script may run. Default: none. */
@@ -156,7 +162,7 @@ export async function compileProject(project: Project, options: CompileOptions =
     });
     const phases: Phases = {
         ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, releases: options.releases, unused: [], notes: [],
-        install: schema.install, stopped: options.stopped ?? false,
+        install: schema.install, stopped: options.stopped ?? false, oldStrings: options.nativeStrings === 'off',
     };
     const active = project.snippets.filter(each => !each.archived).sort(byName);
     phases.created = createdByParts(active.map(each => each.snippet));
@@ -191,6 +197,7 @@ export async function compileProject(project: Project, options: CompileOptions =
         extensions: schema.extensions,
         findings: findings.map(finding => finding.text),
         ...(options.ha ? { ha: { compatible: options.compatible ?? [], ...(options.compatibleNames ? { names: options.compatibleNames } : {}) } } : {}),
+        ...(options.nativeStrings === 'off' ? { nativeStrings: 'off' as const } : {}),
     };
     return { plan, findings, notes };
 }
@@ -230,6 +237,12 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         const ownCode = compiled.steps.some(step => step.phase !== undefined) && isRename(part);
         problems.push(...(ownCode ? [] : problemsOfCompiled(compiled, objects, version)).map(problem => at(place, problem)));
         findings.push(...(ownCode ? lostOptionsOf(part, phases) : []).map(lost => at(place, lost)));
+        // A project that reads a backslash the old way: every ordinary text of its native SQL that has one is read
+        // another way than SQL says. The author is told at each, with the way of writing that both ways read the same.
+        findings.push(...compiled.steps.filter(step => step.strings === 'off').flatMap(step => ordinaryTextsWithBackslash(step.sql)).map(text => at(place,
+            `the text ${text} has a backslash, which the native SQL of this project reads as an escape: postgresql.native-sql.standard-conforming-strings is off. `
+            + 'Written with an E before it, with every backslash as the old way reads it, a text means the same with both values; '
+            + `when every such text is written so, the project can leave the setting alone. See ${BACKSLASH_PAGE}`)));
 
         const columns = compiled.steps.flatMap(step => step.columns ?? []);
         // Without rolling upgrades the application is stopped or bears the gap: a warning. With them it runs during the
@@ -338,10 +351,10 @@ export interface SnippetPart {
  * problems of the project: a part with an error of the checks is not compiled, because what a broken text would give
  * says nothing about what the author means.
  */
-export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[] = [], options: { ha?: boolean, ledgerPrefix?: string } = {}):
+export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[] = [], options: { ha?: boolean, ledgerPrefix?: string, nativeStrings?: 'on' | 'off' } = {}):
     Promise<{ uid: string | undefined, name: string, parts: SnippetPart[] }> {
     await loadModule();
-    const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', unused: [], notes: [] };
+    const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', unused: [], notes: [], oldStrings: options.nativeStrings === 'off' };
     const errors = problems.filter(problem => problem.file === source.file && problem.severity === 'error').map(problem => problem.line - 1);
     return {
         uid: source.snippet.entries.find(isUidEntry)?.value,
@@ -408,6 +421,8 @@ interface Phases {
     install?: SchemaStatement[];
     /** The plan runs with the application stopped: no part is generated in its form for two phases. */
     stopped?: boolean;
+    /** The native SQL of the project reads a backslash in an ordinary text as an escape. */
+    oldStrings?: boolean;
     /** Collected while the parts are compiled: where a part is generated in another form than it says. */
     notes: Message[];
     /**
@@ -501,8 +516,9 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
         indexesOf: (table, column) => indexesFor(part, phases, table, column),
     });
     const inPhases = steps.some(step => step.phase !== undefined);
-    if (part.entries.some(isNativeEntry)) {
-        checkIsOneStatement(steps[0].sql);
+    const native = part.entries.some(isNativeEntry);
+    if (native) {
+        checkIsOneStatement(steps[0].sql, phases.oldStrings ?? false);
     }
     const columns = [...columnsChangedBy(part), ...(inPhases ? columnsRenamedBy(part) : [])];
     return steps.map(step => ({
@@ -511,6 +527,7 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
         // The views that use a column go right before the step that takes it away, which is the last one of an action in two phases.
         ...(columns.length > 0 && (!inPhases || step.phase === 'finish') ? { columns } : {}),
         ...(step.phase ? { phase: step.phase } : {}),
+        ...(native && phases.oldStrings ? { strings: 'off' as const } : {}),
     }));
 }
 
@@ -532,12 +549,16 @@ function columnsRenamedBy(part: Part): string[] {
 }
 
 /** Native SQL is sent as one statement. Whether it is one is asked of PostgreSQL's own parser. */
-function checkIsOneStatement(sql: string): void {
+function checkIsOneStatement(sql: string, oldStrings: boolean): void {
     let statements: number;
     try {
         statements = parseSync(sql).stmts?.length ?? 0;
     } catch (error) {
-        throw new Error(`PostgreSQL cannot read the native SQL: ${error instanceof Error ? error.message : String(error)}`);
+        // The reader of the build knows the standard way alone. A text that only the old way can read, such as one
+        // with a quote behind a backslash, stops it; with an E before it both ways read it.
+        const old = oldStrings && sql.includes('\\') ? '. The build reads a backslash in an ordinary text the standard way, also in a project with '
+            + `postgresql.native-sql.standard-conforming-strings: off. Write a text with a backslash with an E before it, which both ways read the same. See ${BACKSLASH_PAGE}` : '';
+        throw new Error(`PostgreSQL cannot read the native SQL: ${error instanceof Error ? error.message : String(error)}${old}`);
     }
     if (statements !== 1) {
         throw new Error(`the native SQL has ${statements} statements. A part is one statement or one block; write two parts.`);

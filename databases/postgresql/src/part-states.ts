@@ -5,6 +5,8 @@ import { readNames, readObjects } from './names.js';
 export interface StepToRun {
     sql: string;
     columns?: string[];
+    /** Native SQL of a project that reads a backslash in an ordinary text as an escape (`standard_conforming_strings` is `off`): the statement is read so. */
+    strings?: 'off';
 }
 
 /**
@@ -225,7 +227,14 @@ async function runPart(database: Database, schema: string, part: PartToRun): Pro
             for (const column of step.columns ?? []) {
                 await clearUsersOf(database, schema, column);
             }
+            // The old reading holds for this statement alone. PostgreSQL would warn at every backslash; the checks of the project have said it.
+            if (step.strings) {
+                await database.send(`set local standard_conforming_strings = ${step.strings}; set local escape_string_warning = off`);
+            }
             await database.send(inATransaction(step.sql));
+            if (step.strings) {
+                await database.send('set local standard_conforming_strings = on');
+            }
         }
         if (part.ran) {
             await database.query(`insert into ${OWN_SCHEMA}.ran (uid, part) values ($1, $2)`, [part.ran.uid, part.ran.part]);

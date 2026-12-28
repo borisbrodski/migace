@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:c5e4029f04e5404c2fe2249b77048439ae9585f58019bfe9b0d176c0dd97179e
+-- @migace fingerprint s1:e30bac22ce661ad58e1ed1f40ddb7bb5cf079389141aacb554676633faea9559
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -10,7 +10,19 @@ select set_config('migace.session_search_path', current_setting('search_path'), 
     set_config('migace.session_lock_timeout', current_setting('lock_timeout'), false),
     set_config('migace.session_statement_timeout', current_setting('statement_timeout'), false),
     set_config('migace.session_client_check', current_setting('client_connection_check_interval'), false),
+    set_config('migace.session_strings', current_setting('standard_conforming_strings'), false),
+    set_config('migace.session_escape_warning', current_setting('escape_string_warning'), false),
     set_config('migace.session_saved', 'yes', false)
+;
+select set_config('standard_conforming_strings', 'on', false)
+;
+do $migace$
+begin
+    if current_setting('migace.session_strings') <> 'on' then
+        raise notice 'This database reads a backslash in an ordinary text another way than the project of this script: standard_conforming_strings is % here, and on for the native SQL of the project. The native SQL of the script is read as the project says, not as this database does, and everything else of the run the standard way. No other session of the database is touched. See https://migace.openbrod.org/docs/host/#a-database-that-reads-a-backslash-the-old-way', current_setting('migace.session_strings');
+    end if;
+end
+$migace$
 ;
 do $migace$
 begin
@@ -618,7 +630,7 @@ $migace$
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_step(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[],
-    p_min integer, p_max integer, p_expect text) returns void language plpgsql as $migace$
+    p_min integer, p_max integer, p_expect text, p_strings text default null) returns void language plpgsql as $migace$
 declare
     v_untrue integer;
     v_rows bigint;
@@ -644,8 +656,17 @@ begin
             if p_columns is not null then
                 perform pg_temp.migace_clear_views(p_snippet, p_part, p_columns);
             end if;
+            -- Native SQL of a project that reads a backslash in an ordinary text the old way: this one statement is read so.
+            -- The value goes back right behind it, and a failure takes it back with everything else of the try.
+            -- PostgreSQL would warn at every such backslash; the build of the project has said it already.
+            if p_strings is not null then
+                perform set_config('standard_conforming_strings', p_strings, true), set_config('escape_string_warning', 'off', true);
+            end if;
             execute p_sql;
             get diagnostics v_rows = row_count;
+            if p_strings is not null then
+                perform set_config('standard_conforming_strings', 'on', true), set_config('escape_string_warning', current_setting('migace.session_escape_warning'), true);
+            end if;
             -- expect-rows: a number outside the bounds undoes the statement, as every failure of a step does.
             if p_expect is not null then
                 if v_rows < p_min or v_rows > coalesce(p_max, v_rows) then
@@ -2190,8 +2211,11 @@ begin
 end
 $migace$
 ;
+select set_config('standard_conforming_strings', current_setting('migace.session_strings'), false)
+where current_setting('migace.session_saved', true) = 'yes'
+;
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

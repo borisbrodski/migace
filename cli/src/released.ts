@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import type { Plan } from '@openbrod/migace-core';
 import { PlanError, readReleases, RELEASE_ENDING, releasedPlan, type ReleaseSet } from '@openbrod/migace-migql';
 import { UsageError } from './errors.js';
-import type { Project } from './project.js';
+import { compileOptionsOf, type Project } from './project.js';
 
 /**
  * The state of a release, built from the release files of the project: no folder of snippets, no `schema/` and no
@@ -34,9 +34,7 @@ export async function releasedState(project: Project, releases: ReleaseSet, rele
     const shown = (name: string) => `${path.basename(project.releases)}/${name}${RELEASE_ENDING}`;
     let released;
     try {
-        released = await releasedPlan(releases, release, {
-            ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),
-        }, ran);
+        released = await releasedPlan(releases, release, compileOptionsOf(project), ran);
     } catch (error) {
         if (!(error instanceof PlanError)) {
             throw error;

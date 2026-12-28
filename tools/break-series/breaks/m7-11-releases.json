@@ -311,15 +311,15 @@
     {
       "name": "released: the phases of the project are not given",
       "file": "cli/src/released.ts",
-      "text": "            ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),",
-      "replacement": "            ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version,",
+      "text": "released = await releasedPlan(releases, release, compileOptionsOf(project), ran);",
+      "replacement": "released = await releasedPlan(releases, release, { ...compileOptionsOf(project), ha: false }, ran);",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/release-command.test.ts test/ha-proof.slow.test.ts"
     },
     {
       "name": "released: what the database ran is not given",
       "file": "cli/src/released.ts",
-      "text": "        }, ran);",
-      "replacement": "        });",
+      "text": "compileOptionsOf(project), ran);",
+      "replacement": "compileOptionsOf(project));",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/released.slow.test.ts test/release-command.test.ts test/ha-proof.slow.test.ts"
     },
     {

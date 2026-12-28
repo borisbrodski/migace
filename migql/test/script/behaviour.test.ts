@@ -293,7 +293,7 @@ describe('Limits', () => {
 });
 
 describe('What a run leaves in its session', () => {
-    const CLEAN = { lock_timeout: '0', statement_timeout: '0', settings: '', locks: 0, functions: 0 };
+    const CLEAN = { lock_timeout: '0', statement_timeout: '0', strings: 'on', settings: '', locks: 0, functions: 0 };
     const before = async () => {
         for (const setting of ['set search_path to public, extensions', "set lock_timeout = '7s'", "set statement_timeout = '1h'"]) {
             await session(setting);
@@ -316,6 +316,89 @@ describe('What a run leaves in its session', () => {
         expect(await sessionState()).toEqual(state);
         expect(state).toEqual({ ...CLEAN, search_path: 'public, extensions', lock_timeout: '7s', statement_timeout: '1h' });
         await reset();
+    });
+
+    // M7.21-AC-21
+    test('in a session that reads a backslash the old way, the run reads its statements the standard way, and the session has its own way again after a good run and after a failure', async () => {
+        await bookshop(CUSTOMERS);
+        await session('set standard_conforming_strings = off');
+        try {
+            // The part writes down what its session has, and a text with a backslash that the old way would read as an escape.
+            const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      native:',
+                "        postgresql: update customer set name = current_setting('standard_conforming_strings') || ' a\\b' where id = 1"] });
+
+            // The first notice says that the database reads another way than the project: M7.21-AC-24, below.
+            expect((await run(script)).slice(1)).toEqual(['20260302-0900-a, part p: done', 'Done: 1 step ran.']);
+            expect(await rows('select name from customer where id = 1')).toEqual([{ name: 'on a\\b' }]);
+            expect(await session('show standard_conforming_strings')).toEqual([{ standard_conforming_strings: 'off' }]);
+
+            await runFailing(await scriptWith({ '20260303-0900-b': ['parts:', '  - q:', '      do: delete from no_such_table'] }));
+            expect(await session('show standard_conforming_strings')).toEqual([{ standard_conforming_strings: 'off' }]);
+        } finally {
+            await session('set standard_conforming_strings = on');
+        }
+    });
+
+    // M7.21-AC-22
+    test('in a project that reads a backslash the old way, a native part is read so and nothing else is: a part of MigQL is read the standard way, and behind the native part the session is back, also when it failed', async () => {
+        await bookshop(CUSTOMERS);
+        const script = await scriptWith({ '20260302-0900-a': ['parts:',
+            '  - native:', '      native:', "        postgresql: update customer set name = 'a\\\\b ' || current_setting('standard_conforming_strings') where id = 1",
+            '  - migql:', "      do: update customer set name = 'c\\\\d' where id = 2",
+            '  - failing:', '      native:', "        postgresql: update customer set name = 'e\\\\f' where id = 1 / (id - id)"] }, { nativeStrings: 'off' });
+
+        const { error, notices } = await runFailing(script);
+
+        // The old way reads two backslashes as one; the standard way reads them as two. The part of MigQL runs behind the native one: the session is back there.
+        expect(await rows('select id, name from customer order by id')).toEqual([{ id: 1, name: 'a\\b off' }, { id: 2, name: 'c\\\\d' }]);
+        expect(notices.filter(notice => notice.includes('part'))).toEqual(['20260302-0900-a, part native: done', '20260302-0900-a, part migql: done',
+            expect.stringMatching(/^20260302-0900-a, part failing: FAILED: division by zero/), 'Stopped. Nothing after the failed part was run.']);
+        // PostgreSQL warns about every backslash that it reads the old way. The build has said it already, so a run is not filled with it.
+        expect(notices.filter(notice => notice.includes('nonstandard'))).toEqual([]);
+        expect(error).toBe('20260302-0900-a, part failing: division by zero');
+        expect(await rows("select error_message from mig_part_run where state = 'failed'")).toEqual([{ error_message: 'division by zero' }]);
+    });
+
+    // M7.21-AC-24
+    test('a run says once, before its first part, when the database reads a backslash another way than the project, and what that means', async () => {
+        await bookshop(CUSTOMERS);
+        const part = ['parts:', '  - p:', '      do: alter table customer add column a integer', '  - q:', '      do: alter table customer add column b integer'];
+        const said = (database: string, project: string) => `This database reads a backslash in an ordinary text another way than the project of this script: standard_conforming_strings is ${database} here, `
+            + `and ${project} for the native SQL of the project. The native SQL of the script is read as the project says, not as this database does, and everything else of the run the standard way. `
+            + 'No other session of the database is touched. See https://migace.openbrod.org/docs/host/#a-database-that-reads-a-backslash-the-old-way';
+
+        await session('set standard_conforming_strings = off');
+        try {
+            expect(await run(await scriptWith({ '20260302-0900-a': part }))).toEqual([said('off', 'on'), '20260302-0900-a, part p: done', '20260302-0900-a, part q: done', 'Done: 2 steps ran.']);
+            // The same way on both sides: nothing to say.
+            expect(await run(await scriptWith({ '20260302-0900-a': part, '20260303-0900-b': ['parts:', '  - r:', '      do: alter table customer add column c integer'] }, { nativeStrings: 'off' })))
+                .toEqual(['20260302-0900-a, part p: already done', '20260302-0900-a, part q: already done', '20260303-0900-b, part r: done', 'Done: 1 step ran.']);
+        } finally {
+            await session('set standard_conforming_strings = on');
+        }
+        expect((await run(await scriptWith({ '20260302-0900-a': part }, { nativeStrings: 'off' })))[0]).toBe(said('on', 'off'));
+    });
+
+    // M7.21-AC-22
+    test('a condition of MigQL at a native part of such a project is read the standard way, like everything of MigQL: the old reading ends with the statement', async () => {
+        await bookshop(CUSTOMERS);
+        // The native statement writes two backslashes, which the old way reads as one. The condition names the text with one, the standard way.
+        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - native:', '      native:', "        postgresql: update customer set name = 'c\\\\d' where id = 2",
+            "      verify-after: exists (select 1 from customer where name = 'c\\d')"] }, { nativeStrings: 'off' });
+
+        // The first notice says that this database reads the standard way and the project the old way.
+        expect((await run(script)).slice(1)).toEqual(['20260302-0900-a, part native: done', 'Done: 1 step ran.']);
+        expect(await rows('select name from customer where id = 2')).toEqual([{ name: 'c\\d' }]);
+    });
+
+    // M7.21-AC-22
+    test('in a project that reads a backslash the standard way, which is the default, a native part is read the standard way', async () => {
+        await bookshop(CUSTOMERS);
+
+        await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - native:', '      native:',
+            "        postgresql: update customer set name = 'a\\\\b ' || current_setting('standard_conforming_strings') where id = 1"] }));
+
+        expect(await rows('select name from customer where id = 1')).toEqual([{ name: 'a\\\\b on' }]);
     });
 
     // M4.4-AC-07

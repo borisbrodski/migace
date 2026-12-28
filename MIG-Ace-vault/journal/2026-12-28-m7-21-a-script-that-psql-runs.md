@@ -132,6 +132,54 @@ Seven older breaks that named the marker lines are written for the new code in `
 
 On the computer of the session, with PostgreSQL 14 for the tests on a server (a dry run: the workflow has 15 to 18): the fast stage, the slow stage (631 tests of the commands, 9 and 35 of the scenarios), all of `migql/test/server` (now 14 files) and the 57 scenarios of a release with a mistake on a server, `./gradlew check` of the Java runner. Not run here: the tests of the package, of the samples, of the Gradle plugin and in VS Code; the workflow runs them.
 
+# Part four: a database that reads a backslash the old way
+
+Built before the parts two, three and five, because it is small and touches the first and the last statements of the script, which every other part builds on.
+
+## Checked first (M7.21-AC-22)
+
+`standard_conforming_strings = off` is taken by PGlite, in which the proof and the editor run, and by PostgreSQL 14 on the computer of the session. The workflow has 15 to 18; the tests on a server run there and say it for each. Nothing was found that refuses it.
+
+With `off` and the script of before, a run failed as question 152 said: the first text of the script with a backslash, a pattern, was read as an escape, and the fingerprint of the run came out empty.
+
+## What was built
+
+- **The session of a run (AC-21).** The second statement of the script keeps what the session had, the third sets `standard_conforming_strings` to `on`. Both stand before the first text with a backslash. The value goes back as one of the last statements, behind the last text with a backslash and before the settings of the run are emptied. psql follows the value that the server reports, so it reads every later statement the standard way too. A test on a server sets a database to `off` with `alter database`, runs the bookshop's script with the reference runner, with psql and with the Java runner, and gets the database and the ledger of a database that reads the standard way; a second session of that database reads the old way before, while a part of the run sleeps, and after.
+- **The setting of the project (AC-22).** `postgresql.native-sql.standard-conforming-strings` in `migace.yaml`, `on` by default; `off`, `false`, `on` and `true` are taken. With `off`, a step of a native part has `strings: 'off'` in the plan, and three places read it: the step function of the script, the database of an editor (`part-states.ts`), and through the script the proof of `mig test`. In the script the old reading is switched on for the transaction right before the statement of the part and off right behind it, inside the block that a failure takes back; PostgreSQL's warning for every such backslash is off for that statement, because the build has warned already. A condition of MigQL at a native part is read the standard way: a test has one whose text would not be found the old way.
+- **The warning (AC-23).** With `off`, the build and with it the editor name every ordinary text of native SQL that has a backslash, with the way out, a text with `E`. PostgreSQL's own scanner, which the package has, finds the texts (`ordinaryTextsWithBackslash`): a text with `E`, with `U&` and in dollar quotes is none. With `on` nothing is said.
+- **The notice of a run (AC-24).** One notice before the first part, where the value of the session at its start differs from the value of the project, in both directions.
+- **The pages and the scenario (AC-25).** `native-sql.md` has "A backslash in a text", the first page of the host has "A database that reads a backslash the old way", and `configuration.md` has the setting. The scenario `backslash` of `tests/mistakes/` is a pattern with two backslashes that only the old reading makes one: the part that was to trim the titles of the books found none, and the check behind it fails on an installation with a title that ends with a blank. The repair retires the part and has the pattern in a text with `E`. It plays in the proof and on a server, in all five installations.
+
+## Choices of the session
+
+1. **A run says the notice of AC-24 whenever the two values differ,** also when its script has no native part. The plan does not know which steps are native unless the project reads the old way, and the sentence is true either way. A host sees it once in every run that does something; a start of an application on a database that is up to date sends no statement and says nothing.
+2. **The reader of the build knows the standard way alone.** PostgreSQL's parser in the package cannot be told to read the old way. For a project with `off` that means: a text that only the old way can read, such as `'it\'s'`, stops `mig compile` with the message of PostgreSQL, and the message says to write it with `E`. The page says so. The other texts, where both ways find the same end of the text, compile and are read the old way by the database.
+3. **A new parameter of the step function with a default.** Only the steps that need it pass it, so the script of a project with the standard reading has the same calls as before.
+4. **A new kind of mistake, `backslash`,** beside the ten of M7.18, so that the list of scenarios still has every kind.
+
+## The fingerprint
+
+`s1:c5e4029f…` with part one, `s1:e30bac22…` with part four: the script of every project has the three statements for the session and the notice.
+
+## The tests of part four, proven by deliberate breaks
+
+`tools/break-series/breaks/m7-21-strings.json`, 30 breaks, in a copy: all are noticed. The first run had 32 and left two unnoticed, both of the same kind: the setting was given to the compile of a project in three places, each written out, and only one of them had a test. The three places now ask one function, `compileOptionsOf` in `cli/src/project.ts`, which the test of `mig compile` covers; a setting that is added there reaches the plan of a release for the proof and the parts of a snippet for an editor with it.
+
+## The criteria of part four
+
+| Criterion | State |
+|---|---|
+| M7.21-AC-21 | Built |
+| M7.21-AC-22 | Built; PostgreSQL 15 to 18 are checked by the workflow |
+| M7.21-AC-23 | Built. In the editor the warning comes with the other findings of the build of the project; no test of its own drives an editor for it |
+| M7.21-AC-24 | Built |
+| M7.21-AC-25 | Built |
+
+## The workflow
+
+- Part one: run 52209687496 of `084fb04` is green on Linux, Windows and macOS, with every job. The tests on a server, psql among them, ran there on PostgreSQL 15 to 18.
+- Before the push of part four, on the computer of the session: the fast stage, the slow stage, all of `migql/test/server` and the 62 scenarios on a server (a dry run on PostgreSQL 14), and `./gradlew check` of the Java runner with part one. The run of the workflow for part four is named here when it is green.
+
 ## Not done
 
-Parts two to five. The run of the workflow for part one is named here when it is green.
+Parts two, three and five.

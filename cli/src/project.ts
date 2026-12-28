@@ -4,7 +4,7 @@ import type { DatabaseProvider } from '@openbrod/migace-core';
 import { UsageError } from './errors.js';
 import type { Invocation, Option } from './command.js';
 import { schemasWarning } from './schemas.js';
-import { readSettings, type Settings } from './settings.js';
+import { NATIVE_STRINGS, readSettings, type Settings } from './settings.js';
 import { version } from './version.js';
 
 /** The options of every command that works on a project. */
@@ -27,6 +27,17 @@ export interface Project {
     archive: string;
     /** A folder of a setting, as an absolute path. A command that needs it fails when it does not exist. */
     folder(name: 'schema' | 'migrations' | 'baselines'): string;
+}
+
+/**
+ * What the settings of a project say to everything that compiles its snippets: a command that builds the script, the
+ * plan of a release for the proof, and the parts of a snippet for an editor. One place, so that none of them misses a setting.
+ */
+export function compileOptionsOf(project: Project): { ledgerPrefix: string, postgresqlVersion: number, ha: boolean, nativeStrings: 'on' | 'off' } {
+    return {
+        ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),
+        nativeStrings: project.settings.get(NATIVE_STRINGS),
+    };
 }
 
 /**

@@ -16,6 +16,8 @@ const VALUES: Record<string, { right: unknown[], wrong: unknown[] }> = {
     'dialects': { right: [['postgresql'], []], wrong: ['postgresql', ['oracle'], [7]] },
     'postgresql.version': { right: [15, 18], wrong: [14, 16.5, '16'] },
     'postgresql.schema': { right: ['public', 'shop'], wrong: ['', 7, null] },
+    // M7.21-AC-22
+    'postgresql.native-sql.standard-conforming-strings': { right: ['on', 'off', true, false], wrong: ['sometimes', 'ON', 1, null, ['off']] },
     'schema': { right: ['schema', 'db/schema/'], wrong: ['', '  ', 7] },
     'migrations': { right: ['migrations'], wrong: ['', true] },
     'baselines': { right: ['baselines'], wrong: ['', []] },

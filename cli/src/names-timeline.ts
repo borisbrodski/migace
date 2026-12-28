@@ -53,7 +53,7 @@ function runOf(snippet: SnippetOfTimeline, part: SnippetPart, mode: Mode, option
     // The ledger has a part as done after its last step.
     const complete = steps.at(-1) === compiled.steps.at(-1);
     return {
-        steps: steps.map(step => ({ sql: step.sql, ...(step.columns ? { columns: step.columns } : {}) })),
+        steps: steps.map(step => ({ sql: step.sql, ...(step.columns ? { columns: step.columns } : {}), ...(step.strings ? { strings: step.strings } : {}) })),
         ...(compiled.when ? { when: compiled.when.sql } : {}),
         ...(complete && snippet.uid ? { ran: { uid: snippet.uid, part: compiled.name } } : {}),
     };

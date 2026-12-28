@@ -197,6 +197,40 @@ describe('mig compile', () => {
         expect((await mig(['compile'], { cwd: project(files) })).stderr).toBe('');
     });
 
+    // M7.21-AC-22, M7.21-AC-23
+    test('in a project whose native SQL reads a backslash the old way, the script runs a native part so, and the build warns at every ordinary text with a backslash', async () => {
+        const native = SNIPPET('20260303-0900-b', '01JG0000000000000000000002',
+            '  - paths:', '      native:', "        postgresql: update orders set note = 'C:\\new' || 'plain' where note = E'old\\n' or note = $$a\\b$$ or note = 'D:\\\\x'",
+            '  - plain:', "      do: update orders set note = 'E:\\y'");
+        const folder = project({ 'migace.yaml': 'postgresql:\n  native-sql:\n    standard-conforming-strings: off\n', 'migrations/20260303-0900-b.migql.yaml': native });
+        const file = 'migrations/20260303-0900-b.migql.yaml';
+        const warning = (text: string) => `${file}:4:5: warning: the text ${text} has a backslash, which the native SQL of this project reads as an escape: `
+            + 'postgresql.native-sql.standard-conforming-strings is off. Written with an E before it, with every backslash as the old way reads it, a text means the same with both values; '
+            + 'when every such text is written so, the project can leave the setting alone. See https://migace.openbrod.org/docs/native-sql#a-backslash-in-a-text\n';
+
+        const { code, stderr } = await mig(['compile'], { cwd: folder });
+
+        // A text with E, a text in dollar quotes and a text of MigQL are read the same with both values: no word about them.
+        expect(stderr).toBe(warning("'C:\\new'") + warning("'D:\\\\x'"));
+        expect(code).toBe(0);
+        const script = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        expect(script).toMatch(/select pg_temp\.migace_step\('01JG0000000000000000000002', '20260303-0900-b', 'paths', [^;]*, 'off'\)\n;/);
+        // The part of MigQL in the same script is a step like any other.
+        expect(script.match(/, 'off'\)\n;/g)).toHaveLength(1);
+    });
+
+    // M7.21-AC-23
+    test('in a project that reads a backslash the standard way, which is the default, a backslash in a text of native SQL is the standard and no finding', async () => {
+        const native = SNIPPET('20260303-0900-b', '01JG0000000000000000000002', '  - paths:', '      native:', "        postgresql: update orders set note = 'C:\\new'");
+        const folder = project({ 'migrations/20260303-0900-b.migql.yaml': native });
+
+        const { code, stderr } = await mig(['compile'], { cwd: folder });
+
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
+        expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8')).not.toContain(", 'off')");
+    });
+
     // M7.8, choice 5; the list comes from the release files: M7.9-AC-14 in ha.test.ts
     test('with ha.enabled the fingerprint file of the script has a list of compatible releases; without it the file has no list', async () => {
         const folder = project({ 'migace.yaml': 'ha:\n  enabled: true\n' });

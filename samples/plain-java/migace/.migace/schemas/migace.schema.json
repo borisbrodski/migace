@@ -40,6 +40,26 @@
           "type": "string",
           "minLength": 1,
           "default": "public"
+        },
+        "native-sql": {
+          "description": "How MIG-Ace runs the native SQL of a part.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "standard-conforming-strings": {
+              "description": "How the native SQL of the snippets reads a backslash in an ordinary text: on is the standard of SQL, off the way of PostgreSQL before 9.1, where a backslash is an escape. It is the setting standard_conforming_strings of PostgreSQL, for native parts alone.",
+              "enum": [
+                "on",
+                "off",
+                true,
+                false
+              ],
+              "default": "on"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
