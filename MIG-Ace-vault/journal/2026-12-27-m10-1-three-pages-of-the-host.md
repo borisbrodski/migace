@@ -54,3 +54,16 @@ Three of seven are over the limit, with no change of the extension or of the lan
 `website/src/pages/docs/host/rights.md` is the tenth page of the path: the rights in the database (the user that migrates, the user of the application, a user that only looks, the lock of a run) and in a cluster (the account of the chart, the pods). It gathers what stood in a section of the first page, in the page for Kubernetes, and what M7.21 found for a dry run: a user that may only read can make one, and one without the right for temporary objects is told how to get it. `migql/test/server/dry-run-on-server.test.ts` plays that user on a real PostgreSQL; the statements of the page that create it are those of the test, and the message is the one of the script, with the names of the bookshop in it. The message is typed once, as on the other pages (question 158).
 
 Left: a database that is older than the oldest release the script supports; the messages of the runner and of the check; the settings of the chart as a page of its own; the developer's page for the chart; the settings of the connection.
+
+## 28 December: the chart, for the developer and for the host
+
+Two pages, one topic, and a new row in `website/two-views.md`:
+
+- `website/src/pages/docs/helm-chart.md`, for the developer: the three additions to the chart of an application (the dependency, the template that includes the library chart, the pod template), the name of the setup, the image, the two values that a release build sets, the check of the marks at the start of the application, the two files of values of the example, and the way without Helm.
+- `website/src/pages/docs/host/chart-values.md`, for the host: the table of every value, which stood in the page for Kubernetes, what changes from release to release, the address of the database, and the two ready sets of values, as a table from the comments of `values-automated.yaml` and `values-manual.yaml`.
+
+The page for Kubernetes keeps its example of the values and points to the list. It still shows the two templates, which are the developer's; they stay until the owner has read the new pages, because that page was written as one piece from the report of M7.14.
+
+Nothing of these two pages is held against a run: they describe files of the chart. The tests of `tools/kubernetes/` render the example.
+
+Left: a database that is older than the oldest release the script supports; the messages of the runner and of the check; the settings of the connection.

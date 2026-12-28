@@ -103,9 +103,10 @@ These pages follow, in this order. Each is written for you, and none sends you t
 5. **[An upgrade with the application stopped](/docs/host/upgrade-stopped/).**
 6. **[An upgrade without downtime](/docs/host/upgrade-without-downtime/):** its two steps, `start` and `finish`, and who decides when each of them runs.
 7. **[In a cluster](/docs/host/kubernetes/):** the three ways to run `start`, and two ready sets of values, one that automates and one that leaves every step to you.
-8. **[OpenShift](/docs/host/openshift/).**
-9. **[An upgrade failed](/docs/host/upgrade-failed/):** what it leaves, and how to go on.
-10. **[The rights that MIG-Ace needs](/docs/host/rights/),** in the database and in a cluster.
+8. **[The values of the chart](/docs/host/chart-values/):** every setting of the chart, to look things up in.
+9. **[OpenShift](/docs/host/openshift/).**
+10. **[An upgrade failed](/docs/host/upgrade-failed/):** what it leaves, and how to go on.
+11. **[The rights that MIG-Ace needs](/docs/host/rights/),** in the database and in a cluster.
 
 Not written yet: a database that is older than the oldest release the script supports; the messages of the runner and of the check at the start of the application, each with what to do; and the settings of the connection that an application needs when it is upgraded without downtime.
 

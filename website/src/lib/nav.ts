@@ -65,6 +65,7 @@ export const docsNav: NavGroup[] = [
     items: [
       { title: 'Zero-downtime changes', href: '/docs/zero-downtime/' },
       { title: 'Switching rolling upgrades on and off', href: '/docs/switching-rolling-upgrades/' },
+      { title: 'MIG-Ace in the Helm chart of your application', href: '/docs/helm-chart/' },
     ],
   },
   {
@@ -90,6 +91,7 @@ export const docsNav: NavGroup[] = [
       { title: 'An upgrade with the application stopped', href: '/docs/host/upgrade-stopped/' },
       { title: 'An upgrade without downtime', href: '/docs/host/upgrade-without-downtime/' },
       { title: 'Rolling upgrades in Kubernetes', href: '/docs/host/kubernetes/' },
+      { title: 'The values of the chart', href: '/docs/host/chart-values/' },
       { title: 'Rolling upgrades in OpenShift', href: '/docs/host/openshift/' },
       { title: 'An upgrade failed', href: '/docs/host/upgrade-failed/' },
       { title: 'The rights that MIG-Ace needs', href: '/docs/host/rights/' },

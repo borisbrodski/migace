@@ -114,22 +114,7 @@ migace:
       key: password
 ```
 
-| Value | Meaning | Default |
-|---|---|---|
-| `migace.setup` | The `name` of `migace.yaml`. | required |
-| `migace.fingerprint` | The fingerprint of the migration script that the image holds: the `fingerprint` of the JSON file that the build writes next to the script. Your release build sets it. | required |
-| `migace.image` | The image of the runner. It holds the runner, the JDBC driver and the script; the image of your application does. | required |
-| `migace.start` | [Who runs the phase `start`](#who-runs-start): `init-container`, `manual` or `job`. | `init-container` |
-| `migace.rolling` | `false`: the project has no rolling upgrades (`ha.enabled`). The script runs whole, and there is no phase `finish`. | `true` |
-| `migace.install` | Whether a run may [install an empty database](#a-first-install): `auto`, `always` or `never`. | `auto` |
-| `migace.command` | How the image starts the runner. | `java -cp /app/lib/* org.openbrod.migace.Main` |
-| `migace.database.url`, `user`, `schema` | The database, as JDBC knows it, with the user that may change the schema. Give your application `autosave=conservative` in its address: without it, a few writes of the older pods can fail in the second after `start` added a column. | `url` and `user` required |
-| `migace.database.passwordSecret` | The Secret with the password of that user, and its key. The password is never an argument. With `manual`, nothing of the chart reads it. | key `password` |
-| `migace.wait.user`, `passwordSecret`, `timeout` | With `manual`: the user with which a pod waits, its Secret, and a limit of the wait in seconds. | required with `manual`; no limit |
-| `migace.namespaces` | More namespaces with pods that use the schema. | none |
-| `migace.finish.run` | `true`: Helm runs `finish` after this upgrade. | `false` |
-| `migace.clusterCheck` | `false`: `finish` does not ask the cluster. | `true` |
-| `migace.strictSetup` | `true`: `start` fails when the setup is not ready for `finish`. `always`: also on the first install with `migace.start: job`, see [What finish checks](#what-finish-checks). | `false` |
+Every value, with its meaning and its default, and the two ready sets of values, are on [The values of the chart](/docs/host/chart-values/).
 
 One more file of your chart includes everything:
 
@@ -153,13 +138,6 @@ And the pod template of your application gets the init container, and the servic
 ```
 
 The pod needs a volume named `tmp` at `/tmp`. Your application has an access of its own to the database, which can be a user with fewer rights than the one that migrates. With `job` there is no init container.
-
-A Spring Boot application is one JAR with its libraries inside. There the runner starts through the launcher of Spring Boot:
-
-```yml
-migace:
-  command: ["java", "-cp", "/app/bookshop.jar", "-Dloader.main=org.openbrod.migace.Main", "org.springframework.boot.loader.launch.PropertiesLauncher"]
-```
 
 ## An upgrade
 

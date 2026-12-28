@@ -16,6 +16,7 @@ This table lists every topic that both views have, with its two pages. A test, `
 | A new database | [New and existing databases](/docs/first-run/) | [The first install](/docs/host/first-install/) |
 | Running the script on a database | [Running migrations](/docs/running-migrations/) | [Upgrading from a command line](/docs/host/command-line/) |
 | A release with a mistake | [A release shipped a mistake](/docs/shipped-a-mistake/) | [An upgrade failed](/docs/host/upgrade-failed/) |
+| The Helm chart | [MIG-Ace in the Helm chart of your application](/docs/helm-chart/) | [The values of the chart](/docs/host/chart-values/) |
 
 ## The rules of a page of the host
 
