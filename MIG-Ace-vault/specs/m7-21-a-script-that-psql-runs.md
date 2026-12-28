@@ -57,6 +57,13 @@ Question 152, answered on 28 December. Built here because the script and every f
 - **M7.21-AC-24** A run says once, as a notice with the link, when the value stored for the database differs from the value of the project, and what that means: native parts are read as the project says, not as the database does.
 - **M7.21-AC-25** The website has the section on the host path and on the page of native SQL; a mistake scenario `backslash` in `tests/mistakes/` plays a part whose text is read the other way.
 
+## Part five: the status query in the fingerprint file
+
+Question 156, answered on 28 December.
+
+- **M7.21-AC-26** The fingerprint file gets a new format and carries the status query as a text, the same text that `<script>.status.sql` has; a test holds the two against each other. `migace-runner status` takes the query from the fingerprint file and needs the third file no longer; with a fingerprint file of the format before it reads the third file as today. The file `<script>.status.sql` is still written, for an administrator: `psql -f` with it changes nothing and shows what the script would still run, which the host page shows and a test runs.
+- **M7.21-AC-27** The start check of an application reads from the fingerprint file what it read before and does not look at the query. Measure the size of the fingerprint file and the time of `verify()` for the bookshop and for a project of 2,000 snippets, and write both into the journal; if the check gets slower by more than a few milliseconds, say so before going on.
+
 ## Not in this spec
 
 A change of the type in a rename. An index of an administrator on the old column that no part knows: it goes with the old column. The owner's rule of 28 December: an administrator does not change the schema in a way that means something, or takes the change away before a migration and adds it again after it. The host page says so.

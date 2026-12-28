@@ -189,6 +189,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 152 `standard_conforming_strings` | The script switches the setting on for its own session and gives it back at its end. That is one session; the application's sessions are not touched, so a rolling upgrade is not disturbed and `start` checks nothing. For native SQL the value comes from the project: a setting in the part of `migace.yaml` for PostgreSQL, standard by default, and the proof of `mig test` and a run on a server both read native parts with it, so what is proven is what runs. Wrong usage is found and warned about, with a reference to the documentation. The page for hosts describes it. |
 
+| 156 The status query | Both: the file `<script>.status.sql` stays, for an administrator, and the fingerprint file carries the same query, for a runner. The fingerprint file is the place for what a tool needs to know about a migration, such as the limits of a rolling upgrade. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
