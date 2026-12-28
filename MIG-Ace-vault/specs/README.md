@@ -11,7 +11,7 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 
 ## The order for the next session
 
-Set by the review on 27 December: [M7.20](m7-20-tests-that-follow-the-change.md) first, because it changes how the others are worked; then [M7.19](m7-19-waiting-for-a-run.md), [M8.5](m8-5-the-editor-after-the-answers.md), and on with [M10.1](m10-1-two-views-of-the-documentation.md) and [M8.3](m8-3-intellij-idea.md). The questions 151 to 156 wait for the owner and block none of these. The small corrections of question 161 go with M7.19.
+Set by the review on 27 December: [M7.20](m7-20-tests-that-follow-the-change.md) first, because it changes how the others are worked; then [M7.19](m7-19-waiting-for-a-run.md), [M8.5](m8-5-the-editor-after-the-answers.md), and on with [M10.1](m10-1-two-views-of-the-documentation.md) and [M8.3](m8-3-intellij-idea.md). Added on 28 December: [M7.21](m7-21-a-script-that-psql-runs.md), a script that `psql` runs and a rename that says what it builds; it changes the script format, so it comes before new work on the runners. The questions 151 to 156 wait for the owner and block none of these. The small corrections of question 161 go with M7.19.
 
 | Spec | Status |
 |---|---|
