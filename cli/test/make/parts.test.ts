@@ -278,8 +278,8 @@ describe('The parts of constraints and indexes', () => {
             .toEqual([['review-add-ix-review-book', { native: 'create index ix_review_book on review using hash (book_id)' }]]);
     });
 
-    test('dropped and renamed natively, an index dropped with MigQL', async () => {
-        expect(await body({ kind: 'drop-foreign-key', table: 'review', constraint: 'fk_review_book', references: 'book' })).toEqual([['review-drop-fk-review-book', { native: 'alter table review drop constraint fk_review_book' }]]);
+    test('renamed natively; a constraint and an index dropped with MigQL', async () => {
+        expect(await body({ kind: 'drop-foreign-key', table: 'review', constraint: 'fk_review_book', references: 'book' })).toEqual([['review-drop-fk-review-book', { do: 'alter table review drop constraint fk_review_book' }]]);
         expect(await body({ kind: 'drop-index', table: 'review', index: 'ix_review_book' })).toEqual([['review-drop-ix-review-book', { do: 'drop index ix_review_book' }]]);
         expect(await body({ kind: 'rename-constraint', table: 'review', from: 'fk_a', to: 'fk_b' })).toEqual([['review-rename-fk-a', { native: 'alter table review rename constraint fk_a to fk_b' }]]);
         expect(await body({ kind: 'rename-index', table: 'review', from: 'ix_a', to: 'ix_b' })).toEqual([['review-rename-ix-a', { native: 'alter index ix_a rename to ix_b' }]]);

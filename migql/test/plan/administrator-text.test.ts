@@ -24,6 +24,7 @@ describe('The text for administrators of a part', () => {
             ['do: alter table t add constraint ck_t check (c > 0)'],
             ['do: alter table t alter column c set default 1'],
             ['do: alter table t drop column d'],
+            ['do: alter table t drop constraint ck_t'],
             ['do: alter table t rename column c to e'],
             ['do: create index ix_t on t (e)'],
             ['do: drop index ix_t'],
@@ -33,7 +34,7 @@ describe('The text for administrators of a part', () => {
             ['do: insert into t (id, e) select id + 1, e from t'],
             ['do: drop table t'],
         ])).toEqual([
-            'create-table', 'alter-table-add-column', 'alter-table-add-constraint', 'alter-table-alter-column', 'alter-table-drop-column', 'alter-table-rename-column',
+            'create-table', 'alter-table-add-column', 'alter-table-add-constraint', 'alter-table-alter-column', 'alter-table-drop-column', 'alter-table-drop-constraint', 'alter-table-rename-column',
             'create-index', 'drop-index', 'update', 'delete', 'insert-values', 'insert-select', 'drop-table',
         ]);
     });

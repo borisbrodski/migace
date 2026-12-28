@@ -213,6 +213,16 @@ describe('A part that the database of the editor cannot run', () => {
         expect(found.shown).toEqual(['7:22-37 error: The index ix_orders_staus does not exist when this part runs. Did you mean ix_orders_status?']);
     });
 
+    // M8.5-AC-05, question 164
+    test('a constraint that the table does not have when the part runs is an error at its name, with the constraints of the table that are close', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(
+            part('check', 'constraint-add-check:', '  table: orders', '  name: ck_orders_total', '  check: total_cents >= 0'),
+            part('behind', 'do: alter table orders drop constraint ck_orders_totl'),
+        ));
+
+        expect(found.shown).toEqual([expect.stringMatching(/^\d+:\d+-\d+ error: The table orders has no constraint ck_orders_totl when this part runs\. Did you mean ck_orders_total\?$/)]);
+    });
+
     // M8.5-AC-05
     test('a sequence that does not exist when the part runs is an error at its name, and it is called a sequence', async () => {
         const found = await namesOf(bookshopCopy(), NEW, snippet(

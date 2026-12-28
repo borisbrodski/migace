@@ -1,0 +1,5 @@
+migration: 20261207-0910-drop-review-book-key
+
+parts:
+  - drop-foreign-key:
+      do: alter table review drop constraint "FK Review Book"

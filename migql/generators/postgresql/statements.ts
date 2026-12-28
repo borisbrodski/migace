@@ -141,6 +141,7 @@ function alterAction(action: AlterTable['action']): string {
         case 'AddColumn': return `add column ${column(action.column)}`;
         case 'AddConstraint': return `add ${constraint(action.constraint)}`;
         case 'DropColumn': return `drop column ${name(action.column)}`;
+        case 'DropConstraint': return `drop constraint ${name(action.name)}`;
         case 'AlterColumn': return `alter column ${name(action.column)} ${columnChange(action.change)}`;
         case 'RenameColumn': return `rename column ${name(action.column)} to ${name(action.newName)}`;
     }

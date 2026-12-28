@@ -56,6 +56,13 @@ Remove a column:
       do: alter table orders drop column status
 ```
 
+Remove a constraint, by its name:
+
+```yaml
+  - drop-price-check:
+      do: alter table book drop constraint ck_book_price
+```
+
 ## Types
 
 Write a type the way you know it from SQL. The names of standard SQL work, and so do the short names that PostgreSQL users are used to. Both mean the same type.

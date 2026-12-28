@@ -1,0 +1,41 @@
+{
+  "command": "cd migql && npx vitest run test/lsp/names-completion.test.ts test/constructs test/generator/catalogue-on-database.test.ts test/generator/catalogue.test.ts test/plan/administrator-text.test.ts",
+  "breaks": [
+    {
+      "name": "drop constraint: the statement drops a column",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": "        case 'DropConstraint': return `drop constraint ${name(action.name)}`;",
+      "replacement": "        case 'DropConstraint': return `drop column ${name(action.name)}`;"
+    },
+    {
+      "name": "drop constraint: a name that needs quotes has none",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": "        case 'DropConstraint': return `drop constraint ${name(action.name)}`;",
+      "replacement": "        case 'DropConstraint': return `drop constraint ${action.name}`;"
+    },
+    {
+      "name": "drop constraint: it has no construct",
+      "file": "migql/src/constructs/construct-of.ts",
+      "text": "                        : isDropConstraint(action) ? 'alter-table-drop-constraint'\n",
+      "replacement": ""
+    },
+    {
+      "name": "drop constraint: no constraint is offered behind it",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "    if (TABLE_OF_DROP_CONSTRAINT.test(before)) {\n        return 'constraint';\n    }\n",
+      "replacement": ""
+    },
+    {
+      "name": "drop constraint: the constraints of no table are offered",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "const qualifier = TABLE_OF_DROP_CONSTRAINT.exec(before) ?? ",
+      "replacement": "const qualifier = "
+    },
+    {
+      "name": "drop constraint: a table in quotes is not read",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "(?:([A-Za-z_][A-Za-z0-9_]*)|\"([^\"]+)\")\\s+drop\\s+constraint",
+      "replacement": "(?:([A-Za-z_][A-Za-z0-9_]*))\\s+drop\\s+constraint"
+    }
+  ]
+}

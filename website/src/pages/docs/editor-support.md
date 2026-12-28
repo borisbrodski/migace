@@ -24,7 +24,7 @@ In the picture above, `ship_by` is offered although no database has that column 
 | After `update`, `from`, `alter table`, `references` | The tables of your schema |
 | After `set`, in `where`, in a column list | The columns of that table, each with its type |
 | After `drop index`, and in the question `index … exists` | The indexes that exist at that part, each with its table |
-| In the question `constraint <table>.… exists` | The constraints of that table |
+| After `alter table <table> drop constraint`, and in the question `constraint <table>.… exists` | The constraints of that table |
 | After `next value for`, and in the question `sequence … exists` | Your sequences |
 | In an expression | Functions such as `upper`, `trim`, `coalesce`, `days` |
 | In `ran …` | The parts of the snippets of the project, each as `<snippet>.<part>` |

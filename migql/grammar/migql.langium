@@ -254,7 +254,7 @@ AlterTable:
 // The parser then reports an error at the wrong token and not at the start of the action.
 AlterAction:
     'add' ({infer AddColumn} 'column' column=ColumnDefinition | {infer AddConstraint} constraint=TableConstraint)
-    | 'drop' {infer DropColumn} 'column' column=Name
+    | 'drop' ({infer DropColumn} 'column' column=Name | {infer DropConstraint} 'constraint' name=Name)
     | 'alter' {infer AlterColumn} 'column' column=Name change=ColumnChange
     | 'rename' {infer RenameColumn} 'column' column=Name 'to' newName=Name;
 

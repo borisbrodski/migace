@@ -18,6 +18,8 @@ const CATALOGUE = fileURLToPath(new URL('../../constructs', import.meta.url));
 const REQUIRED = [
     'create-table', 'alter-table-add-column', 'alter-table-drop-column', 'alter-table-alter-column',
     'alter-table-add-constraint', 'create-index', 'drop-table', 'drop-index',
+    // M8.5-AC-05, question 164
+    'alter-table-drop-constraint',
     'update', 'delete', 'insert-values', 'insert-select',
     // M1.1-AC-13
     'upsert',

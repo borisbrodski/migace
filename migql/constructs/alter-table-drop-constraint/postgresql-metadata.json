@@ -1,0 +1,12 @@
+{
+  "generatedFiles": [
+    {
+      "filename": "20261207-0900-drop-book-price-check.sql",
+      "overwrite": true
+    },
+    {
+      "filename": "20261207-0910-drop-review-book-key.sql",
+      "overwrite": true
+    }
+  ]
+}

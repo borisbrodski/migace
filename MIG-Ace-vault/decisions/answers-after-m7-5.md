@@ -195,6 +195,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 165 The grammar for the colours of native SQL | Answered by the owner on 28 December, after two questions: how large the grammar of PL/pgSQL would be (135 KB, built on 27 December), and whether the computer of a user needs a compiler (no: both grammars are WebAssembly, which Node runs as it is). **[decided]** Both are added. MIG-Ace brings the prebuilt file of the SQL grammar of `gmr/tree-sitter-postgres` compressed, and the grammar of PL/pgSQL of the same repository built once on a developer's computer and committed. No dependency on the package of the grammar, no script at install, the same in every editor. The page of the editor shows a picture of a native part with SQL and PL/pgSQL in colours. |
 
+| 164 `drop constraint` in MigQL | Answered by the owner on 28 December: "Sure, add drop constraint." **[decided]** MigQL has the statement `alter table <table> drop constraint <name>`, for a check, a unique constraint, a foreign key and the primary key. Completion offers the constraints of the table, and `mig make` writes the statement where it wrote native SQL. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

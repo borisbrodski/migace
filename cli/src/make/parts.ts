@@ -229,7 +229,7 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         case 'drop-check':
         case 'drop-foreign-key': return [{
             owner: change.table, ...named(change.table, 'drop', change.constraint, 'drop constraint'), sign: '-', sentence: `Removes the constraint ${change.constraint} of ${change.table}.`,
-            body: { native: `alter table ${name(change.table)} drop constraint ${name(change.constraint)}` },
+            construct: 'alter-table-drop-constraint', body: await statement(`alter table ${name(change.table)} drop constraint ${name(change.constraint)}`),
             provides: [KEY.unconstrained(change.table), KEY.free(change.constraint), ...(change.references !== undefined ? [KEY.unreferenced(change.references)] : [])],
             // A key goes after the foreign keys that point to it.
             requires: change.kind === 'drop-primary-key' || change.kind === 'drop-unique' ? [KEY.unreferenced(change.table)] : [],

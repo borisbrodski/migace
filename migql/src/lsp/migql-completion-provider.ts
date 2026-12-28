@@ -106,7 +106,9 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
         } else if (place === 'sequence') {
             objects.sequences.forEach((sequence, order) => offer(sequence, 'sequence', order));
         } else {
-            const qualifier = /(?:([A-Za-z_][A-Za-z0-9_]*)|"([^"]+)")\s*\.\s*[A-Za-z0-9_"]*$/.exec(context.textDocument.getText().slice(0, context.offset));
+            // The table stands before the dot in a question, and behind `alter table` in the statement that drops a constraint.
+            const before = context.textDocument.getText().slice(0, context.offset);
+            const qualifier = TABLE_OF_DROP_CONSTRAINT.exec(before) ?? /(?:([A-Za-z_][A-Za-z0-9_]*)|"([^"]+)")\s*\.\s*[A-Za-z0-9_"]*$/.exec(before);
             const table = qualifier?.[1] ?? qualifier?.[2];
             (table === undefined ? [] : objects.constraints.get(table) ?? []).forEach((constraint, order) => offer(constraint, `constraint of ${table}`, order));
         }
@@ -285,9 +287,12 @@ function placeOfAName(next: NextFeature): 'table' | 'column' | 'value' | undefin
     return next.property === 'table' ? 'table' : next.property === 'column' || next.property === 'columns' ? 'column' : undefined;
 }
 
+/** `alter table <table> drop constraint`, up to the place of the name of the constraint. */
+const TABLE_OF_DROP_CONSTRAINT = /\balter\s+table\s+(?:([A-Za-z_][A-Za-z0-9_]*)|"([^"]+)")\s+drop\s+constraint\s+[A-Za-z0-9_"]*$/i;
+
 /**
  * Whether an index, a constraint or a sequence is the next thing to write. The words before the place say it:
- * `drop index`, and in a condition `index`, `sequence` and the dot behind `constraint <table>`; `next value for` takes a
+ * `drop index`, `alter table <table> drop constraint`, and in a condition `index`, `sequence` and the dot behind `constraint <table>`; `next value for` takes a
  * sequence everywhere. The grammar is not asked: in a condition the word `index` can also be the name of a column, and
  * then it expects an operator next and no name.
  */
@@ -299,6 +304,9 @@ function placeOfAnObject(context: CompletionContext): 'index' | 'constraint' | '
     }
     if (new RegExp(`\\bdrop\\s+index\\s+(concurrently\\s+)?${word}`, 'i').test(before)) {
         return 'index';
+    }
+    if (TABLE_OF_DROP_CONSTRAINT.test(before)) {
+        return 'constraint';
     }
     const inCondition = AstUtils.getContainerOfType(context.node, node => isWhenEntry(node) || isVerifyEntry(node) || isLetDefinition(node)) !== undefined;
     if (!inCondition) {

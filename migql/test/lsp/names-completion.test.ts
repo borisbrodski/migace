@@ -12,7 +12,7 @@ const BEFORE = new Map([['orders', ORDERS], ['customer', CUSTOMER], ['Order Item
 const WITH_SHIP_BY = new Map([...BEFORE, ['orders', new Map([...ORDERS, ['ship_by', 'date']])]]);
 
 const OBJECTS = {
-    constraints: new Map([['orders', ['ck_orders_total', 'fk_orders_customer', 'orders_pkey']], ['customer', ['customer_pkey']]]),
+    constraints: new Map([['orders', ['ck_orders_total', 'fk_orders_customer', 'orders_pkey']], ['customer', ['customer_pkey']], ['Order Item', ['Order Item_pkey']]]),
     indexes: new Map([['ix_orders_customer', 'orders'], ['orders_pkey', 'orders'], ['customer_pkey', 'customer']]),
     sequences: ['invoice_number', 'Order No'],
     mandatory: new Map([['orders', ['id', 'total_cents']]]),
@@ -178,6 +178,17 @@ describe('Completion of the indexes, constraints and sequences of a schema', () 
         expect(names(items, 'constraint')).toEqual(['ck_orders_total', 'fk_orders_customer', 'orders_pkey']);
         expect(detail(items, 'ck_orders_total')).toBe('constraint of orders');
         expect(names(await inCondition('constraint <|>'), 'table')).toEqual(['orders', 'customer', 'Order Item']);
+    });
+
+    // M8.5-AC-05, question 164
+    test('after drop constraint the constraints of the table of the statement are offered, and those of no other table', async () => {
+        const items = await offered('alter table orders drop constraint <|>');
+
+        expect(names(items, 'constraint')).toEqual(['ck_orders_total', 'fk_orders_customer', 'orders_pkey']);
+        expect(detail(items, 'fk_orders_customer')).toBe('constraint of orders');
+        expect(names(items, 'table')).toEqual([]);
+        expect(names(await offered('alter table "Order Item" drop constraint <|>'), 'constraint')).toEqual(['Order Item_pkey']);
+        expect(names(await offered('alter table orders drop column <|>'), 'constraint')).toEqual([]);
     });
 
     test('where a statement or a question takes a sequence the sequences are offered, a name with a space in quotes', async () => {

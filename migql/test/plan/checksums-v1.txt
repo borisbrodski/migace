@@ -115,3 +115,5 @@ update/dsls/20260525-1105-ship-by-default ship-within-a-week v1:aee347c6a05cd9af
 update/dsls/20260910-0900-customer-name-aliases tidy-names v1:942b3647978fc33408a3d8d973eaea093c62088f4e0d283e76f161517037a638
 column-rename/dsls/20260907-1020-review-remark rename v1:142662fd5c72e4a4377ff20a8b319dc29e85a369a55080ac75425ba103cb1960
 bookshop/20260907-1000-customer-email rename-mail v1:f59d0d0b409b4c21d801a4a8abdfcd3753f973bccaa25c7ac551d5726bf9a024
+alter-table-drop-constraint/dsls/20261207-0900-drop-book-price-check drop-price-check v1:d6277e7525ec03125cd10cb6b89275c9e007dd8d9cb102421f374bd99c188bf5
+alter-table-drop-constraint/dsls/20261207-0910-drop-review-book-key drop-foreign-key v1:ca9e98e57ffa84fe76ba37864cea733b1cc3883d1d8ca3d1fba8dde4dea6e0b0

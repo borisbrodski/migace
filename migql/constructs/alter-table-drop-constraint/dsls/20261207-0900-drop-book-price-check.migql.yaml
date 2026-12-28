@@ -1,0 +1,5 @@
+migration: 20261207-0900-drop-book-price-check
+
+parts:
+  - drop-price-check:
+      do: alter table book drop constraint ck_book_price

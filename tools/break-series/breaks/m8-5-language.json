@@ -4,8 +4,8 @@
     {
       "name": "completion: nothing is offered after drop index",
       "file": "migql/src/lsp/migql-completion-provider.ts",
-      "text": "        return 'index';\n    }\n    const inCondition",
-      "replacement": "        return undefined;\n    }\n    const inCondition"
+      "text": "        return 'index';\n    }\n    if (TABLE_OF_DROP_CONSTRAINT",
+      "replacement": "        return undefined;\n    }\n    if (TABLE_OF_DROP_CONSTRAINT"
     },
     {
       "name": "completion: nothing is offered after next value for",
@@ -22,8 +22,8 @@
     {
       "name": "completion: behind the dot of a constraint the indexes are offered",
       "file": "migql/src/lsp/migql-completion-provider.ts",
-      "text": "        return 'constraint';",
-      "replacement": "        return 'index';"
+      "text": "\\\\s*\\\\.\\\\s*${word}`, 'i').test(before)) {\n        return 'constraint';",
+      "replacement": "\\\\s*\\\\.\\\\s*${word}`, 'i').test(before)) {\n        return 'index';"
     },
     {
       "name": "completion: the constraints of every table are offered",

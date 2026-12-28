@@ -122,7 +122,45 @@ The tests of the extension in a real VS Code passed here with the new server, in
 
 The page of the editor listed quick fixes and hovers that do not exist: a missing `testdata` entry, a name for a constraint, a move to a `native` part, a block back into one line, the `todo` of `mig make`; the hover of a column with its type, the jump from the name of a snippet in a release file, and the search for every snippet that touches a table. The jump from the `uid` in a release file exists, in VS Code, and stays on the page. The two lists name what the language server has now. The section "Native SQL in colours" is new, with the picture.
 
+### `drop constraint` (AC-05, question 164)
+
+The owner answered question 164 on 28 December: MigQL gets the statement.
+
+- **The statement:** `alter table <table> drop constraint <name>`, one more alternative of `alter table` in the grammar, with the construct `alter-table-drop-constraint` in `migql/constructs/`: its page, two examples that run on a database, two that are refused, and the text for administrators.
+- **Completion** offers the constraints that the table has when the part runs, behind `alter table <table> drop constraint`. The table is the one of the statement.
+- **A name that the table does not have** is an error at the name in an editor, with the names that are close. That needed no code: the database of the editor says it, as for an index.
+- **`mig make`** writes the statement under `do` where it wrote native SQL: for a dropped check, unique constraint, foreign key and primary key.
+- Nothing changes in a rolling upgrade: the drop of a constraint takes nothing from a version that runs.
+
 ### What is left of M8.5
 
-`drop constraint` of AC-05, which MigQL does not have: question 164.
+Nothing of the spec. It is done when the workflow of its last commit is green.
 
+
+## 28 December: can the grammar give errors and completion too? A first try
+
+The owner asked whether syntax errors or warnings and a basic completion can be derived from the grammar of tree-sitter, in a generic way, without a case for each statement. Tried with the SQL grammar of PostgreSQL and `web-tree-sitter` 0.27.3, in a script outside the repository. Nothing of it is built.
+
+**Completion of words.** The runtime can say which symbols may follow a state of the parser (`language.lookaheadIterator(state)`, with the state behind the last word, `node.nextParseState`). That needs no case for a statement.
+
+| Text before the cursor | Symbols that may follow | What they are |
+|---|---|---|
+| `create ` | 55 | `index`, `table`, `function`, `sequence`, `unique`, `temporary`, … |
+| `alter table orders ` | 83 | `add`, `alter`, `drop`, `enable`, `attach`, … |
+| `update orders set total = 1 ` | 73 | `where`, `from`, `returning`, the operators, … |
+| `select id from orders ` | 433 | nearly every keyword: most keywords of PostgreSQL may also be a name, here the short name of the table |
+| `select id from ` | 535 | everything: the text does not parse, the parser is in its error state and knows nothing |
+| `alter table orders add column note text not ` | 535 | the same |
+
+So it is generic and it is rough: good at the start of a statement and behind a complete piece, useless in the middle of a piece that does not parse yet, which is where an author types most of the time. Names of tables and columns do not come from a grammar at all; they come from the database of the editor, and where the grammar expects a table and where a column would be a small list of node types for each grammar.
+
+**Errors.** The tree has `ERROR` and `MISSING` nodes, with no case for a statement either. What they say:
+
+| Text | The tree says |
+|---|---|
+| `select id form orders` | an error at `orders`, not at `form`: `form` is read as the short name of `id` |
+| `alter table orders add colum note text` | an error at `note`, not at `colum` |
+| `create index ix on orders (note` | the whole statement is one error |
+| `select from where;` | no error |
+
+For PostgreSQL this adds nothing: the parser of PostgreSQL itself reads every native part already, and says exactly what and where. For a database without such a parser in MIG-Ace (Oracle, SQL Server, MySQL) it is what M8.5-AC-07a proposes: a warning, never an error, with a comment that switches it off.
