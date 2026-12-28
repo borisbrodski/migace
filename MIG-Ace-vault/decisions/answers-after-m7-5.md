@@ -187,6 +187,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 | Changes of an administrator | An administrator of a database should not change the schema in a way that means something, such as an index of their own. Who does takes it away before a migration and adds it again after it. MIG-Ace does not carry such a change through an upgrade. |
 | 151 (f) Indexes that still block writes | In a `start` part of a project with `ha.enabled`, the index of a primary key that a part adds and `unique` in `add column` are built without blocking writes, like the indexes of a rename. An index in native SQL is left as the author wrote it, with a warning of the editor. |
 
+| 152 `standard_conforming_strings` | The script switches the setting on for its own session and gives it back at its end. That is one session; the application's sessions are not touched, so a rolling upgrade is not disturbed and `start` checks nothing. For native SQL the value comes from the project: a setting in the part of `migace.yaml` for PostgreSQL, standard by default, and the proof of `mig test` and a run on a server both read native parts with it, so what is proven is what runs. Wrong usage is found and warned about, with a reference to the documentation. The page for hosts describes it. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

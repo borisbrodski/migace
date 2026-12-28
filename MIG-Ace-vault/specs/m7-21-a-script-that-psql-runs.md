@@ -47,6 +47,16 @@ Question 151 (f), answered on 28 December. Each holds for a `start` part of a pr
 - **M7.21-AC-19** An index or a unique constraint in native SQL of a `start` part that is written without `concurrently` is a warning of the editor checks, with the text of the page it links to. The statement is generated as written.
 - **M7.21-AC-20** The server tests of indexes while a table is written (M7.17) get these three cases.
 
+## Part four: a database that reads a backslash the old way
+
+Question 152, answered on 28 December. Built here because the script and every fingerprint change in this spec anyway.
+
+- **M7.21-AC-21** The first statements of the script set `standard_conforming_strings` to `on` for the session, and the part after `finally` gives the value of before back, like the search path. A test on a server: the bookshop's script runs on a database with `alter database … set standard_conforming_strings = off`, with a runner and with `psql`, and a second session of that database still has `off` during and after the run.
+- **M7.21-AC-22** A setting of the project in the part of `migace.yaml` for PostgreSQL, with a schema and a description (the name is provisional, for example `postgresql.native-sql.standard-conforming-strings`), `on` by default. While a native part runs, the session has the value of the project, in the proof of `mig test`, in the states of the editor and in a run on a server; behind the part it is `on` again, also when the part failed. The parts of MigQL and everything of MIG-Ace always run with `on`. Check first that PGlite and every PostgreSQL the tests use (15 to 18) take `off`; if one does not, write it into the journal and ask before going on.
+- **M7.21-AC-23** A warning of the build and of the editor, with a link to the page: in a project with the setting `off`, at every ordinary text of native SQL that has a backslash (`'…\\…'` without `E`), saying that `E'…'` means the same with both values and would let the project leave the setting alone. PostgreSQL's parser, which the package has, finds the texts. With `on` there is no such warning: a backslash in an ordinary text is the standard there.
+- **M7.21-AC-24** A run says once, as a notice with the link, when the value stored for the database differs from the value of the project, and what that means: native parts are read as the project says, not as the database does.
+- **M7.21-AC-25** The website has the section on the host path and on the page of native SQL; a mistake scenario `backslash` in `tests/mistakes/` plays a part whose text is read the other way.
+
 ## Not in this spec
 
 A change of the type in a rename. An index of an administrator on the old column that no part knows: it goes with the old column. The owner's rule of 28 December: an administrator does not change the schema in a way that means something, or takes the change away before a migration and adds it again after it. The host page says so.
