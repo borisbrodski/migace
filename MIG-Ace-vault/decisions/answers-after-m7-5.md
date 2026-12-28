@@ -193,6 +193,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 155 Temporary folders of the tests | Yes to both: one helper in `tools/testing/` makes a temporary folder and removes it with its test file, and a test of the tools fails for a test that makes one another way; and the coder may remove the folders `migace-*` in the temporary folder of its computer that are older than a day. |
 
+| 165 The grammar for the colours of native SQL | Answered by the owner on 28 December, after two questions: how large the grammar of PL/pgSQL would be (135 KB, built on 27 December), and whether the computer of a user needs a compiler (no: both grammars are WebAssembly, which Node runs as it is). **[decided]** Both are added. MIG-Ace brings the prebuilt file of the SQL grammar of `gmr/tree-sitter-postgres` compressed, and the grammar of PL/pgSQL of the same repository built once on a developer's computer and committed. No dependency on the package of the grammar, no script at install, the same in every editor. The page of the editor shows a picture of a native part with SQL and PL/pgSQL in colours. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows

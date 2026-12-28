@@ -1,0 +1,137 @@
+{
+  "command": "cd migql && npx vitest run test/lsp/native-colours.test.ts test/lsp/semantic-tokens.test.ts",
+  "breaks": [
+    {
+      "name": "colours: another database is read as PostgreSQL",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "const loaded = dialect === 'postgresql' ? await grammars() : undefined;",
+      "replacement": "const loaded = await grammars();"
+    },
+    {
+      "name": "colours: no colours at all",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "    return inLines(sql, withoutOverlap(found));",
+      "replacement": "    return inLines(sql, []);"
+    },
+    {
+      "name": "colours: two colours may overlap",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "    return inLines(sql, withoutOverlap(found));",
+      "replacement": "    return inLines(sql, [...found].sort((one, other) => one.from - other.from));"
+    },
+    {
+      "name": "colours: a bracket has the colour of a keyword",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "        const type = KINDS[capture.name];\n        if (type !== undefined) {\n            found.push({ from: piece.offset + capture.node.startIndex, to: piece.offset + capture.node.endIndex, type });\n        }\n    }\n    for (const { node, language } of bodies) {",
+      "replacement": "        const type = KINDS[capture.name] ?? 'keyword';\n        if (type !== undefined) {\n            found.push({ from: piece.offset + capture.node.startIndex, to: piece.offset + capture.node.endIndex, type });\n        }\n    }\n    for (const { node, language } of bodies) {"
+    },
+    {
+      "name": "colours: no body is read by its grammar",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "    return language === 'plpgsql' || language === 'sql' ? language : undefined;",
+      "replacement": "    return undefined;"
+    },
+    {
+      "name": "colours: every body is PL/pgSQL",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "    const language = named ?? (statement.type === 'DoStmt' ? 'plpgsql' : undefined);",
+      "replacement": "    const language = 'plpgsql';"
+    },
+    {
+      "name": "colours: a do block without a language has none",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "    const language = named ?? (statement.type === 'DoStmt' ? 'plpgsql' : undefined);",
+      "replacement": "    const language = named;"
+    },
+    {
+      "name": "colours: a body in SQL is read as PL/pgSQL",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "        if (language === 'sql') {\n            readSql(grammars, body, found);",
+      "replacement": "        if (false) {\n            readSql(grammars, body, found);"
+    },
+    {
+      "name": "colours: the dollar signs of a body have no colour",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "        found.push({ from: start, to: start + tag.length, type: 'string' }, { from: piece.offset + node.endIndex - tag.length, to: piece.offset + node.endIndex, type: 'string' });\n",
+      "replacement": ""
+    },
+    {
+      "name": "colours: the body starts at its dollar sign",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "const body = { text: node.text.slice(tag.length, -tag.length), offset: start + tag.length };",
+      "replacement": "const body = { text: node.text.slice(tag.length, -tag.length), offset: start };"
+    },
+    {
+      "name": "colours: a text in dollar quotes without a grammar has no colour",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "            found.push({ from: piece.offset + node.startIndex, to: piece.offset + node.endIndex, type: 'string' });\n            continue;",
+      "replacement": "            continue;"
+    },
+    {
+      "name": "colours: the SQL inside PL/pgSQL is not read",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "    for (const node of inner) {\n        readSql(grammars, { text: node.text, offset: piece.offset + node.startIndex }, found);\n    }\n",
+      "replacement": ""
+    },
+    {
+      "name": "colours: the SQL inside PL/pgSQL stands at the start of the body",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "readSql(grammars, { text: node.text, offset: piece.offset + node.startIndex }, found);",
+      "replacement": "readSql(grammars, { text: node.text, offset: piece.offset }, found);"
+    },
+    {
+      "name": "colours: the words of PL/pgSQL have no colours",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "        if (type !== undefined && !inSql(capture.node)) {\n            found.push(",
+      "replacement": "        if (false) {\n            found.push("
+    },
+    {
+      "name": "colours: a colour over two lines is one",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "            const to = Math.min(each.to, end);",
+      "replacement": "            const to = each.to;"
+    },
+    {
+      "name": "colours: the white space before a word in its line has the colour",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "                result.push({ line: at, character: from - starts[at] + lead, length, type: each.type });",
+      "replacement": "                result.push({ line: at, character: from - starts[at], length, type: each.type });"
+    },
+    {
+      "name": "colours: every colour stands in the first line",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "        while (line + 1 < starts.length && starts[line + 1] <= each.from) {\n            line++;\n        }\n",
+      "replacement": ""
+    },
+    {
+      "name": "colours: the pattern without its flag is not rewritten",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": "new treeSitter.Query(language, withoutInlineFlag(fs.readFileSync(",
+      "replacement": "new treeSitter.Query(language, (fs.readFileSync("
+    },
+    {
+      "name": "provider: no native text is coloured",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "            if (!dialect || !text) {\n                continue;\n            }",
+      "replacement": "            if (true) {\n                continue;\n            }"
+    },
+    {
+      "name": "provider: every line starts at the place of the first",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "char: colour.line === 0 ? character + colour.character : colour.character,",
+      "replacement": "char: character + colour.character,"
+    },
+    {
+      "name": "provider: the first line starts at the edge",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "char: colour.line === 0 ? character + colour.character : colour.character,",
+      "replacement": "char: colour.character,"
+    },
+    {
+      "name": "provider: every colour stands in the line of the key",
+      "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+      "text": "acceptor({ line: line + colour.line,",
+      "replacement": "acceptor({ line,"
+    }
+  ]
+}

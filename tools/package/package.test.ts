@@ -18,7 +18,7 @@ describe('The manifest of the package migace', () => {
     });
 
     test('has the dependencies that carry WebAssembly, each with the exact version of the lock of the repository', () => {
-        expect(DEPENDENCIES).toEqual(['@electric-sql/pglite', '@electric-sql/pglite-tools', 'libpg-query']);
+        expect(DEPENDENCIES).toEqual(['@electric-sql/pglite', '@electric-sql/pglite-tools', 'libpg-query', 'web-tree-sitter']);
         expect(manifest.dependencies).toEqual(Object.fromEntries(DEPENDENCIES.map(name => [name, LOCK.packages[`node_modules/${name}`].version])));
         expect(Object.values(manifest.dependencies).every(version => /^\d+\.\d+\.\d+$/.test(version))).toBe(true);
     });
@@ -30,7 +30,7 @@ describe('The manifest of the package migace', () => {
     });
 
     test('lists what the package holds', () => {
-        expect(manifest.files).toEqual(['bin/', 'out/', 'schemas/', 'README.md', 'LICENSE', 'LICENSE-GENERATED-OUTPUT.md', 'NOTICE', 'THIRD-PARTY-LICENSES.txt', 'npm-shrinkwrap.json']);
+        expect(manifest.files).toEqual(['bin/', 'out/', 'schemas/', 'grammars/', 'README.md', 'LICENSE', 'LICENSE-GENERATED-OUTPUT.md', 'NOTICE', 'THIRD-PARTY-LICENSES.txt', 'npm-shrinkwrap.json']);
     });
 });
 
@@ -42,7 +42,7 @@ describe('The lock that the package brings', () => {
         const lock = shrinkwrapOf(manifest, LOCK);
 
         expect(lock).toMatchObject({ name: 'migace', version: '0.1.0-dev', lockfileVersion: 3, requires: true });
-        expect(Object.keys(lock.packages)).toEqual(['', 'node_modules/@electric-sql/pglite', 'node_modules/@electric-sql/pglite-tools', 'node_modules/@pgsql/types', 'node_modules/libpg-query']);
+        expect(Object.keys(lock.packages)).toEqual(['', 'node_modules/@electric-sql/pglite', 'node_modules/@electric-sql/pglite-tools', 'node_modules/@pgsql/types', 'node_modules/libpg-query', 'node_modules/web-tree-sitter']);
         expect(lock.packages['']).toEqual({ name: 'migace', version: '0.1.0-dev', license: 'Apache-2.0', dependencies: manifest.dependencies, bin: { mig: 'bin/mig.mjs' }, engines: { node: '>=22' } });
         for (const [path, entry] of Object.entries(lock.packages).slice(1)) {
             expect(entry, path).toEqual(LOCK.packages[path]);

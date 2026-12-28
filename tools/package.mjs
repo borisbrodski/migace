@@ -56,6 +56,10 @@ copy('cli/bin/node-version.mjs', 'bin/node-version.mjs');
 copy('databases/postgresql/worker/pglite-worker.mjs', 'out/pglite-worker.mjs');
 copy('migql/schema/migql.schema.json', 'schemas/migql.schema.json');
 copy('migql/schema/release.schema.json', 'schemas/release.schema.json');
+// The grammars for the colours of native SQL, which the language server loads when it colours the first native text.
+for (const file of fs.readdirSync(inRoot('migql/grammars'))) {
+    copy(`migql/grammars/${file}`, `grammars/${file}`);
+}
 copy('LICENSE', 'LICENSE');
 copy('LICENSE-GENERATED-OUTPUT.md', 'LICENSE-GENERATED-OUTPUT.md');
 copy('NOTICE', 'NOTICE');

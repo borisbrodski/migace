@@ -95,3 +95,25 @@ describe('The colours of the names that are checked', () => {
             .toEqual(['orders: class', 'note: property', 'orders: class', 'customer_id: property', 'id: property', 'customer: class', '"Full Name": property']);
     });
 });
+
+// M8.5-AC-07: the colours of native SQL, as semantic tokens, so that every editor gets the same
+describe('The colours of native SQL in a snippet', () => {
+    test('a statement on the line of its key has the colours of SQL at the right places, with no names worked out', async () => {
+        expect(await coloured(['native:', "  postgresql: create index ix_orders_note on orders (lower(note)) where note <> 'x'"])).toEqual([
+            'create: keyword', 'index: keyword', 'ix_orders_note: variable', 'on: keyword', 'orders: variable', 'lower: function', 'note: variable',
+            'where: keyword', 'note: variable', "'x': string",
+        ]);
+    });
+
+    test('a statement in a literal block has them in every line, and the body of a do block those of PL/pgSQL', async () => {
+        const found = await coloured(['native:', '  postgresql: |', '    do $$', '    begin', "        update orders set note = 'none' where note is null;", '    end', '    $$']);
+
+        expect(found).toEqual(['do: keyword', '$$: string', 'begin: keyword', 'update: keyword', 'orders: variable', 'set: keyword', 'note: variable', '=: operator', "'none': string",
+            'where: keyword', 'note: variable', 'is: keyword', 'null: keyword', 'end: keyword', '$$: string']);
+    });
+
+    test('the SQL of another database has no colours yet, and a statement of MigQL beside it keeps its own', async () => {
+        expect(await coloured(['native:', '  oracle: create index ix_orders_note on orders (note)'])).toEqual([]);
+    });
+});
+

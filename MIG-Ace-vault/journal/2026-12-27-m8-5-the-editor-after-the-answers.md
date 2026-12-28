@@ -88,3 +88,41 @@ The entries of `m8-2-names.json` were brought in line with the changed code four
 ## The workflow
 
 Run 52172950865, of the commit `8fa5b9f`: green on Linux, Windows and macOS, the tests in VS Code included. It has everything of this note.
+
+## 28 December: the colours of native SQL (AC-07), and the last pass over the page (AC-08)
+
+The owner answered question 165 on 28 December: both grammars, brought by MIG-Ace itself as WebAssembly. Before the answer they asked two things. How large is the grammar of PL/pgSQL: 135 KB, built on 27 December. Does the computer of a user need a compiler, or can a parser in JavaScript take its place: neither; a grammar of tree-sitter is WebAssembly, which Node runs as it is, and tree-sitter makes no parser in JavaScript.
+
+### What was built
+
+- **The grammars,** `migql/grammars/`: `postgres.wasm.gz` is the prebuilt file of the release v19.0.0 of `gmr/tree-sitter-postgres`, compressed, 751 KB of its 15 MB; `plpgsql.wasm.gz` was built from the sources of the same release with the command line of tree-sitter 0.27.3, 26 KB of 135 KB; the two queries for the colours and the licence beside them. The README of the folder says where each comes from, its size and its digest, and how to make them again. `tools/grammars/grammars.test.ts` holds the two files against those digests.
+- **The runtime** is the npm package `web-tree-sitter` 0.27.3, a dependency of MigQL and of the npm package `migace` with an exact version, as the other packages with WebAssembly are. It has no script for an install and no native code.
+- **`migql/src/lsp/native-colours.ts`:** reads a text with the grammar of SQL, and gives every capture of the query a kind of the protocol: keyword, variable, string, number, comment, type, function, operator, parameter. A body in dollar quotes of a `do` block or of a function is read by the grammar of its language: PL/pgSQL, or SQL again. Inside PL/pgSQL every piece of SQL is one node, which the grammar of SQL reads. A colour over several lines is one for each line, and no two colours overlap. The grammars are loaded when the first native text is coloured. Where they are missing or do not load, native SQL has no colours and nothing else changes.
+- **The provider of the colours** (`migql-semantic-token-provider.ts`) gives them as semantic tokens, for every `native` text and for an item in SQL of the list `new-column`. So every editor that talks to the language server gets the same. The key picks the grammar: `postgresql` has one, another database has no colours yet.
+- **The npm package** brings the folder `grammars/` and the runtime. `tests/package/package.test.ts` asks the language server of the installed package for the colours of a `do` block.
+- **Nothing is reported from this reading,** as the criterion says.
+
+### Measured
+
+- The npm package: 1,307 kB packed and 4,473 kB unpacked, with the grammars. Its limit is 5 MB.
+- The picture of the website, `website/public/img/editor-native-sql.png`, is a real one: VS Code 1.151.1 with the extension of this repository and its bundled server, on a copy of the bookshop with one more snippet, in a nested display (Xephyr), which this computer has in place of xvfb.
+
+### Found on the way
+
+- The query of the SQL grammar gives `<>` no colour, and `=` and `>` the colour of an operator. Left as the grammar has it.
+- An `npm install` in the root rewrote 26 flags `"dev": true` of the lock. The lock that is committed is what npm writes for the new dependency.
+
+### The tests, proven by deliberate breaks
+
+`tools/break-series/breaks/m8-5-colours.json`, 22 breaks, in a copy: all are noticed. The first run had 24 and left two unnoticed, and both pointed at code that did nothing: a filter that kept the colour of a whole body away from its words, and a rule for two colours with the same start. The query of the grammar gives a text in dollar quotes no colour at all, so neither ever applied. Both are gone.
+
+The tests of the extension in a real VS Code passed here with the new server, in the nested display. They have no test of their own for the colours: the test of the installed package asks its language server for them, and the picture shows them.
+
+### The last pass over the page (AC-08)
+
+The page of the editor listed quick fixes and hovers that do not exist: a missing `testdata` entry, a name for a constraint, a move to a `native` part, a block back into one line, the `todo` of `mig make`; the hover of a column with its type, the jump from the name of a snippet in a release file, and the search for every snippet that touches a table. The jump from the `uid` in a release file exists, in VS Code, and stays on the page. The two lists name what the language server has now. The section "Native SQL in colours" is new, with the picture.
+
+### What is left of M8.5
+
+`drop constraint` of AC-05, which MigQL does not have: question 164.
+

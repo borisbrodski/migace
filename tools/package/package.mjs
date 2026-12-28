@@ -5,10 +5,10 @@
  * The dependencies of the package. They carry WebAssembly and files of their own, so npm installs them; every
  * other package that the code needs is bundled into it.
  */
-export const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools', 'libpg-query'];
+export const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools', 'libpg-query', 'web-tree-sitter'];
 
 /** What the package holds, besides its manifest. */
-const FILES = ['bin/', 'out/', 'schemas/', 'README.md', 'LICENSE', 'LICENSE-GENERATED-OUTPUT.md', 'NOTICE', 'THIRD-PARTY-LICENSES.txt', 'npm-shrinkwrap.json'];
+const FILES = ['bin/', 'out/', 'schemas/', 'grammars/', 'README.md', 'LICENSE', 'LICENSE-GENERATED-OUTPUT.md', 'NOTICE', 'THIRD-PARTY-LICENSES.txt', 'npm-shrinkwrap.json'];
 
 /**
  * The package.json of the package. The dependencies have the exact versions of the lock of the repository: the

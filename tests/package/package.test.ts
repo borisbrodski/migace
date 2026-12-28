@@ -69,7 +69,10 @@ describe('The package migace', () => {
 
         expect(held.filter(file => !file.startsWith('out/'))).toEqual([
             'LICENSE', 'LICENSE-GENERATED-OUTPUT.md', 'NOTICE', 'README.md', 'THIRD-PARTY-LICENSES.txt',
-            'bin/mig.mjs', 'bin/node-version.mjs', 'npm-shrinkwrap.json', 'package.json', 'schemas/migql.schema.json', 'schemas/release.schema.json',
+            'bin/mig.mjs', 'bin/node-version.mjs',
+            // M8.5-AC-07: the grammars for the colours of native SQL, as compressed WebAssembly, with their queries and their licence.
+            'grammars/LICENSE-tree-sitter-postgres.txt', 'grammars/README.md', 'grammars/plpgsql-highlights.scm', 'grammars/plpgsql.wasm.gz', 'grammars/postgres-highlights.scm', 'grammars/postgres.wasm.gz',
+            'npm-shrinkwrap.json', 'package.json', 'schemas/migql.schema.json', 'schemas/release.schema.json',
         ]);
         // The start, the commands, the language server with its own start, its findings and its names, the thread of its
         // databases, which is a file that is started by its name, the database engine, and
@@ -102,7 +105,7 @@ describe('The package migace', () => {
 
 // M9.1-AC-05, M9.1-AC-06
 describe('The install of the package', () => {
-    const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools', '@pgsql/types', 'libpg-query'];
+    const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools', '@pgsql/types', 'libpg-query', 'web-tree-sitter'];
     const lock = json(path.join(ROOT, 'package-lock.json')).packages as Record<string, { version: string }>;
 
     test('brings exactly the dependencies of the package, in the versions that the tests of the repository ran with', () => {
@@ -206,6 +209,40 @@ describe('The command of the installed package, through npx mig, in a copy of th
             server.kill();
             fs.rmSync(file, { force: true });
             fs.rmSync(path.join(bookshop, '.migace', 'state'), { recursive: true, force: true });
+        }
+    }, 120_000);
+
+    // M8.5-AC-07: the grammars are files of the package, and their runtime is a dependency of it.
+    test('the language server of the package colours native SQL: the words of a statement, and those of PL/pgSQL in a do block', async () => {
+        const file = path.join(bookshop, 'migrations', '20261206-0910-open-orders.migql.yaml');
+        const text = ['migration: 20261206-0910-open-orders', 'uid: 01JG0000000000000000000010', 'parts:', '  - count:', '      native:', '        postgresql: |', '          do $$', '          begin',
+            "              perform count(*) from orders where status = 'OPEN';", '          end', '          $$', ''].join('\n');
+        fs.writeFileSync(file, text);
+        const server = spawn(process.execPath, [path.join(installed, 'bin/mig.mjs'), 'ls', '--stdio'], { cwd: bookshop, env: environment() });
+        const connection = createMessageConnection(new StreamMessageReader(server.stdout), new StreamMessageWriter(server.stdin));
+        connection.listen();
+        try {
+            const { capabilities } = await connection.sendRequest<{ capabilities: { semanticTokensProvider: { legend: { tokenTypes: string[] } } } }>('initialize',
+                { processId: process.pid, rootUri: pathToFileURL(bookshop).href, workspaceFolders: [{ uri: pathToFileURL(bookshop).href, name: 'bookshop' }], capabilities: {} });
+            await connection.sendNotification('initialized', {});
+            await connection.sendNotification('textDocument/didOpen', { textDocument: { uri: pathToFileURL(file).href, languageId: 'migql', version: 1, text } });
+
+            const { data } = await connection.sendRequest<{ data: number[] }>('textDocument/semanticTokens/full', { textDocument: { uri: pathToFileURL(file).href } });
+
+            const kinds = capabilities.semanticTokensProvider.legend.tokenTypes;
+            const found: string[] = [];
+            let [line, character] = [0, 0];
+            for (let index = 0; index < data.length; index += 5) {
+                character = data[index] === 0 ? character + data[index + 1] : data[index + 1];
+                line += data[index];
+                found.push(`${text.split('\n')[line].slice(character, character + data[index + 2])}: ${kinds[data[index + 3]]}`);
+            }
+            expect(found).toEqual(expect.arrayContaining(['do: keyword', 'begin: keyword', 'perform: keyword', 'from: keyword', 'orders: variable', "'OPEN': string", 'end: keyword']));
+            await connection.sendRequest('shutdown');
+            await connection.sendNotification('exit');
+        } finally {
+            server.kill();
+            fs.rmSync(file, { force: true });
         }
     }, 120_000);
 

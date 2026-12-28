@@ -70,8 +70,8 @@
     {
       "name": "manifest: the parser of PostgreSQL is no dependency",
       "file": "tools/package/package.mjs",
-      "text": "export const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools', 'libpg-query'];",
-      "replacement": "export const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools'];"
+      "text": "export const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools', 'libpg-query', 'web-tree-sitter'];",
+      "replacement": "export const DEPENDENCIES = ['@electric-sql/pglite', '@electric-sql/pglite-tools', 'web-tree-sitter'];"
     },
     {
       "name": "lock: a dependency is looked for at the root only",

@@ -89,6 +89,17 @@ Every finding of `mig compile` is shown too, with the same text at the same plac
 
 A mistake in `migace.yaml` or `migace.local.yaml` shows in that file when you save it, in the words of the commands.
 
+## Native SQL in colours
+
+A `native` part holds SQL of your database, which MigQL sends as it is. The editor still shows it as SQL: keywords, names, texts, numbers and comments each have their colour. In a `do` block, and in the body of a function, the same holds for PL/pgSQL, and for the SQL inside it.
+
+![A snippet in VS Code: a statement of MigQL, a native update with a subquery, and a do block in PL/pgSQL, each in the colours of its language](/img/editor-native-sql.png)
+
+- **It needs nothing from you.** The language server brings the grammars of PostgreSQL and of PL/pgSQL, so every editor that talks to it shows the same colours. Nothing is installed or compiled on your computer for them.
+- **The key picks the grammar.** Under `postgresql:` the text is read as SQL of PostgreSQL. SQL of another database has no colours yet.
+- **Colours, and nothing more.** This reading reports nothing and completes nothing. Whether PostgreSQL takes a statement is decided by PostgreSQL's own parser, and a table or a column that does not exist is an error from the database of the editor, as described above.
+- **The same in the list `new-column`** of a rename, for an item in the SQL of the database.
+
 ## Hints for rolling upgrades
 
 In a project with `ha.enabled`, a part of the phase `start` runs while the release before still runs. The editor warns when such a part plainly takes something from that release:
@@ -117,19 +128,17 @@ Where MIG-Ace generates something else than the part says, the editor tells you 
 - Give a snippet its `uid`.
 - Move a part to the phase `finish`, at a hint for rolling upgrades.
 - Write what the new column of a `column-rename` has: the list `new-column`, from what the column has before the part.
-- Add a missing `testdata` entry with all columns listed.
-- Name an unnamed constraint or index.
-- Move a PostgreSQL-specific statement to a `native` part.
-- Turn a one-line statement into a block, and back.
-- Resolve a `todo` left by `mig make`.
+- Write the action in place of a statement under `do` that an action does better, such as `column-set-not-null`.
+- Move a one-line value into a literal block, where YAML would read the line another way.
+- Add `todo` to a part that still has a `?` in its statement.
 
 ## Hover and navigation
 
-- Hover over a column to see its type and the snippet that introduced it.
 - Hover over the name of a part to see the exact PostgreSQL statements MIG-Ace will run for it, and below them what they do to a database that is in use: the text for administrators, which the migration script carries too.
-- Jump from `ran order-status.link-status` to that part.
-- In a release file, jump from the `uid` or the name of a snippet to the snippet.
-- Find every snippet that touches a table.
+- Hover over a key, an action, one of its parameters or a function to see what it is for.
+- Hover over `ran order-status.link-status` to see the statement of that part, and jump to the part.
+- Hover over a name that `let` defines to see its definition, and jump to it.
+- In a release file, in VS Code, go from the `uid` of a snippet to the snippet.
 
 ## In VS Code
 

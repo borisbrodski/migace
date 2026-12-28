@@ -55,6 +55,7 @@ export const TABLE = [
     { name: 'core', changed: /^core\//, picks: [{ tests: 'core/test/' }, { related: 'migql' }] },
     { name: 'a generator', changed: /^migql\/generators\/.+\.ts$/, picks: [{ related: 'migql', atMost: 30, otherwise: ['migql/test/generator/', 'migql/test/plan/'] }] },
     { name: 'a construct', changed: /^migql\/constructs\/[^/]+\//, picks: [{ tests: 'migql/test/constructs/' }, { tests: 'migql/test/generator/catalogue.test.ts' }, { tests: 'migql/test/generator/expected-files.test.ts' }] },
+    { name: 'the grammars for the colours of native SQL', changed: /^migql\/grammars\//, picks: [{ tests: 'tools/grammars/' }, { tests: 'migql/test/lsp/native-colours.test.ts' }, { tests: 'migql/test/lsp/semantic-tokens.test.ts' }] },
     { name: 'the schema of a snippet', changed: /^migql\/schema\//, picks: [{ tests: 'migql/test/schema/' }, { tests: 'cli/test/schemas-files.test.ts' }] },
     { name: 'the expected effects of a construct', changed: /^migql\/test\/generator\/effects\//, picks: [{ tests: 'migql/test/generator/' }] },
     { name: 'the exports of MigQL', changed: /^migql\/src\/api\.ts$/, picks: [{ tests: 'migql/test/schema/api-schemas.test.ts' }] },

@@ -1,9 +1,10 @@
-import { type AstNode, AstUtils } from 'langium';
+import { type AstNode, AstUtils, GrammarUtils, type LangiumDocument } from 'langium';
 import { AbstractSemanticTokenProvider, type SemanticTokenAcceptor } from 'langium/lsp';
-import { SemanticTokenTypes } from 'vscode-languageserver';
-import { isColumnDefinition, isColumnRef, isCreateTable, isDropTable, isForeignKey, isNameRef } from '../generated/ast.js';
+import { type CancellationToken, SemanticTokenTypes } from 'vscode-languageserver';
+import { isColumnDefinition, isColumnRef, isCreateTable, isDropTable, isForeignKey, isNameRef, isNativeVariant, isNewColumnItem } from '../generated/ast.js';
 import type { MigqlServices } from '../migql-module.js';
 import type { NamesOfParts } from './names-of-parts.js';
+import { nativeColours } from './native-colours.js';
 import { tablesAround } from './tables-around.js';
 
 /**
@@ -11,6 +12,9 @@ import { tablesAround } from './tables-around.js';
  * the part, as somebody has worked it out for the file. So an author sees in the text itself how far the support is:
  * a name without a colour is not checked, or it is wrong. Without names nothing gets a colour here; the colours of
  * the language itself come from its grammar for editors.
+ *
+ * Native SQL has colours of another kind: those of its words, which a grammar of the database gives (`native-colours.ts`).
+ * They need no names and no database, and say nothing about whether the statement is right.
  */
 export class MigqlSemanticTokenProvider extends AbstractSemanticTokenProvider {
     private readonly names: NamesOfParts;
@@ -18,6 +22,24 @@ export class MigqlSemanticTokenProvider extends AbstractSemanticTokenProvider {
     constructor(services: MigqlServices) {
         super(services);
         this.names = services.lsp.NamesOfParts;
+    }
+
+    /** The colours of the names, and then those of every native text of the file, read by the grammar of its database. */
+    protected override async computeHighlighting(document: LangiumDocument, acceptor: SemanticTokenAcceptor, cancelToken: CancellationToken): Promise<void> {
+        await super.computeHighlighting(document, acceptor, cancelToken);
+        for (const node of AstUtils.streamAst(document.parseResult.value)) {
+            // The SQL of a database: under `native`, and as an item of the list `new-column`.
+            const dialect = isNativeVariant(node) || isNewColumnItem(node) ? node.dialect : undefined;
+            const text = dialect === undefined ? undefined : GrammarUtils.findNodeForProperty(node.$cstNode, 'sql');
+            if (!dialect || !text) {
+                continue;
+            }
+            // The text of the file, as it stands: in a literal block every line has its indentation, which SQL takes as white space.
+            const { line, character } = text.range.start;
+            for (const colour of await nativeColours(dialect, text.text)) {
+                acceptor({ line: line + colour.line, char: colour.line === 0 ? character + colour.character : colour.character, length: colour.length, type: colour.type });
+            }
+        }
     }
 
     protected override highlightElement(node: AstNode, acceptor: SemanticTokenAcceptor): void {
