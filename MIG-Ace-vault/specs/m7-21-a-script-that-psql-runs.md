@@ -37,6 +37,15 @@ Today the script of a rename in two phases takes the indexes and unique constrai
 - **M7.21-AC-15** The proof is unchanged and is the judge: after `finish` the database equals `schema/`, so a description that forgot an index fails `mig test` with the name of the index. The case of question 151 (e) becomes a scenario: a release renames a column with an index, a later release drops the index, a database jumps over both, and the upgrade passes.
 - **M7.21-AC-16** The released renames of the bookshop get their description, with `changed`, and the cases of `RENAMED_COLUMN_CASES` use the new form.
 
+## Part three: the last indexes that block writes
+
+Question 151 (f), answered on 28 December. Each holds for a `start` part of a project with `ha.enabled`; elsewhere nothing changes.
+
+- **M7.21-AC-17** `unique` in `add column` becomes: the column, then `create unique index concurrently` as a statement of its own, then `alter table … add constraint … unique using index …`, which needs the table for a moment only. The name of the constraint is the one that `schema/` has. A run that died in the build of the index removes the invalid index and builds it again.
+- **M7.21-AC-18** A primary key that a part adds is built the same way: a unique index without blocking writes, then `add constraint … primary key using index …`. Measure on a table of a million rows, with writes going on, how long the last statement keeps writes waiting when a column still has to become mandatory for it, and write the number into the journal; if it is more than a moment, the mandatory rule is proven before with a check constraint that is validated apart.
+- **M7.21-AC-19** An index or a unique constraint in native SQL of a `start` part that is written without `concurrently` is a warning of the editor checks, with the text of the page it links to. The statement is generated as written.
+- **M7.21-AC-20** The server tests of indexes while a table is written (M7.17) get these three cases.
+
 ## Not in this spec
 
-A change of the type in a rename. An index of an administrator on the old column that no part knows: it goes with the old column, as today; the host page says so.
+A change of the type in a rename. An index of an administrator on the old column that no part knows: it goes with the old column. The owner's rule of 28 December: an administrator does not change the schema in a way that means something, or takes the change away before a migration and adds it again after it. The host page says so.
