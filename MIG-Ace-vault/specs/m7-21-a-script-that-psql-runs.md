@@ -1,6 +1,6 @@
 ---
 type: spec
-status: in work
+status: done
 ---
 
 # M7.21 A script that psql runs, and a rename that says what it builds

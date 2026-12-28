@@ -439,6 +439,9 @@ The stale entries of older files were repaired or removed: 45 of `m7-17.json` wh
 - Before the push of part four, on the computer of the session: the fast stage, the slow stage, all of `migql/test/server` and the 62 scenarios on a server (a dry run on PostgreSQL 14), and `./gradlew check` of the Java runner with part one. - Part four: run 52215738596 of `d5da01d` is green on Linux, Windows and macOS in every job but one: the tests in VS Code on macOS failed at the limit of two seconds for the start of the extension, which is question 160 and no part of this change. That job was started again and passed: the run is green in every job with its second try. The tests on a server, with a database set to the old reading, passed on PostgreSQL 15 to 18.
 - Before the push of part five, on the computer of the session: the fast stage, the slow stage, all of `migql/test/server` (14 files) and the 62 scenarios on a server (a dry run on PostgreSQL 14), `./gradlew check` of the Java runner, and the unit tests of the Gradle plugin. Not run here: the builds of the plugin with Gradle TestKit, the samples with the download of the runner, and the tests in VS Code; the workflow runs them.
 
+- Part three and the repair for Windows: run 52232456034 of `d1b1bce` is green on the three systems with its third try; the two tries before failed in one job, the tests in VS Code on macOS, at the limit of two seconds for the start of the extension (question 160).
+- Part two, with the repair of the scenario of the Gradle plugin, the last commit of the milestone: run 52243896417 of `f240177` is green on Linux, Windows and macOS, in every job.
+
 ## Not done
 
 Nothing of the spec. The tests of the testing agent for M7.21 are not the coder's.

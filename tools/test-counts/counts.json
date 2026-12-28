@@ -1,12 +1,12 @@
 {
   "linux": {
     "packages": {
-      "tests": 4498,
-      "most": 4498
+      "tests": 4740,
+      "most": 4740
     },
     "tools": {
-      "tests": 301,
-      "most": 301
+      "tests": 325,
+      "most": 325
     },
     "editor": {
       "tests": 14,
@@ -21,16 +21,16 @@
       "most": 9
     },
     "mistakes-slow": {
-      "tests": 35,
-      "most": 35
+      "tests": 38,
+      "most": 38
     },
     "java": {
-      "tests": 373,
-      "most": 373
+      "tests": 397,
+      "most": 397
     },
     "server": {
-      "tests": 163,
-      "most": 163
+      "tests": 188,
+      "most": 188
     },
     "package": {
       "tests": 20,
@@ -59,12 +59,12 @@
       "most": 19
     },
     "packages": {
-      "tests": 4497,
-      "most": 4497
+      "tests": 4739,
+      "most": 4739
     },
     "tools": {
-      "tests": 301,
-      "most": 301
+      "tests": 325,
+      "most": 325
     },
     "editor": {
       "tests": 14,
@@ -79,16 +79,16 @@
       "most": 9
     },
     "mistakes-slow": {
-      "tests": 35,
-      "most": 35
+      "tests": 38,
+      "most": 38
     },
     "java": {
-      "tests": 372,
-      "most": 372
+      "tests": 396,
+      "most": 396
     },
     "server": {
-      "tests": 163,
-      "most": 163
+      "tests": 188,
+      "most": 188
     },
     "package": {
       "tests": 20,
@@ -105,12 +105,12 @@
       "most": 19
     },
     "packages": {
-      "tests": 4498,
-      "most": 4498
+      "tests": 4740,
+      "most": 4740
     },
     "tools": {
-      "tests": 273,
-      "most": 273
+      "tests": 297,
+      "most": 297
     },
     "editor": {
       "tests": 14,
@@ -125,16 +125,16 @@
       "most": 9
     },
     "mistakes-slow": {
-      "tests": 35,
-      "most": 35
+      "tests": 38,
+      "most": 38
     },
     "java": {
-      "tests": 373,
-      "most": 373
+      "tests": 397,
+      "most": 397
     },
     "server": {
-      "tests": 163,
-      "most": 163
+      "tests": 188,
+      "most": 188
     },
     "package": {
       "tests": 20,
