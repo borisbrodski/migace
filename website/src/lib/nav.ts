@@ -94,6 +94,7 @@ export const docsNav: NavGroup[] = [
       { title: 'The values of the chart', href: '/docs/host/chart-values/' },
       { title: 'Rolling upgrades in OpenShift', href: '/docs/host/openshift/' },
       { title: 'An upgrade failed', href: '/docs/host/upgrade-failed/' },
+      { title: 'A database that is too old for a release', href: '/docs/host/database-too-old/' },
       { title: 'The rights that MIG-Ace needs', href: '/docs/host/rights/' },
     ],
   },

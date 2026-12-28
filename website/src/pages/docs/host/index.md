@@ -106,9 +106,10 @@ These pages follow, in this order. Each is written for you, and none sends you t
 8. **[The values of the chart](/docs/host/chart-values/):** every setting of the chart, to look things up in.
 9. **[OpenShift](/docs/host/openshift/).**
 10. **[An upgrade failed](/docs/host/upgrade-failed/):** what it leaves, and how to go on.
-11. **[The rights that MIG-Ace needs](/docs/host/rights/),** in the database and in a cluster.
+11. **[A database that is too old for a release](/docs/host/database-too-old/):** what the script says, and the way through an older release.
+12. **[The rights that MIG-Ace needs](/docs/host/rights/),** in the database and in a cluster.
 
-Not written yet: a database that is older than the oldest release the script supports; the messages of the runner and of the check at the start of the application, each with what to do; and the settings of the connection that an application needs when it is upgraded without downtime.
+Not written yet: the messages of the runner and of the check at the start of the application, each with what to do; and the settings of the connection that an application needs when it is upgraded without downtime.
 
 ## From the other side
 

@@ -67,3 +67,9 @@ The page for Kubernetes keeps its example of the values and points to the list. 
 Nothing of these two pages is held against a run: they describe files of the chart. The tests of `tools/kubernetes/` render the example.
 
 Left: a database that is older than the oldest release the script supports; the messages of the runner and of the check; the settings of the connection.
+
+## 28 December: a database that is too old
+
+`website/src/pages/docs/host/database-too-old.md`: why a release has a limit, the message of the script, and the way through the release that the message names. The message is the one of `archivedSections` in `databases/postgresql/src/script.ts`, which `migql/test/script/archive.test.ts` holds word for word; the page shows it with a release named. Two sentences rest on what other tests show and no test of their own: that the version before still serves after such a stop (a run that starts no step leaves no mark, M7.19), and that an application of the new release does not start there (its check finds another fingerprint).
+
+Left: the messages of the runner and of the check, each with what to do; the settings of the connection, which wait for the answer about a pooler (question 163).
