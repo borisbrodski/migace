@@ -57,12 +57,17 @@ Question 152, answered on 28 December. Built here because the script and every f
 - **M7.21-AC-24** A run says once, as a notice with the link, when the value stored for the database differs from the value of the project, and what that means: native parts are read as the project says, not as the database does.
 - **M7.21-AC-25** The website has the section on the host path and on the page of native SQL; a mistake scenario `backslash` in `tests/mistakes/` plays a part whose text is read the other way.
 
-## Part five: the status query in the fingerprint file
+## Part five: a dry run of the script takes the place of the status query
 
-Question 156, answered on 28 December.
+Question 156, answered on 28 December. The fingerprint file stays as small as it is: nothing about single parts goes into it.
 
-- **M7.21-AC-26** The fingerprint file gets a new format and carries the status query as a text, the same text that `<script>.status.sql` has; a test holds the two against each other. `migace-runner status` takes the query from the fingerprint file and needs the third file no longer; with a fingerprint file of the format before it reads the third file as today. The file `<script>.status.sql` is still written, for an administrator: `psql -f` with it changes nothing and shows what the script would still run, which the host page shows and a test runs.
-- **M7.21-AC-27** The start check of an application reads from the fingerprint file what it read before and does not look at the query. Measure the size of the fingerprint file and the time of `verify()` for the bookshop and for a project of 2,000 snippets, and write both into the journal; if the check gets slower by more than a few milliseconds, say so before going on.
+Tried by the review on PostgreSQL 16: a function of the script that reads a session setting and, with it, reports a part with a notice and returns "do not run"; `set default_transaction_read_only = on` after the functions exist makes PostgreSQL itself refuse every write of the session (`cannot execute INSERT in a read-only transaction`), while reads and the advisory lock still work. `create function pg_temp.…` is refused in a read-only session, so the functions come first.
+
+- **M7.21-AC-26** The run parameter `migace.dry_run` (`yes`): the script walks through all its conditions, says for every part, every object and every step it would run that it would run it, with the phase, and changes nothing: no row of the ledger, no key of the meta table, no object of the schema. It takes the lock of the run in the shared form and waits for nothing: when a run goes on, it says so and ends. Names are provisional.
+- **M7.21-AC-27** After its functions exist, a dry run sets the session read-only, so that a mistake of MIG-Ace cannot change a database in a dry run: a test puts such a mistake into a copy with the break series and sees PostgreSQL refuse it. The end of the script gives the session back as every run does.
+- **M7.21-AC-28** What a dry run says is what `status` says today, for the same cases, the phases included; the tests of `status` pass with it. It says honestly what it cannot know: a part behind a part that has not run is "would be tried", and a condition about rows is asked as the rows are now.
+- **M7.21-AC-29** `migace-runner status` and `--dry-run` of the commands that change a database use the dry run of the script. The file `<script>.status.sql`, `statusQuery` and what the client contract, `mig compile`, `mig test --output`, the Gradle plugin and the download say about a third file go. An administrator runs the same with `psql`, as the host page shows and a test runs.
+- **M7.21-AC-30** A dry run needs what the script needs to make its functions: the right for temporary objects, and a server that is not a read-only replica. The message for each case says so. Write into the journal what a host with a user that may only read sees.
 
 ## Not in this spec
 
