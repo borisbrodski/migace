@@ -191,6 +191,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 156 The status of a database | Changed twice on 28 December, this is what stands. The fingerprint file stays tiny: a start check needs one fingerprint and no list of parts. The migration script itself gets a dry run, a parameter with which its conditions say what would run and nothing is changed; it takes the place of the status query, and the third file goes. The owner asked to check it and to keep the separate file if it does not work. Tried on PostgreSQL 16: it works, and the database itself can hold the session read-only once the functions of the script exist. For Oracle, SQL Server and MySQL a parameter that the procedures of a script read is possible as far as the review knows; none was tried. |
 
+| 155 Temporary folders of the tests | Yes to both: one helper in `tools/testing/` makes a temporary folder and removes it with its test file, and a test of the tools fails for a test that makes one another way; and the coder may remove the folders `migace-*` in the temporary folder of its computer that are older than a day. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
