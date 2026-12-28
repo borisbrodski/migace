@@ -1,11 +1,11 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { compileProject, PlanError } from '../../generators/postgresql/plan.js';
 import { loadProject } from '../../src/project.js';
 import { RELEASED_PART } from '../../src/releases/project-guard.js';
 import { lines } from '../support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 
@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 function projectWith(files: Record<string, string>): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-archive-'));
+    const folder = temporaryFolder('migql-archive-');
     folders.push(folder);
     fs.mkdirSync(path.join(folder, 'migrations'));
     for (const [file, text] of Object.entries(files)) {

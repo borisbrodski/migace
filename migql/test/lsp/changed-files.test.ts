@@ -1,11 +1,11 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, test } from 'vitest';
 import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
 import { startServer, uriOfFile } from '../../src/lsp/server.js';
 import { lines } from '../support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 afterEach(() => {
@@ -19,7 +19,7 @@ const FILE = 'migrations/20260302-0900-order-note.migql.yaml';
 
 /** Two projects next to each other with the same snippet, and a language server for the first one, as an editor with both projects open starts it. */
 async function serverOfTheFirstOfTwoProjects() {
-    const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'migql-two-'));
+    const root = temporaryFolder('migql-two-');
     folders.push(root);
     for (const project of ['one', 'other']) {
         fs.mkdirSync(path.join(root, project, 'migrations'), { recursive: true });
@@ -107,7 +107,7 @@ describe('Files that an editor reports as changed', () => {
     });
 
     test('a server that an editor started without a folder takes what it is told', async () => {
-        const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'migql-none-'));
+        const root = temporaryFolder('migql-none-');
         folders.push(root);
         fs.mkdirSync(path.join(root, 'migrations'));
         fs.writeFileSync(path.join(root, FILE), SNIPPET.replace('varchar(200)', '?'));

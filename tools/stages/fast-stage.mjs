@@ -18,9 +18,11 @@ export const PARTS = [
 
 /**
  * The number of test files of each part that start a database or a whole command, on 27 December 2026. A new test
- * of one unit imports that unit alone and adds nothing here; a test that needs more is a slow test.
+ * of one unit imports that unit alone and adds nothing here; a test that needs more is a slow test. One more in
+ * `tools` since 28 December: the test of the helper for temporary folders runs a test file of its own, because only
+ * the end of a test file shows that its folders are gone.
  */
-export const LIMITS = { 'core': 0, 'migql': 21, 'databases/postgresql': 10, 'cli': 12, 'tools': 9, 'editor': 0, 'acceptance': 7 };
+export const LIMITS = { 'core': 0, 'migql': 21, 'databases/postgresql': 10, 'cli': 12, 'tools': 10, 'editor': 0, 'acceptance': 7 };
 
 /** What a test file that starts a database, a server or a command has in its text, or in a helper beside it. */
 const STARTS = [/\bPGlite\b/i, /\bcreate(Bookshop)?Database\(/, /\bworkerDatabases\(/, /\bspawn(Sync)?\(/, /\bexec(File)?Sync\(/, /\bexecFile\(/, /\bmig\(\[/, /\bstartServer\(/, /\brunCommand\(/];

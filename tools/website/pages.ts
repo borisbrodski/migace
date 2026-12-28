@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { temporaryFolder } from '../testing/temporary-folder.js';
 
 export const DOCS = fileURLToPath(new URL('../../website/src/pages/docs', import.meta.url));
 
@@ -55,7 +55,7 @@ export interface Nav {
 export async function loadNav(): Promise<Nav> {
     const source = fileURLToPath(new URL('../../website/src/lib/nav.ts', import.meta.url));
     const { outputText } = ts.transpileModule(fs.readFileSync(source, 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-nav-'));
+    const folder = temporaryFolder('migace-nav-');
     try {
         fs.writeFileSync(path.join(folder, 'nav.mjs'), outputText);
         return await import(pathToFileURL(path.join(folder, 'nav.mjs')).href) as Nav;

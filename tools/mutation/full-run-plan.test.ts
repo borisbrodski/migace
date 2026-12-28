@@ -1,12 +1,12 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 // @ts-expect-error: a module of the tools, written in JavaScript
 import { chunksOf, filesOf, javaScoreOf, mergeReports, nextStep, planOf, scoreOf, survivorsOf } from './full-run-plan.mjs';
+import { temporaryFolder } from '../testing/temporary-folder.js';
 
 function folderWith(files: Record<string, string>): string {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-full-run-'));
+    const root = temporaryFolder('migace-full-run-');
     for (const [name, text] of Object.entries(files)) {
         fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
         fs.writeFileSync(path.join(root, name), text);

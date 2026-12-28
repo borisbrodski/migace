@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { fingerprintOf } from '@openbrod/migace-postgresql';
 import { scriptWith } from '../script/support.js';
 import { hasJdk, programArguments } from './java-program.js';
 import { useServer } from './support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const { bookshop, connect, run, rows, server } = useServer();
 
@@ -17,7 +17,7 @@ const sleep = (milliseconds: number) => new Promise(resolve => setTimeout(resolv
 
 /** A script in a folder of its own, with its fingerprint file next to it, as a build writes them. */
 function written(script: string): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-waiting-'));
+    const folder = temporaryFolder('migace-waiting-');
     folders.push(folder);
     fs.writeFileSync(path.join(folder, 'migration-script-pg.sql'), script);
     fs.writeFileSync(path.join(folder, 'migration-script-pg.json'),

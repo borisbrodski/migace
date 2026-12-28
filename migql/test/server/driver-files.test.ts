@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +6,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { startTemporaryServer, type TemporaryServer } from '@openbrod/migace-postgresql';
 import { hasJdk } from './java-program.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 /**
  * M9.6-AC-06: what the runner does with the password file and the service file of PostgreSQL. Nothing of MIG-Ace
@@ -48,7 +48,7 @@ describe.skipIf(!hasJdk)('The runner and the files of PostgreSQL for passwords a
         fs.writeFileSync(hba, `host all ${USER} 127.0.0.1/32 scram-sha-256\nhost all ${USER} ::1/128 scram-sha-256\n${fs.readFileSync(hba, 'utf8')}`);
         await client.query('select pg_reload_conf()');
         await client.end();
-        folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-driver-files-'));
+        folder = temporaryFolder('migace-driver-files-');
         fs.writeFileSync(path.join(folder, 'migration-script-pg.sql'), SCRIPT);
     });
 

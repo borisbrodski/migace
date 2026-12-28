@@ -1,15 +1,15 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { programArguments } from './server/java-program.js';
+import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 afterEach(() => folders.splice(0).forEach(folder => fs.rmSync(folder, { recursive: true, force: true })));
 
 /** A build folder of the Java runner with the files that are named. */
 function build(...files: string[]): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-java-build-'));
+    const folder = temporaryFolder('migace-java-build-');
     folders.push(folder);
     for (const file of files) {
         fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });

@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { URI } from 'langium';
 import { NodeFileSystem } from 'langium/node';
@@ -11,6 +10,7 @@ import { createMigqlServices } from '../../src/migql-module.js';
 import { GENERATED_INSTEAD, GENERATED_INSTEAD_PAGE } from '../../src/constructs/generated-instead.js';
 import { IssueCodes } from '../../src/validation/migql-validator.js';
 import { lines } from '../support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 afterEach(() => {
@@ -25,7 +25,7 @@ const ROLLING = 'ha:\n  enabled: true\n';
 
 /** What an editor shows for a snippet with the given parts in a project with the given project file, and the text after the first quick fix. */
 async function inEditor(parts: string[], projectFile: string | 'no project' = ROLLING, editor = true, file = FILE, types?: Record<string, Record<string, string>>): Promise<{ shown: string[], titles: string[], fixed: string, codes: unknown[] }> {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-rolling-'));
+    const folder = temporaryFolder('migql-rolling-');
     folders.push(folder);
     fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
     if (projectFile !== 'no project') {

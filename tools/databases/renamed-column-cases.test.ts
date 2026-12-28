@@ -1,9 +1,9 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { databases, missingRun } from './runs.mjs';
+import { temporaryFolder } from '../testing/temporary-folder.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const GENERATORS = path.join(ROOT, 'migql/generators');
@@ -17,7 +17,7 @@ describe('The cases of a renamed column', () => {
     });
 
     test('are missed for a database without a run, and for a run that does not play the list', () => {
-        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-databases-'));
+        const folder = temporaryFolder('migace-databases-');
         try {
             fs.mkdirSync(path.join(folder, 'generators/postgresql'), { recursive: true });
             fs.mkdirSync(path.join(folder, 'generators/oracle'), { recursive: true });

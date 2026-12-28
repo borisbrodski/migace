@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { compileProject, loadProject, PlanError } from '@openbrod/migace-migql';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -8,6 +7,7 @@ import { fileName, snippetText, stampsFor } from '../../src/make/files.js';
 import { snippetsOf } from '../../src/make/order.js';
 import { partsOf, type Questions } from '../../src/make/parts.js';
 import { column, CUSTOMER, ID, model, table } from './models.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const MAIL = CUSTOMER.columns[2];
 const SEQUENCE = { name: 'seq_orders', type: 'bigint', start: '1', increment: '50', min: '1', max: '9223372036854775807', cache: '1', cycle: false };
@@ -97,7 +97,7 @@ afterEach(() => folders.splice(0).forEach(folder => rmSync(folder, { recursive: 
 
 /** The snippets of the changes, written into a new folder and loaded as mig compile loads them. */
 async function written(questions: Questions, options: { single?: boolean }, changes = EVERY_KIND) {
-    const folder = mkdtempSync(path.join(tmpdir(), 'migace-make-'));
+    const folder = temporaryFolder('migace-make-');
     folders.push(folder);
     mkdirSync(path.join(folder, 'migrations'));
     const snippets = snippetsOf(await partsOf(changes, questions, model([CUSTOMER])), options);
@@ -122,7 +122,7 @@ describe('The snippets that mig make writes', () => {
 
     // M6.3-AC-12
     test('with values in their test data entries compile, whatever characters a text has, on one line and in the block form', async () => {
-        const folder = mkdtempSync(path.join(tmpdir(), 'migace-make-'));
+        const folder = temporaryFolder('migace-make-');
         folders.push(folder);
         mkdirSync(path.join(folder, 'migrations'));
         const [snippet] = snippetsOf(await partsOf([{ kind: 'add-column', table: 'customer', column: column('Note', 'text') }], ANSWERED, model([CUSTOMER])), {});

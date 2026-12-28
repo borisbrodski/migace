@@ -1,16 +1,16 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { checksumsOfText } from '../../src/checksum/of-text.js';
 import { type ReleasedSnippet, shortChecksum, writeReleaseFile } from '../../src/releases/release-file.js';
 import { readReleases } from '../../src/releases/releases.js';
 import { lines } from '../support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 
 function folderWith(files: Record<string, string>): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-releases-'));
+    const folder = temporaryFolder('migql-releases-');
     folders.push(folder);
     for (const [file, text] of Object.entries(files)) {
         fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });

@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { folderWith, mig, type RunOptions } from './support.js';
+import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 /** A snippet with its parts, and a full and a minimal row for the table of the orders. */
 const snippet = (name: string, uid: string, ...parts: string[]) => [
@@ -34,7 +34,7 @@ const templates = new Map<string, Promise<string>>();
 async function copyOf(name: string, build: () => Promise<string>): Promise<string> {
     if (!templates.has(name)) {
         templates.set(name, build().then(built => {
-            const kept = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-ha-enable-'));
+            const kept = temporaryFolder('migace-ha-enable-');
             fs.cpSync(built, kept, { recursive: true });
             return kept;
         }));

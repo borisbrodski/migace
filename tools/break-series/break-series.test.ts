@@ -1,15 +1,15 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 // @ts-expect-error: a module of the tools, written in JavaScript
 import { BREAKS, copyRepository, summary } from './break-series.mjs';
+import { temporaryFolder } from '../testing/temporary-folder.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const folders: string[] = [];
 const temporary = () => {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-break-'));
+    const folder = temporaryFolder('migace-break-');
     folders.push(folder);
     return folder;
 };

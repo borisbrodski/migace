@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { PGLITE } from '@openbrod/migace-postgresql';
@@ -9,6 +8,7 @@ import { createMessageConnection, type MessageConnection, StreamMessageReader, S
 import { ProjectsOfAnEditor, showProjectFindings } from '../src/ls-findings.js';
 import { NamesOfAnEditor, showNames } from '../src/ls-names.js';
 import { bookshopCopy, folderWith, mig, temporaryFolder } from './support.js';
+import { temporaryFolder as newTemporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 interface Published { uri: string, diagnostics: Array<{ message: string, severity: number, source?: string, tags?: number[], range: { start: { line: number, character: number }, end: { line: number, character: number } } }> }
 interface State { uri: string, state: string, reason?: string }
@@ -705,7 +705,7 @@ describe('A check of the text that needs the types of the columns', () => {
     /** A project with rolling upgrades at its release 1.0.0, whose table orders has a note of 200 characters. */
     beforeAll(async () => {
         // The folders of the tests are cleared after each test: the project that all of them copy has a folder of its own.
-        template = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-names-types-'));
+        template = newTemporaryFolder('migace-names-types-');
         const built = folderWith({
             'migace.yaml': 'ha:\n  enabled: true\n',
             'schema/10-tables.sql': 'create table orders (\n  id bigint primary key,\n  note varchar(200)\n);\n',

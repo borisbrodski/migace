@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { loadProject, type Problem } from '../../src/project.js';
@@ -8,6 +7,7 @@ import { CHANGED_WITHOUT_EFFECT, guardSnippets, RELEASED_PART, RELEASED_SNIPPET_
 import { writeReleaseFile } from '../../src/releases/release-file.js';
 import { readReleases } from '../../src/releases/releases.js';
 import { lines } from '../support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 
@@ -19,7 +19,7 @@ afterEach(() => {
 
 /** A project folder with `migrations/` and `releases/`. */
 function projectWith(files: Record<string, string>): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-guard-'));
+    const folder = temporaryFolder('migql-guard-');
     folders.push(folder);
     fs.mkdirSync(path.join(folder, 'migrations'));
     write(folder, files);

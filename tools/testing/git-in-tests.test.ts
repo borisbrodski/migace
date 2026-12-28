@@ -1,9 +1,9 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { callsGit, gitEnvironment, runGit, tryGit } from './git.js';
+import { temporaryFolder } from './temporary-folder.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const HELPER = 'tools/testing/git.ts';
@@ -47,7 +47,7 @@ describe('Git in the tests', () => {
     });
 
     test('the helper runs git without the settings of the system and of the user', () => {
-        const home = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-git-'));
+        const home = temporaryFolder('migace-git-');
         try {
             // A setting of the user that would break every commit of a test, given in each way git reads one.
             fs.writeFileSync(path.join(home, '.gitconfig'), '[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = /no/such/program\n');
@@ -82,7 +82,7 @@ describe('Git in the tests', () => {
     });
 
     test('a git command that fails is an error with what git said', () => {
-        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-git-'));
+        const folder = temporaryFolder('migace-git-');
         try {
             expect(() => runGit(folder, gitEnvironment(folder), 'no-such-command')).toThrow(/^git no-such-command failed: .*no-such-command/s);
         } finally {

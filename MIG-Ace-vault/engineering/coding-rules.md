@@ -66,6 +66,7 @@ A break was left in the code twice, in M4.6 and in M6.4, by a series that edited
 - **One commit is one logical change.** A commit does not have to follow the test-first cycles. In the first phase of the project, while whole parts are built for the first time, larger commits are fine. **[decided]**
 - **A non-goal of a spec is not built.** If it seems needed, write the reason into the journal and ask. **[direction]**
 - No test may need Docker.
+- A test makes a temporary folder only with `temporaryFolder(…)` of `tools/testing/temporary-folder.ts`, which removes it when the tests of the file have ended; a test in Java or Kotlin takes `@TempDir`. A test of the tools fails otherwise (question 155, answered on 28 December 2026).
 - `core/` imports nothing from `databases/` and nothing from `migql/generators/`.
 - All examples use the bookshop. Nothing comes from a real or private project.
 - When a spec leaves a detail open, do not invent it silently. Write the question into [Open questions](../questions/open-questions.md), choose the least surprising option, and mark the choice in the journal.

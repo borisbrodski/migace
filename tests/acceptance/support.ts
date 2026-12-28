@@ -1,9 +1,9 @@
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach } from 'vitest';
+import { temporaryFolder as newTemporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const MIG = path.join(ROOT, 'cli/bin/mig.mjs');
@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 export function temporaryFolder(): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-acceptance-'));
+    const folder = newTemporaryFolder('migace-acceptance-');
     folders.push(folder);
     return folder;
 }

@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { fingerprintOf, LIMITS } from '@openbrod/migace-postgresql';
@@ -7,6 +6,7 @@ import { folderWith } from '../plan/project-folder.js';
 import { scriptWith } from '../script/support.js';
 import { hasJdk, programArguments, programStarted } from './java-program.js';
 import { useServer } from './support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const { bookshop, connect, run, rows, server } = useServer();
 let databases = 0;
@@ -34,7 +34,7 @@ describe.skipIf(!hasJdk)('Two runners in the same phase at the same time, as rea
         const { before, upgrade } = await scripts();
         const database = await bookshop();
         await run(database, before);
-        const scriptFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'migace-phases-')), 'migration-script-pg.sql');
+        const scriptFile = path.join(temporaryFolder('migace-phases-'), 'migration-script-pg.sql');
         fs.writeFileSync(scriptFile, upgrade);
         const both = (name: string) => Promise.all([1, 2].map(() => programStarted(programArguments(server().connection(database), database, ['--param', 'lock_timeout=60s', '--phase', name, scriptFile]))));
         const partsDone = (runs: Array<{ lines: string[] }>) => runs.flatMap(each => each.lines.filter(line => /, part .*: done$/.test(line))).sort();

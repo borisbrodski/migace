@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 export const KUBERNETES = path.join(HERE, '../../clients/kubernetes');
@@ -105,7 +105,7 @@ export async function eventually(what: string, seconds: number, check: () => boo
 export function image(jar: string, tag: string): string {
     const registry = process.env.MIGACE_CLUSTER_REGISTRY;
     const name = `${registry ? `${registry.replace(/\/$/, '')}/` : ''}migace-test-bookshop:${tag}`;
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-image-'));
+    const folder = temporaryFolder('migace-image-');
     try {
         fs.copyFileSync(jar, path.join(folder, 'bookshop.jar'));
         fs.copyFileSync(path.join(HERE, 'Dockerfile'), path.join(folder, 'Dockerfile'));
@@ -135,7 +135,7 @@ export function image(jar: string, tag: string): string {
 
 /** The example chart with the library chart of the repository inside it, in a folder of its own: what "helm install" takes. */
 export function chart(): string {
-    const folder = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'migace-chart-')), 'bookshop');
+    const folder = path.join(temporaryFolder('migace-chart-'), 'bookshop');
     fs.cpSync(path.join(KUBERNETES, 'example/bookshop'), folder, { recursive: true });
     fs.cpSync(path.join(KUBERNETES, 'chart/migace'), path.join(folder, 'charts/migace'), { recursive: true });
     return folder;

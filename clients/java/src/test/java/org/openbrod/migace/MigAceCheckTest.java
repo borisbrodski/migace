@@ -13,6 +13,7 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** The check at the start of an application: the fingerprint of its build against the one that the database holds. */
 class MigAceCheckTest {
@@ -508,8 +509,7 @@ class MigAceCheckTest {
 
     // M9.2-AC-02
     @Test
-    void aClassLoaderThatIsNamedIsTheOneThatIsAsked() throws java.io.IOException {
-        java.nio.file.Path folder = java.nio.file.Files.createTempDirectory("migace-check");
+    void aClassLoaderThatIsNamedIsTheOneThatIsAsked(@TempDir java.nio.file.Path folder) throws java.io.IOException {
         java.nio.file.Files.write(folder.resolve("only-here.json"), FILE.replace(BUILT, OTHER).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         // The same name as the file of the tests, with another fingerprint: the loader that is named wins over the one of the thread.
         java.nio.file.Files.createDirectories(folder.resolve("META-INF/migace"));
@@ -535,8 +535,7 @@ class MigAceCheckTest {
 
     // M9.2-AC-02
     @Test
-    void theClassLoaderOfTheThreadIsAskedBeforeTheOneOfTheCheckAsAnApplicationServerNeedsIt() throws java.io.IOException {
-        java.nio.file.Path folder = java.nio.file.Files.createTempDirectory("migace-check");
+    void theClassLoaderOfTheThreadIsAskedBeforeTheOneOfTheCheckAsAnApplicationServerNeedsIt(@TempDir java.nio.file.Path folder) throws java.io.IOException {
         java.nio.file.Files.createDirectories(folder.resolve("META-INF/migace"));
         java.nio.file.Files.write(folder.resolve(MigAceCheck.RESOURCE), FILE.replace(BUILT, OTHER).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         Thread thread = Thread.currentThread();

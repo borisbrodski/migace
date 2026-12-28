@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'vitest';
@@ -10,6 +9,7 @@ import { missingLine, pageBlocks } from './pages.js';
 import { type Base, baseProject, type Built, type Project, scenarioProject } from './project.js';
 import { type Expected, type Installation, INSTALLATIONS, type Scenario } from './scenario.js';
 import { scenarios } from './scenarios.js';
+import { temporaryFolder as newTemporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 /**
  * M7.18: every scenario of `scenarios/`, each installation played on a real PostgreSQL. The project is made with the
@@ -29,7 +29,7 @@ afterAll(() => {
 });
 
 function temporaryFolder(): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-mistakes-'));
+    const folder = newTemporaryFolder('migace-mistakes-');
     folders.push(folder);
     return folder;
 }

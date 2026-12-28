@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { startTemporaryServer, type TemporaryServer } from '@openbrod/migace-postgresql';
 import { entriesOf, MAVEN_VERSION, ROOT, STAGING, VERSION } from './support.js';
+import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 /**
  * M9.6-AC-14: the download of a host, as it is staged. It is unpacked into an empty folder, and its start script
@@ -18,7 +18,7 @@ const SAMPLE = path.join(ROOT, 'samples', 'spring-boot-bookshop');
 const SETTINGS = 'name: bookshop\nha:\n  enabled: true\n';
 
 const folders: string[] = [];
-const temporary = (name: string) => folders[folders.push(fs.mkdtempSync(path.join(os.tmpdir(), `migace-download-${name}-`))) - 1];
+const temporary = (name: string) => folders[folders.push(temporaryFolder(`migace-download-${name}-`)) - 1];
 
 /** Runs a program and gives what it wrote. A program of Windows is started by a shell there. */
 function ran(program: string, args: string[], cwd: string, env: Record<string, string> = {}): { code: number | null, out: string, err: string } {

@@ -1,15 +1,15 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { asTheFolderIsWritten, loadProject, loadSnippetTexts } from '../../src/project.js';
 import { lines, partWhen } from '../support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 
 /** Writes the files into a new folder and returns it. */
 function folderWith(files: Record<string, string>): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-project-'));
+    const folder = temporaryFolder('migql-project-');
     folders.push(folder);
     for (const [file, text] of Object.entries(files)) {
         fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });

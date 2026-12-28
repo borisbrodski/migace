@@ -1,10 +1,10 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 import { mig } from '../../cli/test/support.js';
 import { EXTENSION, mavenVersion, PACKAGES, readVersion, SCHEMA_PROJECTS, writeVersion } from './version.mjs';
+import { temporaryFolder } from '../testing/temporary-folder.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -77,7 +77,7 @@ describe('The version of MIG-Ace', () => {
 
 describe('Setting another version', () => {
     function repository(): string {
-        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-version-'));
+        const folder = temporaryFolder('migace-version-');
         folders.push(folder);
         fs.writeFileSync(path.join(folder, 'version.txt'), '0.1.0-dev\n');
         const lock: Record<string, unknown> = { name: 'migace-workspace', lockfileVersion: 3, packages: { '': { workspaces: PACKAGES } } };

@@ -1,11 +1,11 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadModule } from 'libpg-query';
 import { afterEach, beforeAll } from 'vitest';
 import type { Environment } from '../src/environment.js';
 import { type Command, main } from '../src/main.js';
+import { temporaryFolder as newTemporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 export const BOOKSHOP = fileURLToPath(new URL('../../examples/bookshop', import.meta.url));
 
@@ -28,7 +28,7 @@ afterEach(() => {
 
 /** A new empty folder that is removed after the test. */
 export function temporaryFolder(): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-cli-'));
+    const folder = newTemporaryFolder('migace-cli-');
     folders.push(folder);
     return folder;
 }

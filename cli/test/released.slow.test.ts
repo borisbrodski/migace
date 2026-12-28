@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { readReleaseFile, writeReleaseFile } from '@openbrod/migace-migql';
 import { folderWith, mig } from './support.js';
+import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 /**
  * The commands that read what a release shipped from its release file: no git is there. Every command of this file
@@ -49,7 +50,7 @@ let template: Promise<string> | undefined;
  */
 async function project(): Promise<string> {
     template ??= (async () => {
-        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-released-'));
+        const folder = temporaryFolder('migace-released-');
         const done = async (...args: string[]) => expect(await run(args, folder), args.join(' ')).toMatchObject({ code: 0, stderr: '' });
         write(folder, 'migace.yaml', '');
         write(folder, TABLES, orders());

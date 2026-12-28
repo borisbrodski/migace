@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { foldersOf, kindOf, projectOf, serverOf, snippetBehind, statusOf } from '../../src/project.js';
+import { temporaryFolder } from '../../../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 afterEach(() => {
@@ -13,7 +13,7 @@ afterEach(() => {
 
 /** A folder with the given files, by their path relative to it. */
 function folderWith(files: Record<string, string>): string {
-    const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'migace-editor-'));
+    const folder = temporaryFolder('migace-editor-');
     folders.push(folder);
     for (const [file, content] of Object.entries(files)) {
         fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });

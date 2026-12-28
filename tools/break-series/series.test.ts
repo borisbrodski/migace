@@ -1,15 +1,15 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 // @ts-expect-error: a module of the tools, written in JavaScript
 import { MARKER, STOPPED, broken, readBreaks, runCommand, runSeries } from './series.mjs';
 import { gitEnvironment, tryGit } from '../testing/git.js';
+import { temporaryFolder } from '../testing/temporary-folder.js';
 
 const folders: string[] = [];
 const temporary = () => {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-series-'));
+    const folder = temporaryFolder('migace-series-');
     folders.push(folder);
     return folder;
 };

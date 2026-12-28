@@ -1,10 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
+import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const VERSION = fs.readFileSync(path.join(ROOT, 'version.txt'), 'utf8').trim();
@@ -42,7 +42,7 @@ function files(start: string, at = ''): string[] {
 }
 
 beforeAll(() => {
-    folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'migace-package-'));
+    folder = temporaryFolder('migace-package-');
     fs.mkdirSync(path.join(folder, 'home'));
     const project = path.join(folder, 'project');
     fs.mkdirSync(project);

@@ -1,10 +1,10 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as net from 'node:net';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll } from 'vitest';
+import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 /** The staging folder, which "npm run stage" fills. The samples take MIG-Ace from nowhere else. */
@@ -35,7 +35,7 @@ const LEFT_OUT = new Set(['build', '.gradle', 'first-state', 'out', 'lib', 'node
  * `change` gets the folder of the copy before anything is built.
  */
 export function sampleCopy(name: string, change: (folder: string) => void = () => undefined): string {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-sample-'));
+    const outside = temporaryFolder('migace-sample-');
     copies.push(outside);
     const folder = path.join(outside, name);
     fs.cpSync(path.join(ROOT, 'samples', name), folder, { recursive: true, filter: source => !LEFT_OUT.has(path.basename(source)) });

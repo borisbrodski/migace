@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { compare, type Database, differencesText, referringTables, ringsOf, ringText, type SchemaModel } from '@openbrod/migace-core';
 import { compileProject, loadProject, PlanError } from '@openbrod/migace-migql';
@@ -9,6 +8,7 @@ import { changesBetween } from '../../src/make/changes.js';
 import { fileName, snippetText, stampsFor } from '../../src/make/files.js';
 import { type GeneratedSnippet, snippetsOf } from '../../src/make/order.js';
 import { type GeneratedPart, partsOf, type Questions } from '../../src/make/parts.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const SCHEMA = 'public';
 const PREFIX = 'mig_';
@@ -86,7 +86,7 @@ function kept<T>(cache: Map<string, Promise<T>>, key: string, make: () => Promis
 
 /** A project folder with this schema and these snippet files. */
 function projectFolder(folders: string[], schema: string, files: Record<string, string> = {}): string {
-    const folder = mkdtempSync(path.join(tmpdir(), 'migace-round-trip-'));
+    const folder = temporaryFolder('migace-round-trip-');
     folders.push(folder);
     mkdirSync(path.join(folder, 'migrations'));
     mkdirSync(path.join(folder, 'schema'));

@@ -1,11 +1,11 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { PGLITE } from '@openbrod/migace-postgresql';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { ProjectsOfAnEditor } from '../src/ls-findings.js';
 import { NamesOfAnEditor } from '../src/ls-names.js';
 import { folderWith, mig, temporaryFolder } from './support.js';
+import { temporaryFolder as newTemporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 const snippet = (name: string, uid: string, ...parts: string[][]) => [`migration: ${name}`, `uid: ${uid}`, 'parts:', ...parts.flat(), ''].join('\n');
 const part = (name: string, sql: string, phase?: 'finish') => [`  - ${name}:`, `      do: ${sql}`, ...(phase ? [`      phase: ${phase}`] : [])];
@@ -22,7 +22,7 @@ let template: string;
 
 /** A project with rolling upgrades at its release 1.0.0, which is the HA baseline and the baseline of the dumps. */
 beforeAll(async () => {
-    template = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-names-ha-'));
+    template = newTemporaryFolder('migace-names-ha-');
     const built = folderWith({
         'migace.yaml': 'ha:\n  enabled: true\n',
         'schema/10-tables.sql': 'create table orders (\n  id bigint primary key,\n  total integer not null,\n  note varchar(200)\n);\n',

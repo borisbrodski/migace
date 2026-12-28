@@ -1,6 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
@@ -9,6 +8,7 @@ import { fingerprintOf } from '@openbrod/migace-postgresql';
 import { folderWith } from '../plan/project-folder.js';
 import { BOOKSHOP_MIGRATIONS, scriptOf, scriptWith } from '../script/support.js';
 import { LEDGER, useServer } from './support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const JAVA_BUILD = fileURLToPath(new URL('../../../clients/java/build', import.meta.url));
 const JAR = path.join(JAVA_BUILD, 'libs', 'migace-runner.jar');
@@ -52,7 +52,7 @@ function javaStarted(database: string, options: string[], classPath: string[]): 
 /** The script of the bookshop and its fingerprint file in a folder, as `mig compile` writes them and as a build packs them. */
 async function packed(): Promise<{ folder: string, scriptFile: string, fingerprint: string }> {
     const script = await scriptOf(BOOKSHOP_MIGRATIONS);
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-java-'));
+    const folder = temporaryFolder('migace-java-');
     const resources = path.join(folder, 'META-INF', 'migace');
     fs.mkdirSync(resources, { recursive: true });
     const fingerprint = fingerprintOf(script)!;
@@ -66,7 +66,7 @@ async function packed(): Promise<{ folder: string, scriptFile: string, fingerpri
 describe.skipIf(!hasJdk)('The Java program on a real server', () => {
     test('runs the bookshop script with the same notices, model and ledger as the reference runner', async () => {
         const script = await scriptOf(BOOKSHOP_MIGRATIONS);
-        const scriptFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'migace-java-')), 'migration-script-pg.sql');
+        const scriptFile = path.join(temporaryFolder('migace-java-'), 'migration-script-pg.sql');
         fs.writeFileSync(scriptFile, script);
         const withReference = await bookshop();
         const withJava = await bookshop();
@@ -87,7 +87,7 @@ describe.skipIf(!hasJdk)('The Java program on a real server', () => {
 
     // M7.14-AC-03: a long part shows its progress while it runs. The driver of PostgreSQL hands a notice over when it arrives.
     test('prints a notice of a statement that runs long while the statement runs, not at its end', async () => {
-        const scriptFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'migace-java-')), 'long.sql');
+        const scriptFile = path.join(temporaryFolder('migace-java-'), 'long.sql');
         fs.writeFileSync(scriptFile, "-- @migace script format=1\n-- @migace statement label=\"a long part\"\ndo $$ begin raise notice 'portion 1'; perform pg_sleep(4); raise notice 'portion 2'; end $$\n");
         const database = await bookshop();
         const seen: Array<{ line: string, at: number }> = [];
@@ -106,7 +106,7 @@ describe.skipIf(!hasJdk)('The Java program on a real server', () => {
     });
 
     test('ends with the code 1 and the message of the script when a part fails', async () => {
-        const scriptFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'migace-java-')), 'failing.sql');
+        const scriptFile = path.join(temporaryFolder('migace-java-'), 'failing.sql');
         fs.writeFileSync(scriptFile, (await scriptOf(BOOKSHOP_MIGRATIONS)).replace('-- @migace script format=1', '-- @migace script format=1\n-- @migace statement label="a label"\nselect 1 / 0'));
 
         const result = java(await bookshop(), scriptFile);
@@ -282,7 +282,7 @@ describe.skipIf(!hasJdk)('A phase that fails in the middle, on a real server', (
 
     /** A script in a folder of its own, with its fingerprint file next to it, as a build writes them. */
     function written(script: string): { scriptFile: string, fingerprint: string } {
-        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migace-java-'));
+        const folder = temporaryFolder('migace-java-');
         const fingerprint = fingerprintOf(script)!;
         fs.writeFileSync(path.join(folder, 'migration-script-pg.sql'), script);
         fs.writeFileSync(path.join(folder, 'migration-script-pg.json'), `${JSON.stringify({ fingerprint, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 }, undefined, 2)}\n`);

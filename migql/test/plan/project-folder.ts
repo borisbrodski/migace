@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach } from 'vitest';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 
@@ -13,7 +13,7 @@ afterEach(() => {
 
 /** Writes the files into a new folder and returns it. The folder is removed after the test. */
 export function folderWith(files: Record<string, string>): string {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-project-'));
+    const folder = temporaryFolder('migql-project-');
     folders.push(folder);
     for (const [file, text] of Object.entries(files)) {
         fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });

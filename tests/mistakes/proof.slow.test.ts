@@ -1,18 +1,17 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { missingLine, pageBlocks } from './pages.js';
 import { type Base, baseProject, type Proofs, RELEASES, scenarioProject } from './project.js';
 import type { Scenario } from './scenario.js';
 import { scenarios } from './scenarios.js';
+import { temporaryFolder as newTemporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 /**
  * The part of every scenario that needs no server: what `mig test` says about the project with the mistake, and about
  * the project with the repair. The installations themselves are played on a real PostgreSQL by `server.test.ts`.
  */
 const folders: string[] = [];
-const temporaryFolder = () => folders[folders.push(fs.mkdtempSync(path.join(os.tmpdir(), 'migace-mistake-proof-'))) - 1];
+const temporaryFolder = () => folders[folders.push(newTemporaryFolder('migace-mistake-proof-')) - 1];
 
 afterAll(() => {
     folders.forEach(folder => fs.rmSync(folder, { recursive: true, force: true }));

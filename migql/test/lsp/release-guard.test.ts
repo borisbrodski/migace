@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { URI } from 'langium';
 import { NodeFileSystem } from 'langium/node';
@@ -14,6 +13,7 @@ import { guardSnippets, RELEASED_PART } from '../../src/releases/project-guard.j
 import { writeReleaseFile } from '../../src/releases/release-file.js';
 import { ReleaseSet } from '../../src/releases/guard.js';
 import { lines } from '../support.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const folders: string[] = [];
 
@@ -30,7 +30,7 @@ const part = (statement: string) => ['parts:', '  - link-status:', `      do: ${
 
 /** A project with a project file, whose snippet is released as `before` and then gets the text `after`. */
 async function edited(before: string, after: string): Promise<string> {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'migql-lsp-guard-'));
+    const folder = temporaryFolder('migql-lsp-guard-');
     folders.push(folder);
     fs.mkdirSync(path.join(folder, 'migrations'));
     fs.mkdirSync(path.join(folder, 'releases'));
