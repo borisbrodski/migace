@@ -90,6 +90,8 @@ A run needs one connection to the database that stays its own from the first sta
 
 Whether the application's own user may change the schema is your choice. Both ways are supported, and both have a page in this path.
 
+The whole list, with a user that only looks and with the rights in a cluster, is on [The rights that MIG-Ace needs](/docs/host/rights/).
+
 ## The path
 
 These pages follow, in this order. Each is written for you, and none sends you to a page for developers to understand a step.
@@ -103,8 +105,9 @@ These pages follow, in this order. Each is written for you, and none sends you t
 7. **[In a cluster](/docs/host/kubernetes/):** the three ways to run `start`, and two ready sets of values, one that automates and one that leaves every step to you.
 8. **[OpenShift](/docs/host/openshift/).**
 9. **[An upgrade failed](/docs/host/upgrade-failed/):** what it leaves, and how to go on.
+10. **[The rights that MIG-Ace needs](/docs/host/rights/),** in the database and in a cluster.
 
-Not written yet: a database that is older than the oldest release the script supports; the messages of the runner and of the check at the start of the application, each with what to do; the rights in the database and in the cluster, as a page of their own; and the settings of the connection that an application needs when it is upgraded without downtime.
+Not written yet: a database that is older than the oldest release the script supports; the messages of the runner and of the check at the start of the application, each with what to do; and the settings of the connection that an application needs when it is upgraded without downtime.
 
 ## From the other side
 

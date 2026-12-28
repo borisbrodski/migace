@@ -48,3 +48,9 @@ Question 140 was closed on 2026-12-27: the limits of the test stay, 2 seconds on
 | `87d6e70` | 5,128 ms, failed |
 
 Three of seven are over the limit, with no change of the extension or of the language server between them. On Linux and Windows the test passed in every one of these runs. The job was run again each time and passed then. The limit was not changed, because it is decided; the numbers go back to the owner as question 160.
+
+## 28 December: the page about rights
+
+`website/src/pages/docs/host/rights.md` is the tenth page of the path: the rights in the database (the user that migrates, the user of the application, a user that only looks, the lock of a run) and in a cluster (the account of the chart, the pods). It gathers what stood in a section of the first page, in the page for Kubernetes, and what M7.21 found for a dry run: a user that may only read can make one, and one without the right for temporary objects is told how to get it. `migql/test/server/dry-run-on-server.test.ts` plays that user on a real PostgreSQL; the statements of the page that create it are those of the test, and the message is the one of the script, with the names of the bookshop in it. The message is typed once, as on the other pages (question 158).
+
+Left: a database that is older than the oldest release the script supports; the messages of the runner and of the check; the settings of the chart as a page of its own; the developer's page for the chart; the settings of the connection.

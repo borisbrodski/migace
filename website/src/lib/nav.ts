@@ -92,6 +92,7 @@ export const docsNav: NavGroup[] = [
       { title: 'Rolling upgrades in Kubernetes', href: '/docs/host/kubernetes/' },
       { title: 'Rolling upgrades in OpenShift', href: '/docs/host/openshift/' },
       { title: 'An upgrade failed', href: '/docs/host/upgrade-failed/' },
+      { title: 'The rights that MIG-Ace needs', href: '/docs/host/rights/' },
     ],
   },
   {
