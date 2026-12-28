@@ -43,8 +43,10 @@ object Scenario {
         assertFalse(second.output.contains("Proven with"))
 
         // The one snippet that is not released yet renames the column to another name than the schema has: the proof finds the difference.
+        // The rename says what its new column has, so the name stands in two places.
         val email = shop.snippet("customer-email")
-        email.writeText(email.readText().replace("to: email }", "to: e_mail }"))
+        email.writeText(email.readText().replace("to: email }", "to: e_mail }").replace("add column email ", "add column e_mail "))
+        assertTrue(email.readText().contains("add column e_mail varchar(255)"), email.readText())
 
         val broken = fail(arrayOf("build"))
 
