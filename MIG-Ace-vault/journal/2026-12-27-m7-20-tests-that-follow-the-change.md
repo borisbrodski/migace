@@ -126,6 +126,7 @@ Each with the row that would have caught it.
 | The same file, and four Java files | `tools/break-series/`: seventeen entries of the files of deliberate breaks named texts that the change had removed. Two pushes went out red in the step of the tools. | Added: a changed source file also picks `tools/break-series/` (`ALSO` in the table). |
 | The same file, the statement that records a failure outside a transaction (M7.19) | Five tests of `migql/test/server/`: they expected the line of a run that ended without a word where the run is now recorded as failed, and the old words of a step that waits for a lock. The tests had passed on a real server before that statement was added, and were not run again. | Added: the row of the script names the tests on a real server as left to the workflow, with their command, each time the script is changed. No small set can run them. |
 | `tests/acceptance/expected/…` | Nothing failed; the file was named as not placed. | Added: a file that the acceptance tests read is left to the workflow by name. A changed acceptance test still runs itself. |
+| `MIG-Ace-vault/specs/m7-19-waiting-for-a-run.md`, the status `done` (28 December) | `tools/criteria/`: two criteria of M7.19 that a page and the journal fulfil had no line in the list by hand. One push went out red on the three systems. | Added: a file of `MIG-Ace-vault/specs/` picks `tools/criteria/`. The rest of the vault still picks nothing. |
 
 ## Not done
 

@@ -32,6 +32,7 @@ const PAGES_TESTS = [{ tests: 'tools/website/' }, { tests: 'tools/samples/page.t
  */
 export const TABLE = [
     { name: 'a test file', changed: /\.test\.ts$/, picks: [{ itself: true }] },
+    { name: 'a spec, whose status the check of the criteria reads', changed: /^MIG-Ace-vault\/specs\//, picks: [{ tests: 'tools/criteria/' }] },
     { name: 'the vault and the notes of the root', changed: /^(MIG-Ace-vault\/|[^/]+\.md$)/, picks: [] },
     { name: 'a page of the website', changed: /^website\/src\/pages\//, picks: PAGES_TESTS },
     { name: 'the website', changed: /^website\//, picks: [{ tests: 'tools/website/' }] },

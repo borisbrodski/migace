@@ -182,6 +182,16 @@ describe('The tests that a changed file picks, by the first row of the table tha
         expect(runs(['website/src/lib/nav.ts'])).toEqual({ tools: ['tools/website/pages.test.ts', 'tools/website/two-views.test.ts'] });
     });
 
+    // Found on 28 December: M7.19 was marked done, two of its criteria had no test and no line in the list by hand, and the small set ran nothing.
+    test('a spec picks the check of the criteria, which reads the status of every spec', () => {
+        const repo = repository([...SHOP, 'tools/criteria/criteria.test.ts']);
+        const tools = (file: string) => (picks([file], repo) as Picks).runs.find(run => run.run === 'tools')?.files ?? [];
+
+        expect(tools('MIG-Ace-vault/specs/m7-19-waiting-for-a-run.md')).toEqual(['tools/criteria/criteria.test.ts']);
+        expect(tools('MIG-Ace-vault/specs/README.md')).toEqual(['tools/criteria/criteria.test.ts']);
+        expect(tools('MIG-Ace-vault/journal/2026-12-27-m7-19-waiting-for-a-run.md')).toEqual([]);
+    });
+
     test('the chart picks its test in tools/, and the workflow or the scripts of the root pick all of tools/', () => {
         expect(runs(['clients/kubernetes/chart/templates/job.yaml'])).toEqual({ tools: ['tools/kubernetes/chart.test.ts'] });
         expect(runs(['.github/workflows/build.yml']).tools).toHaveLength(8);

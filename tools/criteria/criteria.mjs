@@ -76,6 +76,8 @@ export const NOT_BY_A_TEST = {
     'M7.5-AC-14': 'replaced by M7.7-AC-01: the name of a snippet is data of the release file, and the comment with the slug is gone',
     'M7.5-AC-15': 'replaced by M7.7-AC-18: mig archive leaves a snippet that no release lists where it is, and says so',
     'M7.5-AC-16': 'the website pages Commands, The proof loop, Releases and branches, Statements and status',
+    'M7.19-AC-05': 'the website pages Running migrations ("An instance that meets a run of another instance"), Hosting an application that brings MIG-Ace ("How it connects, and what a pooler means") and An upgrade failed',
+    'M7.19-AC-08': 'the table of the part "The places where a mark in a table decides" in the journal of M7.19, with what each place did before and does now',
     'M7.4-AC-09': 'the notes Desired schema and model and Execution and ledger, and the website pages Running migrations, The desired schema, The proof loop, Commands and status',
 };
 
