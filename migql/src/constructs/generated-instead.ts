@@ -13,7 +13,7 @@ export const GENERATED_INSTEAD_PAGE = 'https://migace.openbrod.org/docs/zero-dow
 
 export const GENERATED_INSTEAD = {
     'column-rename': 'In a project with rolling upgrades this is not one rename. The phase start adds the column under the new name, keeps both columns the same with a trigger, '
-        + 'builds the indexes and unique constraints that schema/ gives the new column, and copies the values; the phase finish drops the old column. '
+        + 'builds the indexes and constraints that the part gives the new column under "new-column", and copies the values; the phase finish drops the old column. '
         + 'So each version of the application finds the name that it knows.',
     'drop-column': 'In a project with rolling upgrades this drop is spread over the two phases. The phase start only lifts the mandatory rule of the column, '
         + 'so that the new version can insert without it; the phase finish drops the column, when no instance of the older version uses it any more.',

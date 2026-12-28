@@ -6,3 +6,5 @@ parts:
   - rename-mail:
       doc: Renames the column mail of customer to email.
       column-rename: { table: customer, from: mail, to: email }
+      new-column:
+        - alter table customer add column email varchar(255)

@@ -610,7 +610,7 @@
       "parts": [
         {
           "name": "rename-mail",
-          "checksum": "v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83",
+          "checksum": "v1:f59d0d0b409b4c21d801a4a8abdfcd3753f973bccaa25c7ac551d5726bf9a024",
           "doc": "Renames the column mail of customer to email.",
           "administratorText": "Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.",
           "verifyBefore": [],
@@ -618,6 +618,10 @@
           "steps": [
             {
               "sql": "alter table customer rename column mail to email",
+              "outsideTransaction": false
+            },
+            {
+              "sql": "do $migace$\ndeclare\n    v_old record;\n    v_described text;\n    v_each record;\nbegin\n    select a.attnum as number, format_type(a.atttypid, a.atttypmod) as type, a.attidentity <> '' as identity into v_old\n    from pg_attribute a where a.attrelid = 'customer'::regclass and a.attname = 'email' and a.attnum > 0 and not a.attisdropped;\n    execute 'create type pg_temp.migace_described as (described varchar(255))';\n    select format_type(a.atttypid, a.atttypmod) into v_described from pg_attribute a where a.attrelid = 'pg_temp.migace_described'::regclass and a.attname = 'described';\n    drop type pg_temp.migace_described;\n    if v_described <> v_old.type then\n        raise exception 'column-rename customer.mail to email: \"new-column\" gives the column the type %, and mail has the type %. A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own.', v_described, v_old.type;\n    end if;\n    -- What the column has and the description does not name goes.\n    for v_each in select c.conname from pg_constraint c where c.conrelid = 'customer'::regclass and c.contype in ('u', 'c') and v_old.number = any(c.conkey)\n            and c.conname <> all(array[]::name[]) order by c.conname loop\n        execute format('alter table %s drop constraint %I', 'customer'::regclass, v_each.conname);\n    end loop;\n    for v_each in select i.indexrelid::regclass as index from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = 'customer'::regclass and not i.indisprimary\n            and (v_old.number = any(i.indkey) or (coalesce(i.indexprs::text, '') || coalesce(i.indpred::text, '')) like '%:varattno ' || v_old.number || ' %')\n            and not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)\n            and c.relname <> all(array[]::name[]) order by c.relname loop\n        execute format('drop index %s', v_each.index);\n    end loop;\n    -- What the description names and the column lacks is made.\n    -- A column of the primary key and an identity column are mandatory whatever is said of them.\n    if not v_old.identity and not exists (select 1 from pg_constraint c where c.conrelid = 'customer'::regclass and c.contype = 'p' and v_old.number = any(c.conkey)) then\n        alter table customer alter column email drop not null;\n    end if;\nend\n$migace$",
               "outsideTransaction": false
             }
           ]

@@ -226,6 +226,9 @@ describe('Checksums that must never change', () => {
                 .map(part => `bookshop/${file.replace('.migql.yaml', '')} ${part[1]}`);
         }));
 
-        expect(changed).toEqual(withChecks);
+        // M7.21-AC-16: the text of one part changed later, and its checksum with it: the rename of the bookshop says what its new column has.
+        const DESCRIBED = 'bookshop/20260907-1000-customer-email rename-mail';
+        expect(changed.filter(line => line !== DESCRIBED)).toEqual(withChecks);
+        expect(changed).toContain(DESCRIBED);
     });
 });

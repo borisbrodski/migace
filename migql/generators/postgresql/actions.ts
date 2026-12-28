@@ -2,7 +2,8 @@ import { asBoolean, asDeleteRule, asName, asNames, asType, actionName, parameter
 import type { ActionEntry, Expression } from '../../src/generated/ast.js';
 import { expression, knownTypeOf, typeName, typeText } from './expressions.js';
 import { name, text } from './names.js';
-import { renameColumnInPhases } from './rename-in-phases.js';
+import { newColumnOf } from './new-column.js';
+import { renameColumnAsDescribed, renameColumnInPhases } from './rename-in-phases.js';
 import { type Context, names, NotGeneratedYet, type Step } from './statements.js';
 
 /**
@@ -14,9 +15,16 @@ export function action(entry: ActionEntry, context: Context = {}): Step[] {
     const table = named('table');
     switch (actionName(entry)) {
         case 'column-set-not-null': return setNotNull(table, named('column'));
-        case 'column-rename': return context.phases
-            ? renameColumnInPhases(table, named('from'), named('to'), context.prefix ?? 'mig_', context.indexesOf?.(table, named('to')))
-            : [{ sql: `alter table ${name(table)} rename column ${name(named('from'))} to ${name(named('to'))}` }];
+        case 'column-rename': {
+            // The part says what the new column has. The rename builds that, in every form.
+            const described = newColumnOf(entry.$container, table, named('to'));
+            if (context.phases) {
+                return renameColumnInPhases(table, named('from'), named('to'), context.prefix ?? 'mig_', described);
+            }
+            return described
+                ? renameColumnAsDescribed(table, named('from'), named('to'), described)
+                : [{ sql: `alter table ${name(table)} rename column ${name(named('from'))} to ${name(named('to'))}` }];
+        }
         case 'column-ensure': return [{
             sql: ensureColumn(table, named('column'), asType(parameter(entry, 'type'))!, parameter(entry, 'default'), asBoolean(parameter(entry, 'not-null')) ?? false),
         }];

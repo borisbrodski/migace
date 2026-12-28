@@ -339,6 +339,100 @@ The bookshop's `customer.mail` has a type and nothing else, so its released rena
 
 `mig make` writes the list from the model of the old column (AC-10); the script builds what the list says and `column-indexes.ts` goes (AC-11); a rename without the list in a project with rolling upgrades is an error for a new snippet when the column has an index or a constraint, with a quick fix that writes the list (AC-12); the refusal of a check constraint and of a computed index goes (AC-13).
 
+# Part two: built
+
+The form is the one proposed above. Nobody had answered the proposal when the building started; the owner's word was to implement the specs, and the review can still say no to the name `new-column`, which stands in one place of the grammar.
+
+## The form, as built (AC-09)
+
+- `new-column:` is a key of a part, beside `column-rename`. Its value is a list. An item is a statement of MigQL, written as under `do`, or the SQL of one database under its name: `- postgresql: create index …`.
+- The first item is `alter table <table> add column <to> <type>`, with `not null`, `default`, `check (…)` and `unique` where the column has them. Every other item is `create [unique] index`, `alter table … add constraint … unique (…)` or `alter table … add constraint <name> check (…)` of the same table that names the new column. The checks of MigQL say so at the item (`migql/src/validation/new-column.ts`).
+- A foreign key and a primary key in the list are errors with their reason. A check constraint of the list needs a name: the names between the two phases follow from it.
+- SQL of the database is one `create index` on the table, or one `alter table … add constraint <name> check (…)`. The second came with `mig make`: PostgreSQL stores the check of a `varchar` column with casts that MigQL does not read.
+- An item that YAML would read another way stands in a literal block, `- |`, and the editor has the quick fix for it. For the lexer a list of statements was new: a context of the envelope has `statementItems` now.
+- The checksum of a part counts the tokens of the list, as it counts everything of a part that says what the part changes.
+
+## What the script builds (AC-11, AC-13, AC-14)
+
+In two phases, `renameColumnInPhases` in `migql/generators/postgresql/rename-in-phases.ts`:
+
+1. The first step stops for a column of the primary key, a referenced column, an identity and a generated column, as before. With a description it stops too when the type of the description is not the type of the old column. PostgreSQL says how it writes a type only for a column that exists, so the step makes a type of the session with one column of the described type, asks, and drops it. Then the new column, with the collation and the comment of the old one.
+2. The function and the trigger.
+3. With a description that has an index or a constraint: one step that notes which of those names the table has now, in the comment of the function of the trigger. See "A later release that drops the index" below.
+4. Each index and constraint of the list, in the order of the list, under a name of MIG-Ace (`<prefix>n_…`): an index with `create index concurrently`, a unique constraint from such an index, a check constraint as `not valid`.
+5. The foreign keys of the old column from the catalog, the copy, the validation of the foreign keys and of the check constraints.
+6. The mandatory rule in four statements, where the description has `not null`.
+7. `finish`: the trigger and its function go, the default of the description is set, the old column goes, and everything gets its name.
+
+Without a description the column is built alone: type, mandatory rule and default from the catalog, as before, and no index and no constraint. The refusal of a column with a check constraint or a computed index is gone, and nothing is read from `schema/`.
+
+`column-indexes.ts` is gone. Its three parts that are still needed live on their own: `chosen-name.ts` (the name that PostgreSQL chooses), `new-column.ts` (the description as the generator reads it, with the reading of an index in SQL), and `unique-of-schema.ts`, twenty lines that find the name which `schema/` gives the unique constraint of one column, because M7.21-AC-17 says that `unique` in `add column` gets that name.
+
+## Choices of the session
+
+1. **A rename with a description means the same without rolling upgrades.** The plain form is the one statement and a second one, which stops at another type, drops the check constraints, unique constraints and indexes of the column that the description does not name, makes those that it names and the column lacks, and sets the default and the mandatory rule (`renameColumnAsDescribed`). Otherwise the plan that brings a database of the proof to a release (question 151 d, "stays as built": the plain rename) would leave another database than the two phases, wherever the description says something else than the old column has.
+2. **A default that the description does not give is the default of the old column.** A default from a sequence cannot be written in MigQL, and a serial column would lose its numbers. So "no default any more" is a part of its own, behind the rename.
+3. **The collation and the comment come from the old column,** and so do the foreign keys, as the proposal said.
+4. **The rule "a part is done when its last step is done" stays, and holds in every script now,** not only in one with phases. The spec lets it go "where it existed for this reason only". It has a second reason: a part that was edited after it ran has other steps than it had. A released rename that gets its description later is exactly that, in both kinds of project: without the rule, a database that ran the plain rename would run the new second statement, long after, and it would drop every index that a later part gave the column. The test "is done for good as a plain rename too" plays it.
+5. **What the author wrote into the description is held to the rules of a part:** an index or a check of the list may call the functions that come with PostgreSQL, and nothing of `schema/`. The other steps of a rename are code of MIG-Ace and are not judged.
+6. **A unique index in SQL that is `nulls not distinct` is built plain,** with a warning of the build, as before (M7.17-AC-12): a column that is still empty cannot have it. `deferrable` cannot be written in the list.
+
+## A later release that drops the index (AC-15, question 151 e)
+
+Found while the scenario was written. A release renames a column with an index `ix`, a later release drops `ix`, and a database jumps over both in two phases. In the phase `start` the old column still has `ix`, the new one has its own under a name of MIG-Ace, and the later part drops `ix`: the one of the old column. In the phase `finish` the name was free, so the rename gave its index the name `ix`, and the database had an index that `schema/` no longer has.
+
+Now the phase `start` notes which names of the description the table has when the rename begins. The function of the trigger lives exactly from there to the phase `finish`, so its comment keeps the list, and no table of the ledger is needed. In the phase `finish`, a noted name that the table has no more was dropped by a later part: the rename drops its own one and does not give the name back. An index of the description that the old column never had is not noted, and is kept. `migql/test/script/rename-in-phases.test.ts` plays the jump in one go, in two phases, and with the later parts in the phase `finish`, for an index and a unique constraint.
+
+The other direction is as it was: what a later part made under a name of the description is kept, and the one of the rename goes.
+
+## mig make (AC-10)
+
+`mig make` writes the list when it writes a rename, in every project: the column, then every index, unique constraint and check constraint that names it, each as a statement of MigQL where MigQL reads it and in the SQL of the database otherwise. The round trips of `cli/test/make/round-trip.slow.test.ts` have two new cases, and every case with a renamed column is played a second time compiled for rolling upgrades, where the rename builds the column again from the list.
+
+**The names are those that the things of the old column have.** The spec says "a name for each that follows the rule of names of the project". The project has no such rule that MIG-Ace knows, so this is [question 167](../questions/open-questions.md). With the names of the old column the plain rename and the rename in two phases leave the same database, and a name that `schema/` has changed is a part of its own behind the rename, `rename index` or `rename constraint`, as `mig make` wrote it before. Such a part, and a part that drops an index of the list, waits for the rename: before it, the rename would find the thing gone and build it again.
+
+Not described: a column whose type MigQL does not read. Its rename is written without a list, as before.
+
+## A rename without a description (AC-12)
+
+- **The plan marks it:** `PlanPart.renameWithoutDescription`, for a rename in two phases in a snippet that the HA baseline does not have.
+- **`mig test`:** a walk looks at the table before such a part. With an index or a constraint on the column the walk fails with the step `start: a rename does not describe its new column`, the names of what would be lost, and the list that the part lacks, ready to copy.
+- **The editor:** the run of the parts in the database of the language server returns the table before such a part (`models` of `statesOfParts`), and the same check gives an error at the action, with the list as data. The quick fix "Write what the new column has" writes it behind the action.
+- `mig compile` builds no database and says nothing: it does not know the column. The spec says "an error of the build … when the model before the part shows"; the proof and the editor are the two places that have that model.
+- One function makes the message and the list for both: `descriptionFor` in `cli/src/rename-description.ts`, with the code of `mig make`.
+
+## The bookshop and the cases (AC-16)
+
+No release of the bookshop has a rename: its one rename, of `customer.mail`, is in a snippet behind the newest release. It got its list, one line, and needs no `changed`. The list of checksums that never change (`migql/test/plan/checksums-v1.txt`) has the new checksum of that part, and the test beside it names the part as the one whose text changed. `RENAMED_COLUMN_CASES` are played on PostgreSQL with a rename that has its list, with `not null` where the case has a mandatory column.
+
+## The fingerprint
+
+Every script changes once more with part two: the rule of the last step stands in every script now, and the rename of the bookshop has its second statement. The committed values were written again.
+
+## The tests of part two, proven by deliberate breaks
+
+Three files, in copies: `m7-21-rename.json` (69 breaks: the lexer, the checks, the reading of the description, the rename in both forms, the plan, the quick fix), `m7-21-rename-make.json` (22: `mig make` and the shared check) and `m7-21-rename-proof.json` (8: the walk of the proof and the editor). 99 breaks, all noticed. The first run had 100 and left five unnoticed:
+
+- A check constraint of the list that calls a function of `schema/` was only tried in MigQL, where the checks of MigQL refuse the function before the rule of the build is asked. The test has one in the SQL of the database now.
+- A finding with an empty list got no test: the quick fix would have written `new-column:` without an item.
+- `mig make` had no index on plain columns with a condition in its test, which MigQL cannot write, and no column whose type MigQL does not read.
+- The walk of the proof kept the table before the part, and the table behind the first statements of the part says the same: the phase `start` leaves the old column as it is. The code looks at the one table that it reads anyway, and the break is gone.
+
+The stale entries of older files were repaired or removed: 45 of `m7-17.json` whose code is gone with the reading of `schema/` and with the refusals, three of `m7-12-phases.json`, two of `m7-21-indexes.json`, one each of `m7-9-commands-and-walks.json` and `m8-2-names.json`, and two of the built-in list.
+
+## The criteria of part two
+
+| Criterion | State |
+|---|---|
+| M7.21-AC-09 | Built: proposed above, then built as proposed |
+| M7.21-AC-10 | Built, with the names of the old column; question 167 |
+| M7.21-AC-11 | Built. `column-indexes.ts` is gone; the rule of the last step stays, see the choices |
+| M7.21-AC-12 | Built: `mig test` and the editor, with the quick fix |
+| M7.21-AC-13 | Built |
+| M7.21-AC-14 | Built. Another type stops the part; a default, an index, a check and the mandatory rule may differ |
+| M7.21-AC-15 | Built: the proof names the index that is missing, and the jump over a rename and a later drop passes in one go and in two phases |
+| M7.21-AC-16 | Built: the bookshop has no released rename; its one rename and the cases have the new form |
+
 ## The workflow
 
 - Part one: run 52209687496 of `084fb04` is green on Linux, Windows and macOS, with every job. The tests on a server, psql among them, ran there on PostgreSQL 15 to 18.
@@ -347,4 +441,9 @@ The bookshop's `customer.mail` has a type and nothing else, so its released rena
 
 ## Not done
 
-Part two: the rename that says what its new column has (AC-09 to AC-16). Its form is proposed above and nothing of it is built.
+Nothing of the spec. The tests of the testing agent for M7.21 are not the coder's.
+
+## A red run, repaired
+
+Run 52222404630 of `4e93c92` (part five) was red on Windows in one test: the blocks of the page for psql that end with `CONTEXT: … line 6 at RAISE` were not found in what psql printed. Part five had made the number of that line a placeholder, and looked for it at the end of the line before the carriage return of Windows was cut off. The test cuts first now. The small set of `test:change` cannot see this: it runs no test on a server, and no Windows.
+- Part two: the small set had no row for `migql/schema/`, for the expected effects of a construct and for `migql/src/api.ts`; the table of `tools/test-change/test-change.mjs` has the three rows now.

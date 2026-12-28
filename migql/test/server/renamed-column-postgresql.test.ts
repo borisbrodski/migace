@@ -9,13 +9,23 @@ import { useServer } from './support.js';
 
 const { connect, rows, server } = useServer();
 
-/** The statements that MIG-Ace generates for the rename of a column in a rolling upgrade, in their order: those of the phase start, then that of finish. */
-let steps: Array<{ sql: string, phase?: 'finish' }>;
+type Steps = Array<{ sql: string, phase?: 'finish' }>;
+
+/**
+ * The statements that MIG-Ace generates for the rename of a column in a rolling upgrade, in their order: those of the
+ * phase start, then that of finish. The part says what the new column has (M7.21-AC-16): its type, and its mandatory
+ * rule where the case has one.
+ */
+let stepsOf: { mandatory: Steps, optional: Steps };
 
 beforeAll(async () => {
     await loadModule();
-    const project = await loadProject(projectWith({ '20260302-0900-rename': ['parts:', '  - rename:', '      column-rename: { table: renamed_case, from: old_name, to: new_name }'] }));
-    steps = (await compileProject(project, { ha: true })).plan.snippets[0].parts[0].steps;
+    const compiled = async (mandatory: boolean) => {
+        const project = await loadProject(projectWith({ '20260302-0900-rename': ['parts:', '  - rename:', '      column-rename: { table: renamed_case, from: old_name, to: new_name }',
+            '      new-column:', `        - alter table renamed_case add column new_name text${mandatory ? ' not null' : ''}`] }));
+        return (await compileProject(project, { ha: true })).plan.snippets[0].parts[0].steps;
+    };
+    stepsOf = { mandatory: await compiled(true), optional: await compiled(false) };
 });
 
 /** The first statements of the rename: the new column, and the trigger with its function. After them both columns are kept the same. */
@@ -24,7 +34,7 @@ const UNTIL_BOTH_ARE_KEPT = 3;
 let databases = 0;
 
 /** The stage of PostgreSQL: a database of its own for a case, and a session for everybody who writes. */
-async function stage(): Promise<RenamedColumnStage & { database: string }> {
+async function stage(): Promise<RenamedColumnStage & { database: string, steps: () => Steps }> {
     const database = `renamed_${++databases}`;
     await server().createDatabase(database);
     const run = async (statements: string[]) => {
@@ -43,9 +53,12 @@ async function stage(): Promise<RenamedColumnStage & { database: string }> {
             ? { text: `insert into renamed_case (id, ${column}) values ($1, $2)`, values: [write.insert.id, write.insert.value] }
             : { text: `update renamed_case set ${column} = $2 where id = $1`, values: [write.update.id, write.update.value] };
     };
+    let steps: Steps = [];
     return {
         database,
+        steps: () => steps,
         async prepare(mandatory, given) {
+            steps = mandatory ? stepsOf.mandatory : stepsOf.optional;
             await run([`create table renamed_case (id bigint primary key, old_name text${mandatory ? ' not null' : ''})`]);
             const client = await connect(database);
             await client.query('insert into renamed_case (id, old_name) select * from unnest($1::bigint[], $2::text[])', [given.map(row => row.id), given.map(row => row.value)]);
@@ -87,7 +100,7 @@ describe('The rename of a column in a rolling upgrade, on PostgreSQL', () => {
         await playRenamedColumnCase(given, on);
 
         const client = await connect(on.database);
-        for (const step of steps.filter(each => each.phase === 'finish')) {
+        for (const step of on.steps().filter(each => each.phase === 'finish')) {
             await client.query(step.sql);
         }
         await client.end();

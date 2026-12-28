@@ -40,13 +40,15 @@ export interface RoundTripOptions {
     single?: boolean;
     /** False for a schema with a check that no generated value fulfils: the author writes those rows, so the script runs without test data. */
     testData?: boolean;
+    /** The snippets are compiled for a project with rolling upgrades, and the script runs both phases in one go. */
+    ha?: boolean;
 }
 
 export async function roundTrips(): Promise<{ run(before: string, after: string, options?: RoundTripOptions): Promise<RoundTrip>, close(): Promise<void> }> {
     const database = await PGLITE.create();
     const shared: Shared = { database, folders: [], expected: new Map(), before: new Map() };
     return {
-        run: (before, after, options = {}) => roundTrip(shared, before, after, { questions: YES, single: false, testData: true, ...options }),
+        run: (before, after, options = {}) => roundTrip(shared, before, after, { questions: YES, single: false, testData: true, ha: false, ...options }),
         async close() {
             await database.close();
             shared.folders.forEach(folder => rmSync(folder, { recursive: true, force: true }));
@@ -95,8 +97,8 @@ function projectFolder(folders: string[], schema: string, files: Record<string, 
     return folder;
 }
 
-const compiled = async (folder: string) => (await compileProject(await loadProject(path.join(folder, 'migrations')),
-    { schemaFolder: path.join(folder, 'schema'), ledgerPrefix: PREFIX })).plan;
+const compiled = async (folder: string, ha = false) => (await compileProject(await loadProject(path.join(folder, 'migrations')),
+    { schemaFolder: path.join(folder, 'schema'), ledgerPrefix: PREFIX, ...(ha ? { ha: true } : {}) })).plan;
 
 /**
  * A schema with the tables and objects of the SQL, installed by the script, so that it has a ledger. With `rows`,
@@ -128,7 +130,7 @@ async function installed(database: Database, folders: string[], sql: string, row
  * rows of a baseline, as PostgreSQL has them; writes the snippets for the changes, compiles them, runs their script on
  * B with their test data, and compares the result with A.
  */
-async function roundTrip({ database, folders, expected: expectedModels, before: befores }: Shared, before: string, after: string, { questions, single, testData }: Required<RoundTripOptions>): Promise<RoundTrip> {
+async function roundTrip({ database, folders, expected: expectedModels, before: befores }: Shared, before: string, after: string, { questions, single, testData, ha }: Required<RoundTripOptions>): Promise<RoundTrip> {
     const expected = await kept(expectedModels, after, async () => frozen(await installed(database, folders, after)));
     const start = await kept(befores, before, async () => {
         const model = frozen(await installed(database, folders, before, true));
@@ -149,7 +151,7 @@ async function roundTrip({ database, folders, expected: expectedModels, before: 
         [fileName(stamps[index], snippet.name), snippetText(snippet, `${stamps[index]}-${snippet.name}`, `UID${index}`)])));
     let plan;
     try {
-        plan = await compiled(folder);
+        plan = await compiled(folder, ha);
     } catch (error) {
         if (!(error instanceof PlanError)) {
             throw error;

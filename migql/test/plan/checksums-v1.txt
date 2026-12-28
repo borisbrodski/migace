@@ -85,7 +85,6 @@ bookshop/20260601-0900-book-price-check price-not-negative v1:472f264847473f421c
 bookshop/20260608-1500-book-title-search trigram-extension v1:36b3a14b05a6994a3d0b9922e69f84e6f88dd97dff9c3cabc1298402faf3fe23
 bookshop/20260608-1500-book-title-search title-search-index v1:d311c0f4773936dfabc15494980069cda6a9a7df51cc87646c615f521cf15fc7
 bookshop/20260622-0900-repair-order-status relink v1:7d3bbcfc038262e6a766eabdf67b5b8b320500358002a1caca9dcbeb91f847cd
-bookshop/20260907-1000-customer-email rename-mail v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83
 alter-table-add-constraint/dsls/20260310-0910-review-on-delete fk-book v1:67a719bd56f79575264052cb88ca60940133e1ab53674e58979b71df61495def
 alter-table-add-constraint/dsls/20260310-0910-review-on-delete fk-customer v1:d2b72502bcd81f5972c9d53823b285424a5e1ed05c0b58b29300a5760c3e2698
 constraint-add-foreign-key/dsls/20260310-0900-review-on-delete fk-book v1:513b7570b0824b11cbf87b595b531bbd5de5c9f2dd95d2740648c6d05f571509
@@ -114,3 +113,5 @@ question-table-has-rows/dsls/20260901-1600-first-customer first-customer v1:1831
 question-table-has-rows/dsls/20260901-1610-empty-orders empty-orders v1:b6a769c61dd30ff6dfa084edf6b91735f0bb4df9643d117a10116ba2287836df
 update/dsls/20260525-1105-ship-by-default ship-within-a-week v1:aee347c6a05cd9afade3f759a20e48bf650e3f337e185d97b2042f7c3a779ea5
 update/dsls/20260910-0900-customer-name-aliases tidy-names v1:942b3647978fc33408a3d8d973eaea093c62088f4e0d283e76f161517037a638
+column-rename/dsls/20260907-1020-review-remark rename v1:142662fd5c72e4a4377ff20a8b319dc29e85a369a55080ac75425ba103cb1960
+bookshop/20260907-1000-customer-email rename-mail v1:f59d0d0b409b4c21d801a4a8abdfcd3753f973bccaa25c7ac551d5726bf9a024

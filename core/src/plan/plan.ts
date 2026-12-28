@@ -149,6 +149,12 @@ export interface PlanPart {
     batch?: PlanBatch;
     /** The statements of the part. A statement under `do` is one step; an action can have several. */
     steps: PlanStep[];
+    /**
+     * Set for the rename of a column in two phases whose part does not say what the new column has, in a snippet that
+     * a rolling upgrade can run. Such a rename builds the column alone. The proof and an editor look at the column
+     * before the part: with an index or a constraint on it, the part is an error there.
+     */
+    renameWithoutDescription?: { table: string, from: string, to: string };
 }
 
 export interface PlanBatch {

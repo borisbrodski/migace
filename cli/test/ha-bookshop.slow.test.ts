@@ -74,7 +74,7 @@ const PASSED = [
 ];
 const BROKEN = [...AT, 'ha 1.2.1   start: 1.2.1 no longer works: FAILED'];
 /** The rename of the bookshop as one statement of PostgreSQL, which no phase splits: a part that breaks the release before. */
-const plainRename = (folder: string) => edit(folder, EMAIL, text => replaced(text, / {6}column-rename: .*\n/, '      native:\n        postgresql: alter table customer rename column mail to email\n'));
+const plainRename = (folder: string) => edit(folder, EMAIL, text => replaced(text, / {6}column-rename: .*\n {6}new-column:\n {8}- .*\n/, '      native:\n        postgresql: alter table customer rename column mail to email\n'));
 
 const DROP_REVIEW: Case = {
     parts: ['drop table review'],

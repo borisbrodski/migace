@@ -67,9 +67,7 @@ export function generateSteps(part: Part, context: Context = {}): Step[] {
             }
             // The two other places where a statement of MigQL builds a unique index: "unique" in add column, and a primary key.
             if (context.phases && isAlterTable(written) && isAddColumn(written.action) && written.action.column.constraints.some(isColumnUnique)) {
-                const column = written.action.column.name;
-                const ofSchema = context.indexesOf?.(written.table, column).uniques.find(each => each.columns.length === 1 && each.columns[0] === column);
-                return addUniqueColumnInPhases(written.table, written.action.column, ofSchema?.name);
+                return addUniqueColumnInPhases(written.table, written.action.column, context.uniqueOf?.(written.table, written.action.column.name));
             }
             if (context.phases && isAlterTable(written) && isAddConstraint(written.action) && isPrimaryKey(written.action.constraint.rule)) {
                 return primaryKeyInPhases(written.table, written.action.constraint.name, written.action.constraint.rule.columns, context.prefix ?? 'mig_');

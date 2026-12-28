@@ -1,168 +1,6 @@
 {
-  "command": "cd migql && npx vitest run test/generator/column-indexes.test.ts test/plan/ha-columns.test.ts test/plan/released-plan.test.ts test/script/rename-in-phases.test.ts test/lsp/rolling-checks.test.ts test/constructs",
+  "command": "cd migql && npx vitest run test/generator/new-column.test.ts test/generator/chosen-name.test.ts test/generator/unique-of-schema.test.ts test/plan/ha-columns.test.ts test/plan/released-plan.test.ts test/script/rename-in-phases.test.ts test/lsp/rolling-checks.test.ts test/constructs",
   "breaks": [
-    {
-      "name": "indexes: an index of another table counts",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "        if (index && relationOf(index) === table) {",
-      "replacement": "        if (index) {"
-    },
-    {
-      "name": "indexes: the constraints of another table count",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "        if (create && relationOf(create) === table) {",
-      "replacement": "        if (create) {"
-    },
-    {
-      "name": "indexes: a constraint that another table gets counts",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "        if (alter && relationOf(alter) === table) {",
-      "replacement": "        if (alter) {"
-    },
-    {
-      "name": "indexes: an index that computes with the column is built",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "    if (computed) {\n        result.byHand.push(name);\n    } else if (columns.includes(column)) {",
-      "replacement": "    if (columns.includes(column)) {"
-    },
-    {
-      "name": "indexes: the condition of an index is not looked at",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "[...keys.map(key => key.expr), index.whereClause].some(",
-      "replacement": "[...keys.map(key => key.expr)].some("
-    },
-    {
-      "name": "indexes: the expressions of an index are not looked at",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "[...keys.map(key => key.expr), index.whereClause].some(",
-      "replacement": "[index.whereClause].some("
-    },
-    {
-      "name": "indexes: every index of the table counts",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "    } else if (columns.includes(column)) {",
-      "replacement": "    } else {"
-    },
-    {
-      "name": "indexes: a column that is only carried along does not count",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "    const columns = [...keys.map(key => key.name as string | undefined), ...carried];",
-      "replacement": "    const columns = [...keys.map(key => key.name as string | undefined)];"
-    },
-    {
-      "name": "indexes: a unique index is a plain one",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "unique: index.unique === true, definition",
-      "replacement": "unique: false, definition"
-    },
-    {
-      "name": "indexes: nulls not distinct is not reported",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "const lost = index.nulls_not_distinct ? ['nulls not distinct'] : [];",
-      "replacement": "const lost: string[] = [];"
-    },
-    {
-      "name": "indexes: nulls not distinct stays in the text",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "    return nulls < 0\n        ? text(words[on].start, bytes.length)\n        : `${text(words[on].start, words[nulls].start).trimEnd()}${text(words[nulls + 2].end, bytes.length)}`;",
-      "replacement": "    return text(words[on].start, nulls < 0 ? bytes.length : bytes.length);"
-    },
-    {
-      "name": "indexes: the text starts at the statement",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "        ? text(words[on].start, bytes.length)",
-      "replacement": "        ? text(0, bytes.length)"
-    },
-    {
-      "name": "indexes: a name that is not given is the label alone",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "(index.idxname as string | undefined) ?? chosenName(table, [...keys.map(nameInIndex), ...carried], 'idx')",
-      "replacement": "(index.idxname as string | undefined) ?? 'idx'"
-    },
-    {
-      "name": "indexes: a carried column is not in the chosen name",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "chosenName(table, [...keys.map(nameInIndex), ...carried], 'idx')",
-      "replacement": "chosenName(table, keys.map(nameInIndex), 'idx')"
-    },
-    {
-      "name": "indexes: a computed column has no function in the chosen name",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "    return (key.name as string | undefined) ?? called ?? 'expr';",
-      "replacement": "    return (key.name as string | undefined) ?? 'expr';"
-    },
-    {
-      "name": "uniques: every constraint is a unique one",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "    if (constraint?.contype !== 'CONSTR_UNIQUE') {",
-      "replacement": "    if (constraint === undefined) {"
-    },
-    {
-      "name": "uniques: every unique constraint of the table counts",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "    if (columns.includes(column)) {\n        result.uniques.push({",
-      "replacement": "    {\n        result.uniques.push({"
-    },
-    {
-      "name": "uniques: a constraint of a column has the columns of the table",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "    const columns = ownColumn ?? list(constraint.keys)",
-      "replacement": "    const columns = list(constraint.keys)"
-    },
-    {
-      "name": "uniques: the chosen name ends as that of an index",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "chosenName(table, columns, 'key'),\n            columns,",
-      "replacement": "chosenName(table, columns, 'idx'),\n            columns,"
-    },
-    {
-      "name": "uniques: deferrable is not reported",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "lost: [...(constraint.deferrable ? ['deferrable'] : []), ...(constraint.nulls_not_distinct",
-      "replacement": "lost: [...(constraint.nulls_not_distinct"
-    },
-    {
-      "name": "uniques: nulls not distinct is not reported",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "...(constraint.nulls_not_distinct ? ['nulls not distinct'] : [])],",
-      "replacement": "],"
-    },
-    {
-      "name": "chosen name: the shorter name loses first",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "        if (first > second) {\n            first--;",
-      "replacement": "        if (first < second) {\n            first--;"
-    },
-    {
-      "name": "chosen name: one character more than PostgreSQL takes",
-      "file": "migql/generators/postgresql/column-indexes.ts",
-      "text": "    while (first + second > LONGEST - label.length - 2) {",
-      "replacement": "    while (first + second > LONGEST - label.length - 1) {"
-    },
-    {
-      "name": "rename: the indexes of schema/ are not built",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "        ...wanted.indexes.map(index => indexWhileWriting(meanwhile(index.name), index.unique, 'if not exists ', index.definition)),\n",
-      "replacement": ""
-    },
-    {
-      "name": "rename: the unique constraints of schema/ are not built",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "        ...wanted.uniques.flatMap(unique => [\n            indexWhileWriting(meanwhile(unique.name), true, 'if not exists ', `on ${name(table)} (${unique.columns.map(name).join(', ')})`),\n            { sql: `${alter} add constraint ${meanwhile(unique.name)} unique using index ${meanwhile(unique.name)}` },\n        ]),\n",
-      "replacement": ""
-    },
-    {
-      "name": "rename: a unique constraint stays an index",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            { sql: `${alter} add constraint ${meanwhile(unique.name)} unique using index ${meanwhile(unique.name)}` },\n",
-      "replacement": ""
-    },
-    {
-      "name": "rename: the index of a unique constraint is a plain one",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "indexWhileWriting(meanwhile(unique.name), true, 'if not exists ',",
-      "replacement": "indexWhileWriting(meanwhile(unique.name), false, 'if not exists ',"
-    },
     {
       "name": "rename: the names between the phases have no prefix of the ledger",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
@@ -174,30 +12,6 @@
       "file": "migql/generators/postgresql/rename-in-phases.ts",
       "text": "createHash('md5').update(final).digest('hex').slice(0, 24)",
       "replacement": "createHash('md5').update('').digest('hex').slice(0, 24)"
-    },
-    {
-      "name": "refusal: a check constraint is passed by",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `    if v_uses is not null and not exists (select 1 from pg_constraint c where ${checksOf('v_new.number')}) then`,",
-      "replacement": "            '    if false then',"
-    },
-    {
-      "name": "refusal: a check constraint stops also when the author made one",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `    if v_uses is not null and not exists (select 1 from pg_constraint c where ${checksOf('v_new.number')}) then`,",
-      "replacement": "            '    if v_uses is not null then',"
-    },
-    {
-      "name": "refusal: a computed index is passed by",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `    if v_uses is not null and not exists (select 1 from pg_index i where i.indrelid = ${relation} and ${computesWith('v_new.number')}) then`,",
-      "replacement": "            '    if false then',"
-    },
-    {
-      "name": "refusal: a computed index stops also when the author made one",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `    if v_uses is not null and not exists (select 1 from pg_index i where i.indrelid = ${relation} and ${computesWith('v_new.number')}) then`,",
-      "replacement": "            '    if v_uses is not null then',"
     },
     {
       "name": "refusal: an index with the column among its columns stops",
@@ -228,24 +42,6 @@
       "file": "migql/generators/postgresql/rename-in-phases.ts",
       "text": "            '        if v_each.convalidated then',",
       "replacement": "            '        if false then',"
-    },
-    {
-      "name": "finish: an index that a later part made stops the phase",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "                    `    if to_regclass(${text(name(index.name))}) is null then`,",
-      "replacement": "                    '    if true then',"
-    },
-    {
-      "name": "finish: a constraint that a later part made stops the phase",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "                    `    if not exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(unique.name)}) then`,",
-      "replacement": "                    '    if true then',"
-    },
-    {
-      "name": "finish: the unique constraints keep the names between the phases",
-      "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "                    `        ${alter} rename constraint ${meanwhile(unique.name)} to ${name(unique.name)};`,",
-      "replacement": "                    '        null;',"
     },
     {
       "name": "index: built inside a transaction",
@@ -308,34 +104,10 @@
       "replacement": "isAddConstraint(written.action)) {"
     },
     {
-      "name": "plan: the rename does not get the indexes of schema/",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "        indexesOf: (table, column) => indexesFor(part, phases, table, column),\n",
-      "replacement": ""
-    },
-    {
       "name": "plan: the plan of a stopped application has the forms of two phases",
       "file": "migql/generators/postgresql/plan.ts",
       "text": "phases: phases.ha && !phases.stopped && phaseOf(part) === 'start', prefix: phases.prefix,",
       "replacement": "phases: phases.ha && phaseOf(part) === 'start', prefix: phases.prefix,"
-    },
-    {
-      "name": "plan: a lost option is not reported",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "        findings.push(...(ownCode ? lostOptionsOf(part, phases) : []).map(lost => at(place, lost)));\n",
-      "replacement": ""
-    },
-    {
-      "name": "plan: a constraint with every option is reported",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "        .filter(each => (each.lost ?? []).length > 0)\n",
-      "replacement": ""
-    },
-    {
-      "name": "plan: the lost options of indexes are not reported",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "[...wanted.uniques.map(each => ({ ...each, kind: 'constraint' })), ...wanted.indexes.map(each => ({ ...each, kind: 'index' }))]",
-      "replacement": "[...wanted.uniques.map(each => ({ ...each, kind: 'constraint' }))]"
     },
     {
       "name": "plan: no notes",
@@ -382,15 +154,8 @@
     {
       "name": "script: a part with a done last step runs its other steps",
       "file": "databases/postgresql/src/script.ts",
-      "text": "${ha ? '(r.step = p_step or r.step = r.steps)' : 'r.step = p_step'}",
-      "replacement": "${ha ? '(r.step = p_step)' : 'r.step = p_step'}"
-    },
-    {
-      "name": "script: the script without phases is not what it was",
-      "file": "databases/postgresql/src/script.ts",
-      "text": "${ha ? '(r.step = p_step or r.step = r.steps)' : 'r.step = p_step'}",
-      "replacement": "${ha ? '(r.step = p_step or r.step = r.steps)' : '(r.step = p_step)'}",
-      "command": "cd migql && npx vitest run test/script/fingerprint.test.ts test/script/bookshop-run.test.ts && cd ../tools && npx vitest run fingerprint"
+      "text": "and (r.step = p_step or r.step = r.steps) and r.state = 'done' order by r.id desc limit 1;",
+      "replacement": "and r.step = p_step and r.state = 'done' order by r.id desc limit 1;"
     },
     {
       "name": "instead: a part of the phase finish is told too",
@@ -871,42 +636,6 @@
       "text": "    document.setIn(name.split('.'), value);",
       "replacement": "    document.setIn(name.split('.'), String(value));",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-enable.slow.test.ts"
-    },
-    {
-      "name": "plan: what a later part creates is built by the rename too",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "    const later = new Set((phases.created?.names ?? []).filter(each => at !== undefined && each.at > at).map(each => each.name));",
-      "replacement": "    const later = new Set<string>();"
-    },
-    {
-      "name": "plan: what a part before the rename created is left to it",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "filter(each => at !== undefined && each.at > at).map(each => each.name));",
-      "replacement": "filter(each => at !== undefined && each.at !== at).map(each => each.name));"
-    },
-    {
-      "name": "plan: a retired part counts as one that creates",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "            if (retired || part.entries.some(isRetiredEntry)) {\n                continue;\n            }",
-      "replacement": ""
-    },
-    {
-      "name": "plan: a unique constraint of a later part is not known by its name",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "            } else if (isAlterTable(statement) && isAddConstraint(statement.action) && isUnique(statement.action.constraint.rule)) {\n                names.push(",
-      "replacement": "            } else if (false as boolean && isAlterTable(statement) && isAddConstraint(statement.action) && isUnique(statement.action.constraint.rule)) {\n                names.push("
-    },
-    {
-      "name": "plan: a unique constraint without a name is not known",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "name: statement.action.constraint.name ?? chosenName(statement.table, statement.action.constraint.rule.columns, 'key') });",
-      "replacement": "name: statement.action.constraint.name ?? '' });"
-    },
-    {
-      "name": "plan: an index of a later part is not known",
-      "file": "migql/generators/postgresql/plan.ts",
-      "text": "            if (isCreateIndex(statement)) {\n                names.push({ at: order.size - 1, name: statement.name });",
-      "replacement": "            if (false as boolean && isCreateIndex(statement)) {\n                names.push({ at: order.size - 1, name: statement.name });"
     }
   ]
 }

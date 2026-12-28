@@ -22,6 +22,7 @@ import { isConditionName } from '../references/names.js';
 import { boundProblems } from '../expect-rows.js';
 import { GENERATED_INSTEAD_PAGE, generatedInstead, generatedInsteadText } from '../constructs/generated-instead.js';
 import { indexThatHoldsWritesUp } from './index-that-holds-writes-up.js';
+import { checkNewColumn } from './new-column.js';
 import { nameEntry, partsOf, phaseOf, slugOf } from '../model/snippet.js';
 
 export function registerValidationChecks(services: MigqlServices): void {
@@ -39,6 +40,7 @@ export function registerValidationChecks(services: MigqlServices): void {
         FlowMap: validator.checkFlowMapHoldsSimpleValues,
         FunctionCall: validator.checkFunctionIsKnown,
         ActionEntry: validator.checkActionParameters,
+        NewColumnEntry: checkNewColumn,
         DoEntry: validator.checkDoHasNoAction,
         NameList: validator.checkNameListIsColumns,
         DeleteRule: validator.checkDeleteRuleHasItsPlace,

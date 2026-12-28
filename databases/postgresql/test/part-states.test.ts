@@ -76,6 +76,29 @@ describe('Native SQL of a project that reads a backslash the old way', () => {
 });
 
 // M8.2-AC-03, M8.2-AC-05, M8.2-AC-10
+// M7.21-AC-12
+describe('The table that a part meets, for a part that asks for it', () => {
+    test('is the model of the table before the part: its columns, constraints and indexes as the parts before left them', async () => {
+        const database = await bookshop();
+
+        const { models } = await statesOfParts(database, 'public', 'mig_', [
+            part('create index ix_orders_note on orders (note)'),
+            { ...part('alter table orders rename column note to remark'), model: 'orders' },
+            part('alter table orders add column ship_by date'),
+            { ...part('alter table customer add column mail text'), model: 'review' },
+        ]);
+
+        expect(models.map(each => [each.part, each.table?.columns.map(column => column.name), each.table?.indexes.map(index => `${index.name} (${index.columns.join(', ')})`)])).toEqual([
+            [1, ['id', 'total_cents', 'note'], ['ix_orders_note (note)']],
+            [3, undefined, undefined],
+        ]);
+    });
+
+    test('is asked for no part of a run without such a part', async () => {
+        expect((await run(await bookshop(), ['alter table orders add column ship_by date'])).models).toEqual([]);
+    });
+});
+
 describe('A part that fails', () => {
     test('for a table that does not exist: the run stops there, and says which table PostgreSQL misses', async () => {
         const database = await bookshop();

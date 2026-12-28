@@ -29,4 +29,4 @@ function refresh_order_total(): replaced
 trigger trg_order_item_total on order_item: replaced
 procedure cancel_open_orders(interval): created
 Views, functions, procedures and triggers: 3 created, 2 replaced, 0 dropped, 0 left alone.
-Done: 35 steps ran.
+Done: 36 steps ran.

@@ -1,31 +1,31 @@
 import { createHash } from 'node:crypto';
-import type { ColumnIndexes } from './column-indexes.js';
 import { name, text } from './names.js';
-import { indexWhileWriting, type Step } from './statements.js';
+import type { NewColumn } from './new-column.js';
+import { indexWhileWriting, names, type Step } from './statements.js';
 
 /**
  * The rename of a column in a rolling upgrade. Between the two phases the older version of the application reads and
  * writes the old name and the new version the new one, so for that time the table has both columns:
  *
- * - `start`: the new column with the type of the old one; a trigger of MIG-Ace that fills the one from the other for
- *   every row that is written; the indexes, the unique constraints and the foreign keys of the new column, while it
- *   is empty; a copy of the values, in portions; the mandatory rule, where the old column has it.
- * - `finish`: the trigger and its function go, the default moves, the old column goes, and what `start` built for
+ * - `start`: the new column; a trigger of MIG-Ace that fills the one from the other for every row that is written;
+ *   the indexes, the constraints and the foreign keys of the new column, while it is empty; a copy of the values, in
+ *   portions; the mandatory rule.
+ * - `finish`: the trigger and its function go, the default is set, the old column goes, and what `start` built for
  *   the new column gets its name.
  *
- * After `finish` the table is what a plain rename leaves, apart from the place of the column among the others.
+ * What the new column has is what the part says under `new-column`: its type, its mandatory rule, its default, its
+ * check constraints, its indexes and its unique constraints. An index is built without blocking writes, by a
+ * statement of its own that no code in the database can put together, so it has to be known when the script is
+ * written, and the part is the place that every release reads the same way. Nothing is read from `schema/`.
  *
- * The type and the foreign keys of the column are known to the database only, so the steps for them ask its catalog.
- * The indexes and the unique constraints are those that `schema/` gives the new column: an index is built without
- * blocking writes, by a statement of its own that no code in the database can put together. The trigger and
- * everything that exists only between the phases carry the prefix of the ledger in their names: they belong to
- * MIG-Ace, and no `schema/` has them.
+ * A rename without a description builds the column alone: its type, its mandatory rule and its default are those of
+ * the old column, which the catalog of the database knows. The foreign keys and the collation of the old column, and
+ * a default that the description does not give, come from the catalog in both cases.
  *
- * A check constraint and an index that computes something from the column are not made again: that would mean to
- * write their text with another name in it. The rename stops at such a column, unless the author has added the new
- * column and what it needs before: then the rename takes the column that is there.
+ * The trigger and everything that exists only between the phases carry the prefix of the ledger in their names:
+ * they belong to MIG-Ace, and no `schema/` has them.
  */
-export function renameColumnInPhases(table: string, from: string, to: string, prefix: string, wanted: ColumnIndexes = { indexes: [], uniques: [], byHand: [] }): Step[] {
+export function renameColumnInPhases(table: string, from: string, to: string, prefix: string, described?: NewColumn): Step[] {
     const sync = syncName(prefix, table, from);
     const relation = `${text(name(table))}::regclass`;
     const alter = `alter table ${name(table)}`;
@@ -43,11 +43,11 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
     const copyName = (original: string) => `${text(`${prefix}n_`)} || substr(md5(${original}), 1, 24)`;
     /** The name that an index or a unique constraint of `schema/` has between the phases: the old column may still hold its name. */
     const meanwhile = (final: string) => name(`${prefix}n_${createHash('md5').update(final).digest('hex').slice(0, 24)}`);
-    /** An index that computes something from the column, in an expression or in its condition. The catalog keeps both as trees that name the number of the column. */
-    const computesWith = (column: string) => `(coalesce(i.indexprs::text, '') || coalesce(i.indpred::text, '')) like '%:varattno ' || ${column} || ' %'`;
-    const checksOf = (column: string) => `c.conrelid = ${relation} and c.contype = 'c' and ${column} = any(c.conkey)`;
-    const byHand = (what: string) => `By hand: a part before this one adds the column ${to.replace(/%/g, '%%')} with the type of ${from.replace(/%/g, '%%')}, `
-        + `another one ${what} for it, and this rename takes the column that is there.`;
+    const objects = described?.objects ?? [];
+    /** Whether the table has an index or a constraint of this name. */
+    const onTheTable = (called: string) => `(exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${called})`
+        + ` or exists (select 1 from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = ${relation} and c.relname = ${called}))`;
+    const checks = objects.filter(each => each.kind === 'check');
     /** The foreign keys that name the old column. */
     const foreignKeys = `select c.conname, c.conkey, c.convalidated, regexp_replace(pg_get_constraintdef(c.oid), ' NOT VALID$', '') as definition from pg_constraint c`
         + ` where c.conrelid = ${relation} and c.contype = 'f' and ${attribute(from)} = any(c.conkey) order by c.conname`;
@@ -60,8 +60,8 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
             'declare',
             '    v_old record;',
             '    v_new record;',
-            '    v_uses text;',
             '    v_holds boolean;',
+            ...(described ? ['    v_described text;'] : []),
             'begin',
             '    select a.attnum as number, format_type(a.atttypid, a.atttypmod) as type, a.attidentity <> \'\' as identity, a.attgenerated <> \'\' as generated,',
             `        ${collation} as collation,`,
@@ -83,17 +83,9 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
             `    if exists (select 1 from pg_constraint c where c.confrelid = ${relation} and c.contype = 'f' and v_old.number = any(c.confkey)) then`,
             `        raise exception ${text(`${what}: a foreign key of another table refers to the column. A rolling upgrade cannot rename it by way of a second column. Rename it with the application stopped, in a native part.`)};`,
             '    end if;',
-            '    -- What computes something from the old column is not made again for the new one. The author did that, or the rename stops.',
-            `    select string_agg(c.conname, ', ' order by c.conname) into v_uses from pg_constraint c where ${checksOf('v_old.number')};`,
-            `    if v_uses is not null and not exists (select 1 from pg_constraint c where ${checksOf('v_new.number')}) then`,
-            `        raise exception ${text(`${what}: a check constraint uses the column: %. MIG-Ace does not write its condition again with another name in it. ${byHand('adds the constraint')}`)}, v_uses;`,
-            '    end if;',
-            `    select string_agg(c.relname, ', ' order by c.relname) into v_uses from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = ${relation} and ${computesWith('v_old.number')};`,
-            `    if v_uses is not null and not exists (select 1 from pg_index i where i.indrelid = ${relation} and ${computesWith('v_new.number')}) then`,
-            `        raise exception ${text(`${what}: an index uses the column in an expression or in its condition: %. MIG-Ace does not write that again with another name in it. ${byHand('creates the index')}`)}, v_uses;`,
-            '    end if;',
+            ...(described ? typeIsThatOfTheOldColumn(what, from, described.type) : []),
             '    if v_new.number is null then',
-            `        execute format('alter table %s add column %I %s%s', ${relation}, ${text(to)}, v_old.type, v_old.collation);`,
+            `        execute format('alter table %s add column %I %s%s', ${relation}, ${text(to)}, ${described ? text(described.type) : 'v_old.type'}, v_old.collation);`,
             '        if v_old.comment is not null then',
             `            execute format('comment on column %s.%I is %L', ${relation}, ${text(to)}, v_old.comment);`,
             '        end if;',
@@ -131,12 +123,27 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
             ].join('\n'),
         },
         { sql: `create trigger ${name(sync)} before insert or update on ${name(table)} for each row execute function ${name(sync)}(${text(from)}, ${text(to)})` },
-        // The indexes and the unique constraints of the new column, built while it is empty and while the application writes.
-        ...wanted.indexes.map(index => indexWhileWriting(meanwhile(index.name), index.unique, 'if not exists ', index.definition)),
-        ...wanted.uniques.flatMap(unique => [
-            indexWhileWriting(meanwhile(unique.name), true, 'if not exists ', `on ${name(table)} (${unique.columns.map(name).join(', ')})`),
-            { sql: `${alter} add constraint ${meanwhile(unique.name)} unique using index ${meanwhile(unique.name)}` },
-        ]),
+        // Which names of the description the table has now, on the old column: the phase finish has to know. A part of a
+        // later release may drop one of them between the phases, and then the new column does not get it either. The
+        // function of the trigger lives exactly that long, so its comment keeps the list.
+        ...(objects.length > 0 ? [block([
+            'begin',
+            `    execute format('comment on function %I() is %L', ${text(sync)},`,
+            `        (select coalesce(array_agg(n order by n), '{}')::text from unnest(array[${objects.map(each => text(each.name)).join(', ')}]::text[]) as n where ${onTheTable('n')}));`,
+            'end',
+        ])] : []),
+        // What the description gives the new column, built while it is empty and while the application writes. The rows
+        // of a check constraint are looked at behind the copy, under a lock that lets everybody write.
+        ...objects.flatMap((each): Step[] => {
+            switch (each.kind) {
+                case 'index': return [indexWhileWriting(meanwhile(each.name), each.unique, 'if not exists ', each.definition)];
+                case 'unique': return [
+                    indexWhileWriting(meanwhile(each.name), true, 'if not exists ', `on ${name(table)} (${names(each.columns)})`),
+                    { sql: `${alter} add constraint ${meanwhile(each.name)} unique using index ${meanwhile(each.name)}` },
+                ];
+                case 'check': return [{ sql: `${alter} add constraint ${meanwhile(each.name)} check (${each.condition}) not valid` }];
+            }
+        }),
         block([
             'declare',
             '    v_each record;',
@@ -179,11 +186,19 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
             '    end loop;',
             'end',
         ]),
-        // The mandatory rule in the steps that hold no strong lock for long, where the old column has the rule.
-        block(['begin', `    if ${mandatory} then`, `        ${alter} add constraint ${notNull} check (${b} is not null) not valid;`, '    end if;', 'end']),
-        block(['begin', `    if ${hasCheck} then`, `        ${alter} validate constraint ${notNull};`, '    end if;', 'end']),
-        block(['begin', `    if ${hasCheck} then`, `        ${alter} alter column ${b} set not null;`, '    end if;', 'end']),
-        block(['begin', `    if ${hasCheck} then`, `        ${alter} drop constraint ${notNull};`, '    end if;', 'end']),
+        ...checks.map(each => ({ sql: `${alter} validate constraint ${meanwhile(each.name)}` })),
+        // The mandatory rule in the steps that hold no strong lock for long: where the description has it, or else where the old column has it.
+        ...(described ? (described.notNull ? [
+            { sql: `${alter} add constraint ${notNull} check (${b} is not null) not valid` },
+            { sql: `${alter} validate constraint ${notNull}` },
+            { sql: `${alter} alter column ${b} set not null` },
+            { sql: `${alter} drop constraint ${notNull}` },
+        ] : []) : [
+            block(['begin', `    if ${mandatory} then`, `        ${alter} add constraint ${notNull} check (${b} is not null) not valid;`, '    end if;', 'end']),
+            block(['begin', `    if ${hasCheck} then`, `        ${alter} validate constraint ${notNull};`, '    end if;', 'end']),
+            block(['begin', `    if ${hasCheck} then`, `        ${alter} alter column ${b} set not null;`, '    end if;', 'end']),
+            block(['begin', `    if ${hasCheck} then`, `        ${alter} drop constraint ${notNull};`, '    end if;', 'end']),
+        ]),
         {
             phase: 'finish',
             sql: block([
@@ -193,15 +208,22 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                 '    v_default text;',
                 '    v_constraints text[];',
                 '    v_name text;',
+                ...(objects.length > 0 ? ['    v_dropped text[];'] : []),
                 'begin',
+                ...(objects.length > 0 ? [
+                    '    -- What the old column had under a name of the description when the rename started, and the table has no more: a later part dropped it.',
+                    `    v_dropped := array(select n from unnest(coalesce(obj_description(${text(`${name(sync)}()`)}::regprocedure, 'pg_proc'), '{}')::text[]) as n where not ${onTheTable('n')});`,
+                ] : []),
                 '    -- The foreign keys of the old column, which go with it. Their copies get their names afterwards.',
                 `    v_constraints := array(select c.conname::text from pg_constraint c where c.conrelid = ${relation} and c.contype = 'f' and v_old = any(c.conkey) order by c.conname);`,
                 `    drop trigger ${name(sync)} on ${name(table)};`,
                 `    drop function ${name(sync)}();`,
-                `    select pg_get_expr(d.adbin, d.adrelid) into v_default from pg_attrdef d where d.adrelid = ${relation} and d.adnum = v_old;`,
-                '    if v_default is not null then',
-                `        execute format('alter table %s alter column %I set default %s', ${relation}, ${text(to)}, v_default);`,
-                '    end if;',
+                ...(described?.default !== undefined ? [`    ${alter} alter column ${b} set default ${described.default};`] : [
+                    `    select pg_get_expr(d.adbin, d.adrelid) into v_default from pg_attrdef d where d.adrelid = ${relation} and d.adnum = v_old;`,
+                    '    if v_default is not null then',
+                    `        execute format('alter table %s alter column %I set default %s', ${relation}, ${text(to)}, v_default);`,
+                    '    end if;',
+                ]),
                 '    -- A sequence that belongs to the old column belongs to the new one from now on, and stays.',
                 `    for v_each in select d.objid::regclass as sequence from pg_depend d join pg_class c on c.oid = d.objid and c.relkind = 'S'`,
                 `            where d.refobjid = ${relation} and d.refobjsubid = v_old and d.deptype = 'a' loop`,
@@ -211,20 +233,20 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                 '    foreach v_name in array v_constraints loop',
                 `        execute format('alter table %s rename constraint %I to %I', ${relation}, ${copyName('v_name')}, v_name);`,
                 '    end loop;',
-                // The indexes of the old column went with it, so the names of schema/ are free, unless a later part has made
-                // the same index or constraint already: a database that jumps over releases runs the snippets that led to schema/ too.
-                ...wanted.indexes.flatMap(index => [
-                    `    if to_regclass(${text(name(index.name))}) is null then`,
-                    `        alter index ${meanwhile(index.name)} rename to ${name(index.name)};`,
+                // What the old column had went with it, so the names of the description are free. A database that jumps over
+                // releases runs the snippets behind the rename too: what a later part has dropped of the old column is not
+                // given to the new one, and what a later part has made under a name of the description is kept, and the own one goes.
+                ...objects.flatMap(each => each.kind === 'index' ? [
+                    `    if ${text(each.name)} = any(v_dropped) or to_regclass(${text(name(each.name))}) is not null then`,
+                    `        drop index ${meanwhile(each.name)};`,
                     '    else',
-                    `        drop index ${meanwhile(index.name)};`,
+                    `        alter index ${meanwhile(each.name)} rename to ${name(each.name)};`,
                     '    end if;',
-                ]),
-                ...wanted.uniques.flatMap(unique => [
-                    `    if not exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(unique.name)}) then`,
-                    `        ${alter} rename constraint ${meanwhile(unique.name)} to ${name(unique.name)};`,
+                ] : [
+                    `    if ${text(each.name)} = any(v_dropped) or exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(each.name)}) then`,
+                    `        ${alter} drop constraint ${meanwhile(each.name)};`,
                     '    else',
-                    `        ${alter} drop constraint ${meanwhile(unique.name)};`,
+                    `        ${alter} rename constraint ${meanwhile(each.name)} to ${name(each.name)};`,
                     '    end if;',
                 ]),
                 'end',
@@ -232,6 +254,81 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
         },
     ];
 }
+
+/**
+ * The lines of a block that stop a rename whose description gives another type than the old column has. PostgreSQL
+ * says how it writes a type only for a column that exists, so the type of the description becomes the one column of
+ * a type of the session for a moment. `v_old.type` and `v_described` are variables of the block.
+ */
+function typeIsThatOfTheOldColumn(what: string, from: string, type: string): string[] {
+    return [
+        `    execute ${text(`create type pg_temp.migace_described as (described ${type})`)};`,
+        "    select format_type(a.atttypid, a.atttypmod) into v_described from pg_attribute a where a.attrelid = 'pg_temp.migace_described'::regclass and a.attname = 'described';",
+        '    drop type pg_temp.migace_described;',
+        '    if v_described <> v_old.type then',
+        `        raise exception ${text(`${what}: "new-column" gives the column the type %, and ${from.replace(/%/g, '%%')} has the type %. `
+            + 'A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own.')}, v_described, v_old.type;`,
+        '    end if;',
+    ];
+}
+
+/**
+ * A rename with a description where no older version of the application runs: the one statement of PostgreSQL, and a
+ * second one that leaves the column with what the description says. What the column has and the description does not
+ * name goes, and what the description names and the column lacks is made. So the part means the same in a project
+ * without rolling upgrades, in the plan that brings a database to a release, and in the two phases.
+ */
+export function renameColumnAsDescribed(table: string, from: string, to: string, described: NewColumn): Step[] {
+    const relation = `${text(name(table))}::regclass`;
+    const alter = `alter table ${name(table)}`;
+    const what = `column-rename ${table}.${from} to ${to}`.replace(/%/g, '%%');
+    const namesOf = (kinds: string[]) => `array[${described.objects.filter(each => kinds.includes(each.kind)).map(each => text(each.name)).join(', ')}]::name[]`;
+    return [
+        { sql: `${alter} rename column ${name(from)} to ${name(to)}` },
+        block([
+            'declare',
+            '    v_old record;',
+            '    v_described text;',
+            '    v_each record;',
+            'begin',
+            '    select a.attnum as number, format_type(a.atttypid, a.atttypmod) as type, a.attidentity <> \'\' as identity into v_old',
+            `    from pg_attribute a where a.attrelid = ${relation} and a.attname = ${text(to)} and a.attnum > 0 and not a.attisdropped;`,
+            ...typeIsThatOfTheOldColumn(what, from, described.type),
+            '    -- What the column has and the description does not name goes.',
+            `    for v_each in select c.conname from pg_constraint c where c.conrelid = ${relation} and c.contype in ('u', 'c') and v_old.number = any(c.conkey)`,
+            `            and c.conname <> all(${namesOf(['unique', 'check'])}) order by c.conname loop`,
+            `        execute format('alter table %s drop constraint %I', ${relation}, v_each.conname);`,
+            '    end loop;',
+            `    for v_each in select i.indexrelid::regclass as index from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = ${relation} and not i.indisprimary`,
+            `            and (v_old.number = any(i.indkey) or ${computesWith('v_old.number')})`,
+            '            and not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)',
+            `            and c.relname <> all(${namesOf(['index'])}) order by c.relname loop`,
+            `        execute format('drop index %s', v_each.index);`,
+            '    end loop;',
+            '    -- What the description names and the column lacks is made.',
+            ...described.objects.flatMap(each => each.kind === 'index' ? [
+                `    if to_regclass(${text(name(each.name))}) is null then`,
+                `        create ${each.unique ? 'unique ' : ''}index ${name(each.name)} ${each.definition};`,
+                '    end if;',
+            ] : [
+                `    if not exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(each.name)}) then`,
+                `        ${alter} add constraint ${name(each.name)} ${each.kind === 'unique' ? `unique (${names(each.columns)})` : `check (${each.condition})`};`,
+                '    end if;',
+            ]),
+            ...(described.default !== undefined ? [`    ${alter} alter column ${name(to)} set default ${described.default};`] : []),
+            ...(described.notNull ? [`    ${alter} alter column ${name(to)} set not null;`] : [
+                '    -- A column of the primary key and an identity column are mandatory whatever is said of them.',
+                `    if not v_old.identity and not exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.contype = 'p' and v_old.number = any(c.conkey)) then`,
+                `        ${alter} alter column ${name(to)} drop not null;`,
+                '    end if;',
+            ]),
+            'end',
+        ]),
+    ];
+}
+
+/** An index that computes something from the column, in an expression or in its condition. The catalog keeps both as trees that name the number of the column. */
+const computesWith = (column: string) => `(coalesce(i.indexprs::text, '') || coalesce(i.indpred::text, '')) like '%:varattno ' || ${column} || ' %'`;
 
 /** The number of blocks of the table that one portion of the copy reads: half a megabyte with blocks of 8 kB, some thousands of rows. A row of a portion is locked until the portion ends. */
 const COPY_BLOCKS = 64;

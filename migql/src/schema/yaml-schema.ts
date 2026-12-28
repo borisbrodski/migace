@@ -37,6 +37,10 @@ export function yamlSchema(grammar: Grammar): Schema {
         if (definition.flowItems) {
             return { type: 'object', additionalProperties: SINGLE_VALUE };
         }
+        if (definition.statementItems) {
+            // A statement, or the SQL of one database under its name.
+            return { anyOf: [{ type: 'string' }, { type: 'object', additionalProperties: { type: 'string' }, minProperties: 1, maxProperties: 1 }] };
+        }
         if (definition.keys) {
             return {
                 type: 'object',

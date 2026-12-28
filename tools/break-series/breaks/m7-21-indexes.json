@@ -10,14 +10,14 @@
     {
       "name": "unique column: the name of schema/ is not taken",
       "file": "migql/generators/postgresql/index.ts",
-      "text": "return addUniqueColumnInPhases(written.table, written.action.column, ofSchema?.name);",
+      "text": "return addUniqueColumnInPhases(written.table, written.action.column, context.uniqueOf?.(written.table, written.action.column.name));",
       "replacement": "return addUniqueColumnInPhases(written.table, written.action.column, undefined);"
     },
     {
       "name": "unique column: a constraint of schema/ over more columns gives its name",
-      "file": "migql/generators/postgresql/index.ts",
-      "text": "each.columns.length === 1 && each.columns[0] === column",
-      "replacement": "each.columns.includes(column)"
+      "file": "migql/generators/postgresql/unique-of-schema.ts",
+      "text": "return columns.length === 1 && columns[0] === column ? constraint.conname as string | undefined : undefined;",
+      "replacement": "return columns.includes(column) ? constraint.conname as string | undefined : undefined;"
     },
     {
       "name": "unique column: built as written in a start part",

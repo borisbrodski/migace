@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@openbrod/migace-core';
 import { fingerprintOf } from '@openbrod/migace-postgresql';
-import { folderWith } from '../plan/project-folder.js';
 import { createScriptDatabase, scriptWith } from './support.js';
 
 const { empty, exec, model, rows, run, runFailing, schema } = createScriptDatabase();
@@ -15,21 +14,23 @@ const TABLES = [
     "comment on column shop_customer.mail is 'Where the shop writes to'",
     "insert into shop_customer (id, mail, note) select n, 'customer' || n || '@example.org', 'n' || n from generate_series(1, 300) as n",
 ];
-/** What the application expects after the rename: the same table with the column under its new name. */
-const SCHEMA = [
-    "create table shop_customer (id bigint primary key, note text, r integer, email varchar(100) not null default 'none', constraint uq_shop_customer_mail unique (email), "
-    + 'constraint uq_note_mail unique (note, email));',
-    'create index ix_shop_customer_mail on shop_customer (email desc, note);',
-    'create index ix_shop_customer_note on shop_customer (note) include (email) where id > 0;',
-].join('\n');
-
 const BEFORE = { '20260301-0900-r': ['parts:', '  - p:', '      do: alter table shop_customer add column r integer'] };
+/** A rename that says nothing about its new column: the column alone, as the old one is. */
 const RENAME = { ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: shop_customer, from: mail, to: email }'] };
+/** The rename with what the new column has: everything that the old one has, with the new name in it. */
+const NEW_COLUMN = [
+    '      new-column:',
+    "        - alter table shop_customer add column email varchar(100) not null default 'none'",
+    '        - postgresql: create index ix_shop_customer_mail on shop_customer (email desc, note)',
+    '        - postgresql: create index ix_shop_customer_note on shop_customer (note) include (email) where id > 0',
+    '        - alter table shop_customer add constraint uq_shop_customer_mail unique (email)',
+    '        - alter table shop_customer add constraint uq_note_mail unique (note, email)',
+];
+const DESCRIBED = { ...BEFORE, '20260302-0900-a': [...RENAME['20260302-0900-a'], ...NEW_COLUMN] };
 
 const before = () => scriptWith(BEFORE, { ha: true });
-/** The script of the upgrade, for a project whose `schema/` has these statements. */
-const upgrade = async (snippets: Record<string, string[]> = RENAME, schema = SCHEMA) =>
-    scriptWith(snippets, { ha: true, compatible: [fingerprintOf(await before())!], schemaFolder: `${folderWith({ 'schema/100-tables.sql': schema })}/schema` });
+/** The script of the upgrade. No `schema/` is given: the rename reads none. */
+const upgrade = async (snippets: Record<string, string[]> = DESCRIBED) => scriptWith(snippets, { ha: true, compatible: [fingerprintOf(await before())!] });
 const phase = (name: string) => ({ schema: schema(), phase: name });
 
 /** A database that is finished at the release before the rename. */
@@ -50,7 +51,7 @@ const differing = async () => (await rows('select count(*)::integer as rows from
 
 // M7.12-AC-05
 describe('The rename of a column in the phase start', () => {
-    test('adds the new column with the type, the comment and the mandatory rule of the old one, copies the values, and keeps the old column as it is', async () => {
+    test('adds the new column with the type and the mandatory rule that the part says and the comment of the old one, copies the values, and keeps the old column as it is', async () => {
         await finishedBefore();
 
         const notices = await run(await upgrade(), phase('start'));
@@ -71,7 +72,8 @@ describe('The rename of a column in the phase start', () => {
         expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger mig_sync_shop_customer_mail']);
     });
 
-    test('builds the unique constraints and the indexes that schema/ gives the new column, under names of MIG-Ace, and leaves those of the old column', async () => {
+    // M7.21-AC-11
+    test('builds the unique constraints and the indexes that the part gives the new column, under names of MIG-Ace, and leaves those of the old column', async () => {
         await finishedBefore();
 
         await run(await upgrade(), phase('start'));
@@ -93,7 +95,7 @@ describe('The rename of a column in the phase start', () => {
         expect(await rows('select count(*)::integer as invalid from pg_index where not indisvalid')).toEqual([{ invalid: 0 }]);
     });
 
-    // M7.17-AC-14
+    // M7.17-AC-14, M7.21-AC-11
     test('works in this order: the column, the trigger, the indexes and unique constraints while the column is empty, the copy, the mandatory rule', async () => {
         await finishedBefore();
 
@@ -105,6 +107,8 @@ describe('The rename of a column in the phase start', () => {
             'do $migace$ …',
             'create function mig_sync_shop_customer_mail() returns trigger language plpgsql as $migace_sync$ …',
             "create trigger mig_sync_shop_customer_mail before insert or update on shop_customer for each row execute function mig_sync_shop_customer_mail('mail', 'email')",
+            // The names of the list that the old column has, kept for the phase finish.
+            'do $migace$ …',
             'create index concurrently if not exists mig_n_… on shop_customer (email desc, note)',
             'create index concurrently if not exists mig_n_… on shop_customer (note) include (email) where id > 0',
             'create unique index concurrently if not exists mig_n_… on shop_customer (email)',
@@ -114,10 +118,10 @@ describe('The rename of a column in the phase start', () => {
             'do $migace$ …',
             'do $migace$ …',
             'do $migace$ …',
-            'do $migace$ …',
-            'do $migace$ …',
-            'do $migace$ …',
-            'do $migace$ …',
+            'alter table shop_customer add constraint mig_sync_shop_customer_mail_set check (email is not null) not valid',
+            'alter table shop_customer validate constraint mig_sync_shop_customer_mail_set',
+            'alter table shop_customer alter column email set not null',
+            'alter table shop_customer drop constraint mig_sync_shop_customer_mail_set',
         ]);
     });
 
@@ -154,7 +158,7 @@ describe('The rename of a column in the phase start', () => {
 
 // M7.12-AC-05
 describe('The rename of a column in the phase finish', () => {
-    test('removes the trigger, its function and the old column, moves the default, and gives what start built the names of schema/', async () => {
+    test('removes the trigger, its function and the old column, sets the default, and gives what start built the names that the part says', async () => {
         await finishedBefore();
         await run(await upgrade(), phase('start'));
 
@@ -180,12 +184,17 @@ describe('The rename of a column in the phase finish', () => {
         await run(await upgrade(), phase('start'));
         await run(await upgrade(), phase('finish'));
         const inPhases = await model();
-        // The same snippets in a project without rolling upgrades: one statement.
+        // The same in a project without rolling upgrades: one statement for a rename that says nothing of its column.
         await empty(...TABLES);
         await run(await scriptWith(RENAME));
         const plain = await model();
+        // And with the description, there too: the part means the same in every form.
+        await empty(...TABLES);
+        await run(await scriptWith(DESCRIBED));
+        const plainDescribed = await model();
 
         expect(differencesText(compare(plain, inPhases))).toBe('');
+        expect(differencesText(compare(plainDescribed, inPhases))).toBe('');
         expect(plain.tables[0].columns.map(column => column.name).sort()).toEqual(['email', 'id', 'note', 'r']);
     });
 
@@ -200,36 +209,105 @@ describe('The rename of a column in the phase finish', () => {
         expect(await ownObjects()).toEqual([]);
     });
 
-    // M7.17-AC-15: the steps of the part follow from schema/, which changes from release to release
-    test('is done for good: the script of a later release, whose schema/ gives the column another index and the part other steps, finds nothing to do', async () => {
+    // A part that was edited may have other steps than when it ran: a released rename that got its description later.
+    test('is done for good: a later script, in which the part has its description and other steps, finds nothing to do', async () => {
         await finishedBefore();
-        await run(await upgrade(RENAME, ''), phase('start'));
-        await run(await upgrade(RENAME, ''), phase('finish'));
+        await run(await upgrade(RENAME), phase('start'));
+        await run(await upgrade(RENAME), phase('finish'));
         const finished = [await columns(), await indexes()];
 
-        const later = await run(await upgrade(RENAME, SCHEMA));
+        const later = await run(await upgrade(DESCRIBED));
 
-        expect(later).toEqual(['20260301-0900-r, part p: already done', '20260302-0900-a, part rename: already done', 'Nothing to do.']);
+        expect(later).toEqual(['20260301-0900-r, part p: already done', expect.stringMatching(/^20260302-0900-a, part rename: already done, in another version than this script has/), 'Nothing to do.']);
         expect([await columns(), await indexes()]).toEqual(finished);
         // And the other way round: fewer steps than the part had when it ran.
-        expect(await run(await upgrade(RENAME, SCHEMA.split('\n')[0]))).toEqual(['20260301-0900-r, part p: already done', '20260302-0900-a, part rename: already done', 'Nothing to do.']);
+        await finishedBefore();
+        await run(await upgrade(DESCRIBED));
+        expect(await run(await upgrade(RENAME))).toEqual(['20260301-0900-r, part p: already done', expect.stringMatching(/^20260302-0900-a, part rename: already done, in another version/), 'Nothing to do.']);
     });
 
-    // A database that jumps over releases runs the rename with the schema/ of the newest one, and then the snippets that led there.
-    test('gives way to an index or a unique constraint that a later part made under the name of schema/: its own one goes', async () => {
-        const schema = ['create table shop_customer (id bigint primary key, note text, r integer, email varchar(100) not null, constraint uq_email unique (email));',
-            'create index ix_email_note on shop_customer (email, note);'].join('\n');
-        const snippets = { ...RENAME, '20260303-0900-b': ['parts:',
+    // The same without rolling upgrades: the second statement of a described rename drops what the description does not name, and must not meet a later index.
+    test('is done for good as a plain rename too: with its description later, its second statement does not run', async () => {
+        await empty(...TABLES);
+        await run(await scriptWith(RENAME));
+        await exec('create index ix_of_a_later_part on shop_customer (email, id)');
+
+        const later = await run(await scriptWith(DESCRIBED));
+
+        expect(later).toEqual(['20260301-0900-r, part p: already done', expect.stringMatching(/^20260302-0900-a, part rename: already done, in another version than this script has/), 'Nothing to do.']);
+        expect(await indexes()).toContain('ix_of_a_later_part: btree (email, id)');
+    });
+
+    // A database that jumps over releases runs the rename and the snippets behind it in one go.
+    test('gives way to an index or a unique constraint that a later part made under the name that the description has: its own one goes', async () => {
+        const rename = [...RENAME['20260302-0900-a'], '      new-column:', '        - alter table shop_customer add column email varchar(100) not null',
+            '        - create index ix_email_note on shop_customer (email, note)', '        - alter table shop_customer add constraint uq_email unique (email)'];
+        const snippets = { ...BEFORE, '20260302-0900-a': rename, '20260303-0900-b': ['parts:',
             '  - index:', '      do: create index ix_email_note on shop_customer (email, note)',
             '  - unique:', '      do: alter table shop_customer add constraint uq_email unique (email)'] };
         await finishedBefore('create table shop_customer (id bigint primary key, mail varchar(100) not null, note text)', "insert into shop_customer (id, mail) values (1, 'a'), (2, 'b')");
-        await run(await upgrade(snippets, schema), phase('start'));
+        await run(await upgrade(snippets), phase('start'));
 
-        const notices = await run(await upgrade(snippets, schema), phase('finish'));
+        const notices = await run(await upgrade(snippets), phase('finish'));
 
         expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
         expect(await constraints()).toEqual(['shop_customer_pkey: PRIMARY KEY (id)', 'uq_email: UNIQUE (email)']);
         expect(await indexes()).toEqual(['ix_email_note: btree (email, note)', 'shop_customer_pkey: UNIQUE btree (id)', 'uq_email: UNIQUE btree (email)']);
+    });
+
+    // M7.21-AC-15, question 151 (e): a release renames a column with an index, a later release drops the index, and a database jumps over both.
+    describe('and a later release that drops what the column had', () => {
+        const LATER = { ...DESCRIBED, '20260303-0900-b': ['parts:',
+            '  - index:', '      do: drop index ix_shop_customer_mail',
+            '  - unique:', '      native:', '        postgresql: alter table shop_customer drop constraint uq_note_mail'] };
+        const inFinish = { ...LATER, '20260303-0900-b': LATER['20260303-0900-b'].flatMap(line => (/do:|postgresql:/.test(line) ? [line, '      phase: finish'] : [line])) };
+        const AFTER = {
+            constraints: ['shop_customer_pkey: PRIMARY KEY (id)', 'uq_shop_customer_mail: UNIQUE (email)'],
+            indexes: ['ix_shop_customer_note: btree (note) INCLUDE (email) WHERE (id > 0)'],
+        };
+        const now = async () => ({ constraints: await constraints(), indexes: (await indexes()).filter(each => !/pkey|uq_/.test(each)) });
+
+        test('in one go: the rename gives the new column the index and the constraint, and the later parts drop them', async () => {
+            await finishedBefore();
+
+            const notices = await run(await upgrade(LATER));
+
+            expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+            expect(await now()).toEqual(AFTER);
+        });
+
+        test('in two phases: the later parts drop those of the old column at start, and the phase finish does not give the new column what was dropped', async () => {
+            await finishedBefore();
+            await run(await upgrade(LATER), phase('start'));
+            // Between the phases the new column has its own under names of MIG-Ace, and the old column has lost the two.
+            expect((await constraints()).filter(each => !/^mig_n_/.test(each))).toEqual(['shop_customer_pkey: PRIMARY KEY (id)', 'uq_shop_customer_mail: UNIQUE (mail)']);
+
+            const notices = await run(await upgrade(LATER), phase('finish'));
+
+            expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+            expect(await now()).toEqual(AFTER);
+            expect(await rows("select count(*)::integer as left_behind from pg_class where relnamespace = current_schema()::regnamespace and relname like 'mig\\_n\\_%'")).toEqual([{ left_behind: 0 }]);
+        });
+
+        test('in two phases, with the later parts in the phase finish: they drop what the rename has just given its names', async () => {
+            await finishedBefore();
+            await run(await upgrade(inFinish), phase('start'));
+
+            const notices = await run(await upgrade(inFinish), phase('finish'));
+
+            expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+            expect(await now()).toEqual(AFTER);
+        });
+
+        test('an index that the description adds and the old column never had is kept: nobody dropped it', async () => {
+            const more = { ...BEFORE, '20260302-0900-a': [...DESCRIBED['20260302-0900-a'], '        - create index ix_new_for_email on shop_customer (email, id)'] };
+            await finishedBefore();
+            await run(await upgrade(more), phase('start'));
+
+            await run(await upgrade(more), phase('finish'));
+
+            expect(await indexes()).toContain('ix_new_for_email: btree (email, id)');
+        });
     });
 
     test('keeps a sequence that gives the old column its values: it belongs to the new column afterwards', async () => {
@@ -252,7 +330,7 @@ describe('The rename of a column with more to it', () => {
     test('gives the new column the collation of the old one', async () => {
         await finishedBefore('create table shop_customer (id bigint primary key, mail varchar(100) collate "C", note text)');
 
-        await run(await upgrade(), phase('start'));
+        await run(await upgrade(RENAME), phase('start'));
 
         expect(await rows("select a.attname, c.collname from pg_attribute a join pg_collation c on c.oid = a.attcollation where a.attrelid = 'shop_customer'::regclass and a.attname in ('mail', 'email') order by a.attname"))
             .toEqual([{ attname: 'email', collname: 'C' }, { attname: 'mail', collname: 'C' }]);
@@ -280,7 +358,7 @@ describe('The rename of a column with more to it', () => {
             "insert into shop_customer (id, mail, note) select n, 'customer ' || n, repeat('x', 100) from generate_series(1, 20000) as n");
         expect((await rows("select pg_relation_size('shop_customer') / current_setting('block_size')::bigint as blocks"))[0].blocks).toBeGreaterThan(128);
 
-        await run(await upgrade(), phase('start'));
+        await run(await upgrade(RENAME), phase('start'));
 
         expect(await differing()).toBe(0);
         expect(Number((await rows('select count(distinct xmin::text)::integer as transactions from shop_customer'))[0].transactions)).toBeGreaterThan(2);
@@ -292,7 +370,7 @@ describe('The rename of a column with more to it', () => {
             "insert into shop_customer (id, mail, note) select n, 'c' || n, repeat('x', 100) from generate_series(1, 20000) as n", "insert into shop_customer (id, mail) values (150000, 'high')");
         expect((await rows("select pg_relation_size('shop_customer_low') / current_setting('block_size')::bigint as blocks"))[0].blocks).toBeGreaterThan(128);
 
-        await run(await upgrade(RENAME, ''), phase('start'));
+        await run(await upgrade(RENAME), phase('start'));
 
         expect(await differing()).toBe(0);
         expect(await rows('select count(*)::integer as rows from shop_customer where email is not null')).toEqual([{ rows: 20001 }]);
@@ -304,7 +382,7 @@ describe('The rename of a column that may be empty', () => {
 
     test('leaves the new column one that may be empty, and takes an empty value from either version', async () => {
         await finishedBefore(...NULLABLE);
-        await run(await upgrade(), phase('start'));
+        await run(await upgrade(RENAME), phase('start'));
 
         await exec('update shop_customer set mail = null where id = 1');
         await exec("update shop_customer set email = 'b@example.org' where id = 2");
@@ -351,29 +429,98 @@ describe('A rename that a rolling upgrade cannot make by way of a second column'
         expect(await ownObjects()).toEqual([]);
     });
 
-    // M7.17-AC-11
-    test('stops at a column that a check constraint uses, names the constraint and says how the author does it by hand', async () => {
-        expect(await refusal(["create table shop_customer (id bigint primary key, mail text constraint ck_mail check (mail <> ''), note text, constraint ck_both check (mail <> note))"], 'mail', 'email'))
-            .toBe('column-rename shop_customer.mail to email: a check constraint uses the column: ck_both, ck_mail. MIG-Ace does not write its condition again with another name in it. '
-                + 'By hand: a part before this one adds the column email with the type of mail, another one adds the constraint for it, and this rename takes the column that is there.');
+    // M7.21-AC-14
+    test('stops when the description gives the new column another type than the old one has: that waits for a conversion of the values', async () => {
+        await finishedBefore('create table shop_customer (id bigint primary key, mail varchar(100), note text)', "insert into shop_customer (id, mail) values (1, 'a')");
+        const snippets = { ...BEFORE, '20260302-0900-a': [...RENAME['20260302-0900-a'], '      new-column:', '        - alter table shop_customer add column email varchar(200)'] };
+
+        const { error } = await runFailing(await upgrade(snippets), phase('start'));
+
+        expect(error.replace(/^.*?: column-rename/, 'column-rename')).toBe('column-rename shop_customer.mail to email: "new-column" gives the column the type character varying(200), and mail has the type character varying(100). '
+            + 'A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own.');
         expect(await columns()).toEqual(['id not null', 'mail', 'note', 'r']);
+        expect(await rows("select count(*)::integer as left_behind from pg_type where typname = 'migace_described'")).toEqual([{ left_behind: 0 }]);
+        // The same where no older version runs: the plain rename is taken back with the statement that stops.
+        await empty('create table shop_customer (id bigint primary key, mail varchar(100), note text)');
+        expect((await runFailing(await scriptWith(snippets))).error).toContain('"new-column" gives the column the type character varying(200), and mail has the type character varying(100).');
+    });
+});
+
+// M7.21-AC-13
+describe('The rename of a column with a check constraint and an index that computes something', () => {
+    const TABLES_WITH_MORE = [
+        "create table shop_customer (id bigint primary key, mail varchar(100) not null, note text, constraint ck_mail check (mail <> ''), constraint ck_both check (mail <> note))",
+        'create index ix_lower on shop_customer (lower(mail))',
+        "create index ix_some on shop_customer (note) where mail <> 'x'",
+        "insert into shop_customer (id, mail) values (1, 'A@example.org'), (2, 'b@example.org')",
+    ];
+    const WITH_MORE = { ...BEFORE, '20260302-0900-a': [...RENAME['20260302-0900-a'],
+        '      new-column:',
+        "        - alter table shop_customer add column email varchar(100) not null check (email <> '-')",
+        "        - alter table shop_customer add constraint ck_mail check (email <> '')",
+        '        - alter table shop_customer add constraint ck_both check (email <> note)',
+        '        - postgresql: create index ix_lower on shop_customer (lower(email))',
+        "        - postgresql: create index ix_some on shop_customer (note) where email <> 'x'",
+    ] };
+    const AFTER = {
+        columns: ['id not null', 'note', 'r', 'email not null'],
+        constraints: ["ck_both: CHECK (((email)::text <> note))", "ck_mail: CHECK (((email)::text <> ''::text))", "shop_customer_email_check: CHECK (((email)::text <> '-'::text))", 'shop_customer_pkey: PRIMARY KEY (id)'],
+        indexes: ['ix_lower: btree (lower((email)::text))', "ix_some: btree (note) WHERE ((email)::text <> 'x'::text)"],
+    };
+    const now = async () => ({ columns: await columns(), constraints: await constraints(), indexes: (await indexes()).filter(each => !/pkey/.test(each)) });
+
+    test('builds them as the part says: at start under names of MIG-Ace with the rows checked behind the copy, at finish under their names', async () => {
+        await finishedBefore(...TABLES_WITH_MORE);
+
+        const started = await run(await upgrade(WITH_MORE), phase('start'));
+
+        expect(started.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect((await constraints()).filter(each => /^mig_n_/.test(each)).map(each => each.replace(/^mig_n_[0-9a-f]{24}: /, '')).sort())
+            .toEqual(["CHECK (((email)::text <> ''::text))", "CHECK (((email)::text <> '-'::text))", 'CHECK (((email)::text <> note))']);
+        expect(await rows("select count(*)::integer as unchecked from pg_constraint where conrelid = 'shop_customer'::regclass and not convalidated")).toEqual([{ unchecked: 0 }]);
+        // A row of the older version is held to the check constraints of the new column too.
+        await expect(exec("insert into shop_customer (id, mail) values (3, '-')")).rejects.toThrow(/violates check constraint "mig_n_/);
+
+        await run(await upgrade(WITH_MORE), phase('finish'));
+
+        expect(await now()).toEqual(AFTER);
     });
 
-    // M7.17-AC-11
-    test('stops at a column that an index uses in an expression or in its condition, and not at one that an index only has among its columns', async () => {
-        const table = 'create table shop_customer (id bigint primary key, mail text, note text)';
-        const BY_HAND = 'MIG-Ace does not write that again with another name in it. '
-            + 'By hand: a part before this one adds the column email with the type of mail, another one creates the index for it, and this rename takes the column that is there.';
+    test('leaves the same where no older version runs: the plain rename, and what the description names beside it', async () => {
+        await empty(...TABLES_WITH_MORE);
 
-        expect(await refusal([table, 'create index ix_lower on shop_customer (lower(mail))'], 'mail', 'email'))
-            .toBe(`column-rename shop_customer.mail to email: an index uses the column in an expression or in its condition: ix_lower. ${BY_HAND}`);
-        expect(await refusal([table, "create index ix_some on shop_customer (note) where mail <> ''", 'create index ix_plain on shop_customer (mail) where id > 5'], 'mail', 'email'))
-            .toBe(`column-rename shop_customer.mail to email: an index uses the column in an expression or in its condition: ix_some. ${BY_HAND}`);
+        await run(await scriptWith(WITH_MORE));
+
+        expect(await now()).toEqual({ ...AFTER, columns: ['id not null', 'email not null', 'note', 'r'] });
+    });
+
+    // M7.21-AC-14, M7.21-AC-15
+    test('a description that says less than the old column has leaves less: the part decides, in both forms', async () => {
+        const less = { ...BEFORE, '20260302-0900-a': [...RENAME['20260302-0900-a'], '      new-column:', "        - alter table shop_customer add column email varchar(100) default 'new'",
+            '        - postgresql: create index ix_lower on shop_customer (lower(email))'] };
+        const after = { constraints: ['shop_customer_pkey: PRIMARY KEY (id)'], indexes: ['ix_lower: btree (lower((email)::text))'] };
+        await finishedBefore(...TABLES_WITH_MORE);
+
+        await run(await upgrade(less));
+
+        expect(await now()).toEqual({ ...after, columns: ['id not null', 'note', 'r', "email default 'new'::character varying"] });
+        await empty(...TABLES_WITH_MORE);
+        await run(await scriptWith(less));
+        expect(await now()).toEqual({ ...after, columns: ['id not null', "email default 'new'::character varying", 'note', 'r'] });
+    });
+
+    test('without a description the column is built alone, and what the old one had is gone after finish', async () => {
+        await finishedBefore(...TABLES_WITH_MORE);
+
+        const notices = await run(await upgrade(RENAME));
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await now()).toEqual({ columns: ['id not null', 'note', 'r', 'email not null'], constraints: ['shop_customer_pkey: PRIMARY KEY (id)'], indexes: [] });
     });
 });
 
 // M7.17-AC-11
-describe('The rename of a column whose check constraint and computed index the author made by hand', () => {
+describe('The rename of a column whose new column the author added before, with its check constraint and its computed index', () => {
     const TABLES_WITH_MORE = [
         "create table shop_customer (id bigint primary key, mail varchar(100) not null, note text, constraint ck_mail check (mail <> ''))",
         'create index ix_lower on shop_customer (lower(mail))',
@@ -393,28 +540,18 @@ describe('The rename of a column whose check constraint and computed index the a
     test('takes the column that is there: it gets the trigger, the values and the mandatory rule, and the phase finish leaves what the author made', async () => {
         await finishedBefore(...TABLES_WITH_MORE);
 
-        const started = await run(await upgrade(BY_HAND, ''), phase('start'));
+        const started = await run(await upgrade(BY_HAND), phase('start'));
 
         expect(started.filter(notice => /FAILED/.test(notice))).toEqual([]);
         expect(await columns()).toEqual(['id not null', 'mail not null', 'note', 'r', 'email not null']);
         expect(await rows('select id, email from shop_customer order by id')).toEqual([{ id: 1, email: 'A@example.org' }, { id: 2, email: 'b@example.org' }]);
         await exec("insert into shop_customer (id, mail) values (3, 'c@example.org')");
 
-        await run(await upgrade(BY_HAND, ''), phase('finish'));
+        await run(await upgrade(BY_HAND), phase('finish'));
 
         expect(await columns()).toEqual(['id not null', 'note', 'r', 'email not null']);
         expect(await constraints()).toEqual(["ck_email: CHECK (((email)::text <> ''::text))", 'shop_customer_pkey: PRIMARY KEY (id)']);
         expect((await indexes()).filter(each => !/pkey/.test(each))).toEqual(['ix_email_lower: btree (lower((email)::text))']);
         expect(await rows('select email from shop_customer where id = 3')).toEqual([{ email: 'c@example.org' }]);
-    });
-
-    test('still stops when the author added the column and not what the old one has: the constraint, or the index', async () => {
-        const failure = async (snippets: Record<string, string[]>) => (await runFailing(await upgrade(snippets, ''), phase('start'))).error;
-
-        await finishedBefore(...TABLES_WITH_MORE);
-        expect(await failure({ ...BEFORE, '20260302-0900-a': BY_HAND['20260302-0900-a'].filter(line => !/check/.test(line)) })).toContain('a check constraint uses the column: ck_mail.');
-        await finishedBefore(...TABLES_WITH_MORE);
-        expect(await failure({ ...BEFORE, '20260302-0900-a': BY_HAND['20260302-0900-a'].filter(line => !/index|native|postgresql:/.test(line)) }))
-            .toContain('an index uses the column in an expression or in its condition: ix_lower.');
     });
 });

@@ -53,9 +53,14 @@ describe('YAML schema: what it describes', () => {
             'migration', 'repair', 'uid', 'doc', 'let', 'parts', 'testdata', 'testdata-before', 'changed', 'retired', 'former-names', 'requires-downtime',
         ]);
         expect(Object.keys(partBody)).toEqual([
-            'do', ...ACTIONS.map(action => action.name), 'insert', 'upsert', 'native', 'stop', 'when', 'verify-before', 'verify-after',
+            'do', ...ACTIONS.map(action => action.name), 'insert', 'upsert', 'native', 'new-column', 'stop', 'when', 'verify-before', 'verify-after',
             'batch', 'expect-rows', 'phase', 'todo', 'retired', 'former-names', 'doc',
         ]);
+        // M7.21-AC-09: a list whose items are statements, or the SQL of a database under its name.
+        expect(partBody['new-column']).toMatchObject({
+            type: 'array', description: expect.stringMatching(/^What the new column of a `column-rename` has, as a list of statements/),
+            items: { anyOf: [{ type: 'string' }, { type: 'object', additionalProperties: { type: 'string' }, minProperties: 1, maxProperties: 1 }] },
+        });
         // M5.6-AC-01
         expect(partBody.doc).toMatchObject({ type: 'string', description: expect.stringMatching(/^What the snippet or the part is for/) });
         // M7.1-AC-18: the quick fix writes `changed:` without a text, and the guard asks for the reason.

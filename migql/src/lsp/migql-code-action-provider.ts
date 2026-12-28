@@ -1,15 +1,16 @@
 import { AstUtils, CstUtils, type LangiumDocument } from 'langium';
 import { actionForStatement } from '../actions/from-statement.js';
-import { type DoEntry, isChangedEntry, isDocEntry, isDoEntry, isNameEntry, isPart, isUidEntry, type Snippet } from '../generated/ast.js';
+import { type DoEntry, isActionEntry, isChangedEntry, isDocEntry, isDoEntry, isNameEntry, isPart, isUidEntry, type Snippet } from '../generated/ast.js';
 import type { CodeActionProvider } from 'langium/lsp';
 import type { CodeAction, CodeActionParams, Command, Diagnostic, SnippetTextEdit, TextEdit } from 'vscode-languageserver';
 import type { MigqlServices } from '../migql-module.js';
 import { CodeActionKind } from 'vscode-languageserver';
-import { LITERAL_BLOCK_ADVICE } from '../lexer/migql-lexer.js';
+import { LITERAL_BLOCK_ADVICE, LITERAL_BLOCK_ADVICE_OF_AN_ITEM } from '../lexer/migql-lexer.js';
 import { SNIPPET_WITHOUT_UID } from '../model/snippet.js';
 import { newUid } from '../model/uid.js';
 import { RELEASED_PART, type ReleaseGuard } from '../releases/project-guard.js';
 import { IssueCodes } from '../validation/migql-validator.js';
+import { RENAME_WITHOUT_DESCRIPTION } from '../validation/new-column.js';
 
 /**
  * The command of a quick fix that leaves something to write: the editor puts the cursor at the place.
@@ -140,6 +141,23 @@ export class MigqlCodeActionProvider implements CodeActionProvider {
         return { title: 'Move the part to the phase finish: add "phase: finish"', edit: { range: { start: { line, character: 0 }, end: { line, character: 0 } }, newText: `${indentation}phase: finish\n` } };
     }
 
+    /** The list `new-column` behind the action of a rename, with the items that the finding brings: what the column has before the part. */
+    private newColumnForRename(diagnostic: Diagnostic, document: LangiumDocument): Fix | undefined {
+        const items = (diagnostic.data as { newColumn?: unknown } | undefined)?.newColumn;
+        const root = document.parseResult.value.$cstNode!;
+        const entry = AstUtils.getContainerOfType(CstUtils.findLeafNodeAtOffset(root, document.textDocument.offsetAt(diagnostic.range.start))?.astNode, isActionEntry);
+        if (!entry?.$cstNode || !Array.isArray(items) || items.length === 0 || !items.every(item => typeof item === 'string')) {
+            return undefined;
+        }
+        const indentation = ' '.repeat(entry.$cstNode.range.start.character);
+        const written = [`${indentation}new-column:`, ...(items as string[]).flatMap(item => itemLines(item, `${indentation}  `))].join('\n');
+        // The entry ends on its last line, also when its parameters stand below it: the list comes on the line behind it.
+        const line = entry.$cstNode.range.end.line + 1;
+        const atEnd = line >= document.textDocument.lineCount;
+        const place = atEnd ? document.textDocument.positionAt(document.textDocument.getText().length) : { line, character: 0 };
+        return { title: 'Write what the new column has: add "new-column"', edit: { range: { start: place, end: place }, newText: atEnd ? `\n${written}` : `${written}\n` } };
+    }
+
     private fixesFor(diagnostic: Diagnostic, document: LangiumDocument): Fix[] {
         if (diagnostic.code === RELEASED_PART) {
             return [this.formerNameForPart(document), this.changedForSnippet(document)].filter(fix => fix !== undefined);
@@ -154,6 +172,9 @@ export class MigqlCodeActionProvider implements CodeActionProvider {
         if (typeof diagnostic.message === 'string' && diagnostic.message.endsWith(LITERAL_BLOCK_ADVICE)) {
             return { title: 'Move the value into a literal block', edit: intoLiteralBlock(line, text) };
         }
+        if (typeof diagnostic.message === 'string' && diagnostic.message.endsWith(LITERAL_BLOCK_ADVICE_OF_AN_ITEM)) {
+            return { title: 'Move the value into a literal block', edit: itemIntoLiteralBlock(line, text) };
+        }
         if (diagnostic.message === SNIPPET_WITHOUT_UID) {
             return this.uidForSnippet(document);
         }
@@ -162,6 +183,9 @@ export class MigqlCodeActionProvider implements CodeActionProvider {
         }
         if (diagnostic.code === IssueCodes.StartPartMayBreakOlder) {
             return this.phaseFinishForPart(diagnostic, document);
+        }
+        if (diagnostic.code === RENAME_WITHOUT_DESCRIPTION) {
+            return this.newColumnForRename(diagnostic, document);
         }
         if (diagnostic.code === IssueCodes.PlaceholderWithoutTodo) {
             const indentation = /^\s*/.exec(text)![0];
@@ -174,11 +198,32 @@ export class MigqlCodeActionProvider implements CodeActionProvider {
     }
 }
 
+/** Whether YAML and MigQL read a value the same on the line of its key or of its dash. */
+const fitsOnLine = (value: string) => !/:(\s|$)|\s#/.test(value) && !/^[\s'"@`%[\]{},&*!>|?#-]/.test(value) && value.trim() === value && value !== '';
+
+/** An item of the list `new-column`: a statement, or the SQL of a database under its name. Either stands in a literal block where YAML would read its line another way. */
+function itemLines(item: string, indentation: string): string[] {
+    const native = /^([a-z]+): (.*)$/s.exec(item);
+    if (native) {
+        return fitsOnLine(native[2]) ? [`${indentation}- ${item}`] : [`${indentation}- ${native[1]}: |`, `${indentation}    ${native[2]}`];
+    }
+    return fitsOnLine(item) ? [`${indentation}- ${item}`] : [`${indentation}- |`, `${indentation}  ${item}`];
+}
+
 /** The lines of an action in the place of a `do` entry, indented like the entry. */
 function replaceEntry(entry: DoEntry, lines: string[]): TextEdit {
     const range = entry.$cstNode!.range;
     const indentation = ' '.repeat(range.start.character);
     return { range, newText: lines.map((line, index) => (index === 0 ? line : indentation + line)).join('\n') };
+}
+
+/** `- statement` becomes `- |` with the statement on the next line, indented below the dash. */
+function itemIntoLiteralBlock(line: number, text: string): TextEdit {
+    const dash = /^(\s*)-[ ]+/.exec(text)!;
+    return {
+        range: { start: { line, character: dash[0].length }, end: { line, character: text.length } },
+        newText: `|\n${' '.repeat(dash[1].length + 2)}${text.substring(dash[0].length).trimEnd()}`,
+    };
 }
 
 /** `key: value` becomes `key: |` with the value on the next line, indented below the key. */

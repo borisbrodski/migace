@@ -194,82 +194,183 @@ describe('column-rename in a project with rolling upgrades', () => {
         ]);
     });
 
-    // M7.17-AC-14, M7.17-AC-15
-    test('builds the indexes and the unique constraints that schema/ gives the new column behind the trigger and before the copy, each as a statement of its own', async () => {
+    // M7.21-AC-11
+    const DESCRIBED = [
+        ...RENAME,
+        'new-column:',
+        "  - alter table customer add column email varchar(255) not null default 'none' check (email <> '') unique",
+        '  - create index ix_customer_mail on customer (email, name)',
+        '  - alter table customer add constraint uq_customer_mail_name unique (name, email)',
+        "  - alter table customer add constraint ck_customer_mail check (email like '%@%')",
+        '  - postgresql: create unique index ix_customer_lower on customer (lower(email)) where email is not null',
+    ];
+    const described = async (options: CompileOptions, lines = DESCRIBED) => (await partOf(lines, options) as { steps: Array<{ sql: string, phase?: string, outsideTransaction: boolean, cleanup?: string }> }).steps;
+    const meanwhile = (sql: string) => sql.replace(/mig_n_[0-9a-f]{24}/g, 'mig_n_…');
+
+    test('with a description builds what the description says: the column with its type, then behind the trigger each index and constraint as a statement of its own, in the order of the list', async () => {
+        const steps = await described({ ha: true });
+
+        expect(steps[0].sql).toContain("execute format('alter table %s add column %I %s%s', 'customer'::regclass, 'email', 'varchar(255)', v_old.collation);");
+        // Behind the trigger, the names of the list that the table has already: the phase finish reads them from the comment of the function.
+        expect(steps[3].sql).toContain("execute format('comment on function %I() is %L', 'mig_sync_customer_mail',");
+        expect(steps[3].sql).toContain("from unnest(array['customer_email_check', 'customer_email_key', 'ix_customer_mail', 'uq_customer_mail_name', 'ck_customer_mail', 'ix_customer_lower']::text[]) as n where (exists");
+        expect(steps.slice(4, 12).map(step => ({ ...step, sql: meanwhile(step.sql), ...(step.cleanup ? { cleanup: meanwhile(step.cleanup) } : {}) }))).toEqual([
+            // What the line of the column says: its check, and the word unique.
+            { sql: "alter table customer add constraint mig_n_… check (email <> '') not valid", outsideTransaction: false },
+            { sql: 'create unique index concurrently if not exists mig_n_… on customer (email)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
+            { sql: 'alter table customer add constraint mig_n_… unique using index mig_n_…', outsideTransaction: false },
+            { sql: 'create index concurrently if not exists mig_n_… on customer (email, name)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
+            { sql: 'create unique index concurrently if not exists mig_n_… on customer (name, email)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
+            { sql: 'alter table customer add constraint mig_n_… unique using index mig_n_…', outsideTransaction: false },
+            { sql: "alter table customer add constraint mig_n_… check (email like '%@%') not valid", outsideTransaction: false },
+            { sql: 'create unique index concurrently if not exists mig_n_… on customer (lower(email)) where email is not null', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
+        ]);
+    });
+
+    test('with a description: behind the copy the check constraints are validated, and the mandatory rule comes in the four steps that hold no strong lock for long', async () => {
+        const steps = await described({ ha: true });
+
+        expect(steps).toHaveLength(22);
+        expect(firstOf(steps[13].sql)).toBe('update customer set email = mail');
+        expect(steps.slice(15, 21).map(step => meanwhile(step.sql))).toEqual([
+            'alter table customer validate constraint mig_n_…',
+            'alter table customer validate constraint mig_n_…',
+            'alter table customer add constraint mig_sync_customer_mail_set check (email is not null) not valid',
+            'alter table customer validate constraint mig_sync_customer_mail_set',
+            'alter table customer alter column email set not null',
+            'alter table customer drop constraint mig_sync_customer_mail_set',
+        ]);
+        expect(steps.map(step => step.phase ?? 'start')).toEqual([...Array.from({ length: 21 }, () => 'start'), 'finish']);
+    });
+
+    test('with a description: the phase finish sets the default that the description gives, and gives every index and constraint its name, unless a later part made it under that name', async () => {
+        const steps = await described({ ha: true });
+        const last = steps.at(-1)!.sql;
+        const [check, index] = [/constraint (mig_n_\w+) check \(email <> ''\)/.exec(steps[4].sql)![1], /exists (mig_n_\w+)/.exec(steps[7].sql)![1]];
+
+        expect(last).toContain("    alter table customer alter column email set default 'none';");
+        expect(last).not.toContain('pg_attrdef');
+        expect(last).toContain(`        alter index ${index} rename to ix_customer_mail;`);
+        expect(last).toContain(`        drop index ${index};`);
+        // M7.21-AC-15: what a later part dropped of the old column between the phases is not given to the new one.
+        expect(last).toContain("    v_dropped := array(select n from unnest(coalesce(obj_description('mig_sync_customer_mail()'::regprocedure, 'pg_proc'), '{}')::text[]) as n where not (exists");
+        expect(last).toContain("    if 'ix_customer_mail' = any(v_dropped) or to_regclass('ix_customer_mail') is not null then");
+        expect(last).toContain("    if 'ck_customer_mail' = any(v_dropped) or exists (select 1 from pg_constraint c where c.conrelid = 'customer'::regclass and c.conname = 'ck_customer_mail') then");
+        expect(last).toContain(`        alter table customer rename constraint ${check} to customer_email_check;`);
+        expect(last).toContain(`        alter table customer drop constraint ${check};`);
+        for (const name of ['customer_email_key', 'uq_customer_mail_name', 'ck_customer_mail', 'ix_customer_lower']) {
+            expect(last).toMatch(new RegExp(`rename (constraint mig_n_\\w+ )?to ${name};`));
+        }
+    });
+
+    test('with a description that gives no default and no mandatory rule: the default of the old column moves, and the new column may be empty', async () => {
+        const steps = await described({ ha: true }, [...RENAME, 'new-column:', '  - alter table customer add column email varchar(255)']);
+
+        expect(steps).toHaveLength(7);
+        expect(steps.at(-1)!.sql).toContain('select pg_get_expr(d.adbin, d.adrelid) into v_default from pg_attrdef d');
+        expect(steps.map(step => step.sql).join('\n')).not.toContain('set not null');
+    });
+
+    // M7.21-AC-14
+    test('with a description that gives another type than the old column has: the first step stops and says that another type waits for a conversion', async () => {
+        const [first] = await described({ ha: true });
+
+        expect(first.sql).toContain("execute 'create type pg_temp.migace_described as (described varchar(255))';");
+        expect(first.sql).toContain('if v_described <> v_old.type then');
+        expect(first.sql).toContain("raise exception 'column-rename customer.mail to email: \"new-column\" gives the column the type %, and mail has the type %. "
+            + 'A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own.\', v_described, v_old.type;');
+    });
+
+    // M7.21-AC-11
+    test('reads nothing from schema/: a rename without a description builds the column and no index, whatever schema/ gives the new column', async () => {
         const schemaFolder = `${folderWith({ 'schema/100-tables.sql': [
             'create table customer (id bigint primary key, email text constraint uq_customer_mail unique, name text);',
             'create index ix_customer_mail on customer (email, name);',
-            'create index ix_customer_lower on customer (lower(email));',
-            'create index ix_customer_name on customer (name);',
         ].join('\n') })}/schema`;
 
-        const steps = await stepsOf({ ha: true, schemaFolder });
-
-        const meanwhile = (sql: string) => sql.replace(/mig_n_[0-9a-f]{24}/g, 'mig_n_…');
-        expect(steps.slice(3, 6).map(step => ({ ...step, sql: meanwhile(step.sql), ...(step.cleanup ? { cleanup: meanwhile(step.cleanup) } : {}) }))).toEqual([
-            { sql: 'create index concurrently if not exists mig_n_… on customer (email, name)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
-            { sql: 'create unique index concurrently if not exists mig_n_… on customer (email)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
-            { sql: 'alter table customer add constraint mig_n_… unique using index mig_n_…', outsideTransaction: false },
-        ]);
-        expect(steps).toHaveLength(14);
-        expect(firstOf(steps[7].sql)).toBe('update customer set email = mail');
-        // The names between the phases follow from the names of schema/, and the phase finish gives those back.
-        const [index, constraint] = [/exists (mig_n_\w+)/.exec(steps[3].sql)![1], /exists (mig_n_\w+)/.exec(steps[4].sql)![1]];
-        expect(index).not.toBe(constraint);
-        expect(steps[13].sql).toContain(`        alter index ${index} rename to ix_customer_mail;`);
-        expect(steps[13].sql).toContain(`        alter table customer rename constraint ${constraint} to uq_customer_mail;`);
+        expect((await stepsOf({ ha: true, schemaFolder })).map(step => step.sql)).toEqual((await stepsOf({ ha: true })).map(step => step.sql));
+        expect((await described({ ha: true, schemaFolder })).map(step => step.sql)).toEqual((await described({ ha: true })).map(step => step.sql));
     });
 
-    // Found by the scenarios of M7.18: an old database runs the rename and the later snippet in one go, and the constraint existed already.
-    test('leaves an index or unique constraint of schema/ to a part behind the rename that creates it by its name, and builds one that a part before it created', async () => {
-        const schemaFolder = `${folderWith({ 'schema/100-tables.sql': [
-            'create table customer (id bigint primary key, email text, name text, constraint uq_customer_email unique (email), unique (email, name));',
-            'create index ix_customer_mail on customer (email);',
-            'create index ix_customer_email_name on customer (email, name);',
-        ].join('\n') })}/schema`;
-        const project = await loadProject(projectWith({
-            '20260301-0900-before': ['parts:', '  - index:', '      do: create index ix_customer_mail on customer (mail)'],
-            '20260302-0900-rename': ['parts:', `  - p:`, `      ${RENAME[0]}`, '  - later-in-the-snippet:', '      do: create index ix_customer_email_name on customer (email, name)'],
-            '20260303-0900-later': ['parts:', '  - unique:', '      do: alter table customer add constraint uq_customer_email unique (email)',
-                '  - without-a-name:', '      do: alter table customer add unique (email, name)',
-                '  - gone:', '      retired: Never mind.', '      do: create index ix_customer_mail on customer (email)'],
-        }));
+    // M7.21-AC-12
+    test('without a description is marked in the plan, for the proof and an editor to look at the column before it: in two phases only, and not in a snippet that no rolling upgrade runs', async () => {
+        const marked = async (lines: string[], options: CompileOptions) => (await partOf(lines, options) as { renameWithoutDescription?: unknown }).renameWithoutDescription;
 
-        const steps = (await compileProject(project, { ha: true, schemaFolder })).plan.snippets[1].parts[0].steps;
+        expect(await marked(RENAME, { ha: true })).toEqual({ table: 'customer', from: 'mail', to: 'email' });
+        expect(await marked(DESCRIBED, { ha: true })).toBeUndefined();
+        expect(await marked(RENAME, {})).toBeUndefined();
+        expect(await marked(RENAME, { ha: true, stopped: true })).toBeUndefined();
+        expect(await marked(RENAME, { ha: true, ranBeforeRolling: new Set(['UID7']) })).toEqual({ table: 'customer', from: 'mail', to: 'email' });
+        expect(await marked(RENAME, { ha: true, ranBeforeRolling: new Set(['UID1']) })).toBeUndefined();
+    });
 
-        // Only the index that a part before the rename created on the old column is the rename's: the others come with their parts.
-        expect(steps.filter(step => /^create /.test(step.sql) && step.outsideTransaction).map(step => step.sql.replace(/mig_n_[0-9a-f]{24}/, 'mig_n_…')))
-            .toEqual(['create index concurrently if not exists mig_n_… on customer (email)']);
-        expect(steps.at(-1)!.sql).toContain('rename to ix_customer_mail;');
-        expect(steps.at(-1)!.sql).not.toContain('uq_customer_email');
+    // M7.21-AC-13
+    test('no longer stops at a column that a check constraint or a computed index uses: the author writes them into the description', async () => {
+        const all = [...await stepsOf({ ha: true }), ...await described({ ha: true })].map(step => step.sql).join('\n');
+
+        expect(all).not.toContain('By hand');
+        expect(all).not.toContain('a check constraint uses the column');
+        expect(all).toContain('the column is in the primary key of the table');
+        expect(all).toContain('a foreign key of another table refers to the column');
+        expect(all).toContain('the column is an identity column or one that the database computes');
     });
 
     // M7.17-AC-12
-    test('warns about a unique constraint or index of schema/ with an option that the copy on an empty column does not keep, with the option that is lost', async () => {
-        const schemaFolder = `${folderWith({ 'schema/100-tables.sql': [
-            'create table customer (id bigint primary key, email text, name text, constraint uq_late unique (email) deferrable initially deferred, constraint uq_plain unique (email, name));',
-            'alter table customer add constraint uq_one_empty unique nulls not distinct (name, email) deferrable;',
-            'create unique index ux_one_empty on customer (email) nulls not distinct;',
-        ].join('\n') })}/schema`;
+    test('warns about a unique index of the description that is "nulls not distinct": it is built while the column is empty, as a plain unique index', async () => {
+        const lines = [...RENAME, 'new-column:', '  - alter table customer add column email text', '  - postgresql: create unique index ux_one_empty on customer (email) nulls not distinct'];
         const findingsOf = async (options: CompileOptions) =>
-            (await compileProject(await loadProject(projectWith({ '20260302-0900-a': ['parts:', '  - p:', `      ${RENAME[0]}`] })), { schemaFolder, ...options })).findings.map(each => each.text);
-        const WHY = 'The rename builds it for the new column while that column is empty, as a plain unique';
+            (await compileProject(await loadProject(projectWith({ '20260302-0900-a': ['parts:', '  - p:', ...lines.map(line => `      ${line}`)] })), options)).findings.map(each => each.text);
 
         expect(await findingsOf({ ha: true })).toEqual([
-            `20260302-0900-a.migql.yaml, part "p": the unique constraint uq_late of schema/ is deferrable. ${WHY} constraint: the option is lost. A part of the phase finish behind the rename can make the constraint again with it.`,
-            `20260302-0900-a.migql.yaml, part "p": the unique constraint uq_one_empty of schema/ is deferrable and nulls not distinct. ${WHY} constraint: the options are lost. A part of the phase finish behind the rename can make the constraint again with them.`,
-            `20260302-0900-a.migql.yaml, part "p": the unique index ux_one_empty of schema/ is nulls not distinct. ${WHY} index: the option is lost. A part of the phase finish behind the rename can make the index again with it.`,
+            '20260302-0900-a.migql.yaml, part "p": the unique index ux_one_empty of "new-column" is nulls not distinct. The rename builds it for the new column while that column is empty, '
+            + 'as a plain unique index: the option is lost. A part of the phase finish behind the rename can make the index again with it.',
         ]);
-        expect(await findingsOf({})).toEqual([]);
+        expect((await described({ ha: true }, lines))[4].sql).toMatch(/^create unique index concurrently if not exists mig_n_\w+ on customer \(email\)$/);
     });
 
-    test('carries the prefix of the ledger in the names between the phases, and quotes a name of schema/ that needs it', async () => {
-        const schemaFolder = `${folderWith({ 'schema/100-tables.sql': 'create index "Ix Mail" on customer (email);' })}/schema`;
+    test('refuses SQL of the database under "new-column" that is not one "create index" on the table of the rename', async () => {
+        const problemsOf = async (native: string) => (await partOf([...RENAME, 'new-column:', '  - alter table customer add column email text', `  - postgresql: ${native}`], { ha: true }) as { problems: string[] }).problems;
+        const WHAT = 'Under "new-column", SQL of the database is one "create index" on the table customer, such as one with an expression or a condition, '
+            + 'or one "alter table customer add constraint <name> check (…)", which MigQL cannot write.';
 
-        const steps = await stepsOf({ ha: true, ledgerPrefix: 'shop_', schemaFolder });
+        expect(await problemsOf('create index ix_book_email on book (lower(email))')).toEqual([`${WHAT} This one is on the table book.`]);
+        expect(await problemsOf('alter table customer add constraint x exclude (email with =)')).toEqual([`${WHAT} This one is another statement.`]);
+        expect(await problemsOf('create index ix_a on customer (lower(email)); create index ix_b on customer (upper(email))')).toEqual([`${WHAT} These are 2 statements.`]);
+        expect(await problemsOf('create index on customer (')).toEqual([expect.stringMatching(/^Under "new-column", PostgreSQL cannot read the SQL of the database: syntax error/)]);
+    });
 
-        expect(steps[3].sql).toMatch(/^create index concurrently if not exists shop_n_[0-9a-f]{24} on customer \(email\)$/);
+    // The steps of a rename are code of MIG-Ace. What the author wrote into the description is held to the rules of a part.
+    test('holds what the author wrote under "new-column" to the rule of every part: it calls the functions that come with PostgreSQL, and nothing else', async () => {
+        const problemsOf = async (options: CompileOptions, ...items: string[]) => (await partOf([...RENAME, 'new-column:', '  - alter table customer add column email text', ...items], options) as { problems?: string[] }).problems;
+        const CALLS = /^calls the function normalized, which PostgreSQL 18 does not have\. /;
+
+        expect(await problemsOf({ ha: true }, '  - postgresql: create index ix_customer_email_lower on customer (lower(email))')).toBeUndefined();
+        expect(await problemsOf({ ha: true }, '  - postgresql: create index ix_customer_email_normalized on customer (normalized(email))')).toEqual([expect.stringMatching(CALLS)]);
+        expect(await problemsOf({}, '  - postgresql: create index ix_customer_email_normalized on customer (normalized(email))')).toEqual([expect.stringMatching(CALLS)]);
+        // A check in MigQL is held to the functions of MigQL by its checks. One in the SQL of the database is held to the rule here.
+        expect(await problemsOf({ ha: true }, '  - postgresql: alter table customer add constraint ck_customer_email check (normalized(email) = email)')).toEqual([expect.stringMatching(CALLS)]);
+        expect(await problemsOf({ ha: true }, "  - postgresql: alter table customer add constraint ck_customer_email check (lower(email) = email)")).toBeUndefined();
+    });
+
+    test('carries the prefix of the ledger in the names between the phases, and quotes a name of the description that needs it', async () => {
+        const steps = await described({ ha: true, ledgerPrefix: 'shop_' }, [...RENAME, 'new-column:', '  - alter table customer add column email text', '  - create index "Ix Mail" on customer (email)']);
+
+        expect(steps[4].sql).toMatch(/^create index concurrently if not exists shop_n_[0-9a-f]{24} on customer \(email\)$/);
         expect(steps.at(-1)!.sql).toMatch(/alter index shop_n_[0-9a-f]{24} rename to "Ix Mail";/);
+    });
+
+    // M7.21-AC-09: the part says what the new column has, in every form of the rename.
+    test('with a description and without rolling upgrades: the one statement, and a second one that leaves the column with what the description says and nothing else', async () => {
+        const steps = await described({});
+
+        expect(steps).toHaveLength(2);
+        expect(steps[0]).toEqual({ sql: 'alter table customer rename column mail to email', outsideTransaction: false });
+        expect(steps[1].sql).toContain("and c.conname <> all(array['customer_email_check', 'customer_email_key', 'uq_customer_mail_name', 'ck_customer_mail']::name[])");
+        expect(steps[1].sql).toContain("and c.relname <> all(array['ix_customer_mail', 'ix_customer_lower']::name[])");
+        expect(steps[1].sql).toContain("    if to_regclass('ix_customer_mail') is null then\n        create index ix_customer_mail on customer (email, name);\n    end if;");
+        expect(steps[1].sql).toContain("        alter table customer add constraint ck_customer_mail check (email like '%@%');");
+        expect(steps[1].sql).toContain("    alter table customer alter column email set default 'none';");
+        expect(steps[1].sql).toContain('    alter table customer alter column email set not null;');
     });
 
     // The rows are checked behind the copy, under a lock that lets everybody write: at first the key only holds for new rows.

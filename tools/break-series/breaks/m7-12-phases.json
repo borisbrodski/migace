@@ -256,7 +256,7 @@
     {
       "name": "rename: the rules for an author judge the steps of MIG-Ace",
       "file": "migql/generators/postgresql/plan.ts",
-      "text": "problems.push(...(ownCode ? [] : problemsOfCompiled(compiled, objects, version)).map(problem => at(place, problem)));",
+      "text": "problems.push(...problemsOfCompiled(writtenByTheAuthor(part, compiled), objects, version).map(problem => at(place, problem)));",
       "replacement": "problems.push(...problemsOfCompiled(compiled, objects, version).map(problem => at(place, problem)));",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
@@ -368,8 +368,8 @@
     {
       "name": "rename: the collation is not copied",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `        execute format('alter table %s add column %I %s%s', ${relation}, ${text(to)}, v_old.type, v_old.collation);`,",
-      "replacement": "            `        execute format('alter table %s add column %I %s', ${relation}, ${text(to)}, v_old.type);`,",
+      "text": "${described ? text(described.type) : 'v_old.type'}, v_old.collation);`,",
+      "replacement": "${described ? text(described.type) : 'v_old.type'}, '''');`,",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
@@ -396,7 +396,7 @@
     {
       "name": "finish: the indexes keep the names between the phases",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "                    `        alter index ${meanwhile(index.name)} rename to ${name(index.name)};`,",
+      "text": "                    `        alter index ${meanwhile(each.name)} rename to ${name(each.name)};`,",
       "replacement": "                    '        null;',",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },

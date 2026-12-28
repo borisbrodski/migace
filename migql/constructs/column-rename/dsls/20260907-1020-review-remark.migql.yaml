@@ -1,0 +1,11 @@
+migration: 20260907-1020-review-remark
+
+parts:
+  - rename:
+      column-rename: { table: review, from: review_text, to: remark }
+      new-column:
+        - alter table review add column remark varchar(2000) not null default ''
+        - create index ix_review_remark on review (remark)
+        - alter table review add constraint uq_review_book_remark unique (book_id, remark)
+        - alter table review add constraint ck_review_remark check (remark <> '-')
+        - postgresql: create index ix_review_remark_lower on review (lower(remark)) where stars > 3

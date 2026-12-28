@@ -84,6 +84,19 @@ You do not write a condition for this. The action already says what you want.
 
 In an upgrade that stops the application, this is a plain rename. In an upgrade with the phases `start` and `finish`, MIG-Ace keeps both names working until the old version is gone. See [Zero-downtime changes](/docs/zero-downtime/).
 
+A column is more than its name. Under `new-column` the part says what the column has under its new name, as the statements that you would write for a new column:
+
+```yaml
+  - rename-mail:
+      column-rename: { table: customer, from: mail, to: email }
+      new-column:
+        - alter table customer add column email varchar(255) not null
+        - create index ix_customer_email on customer (email)
+        - alter table customer add constraint uq_customer_email unique (email)
+```
+
+The first statement adds the column, with the type of the old one. Every other one is an index or a constraint of the table that names the new column. An index or a check that MigQL cannot write stands in the SQL of your database: `- postgresql: create index … (lower(email))`. After the part the column has what the list says, with rolling upgrades and without them. `mig make` writes the list for you. See [The part says what the new column has](/docs/zero-downtime/#the-part-says-what-the-new-column-has).
+
 A change of case only, such as `key` to `Key`, is an ordinary rename.
 
 ### `column-set-not-null`

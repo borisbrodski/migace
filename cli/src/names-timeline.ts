@@ -56,6 +56,8 @@ function runOf(snippet: SnippetOfTimeline, part: SnippetPart, mode: Mode, option
         steps: steps.map(step => ({ sql: step.sql, ...(step.columns ? { columns: step.columns } : {}), ...(step.strings ? { strings: step.strings } : {}) })),
         ...(compiled.when ? { when: compiled.when.sql } : {}),
         ...(complete && snippet.uid ? { ran: { uid: snippet.uid, part: compiled.name } } : {}),
+        // A rename that says nothing about its new column: the table before its first step says what would be lost.
+        ...(compiled.renameWithoutDescription && steps[0] === compiled.steps[0] ? { model: compiled.renameWithoutDescription.table } : {}),
     };
 }
 

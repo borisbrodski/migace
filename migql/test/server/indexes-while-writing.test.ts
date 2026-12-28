@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { fingerprintOf, LIMITS } from '@openbrod/migace-postgresql';
-import { folderWith } from '../plan/project-folder.js';
 import { emptyLedgerScript, scriptWith } from '../script/support.js';
 import { useServer } from './support.js';
 
@@ -16,15 +15,13 @@ const tableWith = (rows: number) => [
     'create index ix_shop_book_title_note on shop_book (title, note)',
     'alter table shop_book add constraint uq_shop_book_title unique (title)',
 ];
-/** The schema that the application expects after the rename: the same index and constraint, on the new name. */
-const SCHEMA = [
-    'create table shop_book (id bigint primary key, name text not null, note text, r integer);',
-    'create index ix_shop_book_title_note on shop_book (name, note);',
-    'alter table shop_book add constraint uq_shop_book_title unique (name);',
-].join('\n');
-
 const BEFORE = { '20260301-0900-r': ['parts:', '  - p:', '      do: alter table shop_book add column r integer'] };
-const RENAME = { ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: shop_book, from: title, to: name }'] };
+/** The rename says what the new column has: the same index and constraint, with the new name in them. */
+const RENAME = { ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: shop_book, from: title, to: name }',
+    '      new-column:',
+    '        - alter table shop_book add column name text not null',
+    '        - create index ix_shop_book_title_note on shop_book (name, note)',
+    '        - alter table shop_book add constraint uq_shop_book_title unique (name)'] };
 /** An index of the author, in a part of the phase start. */
 const INDEX = { ...BEFORE, '20260302-0900-a': ['parts:', '  - index:', '      do: create index ix_shop_book_note on shop_book (note, title)'] };
 
@@ -51,8 +48,7 @@ async function shopWith(rows: number, snippets: Record<string, string[]> = RENAM
     await client.end();
     const before = await scriptWith(BEFORE, { ha: true });
     await run(database, before);
-    const schemaFolder = `${folderWith({ 'schema/100-tables.sql': SCHEMA })}/schema`;
-    return { database, upgrade: await scriptWith(snippets, { ha: true, compatible: [fingerprintOf(before)!], schemaFolder }) };
+    return { database, upgrade: await scriptWith(snippets, { ha: true, compatible: [fingerprintOf(before)!] }) };
 }
 
 /**
@@ -246,12 +242,12 @@ describe('An index of a rename whose build is broken in the middle', () => {
 
         const again = await run(database, upgrade, { phase: 'start' });
 
-        // The three steps before the index are done; the run makes the index and the ten steps behind it, up to the end of the phase.
+        // The four steps before the index are done: the column, the function, the trigger, and the note of the names. The run makes the index and the steps behind it, up to the end of the phase.
         // M7.19-AC-06: the session of the first run was ended by the server, so that run could not say that it ended.
         expect(again).toEqual(['The run before this one ended without a word: its session was lost, its process was stopped, or it failed where it could record nothing. This run goes on where it stopped.',
             '20260301-0900-r, part p: already done', 'Done: 10 steps ran.']);
         expect((await rows(database, ofTheRename)).map(row => row.indisvalid)).toEqual([true, true]);
-        expect((await rows(database, "select state from mig_part_run where part = 'rename' and step = 4 order by id")).map(row => row.state)).toEqual(['abandoned', 'done']);
+        expect((await rows(database, "select state from mig_part_run where part = 'rename' and step = 5 order by id")).map(row => row.state)).toEqual(['abandoned', 'done']);
         expect(await rows(database, 'select count(*)::integer as differing from shop_book where name is distinct from title')).toEqual([{ differing: 0 }]);
     });
 });

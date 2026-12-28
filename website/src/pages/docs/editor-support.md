@@ -106,6 +106,8 @@ the phase finish.
 
 These are hints, and only the editor gives them. The [proof](/docs/zero-downtime/) of `mig test` decides. The drop of a column and the action `column-rename` get no such hint: MIG-Ace spreads them over the two phases itself.
 
+One finding about a start part is an error, with full support: a `column-rename` without the list `new-column`, for a column that has an index or a constraint when the run reaches the part. In a rolling upgrade the rename builds the column a second time, with what the part says and nothing else, so the index would be gone after the finish phase. The editor knows what the column has, and a quick fix writes the list. `mig test` fails for the same reason, with the same text. See [The part says what the new column has](/docs/zero-downtime/#the-part-says-what-the-new-column-has).
+
 Where MIG-Ace generates something else than the part says, the editor tells you so, as an information at the operation: at `column-rename`, at the drop of a column, and at a `create index` or a unique constraint in a start part, whose index is built with `concurrently`. The text says what is generated and why. `mig compile` prints the same once for a part, as a note; see [What MIG-Ace generates instead](/docs/zero-downtime/#what-mig-ace-generates-instead).
 
 ## Quick fixes
@@ -114,6 +116,7 @@ Where MIG-Ace generates something else than the part says, the editor tells you 
 - Keep the released name of a part that you renamed: `former-names`. Then the snippet is as it was released, and needs no `changed:`.
 - Give a snippet its `uid`.
 - Move a part to the phase `finish`, at a hint for rolling upgrades.
+- Write what the new column of a `column-rename` has: the list `new-column`, from what the column has before the part.
 - Add a missing `testdata` entry with all columns listed.
 - Name an unnamed constraint or index.
 - Move a PostgreSQL-specific statement to a `native` part.

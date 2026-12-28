@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { closeNames, type Database, type DatabaseProvider, type SchemaNames, type SchemaObjects } from '@openbrod/migace-core';
-import { partsOfSnippet, readReleases, type SnippetPart, statementsOf } from '@openbrod/migace-migql';
+import { partsOfSnippet, readReleases, RENAME_WITHOUT_DESCRIPTION, type SnippetPart, statementsOf } from '@openbrod/migace-migql';
 import {
     copyLine, doneParts, hasLedger, loadStatements, type MissingName, openForNames, psqlCommand, runParts, StatementFailed, statesOfParts, withoutRestrict,
 } from '@openbrod/migace-postgresql';
@@ -11,7 +11,9 @@ import { UsageError } from './errors.js';
 import type { ProjectsOfAnEditor } from './ls-findings.js';
 import { partsBefore, partsBehind, partsOfEdited, type SnippetOfTimeline, type TimelineOptions } from './names-timeline.js';
 import { keyOf, SchemaStates } from './schema-states.js';
-import { compileOptionsOf } from './project.js';
+import { haOf, ranBeforeRolling } from './ha.js';
+import { compileOptionsOf, type Project } from './project.js';
+import { descriptionFor } from './rename-description.js';
 import { findProject } from './settings.js';
 import { type Baseline, findBaselines } from './test-command.js';
 
@@ -23,12 +25,14 @@ const STATE_FORMAT = 2;
 
 type Range = { start: { line: number, character: number }, end: { line: number, character: number } };
 
-/** A finding about names as an editor takes it. 1 is an error, 3 a note. */
+/** A finding about names as an editor takes it. 1 is an error, 3 a note. `code` and `data` are for a quick fix. */
 export interface NameFinding {
     range: Range;
     severity: 1 | 3;
     message: string;
     source: 'MIG-Ace names';
+    code?: string;
+    data?: unknown;
 }
 
 /**
@@ -245,9 +249,11 @@ export class NamesOfAnEditor {
         const prefix = project.settings.get<string>('ledger.prefix');
         const ha = project.settings.get<boolean>('ha.enabled');
         const releases = readReleases(project.releases).set.files;
+        // The snippets that no rolling upgrade runs: the HA baseline has them. Where the project cannot say, every snippet counts as one that may run.
+        const noRollingUpgrade = snippetsBeforeRolling(project);
         const snippets: Array<SnippetOfTimeline & { file: string }> = [];
         for (const source of loaded.snippets.filter(each => !each.archived)) {
-            const compiled = await partsOfSnippet(source, loaded.problems, compileOptionsOf(project));
+            const compiled = await partsOfSnippet(source, loaded.problems, { ...compileOptionsOf(project), ranBeforeRolling: noRollingUpgrade });
             snippets.push({ ...compiled, file: source.file, release: releases.find(release => release.snippets.has(compiled.uid ?? ''))?.release });
         }
         return { project, baseline, prefix, ha, releases, snippets, migrations, target: snippets.find(each => each.file === relative)! };
@@ -398,6 +404,17 @@ export class NamesOfAnEditor {
                 ...(failure?.missing ? [missing(part, failure.missing, run.before[place], text, run.objects[place])] : failure ? [note(part, `This part fails in the database of the editor: ${failure.message}`)] : []),
             ];
         });
+        // M7.21: a rename in two phases builds its column from what its part says. What the column has before the part, and the part does not say, would be lost.
+        for (const { part: place, table } of run.models) {
+            const each = edited[place];
+            const part = each.index === undefined ? undefined : target.parts[each.index];
+            const rename = part?.compiled?.renameWithoutDescription;
+            const missing = rename && table ? await descriptionFor(table, rename) : undefined;
+            if (part && missing) {
+                findings.push({ range: actionOf(part, text), severity: 1, message: missing.message, source: 'MIG-Ace names', code: RENAME_WITHOUT_DESCRIPTION,
+                    ...(missing.newColumn ? { data: { newColumn: missing.newColumn } } : {}) });
+            }
+        }
         if (run.stopped) {
             const at = edited[run.stopped.part];
             const behind = edited.slice(run.stopped.part + 1).find(each => each.index !== undefined);
@@ -452,6 +469,28 @@ async function loadWithoutRows(database: Database, baseline: Baseline, texts: st
 function nameOf(part: SnippetPart): Range {
     const { line, character } = part.range.start;
     return { start: { line, character: character + 2 }, end: { line, character: character + 2 + part.name.length } };
+}
+
+/** The key of the action of a part, `column-rename`, in the text of its file: the place of a finding about the action. */
+function actionOf(part: SnippetPart, text: string): Range {
+    const lines = text.split(/\r?\n/);
+    for (let line = part.range.start.line; line <= part.range.end.line && line < lines.length; line++) {
+        const found = /^(\s*)column-rename:/.exec(lines[line]);
+        if (found) {
+            return { start: { line, character: found[1].length }, end: { line, character: found[1].length + 'column-rename'.length } };
+        }
+    }
+    return nameOf(part);
+}
+
+/** The snippets that the HA baseline of the project has. Nothing where the project has no rolling upgrades, or cannot say. */
+function snippetsBeforeRolling(project: Project): ReadonlySet<string> | undefined {
+    try {
+        const ha = haOf(project);
+        return ha && ranBeforeRolling(ha);
+    } catch {
+        return undefined;
+    }
 }
 
 const note = (part: SnippetPart, message: string): NameFinding => ({ range: nameOf(part), severity: 3, message, source: 'MIG-Ace names' });

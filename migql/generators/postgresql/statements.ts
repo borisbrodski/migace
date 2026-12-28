@@ -1,7 +1,7 @@
 import type {
     AlterTable, ColumnChange, ColumnConstraint, ColumnDefinition, ConstraintRule, Delete, Expression, Statement, TableConstraint, DeleteRule, Update
 } from '../../src/generated/ast.js';
-import { chosenName, type ColumnIndexes } from './column-indexes.js';
+import { chosenName } from './chosen-name.js';
 import { dataType, expression, select } from './expressions.js';
 import { name } from './names.js';
 import { deleteRuleText } from '../../src/actions/parameters.js';
@@ -29,8 +29,8 @@ export interface Context {
     phases?: boolean;
     /** The prefix of the names of the ledger tables. What MIG-Ace creates for the time between the phases carries it. Default: `mig_`. */
     prefix?: string;
-    /** With `phases`: the indexes and the unique constraints that `schema/` gives a column. Default: none. */
-    indexesOf?: (table: string, column: string) => ColumnIndexes;
+    /** With `phases`: the name that `schema/` gives the unique constraint of one column. Default: none. */
+    uniqueOf?: (table: string, column: string) => string | undefined;
 }
 
 /**

@@ -961,6 +961,54 @@ describe('The rename of a mandatory column in a project with rolling upgrades', 
         expect(/CREATE TABLE public\.orders \(([^;]*)\);/.exec(dump)![1]).toMatch(/amount integer NOT NULL/);
     });
 
+    // M7.21-AC-12
+    describe('of a column that has an index', () => {
+        const INDEX = ['  - index-total:', '      do: create index ix_orders_total on orders (total, note)'];
+        const withIndex = () => `${renamed()}create index ix_orders_total on orders (amount, note);\n`;
+        const NEW_COLUMN = ['      new-column:', '        - alter table orders add column amount integer not null', '        - create index ix_orders_total on orders (amount, note)'];
+
+        test('without a description fails the walk at the rename: the message names the index that the new column would not get, and shows the list that the part lacks', async () => {
+            const folder = await withSnippet(GIFT, [...INDEX, ...RENAME], withIndex());
+
+            const { code, stdout } = await run(['test'], folder);
+
+            expect(code).toBe(1);
+            expect(steps(stdout).filter(line => /^ha /.test(line)).at(-1)).toBe(failed('ha 1.0.0', 'start: a rename does not describe its new column'));
+            expect(stdout).toContain(`  ✗ ${GIFT}, part rename-total: column-rename orders.total to amount: the column has the index ix_orders_total, `
+                + 'and the part does not say what the new column has. In a rolling upgrade the rename builds the column a second time, with what the part says under "new-column" and nothing else: '
+                + 'these would be gone after the phase finish. Add "new-column" to the part, with a statement for the column and for each of them.');
+            expect(stdout).toContain(['    What the column has before this part, as the list that the part lacks:', '        new-column:', '          - alter table orders add column amount integer not null',
+                '          - create index ix_orders_total on orders (amount, note)', ''].join('\n'));
+            expect(stdout.split('column-rename orders.total to amount').length - 1).toBe(1);
+            // M7.21-AC-15: the proof is the judge, and names the index that the database lacks against schema/.
+            expect(stdout).toContain('    missing     index orders.ix_orders_total');
+        });
+
+        test('with its description passes the proof, and finish leaves schema/ with the index on the new name', async () => {
+            const folder = await withSnippet(GIFT, [...INDEX, ...RENAME, ...NEW_COLUMN], withIndex());
+
+            const { code, stdout, stderr } = await run(['test', '--dump', 'dumps'], folder);
+
+            expect(stderr).toBe('');
+            expect(steps(stdout)).toContain(ok('ha 1.0.0', 'finish: 1 snippet, 1 part; A = finished'));
+            expect(code).toBe(0);
+            const dump = dumped(folder, 'ha-1.0.0-from-1.0.0');
+            expect(dump).toMatch(/CREATE INDEX ix_orders_total ON public\.orders USING btree \(amount, note\)/);
+            expect(dump).not.toMatch(/CREATE (TRIGGER|FUNCTION) (public\.)?mig_sync_|CONSTRAINT mig_n_|INDEX mig_n_/);
+        });
+
+        // M7.21-AC-15
+        test('with a description that forgot the index passes the look at the rename and fails at the comparison with schema/, with the name of the index', async () => {
+            const folder = await withSnippet(GIFT, [...INDEX, ...RENAME, ...NEW_COLUMN.slice(0, 2)], withIndex());
+
+            const { code, stdout } = await run(['test'], folder);
+
+            expect(code).toBe(1);
+            expect(stdout).not.toContain('a rename does not describe its new column');
+            expect(stdout).toContain('    missing     index orders.ix_orders_total');
+        });
+    });
+
     test('is proven from every release of the range', async () => {
         const folder = await atSecondRelease();
         await withSnippet(GIFT, RENAME, renamed().replace('\n);', ',\n  ship_by date\n);'), folder);

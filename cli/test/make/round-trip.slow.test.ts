@@ -60,6 +60,11 @@ const NO: Questions = { ...YES, isRename: async () => false };
 
 interface Case { before?: string, after: string, questions?: Questions, testData?: boolean }
 
+/** A customer whose column for the address has a default, a mandatory rule, a check, a unique constraint and three indexes. */
+const withMore = (column: string, names = { index: 'ix_customer_mail', check: 'ck_customer_mail' }, more = '') => shop(
+    [EMAIL, `  ${column} varchar(255) not null default 'none',\n  constraint ${names.check} check (${column} <> ''),\n  constraint uq_customer_mail unique (${column}, name),\n`],
+    ['', `create index ${names.index} on customer (${column}, name);\ncreate unique index ux_customer_lower on customer (lower(${column})) where ${column} <> 'none';\n${more}`]);
+
 const CASES: Record<string, Case> = {
     'a new optional column': { after: shop([EMAIL, `${EMAIL}  phone varchar(30),\n`]) },
     'a new mandatory column': { after: shop([EMAIL, `${EMAIL}  loyalty_level varchar(10) not null,\n`]) },
@@ -84,6 +89,13 @@ const CASES: Record<string, Case> = {
     },
     'a renamed column, with its index and its foreign key': { after: shop(['  book_id     bigint  not null,', '  volume_id   bigint  not null,'], ['foreign key (book_id)', 'foreign key (volume_id)'], ['on review (book_id)', 'on review (volume_id)']) },
     'a renamed column with a new default and a comment': { after: shop([EMAIL, "  mail_address varchar(255) default 'none',\n"], ['', "comment on column customer.mail_address is 'Where the invoice goes';"]) },
+    // M7.21-AC-10: the rename says what its new column has; the plain rename leaves that, and so does the rename in two phases.
+    'a renamed column with a default, a mandatory rule, a check, a unique constraint and indexes': {
+        before: withMore('email', undefined, 'create index ix_customer_words on customer using hash (email);\n'),
+        after: withMore('mail_address', undefined, 'create index ix_customer_words on customer using hash (mail_address);\n'), testData: false },
+    'a renamed column whose index and check have other names afterwards, with an index that goes and one that comes': {
+        before: withMore('email', undefined, 'create index ix_customer_gone on customer (email);\n'),
+        after: withMore('mail_address', { index: 'ix_customer_address', check: 'ck_customer_address' }, 'create index ix_customer_new on customer (name, mail_address);\n'), testData: false },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     'a table that is not a rename: one created, one removed': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']), questions: NO },
@@ -199,6 +211,34 @@ describe('The snippets of mig make, run on the schema before, reach the schema a
             });
         }
     }
+});
+
+// M7.21-AC-10: the same snippets in a project with rolling upgrades, where a rename builds its column a second time from what its part says.
+describe('The snippets of mig make for a renamed column, compiled for rolling upgrades and run in one go, reach the schema after', () => {
+    for (const name of Object.keys(CASES).filter(each => each.startsWith('a renamed column'))) {
+        test(name, async () => {
+            const { before, after, ...options } = CASES[name];
+
+            const trip = await trips.run(before ?? SHOP, after, { ...options, ha: true });
+
+            expect({ failure: trip.failure, differences: trip.differences }).toEqual({ failure: undefined, differences: [] });
+        });
+    }
+
+    test('the part of the rename has the list new-column, with a statement for everything that the column has', async () => {
+        const { before, after } = CASES['a renamed column with a default, a mandatory rule, a check, a unique constraint and indexes'];
+
+        const [rename] = (await trips.run(before!, after, { testData: false })).snippets.flatMap(snippet => snippet.parts).filter(part => part.name === 'customer-rename-column-email');
+
+        expect((rename.body as { newColumn: string[] }).newColumn).toEqual([
+            "alter table customer add column mail_address varchar(255) not null default 'none'",
+            'create index ix_customer_mail on customer (mail_address, name)',
+            'postgresql: create index ix_customer_words on customer using hash (mail_address)',
+            "postgresql: create unique index ux_customer_lower on customer using btree (lower((mail_address)::text)) where ((mail_address)::text <> 'none'::text)",
+            'alter table customer add constraint uq_customer_mail unique (mail_address, name)',
+            "postgresql: alter table customer add constraint ck_customer_mail check ((mail_address)::text <> ''::text)",
+        ]);
+    });
 });
 
 describe('The snippets of mig make when nobody answers', () => {

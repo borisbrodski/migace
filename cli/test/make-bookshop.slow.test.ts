@@ -119,7 +119,8 @@ describe('mig make on the bookshop with a column that has a new name', () => {
 
     test('yes, it is a rename: the action column-rename, then what the column has besides its new name', async () => {
         expect(await made(RENAMED, ['y'])).toEqual({ '20261206-0905-review.migql.yaml': snippet('20261206-0905-review', [
-            '  - review-rename-column-review-text:\n      column-rename: { table: review, from: review_text, to: remark }',
+            // M7.21-AC-10: the rename says what its new column has.
+            '  - review-rename-column-review-text:\n      column-rename: { table: review, from: review_text, to: remark }\n      new-column:\n        - alter table review add column remark varchar(2000)',
             "  - review-set-default-remark:\n      do: alter table review alter column remark set default ''",
             '  - review-add-ix-review-remark:\n      do: create index concurrently ix_review_remark on review (remark)',
         ], ['review']) });

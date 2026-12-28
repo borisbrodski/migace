@@ -1,4 +1,5 @@
-import { compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type SchemaModel, stillWorks } from '@openbrod/migace-core';
+import { descriptionFor, type MissingDescription } from './rename-description.js';
+import { compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type PlanPart, type SchemaModel, stillWorks } from '@openbrod/migace-core';
 import { definitionsOf, type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
 import { applied, insertTestRows, readModel, runPhase, runWithTestData, takenAway, writeScript } from '@openbrod/migace-postgresql';
 import { count } from './compile-command.js';
@@ -140,11 +141,24 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     const kept = await readModel(database, schema, prefix);
     const broken: Array<{ part: string, findings: Incompatibility[] }> = [];
     const known = new Set<string>();
+    // A rename that says nothing about its new column builds the column alone. What the old column has would be lost.
+    const undescribed = new Map<string, NonNullable<PlanPart['renameWithoutDescription']>>(input.plan.snippets.flatMap(snippet => snippet.parts.flatMap(part =>
+        (part.renameWithoutDescription ? [[`${snippet.name}, part ${part.name}`, part.renameWithoutDescription] as const] : []))));
+    const lost: Array<{ part: string, missing: MissingDescription }> = [];
     const start = await runPhase(database, script, schema, prefix, 'start', async part => {
         if (!part.includes(', part ')) {
             return;
         }
-        const findings = stillWorks(kept, await readModel(database, schema, prefix)).filter(finding => !known.has(JSON.stringify(finding)));
+        const now = await readModel(database, schema, prefix);
+        // The statements of one part can come in more than one group: the table before the first of them counts.
+        const rename = lost.some(each => each.part === part) ? undefined : undescribed.get(part);
+        // The phase start leaves the old column as it is, with all that it has: the table behind the first statements of the part shows it.
+        const table = rename && now.tables.find(each => each.name === rename.table);
+        const missing = rename && table && await descriptionFor(table, rename);
+        if (missing) {
+            lost.push({ part, missing });
+        }
+        const findings = stillWorks(kept, now).filter(finding => !known.has(JSON.stringify(finding)));
         findings.forEach(finding => known.add(JSON.stringify(finding)));
         if (findings.length > 0) {
             broken.push({ part, findings });
@@ -152,6 +166,12 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     });
     if (start.failure) {
         return proof.stopped(label, 'start', start.failure, baseline.name, where);
+    }
+    if (lost.length > 0) {
+        return proof.step(label, 'start: a rename does not describe its new column', false, lost.flatMap(({ part, missing }) => [
+            `✗ ${part}: ${missing.message}`,
+            ...(missing.newColumn ? ['  What the column has before this part, as the list that the part lacks:', '      new-column:', ...missing.newColumn.map(item => `        - ${item}`)] : []),
+        ]));
     }
     // Both findings of the phase start are reported: what a part took away for a time, and what an older instance lost for good.
     const nothingMissed = await nothingTakenAway(input, database, 'start', name, label);

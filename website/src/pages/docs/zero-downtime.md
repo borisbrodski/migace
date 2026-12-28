@@ -233,16 +233,18 @@ doc: The e-mail column is renamed from mail to email
 parts:
   - rename-mail:
       column-rename: { table: customer, from: mail, to: email }
+      new-column:
+        - alter table customer add column email varchar(255)
 ```
 
-MIG-Ace splits it over the two phases:
+`new-column` says what the column has under its new name. Here that is its type and nothing else. MIG-Ace splits the part over the two phases:
 
 | Phase | What happens |
 |---|---|
-| Start | The new column `email` is added, with the type of `mail`. A trigger of MIG-Ace keeps both in step: a write to `mail` by version 1.2.0 also arrives in `email`, and the other way round. The indexes and unique constraints that `schema/` gives `email` are built while the column is still empty, and the foreign keys of `mail` are made again on `email`. Then the existing values are copied in portions, and `email` becomes mandatory where `mail` is. |
-| Finish | The trigger is removed, the default moves to `email`, `mail` is dropped with its indexes and constraints, and what the start phase built for `email` gets the names that `schema/` gives it. |
+| Start | The new column `email` is added. A trigger of MIG-Ace keeps both in step: a write to `mail` by version 1.2.0 also arrives in `email`, and the other way round. The indexes and constraints that the part gives `email` are built while the column is still empty, and the foreign keys of `mail` are made again on `email`. Then the existing values are copied in portions, and `email` becomes mandatory where the part says so. |
+| Finish | The trigger is removed, the default is set, `mail` is dropped with its indexes and constraints, and what the start phase built for `email` gets the names that the part gives it. |
 
-Version 1.3.0 of the application uses `email`. Version 1.2.0 keeps using `mail`. Both work until you finish. After the finish phase the table is what a plain rename leaves, so the same snippet serves a project with rolling upgrades and one without.
+Version 1.3.0 of the application uses `email`. Version 1.2.0 keeps using `mail`. Both work until you finish. After the finish phase the table is what the same part leaves without rolling upgrades, so the same snippet serves a project with rolling upgrades and one without.
 
 - **Both columns can be mandatory.** Each version inserts with its own column only, and the trigger fills the other one before the database checks the rule.
 - **The trigger belongs to MIG-Ace.** Its name starts with the prefix of the ledger, `mig_sync_customer_mail`. It is in no `schema/`, the [list of your triggers](#triggers) does not know it, and no comparison reports it.
@@ -250,11 +252,37 @@ Version 1.3.0 of the application uses `email`. Version 1.2.0 keeps using `mail`.
 - **Write it without a phase.** `column-rename` with `phase: finish` is an error of the build: the action is in both phases already.
 - **A change of a type** is not an action of its own yet. Add a column of the new type, fill it, and drop the old one in a later release; the proof tells you when a part is in the wrong phase.
 
-### The indexes come from `schema/`
+### The part says what the new column has
 
-The indexes and unique constraints of the new column are the ones that your `schema/` has for it. MIG-Ace reads them when it builds the script and writes one statement for each: `create index concurrently`, and for a unique constraint the constraint from such an index. PostgreSQL builds an index this way without blocking a write. Between the phases they have names of MIG-Ace, `mig_n_…`, because the old column still holds the names; the finish phase gives them the names of `schema/`.
+A column is more than a name and a type. The old column may be mandatory, have a default, a check constraint, indexes and unique constraints, and the new column needs each of them before the old one goes. You write them under `new-column`, as the statements that you would write if the column were new:
 
-A unique constraint or index that is `deferrable` or `nulls not distinct` in `schema/` is built as a plain unique one, and `mig compile` warns with its name and the option that is lost. A column that is still empty has only empty values, which `nulls not distinct` would refuse from the second row on. Make the constraint again with its option in a part of the finish phase.
+```yaml
+parts:
+  - rename-mail:
+      column-rename: { table: customer, from: mail, to: email }
+      new-column:
+        - alter table customer add column email varchar(255) not null default ''
+        - create index ix_customer_email on customer (email)
+        - alter table customer add constraint uq_customer_email unique (email)
+        - alter table customer add constraint ck_customer_email check (email like '%@%')
+        - postgresql: create index ix_customer_email_lower on customer (lower(email)) where email is not null
+```
+
+- The first statement adds the column, with `not null`, `default`, `check (…)` and `unique` where it has them. Its type is the type of the old column: a rename copies the values as they are, and another type stops the part.
+- Every other statement is an index or a constraint of the table that names the new column. An index with an expression or a condition, which MigQL cannot write, stands in the SQL of your database.
+- Foreign keys are not written there. The rename makes those of the old column again on the new one.
+
+`mig make` writes the list for you when it writes a rename: what the old column has, with the new name in it. In an editor, a rename without the list in a project with rolling upgrades is an error when the column has an index or a constraint, and a quick fix writes the list.
+
+MIG-Ace writes one statement for each line: `create index concurrently` for an index, the constraint from such an index for a unique constraint, and a check constraint whose rows are looked at behind the copy. PostgreSQL builds all of them without blocking a write. Between the phases they have names of MIG-Ace, `mig_n_…`, because the old column may still hold the names; the finish phase gives them the names of the list.
+
+The script builds what the part says and reads nothing from your `schema/`. So the script of a later release gives the rename of an older release the same steps, whatever `schema/` has become since. What the list leaves out, the new column does not get: an index that the old column had and the list does not name is gone after the finish phase, and `mig test` fails with its name, because the database then differs from `schema/`.
+
+What the list says differently from the old column is a change on the way: another default, more or fewer indexes, another check constraint, a mandatory rule where every row has a value.
+
+A unique index of the list that is `nulls not distinct` is built as a plain unique one, and `mig compile` warns with its name. A column that is still empty has only empty values, which `nulls not distinct` would refuse from the second row on. Make the index again with its option in a part of the finish phase.
+
+Without `new-column` the column is built alone, with the type, the mandatory rule and the default that the old column has in the database.
 
 ### Columns that it refuses
 
@@ -263,22 +291,8 @@ The start phase stops at its first step, changes nothing and says why, for:
 | Column | What to do |
 |---|---|
 | A column of the primary key, a column that a foreign key of another table refers to, an identity column, a column that the database computes | Rename it with the application stopped, in a native part. |
-| A column that a check constraint uses | By hand, see below. |
-| A column that an index uses in an expression or in its condition, such as `lower(mail)` or `where mail is not null` | By hand, see below. |
 
-MIG-Ace never writes the condition of a constraint or the expression of an index again with another name in it: a text that is replaced inside an expression can hit the wrong place. You write these two yourself. Add the new column and what it needs before the rename; the rename then takes the column that is there:
-
-```yaml
-parts:
-  - email-column:
-      do: alter table customer add column email varchar(200)
-  - email-check:
-      constraint-add-check: { table: customer, name: ck_customer_email, check: email <> '' }
-  - rename-mail:
-      column-rename: { table: customer, from: mail, to: email }
-```
-
-The rename takes a column that is there only when it has the type of the old one and holds no value yet, so that nothing in it can be lost. It still stops when the old column has a check constraint and the new one has none, and the same for such an index.
+A column with the new name that is there already is taken, when it has the type of the old one and holds no value yet, so that nothing in it can be lost. Otherwise the rename stops.
 
 ### Three things to know
 
@@ -311,7 +325,7 @@ migrations/20260907-1000-customer-email.migql.yaml:6:5: note: In a project with 
 
 | You write, in a part of the start phase | What you are told |
 |---|---|
-| `column-rename` | In a project with rolling upgrades this is not one rename. The phase start adds the column under the new name, keeps both columns the same with a trigger, builds the indexes and unique constraints that schema/ gives the new column, and copies the values; the phase finish drops the old column. So each version of the application finds the name that it knows. |
+| `column-rename` | In a project with rolling upgrades this is not one rename. The phase start adds the column under the new name, keeps both columns the same with a trigger, builds the indexes and constraints that the part gives the new column under `new-column`, and copies the values; the phase finish drops the old column. So each version of the application finds the name that it knows. |
 | `alter table … drop column` | In a project with rolling upgrades this drop is spread over the two phases. The phase start only lifts the mandatory rule of the column, so that the new version can insert without it; the phase finish drops the column, when no instance of the older version uses it any more. |
 | `create index` | In a project with rolling upgrades this index is built with `concurrently`, in a statement outside a transaction. So the application can write while the index is built; the build takes longer, and the next run clears away a try that did not end. |
 | `alter table … add constraint … unique` | In a project with rolling upgrades the index of this constraint is built first, with `create unique index concurrently` in a statement outside a transaction, and the constraint then takes that index. So the application can write while the index is built. |

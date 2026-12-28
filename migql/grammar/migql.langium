@@ -74,7 +74,7 @@ Part:
     DASH name=NAME ':' (INDENT entries+=PartEntry+ DEDENT)?;
 
 PartEntry:
-    DoEntry | ActionEntry | InsertEntry | UpsertEntry | NativeEntry | StopEntry
+    DoEntry | ActionEntry | NewColumnEntry | InsertEntry | UpsertEntry | NativeEntry | StopEntry
     | WhenEntry | VerifyEntry | BatchEntry | ExpectRowsEntry | PhaseEntry | TodoEntry | RetiredEntry | FormerNamesEntry | DocEntry;
 
 DoEntry:
@@ -89,6 +89,14 @@ DoEntry:
 ActionEntry:
     action=('column-ensure:' | 'column-rename:' | 'column-set-not-null:' | 'constraint-add-check:' | 'constraint-add-foreign-key:')
     (map=FlowMap EOL | INDENT values+=ColumnValue+ DEDENT);
+
+NewColumnEntry:
+    /** What the new column of a `column-rename` has, as a list of statements: first its `alter table … add column`, then each index and
+     * constraint with the new name of the column in it. An index that MigQL cannot write stands in the SQL of the database: `- postgresql: create index …`. */
+    'new-column:' INDENT items+=NewColumnItem+ DEDENT;
+
+NewColumnItem:
+    DASH (statement=Statement | dialect=NAME ':' sql=TEXT) EOL;
 
 InsertEntry:
     /** Inserts rows, written as YAML: `into`, and `values` for one row or `rows` for several. */

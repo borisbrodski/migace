@@ -1,0 +1,419 @@
+{
+  "command": "cd migql && npx vitest run test/parser/new-column.test.ts test/validation/new-column.test.ts test/generator/new-column.test.ts test/generator/chosen-name.test.ts test/generator/unique-of-schema.test.ts test/plan/ha-columns.test.ts test/script/rename-in-phases.test.ts test/lsp/code-actions.test.ts test/schema/yaml-schema.test.ts test/plan/released-plan.test.ts",
+  "breaks": [
+    {
+      "name": "lexer: an item of the list is read as an entry with a key",
+      "file": "migql/src/lexer/migql-lexer.ts",
+      "text": "} else if (this.top.context.statementItems && !KEY.test(this.line.substring(itemColumn))) {",
+      "replacement": "} else if (false) {"
+    },
+    {
+      "name": "lexer: an item with the name of a database is read as a statement",
+      "file": "migql/src/lexer/migql-lexer.ts",
+      "text": "} else if (this.top.context.statementItems && !KEY.test(this.line.substring(itemColumn))) {",
+      "replacement": "} else if (this.top.context.statementItems) {"
+    },
+    {
+      "name": "lexer: an item that YAML reads another way is taken",
+      "file": "migql/src/lexer/migql-lexer.ts",
+      "text": "        } else if (misread) {\n            this.rejectEntry(dashColumn, misread.message.replace(",
+      "replacement": "        } else if (false) {\n            this.rejectEntry(dashColumn, misread!.message.replace("
+    },
+    {
+      "name": "lexer: the literal block of an item is not read",
+      "file": "migql/src/lexer/migql-lexer.ts",
+      "text": "const source = value === '|' ? this.readBlock(dashColumn) : this.span(column, value.length);",
+      "replacement": "const source = this.span(column, value.length);"
+    },
+    {
+      "name": "lexer: the advice for an item speaks of a key",
+      "file": "migql/src/lexer/migql-lexer.ts",
+      "text": "misread.message.replace(LITERAL_BLOCK_ADVICE, LITERAL_BLOCK_ADVICE_OF_AN_ITEM)",
+      "replacement": "misread.message"
+    },
+    {
+      "name": "schema: the list has the form of a map",
+      "file": "migql/src/schema/yaml-schema.ts",
+      "text": "        if (definition.statementItems) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "checks: new-column without a rename is taken",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "    if (!part.entries.filter(isActionEntry).some(each => actionName(each) === 'column-rename')) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "checks: the first statement adds any column",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "if (!added || !sameName(added.name, to)) {",
+      "replacement": "if (!added) {"
+    },
+    {
+      "name": "checks: the first statement adds a column of any table",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "isAddColumn(statement.action) && ofTable ? statement.action.column : undefined;",
+      "replacement": "isAddColumn(statement.action) ? statement.action.column : undefined;"
+    },
+    {
+      "name": "checks: the column may refer to another table",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "} else if (added.constraints.some(isColumnReferences)) {",
+      "replacement": "} else if (false) {"
+    },
+    {
+      "name": "checks: the column may be a primary key",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "} else if (added.constraints.some(isColumnPrimaryKey)) {",
+      "replacement": "} else if (false) {"
+    },
+    {
+      "name": "checks: a foreign key of the list is taken for another statement",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "if (ofTable && rule && isForeignKey(rule) && names(rule.columns)) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "checks: a primary key of the list is taken for another statement",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "} else if (ofTable && rule && isPrimaryKey(rule) && names(rule.columns)) {",
+      "replacement": "} else if (false) {"
+    },
+    {
+      "name": "checks: a check constraint without a name is taken",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "} else if (ofTable && rule && isCheck(rule) && constraint?.name === undefined && mentions(rule.condition, to)) {",
+      "replacement": "} else if (false) {"
+    },
+    {
+      "name": "checks: every statement on the table is taken",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "} else if (!ofTable || !describes(statement, names, to)) {",
+      "replacement": "} else if (!ofTable) {"
+    },
+    {
+      "name": "checks: an index of another table is taken",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "} else if (!ofTable || !describes(statement, names, to)) {",
+      "replacement": "} else if (!describes(statement, names, to)) {"
+    },
+    {
+      "name": "checks: an index that does not name the column is taken",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "    if (isCreateIndex(statement)) {\n        return names(statement.columns);",
+      "replacement": "    if (isCreateIndex(statement)) {\n        return true;"
+    },
+    {
+      "name": "checks: a unique constraint that does not name the column is taken",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "    if (rule && isUnique(rule)) {\n        return names(rule.columns);",
+      "replacement": "    if (rule && isUnique(rule)) {\n        return true;"
+    },
+    {
+      "name": "checks: a check constraint that does not name the column is taken",
+      "file": "migql/src/validation/new-column.ts",
+      "text": "return rule !== undefined && isCheck(rule) && mentions(rule.condition, column);",
+      "replacement": "return rule !== undefined && isCheck(rule);"
+    },
+    {
+      "name": "description: the mandatory rule is not read",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "notNull: column.constraints.some(isNotNull),",
+      "replacement": "notNull: false,"
+    },
+    {
+      "name": "description: the default is not read",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "...(defaultValue ? { default: expression(defaultValue.value) } : {}), objects };",
+      "replacement": "objects };"
+    },
+    {
+      "name": "description: the check of the column is not read",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "...column.constraints.filter(isColumnCheck).map(",
+      "replacement": "...column.constraints.filter(isColumnCheck).slice(1).map("
+    },
+    {
+      "name": "description: the word unique of the column is not read",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "...column.constraints.filter(isColumnUnique).map(",
+      "replacement": "...column.constraints.filter(isColumnUnique).slice(1).map("
+    },
+    {
+      "name": "description: a unique index is a plain one",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "objects.push({ kind: 'index', name: statement.name, unique: statement.unique,",
+      "replacement": "objects.push({ kind: 'index', name: statement.name, unique: false,"
+    },
+    {
+      "name": "description: a unique constraint without a name gets a fixed one",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "name: rule.name ?? chosenName(table, rule.rule.columns, 'key'),",
+      "replacement": "name: rule.name ?? 'unique',"
+    },
+    {
+      "name": "description: SQL of another database is read",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "} else if (item.dialect === DIALECT) {",
+      "replacement": "} else if (item.dialect) {"
+    },
+    {
+      "name": "description: two statements of SQL are taken",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "    if (statements.length !== 1) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "description: SQL on another table is taken",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "    if (relation !== table) {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "description: a check constraint in SQL without a name is taken",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "        if (check!.conname === undefined) {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "description: nulls not distinct is not reported",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "        ...(index.nulls_not_distinct ? { lost: ['nulls not distinct'] } : {}),\n",
+      "replacement": ""
+    },
+    {
+      "name": "description: the semicolon stays in the text of an index",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "const end = words.at(-1)!.text === ';' ? words.at(-1)!.start : bytes.length;",
+      "replacement": "const end = bytes.length;"
+    },
+    {
+      "name": "description: the condition of a check ends at its first closing bracket",
+      "file": "migql/generators/postgresql/new-column.ts",
+      "text": "        depth += words[at].text === '(' ? 1 : words[at].text === ')' ? -1 : 0;\n        if (depth === 0) {\n            close = at;",
+      "replacement": "        depth += words[at].text === '(' ? 1 : words[at].text === ')' ? -1 : 0;\n        if (words[at].text === ')') {\n            close = at;"
+    },
+    {
+      "name": "rename: the type of the description is not held against the old column",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            ...(described ? typeIsThatOfTheOldColumn(what, from, described.type) : []),\n",
+      "replacement": ""
+    },
+    {
+      "name": "rename: the check constraints are not validated",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "        ...checks.map(each => ({ sql: `${alter} validate constraint ${meanwhile(each.name)}` })),\n",
+      "replacement": ""
+    },
+    {
+      "name": "rename: a check constraint looks at every row when it is added",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "check (${each.condition}) not valid` }];",
+      "replacement": "check (${each.condition})` }];"
+    },
+    {
+      "name": "rename: the mandatory rule of the description is not built",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "        ...(described ? (described.notNull ? [",
+      "replacement": "        ...(described ? (false ? ["
+    },
+    {
+      "name": "rename: the default of the description is not set",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                ...(described?.default !== undefined ? [`    ${alter} alter column ${b} set default ${described.default};`] : [",
+      "replacement": "                ...(false ? [`    ${alter} alter column ${b} set default ${described!.default};`] : ["
+    },
+    {
+      "name": "rename: the names of the old column are not noted",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "        ...(objects.length > 0 ? [block([\n            'begin',",
+      "replacement": "        ...(false ? [block([\n            'begin',"
+    },
+    {
+      "name": "rename: every name of the description counts as one that the table has",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "as n where ${onTheTable('n')}));`,",
+      "replacement": "as n));`,"
+    },
+    {
+      "name": "rename: every noted name counts as dropped",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "'{}')::text[]) as n where not ${onTheTable('n')});`,",
+      "replacement": "'{}')::text[]) as n);`,"
+    },
+    {
+      "name": "finish: an index that a later part dropped is given to the new column",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "`    if ${text(each.name)} = any(v_dropped) or to_regclass(${text(name(each.name))}) is not null then`,",
+      "replacement": "`    if to_regclass(${text(name(each.name))}) is not null then`,"
+    },
+    {
+      "name": "finish: a constraint that a later part dropped is given to the new column",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "`    if ${text(each.name)} = any(v_dropped) or exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(each.name)}) then`,",
+      "replacement": "`    if exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(each.name)}) then`,"
+    },
+    {
+      "name": "finish: an index that a later part made stops the phase",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "`    if ${text(each.name)} = any(v_dropped) or to_regclass(${text(name(each.name))}) is not null then`,",
+      "replacement": "`    if ${text(each.name)} = any(v_dropped) then`,"
+    },
+    {
+      "name": "finish: a constraint that a later part made stops the phase",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "`    if ${text(each.name)} = any(v_dropped) or exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(each.name)}) then`,",
+      "replacement": "`    if ${text(each.name)} = any(v_dropped) then`,"
+    },
+    {
+      "name": "finish: the constraints keep the names between the phases",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "                    `        ${alter} rename constraint ${meanwhile(each.name)} to ${name(each.name)};`,",
+      "replacement": "                    '        null;',"
+    },
+    {
+      "name": "plain: a rename with a description is the one statement",
+      "file": "migql/generators/postgresql/actions.ts",
+      "text": "            return described\n                ? renameColumnAsDescribed(",
+      "replacement": "            return false\n                ? renameColumnAsDescribed("
+    },
+    {
+      "name": "plain: the type of the description is not held against the column",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            ...typeIsThatOfTheOldColumn(what, from, described.type),\n            '    -- What the column has and the description does not name goes.',",
+      "replacement": "            '    -- What the column has and the description does not name goes.',"
+    },
+    {
+      "name": "plain: a constraint that the description does not name stays",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            `        execute format('alter table %s drop constraint %I', ${relation}, v_each.conname);`,",
+      "replacement": "            '        null;',"
+    },
+    {
+      "name": "plain: an index that the description does not name stays",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            `        execute format('drop index %s', v_each.index);`,",
+      "replacement": "            '        null;',"
+    },
+    {
+      "name": "plain: the constraint of an index is taken for an index of its own",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            '            and not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)',\n",
+      "replacement": ""
+    },
+    {
+      "name": "plain: an index that computes with the column stays",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            `            and (v_old.number = any(i.indkey) or ${computesWith('v_old.number')})`,",
+      "replacement": "            `            and (v_old.number = any(i.indkey))`,"
+    },
+    {
+      "name": "plain: what the description names is not made",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            ...described.objects.flatMap(each => each.kind === 'index' ? [\n                `    if to_regclass(${text(name(each.name))}) is null then`,\n                `        create ",
+      "replacement": "            ...described.objects.slice(0, 0).flatMap(each => each.kind === 'index' ? [\n                `    if to_regclass(${text(name(each.name))}) is null then`,\n                `        create "
+    },
+    {
+      "name": "plain: the default of the description is not set",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            ...(described.default !== undefined ? [`    ${alter} alter column ${name(to)} set default ${described.default};`] : []),\n",
+      "replacement": ""
+    },
+    {
+      "name": "plain: the mandatory rule of the description is not set",
+      "file": "migql/generators/postgresql/rename-in-phases.ts",
+      "text": "            ...(described.notNull ? [`    ${alter} alter column ${name(to)} set not null;`] : [",
+      "replacement": "            ...(false ? [`    ${alter} alter column ${name(to)} set not null;`] : ["
+    },
+    {
+      "name": "plan: a rename with a description is marked as one without",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    return newColumnOf(part, table, to) === undefined ? { table, from, to } : undefined;",
+      "replacement": "    return { table, from, to };"
+    },
+    {
+      "name": "plan: a rename of a snippet that no rolling upgrade runs is marked",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    if (!rename || phases.ranBefore?.has(uid ?? '')) {",
+      "replacement": "    if (!rename) {"
+    },
+    {
+      "name": "plan: a plain rename is marked",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "const renameWithoutDescription = steps.some(step => step.phase !== undefined) ? undescribedRename(part, phases) : undefined;",
+      "replacement": "const renameWithoutDescription = undescribedRename(part, phases);"
+    },
+    {
+      "name": "plan: what the author wrote into the description is held to no rule",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "    return { ...compiled, steps: written.map(sql => ({ sql, outsideTransaction: false })) };",
+      "replacement": "    return { ...compiled, steps: [] };"
+    },
+    {
+      "name": "plan: a condition of the description is held to no rule",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": ": each.kind === 'check' ? [`select 1 from ${name(table)} where ${each.condition}`] : []),",
+      "replacement": ": []),"
+    },
+    {
+      "name": "plan: the option that a unique index loses is not reported",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "        findings.push(...(isRename(part) && compiled.steps.some(step => step.phase !== undefined) ? lostOptionsOf(part) : []).map(lost => at(place, lost)));\n",
+      "replacement": ""
+    },
+    {
+      "name": "script: a plain part with a done last step runs its other steps",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "and (r.step = p_step or r.step = r.steps) and r.state = 'done' order by r.id desc limit 1;",
+      "replacement": "and (r.step = p_step or (r.step = r.steps and current_setting('migace.phase') <> '')) and r.state = 'done' order by r.id desc limit 1;"
+    },
+    {
+      "name": "quick fix: every item stands on its line",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "const fitsOnLine = (value: string) => !/:(\\s|$)|\\s#/.test(value) &&",
+      "replacement": "const fitsOnLine = (value: string) => true ||"
+    },
+    {
+      "name": "quick fix: the list is written into the action",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "        const line = entry.$cstNode.range.end.line + 1;\n        const atEnd",
+      "replacement": "        const line = entry.$cstNode.range.start.line + 1;\n        const atEnd"
+    },
+    {
+      "name": "quick fix: a finding without a list gets a fix",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "!Array.isArray(items) || items.length === 0 || ",
+      "replacement": "!Array.isArray(items) || "
+    },
+    {
+      "name": "quick fix: no line break before a list at the end of a file",
+      "file": "migql/src/lsp/migql-code-action-provider.ts",
+      "text": "newText: atEnd ? `\\n${written}` : `${written}\\n` } };",
+      "replacement": "newText: `${written}\\n` } };"
+    },
+    {
+      "name": "schema/: a unique constraint of another table gives its name",
+      "file": "migql/generators/postgresql/unique-of-schema.ts",
+      "text": "        if (create && relationOf(create) === table) {",
+      "replacement": "        if (create) {"
+    },
+    {
+      "name": "schema/: a constraint that another table gets gives its name",
+      "file": "migql/generators/postgresql/unique-of-schema.ts",
+      "text": "        if (alter && relationOf(alter) === table) {",
+      "replacement": "        if (alter) {"
+    },
+    {
+      "name": "chosen name: the shorter name loses first",
+      "file": "migql/generators/postgresql/chosen-name.ts",
+      "text": "        if (first > second) {",
+      "replacement": "        if (first < second) {"
+    },
+    {
+      "name": "chosen name: a primary key has its columns in the name",
+      "file": "migql/generators/postgresql/chosen-name.ts",
+      "text": "    if (label === 'pkey') {",
+      "replacement": "    if (false) {"
+    }
+  ]
+}

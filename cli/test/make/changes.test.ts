@@ -163,13 +163,41 @@ describe('A rename candidate', () => {
         const asked: string[][] = [];
 
         expect(await changes(model([renamed]), model([CUSTOMER]), async (from, to) => { asked.push([from, to]); return true; }))
-            .toEqual([{ kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: false }]);
+            .toEqual([{ kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: false, described: expect.anything() }]);
         expect(asked).toEqual([['column customer.mail', 'customer.email']]);
     });
 
+    // M7.21-AC-10
+    test('comes with what the column has under its new name: the column itself, and every check, index and unique constraint that names it', async () => {
+        const before = { ...CUSTOMER,
+            columns: CUSTOMER.columns.map(each => (each.name === 'mail' ? { ...each, nullable: false, default: "'none'::character varying" } : each)),
+            uniques: [{ name: 'uq_customer_mail', columns: ['name', 'mail'] }, { name: 'uq_customer_name', columns: ['name'] }],
+            checks: [{ name: 'ck_customer_mail', expression: "((mail)::text <> ''::text)" }, { name: 'ck_customer_name', expression: "((name)::text <> 'x'::text)" }],
+            indexes: [
+                { name: 'ix_customer_mail', unique: false, method: 'btree', columns: ['mail', 'name'] },
+                { name: 'ix_customer_lower', unique: true, method: 'btree', columns: ['lower((mail)::text)'] },
+                { name: 'ix_customer_some', unique: false, method: 'btree', columns: ['name'], condition: '(mail IS NOT NULL)' },
+                { name: 'ix_customer_name', unique: false, method: 'btree', columns: ['name'] },
+            ] };
+        const after = { ...before, columns: before.columns.map(each => (each.name === 'mail' ? { ...each, name: 'email' } : each)),
+            uniques: [{ name: 'uq_customer_mail', columns: ['name', 'email'] }, before.uniques[1]],
+            checks: [{ name: 'ck_customer_mail', expression: "((email)::text <> ''::text)" }, before.checks[1]],
+            indexes: [{ ...before.indexes[0], columns: ['email', 'name'] }, { ...before.indexes[1], columns: ['lower((email)::text)'] }, { ...before.indexes[2], condition: '(email IS NOT NULL)' }, before.indexes[3]] };
+
+        const [rename, ...others] = await changes(model([after]), model([before]));
+
+        expect(others).toEqual([]);
+        expect(rename).toMatchObject({ kind: 'rename-column', described: {
+            column: { name: 'email', type: 'character varying', nullable: false, default: "'none'::character varying" },
+            uniques: [after.uniques[0]],
+            checks: [after.checks[0]],
+            indexes: after.indexes.slice(0, 3),
+        } });
+    });
+
     test('that nobody decides is written as a rename and marked', async () => {
-        expect(await changes(model([renamed]), model([CUSTOMER]), async () => undefined)).toEqual([{ kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: true }]);
-        expect(await changesBetween(model([renamed]), model([CUSTOMER]))).toEqual([{ kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: true }]);
+        expect(await changes(model([renamed]), model([CUSTOMER]), async () => undefined)).toEqual([{ kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: true, described: expect.anything() }]);
+        expect(await changesBetween(model([renamed]), model([CUSTOMER]))).toEqual([{ kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: true, described: expect.anything() }]);
     });
 
     test('that is none: the new column is added and the old one dropped', async () => {
@@ -226,14 +254,14 @@ describe('After a rename', () => {
         const referencing = (target: string) => table('note', [ID], { foreignKeys: [{ name: 'fk_note', columns: ['id'], target: 'orders', targetColumns: [target], onUpdate: 'no action', onDelete: 'no action' }] });
 
         expect(await changes(model([referencing('buyer_id'), after]), model([referencing('customer_id'), before]))).toEqual([
-            { kind: 'rename-column', table: 'orders', from: 'customer_id', to: 'buyer_id', undecided: false },
-            { kind: 'rename-column', table: 'orders', from: 'Total', to: 'Sum Total', undecided: false },
+            { kind: 'rename-column', table: 'orders', from: 'customer_id', to: 'buyer_id', undecided: false, described: expect.anything() },
+            { kind: 'rename-column', table: 'orders', from: 'Total', to: 'Sum Total', undecided: false, described: expect.anything() },
         ]);
     });
 
     test('of a column, what the new column has besides its name is a change of its own', async () => {
         expect(await changes(model([customerWith('mail', { name: 'email', default: "'none'::character varying", comment: 'Where the invoice goes' })]), model([CUSTOMER]))).toEqual([
-            { kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: false },
+            { kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: false, described: expect.anything() },
             { kind: 'set-default', table: 'customer', column: 'email', default: "'none'::character varying" },
             { kind: 'set-comment', table: 'customer', column: 'email', comment: 'Where the invoice goes' },
         ]);

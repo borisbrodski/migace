@@ -12,7 +12,8 @@ export type Change =
     | { kind: 'rename-table', from: string, to: string, undecided: boolean }
     | { kind: 'add-column', table: string, column: Column }
     | { kind: 'drop-column', table: string, column: string }
-    | { kind: 'rename-column', table: string, from: string, to: string, undecided: boolean }
+    /** `described`: what the column has under its new name, which the rename says in its part. */
+    | { kind: 'rename-column', table: string, from: string, to: string, undecided: boolean, described?: DescribedColumn }
     | { kind: 'change-type', table: string, column: string, from: Column, to: Column, wider: boolean }
     | { kind: 'set-not-null', table: string, column: Column }
     | { kind: 'drop-not-null', table: string, column: string }
@@ -41,6 +42,33 @@ export type Change =
     | { kind: 'drop-sequence' | 'drop-enum' | 'drop-domain' | 'drop-materialized-view', name: string }
     | { kind: 'left-to-schema', what: string }
     | { kind: 'extension', name: string };
+
+/**
+ * What a renamed column has in B, read as if the rename had happened: the column, and every check constraint, index
+ * and unique constraint that names it, each with the new name of the column in it and under the name that it has.
+ * A rename in two phases builds the column a second time, and builds what its part says and nothing else.
+ */
+export interface DescribedColumn {
+    column: Column;
+    checks: CheckConstraint[];
+    indexes: Index[];
+    uniques: KeyConstraint[];
+}
+
+export function describedColumn(model: Pick<SchemaModel, 'tables'>, owner: string, column: string): DescribedColumn | undefined {
+    const table = byName(model.tables, owner);
+    const found = table && byName(table.columns, column);
+    if (!table || !found) {
+        return undefined;
+    }
+    const word = new RegExp(`(?<![\\w"])"?${column.replace(/[^\w]/g, '\\$&')}"?(?![\\w"])`);
+    return {
+        column: found,
+        checks: table.checks.filter(check => word.test(check.expression)),
+        indexes: table.indexes.filter(index => index.columns.some(each => each === column || word.test(each)) || (index.condition !== undefined && word.test(index.condition))),
+        uniques: table.uniques.filter(unique => unique.columns.includes(column)),
+    };
+}
 
 /**
  * Whether a thing that is gone and a thing that is new are one thing with a new name: `column customer.mail` and
@@ -74,8 +102,9 @@ export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: R
         for (const pair of before ? pairs(missing(before.columns, table.columns), missing(table.columns, before.columns), sameKind) : []) {
             const answer = await isRename(`column ${table.name}.${pair.from.name}`, `${table.name}.${pair.to.name}`);
             if (answer !== false) {
-                renames.push({ kind: 'rename-column', table: table.name, from: pair.from.name, to: pair.to.name, undecided: answer === undefined });
                 renamed = withRenamedColumn(renamed, table.name, pair.from.name, pair.to.name);
+                const described = describedColumn(renamed, table.name, pair.to.name);
+                renames.push({ kind: 'rename-column', table: table.name, from: pair.from.name, to: pair.to.name, undecided: answer === undefined, ...(described ? { described } : {}) });
             }
         }
     }
@@ -118,7 +147,7 @@ function withRenamedTable(model: SchemaModel, from: string, to: string): SchemaM
 }
 
 /** B after a column got a new name: its keys, foreign keys, checks and indexes name the column as PostgreSQL then does. */
-function withRenamedColumn(model: SchemaModel, owner: string, from: string, to: string): SchemaModel {
+export function withRenamedColumn<Model extends Pick<SchemaModel, 'tables'>>(model: Model, owner: string, from: string, to: string): Model {
     const name = (column: string) => (column === from ? to : column);
     const word = new RegExp(`(?<![\\w"])"?${from.replace(/[^\w]/g, '\\$&')}"?(?![\\w"])`, 'g');
     const inText = (text: string) => text.replace(word, /^[a-z_][a-z0-9_]*$/.test(to) ? to : `"${to.replace(/"/g, '""')}"`);

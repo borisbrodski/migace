@@ -19,3 +19,4 @@ export { chosenSpellings, inSpelling } from '../generators/postgresql/spellings.
 export { releaseFileSchema, SNIPPET_SCHEMA_FILE } from './schema/release-schema.js';
 export { snippetSchema } from './schema/yaml-schema.js';
 export { newUid } from './model/uid.js';
+export { RENAME_WITHOUT_DESCRIPTION } from './validation/new-column.js';

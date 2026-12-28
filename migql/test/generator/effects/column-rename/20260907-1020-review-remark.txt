@@ -1,0 +1,6 @@
+unexpected  column review.remark
+missing     column review.review_text
+different   unique constraint review.uq_review_book_remark: columns: expected book_id, review_text, actual book_id, remark
+different   check constraint review.ck_review_remark: expression: expected ((review_text)::text <> '-'::text), actual ((remark)::text <> '-'::text)
+different   index review.ix_review_remark: columns: expected review_text, actual remark
+different   index review.ix_review_remark_lower: columns: expected lower((review_text)::text), actual lower((remark)::text)

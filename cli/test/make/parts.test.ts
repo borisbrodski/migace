@@ -317,6 +317,70 @@ describe('The parts of a rename', () => {
             'Decide whether customer.mail is renamed to customer.email; if not, add customer.email and remove customer.mail']]);
     });
 
+    // M7.21-AC-10
+    test('of a column with more to it: under new-column what the column has, each as the statement that MigQL reads, or else in the SQL of the database', async () => {
+        const described = {
+            column: column('email', 'character varying', '255', { nullable: false, default: "'none'::character varying" }),
+            indexes: [
+                { name: 'ix_customer_mail', unique: false, method: 'btree', columns: ['email', 'name'] },
+                { name: 'Ux Mail', unique: true, method: 'btree', columns: ['email'] },
+                { name: 'ix_customer_lower', unique: true, method: 'btree', columns: ['lower((email)::text)'], condition: '(email IS NOT NULL)' },
+                { name: 'ix_customer_words', unique: false, method: 'gin', columns: ['email'] },
+                { name: 'ix_customer_some', unique: false, method: 'btree', columns: ['name'], condition: '(email IS NOT NULL)' },
+            ],
+            uniques: [{ name: 'uq_customer_mail', columns: ['name', 'email'] }],
+            checks: [{ name: 'ck_customer_mail', expression: '((email IS NOT NULL) OR (id > 5))' }, { name: 'ck_customer_form', expression: "((email)::text ~ '^.+@.+$'::text)" }],
+        };
+
+        const [part] = await partsFor([{ kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: false, described }]);
+
+        expect(part.body).toEqual({ action: 'column-rename', parameters: [['table', 'customer'], ['from', 'mail'], ['to', 'email']], newColumn: [
+            "alter table customer add column email varchar(255) not null default 'none'",
+            'create index ix_customer_mail on customer (email, name)',
+            'create unique index "Ux Mail" on customer (email)',
+            'postgresql: create unique index ix_customer_lower on customer using btree (lower((email)::text)) where (email IS NOT NULL)',
+            'postgresql: create index ix_customer_words on customer using gin (email)',
+            // An index on plain columns with a condition: MigQL has no words for the condition.
+            'postgresql: create index ix_customer_some on customer using btree (name) where (email IS NOT NULL)',
+            'alter table customer add constraint uq_customer_mail unique (name, email)',
+            'alter table customer add constraint ck_customer_mail check ((email IS NOT NULL) OR (id > 5))',
+            "postgresql: alter table customer add constraint ck_customer_form check ((email)::text ~ '^.+@.+$'::text)",
+        ] });
+    });
+
+    test('of a column whose default MigQL cannot write, or that the database numbers: the line of the column leaves that out, and the default of the old column moves', async () => {
+        const lineOf = async (given: ReturnType<typeof column>) =>
+            ((await partsFor([{ kind: 'rename-column', table: 'customer', from: 'no', to: 'number', undecided: false, described: { column: given, indexes: [], uniques: [], checks: [] } }]))[0].body as { newColumn: string[] }).newColumn;
+
+        expect(await lineOf(column('number', 'bigint', undefined, { nullable: false, default: "nextval('customer_no_seq'::regclass)" }))).toEqual(['alter table customer add column number bigint not null']);
+        expect(await lineOf(column('number', 'bigint', undefined, { nullable: false, identity: 'always' }))).toEqual(['alter table customer add column number bigint not null']);
+        expect(await lineOf(column('number', 'customer_kind'))).toEqual(['alter table customer add column number customer_kind']);
+    });
+
+    test('of a column whose type MigQL does not read: the rename is written without a list, as it was before', async () => {
+        const described = { column: column('span', 'interval day to second'), indexes: [], uniques: [], checks: [] };
+
+        expect((await partsFor([{ kind: 'rename-column', table: 'customer', from: 'length', to: 'span', undecided: false, described }]))[0].body)
+            .toEqual({ action: 'column-rename', parameters: [['table', 'customer'], ['from', 'length'], ['to', 'span']] });
+    });
+
+    // A part that drops or renames what the description names runs behind the rename: before it, the rename would build the thing again.
+    test('of a column: a part that drops or renames an index or a constraint of the description needs the column under its new name', async () => {
+        const described = { column: column('email', 'character varying', '255'), indexes: [{ name: 'ix_customer_mail', unique: false, method: 'btree', columns: ['email'] }],
+            uniques: [{ name: 'uq_customer_mail', columns: ['email'] }], checks: [{ name: 'ck_customer_mail', expression: "((email)::text <> ''::text)" }] };
+
+        const parts = await partsFor([
+            { kind: 'drop-index', table: 'customer', index: 'ix_customer_mail' }, { kind: 'drop-index', table: 'customer', index: 'ix_customer_name' },
+            { kind: 'rename-constraint', table: 'customer', from: 'uq_customer_mail', to: 'uq_customer_email' }, { kind: 'drop-check', table: 'customer', constraint: 'ck_customer_mail' },
+            { kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: false, described },
+        ]);
+
+        expect(parts.map(part => [part.name, part.requires.includes('column:customer.email')])).toEqual([
+            ['customer-drop-ix-customer-mail', true], ['customer-drop-ix-customer-name', false], ['customer-rename-uq-customer-mail', true], ['customer-drop-ck-customer-mail', true],
+            ['customer-rename-column-mail', false],
+        ]);
+    });
+
     test('of a table: native, a part of the table with its new name; undecided, a todo', async () => {
         const [part] = await partsFor([{ kind: 'rename-table', from: 'customer', to: 'client', undecided: false }]);
 

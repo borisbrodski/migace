@@ -1,0 +1,137 @@
+{
+  "command": "cd cli && npx vitest run test/make test/rename-description.test.ts",
+  "breaks": [
+    {
+      "name": "make: the description leaves the unique constraints out",
+      "file": "cli/src/make/changes.ts",
+      "text": "        uniques: table.uniques.filter(unique => unique.columns.includes(column)),",
+      "replacement": "        uniques: [],"
+    },
+    {
+      "name": "make: every unique constraint of the table is in the description",
+      "file": "cli/src/make/changes.ts",
+      "text": "        uniques: table.uniques.filter(unique => unique.columns.includes(column)),",
+      "replacement": "        uniques: table.uniques,"
+    },
+    {
+      "name": "make: every check of the table is in the description",
+      "file": "cli/src/make/changes.ts",
+      "text": "        checks: table.checks.filter(check => word.test(check.expression)),",
+      "replacement": "        checks: table.checks,"
+    },
+    {
+      "name": "make: an index with the column in its condition is left out",
+      "file": "cli/src/make/changes.ts",
+      "text": " || (index.condition !== undefined && word.test(index.condition))),",
+      "replacement": "),"
+    },
+    {
+      "name": "make: an index that computes with the column is left out",
+      "file": "cli/src/make/changes.ts",
+      "text": "index.columns.some(each => each === column || word.test(each))",
+      "replacement": "index.columns.some(each => each === column)"
+    },
+    {
+      "name": "make: the description is of the model before the rename",
+      "file": "cli/src/make/changes.ts",
+      "text": "                const described = describedColumn(renamed, table.name, pair.to.name);",
+      "replacement": "                const described = describedColumn(b, table.name, pair.from.name);"
+    },
+    {
+      "name": "make: the line of the column has no default",
+      "file": "cli/src/make/parts.ts",
+      "text": "...(column.nullable ? [] : ['not null']), ...(value !== undefined ? [`default ${value}`] : [])].join(' ')}`;",
+      "replacement": "...(column.nullable ? [] : ['not null'])].join(' ')}`;"
+    },
+    {
+      "name": "make: the line of the column has no mandatory rule",
+      "file": "cli/src/make/parts.ts",
+      "text": "...(column.nullable ? [] : ['not null']), ...(value !== undefined ? [`default ${value}`] : [])].join(' ')}`;",
+      "replacement": "...(value !== undefined ? [`default ${value}`] : [])].join(' ')}`;"
+    },
+    {
+      "name": "make: every index is written in the SQL of the database",
+      "file": "cli/src/make/parts.ts",
+      "text": "        items.push(plain !== undefined && await statementProblem(plain) === undefined ? plain\n",
+      "replacement": "        items.push(false ? plain!\n"
+    },
+    {
+      "name": "make: an index of another method is written in MigQL",
+      "file": "cli/src/make/parts.ts",
+      "text": "const plain = index.method === 'btree' && index.condition === undefined && columns.every(each => each !== undefined)",
+      "replacement": "const plain = index.condition === undefined && columns.every(each => each !== undefined)"
+    },
+    {
+      "name": "make: an index with a condition is written in MigQL",
+      "file": "cli/src/make/parts.ts",
+      "text": "const plain = index.method === 'btree' && index.condition === undefined && columns.every(each => each !== undefined)",
+      "replacement": "const plain = index.method === 'btree' && columns.every(each => each !== undefined)"
+    },
+    {
+      "name": "make: every check is written in the SQL of the database",
+      "file": "cli/src/make/parts.ts",
+      "text": "        items.push(inMigql !== undefined && await statementProblem(inMigql) === undefined ? inMigql : ",
+      "replacement": "        items.push(false ? inMigql! : "
+    },
+    {
+      "name": "make: a part that drops what the description names does not wait for the rename",
+      "file": "cli/src/make/parts.ts",
+      "text": "    return rename?.kind === 'rename-column' ? { ...draft, requires: [...(draft.requires ?? []), KEY.column(rename.table, rename.to)] } : draft;",
+      "replacement": "    return draft;"
+    },
+    {
+      "name": "make: every part of the table waits for the rename",
+      "file": "cli/src/make/parts.ts",
+      "text": ".some(object => object.name === named));",
+      "replacement": ".some(() => true));"
+    },
+    {
+      "name": "make: a column whose type MigQL does not read gets a description",
+      "file": "cli/src/make/parts.ts",
+      "text": "    if (await statementProblem(line) !== undefined) {\n        return {};\n    }\n    const items = [line];",
+      "replacement": "    const items = [line];"
+    },
+    {
+      "name": "files: the list of the description is not written",
+      "file": "cli/src/make/files.ts",
+      "text": "        ...(body.newColumn ? ['      new-column:', ...body.newColumn.flatMap(item)] : []),\n",
+      "replacement": ""
+    },
+    {
+      "name": "files: an item never stands in a literal block",
+      "file": "cli/src/make/files.ts",
+      "text": "    return fitsOnLine(written) ? [`        - ${written}`] : ",
+      "replacement": "    return true ? [`        - ${written}`] : "
+    },
+    {
+      "name": "files: the SQL of a database stands under no name",
+      "file": "cli/src/make/files.ts",
+      "text": "        const [first, ...more] = entry('', native[1], native[2]);",
+      "replacement": "        const [first, ...more] = entry('', 'sql', native[2]);"
+    },
+    {
+      "name": "lost: a check constraint alone is nothing to lose",
+      "file": "cli/src/rename-description.ts",
+      "text": "        ...(has?.checks ?? []).map(each => `the check constraint ${each.name}`),\n",
+      "replacement": ""
+    },
+    {
+      "name": "lost: an index alone is nothing to lose",
+      "file": "cli/src/rename-description.ts",
+      "text": "        ...(has?.indexes ?? []).map(each => `the index ${each.name}`),\n",
+      "replacement": ""
+    },
+    {
+      "name": "lost: the list is of the column under its old name",
+      "file": "cli/src/rename-description.ts",
+      "text": "const described = describedColumn(withRenamedColumn({ tables: [table] }, rename.table, rename.from, rename.to), rename.table, rename.to)!;",
+      "replacement": "const described = describedColumn({ tables: [table] }, rename.table, rename.from)!;"
+    },
+    {
+      "name": "lost: one name and two are joined alike",
+      "file": "cli/src/rename-description.ts",
+      "text": "(names.length === 1 ? names[0] : ",
+      "replacement": "(names.length === 0 ? names[0] : "
+    }
+  ]
+}

@@ -1169,8 +1169,8 @@
     {
       "name": "names behind: a run that came to its end has none",
       "file": "databases/postgresql/src/part-states.ts",
-      "text": "return { before, objects, undecided, failed, leftOut, ...(stopped ? { stopped } : { after, objectsAfter }) };",
-      "replacement": "return { before, objects, undecided, failed, leftOut, ...(stopped ? { stopped } : {}) };",
+      "text": "return { before, objects, undecided, failed, leftOut, models, ...(stopped ? { stopped } : { after, objectsAfter }) };",
+      "replacement": "return { before, objects, undecided, failed, leftOut, models, ...(stopped ? { stopped } : {}) };",
       "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
     },
     {

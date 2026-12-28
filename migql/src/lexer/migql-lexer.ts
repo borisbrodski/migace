@@ -43,6 +43,9 @@ function isStatementToken(token: TokenType): boolean {
     return !isEnvelopeKey && !ENVELOPE_TERMINALS.has(token.name);
 }
 
+/** A key at the start of an entry: a name, a colon, and a space or the end of the line. */
+const KEY = /^([A-Za-z_][\w-]*):(?:[ ]+|$)/;
+
 /** YAML starts a comment at a `#` that stands at the start of a value or after white space. */
 function withoutComment(value: string): string {
     const comment = /(^|\s)#/.exec(value);
@@ -79,6 +82,8 @@ function unsupportedValue(value: string): Problem | undefined {
 
 /** The end of every message about a one-line value that YAML reads differently. A quick fix follows it. */
 export const LITERAL_BLOCK_ADVICE = ' Use a literal block: write | after the key and the value on the lines below it.';
+/** The same for a list item that is a statement and has no key. */
+export const LITERAL_BLOCK_ADVICE_OF_AN_ITEM = ' Use a literal block: write | after the dash and the statement on the lines below it.';
 
 /**
  * Finds the place in a one-line value where a YAML parser reads something else than MigQL does.
@@ -287,12 +292,14 @@ class Scan {
             this.levels.push({ indent: itemColumn, context: this.top.context, item: true });
             if (this.top.context.flowItems) {
                 this.scanFlowItem(itemColumn);
+            } else if (this.top.context.statementItems && !KEY.test(this.line.substring(itemColumn))) {
+                this.scanStatementItem(column, itemColumn);
             } else {
                 this.scanEntry(itemColumn);
             }
             return;
         }
-        const entry = /^([A-Za-z_][\w-]*):(?:[ ]+|$)/.exec(rest)
+        const entry = KEY.exec(rest)
             ?? (this.top.context.quotedNames ? /^("[^"\r\n]*"):(?:[ ]+|$)/.exec(rest) : null);
         if (!entry) {
             if (/^[A-Za-z_][\w-]*$/.test(rest.trimEnd())) {
@@ -438,6 +445,25 @@ class Scan {
         const source = this.span(column, value.length);
         this.scanStatement(source);
         this.endValue(source);
+    }
+
+    /** A list item that is one statement, on the line of its dash or in a literal block below it. */
+    private scanStatementItem(dashColumn: number, column: number): void {
+        const rest = this.line.substring(column);
+        const value = withoutComment(rest).trimEnd();
+        const problem = unsupportedValue(value);
+        const misread = misreadByYaml(rest, value, 'statement');
+        if (problem) {
+            this.rejectEntry(dashColumn, ...problem, column);
+        } else if (misread) {
+            this.rejectEntry(dashColumn, misread.message.replace(LITERAL_BLOCK_ADVICE, LITERAL_BLOCK_ADVICE_OF_AN_ITEM), 1, column + misread.at);
+        } else {
+            const source = value === '|' ? this.readBlock(dashColumn) : this.span(column, value.length);
+            if (source.end > source.start.offset) {
+                this.lexStatement(source);
+            }
+            this.endValue(source);
+        }
     }
 
     /** Reports an entry that cannot be read. The entry and the lines nested below it produce no tokens. */

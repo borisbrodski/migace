@@ -1,6 +1,6 @@
 import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } from '@openbrod/migace-migql';
-import type { Change, RenameQuestion } from './changes.js';
+import type { Change, DescribedColumn, RenameQuestion } from './changes.js';
 import type { CheckQuestion } from './passing-rows.js';
 import { hasSqlValueWord, migqlDefault, migqlType, name, postgresqlType, slug } from './sql.js';
 
@@ -10,7 +10,8 @@ export type Spellings = Map<string, string>;
 /** A statement of MigQL, an action with its parameters in their order, or SQL of PostgreSQL. */
 export type PartBody =
     | { do: string }
-    | { action: string, parameters: Array<[string, string]> }
+    /** `newColumn`: the items of the list `new-column` of a column-rename, each a statement of MigQL or `postgresql: <SQL>`. */
+    | { action: string, parameters: Array<[string, string]>, newColumn?: string[] }
     | { native: string };
 
 /** A part that `mig make` writes, before it is placed in a snippet. */
@@ -112,7 +113,7 @@ function inPhase(change: Change, draft: Draft): Draft {
 export async function partsOf(changes: Change[], questions: Questions, schema: SchemaModel, doc: 'short' | 'full' = 'short', spellings: Spellings = new Map()): Promise<GeneratedPart[]> {
     const drafts: Draft[] = [];
     for (const change of changes) {
-        drafts.push(...(await draftsOf(change, questions, schema, spellings)).map(draft => inPhase(change, draft)));
+        drafts.push(...(await draftsOf(change, questions, schema, spellings)).map(draft => behindItsRename(change, changes, inPhase(change, draft))));
     }
     const used = new Map<string, number>();
     return drafts.map(({ sentence, provides, requires, ...draft }) => {
@@ -128,6 +129,19 @@ export async function partsOf(changes: Change[], questions: Questions, schema: S
             requires: requires ?? [],
         };
     });
+}
+
+/**
+ * A part that drops or renames an index or a constraint which the description of a renamed column names runs behind
+ * that rename. Before it, the rename would find the thing gone and build it again.
+ */
+function behindItsRename(change: Change, changes: Change[], draft: Draft): Draft {
+    const named = change.kind === 'drop-index' ? change.index
+        : change.kind === 'drop-unique' || change.kind === 'drop-check' ? change.constraint
+            : change.kind === 'rename-constraint' || change.kind === 'rename-index' ? change.from : undefined;
+    const rename = changes.find(each => each.kind === 'rename-column' && each.table === (change as { table?: string }).table
+        && [...each.described?.indexes ?? [], ...each.described?.uniques ?? [], ...each.described?.checks ?? []].some(object => object.name === named));
+    return rename?.kind === 'rename-column' ? { ...draft, requires: [...(draft.requires ?? []), KEY.column(rename.table, rename.to)] } : draft;
 }
 
 const partName = (owner: string, what: string, object = '') => [slug(owner), what, slug(object)].filter(each => each !== '').join('-');
@@ -173,7 +187,8 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         case 'rename-column': return [{
             owner: change.table, ...named(change.table, 'rename-column', change.from, undefined, [change.to]), sign: '~', construct: 'column-rename',
             sentence: `Renames the column ${change.table}.${change.from} to ${change.to}.`, testTable: change.table,
-            body: { action: 'column-rename', parameters: [['table', name(change.table)], ['from', name(change.from)], ['to', name(change.to)]] },
+            body: { action: 'column-rename', parameters: [['table', name(change.table)], ['from', name(change.from)], ['to', name(change.to)]],
+                ...(change.described ? await newColumn(change.table, change.described, spellings) : {}) },
             ...(change.undecided ? { todo: `Decide whether ${change.table}.${change.from} is renamed to ${change.table}.${change.to}; if not, add ${change.table}.${change.to} and remove ${change.table}.${change.from}` } : {}),
             provides: [KEY.column(change.table, change.to)], requires: [KEY.table(change.table)],
         }];
@@ -255,6 +270,53 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         case 'left-to-schema':
         case 'extension': return [];
     }
+}
+
+/**
+ * What a renamed column has, as the items of `new-column`: the line of the column, then each index, unique constraint
+ * and check constraint. An item is a statement of MigQL where MigQL reads it, and SQL of the database otherwise. The
+ * line of the column has the default only where MigQL can write it: a default that it leaves out moves from the old
+ * column. A column whose type MigQL does not read gets no description.
+ */
+export async function newColumn(table: string, described: DescribedColumn, spellings: Spellings = new Map()): Promise<{ newColumn?: string[] }> {
+    const { column } = described;
+    const value = column.default === undefined ? undefined : migqlDefault(column.default);
+    const line = `alter table ${name(table)} add column ${[name(column.name), migqlType(column) ?? postgresqlType(column),
+        ...(column.nullable ? [] : ['not null']), ...(value !== undefined ? [`default ${value}`] : [])].join(' ')}`;
+    if (await statementProblem(line) !== undefined) {
+        return {};
+    }
+    const items = [line];
+    for (const index of described.indexes) {
+        const columns = index.columns.map(indexedColumn);
+        const head = `create ${index.unique ? 'unique ' : ''}index ${name(index.name)} on ${name(table)}`;
+        const plain = index.method === 'btree' && index.condition === undefined && columns.every(each => each !== undefined) ? `${head} (${columns.map(each => name(each!)).join(', ')})` : undefined;
+        items.push(plain !== undefined && await statementProblem(plain) === undefined ? plain
+            : `postgresql: ${head} using ${index.method} (${index.columns.join(', ')})${index.condition ? ` where ${index.condition}` : ''}`);
+    }
+    items.push(...described.uniques.map(unique => `alter table ${name(table)} add constraint ${name(unique.name)} unique (${unique.columns.map(name).join(', ')})`));
+    for (const check of described.checks) {
+        const forms = checkForms(check.expression, spellings);
+        const head = `alter table ${name(table)} add constraint ${name(check.name)} check`;
+        const inMigql = forms.migql !== undefined && await expressionProblem(forms.migql) === undefined ? `${head} ${bracketed(forms.migql)}` : undefined;
+        items.push(inMigql !== undefined && await statementProblem(inMigql) === undefined ? inMigql : `postgresql: ${head} ${bracketed(forms.native)}`);
+    }
+    return { newColumn: items };
+}
+
+/** A condition in one pair of brackets, as a check constraint takes it: PostgreSQL stores it with a pair around the whole already. */
+const bracketed = (condition: string) => (/^\(.*\)$/s.test(condition) && balancedInside(condition) ? condition : `(${condition})`);
+
+/** Whether the first bracket of a text closes at its last character. */
+function balancedInside(text: string): boolean {
+    let depth = 0;
+    for (let at = 0; at < text.length; at++) {
+        depth += text[at] === '(' ? 1 : text[at] === ')' ? -1 : 0;
+        if (depth === 0 && at < text.length - 1) {
+            return false;
+        }
+    }
+    return depth === 0;
 }
 
 function native(owner: string, what: string, sign: Draft['sign'], sentence: string, sql: string, kind?: string): Draft {

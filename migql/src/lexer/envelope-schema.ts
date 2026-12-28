@@ -42,6 +42,8 @@ export interface Context {
     names?: KeySpec;
     /** Set where a list item is a flow map: `- { id: 1 }`. */
     flowItems?: boolean;
+    /** Set where a list item is a statement, unless it starts with a key: `- create index …`, and `- postgresql: …` beside it. */
+    statementItems?: boolean;
     /** Set where the keys are names of columns. Such a key may stand in double quotes: `"Line Item": 3`. */
     quotedNames?: boolean;
     /** The keys that must be there. */
@@ -93,6 +95,7 @@ export const partBody: Context = {
         'insert': { children: insert },
         'upsert': { children: upsert },
         'native': { children: { names: text } },
+        'new-column': { children: { statementItems: true, names: text }, list: true },
         'stop': text,
         'when': statement,
         'verify-before': { value: 'statement', children: checks, list: true },

@@ -1,0 +1,61 @@
+{
+  "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts && cd ../../cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ls-names-ha.slow.test.ts -t rename",
+  "breaks": [
+    {
+      "name": "proof: the column before a rename is not looked at",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        const missing = rename && table && await descriptionFor(table, rename);",
+      "replacement": "        const missing = undefined as MissingDescription | undefined;",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts -t rename"
+    },
+    {
+      "name": "proof: a rename is reported once for every group of its statements",
+      "file": "cli/src/ha-proof.ts",
+      "text": "        const rename = lost.some(each => each.part === part) ? undefined : undescribed.get(part);",
+      "replacement": "        const rename = undescribed.get(part);",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts -t rename"
+    },
+    {
+      "name": "proof: the walk goes on behind a rename that loses an index",
+      "file": "cli/src/ha-proof.ts",
+      "text": "    if (lost.length > 0) {\n        return proof.step(",
+      "replacement": "    if (false) {\n        return proof.step(",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts -t rename"
+    },
+    {
+      "name": "editor: no part asks for its table",
+      "file": "cli/src/names-timeline.ts",
+      "text": "        ...(compiled.renameWithoutDescription && steps[0] === compiled.steps[0] ? { model: compiled.renameWithoutDescription.table } : {}),\n",
+      "replacement": "",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-ha.slow.test.ts -t rename"
+    },
+    {
+      "name": "editor: the finding has no list",
+      "file": "cli/src/ls-names.ts",
+      "text": "                    ...(missing.newColumn ? { data: { newColumn: missing.newColumn } } : {}) });",
+      "replacement": "                    });",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-ha.slow.test.ts -t rename"
+    },
+    {
+      "name": "editor: the finding stands at the name of the part",
+      "file": "cli/src/ls-names.ts",
+      "text": "findings.push({ range: actionOf(part, text), severity: 1, message: missing.message,",
+      "replacement": "findings.push({ range: nameOf(part), severity: 1, message: missing.message,",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names-ha.slow.test.ts -t rename"
+    },
+    {
+      "name": "editor: the table of a part is never read",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "            if (!('skipped' in part) && part.model !== undefined) {",
+      "replacement": "            if (false) {",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "editor: the first table of the schema is taken",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "                const table = model.tables.find(each => each.name === part.model);",
+      "replacement": "                const table = model.tables[0];",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    }
+  ]
+}

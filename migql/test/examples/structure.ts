@@ -47,7 +47,8 @@ class TokenReader {
             const items: Structure[] = [];
             while (this.is('DASH')) {
                 this.index++;
-                items.push(this.is('{') ? this.value() : this.entries());
+                // An item is a flow map, a statement, or the entries of a map: the last starts with a key.
+                items.push(this.is('{') || !this.startsWithKey() ? this.value() : this.entries());
             }
             return items;
         }
@@ -86,6 +87,11 @@ class TokenReader {
             case '[': return flowList(tokens.slice(1, -1));
             default: return text(tokens);
         }
+    }
+
+    private startsWithKey(): boolean {
+        const name = this.tokens[this.index]?.tokenType.name ?? '';
+        return (name.length > 1 && name.endsWith(':')) || this.tokens[this.index + 1]?.tokenType.name === ':';
     }
 
     private is(name: string): boolean {

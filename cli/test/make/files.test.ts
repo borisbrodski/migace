@@ -141,6 +141,30 @@ describe('The text of a snippet', () => {
             '      column-rename: { table: review, from: "where", to: place }',
             '',
         ]);
+    });
+
+    // M7.21-AC-10
+    test('writes the description of a renamed column as a list under new-column, with a literal block for a statement that YAML would read another way', () => {
+        const snippet: GeneratedSnippet = { name: 'customer', parts: [
+            part('customer-rename', 'Renames a column.', { action: 'column-rename', parameters: [['table', 'customer'], ['from', 'mail'], ['to', 'email']], newColumn: [
+                "alter table customer add column email varchar(255) default 'a: b'",
+                'create index ix_customer_mail on customer (email)',
+                "postgresql: create index ix_customer_some on customer using btree (name) where ((email)::text <> 'x # y'::text)",
+            ] }),
+        ] };
+
+        expect(snippetText(snippet, 'm', 'U').split('\n').slice(5)).toEqual([
+            '  - customer-rename:',
+            '      doc: Renames a column. The lock is short.',
+            '      column-rename: { table: customer, from: mail, to: email }',
+            '      new-column:',
+            '        - |',
+            "          alter table customer add column email varchar(255) default 'a: b'",
+            '        - create index ix_customer_mail on customer (email)',
+            '        - postgresql: |',
+            "            create index ix_customer_some on customer using btree (name) where ((email)::text <> 'x # y'::text)",
+            '',
+        ]);
         const long: GeneratedSnippet = { name: 'review', parts: [part('p', 'Adds a key.', { action: 'constraint-add-foreign-key',
             parameters: [['name', 'fk_review_edition_of_the_book_in_its_currency_and_its_country'], ['table', 'review'], ['columns', '[book_id, currency]'], ['references', 'price_of_an_edition']] })] };
         expect(snippetText(long, 'm', 'U').split('\n').slice(7, 9)).toEqual(['      constraint-add-foreign-key:', '        name: fk_review_edition_of_the_book_in_its_currency_and_its_country']);

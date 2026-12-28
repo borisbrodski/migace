@@ -60,6 +60,8 @@ started | 20260622-0900-repair-order-status | relink | 1
 done | 20260622-0900-repair-order-status | relink | 1
 started | 20260907-1000-customer-email | rename-mail | 1
 done | 20260907-1000-customer-email | rename-mail | 1
+started | 20260907-1000-customer-email | rename-mail | 2
+done | 20260907-1000-customer-email | rename-mail | 2
 object created | objects | view v_order_totals
 object created | objects | view v_top_customers
 object replaced | objects | function refresh_order_total()

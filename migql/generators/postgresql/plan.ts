@@ -1,10 +1,10 @@
 import type { Plan, PlanBatch, PlanPart, PlanSnippet } from '@openbrod/migace-core';
 import { loadModule, parseSync } from 'libpg-query';
-import { type AstNode, GrammarUtils } from 'langium';
-import type { BatchEntry, ExpectRowsEntry, Part, Snippet } from '../../src/generated/ast.js';
+import { type AstNode, AstUtils, GrammarUtils } from 'langium';
+import type { BatchEntry, ExpectRowsEntry, Part } from '../../src/generated/ast.js';
 import {
-    isActionEntry, isAddConstraint, isAlterColumn, isAlterTable, isBatchEntry, isCreateIndex, isUnique, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
-    isChangedEntry, isDocEntry, isNativeEntry, isRetiredEntry, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
+    isActionEntry, isAlterColumn, isAlterTable, isBatchEntry, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
+    isChangedEntry, isDocEntry, isNativeEntry, isRetiredEntry, isSnippet, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
 } from '../../src/generated/ast.js';
 import { ADMINISTRATOR_TEXTS, ADMINISTRATOR_TEXTS_IN_PHASES } from '../../src/constructs/administrator-texts.js';
 import { constructOf } from '../../src/constructs/construct-of.js';
@@ -15,7 +15,8 @@ import { nameEntry, partsOf, phaseOf, slugOf, SNIPPET_WITHOUT_UID } from '../../
 import type { Problem, Project, ProjectSnippet } from '../../src/project.js';
 import type { ReleaseSet } from '../../src/releases/guard.js';
 import { conditionsOf } from './conditions.js';
-import { chosenName, type ColumnIndexes, indexesOfColumn } from './column-indexes.js';
+import { newColumnOf } from './new-column.js';
+import { uniqueOfColumn } from './unique-of-schema.js';
 import { generateSteps } from './index.js';
 import { name } from './names.js';
 import { batched } from './statements.js';
@@ -165,7 +166,6 @@ export async function compileProject(project: Project, options: CompileOptions =
         install: schema.install, stopped: options.stopped ?? false, oldStrings: options.nativeStrings === 'off',
     };
     const active = project.snippets.filter(each => !each.archived).sort(byName);
-    phases.created = createdByParts(active.map(each => each.snippet));
     const snippets = active
         .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, phases));
     const notes = phases.notes;
@@ -232,11 +232,8 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         if (!phases.ha && phaseOf(part) === 'finish') {
             phases.unused.push({ place, part: part.name });
         }
-        // The steps of a rename in two phases are code of MIG-Ace, which asks the catalog and builds its statements there:
-        // the rules for what an author writes into a part are not for them.
-        const ownCode = compiled.steps.some(step => step.phase !== undefined) && isRename(part);
-        problems.push(...(ownCode ? [] : problemsOfCompiled(compiled, objects, version)).map(problem => at(place, problem)));
-        findings.push(...(ownCode ? lostOptionsOf(part, phases) : []).map(lost => at(place, lost)));
+        problems.push(...problemsOfCompiled(writtenByTheAuthor(part, compiled), objects, version).map(problem => at(place, problem)));
+        findings.push(...(isRename(part) && compiled.steps.some(step => step.phase !== undefined) ? lostOptionsOf(part) : []).map(lost => at(place, lost)));
         // A project that reads a backslash the old way: every ordinary text of its native SQL that has one is read
         // another way than SQL says. The author is told at each, with the way of writing that both ways read the same.
         findings.push(...compiled.steps.filter(step => step.strings === 'off').flatMap(step => ordinaryTextsWithBackslash(step.sql)).map(text => at(place,
@@ -280,57 +277,17 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
 }
 
 /**
- * The indexes and unique constraints that the parts of the snippets create by their name, in the order of the run.
- * A part that is retired creates nothing.
+ * What a rename in two phases does not keep of a unique index that its description gives the new column: the index
+ * is built while the column is empty, where rows without a value are many.
  */
-function createdByParts(snippets: Snippet[]): NonNullable<Phases['created']> {
-    const order = new Map<Part, number>();
-    const names: Array<{ at: number, name: string }> = [];
-    for (const snippet of snippets) {
-        const retired = snippet.entries.some(isRetiredEntry);
-        for (const part of partsOf(snippet)) {
-            order.set(part, order.size);
-            const statement = part.entries.find(isDoEntry)?.statement;
-            if (retired || part.entries.some(isRetiredEntry)) {
-                continue;
-            }
-            if (isCreateIndex(statement)) {
-                names.push({ at: order.size - 1, name: statement.name });
-            } else if (isAlterTable(statement) && isAddConstraint(statement.action) && isUnique(statement.action.constraint.rule)) {
-                names.push({ at: order.size - 1, name: statement.action.constraint.name ?? chosenName(statement.table, statement.action.constraint.rule.columns, 'key') });
-            }
-        }
-    }
-    return { order, names };
-}
-
-/**
- * What the rename of a part builds for its new column: the indexes and unique constraints that `schema/` gives the
- * column, without those that a part behind the rename creates itself. A database that runs both in one go would
- * find such an object there already.
- */
-function indexesFor(part: Part, phases: Phases, table: string, column: string): ColumnIndexes {
-    const all = indexesOfColumn(phases.install ?? [], table, column);
-    const at = phases.created?.order.get(part);
-    const later = new Set((phases.created?.names ?? []).filter(each => at !== undefined && each.at > at).map(each => each.name));
-    return { ...all, indexes: all.indexes.filter(each => !later.has(each.name)), uniques: all.uniques.filter(each => !later.has(each.name)) };
-}
-
-/**
- * What a rename in two phases does not keep of the unique constraints and indexes that `schema/` gives the new column:
- * they are built while the column is empty, where rows without a value are many and a later check has nothing to wait for.
- */
-function lostOptionsOf(part: Part, phases: Phases): string[] {
+function lostOptionsOf(part: Part): string[] {
     const rename = part.entries.filter(isActionEntry).find(entry => actionName(entry) === 'column-rename')!;
-    const wanted = indexesFor(part, phases, asName(parameter(rename, 'table'))!, asName(parameter(rename, 'to'))!);
-    return [...wanted.uniques.map(each => ({ ...each, kind: 'constraint' })), ...wanted.indexes.map(each => ({ ...each, kind: 'index' }))]
-        .filter(each => (each.lost ?? []).length > 0)
-        .map(each => {
-            const [options, them] = each.lost!.length === 1 ? ['option is', 'it'] : ['options are', 'them'];
-            return `the unique ${each.kind} ${each.name} of schema/ is ${each.lost!.join(' and ')}. `
-                + `The rename builds it for the new column while that column is empty, as a plain unique ${each.kind}: the ${options} lost. `
-                + `A part of the phase finish behind the rename can make the ${each.kind} again with ${them}.`;
-        });
+    const described = newColumnOf(part, asName(parameter(rename, 'table'))!, asName(parameter(rename, 'to'))!);
+    return (described?.objects ?? []).flatMap(each => each.kind === 'index' && each.lost ? [
+        `the unique index ${each.name} of "new-column" is ${each.lost.join(' and ')}. `
+        + 'The rename builds it for the new column while that column is empty, as a plain unique index: the option is lost. '
+        + 'A part of the phase finish behind the rename can make the index again with it.',
+    ] : []);
 }
 
 /** A part of a snippet as an editor needs it: compiled, or the reason why it is not, with its place in the file. */
@@ -351,10 +308,10 @@ export interface SnippetPart {
  * problems of the project: a part with an error of the checks is not compiled, because what a broken text would give
  * says nothing about what the author means.
  */
-export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[] = [], options: { ha?: boolean, ledgerPrefix?: string, nativeStrings?: 'on' | 'off' } = {}):
+export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[] = [], options: { ha?: boolean, ledgerPrefix?: string, nativeStrings?: 'on' | 'off', ranBeforeRolling?: ReadonlySet<string> } = {}):
     Promise<{ uid: string | undefined, name: string, parts: SnippetPart[] }> {
     await loadModule();
-    const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', unused: [], notes: [], oldStrings: options.nativeStrings === 'off' };
+    const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, unused: [], notes: [], oldStrings: options.nativeStrings === 'off' };
     const errors = problems.filter(problem => problem.file === source.file && problem.severity === 'error').map(problem => problem.line - 1);
     return {
         uid: source.snippet.entries.find(isUidEntry)?.value,
@@ -380,10 +337,30 @@ export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[]
  */
 export function partProblemsOf(part: Part, objects: SchemaObject[], version = DEFAULT_POSTGRESQL_VERSION): string[] {
     try {
-        return problemsOfCompiled(compilePart(part, ''), objects, version);
+        return problemsOfCompiled(writtenByTheAuthor(part, compilePart(part, '')), objects, version);
     } catch {
         return [];
     }
+}
+
+/**
+ * What the rules for the statements of an author are held against. The steps of a rename in two phases, and of one
+ * with a description, are code of MIG-Ace, which asks the catalog and builds its statements there: of such a part only
+ * what the author wrote under `new-column` counts, as the statements that it would be for a column that is new.
+ */
+function writtenByTheAuthor(part: Part, compiled: PlanPart): PlanPart {
+    const rename = part.entries.filter(isActionEntry).find(entry => actionName(entry) === 'column-rename');
+    if (!rename || compiled.steps.length === 1) {
+        return compiled;
+    }
+    const [table, to] = [asName(parameter(rename, 'table'))!, asName(parameter(rename, 'to'))!];
+    const described = newColumnOf(part, table, to);
+    const written = [
+        ...(described?.default !== undefined ? [`select ${described.default}`] : []),
+        ...(described?.objects ?? []).flatMap(each => each.kind === 'index' ? [`create index ${each.definition}`]
+            : each.kind === 'check' ? [`select 1 from ${name(table)} where ${each.condition}`] : []),
+    ];
+    return { ...compiled, steps: written.map(sql => ({ sql, outsideTransaction: false })) };
 }
 
 /** The views of the schema folder that a part uses, and what its statements may not do or call. */
@@ -417,7 +394,7 @@ interface Phases {
     releases?: ReleaseSet;
     /** Collected while the parts are compiled: the parts with `phase: finish` in a project without rolling upgrades. */
     unused: Array<{ place: Place, part: string }>;
-    /** The statements of `schema/` that an install runs: they say which indexes the new column of a rename gets. */
+    /** The statements of `schema/` that an install runs: they give the unique constraint of a new column its name. */
     install?: SchemaStatement[];
     /** The plan runs with the application stopped: no part is generated in its form for two phases. */
     stopped?: boolean;
@@ -425,11 +402,6 @@ interface Phases {
     oldStrings?: boolean;
     /** Collected while the parts are compiled: where a part is generated in another form than it says. */
     notes: Message[];
-    /**
-     * The indexes and unique constraints that the parts of the project create by name, each with the place of its part
-     * in the order of the run. What a part behind a rename creates is that part's: the rename does not build it.
-     */
-    created?: { order: Map<Part, number>, names: Array<{ at: number, name: string }> };
 }
 
 /** The compiled part with its phase. Only a project that upgrades while the application runs has a phase `finish`. */
@@ -465,9 +437,11 @@ function compilePart(part: Part, checksum: string, phases: Phases = { ha: false,
     // An operation that is generated in another form with rolling upgrades does something else than its plain form, and says so.
     const inPhases = phases.ha && !phases.stopped && generatedInstead(part) !== undefined;
     const administratorText = construct === undefined ? undefined : (inPhases ? ADMINISTRATOR_TEXTS_IN_PHASES[construct] : undefined) ?? ADMINISTRATOR_TEXTS[construct];
+    const renameWithoutDescription = steps.some(step => step.phase !== undefined) ? undescribedRename(part, phases) : undefined;
     return {
         name: part.name,
         checksum,
+        ...(renameWithoutDescription ? { renameWithoutDescription } : {}),
         ...(doc ? { doc } : {}),
         ...(administratorText ? { administratorText } : {}),
         ...(formerNames.length > 0 ? { formerNames } : {}),
@@ -478,6 +452,20 @@ function compilePart(part: Part, checksum: string, phases: Phases = { ha: false,
         ...(batch ? { batch } : {}),
         steps: steps.map(step => (batch ? { ...step, outsideTransaction: true } : step)),
     };
+}
+
+/**
+ * The rename of a column that is generated in two phases and says nothing about its new column, in a snippet that a
+ * rolling upgrade can run: the three names, for those who know the column before the part.
+ */
+function undescribedRename(part: Part, phases: Phases): PlanPart['renameWithoutDescription'] {
+    const rename = part.entries.filter(isActionEntry).find(entry => actionName(entry) === 'column-rename');
+    const uid = AstUtils.getContainerOfType(part, isSnippet)?.entries.find(isUidEntry)?.value;
+    if (!rename || phases.ranBefore?.has(uid ?? '')) {
+        return undefined;
+    }
+    const [table, from, to] = ['table', 'from', 'to'].map(each => asName(parameter(rename, each))!);
+    return newColumnOf(part, table, to) === undefined ? { table, from, to } : undefined;
 }
 
 /** A part that runs in portions: only an update or a delete of MigQL, to whose condition the script adds the range of a portion. */
@@ -513,7 +501,7 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
     // A part that the author put into the phase finish is generated plain: all of it runs there.
     const steps = generateSteps(part, {
         phases: phases.ha && !phases.stopped && phaseOf(part) === 'start', prefix: phases.prefix,
-        indexesOf: (table, column) => indexesFor(part, phases, table, column),
+        uniqueOf: (table, column) => uniqueOfColumn(phases.install ?? [], table, column),
     });
     const inPhases = steps.some(step => step.phase !== undefined);
     const native = part.entries.some(isNativeEntry);

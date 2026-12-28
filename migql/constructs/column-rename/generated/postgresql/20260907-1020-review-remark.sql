@@ -1,0 +1,48 @@
+-- 20260907-1020-review-remark
+
+-- part: rename
+-- step 1 of 2
+alter table review rename column review_text to remark;
+-- step 2 of 2
+do $migace$
+declare
+    v_old record;
+    v_described text;
+    v_each record;
+begin
+    select a.attnum as number, format_type(a.atttypid, a.atttypmod) as type, a.attidentity <> '' as identity into v_old
+    from pg_attribute a where a.attrelid = 'review'::regclass and a.attname = 'remark' and a.attnum > 0 and not a.attisdropped;
+    execute 'create type pg_temp.migace_described as (described varchar(2000))';
+    select format_type(a.atttypid, a.atttypmod) into v_described from pg_attribute a where a.attrelid = 'pg_temp.migace_described'::regclass and a.attname = 'described';
+    drop type pg_temp.migace_described;
+    if v_described <> v_old.type then
+        raise exception 'column-rename review.review_text to remark: "new-column" gives the column the type %, and review_text has the type %. A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own.', v_described, v_old.type;
+    end if;
+    -- What the column has and the description does not name goes.
+    for v_each in select c.conname from pg_constraint c where c.conrelid = 'review'::regclass and c.contype in ('u', 'c') and v_old.number = any(c.conkey)
+            and c.conname <> all(array['uq_review_book_remark', 'ck_review_remark']::name[]) order by c.conname loop
+        execute format('alter table %s drop constraint %I', 'review'::regclass, v_each.conname);
+    end loop;
+    for v_each in select i.indexrelid::regclass as index from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = 'review'::regclass and not i.indisprimary
+            and (v_old.number = any(i.indkey) or (coalesce(i.indexprs::text, '') || coalesce(i.indpred::text, '')) like '%:varattno ' || v_old.number || ' %')
+            and not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)
+            and c.relname <> all(array['ix_review_remark', 'ix_review_remark_lower']::name[]) order by c.relname loop
+        execute format('drop index %s', v_each.index);
+    end loop;
+    -- What the description names and the column lacks is made.
+    if to_regclass('ix_review_remark') is null then
+        create index ix_review_remark on review (remark);
+    end if;
+    if not exists (select 1 from pg_constraint c where c.conrelid = 'review'::regclass and c.conname = 'uq_review_book_remark') then
+        alter table review add constraint uq_review_book_remark unique (book_id, remark);
+    end if;
+    if not exists (select 1 from pg_constraint c where c.conrelid = 'review'::regclass and c.conname = 'ck_review_remark') then
+        alter table review add constraint ck_review_remark check (remark <> '-');
+    end if;
+    if to_regclass('ix_review_remark_lower') is null then
+        create index ix_review_remark_lower on review (lower(remark)) where stars > 3;
+    end if;
+    alter table review alter column remark set default '';
+    alter table review alter column remark set not null;
+end
+$migace$;

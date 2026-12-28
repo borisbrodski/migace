@@ -42,6 +42,16 @@ function entry(indent: string, key: string, value: string): string[] {
     return fitsOnLine(value) ? [`${indent}${key}: ${value}`] : [`${indent}${key}: |`, ...value.split('\n').map(line => `${indent}  ${line}`)];
 }
 
+/** An item of the list `new-column`: a statement, or the SQL of a database under its name. Either stands in a literal block where YAML would read its line another way. */
+function item(written: string): string[] {
+    const native = /^([a-z]+): (.*)$/s.exec(written);
+    if (native) {
+        const [first, ...more] = entry('', native[1], native[2]);
+        return [`        - ${first}`, ...more.map(line => `          ${line}`)];
+    }
+    return fitsOnLine(written) ? [`        - ${written}`] : ['        - |', ...written.split('\n').map(line => `          ${line}`)];
+}
+
 /** What a flow map takes: a name, also in quotes, or a literal. A list and an expression need the block form. */
 const QUOTED_NAME = '"(?:[^"]|"")*"';
 const NAME_OR_LIST = new RegExp(`^(${QUOTED_NAME}|\\[(?:\\w+|${QUOTED_NAME})(?:, (?:\\w+|${QUOTED_NAME}))*\\])$`);
@@ -59,7 +69,10 @@ function bodyLines(body: PartBody): string[] {
     }
     const flow = `      ${body.action}: { ${body.parameters.map(([key, value]) => `${key}: ${value}`).join(', ')} }`;
     const inFlow = body.parameters.every(([, value]) => FLOW_VALUE.test(value));
-    return inFlow && flow.length <= MAX_LINE ? [flow] : [`      ${body.action}:`, ...body.parameters.flatMap(([key, value]) => entry('        ', key, value))];
+    return [
+        ...(inFlow && flow.length <= MAX_LINE ? [flow] : [`      ${body.action}:`, ...body.parameters.flatMap(([key, value]) => entry('        ', key, value))]),
+        ...(body.newColumn ? ['      new-column:', ...body.newColumn.flatMap(item)] : []),
+    ];
 }
 
 function partLines(part: GeneratedPart): string[] {

@@ -1,5 +1,6 @@
-import type { Database, SchemaNames, SchemaObjects } from '@openbrod/migace-core';
+import type { Database, SchemaNames, SchemaObjects, Table } from '@openbrod/migace-core';
 import { readNames, readObjects } from './names.js';
+import { PostgresqlSchemaReader } from './schema-reader.js';
 
 /** A statement of a part, with the columns, as `table.column`, that it drops or gives another type. */
 export interface StepToRun {
@@ -11,9 +12,10 @@ export interface StepToRun {
 
 /**
  * A part of a snippet for a run that only wants to know the names: its statements, its condition as SQL, and the
- * snippet and name under which a later condition `ran` finds it. Or why the part is not run here.
+ * snippet and name under which a later condition `ran` finds it. With `model`, the name of a table: the run also
+ * says what that table has before the part. Or why the part is not run here.
  */
-export type PartToRun = { steps: StepToRun[], when?: string, ran?: { uid: string, part: string } } | { skipped: string };
+export type PartToRun = { steps: StepToRun[], when?: string, ran?: { uid: string, part: string }, model?: string } | { skipped: string };
 
 /** A name that PostgreSQL did not find: a table, a column or a constraint, with its table where PostgreSQL names it, an index or a sequence. */
 export interface MissingName {
@@ -49,6 +51,11 @@ export interface StatesOfParts extends PartsRun {
     after?: SchemaNames;
     /** What else the schema has behind the last part, when the run came to its end. */
     objectsAfter?: SchemaObjects;
+    /**
+     * For every part that names a table with `model` and that the run reached: that table as it is before the part,
+     * with its columns, constraints and indexes, or nothing where the schema has no such table.
+     */
+    models: Array<{ part: number, table?: Table }>;
 }
 
 /**
@@ -165,6 +172,7 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     const undecided: number[] = [];
     const failed: PartsRun['failed'] = [];
     const leftOut: number[] = [];
+    const models: StatesOfParts['models'] = [];
     let stopped: StatesOfParts['stopped'];
     let after: SchemaNames | undefined;
     let objectsAfter: SchemaObjects | undefined;
@@ -180,6 +188,11 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
             objects.push(met);
             if (stopped) {
                 continue;
+            }
+            if (!('skipped' in part) && part.model !== undefined) {
+                const model = await new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix }).read();
+                const table = model.tables.find(each => each.name === part.model);
+                models.push({ part: index, ...(table ? { table } : {}) });
             }
             const outcome = await runPart(database, schema, part);
             if (typeof outcome === 'object') {
@@ -206,7 +219,7 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     } finally {
         await database.send('rollback');
     }
-    return { before, objects, undecided, failed, leftOut, ...(stopped ? { stopped } : { after, objectsAfter }) };
+    return { before, objects, undecided, failed, leftOut, models, ...(stopped ? { stopped } : { after, objectsAfter }) };
 }
 
 type Outcome = 'ran' | 'left out' | 'undecided' | { message: string, missing?: MissingName };

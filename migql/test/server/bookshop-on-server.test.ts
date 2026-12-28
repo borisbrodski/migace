@@ -56,7 +56,7 @@ describe('The bookshop script on a real server', () => {
         const notices = await run(database, script);
 
         expect(notices[0]).toBe('20260302-0900-customer-loyalty, part add-column: done');
-        expect(notices[notices.length - 1]).toBe('Done: 35 steps ran.');
+        expect(notices[notices.length - 1]).toBe('Done: 36 steps ran.');
         expect(await run(database, script)).toContain('Nothing to do.');
     });
 

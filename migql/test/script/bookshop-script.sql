@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:caddf44bd9d029610101b4facc6528b83276675a31aece2396a673dddd982c20
+-- @migace fingerprint s1:4511cc606ec99682364ef8c830b010c7c33d74277a4c33ee840745379613bdbf
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -481,8 +481,10 @@ begin
         where exists (select 1 from @migace_schema@.mig_part_run r where r.snippet_uid = p_uid and r.part = old)
             and not exists (select 1 from @migace_schema@.mig_log l where l.event = 'renamed' and l.snippet_name = p_snippet and l.part = p_part and l.message = old);
     end if;
+    -- A part whose last step is done is done, whatever number that step had: a part that was edited after it ran, such
+    -- as a rename that got the description of its new column later, may have more steps than it had, or fewer.
     select r.checksum into v_done from @migace_schema@.mig_part_run r
-    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' order by r.id desc limit 1;
+    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and (r.step = p_step or r.step = r.steps) and r.state = 'done' order by r.id desc limit 1;
     if found then
         if p_step = p_steps and v_done <> p_checksum then
             raise notice '%, part %: already done, in another version than this script has (ran %, now %)%', p_snippet, p_part, v_done, p_checksum,
@@ -2199,15 +2201,90 @@ select pg_temp.migace_known('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-custome
 -- part rename-mail
 --   Renames the column mail of customer to email.
 --   Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.
-select pg_temp.migace_begin('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83', 1, 1,
+select pg_temp.migace_begin('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:f59d0d0b409b4c21d801a4a8abdfcd3753f973bccaa25c7ac551d5726bf9a024', 1, 2,
     'alter table customer rename column mail to email',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Renames the column mail of customer to email.', 'Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.']::text[], chr(10)))
 ;
 -- @migace label="20260907-1000-customer-email, part rename-mail"
-select pg_temp.migace_step('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83', 1, 1,
+select pg_temp.migace_step('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:f59d0d0b409b4c21d801a4a8abdfcd3753f973bccaa25c7ac551d5726bf9a024', 1, 2,
     'alter table customer rename column mail to email',
+    null::text[], null::text[],
+    null, null::text[], null, null, null)
+;
+-- @migace label="20260907-1000-customer-email, part rename-mail"
+select pg_temp.migace_begin('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:f59d0d0b409b4c21d801a4a8abdfcd3753f973bccaa25c7ac551d5726bf9a024', 2, 2,
+    'do $migace$
+declare
+    v_old record;
+    v_described text;
+    v_each record;
+begin
+    select a.attnum as number, format_type(a.atttypid, a.atttypmod) as type, a.attidentity <> '''' as identity into v_old
+    from pg_attribute a where a.attrelid = ''customer''::regclass and a.attname = ''email'' and a.attnum > 0 and not a.attisdropped;
+    execute ''create type pg_temp.migace_described as (described varchar(255))'';
+    select format_type(a.atttypid, a.atttypmod) into v_described from pg_attribute a where a.attrelid = ''pg_temp.migace_described''::regclass and a.attname = ''described'';
+    drop type pg_temp.migace_described;
+    if v_described <> v_old.type then
+        raise exception ''column-rename customer.mail to email: "new-column" gives the column the type %, and mail has the type %. A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own.'', v_described, v_old.type;
+    end if;
+    -- What the column has and the description does not name goes.
+    for v_each in select c.conname from pg_constraint c where c.conrelid = ''customer''::regclass and c.contype in (''u'', ''c'') and v_old.number = any(c.conkey)
+            and c.conname <> all(array[]::name[]) order by c.conname loop
+        execute format(''alter table %s drop constraint %I'', ''customer''::regclass, v_each.conname);
+    end loop;
+    for v_each in select i.indexrelid::regclass as index from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = ''customer''::regclass and not i.indisprimary
+            and (v_old.number = any(i.indkey) or (coalesce(i.indexprs::text, '''') || coalesce(i.indpred::text, '''')) like ''%:varattno '' || v_old.number || '' %'')
+            and not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)
+            and c.relname <> all(array[]::name[]) order by c.relname loop
+        execute format(''drop index %s'', v_each.index);
+    end loop;
+    -- What the description names and the column lacks is made.
+    -- A column of the primary key and an identity column are mandatory whatever is said of them.
+    if not v_old.identity and not exists (select 1 from pg_constraint c where c.conrelid = ''customer''::regclass and c.contype = ''p'' and v_old.number = any(c.conkey)) then
+        alter table customer alter column email drop not null;
+    end if;
+end
+$migace$',
+    null::text[], null::text[],
+    null::text[], null::text[],
+    null, null::text[], array_to_string(array['Renames the column mail of customer to email.', 'Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.']::text[], chr(10)))
+;
+-- @migace label="20260907-1000-customer-email, part rename-mail"
+select pg_temp.migace_step('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:f59d0d0b409b4c21d801a4a8abdfcd3753f973bccaa25c7ac551d5726bf9a024', 2, 2,
+    'do $migace$
+declare
+    v_old record;
+    v_described text;
+    v_each record;
+begin
+    select a.attnum as number, format_type(a.atttypid, a.atttypmod) as type, a.attidentity <> '''' as identity into v_old
+    from pg_attribute a where a.attrelid = ''customer''::regclass and a.attname = ''email'' and a.attnum > 0 and not a.attisdropped;
+    execute ''create type pg_temp.migace_described as (described varchar(255))'';
+    select format_type(a.atttypid, a.atttypmod) into v_described from pg_attribute a where a.attrelid = ''pg_temp.migace_described''::regclass and a.attname = ''described'';
+    drop type pg_temp.migace_described;
+    if v_described <> v_old.type then
+        raise exception ''column-rename customer.mail to email: "new-column" gives the column the type %, and mail has the type %. A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own.'', v_described, v_old.type;
+    end if;
+    -- What the column has and the description does not name goes.
+    for v_each in select c.conname from pg_constraint c where c.conrelid = ''customer''::regclass and c.contype in (''u'', ''c'') and v_old.number = any(c.conkey)
+            and c.conname <> all(array[]::name[]) order by c.conname loop
+        execute format(''alter table %s drop constraint %I'', ''customer''::regclass, v_each.conname);
+    end loop;
+    for v_each in select i.indexrelid::regclass as index from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = ''customer''::regclass and not i.indisprimary
+            and (v_old.number = any(i.indkey) or (coalesce(i.indexprs::text, '''') || coalesce(i.indpred::text, '''')) like ''%:varattno '' || v_old.number || '' %'')
+            and not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)
+            and c.relname <> all(array[]::name[]) order by c.relname loop
+        execute format(''drop index %s'', v_each.index);
+    end loop;
+    -- What the description names and the column lacks is made.
+    -- A column of the primary key and an identity column are mandatory whatever is said of them.
+    if not v_old.identity and not exists (select 1 from pg_constraint c where c.conrelid = ''customer''::regclass and c.contype = ''p'' and v_old.number = any(c.conkey)) then
+        alter table customer alter column email drop not null;
+    end if;
+end
+$migace$',
     null::text[], null::text[],
     null, null::text[], null, null, null)
 ;
