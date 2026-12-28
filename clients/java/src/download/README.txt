@@ -8,8 +8,7 @@ It needs Java 11 or newer, and nothing else: no installation, no server.
   lib/                     the runner and the JDBC driver of PostgreSQL
 
 The developers of the application give you the migration script of a release:
-migration-script-pg.sql, with the two files migration-script-pg.json and
-migration-script-pg.status.sql next to it. Put the three into this folder,
+migration-script-pg.sql, with the file migration-script-pg.json next to it. Put the two into this folder,
 or name the script after the options of a command.
 
 First steps, in this folder:

@@ -240,7 +240,7 @@ describe('Limits', () => {
 
         const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), lock_timout: '1s' });
 
-        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install.');
+        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install, dry_run.');
         expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);
         // The end of the script takes away what the list named, also a name that the script does not know: the next run in this session does not meet it.
         expect(await session("select current_setting('migace.lock_timout', true) as left_behind")).toEqual([{ left_behind: '' }]);
@@ -293,7 +293,7 @@ describe('Limits', () => {
 });
 
 describe('What a run leaves in its session', () => {
-    const CLEAN = { lock_timeout: '0', statement_timeout: '0', strings: 'on', settings: '', locks: 0, functions: 0 };
+    const CLEAN = { lock_timeout: '0', statement_timeout: '0', strings: 'on', read_only: 'off', settings: '', locks: 0, functions: 0 };
     const before = async () => {
         for (const setting of ['set search_path to public, extensions', "set lock_timeout = '7s'", "set statement_timeout = '1h'"]) {
             await session(setting);

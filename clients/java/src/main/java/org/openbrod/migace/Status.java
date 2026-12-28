@@ -7,9 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,15 +15,16 @@ import java.util.Map;
 
 /**
  * The command {@code status}: what a database is at, and what a script would still run there. It changes nothing: it
- * sets the schema of its own session, asks the catalog and the meta table as the check at the start of an application
- * does, and sends the one query that the build wrote next to the script. The runner knows nothing of the ledger itself.
+ * asks the catalog and the meta table as the check at the start of an application does, and sends the script as a dry
+ * run, in which the script says what it would do and holds its session read-only. The runner knows nothing of the
+ * ledger itself: it reads the lines of the dry run.
  */
 final class Status {
 
     private Status() {
     }
 
-    /** One part of the script, as the status query of the build says it. */
+    /** One part of the script in one phase, as the dry run of the script says it. */
     private static final class Part {
         final String phase;
         final String snippet;
@@ -44,9 +43,40 @@ final class Status {
         }
     }
 
-    /** The file with the status query of a script: the name of the script with {@code .status.sql} in place of {@code .sql}. */
-    static String statusFileOf(String scriptFile) {
-        return (scriptFile.endsWith(".sql") ? scriptFile.substring(0, scriptFile.length() - ".sql".length()) : scriptFile) + ".status.sql";
+    /** A line of a dry run about a part: the snippet, the part, what the script says of it, and behind it the phase, in a script with phases. */
+    private static final java.util.regex.Pattern LINE = java.util.regex.Pattern.compile(
+        "^([^,]+), part ([^:]+): (already done|retired, never runs|would run again|would run|would be tried|would be left out)(.*?)(?: \\(phase (start|finish)\\))?$");
+
+    /** The parts of a script, from the lines of its dry run, in the order of the script. A line about something else is none. */
+    static List<String[]> partsOf(List<String> said) {
+        List<String[]> parts = new ArrayList<>();
+        for (String line : said) {
+            java.util.regex.Matcher part = LINE.matcher(line);
+            if (!part.matches()) {
+                continue;
+            }
+            String what = part.group(3);
+            String state = what.equals("already done") ? "done" : what.equals("retired, never runs") ? "retired"
+                : what.equals("would run again") ? "failed" : what.equals("would be left out") ? "left out" : "to run";
+            parts.add(new String[] {part.group(5) == null ? "all" : part.group(5), part.group(1), part.group(2), state});
+        }
+        return parts;
+    }
+
+    /**
+     * Sends a script as a dry run on a connection and gives what it said. The script changes nothing then, and its
+     * session is read-only while it looks.
+     */
+    static List<String> dryRun(Connection connection, String script, java.util.Map<String, String> parameters) {
+        List<String> said = new ArrayList<>();
+        MigAce dry = MigAce.script(script).onNotice(said::add);
+        parameters.forEach((name, value) -> {
+            if (!name.equals("dry_run")) {
+                dry.parameter(name, value);
+            }
+        });
+        dry.parameter("dry_run", "yes").exec(connection);
+        return said;
     }
 
     static int of(Main.Call call, Settings settings, Path script, boolean json, Main.Host host) {
@@ -56,22 +86,16 @@ final class Status {
             err.println("The fingerprint file " + fingerprintFile + " is not there. mig compile writes it next to the script.");
             return 1;
         }
-        Path statusFile = Paths.get(statusFileOf(script.toString()));
         Main.Secrets secrets = new Main.Secrets(call.url);
         String schema = call.parameters.get("schema");
         try {
             FingerprintFile file = FingerprintFile.read(new String(Files.readAllBytes(fingerprintFile), StandardCharsets.UTF_8), "This runner");
             String table = file.ledgerPrefix() + "meta";
-            String query = Files.exists(statusFile) ? new String(Files.readAllBytes(statusFile), StandardCharsets.UTF_8).trim() : null;
+            String text = new String(Files.readAllBytes(script), StandardCharsets.UTF_8);
             MigAceCheck.Held held;
             List<Part> parts = null;
+            String stops = null;
             try (Connection connection = Main.connect(call, secrets)) {
-                if (schema != null) {
-                    // The status query reads the ledger of the schema of the run, which is a setting of the session, as in a run.
-                    try (Statement statement = connection.createStatement()) {
-                        statement.execute("select set_config('migace.schema', '" + schema.replace("'", "''") + "', false)");
-                    }
-                }
                 held = MigAceCheck.forSchema(connection, schema).look(table);
                 if (held.ledger.startsWith("no usage") || held.ledger.startsWith("no select")) {
                     err.println("The state of the database cannot be read: the user of the connection has "
@@ -80,29 +104,34 @@ final class Status {
                 }
                 // Only a schema with a ledger has parts to run. On an empty one an install builds the schema and records every part,
                 // and a schema with objects and no ledger is refused by the script.
-                if (query != null && held.ledger.equals("there")) {
-                    parts = new ArrayList<>();
-                    try (Statement statement = connection.createStatement()) {
-                        statement.execute(query);
-                        try (ResultSet rows = statement.getResultSet()) {
-                            while (rows.next()) {
-                                parts.add(new Part(rows.getString(1), rows.getString(2), rows.getString(3), rows.getString(4)));
-                            }
+                if (held.ledger.equals("there")) {
+                    java.util.Map<String, String> parameters = new LinkedHashMap<>();
+                    if (schema != null) {
+                        parameters.put("schema", schema);
+                    }
+                    try {
+                        parts = new ArrayList<>();
+                        for (String[] part : partsOf(dryRun(connection, text, parameters))) {
+                            parts.add(new Part(part[0], part[1], part[2], part[3]));
                         }
+                    } catch (MigrationFailedException e) {
+                        // A run would stop there too: a run that goes on, a ledger of a newer version, a part that cannot be placed.
+                        parts = null;
+                        stops = e.getMessage();
                     }
                 }
             }
             if (json) {
-                host.out.println(json(asObject(call, settings, script, file, held, parts)));
+                host.out.println(json(asObject(call, settings, script, file, held, parts, stops)));
             } else {
-                say(call, settings, script, statusFile, file, held, parts, host.out);
+                say(call, settings, script, file, held, parts, stops, host.out);
             }
             return 0;
         } catch (FingerprintFile.Unreadable e) {
             err.println("The fingerprint file " + fingerprintFile + " " + e.getMessage());
             return 1;
         } catch (IOException e) {
-            err.println("A file next to the script cannot be read: " + e.getMessage());
+            err.println("The script or the fingerprint file next to it cannot be read: " + e.getMessage());
             return 1;
         } catch (SQLException e) {
             err.println(secrets.hide("No connection to the database: " + e.getMessage()));
@@ -161,7 +190,7 @@ final class Status {
         return lines;
     }
 
-    private static void say(Main.Call call, Settings settings, Path script, Path statusFile, FingerprintFile file, MigAceCheck.Held held, List<Part> parts, PrintStream out) {
+    private static void say(Main.Call call, Settings settings, Path script, FingerprintFile file, MigAceCheck.Held held, List<Part> parts, String stops, PrintStream out) {
         String schema = call.parameters.get("schema");
         out.println("The database " + (settings.connection == null ? "" : "of the connection \"" + settings.connection.value + "\": ") + Main.Secrets.hideIn(call.url)
             + ", the schema " + (schema == null ? "of the session" : schema) + ".");
@@ -176,7 +205,7 @@ final class Status {
             return;
         }
         if (parts == null) {
-            out.println("What it would run is not known: the file " + statusFile.getFileName() + " is not next to the script. mig compile writes it.");
+            out.println("A run of it would stop here, and so does its dry run: " + stops);
             return;
         }
         if (parts.stream().noneMatch(Part::isLeft)) {
@@ -206,7 +235,7 @@ final class Status {
         }
     }
 
-    private static Map<String, Object> asObject(Main.Call call, Settings settings, Path script, FingerprintFile file, MigAceCheck.Held held, List<Part> parts) {
+    private static Map<String, Object> asObject(Main.Call call, Settings settings, Path script, FingerprintFile file, MigAceCheck.Held held, List<Part> parts, String stops) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("connection", settings.connection == null ? null : settings.connection.value);
         result.put("url", Main.Secrets.hideIn(call.url));
@@ -237,6 +266,9 @@ final class Status {
                 list.add(each);
             }
             result.put("parts", list);
+        }
+        if (stops != null) {
+            result.put("stops", stops);
         }
         return result;
     }

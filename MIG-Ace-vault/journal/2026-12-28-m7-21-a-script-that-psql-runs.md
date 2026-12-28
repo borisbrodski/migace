@@ -175,11 +175,132 @@ With `off` and the script of before, a run failed as question 152 said: the firs
 | M7.21-AC-24 | Built |
 | M7.21-AC-25 | Built |
 
+# Part five: a dry run of the script takes the place of the status query
+
+## What exists
+
+The run parameter `dry_run` (`yes`, `no`). With `yes` the script walks through every statement of itself as in a run, and its functions take another way at five places:
+
+- **The start.** Its first notice says that it is a dry run. It takes the lock of the run in the shared form with one try and never waits; while a run goes on it ends with an error that says so. It reads the ledger and makes none, changes none, and writes no row for a run. Because it has no run in the ledger, every function that asks for the run of the session knows by that alone that nothing is to be written.
+- **The read-only session (AC-27).** Right behind the statement that makes the last function, one statement sets `default_transaction_read_only` to `on` for the session of a dry run, and the statements after `finally` give the value of before back, before the functions are dropped. Between the two PostgreSQL refuses every write of the session.
+- **A step.** `migace_begin` decides as in a run whether the step is done, and then calls `migace_would_run` in place of starting a try: one line for a part in a phase. The statement of the step finds no try and does nothing, also the one that stands in the script as it is, behind its guard.
+- **The objects of `schema/`.** One line for each that would be created, replaced or dropped, and the line of the numbers.
+- **The end.** One line that starts with `Dry run` and ends with `Nothing was changed.`
+
+The four functions that write the ledger (`migace_log`, `migace_record`, `migace_running`, `migace_end_try`) return at once in a dry run. That is the first of two walls; the read-only session is the second, and it is the one that does not depend on the script being right.
+
+## What a dry run says, and what it cannot know (AC-28)
+
+| A part | The line |
+|---|---|
+| done in the ledger, also under a former name | `already done` |
+| retired | `retired, never runs: <reason>` |
+| to run | `would run` |
+| its last try failed, or never ended | `would run again: it failed at its last try`, `would run again: its last try did not end` |
+| has a condition, and no part before it would run | The condition is asked as the database is now. Not true: `would be left out as the database is now, because this is not true: <condition>` |
+| has a condition, and a part before it would run | `would be tried: a part before it has not run, so its condition is asked when it runs` |
+
+- In a script with phases every line ends with the phase, and a part with steps in both phases has a line for each: the drop of a mandatory column in a `start` part lifts the rule at `start` and drops at `finish`. The status query gave such a part one phase, that of the part, and called it `to run` until its last step was done; after `start` it stood under the wrong phase.
+- `verify-before` is not asked in a dry run, and no statement is tried: a part that `would run` can still fail on a row.
+- Where a run would stop before its first part, the dry run stops with the same error: a phase that is refused, an empty schema without the permission to install, a ledger of a newer version, a part of the ledger that the script cannot place.
+- Two cases end a dry run with a notice and without an error, because a run would go on there: an empty schema with the permission to install (the notice says how many statements of `schema/` and how many objects it would run, and that every snippet would be recorded as included), and a ledger of an older format (a run would bring the ledger to the format of the script first; what it would do then, the dry run does not say from a ledger that it may not change).
+
+## The runner, and the third file (AC-29)
+
+- `migace-runner status` reads the state of the database as before, with the question of the start check, and then sends the script as a dry run without a phase on the same connection. It reads the lines of the parts (`Status.partsOf`) and prints what it printed before: the parts that are left, by phase. Its answer as JSON has the same keys; a part can have the state `left out` now, and `stops` holds the words with which a run would stop.
+- `--dry-run` of `start`, `finish` and `migrate` sends the script as a dry run of that phase and prints what it says, where it printed one line and sent nothing before. Its first line says `would change` in place of `will change`. Nobody is asked.
+- The file `<script>.status.sql` is gone: `statusQuery` in `script.ts`, the line of `mig compile` that wrote it, its place in the archive of the Gradle plugin and in the README of the download, and the section of the client contract. The contract has the section "A dry run" in its place. The fingerprint file is what it was.
+- With psql an administrator gives the setting `migace.dry_run`; the page [Running the script with psql](https://migace.openbrod.org/docs/host/with-psql/) shows it in a block that a test plays.
+
+## A user that may only read, and a replica (AC-30)
+
+Tried on PostgreSQL 14, in `migql/test/server/dry-run-on-server.test.ts`:
+
+| The user | What it sees |
+|---|---|
+| has `usage` on the schema and `select` on its tables, and the right for temporary objects that every user has unless it was taken away | The dry run, line for line as the owner of the schema sees it. A run of the script with this user fails at its first write with `permission denied` |
+| the same, in a database where `temporary` was revoked from `public` | The first line of the dry run, and then: `A dry run cannot be made with the user <user>: it has no right for temporary objects in the database <database>, and a dry run makes temporary functions for its session, as every run does. The owner of the database gives the right with: grant temporary on database <database> to <user>` |
+| may not read the ledger | The error of PostgreSQL for the meta table. Not tried in a test |
+
+On a replica that only reads, the script asks `pg_is_in_recovery()` and ends with `A dry run cannot be made on this server: it is a replica that only reads, …`. No test has a replica, so this sentence is read from the code and not seen in a run.
+
+## The session of a dry run, proven by a mistake (AC-27)
+
+`tools/break-series/breaks/m7-21-dry-run-refused.json` puts four mistakes into a copy, each one a place where the script would write in a dry run: a step that starts its try and runs, a retired part that is recorded, a view that is replaced, the mark of the phase `finish`. Its command fails exactly when the output of the tests has the words `in a read-only transaction`, so a break that the series calls noticed is one where PostgreSQL refused the write. The result is below.
+
+**The result:** all four are noticed, which here means refused by PostgreSQL. A step that would have run, a row for a retired part, a view that would have been replaced and the mark of the phase `finish` each ended with `cannot execute … in a read-only transaction`, and the database was as before.
+
+## The tests of part five, proven by deliberate breaks
+
+In a copy: `m7-21-dry-run.json` (33 breaks of the script), `m7-21-dry-run-server.json` (3, with the tests on a server), `m7-21-dry-run-java.json` (10, of `status` and `--dry-run` of the runner), and the four mistakes above: 50 breaks, all noticed. The first run left two unnoticed. One made a real run of a script with phases say the phase behind `already done`, and no test asked a real run for its exact lines there; one does now. The other was no break: the pattern of the lines of a dry run is anchored at both ends, so asking whether it is found is asking whether it matches.
+
+## Choices of the session
+
+1. **A dry run that meets a run ends with an error,** not with a notice: it could not do what it was asked for. `status` of the runner has said before, from the lock, that a run is going on.
+2. **`status` sends the dry run without a phase** and sorts the lines by the phase they name. So it does not ask whether a phase would be refused; `start --dry-run` does.
+3. **The lines of a dry run are the interface between the script and `status`.** They are described in the contract. A change of their words is a change of the contract.
+
+## The fingerprint
+
+`s1:e30bac22…` with part four, `s1:caddf44b…` with part five.
+
+## The criteria of part five
+
+| Criterion | State |
+|---|---|
+| M7.21-AC-26 | Built |
+| M7.21-AC-27 | Built |
+| M7.21-AC-28 | Built. The tests of the status query are those of the dry run now, with its lines; the tests of `status` of the runner pass with lines of a dry run in place of rows of the query |
+| M7.21-AC-29 | Built. The download and the Gradle plugin are checked by the workflow; here only the Java runner and the commands of `mig` ran |
+| M7.21-AC-30 | Built; the replica is not tried |
+
+# Part two: the form of a rename that says what the new column has (proposal, M7.21-AC-09)
+
+Not built yet. The spec asks for the form in the journal before it is built; this is it, with the reasons, so that the owner and the review can say no before code exists.
+
+## What exists to stay close to
+
+- `column-rename: { table: customer, from: mail, to: email }`: an action with three names.
+- The parameters of an action are flat: a name, a list of names, a type, an expression, `true` or `false`. A check constraint, an index with its columns and a unique constraint with its name are each more than one value, and a column can have several of each. They do not fit into flat parameters without a new kind of value for each.
+- MigQL already has the words for all of it, as statements: `alter table … add column <name> <type> not null default … check (…)`, `create [unique] index <name> on <table> (<columns>)`, `alter table … add constraint <name> unique (…)` and `… check (…)`.
+
+## The proposal: a list of statements under the rename
+
+```yaml
+parts:
+  - rename-mail:
+      column-rename: { table: customer, from: mail, to: email }
+      new-column:
+        - alter table customer add column email varchar(255) not null default ''
+        - alter table customer add constraint ck_customer_email check (email like '%@%')
+        - create index ix_customer_email on customer (email)
+        - alter table customer add constraint uq_customer_email unique (email)
+```
+
+The bookshop's `customer.mail` has a type and nothing else, so its released rename gets one line: `- alter table customer add column email varchar(255)`.
+
+- **`new-column`** (the name is provisional) is a list of statements of MigQL, each written as under `do`. The first is the `add column` of the new column of the rename; every other one is an index or a constraint of that table that names the new column. Anything else in the list is an error of the checks.
+- **It reads as what it is:** what an author would write if the column were new. Nothing new is to be learned, the editor completes and checks each line as it does under `do`, and the generator has the code for every line already: a unique constraint becomes an index built without blocking writes and a constraint that takes it, as in every `start` part.
+- **An index that computes something, or has a condition,** is not a statement of MigQL today: `create index` names columns only. Such a line is written in the SQL of the database, as a part can be: `- postgresql: create index ix_customer_email_lower on customer (lower(email)) where email is not null`. The build reads its name with PostgreSQL's parser and builds it without blocking writes. Whether MigQL's own `create index` gets an expression and a condition is a question apart, and M7.21 does not need it.
+- **Without `new-column`** the rename is the plain one, as before (AC-12).
+- **The foreign keys** of the old column are not in the description: the spec lists type, mandatory rule, default, check constraints, indexes and unique constraints. The script copies them from the catalog of the database, as it does today, which reads nothing of `schema/`.
+- **What differs from the old column is a change on the way** (AC-14): the type of the `add column` line is held against the type of the old column when the part runs, and another type stops the part with a text that says so.
+
+## What the other ways would cost
+
+- **More flat parameters** (`type`, `not-null`, `default`, as `column-ensure` has them): fine for these three, and no way to write a check constraint with its name, or two indexes.
+- **Maps under the action** (`indexes: { ix_customer_email: … }`): a new kind of value in the grammar for each of the three, with words of its own that no statement has, and a second place where an index is written another way than under `do`.
+
+## What follows for the rest of part two
+
+`mig make` writes the list from the model of the old column (AC-10); the script builds what the list says and `column-indexes.ts` goes (AC-11); a rename without the list in a project with rolling upgrades is an error for a new snippet when the column has an index or a constraint, with a quick fix that writes the list (AC-12); the refusal of a check constraint and of a computed index goes (AC-13).
+
 ## The workflow
 
 - Part one: run 52209687496 of `084fb04` is green on Linux, Windows and macOS, with every job. The tests on a server, psql among them, ran there on PostgreSQL 15 to 18.
-- Before the push of part four, on the computer of the session: the fast stage, the slow stage, all of `migql/test/server` and the 62 scenarios on a server (a dry run on PostgreSQL 14), and `./gradlew check` of the Java runner with part one. The run of the workflow for part four is named here when it is green.
+- Before the push of part four, on the computer of the session: the fast stage, the slow stage, all of `migql/test/server` and the 62 scenarios on a server (a dry run on PostgreSQL 14), and `./gradlew check` of the Java runner with part one. - Part four: run 52215738596 of `d5da01d` is green on Linux, Windows and macOS in every job but one: the tests in VS Code on macOS failed at the limit of two seconds for the start of the extension, which is question 160 and no part of this change. That job was started again. The tests on a server, with a database set to the old reading, passed on PostgreSQL 15 to 18.
+- Before the push of part five, on the computer of the session: the fast stage, the slow stage, all of `migql/test/server` (14 files) and the 62 scenarios on a server (a dry run on PostgreSQL 14), `./gradlew check` of the Java runner, and the unit tests of the Gradle plugin. Not run here: the builds of the plugin with Gradle TestKit, the samples with the download of the runner, and the tests in VS Code; the workflow runs them.
 
 ## Not done
 
-Parts two, three and five.
+Parts two and three.

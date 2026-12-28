@@ -317,9 +317,9 @@ describe('The page for hosts about psql', () => {
     const REPORT = fileURLToPath(new URL('../../../build/psql-report', import.meta.url));
     /** The blocks of the page that a run stands behind: each has the comment before it, and starts with the command that was typed. */
     const blocksOfThePage = (): string[] => (fs.existsSync(PAGE) ? [...fs.readFileSync(PAGE, 'utf8').matchAll(/<!-- from a run of psql -->\n```text\n([^]*?)\n```/g)].map(([, text]) => text) : []);
-    /** A line of the page or of a run without what differs between them: the folder of the script and the number of its line, the name of the database, the digits of a fingerprint. */
+    /** A line of the page or of a run without what differs between them: the folder of the script and the number of its line, the name of the database, the digits of a fingerprint, the line of the script's own block that raised an error. */
     const withoutTheRun = (line: string) => line.replace(/^psql:.*?migration-script-pg\.sql:\d+:/, 'psql:migration-script-pg.sql:…:').replace(/\bs1:[0-9a-f]+…?/g, 's1:…')
-        .replace(/of the database \S+ is empty/, 'of the database … is empty').trimEnd();
+        .replace(/of the database \S+ is empty/, 'of the database … is empty').replace(/ line \d+ at RAISE$/, ' line … at RAISE').trimEnd();
 
     /** What was typed and printed, in order: `build/psql-report/transcript.txt`. The page is written from it. */
     const transcript: string[] = [];
@@ -361,6 +361,8 @@ describe('The page for hosts about psql', () => {
         const rolling = scriptFileOf(await scriptWith(SHELF, { ha: true, compatible: [fingerprintOf(before)!] }));
         const running = await bookshop();
         await run(running, before);
+        // M7.21-AC-29: what the script would do, asked with psql and without a change.
+        expect(typed(running, rolling, { dry_run: 'yes' }).code).toBe(0);
         expect(typed(running, rolling, { phase: 'start' }).code).toBe(0);
         expect(typed(running, rolling, { phase: 'finish' }).code).toBe(0);
 
@@ -375,7 +377,7 @@ describe('The page for hosts about psql', () => {
         });
         expect(notShown).toEqual([]);
         if (fs.existsSync(PAGE)) {
-            expect(blocksOfThePage().length).toBeGreaterThanOrEqual(6);
+            expect(blocksOfThePage().length).toBeGreaterThanOrEqual(8);
         }
     });
 });

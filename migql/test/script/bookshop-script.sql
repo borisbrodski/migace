@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:e30bac22ce661ad58e1ed1f40ddb7bb5cf079389141aacb554676633faea9559
+-- @migace fingerprint s1:caddf44bd9d029610101b4facc6528b83276675a31aece2396a673dddd982c20
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -12,6 +12,7 @@ select set_config('migace.session_search_path', current_setting('search_path'), 
     set_config('migace.session_client_check', current_setting('client_connection_check_interval'), false),
     set_config('migace.session_strings', current_setting('standard_conforming_strings'), false),
     set_config('migace.session_escape_warning', current_setting('escape_string_warning'), false),
+    set_config('migace.session_read_only', current_setting('default_transaction_read_only'), false),
     set_config('migace.session_saved', 'yes', false)
 ;
 select set_config('standard_conforming_strings', 'on', false)
@@ -41,11 +42,11 @@ declare
 begin
     select coalesce(array_agg(trim(name)), '{}') into v_named
     from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) <> '';
-    select string_agg(format('"%s"', name), ', ') into v_unknown from unnest(v_named) as name where name <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install']::text[]);
+    select string_agg(format('"%s"', name), ', ') into v_unknown from unnest(v_named) as name where name <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install', 'dry_run']::text[]);
     if v_unknown is not null then
-        raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install.', v_unknown;
+        raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install, dry_run.', v_unknown;
     end if;
-    select array_agg(name order by position) into v_unnamed from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install']::text[]) with ordinality as known (name, position)
+    select array_agg(name order by position) into v_unnamed from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install', 'dry_run']::text[]) with ordinality as known (name, position)
     where coalesce(current_setting('migace.' || name, true), '') <> '' and name <> all (v_named);
     if cardinality(v_unnamed) = 1 then
         raise exception 'The setting migace.% has a value, and migace.parameters does not name it. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the value away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".', v_unnamed[1], v_unnamed[1];
@@ -61,6 +62,27 @@ begin
 end
 $migace$
 ;
+do $migace$
+declare
+    v_given text := coalesce(current_setting('migace.dry_run', true), '');
+begin
+    if v_given not in ('', 'yes', 'no') then
+        raise exception 'The parameter dry_run is "%". It takes yes or no.', v_given;
+    end if;
+    perform set_config('migace.dry', case when v_given = 'yes' then 'yes' else '' end, false);
+    if v_given <> 'yes' then
+        return;
+    end if;
+    raise notice 'A dry run: it says what a run of this script would do here, and changes nothing.';
+    if pg_is_in_recovery() then
+        raise exception 'A dry run cannot be made on this server: it is a replica that only reads, and a dry run makes temporary functions for its session, as every run does. Make it on the primary server; it changes nothing there.';
+    end if;
+    if not has_database_privilege(current_database(), 'TEMPORARY') then
+        raise exception 'A dry run cannot be made with the user %: it has no right for temporary objects in the database %, and a dry run makes temporary functions for its session, as every run does. The owner of the database gives the right with: grant temporary on database % to %', current_user, current_database(), quote_ident(current_database()), quote_ident(current_user);
+    end if;
+end
+$migace$
+;
 select set_config('migace.run_schema', coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()), false)
 ;
 select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', ' order by position)
@@ -69,12 +91,23 @@ select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', 
     where trim(name) <> ''), false)
 ;
 select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.gave_up', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
-    set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false)
+    set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
+    set_config('migace.dry_stop', '', false), set_config('migace.dry_changed', '', false), set_config('migace.dry_said', '', false),
+    set_config('migace.dry_start', '0', false), set_config('migace.dry_finish', '0', false),
+    set_config('migace.dry_created', '0', false), set_config('migace.dry_replaced', '0', false), set_config('migace.dry_dropped', '0', false)
 ;
 select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false), set_config('migace.routines', '["function refresh_order_total()","procedure cancel_open_orders(interval)"]', false)
 ;
 do $migace$
 begin
+    -- A dry run changes nothing, so it does not keep a run away: it takes the lock in the shared form, which a run
+    -- that goes on refuses, and then it says so and ends.
+    if current_setting('migace.dry') = 'yes' then
+        if not pg_try_advisory_lock_shared((1296648001::bigint << 32) | quote_ident(current_setting('migace.run_schema'))::regnamespace::oid::bigint) then
+            perform set_config('migace.failed', format('A run of the migration script is going on in the schema %s. A dry run waits for nothing: start it again when that run has ended.', current_setting('migace.run_schema')), false);
+        end if;
+        return;
+    end if;
     while not pg_try_advisory_lock((1296648001::bigint << 32) | quote_ident(current_setting('migace.run_schema'))::regnamespace::oid::bigint) loop
         if current_setting('migace.waited_since') = '' then
             perform set_config('migace.waited_since', clock_timestamp()::text, false);
@@ -102,6 +135,9 @@ declare
     v_mode text := 'migrate';
     v_phase text;
 begin
+    if current_setting('migace.failed') <> '' then
+        return;
+    end if;
     -- A run never creates an extension: that needs rights that the owner of a schema need not have.
     select string_agg(name, ', ' order by position) into v_missing from unnest(null::text[]) with ordinality as extensions (name, position)
     where not exists (select 1 from pg_extension e where e.extname = name);
@@ -123,6 +159,12 @@ begin
             perform set_config('migace.failed', format('This database is in the middle of a rolling upgrade: it is started at %s, and the phase finish of that script has not run. ' ||
                 'This script has no phases, because the project has no ha.enabled, and it changes nothing here. ' ||
                 'Run the phase finish of that script first, which is the script of the project with ha.enabled; then run this one.', split_part(v_phase, ' ', 2)), false);
+            return;
+        end if;
+        -- A dry run reads the ledger as it is. A run would bring it to the format of this script first.
+        if current_setting('migace.dry') = 'yes' and v_format < 4 then
+            perform set_config('migace.dry_stop', 'yes', false);
+            perform set_config('migace.failed', format('Dry run: the ledger of this database has the format %s, and a run of this script brings it to the format 4 first. What the run would do after that, a dry run cannot say from the ledger as it is. Nothing was changed.', v_format), false);
             return;
         end if;
         -- Format 2 adds the table of the replaceable objects.
@@ -181,6 +223,11 @@ begin
                 current_setting('migace.run_schema'), current_database()), false);
             return;
         end if;
+        if current_setting('migace.dry') = 'yes' then
+            perform set_config('migace.dry_stop', 'yes', false);
+            perform set_config('migace.failed', format('Dry run: the schema %s is empty, and this run may install. It would run the 11 statements of schema/, create 5 views, functions, procedures and triggers, and record every snippet as included: no part would run. Nothing was changed.', current_setting('migace.run_schema')), false);
+            return;
+        end if;
         v_mode := 'install';
         create table @migace_schema@.mig_meta (key text primary key, value text not null);
         create table @migace_schema@.mig_run (
@@ -205,8 +252,12 @@ begin
             started_at timestamptz not null, ended_at timestamptz, primary key (snippet_uid, part));
         insert into @migace_schema@.mig_meta (key, value) values ('install', 'started');
     end if;
-    insert into @migace_schema@.mig_meta (key, value) values ('format', '4') on conflict (key) do nothing;
     perform set_config('migace.mode', v_mode, false);
+    -- A dry run has no run of its own in the ledger: every function of the script that writes knows it by that.
+    if current_setting('migace.dry') = 'yes' then
+        return;
+    end if;
+    insert into @migace_schema@.mig_meta (key, value) values ('format', '4') on conflict (key) do nothing;
     -- This run holds the lock of the schema, so a run that still says running is over: its session was lost or its
     -- process was stopped. The lock says whether a run is going on; the rows and the marks say where it was.
     update @migace_schema@.mig_run set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
@@ -270,6 +321,9 @@ do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_log(p_event text, p_snippet text, p_part text, p_step integer, p_message text) returns void language plpgsql as $migace$
 begin
+    if current_setting('migace.dry') = 'yes' then
+        return;
+    end if;
     insert into @migace_schema@.mig_log (run_id, at, event, snippet_name, part, step, message)
     values (current_setting('migace.run')::bigint, clock_timestamp(), p_event, p_snippet, p_part, p_step, p_message);
 end
@@ -284,6 +338,9 @@ begin
 declare
     v_id bigint;
 begin
+    if current_setting('migace.dry') = 'yes' then
+        return null;
+    end if;
     insert into @migace_schema@.mig_part_run (run_id, snippet_uid, snippet_name, part, step, steps, state, sql, checksum, started_at, ended_at,
         error_code, error_message, error_detail, error_context)
     values (current_setting('migace.run')::bigint, p_uid, p_snippet, p_part, p_step, p_steps, p_state, p_sql, p_checksum, p_started,
@@ -299,6 +356,9 @@ do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_running(p_snippet text, p_part text) returns void language plpgsql as $migace$
 begin
+    if current_setting('migace.dry') = 'yes' then
+        return;
+    end if;
     insert into @migace_schema@.mig_meta (key, value) values ('run', format('running: %s, part %s', p_snippet, p_part))
     on conflict (key) do update set value = excluded.value;
 end
@@ -319,6 +379,9 @@ do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_end_try(p_state text, p_code text, p_message text, p_detail text, p_context text) returns void language plpgsql as $migace$
 begin
+    if current_setting('migace.dry') = 'yes' then
+        return;
+    end if;
     update @migace_schema@.mig_part_run set state = p_state, ended_at = clock_timestamp(),
         error_code = p_code, error_message = p_message, error_detail = p_detail, error_context = p_context
     where id = current_setting('migace.try')::bigint;
@@ -342,6 +405,46 @@ begin
         case when current_setting('migace.part_doc') <> '' then chr(10) || 'About this part:' || chr(10) || current_setting('migace.part_doc') else '' end;
 end
 $migace$
+;
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_would_run(p_uid text, p_snippet text, p_part text, p_step integer, p_former text[], p_when text[], p_when_text text[])
+    returns void language plpgsql as $migace$
+declare
+    v_phase text := '';
+    v_in_phase text := '';
+    -- The parts that would run are counted for each phase; a script without phases counts them as those of the phase start.
+    v_count text := case when v_phase = 'finish' then 'migace.dry_finish' else 'migace.dry_start' end;
+    v_untrue integer;
+    v_last text;
+begin
+    if current_setting('migace.dry_said') = p_uid || '/' || p_part || '/' || v_phase then
+        return;
+    end if;
+    perform set_config('migace.dry_said', p_uid || '/' || p_part || '/' || v_phase, false);
+    if p_step = 1 and cardinality(p_when) > 0 then
+        if current_setting('migace.dry_changed') = 'yes' then
+            perform set_config(v_count, (current_setting(v_count)::integer + 1)::text, false);
+            raise notice '%, part %: would be tried: a part before it has not run, so its condition is asked when it runs%', p_snippet, p_part, v_in_phase;
+            return;
+        end if;
+        v_untrue := pg_temp.migace_first_untrue(p_when);
+        if v_untrue > 0 then
+            -- Not a part to run. The steps behind this one say nothing.
+            perform set_config('migace.skip', p_uid || '/' || p_part, false);
+            raise notice '%, part %: would be left out as the database is now, because this is not true: %', p_snippet, p_part, p_when_text[v_untrue];
+            return;
+        end if;
+    end if;
+    perform set_config('migace.dry_changed', 'yes', false);
+    perform set_config(v_count, (current_setting(v_count)::integer + 1)::text, false);
+    select r.state into v_last from @migace_schema@.mig_part_run r where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) order by r.id desc limit 1;
+    raise notice '%, part %: %', p_snippet, p_part,
+        case v_last when 'failed' then 'would run again: it failed at its last try' when 'started' then 'would run again: its last try did not end' else 'would run' end || v_in_phase;
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
 ;
 do $migace_in_schema$
 begin
@@ -371,7 +474,7 @@ begin
         return false;
     end if;
     -- The rows of a part that was renamed keep the name they were written with. The first run that meets them says so once.
-    if p_step = 1 then
+    if p_step = 1 and not current_setting('migace.dry') = 'yes' then
         insert into @migace_schema@.mig_log (run_id, at, event, snippet_name, part, message)
         select current_setting('migace.run')::bigint, clock_timestamp(), 'renamed', p_snippet, p_part, old
         from unnest(p_former) as old
@@ -382,13 +485,19 @@ begin
     where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' order by r.id desc limit 1;
     if found then
         if p_step = p_steps and v_done <> p_checksum then
-            raise notice '%, part %: already done, in another version than this script has (ran %, now %)', p_snippet, p_part, v_done, p_checksum;
+            raise notice '%, part %: already done, in another version than this script has (ran %, now %)%', p_snippet, p_part, v_done, p_checksum,
+                '';
         elsif p_step = p_steps then
-            raise notice '%, part %: already done', p_snippet, p_part;
+            raise notice '%, part %: already done%', p_snippet, p_part, '';
         end if;
         return false;
     end if;
     if current_setting('migace.skip') = p_uid || '/' || p_part then
+        return false;
+    end if;
+    -- A dry run says what this step would do, and starts no try: the statement behind it finds none and does nothing.
+    if current_setting('migace.dry') = 'yes' then
+        perform pg_temp.migace_would_run(p_uid, p_snippet, p_part, p_step, p_former, p_when, p_when_text);
         return false;
     end if;
     -- The conditions are decided before the first step only. A part that has started has to end, and so has a batch:
@@ -741,7 +850,7 @@ begin
         perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, 0, 0, 'retired', null, clock_timestamp(), null, p_reason, null, null);
         perform pg_temp.migace_log('retired', p_snippet, p_part, null, p_reason);
     end if;
-    raise notice '%, part %: retired, never runs: %', p_snippet, p_part, p_reason;
+    raise notice '%, part %: retired, never runs: %', p_snippet, p_part, p_reason || '';
 end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
@@ -793,6 +902,9 @@ declare
     v_state text;
 begin
     if v_run is null then
+        if current_setting('migace.dry') = 'yes' and p_retired is not null and current_setting('migace.failed') = '' then
+            raise notice '%: retired, never runs: %', p_name, p_retired;
+        end if;
         return;
     end if;
     v_state := case
@@ -1057,6 +1169,15 @@ begin
         return;
     end if;
     v_action := case when v_exists then 'replaced' else 'created' end;
+    if current_setting('migace.dry') = 'yes' then
+        if v_exists then
+            perform set_config('migace.dry_replaced', (current_setting('migace.dry_replaced')::integer + 1)::text, false);
+        else
+            perform set_config('migace.dry_created', (current_setting('migace.dry_created')::integer + 1)::text, false);
+        end if;
+        raise notice '%: would be %', v_label, v_action;
+        return;
+    end if;
     perform pg_temp.migace_running('objects', v_label);
     loop
         v_attempt := v_attempt + 1;
@@ -1118,6 +1239,24 @@ $migace_in_schema$
 ;
 do $migace_in_schema$
 begin
+    execute replace($migace_body$create or replace function pg_temp.migace_would_drop(p_script text[]) returns void language plpgsql as $migace$
+declare
+    v_row record;
+begin
+    if current_setting('migace.dry_dropped') <> '0' then
+        return;
+    end if;
+    for v_row in select o.kind, o.identity from @migace_schema@.mig_object o where (o.kind || ' ' || o.identity) <> all(p_script) order by o.kind, o.identity loop
+        perform set_config('migace.dry_dropped', (current_setting('migace.dry_dropped')::integer + 1)::text, false);
+        raise notice '% %: would be dropped', v_row.kind, v_row.identity;
+    end loop;
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
+;
+do $migace_in_schema$
+begin
     execute replace($migace_body$create or replace function pg_temp.migace_dropped(p_kind text, p_identity text) returns void language plpgsql as $migace$
 begin
     delete from @migace_schema@.mig_object o where o.kind = p_kind and o.identity = p_identity;
@@ -1147,6 +1286,13 @@ declare
 begin
     perform set_config('migace.try', '', false);
     if current_setting('migace.failed') <> '' then
+        return;
+    end if;
+    if current_setting('migace.dry') = 'yes' then
+        perform pg_temp.migace_would_drop(p_script);
+        raise notice 'Views, functions, procedures and triggers: % would be created, % replaced, % dropped, % left alone.',
+            current_setting('migace.dry_created'), current_setting('migace.dry_replaced'), current_setting('migace.dry_dropped'),
+            cardinality(p_script) - current_setting('migace.dry_created')::integer - current_setting('migace.dry_replaced')::integer;
         return;
     end if;
     -- What the ledger installed and the script no longer has goes: triggers, then views, then functions and procedures.
@@ -1225,7 +1371,12 @@ declare
     v_at text := nullif(current_setting('migace.failed_at'), '');
     v_executed integer := current_setting('migace.executed')::integer;
     v_outcome text;
+    v_start integer := current_setting('migace.dry_start')::integer;
+    v_left integer := current_setting('migace.dry_start')::integer + current_setting('migace.dry_finish')::integer;
 begin
+    if current_setting('migace.dry') = 'yes' and not v_failed then
+        raise notice 'Dry run: %. Nothing was changed.', case when v_left = 0 then 'nothing is left to run' else pg_temp.migace_count(v_left, 'part') || ' would run' end;
+    end if;
     if v_run is null then
         return;
     end if;
@@ -1263,6 +1414,8 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
+;
+select set_config('default_transaction_read_only', 'on', false) where current_setting('migace.dry') = 'yes'
 ;
 -- @migace label="install, schema/101-generated.sql:3"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:3ec98e8afa076b566f9cf093f5fb4174bb66ee40203ac87b08eb862bf9f7a561', 1, 7,
@@ -2143,7 +2296,9 @@ select pg_temp.migace_finish()
 ;
 do $migace$
 begin
-    if current_setting('migace.failed') <> '' then
+    if current_setting('migace.failed') <> '' and current_setting('migace.dry_stop') = 'yes' then
+        raise notice '%', current_setting('migace.failed');
+    elsif current_setting('migace.failed') <> '' then
         raise exception '%', current_setting('migace.failed');
     end if;
 end
@@ -2177,7 +2332,8 @@ $migace_in_schema$
 ;
 select set_config('search_path', current_setting('migace.session_search_path'), false),
     set_config('lock_timeout', current_setting('migace.session_lock_timeout'), false),
-    set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false)
+    set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false),
+    set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false)
 where current_setting('migace.session_saved', true) = 'yes'
 ;
 do $migace$
@@ -2195,8 +2351,13 @@ declare
     v_schema oid := to_regnamespace(quote_ident(nullif(current_setting('migace.run_schema', true), '')));
 begin
     if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid()
-            and l.classid = 1296648001 and l.objid = v_schema and l.objsubid = 1) then
+            and l.classid = 1296648001 and l.objid = v_schema and l.objsubid = 1 and l.mode = 'ExclusiveLock') then
         perform pg_advisory_unlock((1296648001::bigint << 32) | v_schema::bigint);
+    end if;
+    -- The lock of a dry run, which is a shared one.
+    if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid()
+            and l.classid = 1296648001 and l.objid = v_schema and l.objsubid = 1 and l.mode = 'ShareLock') then
+        perform pg_advisory_unlock_shared((1296648001::bigint << 32) | v_schema::bigint);
     end if;
 end
 $migace$
@@ -2217,5 +2378,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

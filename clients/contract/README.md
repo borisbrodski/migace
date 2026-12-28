@@ -131,20 +131,20 @@ The keys stand in this order, with two spaces of indent, LF line ends and a line
 
 A message that names a release from this file names it with its fingerprint, `1.0.0 (s1:…)`, and never alone: two builds can carry the same version, and the fingerprint is what proves which script a build holds. Where the file has no name for a fingerprint, the fingerprint stands alone.
 
-## The status query
+## A dry run
 
-A build writes a third file next to the script, with the name of the script and `.status.sql` in place of `.sql`. It holds one query that only reads. A runner that tells a host what a script would still do on a database sends it, after the parameter `schema` of the run, and prints its rows; it sends nothing else of the script. An application does not need the file, and a JAR does not carry it.
+A script knows the parameter `dry_run`. With the value `yes` it walks through all its conditions, says what a run would do, and changes nothing: no row of the ledger, no key of the meta table, no object of the schema. A runner needs nothing for it but to pass the parameter on and to show the notices, and an administrator gets the same with `psql`. There is no third file next to the script, and the fingerprint file says nothing about single parts.
 
-The query gives one row for every part of the script, in the order of the script, with four texts:
+- The first notice is `A dry run: it says what a run of this script would do here, and changes nothing.`
+- For every part of the script, in its order, one notice: `<snippet>, part <part>: ` and then `already done`, `retired, never runs: <reason>`, `would run`, `would run again: it failed at its last try`, `would run again: its last try did not end`, `would be tried: …` for a part with a condition behind a part that has not run, or `would be left out as the database is now, because this is not true: <condition>`. In a script with phases the notice ends with ` (phase start)` or ` (phase finish)`, and a part with steps in both phases has one notice for each.
+- For every view, function, procedure and trigger that a run would change: `<kind> <name>: would be created`, `would be replaced` or `would be dropped`.
+- The last notice starts with `Dry run` and ends with `Nothing was changed.`
+- The dry run takes the lock of the run in its shared form and waits for nothing: while a run goes on, it ends with an error that says so.
+- From the moment its functions exist, the script holds its session read-only (`default_transaction_read_only`), so that the database itself refuses a write; its last statements give the session back.
+- Where a run would stop before its first part, the dry run stops with the same error: a phase that is refused, an empty schema without the permission to install, a ledger of a newer version.
+- It needs what every run needs to make its functions: the right for temporary objects in the database, and a server that takes writes. Without one of them it ends with an error that names it.
 
-| Column | Meaning |
-|---|---|
-| `phase` | `start` or `finish` for a script with phases, `all` for one without. |
-| `snippet` | The name of the snippet. |
-| `part` | The name of the part. |
-| `state` | `done`: the ledger of the schema records its last step as done, also under a former name. `failed`: its last try failed or never ended. `retired`: the script does not run it. `to run`: everything else, also in a schema without a ledger. |
-
-The script writes the query, because only the script knows its ledger. A runner knows nothing of the tables of the ledger besides the meta table of the check.
+The command `status` of the Java runner reads these notices and sorts the parts by their phase (`Status` in `clients/java`).
 
 ## The check at the start of an application
 

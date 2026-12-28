@@ -1,0 +1,318 @@
+import { describe, expect, test } from 'vitest';
+import { fingerprintOf, writeScript } from '@openbrod/migace-postgresql';
+import type { CompileOptions } from '../../generators/postgresql/plan.js';
+import { folderWith, projectWith } from '../plan/project-folder.js';
+import { createScriptDatabase, mainAndLast, planOf, upTo } from './support.js';
+
+const { bare, bookshop, interrupted, run, runFailing, rows, exec, schema, session } = createScriptDatabase();
+
+const TABLES = ['create table t_a (id bigint primary key, old_a integer)'];
+const FIRST = { '20260301-0900-r': ['parts:', '  - p:', '      do: alter table t_a add column r integer'] };
+const SECOND = {
+    ...FIRST,
+    '20260302-0900-a': ['parts:', '  - add:', '      do: alter table t_a add column new_a integer', '  - fill:', '      do: update t_a set new_a = 100 / old_a',
+        '  - drop:', '      do: alter table t_a drop column old_a', '      phase: finish'],
+};
+
+const scriptWith = async (snippets: Record<string, string[]>, options: CompileOptions = {}) => writeScript(await planOf(projectWith(snippets), options));
+/** A dry run in the schema of the test. The helper checks that the session is afterwards as it was before, as after every run. */
+const dry = (script: string, more: Record<string, string> = {}) => run(script, { schema: schema(), ...more, dry_run: 'yes' });
+const FIRST_LINE = 'A dry run: it says what a run of this script would do here, and changes nothing.';
+
+/** Everything a run could change: the tables of the ledger, row for row, and what the catalog has of the schema. */
+const everything = async () => ({
+    ledger: Object.fromEntries(await Promise.all(['run', 'part_run', 'snippet', 'meta', 'log', 'object', 'batch']
+        .map(async table => [table, await rows(`select * from mig_${table} t order by t::text`)] as const))),
+    columns: await rows(`select table_name, column_name, data_type from information_schema.columns where table_schema = '${schema()}' order by 1, 2`),
+    views: await rows(`select viewname, definition from pg_views where schemaname = '${schema()}' order by 1`),
+    rows: await rows('select * from t_a order by id'),
+});
+
+// M7.21-AC-26, M7.21-AC-28: what `status` said with a query of its own, the script says itself.
+describe('A dry run of a script', () => {
+    test('names every part of the script in its order, says which ones are done and which would run, with the phase, and changes nothing', async () => {
+        await bookshop(...TABLES);
+        const before = await scriptWith(FIRST, { ha: true });
+        await run(before);
+        const upgrade = await scriptWith(SECOND, { ha: true, compatible: [fingerprintOf(before)!] });
+        const was = await everything();
+
+        expect(await dry(upgrade)).toEqual([
+            FIRST_LINE,
+            '20260301-0900-r, part p: already done (phase start)',
+            '20260302-0900-a, part add: would run (phase start)',
+            '20260302-0900-a, part fill: would run (phase start)',
+            '20260302-0900-a, part drop: would run (phase finish)',
+            'Dry run: the phase start has 2 parts to run, the phase finish 1. Nothing was changed.',
+        ]);
+        expect(await everything()).toEqual(was);
+
+        await run(upgrade, { schema: schema(), phase: 'start' });
+        // A run says nothing of a phase behind a part: that is for the reader of a dry run.
+        expect(await run(upgrade, { schema: schema(), phase: 'start' })).toEqual(['20260301-0900-r, part p: already done', '20260302-0900-a, part add: already done',
+            '20260302-0900-a, part fill: already done', 'Nothing to do.']);
+        const started = await everything();
+        expect(await dry(upgrade)).toEqual([
+            FIRST_LINE,
+            '20260301-0900-r, part p: already done (phase start)',
+            '20260302-0900-a, part add: already done (phase start)',
+            '20260302-0900-a, part fill: already done (phase start)',
+            '20260302-0900-a, part drop: would run (phase finish)',
+            'Dry run: the phase start has no part to run, the phase finish 1. Nothing was changed.',
+        ]);
+        expect(await everything()).toEqual(started);
+    });
+
+    test('of one phase says what that phase would run, and leaves the parts of the other out as a run of it does', async () => {
+        await bookshop(...TABLES);
+        const before = await scriptWith(FIRST, { ha: true });
+        await run(before);
+        const upgrade = await scriptWith(SECOND, { ha: true, compatible: [fingerprintOf(before)!] });
+        const was = await everything();
+
+        expect(await dry(upgrade, { phase: 'start' })).toEqual([
+            FIRST_LINE,
+            '20260301-0900-r, part p: already done (phase start)',
+            '20260302-0900-a, part add: would run (phase start)',
+            '20260302-0900-a, part fill: would run (phase start)',
+            'Dry run of the phase start: 2 parts would run. Nothing was changed.',
+        ]);
+        // The phase finish is refused here, as its run would be: the dry run ends with the same words, and the mark of the phase is not made.
+        const refused = await runFailing(upgrade, { schema: schema(), phase: 'finish', dry_run: 'yes' });
+        expect(await everything()).toEqual(was);
+        const real = await runFailing(upgrade, { schema: schema(), phase: 'finish' });
+        expect(refused.error).toBe(real.error);
+        expect(refused.error).toContain('runs after its phase start, and start has not run here.');
+    });
+
+    test('of the phase finish on a database that is started says what it would run and that it would mark the database, and makes no mark', async () => {
+        await bookshop(...TABLES);
+        const before = await scriptWith(FIRST, { ha: true });
+        await run(before);
+        const upgrade = await scriptWith(SECOND, { ha: true, compatible: [fingerprintOf(before)!] });
+        await run(upgrade, { schema: schema(), phase: 'start' });
+        const was = await everything();
+
+        expect((await dry(upgrade, { phase: 'finish' })).slice(-2)).toEqual([
+            '20260302-0900-a, part drop: would run (phase finish)',
+            'Dry run of the phase finish: 1 part would run. It would mark the database as finished at this release. Nothing was changed.',
+        ]);
+        expect(await everything()).toEqual(was);
+        expect(was.ledger.meta).toContainEqual({ key: 'phase', value: `started ${fingerprintOf(upgrade)}` });
+    });
+
+    test('names a part with several steps once, and a part with steps in both phases once for each phase', async () => {
+        await bookshop('create table t_a (id bigint primary key, old_a integer, must integer not null)');
+        const before = await scriptWith(FIRST, { ha: true });
+        await run(before);
+        const steps = {
+            ...FIRST,
+            '20260302-0900-a': ['parts:', '  - mandatory:', '      column-set-not-null: { table: t_a, column: old_a }', '  - drop:', '      do: alter table t_a drop column must'],
+        };
+        const script = await scriptWith(steps, { ha: true, compatible: [fingerprintOf(before)!] });
+        // The part that makes a column mandatory has four steps; the drop of a mandatory column lifts the rule at start and drops at finish.
+        expect(script.match(/select pg_temp\.migace_begin\('UID2', '20260302-0900-a', 'mandatory'/g)).toHaveLength(4);
+
+        expect(await dry(script)).toEqual([
+            FIRST_LINE,
+            '20260301-0900-r, part p: already done (phase start)',
+            '20260302-0900-a, part mandatory: would run (phase start)',
+            '20260302-0900-a, part drop: would run (phase start)',
+            '20260302-0900-a, part drop: would run (phase finish)',
+            'Dry run: the phase start has 2 parts to run, the phase finish 1. Nothing was changed.',
+        ]);
+    });
+
+    test('says of a script without phases that its parts would run, without a phase', async () => {
+        await bookshop(...TABLES);
+        await run(await scriptWith(FIRST));
+
+        expect(await dry(await scriptWith(SECOND))).toEqual([
+            FIRST_LINE,
+            '20260301-0900-r, part p: already done',
+            '20260302-0900-a, part add: would run',
+            '20260302-0900-a, part fill: would run',
+            '20260302-0900-a, part drop: would run',
+            'Dry run: 3 parts would run. Nothing was changed.',
+        ]);
+    });
+
+    test('says of a part that failed at its last try that it would run again, and of a retired part that it never runs', async () => {
+        await bookshop(...TABLES);
+        await exec('insert into t_a (id, old_a) values (1, 0)');
+        await run(await scriptWith(FIRST));
+        await runFailing(await scriptWith(SECOND));
+        const retired = { ...SECOND, '20260301-0900-r': ['parts:', '  - p:', '      retired: No longer wanted', '      do: alter table t_a add column r integer'] };
+        const was = await everything();
+
+        expect(await dry(await scriptWith(retired))).toEqual([
+            FIRST_LINE,
+            '20260301-0900-r, part p: retired, never runs: No longer wanted',
+            '20260302-0900-a, part add: already done',
+            '20260302-0900-a, part fill: would run again: it failed at its last try',
+            '20260302-0900-a, part drop: would run',
+            'Dry run: 2 parts would run. Nothing was changed.',
+        ]);
+        // Not even the record of the retired part, which a run writes once.
+        expect(await everything()).toEqual(was);
+    });
+
+    test('says of a part whose last try never ended, because its session was lost, that it would run again', async () => {
+        await bookshop(...TABLES);
+        await run(await scriptWith(FIRST));
+        const script = await scriptWith(SECOND);
+        // The session ends when the try of the second part has begun and its statement has not run.
+        await interrupted(upTo(script, "select pg_temp.migace_step('UID2', '20260302-0900-a', 'fill'"));
+
+        expect((await dry(script)).slice(1, 5)).toEqual([
+            '20260301-0900-r, part p: already done',
+            '20260302-0900-a, part add: already done',
+            '20260302-0900-a, part fill: would run again: its last try did not end',
+            '20260302-0900-a, part drop: would run',
+        ]);
+        // The try is as the lost session left it: a dry run does not clear it away as a run does.
+        expect(await rows("select state from mig_part_run where part = 'fill'")).toEqual([{ state: 'started' }]);
+    });
+
+    test('finds a part that ran under a former name, and says when nothing is left', async () => {
+        await bookshop(...TABLES);
+        await run(await scriptWith(FIRST));
+        const renamed = { '20260301-0900-r': ['parts:', '  - add-r:', '      former-names: [p]', '      do: alter table t_a add column r integer'] };
+
+        expect(await dry(await scriptWith(renamed))).toEqual([FIRST_LINE, '20260301-0900-r, part add-r: already done', 'Dry run: nothing is left to run. Nothing was changed.']);
+    });
+
+    // M7.21-AC-28: what a dry run cannot know.
+    test('asks the condition of a part as the database is now, and does not ask it for a part behind one that has not run', async () => {
+        await bookshop(...TABLES);
+        await run(await scriptWith(FIRST));
+        const conditions = {
+            ...FIRST,
+            '20260302-0900-a': ['parts:',
+                '  - not-now:', '      when: column t_a.no_such_column exists', '      do: delete from t_a',
+                '  - now:', '      when: column t_a.old_a exists', '      do: alter table t_a add column new_a integer',
+                '  - behind:', '      when: column t_a.new_a exists', '      do: update t_a set new_a = 1',
+                '  - plain:', '      do: alter table t_a drop column old_a'],
+        };
+        const was = await everything();
+
+        expect(await dry(await scriptWith(conditions))).toEqual([
+            FIRST_LINE,
+            '20260301-0900-r, part p: already done',
+            '20260302-0900-a, part not-now: would be left out as the database is now, because this is not true: column t_a.no_such_column exists',
+            '20260302-0900-a, part now: would run',
+            '20260302-0900-a, part behind: would be tried: a part before it has not run, so its condition is asked when it runs',
+            '20260302-0900-a, part plain: would run',
+            'Dry run: 3 parts would run. Nothing was changed.',
+        ]);
+        expect(await everything()).toEqual(was);
+    });
+
+    test('says what would happen to the views of schema/, and replaces none', async () => {
+        await bare();
+        const tables = 'create table orders (id bigint primary key, total integer);\n';
+        const withViews = (total: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: alter table orders add column note varchar(10)'] },
+            { schemaFolder: folderWith({ '10-tables.sql': tables, '20-objects.sql': `create view v_totals as select id, ${total} from orders;\ncreate view v_ids as select id from orders;\n` }) });
+        await run(await withViews('total'));
+        const definition = () => rows(`select definition from pg_views where schemaname = '${schema()}' and viewname = 'v_totals'`);
+        const was = await definition();
+
+        const said = await dry(await withViews('total * 2 as total'));
+
+        expect(said).toEqual([FIRST_LINE, 'view v_totals: would be replaced', 'Views, functions, procedures and triggers: 0 would be created, 1 replaced, 0 dropped, 1 left alone.',
+            'Dry run: nothing is left to run. Nothing was changed.']);
+        expect(await definition()).toEqual(was);
+        expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 1 }]);
+
+        // A view that the script no longer has would go, and one that is new would come.
+        const other = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: alter table orders add column note varchar(10)'] },
+            { schemaFolder: folderWith({ '10-tables.sql': tables, '20-objects.sql': 'create view v_totals as select id, total from orders;\ncreate view v_new as select total from orders;\n' }) });
+        expect(await dry(other)).toEqual([FIRST_LINE, 'view v_new: would be created', 'view v_ids: would be dropped',
+            'Views, functions, procedures and triggers: 1 would be created, 0 replaced, 1 dropped, 1 left alone.', 'Dry run: nothing is left to run. Nothing was changed.']);
+        expect(await rows(`select viewname from pg_views where schemaname = '${schema()}' order by 1`)).toEqual([{ viewname: 'v_ids' }, { viewname: 'v_totals' }]);
+    });
+});
+
+// M7.21-AC-26
+describe('A dry run on a schema without a ledger', () => {
+    test('says what a run with the permission to install would do, and builds nothing', async () => {
+        await bare();
+        const script = await scriptWith(FIRST, { schemaFolder: folderWith({ '10-tables.sql': 'create table t_a (id bigint primary key, r integer);\ncreate table t_b (id bigint primary key);\n',
+            '20-objects.sql': 'create view v_a as select id from t_a;\n' }) });
+
+        expect(await dry(script, { install: 'yes' })).toEqual([FIRST_LINE,
+            `Dry run: the schema ${schema()} is empty, and this run may install. It would run the 2 statements of schema/, create 1 view, function, procedure or trigger, and record every snippet as included: no part would run. Nothing was changed.`]);
+        expect(await rows(`select count(*)::integer as relations from pg_class c where c.relnamespace = '${schema()}'::regnamespace`)).toEqual([{ relations: 0 }]);
+    });
+
+    test('without that permission it ends as the run would: with the words of the refusal', async () => {
+        await bare();
+        const script = await scriptWith(FIRST);
+
+        const refused = await runFailing(script, { schema: schema(), dry_run: 'yes' });
+
+        expect(refused.error).toBe((await runFailing(script, { schema: schema() })).error);
+        expect(refused.error).toContain('is empty: it has no ledger of MIG-Ace and no table.');
+        expect(await rows(`select count(*)::integer as relations from pg_class c where c.relnamespace = '${schema()}'::regnamespace`)).toEqual([{ relations: 0 }]);
+    });
+});
+
+// M7.21-AC-26
+describe('A dry run on a ledger of an older format', () => {
+    test('says that a run would bring the ledger to the format of the script first, and leaves the ledger as it is', async () => {
+        await bookshop(...TABLES);
+        await run(await scriptWith(FIRST));
+        await exec("update mig_meta set value = '3' where key = 'format'");
+        const was = await everything();
+
+        expect(await dry(await scriptWith(SECOND))).toEqual([FIRST_LINE,
+            'Dry run: the ledger of this database has the format 3, and a run of this script brings it to the format 4 first. What the run would do after that, a dry run cannot say from the ledger as it is. Nothing was changed.']);
+        expect(await everything()).toEqual(was);
+    });
+});
+
+// M7.21-AC-27
+describe('The session of a dry run', () => {
+    test('is read-only from the moment the functions of the script exist: the database itself refuses a write, whatever the script would try', async () => {
+        await bookshop(...TABLES);
+        await run(await scriptWith(FIRST));
+        const [main, last] = mainAndLast(await scriptWith(SECOND));
+        await session(`select set_config('migace.parameters', 'schema,dry_run', false), set_config('migace.schema', '${schema()}', false), set_config('migace.dry_run', 'yes', false)`);
+        const readOnly = async () => (await session("select current_setting('default_transaction_read_only') as value"))[0].value;
+        expect(await readOnly()).toBe('off');
+
+        // Up to the first statement about a snippet: the functions exist then.
+        const walk = main.findIndex(statement => statement.includes('select pg_temp.migace_known('));
+        for (const statement of main.slice(0, walk)) {
+            await session(statement);
+        }
+        expect(await readOnly()).toBe('on');
+        // M7.21-AC-26: the lock of a dry run is a shared one, which keeps no run and no check away and which a run that goes on refuses.
+        expect(await session("select mode from pg_locks where locktype = 'advisory'")).toEqual([{ mode: 'ShareLock' }]);
+        await expect(session('insert into t_a (id, old_a) values (9, 9)')).rejects.toThrow('cannot execute INSERT in a read-only transaction');
+        await expect(session('alter table t_a add column sneaked integer')).rejects.toThrow('cannot execute ALTER TABLE in a read-only transaction');
+        await expect(session("insert into mig_meta (key, value) values ('sneaked', 'x')")).rejects.toThrow('cannot execute INSERT in a read-only transaction');
+
+        for (const statement of [...main.slice(walk), ...last]) {
+            await session(statement);
+        }
+        // The end of the script gives the session back as every run does.
+        expect(await readOnly()).toBe('off');
+        await exec('insert into t_a (id, old_a) values (9, 9)');
+    });
+
+    test('a value of the parameter that is neither yes nor no stops the run before it does anything', async () => {
+        await bookshop(...TABLES);
+
+        const { error } = await runFailing(await scriptWith(FIRST), { schema: schema(), dry_run: 'perhaps' });
+
+        expect(error).toBe('The parameter dry_run is "perhaps". It takes yes or no.');
+        expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);
+    });
+
+    test('with the value no, a run is a run', async () => {
+        await bookshop(...TABLES);
+
+        expect(await run(await scriptWith(FIRST), { schema: schema(), dry_run: 'no' })).toEqual(['20260301-0900-r, part p: done', 'Done: 1 step ran.']);
+    });
+});

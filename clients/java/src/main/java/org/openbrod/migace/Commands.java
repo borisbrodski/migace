@@ -39,7 +39,7 @@ final class Commands {
 
     private static final String[][] CHANGE_OPTIONS = {
         {"--yes", "does not ask before the change; a run without a keyboard needs it"},
-        {"--dry-run", "says which database would change, and ends"},
+        {"--dry-run", "says which database would change and what the run would do there, and changes nothing"},
         {"--param <name>=<value>", "another parameter of the run; may be given several times"},
         {"--always", "sends the script also when the database holds its fingerprint already"},
     };
@@ -370,13 +370,14 @@ final class Commands {
             call.parameters.put("phase", command);
         }
         // M9.6-AC-09: first, which database of which connection will change. No password is in it.
-        out.println("The " + (command.equals("migrate") ? "full run" : "phase " + command) + " of " + script.getFileName() + " will change the database "
+        boolean dry = given.options.containsKey("dry-run");
+        out.println("The " + (command.equals("migrate") ? "full run" : "phase " + command) + " of " + script.getFileName() + (dry ? " would change the database " : " will change the database ")
             + (settings.connection == null ? "" : "of the connection \"" + settings.connection.value + "\": ") + Main.Secrets.hideIn(call.url)
             + ", the schema " + (settings.schema == null ? "of the session" : settings.schema.value)
             + ", as the user " + (call.user == null ? "that the driver takes" : call.user) + ".");
-        if (given.options.containsKey("dry-run")) {
-            out.println("A dry run: nothing was sent.");
-            return 0;
+        if (dry) {
+            // M7.21-AC-29: the script itself says what it would do, and changes nothing. Nobody is asked.
+            return dryRun(call, script, host);
         }
         if (!given.options.containsKey("yes")) {
             if (host.confirm == null) {
@@ -392,6 +393,31 @@ final class Commands {
             }
         }
         return Main.execute(call, host);
+    }
+
+    /** Sends the script as a dry run and prints what it says. It ends as the run would: with an error where the run would stop. */
+    private static int dryRun(Main.Call call, Path script, Main.Host host) {
+        Main.Secrets secrets = new Main.Secrets(call.url);
+        try (java.sql.Connection connection = Main.connect(call, secrets)) {
+            Status.dryRun(connection, new String(Files.readAllBytes(script), java.nio.charset.StandardCharsets.UTF_8), call.parameters).forEach(host.out::println);
+            return 0;
+        } catch (java.io.IOException e) {
+            host.err.println("The script file \"" + script + "\" cannot be read: " + e.getMessage());
+            return 2;
+        } catch (java.sql.SQLException e) {
+            host.err.println(secrets.hide("No connection to the database: " + e.getMessage()));
+            return 1;
+        } catch (MigrationFailedException e) {
+            host.err.println(secrets.hide(e.getMessage()));
+            return 1;
+        } catch (SecretSource.Refused e) {
+            host.err.println(e.getMessage());
+            return 1;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            host.err.println("The command that prints the password was interrupted.");
+            return 1;
+        }
     }
 
     /** M9.6-AC-11: the check for a program that reads its result: one object, with whether the database suits the script and what the check said. */

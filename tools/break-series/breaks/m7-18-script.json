@@ -16,7 +16,7 @@
     {
       "name": "refusal: a run that ended well since does not end it",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        and not exists (select 1 from ${t('run')} l where l.id > r.id and l.id < current_setting('migace.run')::bigint and l.outcome in ('done', 'nothing to do'))\n",
+      "text": "        and not exists (select 1 from ${t('run')} l where l.id > r.id and l.id < v_run and l.outcome in ('done', 'nothing to do'))\n",
       "replacement": ""
     },
     {
@@ -46,8 +46,8 @@
     {
       "name": "edited part: a script without a reason has the words of one",
       "file": "databases/postgresql/src/script.ts",
-      "text": "${changed === '' ? '' : '%'}', p_snippet, p_part, v_done, p_checksum${changed === '' ? '' : `,",
-      "replacement": "${changed === '' ? ' ' : '%'}', p_snippet, p_part, v_done, p_checksum${changed === '' ? '' : `,"
+      "text": "${changed === '' ? '' : `(${changed}) || `}",
+      "replacement": "${changed === '' ? `' ' || ` : `(${changed}) || `}"
     },
     {
       "name": "plan: the reason of a change is not carried",

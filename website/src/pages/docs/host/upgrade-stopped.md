@@ -47,7 +47,7 @@ The full run of migration-script-pg.sql will change the database of the connecti
 Done: 1 step ran.
 ```
 
-- **The first line** names the database that will change. With a keyboard the command asks `Go on? [y/N]` after it; `--yes` answers for a script of yours. `--dry-run` ends after that line.
+- **The first line** names the database that will change. With a keyboard the command asks `Go on? [y/N]` after it; `--yes` answers for a script of yours. With `--dry-run` the command changes nothing and lets the script say what it would do.
 - **One line for each step,** when it is done. A long step writes lines of its own while it runs.
 - **Each step is recorded when it ends.** A run that is cut off, by you or by a lost connection, is continued by the next run at the step where it stopped.
 

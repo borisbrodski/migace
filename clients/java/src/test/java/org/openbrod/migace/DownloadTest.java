@@ -116,6 +116,9 @@ class DownloadTest {
         assertTrue(readme.contains("Java 11 or newer"), readme);
         assertTrue(readme.contains("bin/migace-runner init"), readme);
         assertTrue(readme.contains("bin/migace-runner status --connection"), readme);
+        // M7.21-AC-29: a release is two files.
+        assertTrue(readme.contains("migration-script-pg.sql, with the file migration-script-pg.json next to it. Put the two into this folder"), readme);
+        assertFalse(readme.contains("status.sql"), readme);
         assertTrue(readme.contains(VERSION.replace("-SNAPSHOT", "")), readme);
     }
 }

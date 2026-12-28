@@ -45,7 +45,7 @@ The first install into an empty database needs your word. Without it the script 
 ```text
 $ psql -X -q -o /dev/null -d bookshop -f migration-script-pg.sql
 psql:migration-script-pg.sql:2130: ERROR:  The schema public of the database bookshop is empty: it has no ledger of MIG-Ace and no table. This run does not install a new schema there, and changes nothing. If this is the database that the application is to start on, allow the install: the parameter install=yes, which a runner takes as --install and the Java API as installIfEmpty().
-CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+CONTEXT:  PL/pgSQL function inline_code_block line 6 at RAISE
 ```
 
 With `psql` the word is the setting `migace.install`. The environment variable `PGOPTIONS` gives settings to the session before its first statement:
@@ -111,6 +111,27 @@ At its end the script takes its settings out of the session again and gives the 
 
 Start such a session with `psql -X`. If a statement fails, `\i` stops there, and your session still holds what the run held: the lock that keeps a second run away, and the changed search path. **Leave the session with `\q` after an error.** With `-f` on the command line this cannot happen: `psql` ends, and the session with it.
 
+## What a run would do, asked without a run
+
+The script can say what it would do and do nothing. The setting for that is `migace.dry_run`:
+
+<!-- from a run of psql -->
+```text
+$ PGOPTIONS="-c migace.parameters=dry_run -c migace.dry_run=yes" psql -X -q -o /dev/null -d bookshop -f migration-script-pg.sql
+psql:migration-script-pg.sql:85: NOTICE:  A dry run: it says what a run of this script would do here, and changes nothing.
+psql:migration-script-pg.sql:1658: NOTICE:  20261101-0900-book-language, part add-language: already done (phase start)
+psql:migration-script-pg.sql:1678: NOTICE:  20261201-0900-book-shelf, part add-shelf: would run (phase start)
+psql:migration-script-pg.sql:1695: NOTICE:  20261201-0900-book-shelf, part drop-language: would run (phase finish)
+psql:migration-script-pg.sql:1707: NOTICE:  Dry run: the phase start has 1 part to run, the phase finish 1. Nothing was changed.
+```
+
+This is what `status` of the runner shows, in the words of the script. A dry run goes through every step with its conditions and writes nothing: no table of the application, no row of the records. It does not rely on its own care for that. As soon as it has prepared itself, it sets its session to read-only, and from then on PostgreSQL refuses every write of that session, whatever the script would try.
+
+- **It waits for nothing.** While a run goes on in the same schema, a dry run says so and ends with an error.
+- **It says what it cannot know.** A step that depends on a step before it, which has not run, is named as one that `would be tried`. A condition about rows is asked as the rows are now.
+- **Together with `migace.phase`** it says what that one run would do, and it ends with the words of the refusal where that run would be refused.
+- **It needs a user that may create temporary objects,** as every run does, and a server that takes writes: on a replica that only reads it says so and ends. A user that may only read your tables is enough for it.
+
 ## When a step fails
 
 <!-- from a run of psql -->
@@ -122,7 +143,7 @@ About this part:
 …
 psql:migration-script-pg.sql:1283: NOTICE:  Stopped. Nothing after the failed part was run.
 psql:migration-script-pg.sql:1291: ERROR:  20261201-0900-book-copies, part fill-copies: division by zero
-CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+CONTEXT:  PL/pgSQL function inline_code_block line 6 at RAISE
 ```
 
 You see what the runner shows: the step that failed, the error of the database, and after `About this part:` what the statement does to the database and what a failure of it leaves behind. The developers call such a step a **part**; each line names a group of them and one of the group. The number behind the name of the file is the line of the script where the statement ends, so you can read it.
@@ -151,7 +172,7 @@ Nothing is lost by that. The next run sees that the run before it has not ended 
 | `finish` while an older instance runs | In a cluster it asks the cluster and takes its mark back. | Goes on. You look before you start it. |
 | A failed build of an index without blocking writes | Written down as failed. | Written down as interrupted by the next run. |
 | A long statement | Shows what it says while it runs. | The same. |
-| What a script would still do, without changing anything | `status`. | Not with this script alone. |
+| What a script would still do, without changing anything | `status`, and `--dry-run` of every command. | The setting `migace.dry_run`: the same lines, not sorted by phase. |
 | Will the application start on this database? | `check`. | Not with this script alone. |
 | A password | From a file, a variable or a program that you name. | As `psql` takes it: `~/.pgpass`, `PGPASSWORD`, or the keyboard. |
 

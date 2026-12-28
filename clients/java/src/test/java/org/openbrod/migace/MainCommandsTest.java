@@ -173,16 +173,36 @@ class MainCommandsTest {
 
     // M9.6-AC-09
     @Test
-    void aDryRunEndsAfterTheLineAndAsksNobody() {
+    void aDryRunSendsTheScriptAsADryRunPrintsWhatItSaysAndAsksNobody() {
         answer = true;
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|a|p|to run"));
 
         int code = run("start", "--connection", "production", "--dry-run");
 
-        assertEquals(0, code);
+        assertEquals(0, code, errors());
         assertEquals(Collections.emptyList(), asked);
-        assertNull(driver.properties);
-        assertEquals("The phase start of migration-script-pg.sql will change the database of the connection \"production\": jdbc:scripted:shop, the schema shop, as the user bookshop."
-            + NL + "A dry run: nothing was sent." + NL, printed());
+        // M7.21-AC-29: the script is sent as a dry run of that phase, and what it says is printed.
+        assertEquals(Arrays.asList("select set_config('migace.schema', 'shop', false)", "select set_config('migace.phase', 'start', false)", "select set_config('migace.dry_run', 'yes', false)",
+            "select set_config('migace.parameters', 'schema,phase,dry_run', false)", OF_THE_SCRIPT), driver.database.sent);
+        assertEquals("The phase start of migration-script-pg.sql would change the database of the connection \"production\": jdbc:scripted:shop, the schema shop, as the user bookshop."
+            + NL + "A dry run: it says what a run of this script would do here, and changes nothing." + NL + "a, part p: would run (phase start)" + NL
+            + "view v_book_stock: would be replaced" + NL + "Dry run: nothing is left to run. Nothing was changed." + NL, printed());
+    }
+
+    // M7.21-AC-29: where the run would stop before its first part, its dry run stops with the same words and the same code.
+    @Test
+    void aDryRunThatStopsEndsWithAnErrorAsTheRunWould() {
+        ScriptedDatabase.Answer stops = new ScriptedDatabase.Answer();
+        stops.errorCode = "P0001";
+        stops.errorMessage = "The phase finish of this script runs after its phase start, and start has not run here.";
+        driver.database.answersTo.put(OF_THE_SCRIPT, stops);
+
+        int code = run("finish", "--connection", "production", "--dry-run");
+
+        assertEquals(1, code);
+        assertEquals(stops.errorMessage + NL, errors());
+        assertEquals(Collections.emptyList(), asked);
+        assertTrue(printed().startsWith("The phase finish of migration-script-pg.sql would change the database "), printed());
     }
 
     // M9.6-AC-12
@@ -613,15 +633,32 @@ class MainCommandsTest {
     }
     private static final String OLD = "s1:cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34";
     private static final String NEW = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
-    private static final String STATUS_QUERY = "with run as (select 1) select 'the question of the script'";
+    /** The one statement of the script of these tests. The database answers it with the lines of a dry run. */
+    private static final String OF_THE_SCRIPT = "select 1";
 
-    /** The files that a build writes next to a script: its fingerprint file, with the names of two releases, and its status query. */
-    private void builtFiles(boolean withStatusQuery) throws IOException {
+    /** The file that a build writes next to a script: its fingerprint file, with the names of two releases. */
+    private void builtFiles() throws IOException {
         write("migration-script-pg.json", "{", "  \"fingerprint\": \"" + NEW + "\",", "  \"release\": \"1.5.0\",", "  \"script\": \"migration-script-pg.sql\",", "  \"ledger-prefix\": \"mig_\",",
             "  \"compatible\": [", "    { \"release\": \"1.4.0\", \"fingerprint\": \"" + OLD + "\" }", "  ],", "  \"format\": 3", "}");
-        if (withStatusQuery) {
-            write("migration-script-pg.status.sql", STATUS_QUERY);
+    }
+
+    /**
+     * What the script says in a dry run, for parts given as phase|snippet|part|state: one line each, as the script
+     * writes it, with the phase behind it in a script with phases, and lines about other things around them.
+     */
+    private static ScriptedDatabase.Answer said(String... parts) {
+        ScriptedDatabase.Answer answer = new ScriptedDatabase.Answer();
+        answer.notices.add("A dry run: it says what a run of this script would do here, and changes nothing.");
+        for (String each : parts) {
+            String[] part = each.split("\\|");
+            String what = part[3].equals("done") ? "already done" : part[3].equals("retired") ? "retired, never runs: no longer wanted"
+                : part[3].equals("failed") ? "would run again: it failed at its last try" : part[3].equals("left out") ? "would be left out as the database is now, because this is not true: column book.old exists"
+                : part[3].equals("tried") ? "would be tried: a part before it has not run, so its condition is asked when it runs" : "would run";
+            answer.notices.add(part[1] + ", part " + part[2] + ": " + what + (part[0].equals("all") ? "" : " (phase " + part[0] + ")"));
         }
+        answer.notices.add("view v_book_stock: would be replaced");
+        answer.notices.add("Dry run: nothing is left to run. Nothing was changed.");
+        return answer;
     }
 
     private static ScriptedDatabase.Answer rows(String... rows) {
@@ -635,11 +672,10 @@ class MainCommandsTest {
     // M9.6-AC-08
     @Test
     void statusSaysWhatTheDatabaseIsAtAndWhatTheScriptWouldRunInEachPhase() throws Exception {
-        builtFiles(true);
-        driver.database.answers.add(new ScriptedDatabase.Answer());
+        builtFiles();
         driver.database.answers.add(rows("fingerprint|" + OLD, "run|done", "phase|finished " + OLD, "phase-run|done"));
-        driver.database.answers.add(rows("start|20261101-0900-book-language|add-language|done", "start|20261201-0900-book-copies|add-copies|to run",
-            "start|20261201-0900-book-copies|fill-copies|to run", "finish|20261201-0900-book-copies|drop-old|to run"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|20261101-0900-book-language|add-language|done", "start|20261201-0900-book-copies|add-copies|to run",
+            "start|20261201-0900-book-copies|fill-copies|tried", "finish|20261201-0900-book-copies|drop-old|to run", "finish|20261201-0900-book-copies|not-now|left out"));
 
         int code = run("status", "--connection", "production");
 
@@ -654,9 +690,10 @@ class MainCommandsTest {
             "The phase finish has 1 part to run:",
             "  20261201-0900-book-copies, part drop-old",
             ""), printed());
-        // Nothing but the parameter of the session, the question of the check and the question of the script was sent, and nobody was asked.
-        assertEquals(Arrays.asList("select set_config('migace.schema', 'shop', false)",
-            "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')", STATUS_QUERY), driver.database.sent);
+        // M7.21-AC-29: nothing but the question of the check and the script as a dry run was sent, and nobody was asked.
+        assertEquals(Arrays.asList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')",
+            "select set_config('migace.schema', 'shop', false)", "select set_config('migace.dry_run', 'yes', false)", "select set_config('migace.parameters', 'schema,dry_run', false)", OF_THE_SCRIPT),
+            driver.database.sent);
         assertEquals(Collections.emptyList(), asked);
         assertEquals(SECRET, driver.properties.getProperty("password"));
         assertFalse((printed() + errors()).contains(SECRET));
@@ -665,9 +702,9 @@ class MainCommandsTest {
     // M9.6-AC-08
     @Test
     void statusOfADatabaseThatIsAtTheStateOfTheScriptSaysThatNothingIsLeft() throws Exception {
-        builtFiles(true);
+        builtFiles();
         driver.database.answers.add(rows("fingerprint|" + NEW, "run|done", "phase|finished " + NEW, "phase-run|done"));
-        driver.database.answers.add(rows("start|a|p|done", "finish|a|q|done", "start|b|r|retired"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|a|p|done", "finish|a|q|done", "start|b|r|retired"));
 
         assertEquals(0, run("status", "--connection", "staging"), errors());
 
@@ -682,9 +719,9 @@ class MainCommandsTest {
     // M9.6-AC-08
     @Test
     void statusNamesAnUpgradeThatIsStartedOrFinishingAndARunThatFailedWithItsPart() throws Exception {
-        builtFiles(true);
+        builtFiles();
         driver.database.answers.add(rows("fingerprint|" + OLD, "run|done", "phase|started " + NEW, "phase-run|failed: 20261201-0900-book-copies, part fill-copies"));
-        driver.database.answers.add(rows("start|20261201-0900-book-copies|add-copies|done", "start|20261201-0900-book-copies|fill-copies|failed", "finish|20261201-0900-book-copies|drop-old|to run"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|20261201-0900-book-copies|add-copies|done", "start|20261201-0900-book-copies|fill-copies|failed", "finish|20261201-0900-book-copies|drop-old|to run"));
 
         assertEquals(0, run("status", "--connection", "staging"), errors());
 
@@ -703,7 +740,7 @@ class MainCommandsTest {
         driver.database.sent.clear();
         driver.database.answers.clear();
         driver.database.answers.add(rows("fingerprint|" + OLD, "run|running", "phase|finishing " + NEW, "phase-run|running"));
-        driver.database.answers.add(rows("start|a|p|done", "finish|a|q|to run"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|a|p|done", "finish|a|q|to run"));
         assertEquals(0, run("status", "--connection", "staging"), errors());
         assertTrue(printed().contains(NL + "An upgrade to 1.5.0 (" + NEW + ") is finishing: its phase finish has begun and not ended." + NL
             + "A run of a phase is going on now." + NL), printed());
@@ -716,7 +753,7 @@ class MainCommandsTest {
         driver.database.answers.clear();
         driver.database.runsGoingOn.add(false);
         driver.database.answers.add(rows("fingerprint|" + OLD, "run|running", "phase|finishing " + NEW, "phase-run|running: 20261201-0900-book-copies, part drop-old"));
-        driver.database.answers.add(rows("start|a|p|done", "finish|a|q|to run"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|a|p|done", "finish|a|q|to run"));
         assertEquals(0, run("status", "--connection", "staging"), errors());
         assertTrue(printed().contains(NL + "The last run of a phase ended without a word: 20261201-0900-book-copies, part drop-old. "
             + "Its session was lost, or its process was stopped. The next run goes on there." + NL), printed());
@@ -726,7 +763,7 @@ class MainCommandsTest {
         driver.database.sent.clear();
         driver.database.answers.clear();
         driver.database.answers.add(rows("fingerprint|" + OLD, "run|done", "phase|started " + NEW, "phase-run|no lock: 20261201-0900-book-copies, part fill-copies"));
-        driver.database.answers.add(rows("start|a|p|to run"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|a|p|to run"));
         assertEquals(0, run("status", "--connection", "staging"), errors());
         assertTrue(printed().contains(NL + "The last run of a phase gave up at a lock: 20261201-0900-book-copies, part fill-copies. "
             + "Nothing is wrong with the database: the next run goes on there." + NL), printed());
@@ -735,9 +772,9 @@ class MainCommandsTest {
     // M9.6-AC-08
     @Test
     void statusOfAScriptWithoutPhasesNamesThePartsOfAFullRunAndTheStateOfTheLastRun() throws Exception {
-        builtFiles(true);
+        builtFiles();
         driver.database.answers.add(rows("fingerprint|" + OLD, "run|failed: 20261201-0900-book-copies, part fill-copies"));
-        driver.database.answers.add(rows("all|20261201-0900-book-copies|add-copies|done", "all|20261201-0900-book-copies|fill-copies|failed"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("all|20261201-0900-book-copies|add-copies|done", "all|20261201-0900-book-copies|fill-copies|failed"));
 
         assertEquals(0, run("status", "--connection", "staging"), errors());
 
@@ -754,9 +791,9 @@ class MainCommandsTest {
     // M9.6-AC-08
     @Test
     void statusOfADatabaseWithoutALedgerSaysSoAndStillNamesWhatWouldRun() throws Exception {
-        builtFiles(true);
+        builtFiles();
         driver.database.ledger = "empty";
-        driver.database.answers.add(rows("all|a|p|to run", "all|a|q|to run"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("all|a|p|to run", "all|a|q|to run"));
 
         assertEquals(0, run("status", "--connection", "staging"), errors());
 
@@ -782,7 +819,7 @@ class MainCommandsTest {
     // M9.6-AC-08
     @Test
     void statusOfADatabaseWhoseLedgerTheUserMayNotReadFails() throws Exception {
-        builtFiles(true);
+        builtFiles();
         driver.database.ledger = "no select";
 
         assertEquals(1, run("status", "--connection", "staging"));
@@ -795,17 +832,50 @@ class MainCommandsTest {
         assertEquals("The state of the database cannot be read: the user of the connection has no usage on the schema." + NL, errors());
     }
 
-    // M9.6-AC-08
+    // M7.21-AC-29
     @Test
-    void statusWithoutTheStatusQueryOfTheBuildSaysWhatItCannotKnow() throws Exception {
-        builtFiles(false);
+    void statusOfADatabaseOnWhichARunOfTheScriptWouldStopSaysSoWithTheWordsOfTheScript() throws Exception {
+        builtFiles();
         driver.database.answers.add(rows("fingerprint|" + OLD, "run|done"));
+        ScriptedDatabase.Answer stops = new ScriptedDatabase.Answer();
+        stops.errorCode = "P0001";
+        stops.errorMessage = "The ledger of this database has the format 9. This script knows the format 4 and changes nothing. Use the script of a newer version.";
+        driver.database.answersTo.put(OF_THE_SCRIPT, stops);
 
         assertEquals(0, run("status", "--connection", "staging"), errors());
 
         assertTrue(printed().endsWith("The script migration-script-pg.sql is 1.5.0 (" + NEW + ")." + NL
-            + "What it would run is not known: the file migration-script-pg.status.sql is not next to the script. mig compile writes it." + NL), printed());
-        assertEquals(1, driver.database.sent.size());
+            + "A run of it would stop here, and so does its dry run: " + stops.errorMessage + NL), printed());
+
+        out.reset();
+        assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
+        assertEquals(stops.errorMessage, Json.at(Json.read(printed()), "stops"));
+        assertNull(Json.at(Json.read(printed()), "parts"));
+    }
+
+    // M7.21-AC-29
+    @Test
+    void theLinesOfADryRunAreReadAsThePartsOfTheScriptWithTheirPhaseAndWhatWouldHappenToEach() {
+        List<String[]> parts = Status.partsOf(Arrays.asList(
+            "A dry run: it says what a run of this script would do here, and changes nothing.",
+            "20261101-0900-book-language, part add-language: already done (phase start)",
+            "20261201-0900-book-copies, part add-copies: already done, in another version than this script has (ran v1:a, now v1:b), and not run again. Changed: a (phase start) (phase start)",
+            "20261201-0900-book-copies, part fill-copies: would run again: it failed at its last try (phase start)",
+            "20261201-0900-book-copies, part trim: would be tried: a part before it has not run, so its condition is asked when it runs (phase start)",
+            "20261201-0900-book-copies, part old: would be left out as the database is now, because this is not true: column book.old exists (phase finish)",
+            "20261201-0900-book-copies, part drop-old: would run (phase finish)",
+            "20261201-0900-book-copies, part gone: retired, never runs: Not wanted, part of: an old plan (phase finish)",
+            "20261301-0900-plain, part p: would run",
+            "20261301-0900-plain, part q: already done",
+            "view v_book_stock: would be replaced",
+            "Dry run: the phase start has 2 parts to run, the phase finish 1. Nothing was changed."));
+
+        List<String> read = new ArrayList<>();
+        parts.forEach(part -> read.add(String.join("|", part)));
+        assertEquals(Arrays.asList(
+            "start|20261101-0900-book-language|add-language|done", "start|20261201-0900-book-copies|add-copies|done", "start|20261201-0900-book-copies|fill-copies|failed",
+            "start|20261201-0900-book-copies|trim|to run", "finish|20261201-0900-book-copies|old|left out", "finish|20261201-0900-book-copies|drop-old|to run",
+            "finish|20261201-0900-book-copies|gone|retired", "all|20261301-0900-plain|p|to run", "all|20261301-0900-plain|q|done"), read);
     }
 
     // M9.6-AC-08
@@ -815,7 +885,7 @@ class MainCommandsTest {
         assertEquals("The fingerprint file " + here.resolve("migration-script-pg.json") + " is not there. mig compile writes it next to the script." + NL, errors());
 
         err.reset();
-        builtFiles(true);
+        builtFiles();
         driver.refuse = true;
         assertEquals(1, run("status", "--connection", "production"));
         assertTrue(errors().startsWith("No connection to the database: Cannot connect to jdbc:scripted:shop with password=***"), errors());
@@ -830,10 +900,9 @@ class MainCommandsTest {
     // M9.6-AC-11
     @Test
     void statusAsJsonIsOneObjectWithTheSameFacts() throws Exception {
-        builtFiles(true);
-        driver.database.answers.add(new ScriptedDatabase.Answer());
+        builtFiles();
         driver.database.answers.add(rows("fingerprint|" + OLD, "run|done", "phase|finished " + OLD, "phase-run|done"));
-        driver.database.answers.add(rows("start|a \"quoted\"|p|done", "finish|a|q|to run"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|a \"quoted\"|p|done", "finish|a|q|to run"));
 
         assertEquals(0, run("status", "--connection", "production", "--output", "json"), errors());
 
@@ -860,7 +929,7 @@ class MainCommandsTest {
     // M9.6-AC-11
     @Test
     void anotherOutputThanJsonIsAWrongCall() throws Exception {
-        builtFiles(true);
+        builtFiles();
 
         assertEquals(2, run("status", "--connection", "staging", "--output", "xml"));
 
@@ -870,7 +939,7 @@ class MainCommandsTest {
     // M9.6-AC-11
     @Test
     void checkAsJsonIsOneObjectThatSaysWhetherTheDatabaseSuitsTheScript() throws Exception {
-        builtFiles(false);
+        builtFiles();
         driver.database.answers.add(rows("fingerprint|" + NEW, "run|done"));
 
         assertEquals(0, run("check", "--connection", "staging", "--output", "json"), errors());
@@ -911,16 +980,14 @@ class MainCommandsTest {
 
     @Test
     void theStatusFileOfAScriptIsNamedAfterIt() {
-        assertEquals("build/migration-script-pg.status.sql", Status.statusFileOf("build/migration-script-pg.sql"));
-        assertEquals("build/script.status.sql", Status.statusFileOf("build/script"));
     }
 
     // M9.6-AC-08
     @Test
     void statusOfADatabaseWithoutAFingerprintAndWithARunThatIsGoingOnSaysSo() throws Exception {
-        builtFiles(true);
+        builtFiles();
         driver.database.answers.add(rows("run|running"));
-        driver.database.answers.add(rows("all|a|p|to run"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("all|a|p|to run"));
 
         assertEquals(0, run("status", "--connection", "staging"), errors());
 
@@ -929,8 +996,8 @@ class MainCommandsTest {
 
     // M9.6-AC-08
     @Test
-    void statusAsJsonOfADatabaseWithoutALedgerAndWithoutAStatusQueryHasNoParts() throws Exception {
-        builtFiles(false);
+    void statusAsJsonOfADatabaseWithoutALedgerHasNoParts() throws Exception {
+        builtFiles();
         driver.database.ledger = "empty";
 
         assertEquals(0, run("status", "--url", "jdbc:scripted:shop", "--output", "json"), errors());
@@ -946,7 +1013,7 @@ class MainCommandsTest {
     // M9.6-AC-02
     @Test
     void statusStopsBeforeAConnectionWhenThePasswordCannotBeHad() throws Exception {
-        builtFiles(true);
+        builtFiles();
         Files.delete(folder.resolve("password"));
 
         assertEquals(1, run("status", "--connection", "production"));
@@ -957,14 +1024,16 @@ class MainCommandsTest {
     // M9.6-AC-07
     @Test
     void aCommandOnADatabaseSaysOnceThatItsConnectionMayGoWithoutEncryption() {
-        assertEquals(0, run("migrate", "--url", "jdbc:postgresql://db.example.org/bookshop", "--dry-run"));
+        // The tests have no driver for such an address: the command says its note, and then that it found no connection.
+        assertEquals(1, run("migrate", "--url", "jdbc:postgresql://db.example.org/bookshop", "--dry-run"));
 
-        assertEquals("note: the connection to db.example.org is not sure to be encrypted (no sslmode). Add sslmode=verify-full to the address, "
-            + "and the certificate of the server is checked too." + NL, errors());
+        assertTrue(errors().startsWith("note: the connection to db.example.org is not sure to be encrypted (no sslmode). Add sslmode=verify-full to the address, "
+            + "and the certificate of the server is checked too." + NL + "No connection to the database: "), errors());
+        assertEquals(1, errors().split("note: ", -1).length - 1);
 
         err.reset();
-        assertEquals(0, run("migrate", "--url", "jdbc:postgresql://db.example.org/bookshop?sslmode=verify-full", "--dry-run"));
-        assertEquals("", errors());
+        assertEquals(1, run("migrate", "--url", "jdbc:postgresql://db.example.org/bookshop?sslmode=verify-full", "--dry-run"));
+        assertTrue(errors().startsWith("No connection to the database: "), errors());
     }
     // M9.6-AC-13: the developers put the script into the folder of the download
     @Test
@@ -1001,9 +1070,9 @@ class MainCommandsTest {
     // M9.6-AC-08: found with the download on a real server
     @Test
     void statusOfAnUpgradeThatIsStartedSaysThatThePhaseFinishHasToRunAlsoWhereNoPartIsLeft() throws Exception {
-        builtFiles(true);
+        builtFiles();
         driver.database.answers.add(rows("fingerprint|" + OLD, "run|done", "phase|started " + NEW, "phase-run|done"));
-        driver.database.answers.add(rows("start|a|p|done"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|a|p|done"));
 
         assertEquals(0, run("status", "--connection", "staging"), errors());
 

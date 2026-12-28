@@ -1,0 +1,23 @@
+{
+  "command": "cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/dry-run-on-server",
+  "breaks": [
+    {
+      "name": "dry run: it waits for the lock of a run that goes on",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "            perform set_config('migace.failed', format('A run of the migration script is going on in the schema %s. A dry run waits for nothing: start it again when that run has ended.', ${RUN_SCHEMA}), false);\n        end if;\n        return;\n",
+      "replacement": "            perform set_config('migace.failed', format('A run of the migration script is going on in the schema %s. A dry run waits for nothing: start it again when that run has ended.', ${RUN_SCHEMA}), false);\n        end if;\n"
+    },
+    {
+      "name": "dry run: a run that goes on is not seen",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if not pg_try_advisory_lock_shared(${LOCK_KEY}) then",
+      "replacement": "        if false then"
+    },
+    {
+      "name": "dry run: a user without the right for temporary objects gets the words of PostgreSQL",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if not has_database_privilege(current_database(), 'TEMPORARY') then",
+      "replacement": "    if false then"
+    }
+  ]
+}

@@ -82,8 +82,8 @@
     {
       "name": "rules: finish runs without start",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    elsif v_state = 'started ' || v_script then\n        insert into",
-      "replacement": "    elsif true then\n        insert into"
+      "text": "    elsif v_state = 'started ' || v_script then\n        -- The phase finish would make its mark here.",
+      "replacement": "    elsif true then\n        -- The phase finish would make its mark here."
     },
     {
       "name": "rules: finish does not go on after its mark",

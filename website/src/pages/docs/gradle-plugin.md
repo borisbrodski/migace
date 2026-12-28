@@ -83,7 +83,7 @@ $ ./gradlew migRunnerZip migRunnerTar
 | `migRunnerZip` | `build/distributions/<project>-migace-runner-<version>.zip` |
 | `migRunnerTar` | the same as `.tar.gz`, which keeps the right to run the start script |
 
-The archive is the download of the runner, with the proven migration script of this build in it, its fingerprint file and its status query. Both tasks run `migTest` first. The runner comes from the repositories of your build, by the coordinates `org.openbrod.migace:migace-runner`, in the version of the plugin; it needs a Java 11 or newer on the computer of the person who runs it, and nothing else.
+The archive is the download of the runner, with the proven migration script of this build in it and its fingerprint file. Both tasks run `migTest` first. The runner comes from the repositories of your build, by the coordinates `org.openbrod.migace:migace-runner`, in the version of the plugin; it needs a Java 11 or newer on the computer of the person who runs it, and nothing else.
 
 What they do with it: [Upgrading from a command line](/docs/host/command-line/).
 

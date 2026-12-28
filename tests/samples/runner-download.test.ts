@@ -183,8 +183,13 @@ describe('The download of the runner on a real PostgreSQL', () => {
         // The application of the release before still passes its check; the one of this release does not yet.
         expect(runner('check', '--connection', 'production').code).toBe(1);
 
+        // M7.21-AC-29: the script itself says what the phase would run, and changes nothing.
         const dry = runner('start', '--connection', 'production', '--dry-run');
-        expect(dry.out).toContain('A dry run: nothing was sent.');
+        expect(dry.err).toBe('');
+        expect(dry.out).toContain('migration-script-pg.sql would change the database of the connection "production": ');
+        expect(dry.out).toMatch(/\n20261222-1051-book-language, part \S+: would run \(phase start\)\n/);
+        expect(dry.out).toMatch(/\nDry run of the phase start: \d+ parts? would run\. Nothing was changed\.\n$/);
+        expect(dry.code).toBe(0);
         expect(runner('status', '--connection', 'production').out).toBe(before.out);
 
         const started = runner('start', '--connection', 'production', '--yes');

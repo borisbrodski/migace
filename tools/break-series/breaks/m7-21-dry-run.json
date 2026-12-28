@@ -1,0 +1,203 @@
+{
+  "command": "cd migql && npx vitest run test/script/dry-run.test.ts test/script/behaviour.test.ts test/script/phases.test.ts",
+  "breaks": [
+    {
+      "name": "dry run: the parameter is not read",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    perform set_config('migace.dry', case when v_given = 'yes' then 'yes' else '' end, false);",
+      "replacement": "    perform set_config('migace.dry', '', false);"
+    },
+    {
+      "name": "dry run: any value of the parameter is taken",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if v_given not in ('', 'yes', 'no') then",
+      "replacement": "    if false then"
+    },
+    {
+      "name": "dry run: the first line is missing",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    raise notice '${DRY_FIRST_LINE}';\n",
+      "replacement": ""
+    },
+    {
+      "name": "dry run: the session is not held read-only",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY}`),",
+      "replacement": "        statement('select 1'),"
+    },
+    {
+      "name": "dry run: every run holds its session read-only",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY}`),",
+      "replacement": "statement(\"select set_config('default_transaction_read_only', 'on', false)\"),"
+    },
+    {
+      "name": "dry run: the session stays read-only behind the run",
+      "file": "databases/postgresql/src/script.ts",
+      "text": ",\n    set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false)\nwhere",
+      "replacement": "\nwhere"
+    },
+    {
+      "name": "dry run: a step starts its try and runs",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${DRY} then\n        perform pg_temp.migace_would_run(p_uid, p_snippet, p_part, p_step, p_former, p_when, p_when_text);\n        return false;\n    end if;\n",
+      "replacement": ""
+    },
+    {
+      "name": "dry run: the function that records a try writes",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${DRY} then\n        return null;\n    end if;\n",
+      "replacement": ""
+    },
+    {
+      "name": "dry run: the lock is the one of a run",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if not pg_try_advisory_lock_shared(${LOCK_KEY}) then",
+      "replacement": "        if not pg_try_advisory_lock(${LOCK_KEY}) then"
+    },
+    {
+      "name": "dry run: the shared lock is not given back",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        perform pg_advisory_unlock_shared((1296648001::bigint << 32) | v_schema::bigint);",
+      "replacement": "        perform 1;"
+    },
+    {
+      "name": "dry run: the ledger gets a row for the run",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${DRY} then\n        return;\n    end if;\n    insert into ${t('meta')} (key, value) values ('format', '${LEDGER_FORMAT}') on conflict (key) do nothing;",
+      "replacement": "    insert into ${t('meta')} (key, value) values ('format', '${LEDGER_FORMAT}') on conflict (key) do nothing;"
+    },
+    {
+      "name": "dry run: an empty schema gets its ledger",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if ${DRY} then\n            perform set_config('migace.dry_stop', 'yes', false);\n            perform set_config('migace.failed', format('Dry run: the schema %s is empty",
+      "replacement": "        if false then\n            perform set_config('migace.dry_stop', 'yes', false);\n            perform set_config('migace.failed', format('Dry run: the schema %s is empty"
+    },
+    {
+      "name": "dry run: the ledger is brought to the format of the script",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if ${DRY} and v_format < ${LEDGER_FORMAT} then",
+      "replacement": "        if false then"
+    },
+    {
+      "name": "dry run: a dry run that only stops ends with an error",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if current_setting('migace.failed') <> '' and current_setting('migace.dry_stop') = 'yes' then",
+      "replacement": "    if false then"
+    },
+    {
+      "name": "dry run: a condition behind a part that would run is asked as the database is now",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if current_setting('migace.dry_changed') = 'yes' then",
+      "replacement": "        if false then"
+    },
+    {
+      "name": "dry run: a condition that does not hold is not seen",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if v_untrue > 0 then\n            -- Not a part to run.",
+      "replacement": "        if false then\n            -- Not a part to run."
+    },
+    {
+      "name": "dry run: a failed last try is not told",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "case v_last when 'failed' then 'would run again: it failed at its last try' when",
+      "replacement": "case v_last when 'never' then 'would run again: it failed at its last try' when"
+    },
+    {
+      "name": "dry run: a try that never ended is not told",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "when 'started' then 'would run again: its last try did not end'",
+      "replacement": "when 'never' then 'would run again: its last try did not end'"
+    },
+    {
+      "name": "dry run: a part is named for each of its steps",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if current_setting('migace.dry_said') = p_uid || '/' || p_part || '/' || v_phase then\n        return;\n    end if;\n",
+      "replacement": ""
+    },
+    {
+      "name": "dry run: a part with steps in both phases is named once",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    perform set_config('migace.dry_said', p_uid || '/' || p_part || '/' || v_phase, false);\n    if p_step = 1",
+      "replacement": "    perform set_config('migace.dry_said', p_uid || '/' || p_part || '/', false);\n    if p_step = 1"
+    },
+    {
+      "name": "dry run: the phase of a part is not said",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    return ha ? `case when ${DRY} then format(' (phase %s)', current_setting('migace.part_phase')) else '' end` : \"''\";",
+      "replacement": "    return \"''\";"
+    },
+    {
+      "name": "dry run: a run says the phase of a part too",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "`case when ${DRY} then format(' (phase %s)', current_setting('migace.part_phase')) else '' end`",
+      "replacement": "`format(' (phase %s)', current_setting('migace.part_phase'))`"
+    },
+    {
+      "name": "dry run: the parts of the phase finish are counted with those of start",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    v_count text := case when v_phase = 'finish' then 'migace.dry_finish' else 'migace.dry_start' end;",
+      "replacement": "    v_count text := 'migace.dry_start';"
+    },
+    {
+      "name": "dry run: a part that would be left out is counted",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "            -- Not a part to run. The steps behind this one say nothing.\n",
+      "replacement": "            -- Not a part to run. The steps behind this one say nothing.\n            perform set_config(v_count, (current_setting(v_count)::integer + 1)::text, false);\n"
+    },
+    {
+      "name": "dry run: a view is replaced",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${DRY} then\n        if v_exists then\n            perform set_config('migace.dry_replaced'",
+      "replacement": "    if false then\n        if v_exists then\n            perform set_config('migace.dry_replaced'"
+    },
+    {
+      "name": "dry run: a new view counts as replaced",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if v_exists then\n            perform set_config('migace.dry_replaced'",
+      "replacement": "        if true then\n            perform set_config('migace.dry_replaced'"
+    },
+    {
+      "name": "dry run: what the script no longer has is dropped",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${DRY} then\n        perform pg_temp.migace_would_drop(p_script);\n        raise notice 'Views, functions",
+      "replacement": "    if false then\n        perform pg_temp.migace_would_drop(p_script);\n        raise notice 'Views, functions"
+    },
+    {
+      "name": "dry run: what would be dropped is not named",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        raise notice '% %: would be dropped', v_row.kind, v_row.identity;\n",
+      "replacement": ""
+    },
+    {
+      "name": "dry run: the mark of the phase finish is made",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if ${DRY} then\n            return;\n        end if;\n        insert into ${t('meta')} (key, value) select 'fingerprint-before'",
+      "replacement": "        insert into ${t('meta')} (key, value) select 'fingerprint-before'"
+    },
+    {
+      "name": "dry run: a phase that a run refuses is not refused",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "(nullif(current_setting('migace.run'), '') is null and not ${DRY})",
+      "replacement": "nullif(current_setting('migace.run'), '') is null"
+    },
+    {
+      "name": "dry run: a dry run of one phase does not say that the phase finish marks the database",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "case when current_setting('migace.phase') = 'finish' and current_setting('migace.phase_done') <> 'yes' then ' It would mark",
+      "replacement": "case when false then ' It would mark"
+    },
+    {
+      "name": "dry run: nothing is said at its end",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${DRY} and not v_failed then\n",
+      "replacement": "    if false then\n"
+    },
+    {
+      "name": "dry run: a retired part is recorded",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "begin\n    if ${DRY} then\n        return;\n    end if;\n    insert into ${t('log')}",
+      "replacement": "begin\n    insert into ${t('log')}"
+    }
+  ]
+}

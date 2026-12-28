@@ -92,10 +92,10 @@
       "replacement": "        if (address != null && named == null && options.get(\"config\") != null) {"
     },
     {
-      "name": "commands: a dry run sends",
+      "name": "commands: a dry run is a run",
       "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
-      "text": "        if (given.options.containsKey(\"dry-run\")) {",
-      "replacement": "        if (false) {"
+      "text": "        if (dry) {\n            // M7.21-AC-29",
+      "replacement": "        if (false) {\n            // M7.21-AC-29"
     },
     {
       "name": "commands: a no runs all the same",
@@ -152,10 +152,10 @@
       "replacement": "Arrays.asList(\"sslmode=prefer\", \"sslmode=require\", \"sslmode=verify-ca\", \"sslmode=verify-full\").contains(mode)"
     },
     {
-      "name": "status: the query is sent to a database without a ledger",
+      "name": "status: the dry run is sent to a database without a ledger",
       "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
-      "text": "                if (query != null && held.ledger.equals(\"there\")) {",
-      "replacement": "                if (query != null) {"
+      "text": "                if (held.ledger.equals(\"there\")) {\n                    java.util.Map<String, String> parameters",
+      "replacement": "                if (true) {\n                    java.util.Map<String, String> parameters"
     },
     {
       "name": "status: a failed part is not one to run",
@@ -170,10 +170,10 @@
       "replacement": "            boolean unfinished = false;"
     },
     {
-      "name": "status: the schema of the run is not set in the session",
+      "name": "status: the dry run does not get the schema of the run",
       "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
-      "text": "                        statement.execute(\"select set_config('migace.schema', '\" + schema.replace(\"'\", \"''\") + \"', false)\");",
-      "replacement": "                        statement.getClass();"
+      "text": "                        parameters.put(\"schema\", schema);",
+      "replacement": "                        parameters.size();"
     },
     {
       "name": "status: a ledger that may not be read is no error",

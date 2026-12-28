@@ -107,7 +107,7 @@ class MigAcePlugin : Plugin<Project> {
                 task.from(project.zipTree(download.elements.map { it.single().asFile }))
                 task.from(test.flatMap { it.outputDir }) {
                     it.into("migace-runner-$mavenVersion")
-                    it.include("migration-script-pg.sql", "migration-script-pg.json", "migration-script-pg.status.sql")
+                    it.include("migration-script-pg.sql", "migration-script-pg.json")
                 }
                 // The right to run the start script does not depend on what unpacked the download on the way.
                 task.eachFile { file -> file.permissions { it.unix(rightsOf(file.path)) } }
@@ -126,10 +126,9 @@ class MigAcePlugin : Plugin<Project> {
         }
         project.plugins.withType(JavaPlugin::class.java) {
             project.tasks.named(JavaPlugin.PROCESS_RESOURCES_TASK_NAME, ProcessResources::class.java) { resources ->
-                // The script and its fingerprint file. The status query next to them is for the runner of a host: no application reads it.
+                // The script and its fingerprint file.
                 resources.from(compile.flatMap { it.outputDir }) {
                     it.into(RESOURCES)
-                    it.exclude("*.status.sql")
                 }
             }
         }

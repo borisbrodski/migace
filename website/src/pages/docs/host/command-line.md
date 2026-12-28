@@ -10,16 +10,16 @@ audience: host
 
 - **Java 11 or newer** on the computer that runs the commands. Nothing else is installed.
 - **The download of the runner,** `migace-runner-<version>.zip` or `.tar.gz`. It is one folder: a start script for Linux and macOS, one for Windows, the runner and the JDBC driver of PostgreSQL.
-- **The three files of a release,** from the developers of the application: the migration script `migration-script-pg.sql`, and next to it `migration-script-pg.json` and `migration-script-pg.status.sql`. Put them into the folder of the download.
+- **The two files of a release,** from the developers of the application: the migration script `migration-script-pg.sql`, and next to it `migration-script-pg.json`. Put them into the folder of the download.
 
-The developers can also hand you both in one archive: the download with the three files of their release already in it.
+The developers can also hand you both in one archive: the download with the two files of their release already in it.
 
 ```text
 migace-runner-0.1.0/
   bin/migace-runner          the start script for Linux and macOS
   bin/migace-runner.bat      the start script for Windows
   lib/                       the runner and the driver
-  migration-script-pg.sql    from the developers, with its two files
+  migration-script-pg.sql    from the developers, with its file migration-script-pg.json
 ```
 
 The commands of this page are typed in that folder. On Windows the script is `bin\migace-runner.bat`.
@@ -134,6 +134,23 @@ Each line under a phase is one step of the script. The developers call a step a 
 
 The text in brackets after a release is the fingerprint of its script. Two builds can carry the same version; the fingerprint is what proves which script a database has run.
 
+## A dry run
+
+Every command that changes a database takes `--dry-run`. The script is then sent as it is for the real run, with one order more: change nothing. It goes through all its steps, says of each whether it would run, and the database refuses every write of that session while it does:
+
+<!-- from the run of the download -->
+```text
+$ bin/migace-runner start --connection production --dry-run
+The phase start of migration-script-pg.sql would change the database of the connection "production": jdbc:postgresql://db.example.org:5432/bookshop, the schema of the session, as the user bookshop_migration.
+A dry run: it says what a run of this script would do here, and changes nothing.
+20261222-1051-book-language, part book-add-column-language: would run (phase start)
+Dry run of the phase start: 1 part would run. Nothing was changed.
+```
+
+`status` asks the same question for both phases at once and sorts the answer. A dry run cannot know everything: a step that depends on a step before it, which has not run, is named as one that `would be tried`. And where the real run would stop before its first step, the dry run stops with the same words and the same exit code, so that a script of yours can ask before it acts.
+
+A dry run needs what a run needs to prepare: the right for temporary objects in the database, and a server that takes writes. On a replica that only reads it says so and ends.
+
 ## The first install
 
 On an empty database nothing is installed unless you say so:
@@ -146,7 +163,7 @@ install, part 101-generated.sql: done
 Installed. Every snippet is recorded as included.
 ```
 
-The first line is the same for every command that changes a database: which database of which connection, which schema, which user. With a keyboard the command then asks `Go on? [y/N]`. `--dry-run` ends after that line.
+The first line is the same for every command that changes a database: which database of which connection, which schema, which user. With a keyboard the command then asks `Go on? [y/N]`. With `--dry-run` it asks nothing and changes nothing: see [A dry run](#a-dry-run).
 
 ## An upgrade while the application runs
 

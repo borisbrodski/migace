@@ -1,0 +1,29 @@
+{
+  "command": "cd migql && ! (npx vitest run test/script/dry-run.test.ts 2>&1 | grep -q 'in a read-only transaction')",
+  "breaks": [
+    {
+      "name": "a mistake: a step starts its try and runs in a dry run, and PostgreSQL refuses its statement",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${DRY} then\n        perform pg_temp.migace_would_run(p_uid, p_snippet, p_part, p_step, p_former, p_when, p_when_text);\n        return false;\n    end if;\n",
+      "replacement": ""
+    },
+    {
+      "name": "a mistake: a retired part is recorded in a dry run, and PostgreSQL refuses the row",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${DRY} then\n        return null;\n    end if;\n",
+      "replacement": ""
+    },
+    {
+      "name": "a mistake: a view is replaced in a dry run, and PostgreSQL refuses it",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "    if ${DRY} then\n        if v_exists then\n            perform set_config('migace.dry_replaced'",
+      "replacement": "    if false then\n        if v_exists then\n            perform set_config('migace.dry_replaced'"
+    },
+    {
+      "name": "a mistake: the phase finish makes its mark in a dry run, and PostgreSQL refuses the row",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if ${DRY} then\n            return;\n        end if;\n        insert into ${t('meta')} (key, value) select 'fingerprint-before'",
+      "replacement": "        insert into ${t('meta')} (key, value) select 'fingerprint-before'"
+    }
+  ]
+}

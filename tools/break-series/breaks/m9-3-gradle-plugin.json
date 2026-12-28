@@ -506,22 +506,16 @@
       "replacement": "if (false) {"
     },
     {
-      "name": "plugin: the JAR carries the status query",
-      "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
-      "text": "                    it.exclude(\"*.status.sql\")\n",
-      "replacement": ""
-    },
-    {
       "name": "plugin: the archive of the runner takes the script that was not proven",
       "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
       "text": "                task.from(test.flatMap { it.outputDir }) {\n                    it.into(\"migace-runner-$mavenVersion\")",
       "replacement": "                task.from(compile.flatMap { it.outputDir }) {\n                    it.into(\"migace-runner-$mavenVersion\")"
     },
     {
-      "name": "plugin: the archive of the runner lacks the status query",
+      "name": "plugin: the archive of the runner lacks the fingerprint file",
       "file": "clients/gradle/src/main/kotlin/org/openbrod/migace/gradle/MigAcePlugin.kt",
-      "text": "                    it.include(\"migration-script-pg.sql\", \"migration-script-pg.json\", \"migration-script-pg.status.sql\")",
-      "replacement": "                    it.include(\"migration-script-pg.sql\", \"migration-script-pg.json\")"
+      "text": "it.include(\"migration-script-pg.sql\", \"migration-script-pg.json\")",
+      "replacement": "it.include(\"migration-script-pg.sql\")"
     },
     {
       "name": "plugin: every file of the archive may be run",

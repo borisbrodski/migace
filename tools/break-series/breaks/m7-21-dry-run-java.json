@@ -1,0 +1,65 @@
+{
+  "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MainCommandsTest\"",
+  "breaks": [
+    {
+      "name": "status: the script is sent as a run",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "dry.parameter(\"dry_run\", \"yes\").exec(connection);",
+      "replacement": "dry.exec(connection);"
+    },
+    {
+      "name": "status: a part that would run again is one to run like any other",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "what.equals(\"would run again\") ? \"failed\"",
+      "replacement": "what.equals(\"never\") ? \"failed\""
+    },
+    {
+      "name": "status: a part that would be left out is one to run",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "what.equals(\"would be left out\") ? \"left out\"",
+      "replacement": "what.equals(\"never\") ? \"left out\""
+    },
+    {
+      "name": "status: the phase of a part is not read",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "part.group(5) == null ? \"all\" : part.group(5)",
+      "replacement": "\"all\""
+    },
+    {
+      "name": "status: a retired part is done",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "what.equals(\"retired, never runs\") ? \"retired\"",
+      "replacement": "what.equals(\"retired, never runs\") ? \"done\""
+    },
+    {
+      "name": "status: a dry run that stops ends the command",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "                        parts = null;\n                        stops = e.getMessage();",
+      "replacement": "                        throw e;"
+    },
+    {
+      "name": "status: what stops a run is not in the answer for a program",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+      "text": "        if (stops != null) {\n            result.put(\"stops\", stops);\n        }",
+      "replacement": ""
+    },
+    {
+      "name": "commands: --dry-run sends nothing",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "            return dryRun(call, script, host);",
+      "replacement": "            return 0;"
+    },
+    {
+      "name": "commands: a dry run that stops ends with the code 0",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "        } catch (MigrationFailedException e) {\n            host.err.println(secrets.hide(e.getMessage()));\n            return 1;\n        } catch (SecretSource.Refused e) {\n            host.err.println(e.getMessage());\n            return 1;\n        } catch (InterruptedException e) {\n            Thread.currentThread().interrupt();\n            host.err.println(\"The command that prints the password was interrupted.\");",
+      "replacement": "        } catch (MigrationFailedException e) {\n            host.err.println(secrets.hide(e.getMessage()));\n            return 0;\n        } catch (SecretSource.Refused e) {\n            host.err.println(e.getMessage());\n            return 1;\n        } catch (InterruptedException e) {\n            Thread.currentThread().interrupt();\n            host.err.println(\"The command that prints the password was interrupted.\");"
+    },
+    {
+      "name": "commands: the first line of a dry run says that the database will change",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+      "text": "(dry ? \" would change the database \" : \" will change the database \")",
+      "replacement": "\" will change the database \""
+    }
+  ]
+}

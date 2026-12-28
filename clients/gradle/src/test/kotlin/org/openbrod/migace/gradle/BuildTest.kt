@@ -67,8 +67,9 @@ class BuildTest {
         val entries = java.util.zip.ZipFile(zip).use { file -> file.entries().asSequence().filter { !it.isDirectory }.map { it.name }.sorted().toList() }
         val root = entries.first().substringBefore('/')
         assertTrue(Regex("migace-runner-[0-9.]+(-SNAPSHOT)?").matches(root), root)
-        assertEquals(listOf("README.txt", "bin/migace-runner", "bin/migace-runner.bat", "lib/migace-runner.jar", "migration-script-pg.json", "migration-script-pg.sql",
-            "migration-script-pg.status.sql"), entries.map { it.removePrefix("$root/") }.filter { !it.startsWith("lib/postgresql-") })
+        // M7.21-AC-29: the script and its fingerprint file, and no third file.
+        assertEquals(listOf("README.txt", "bin/migace-runner", "bin/migace-runner.bat", "lib/migace-runner.jar", "migration-script-pg.json", "migration-script-pg.sql"),
+            entries.map { it.removePrefix("$root/") }.filter { !it.startsWith("lib/postgresql-") })
         assertEquals(1, entries.count { it.startsWith("$root/lib/postgresql-") })
         // The script of the archive is the one that the proof of this build ran.
         val inZip = java.util.zip.ZipFile(zip).use { file -> file.getInputStream(file.getEntry("$root/migration-script-pg.sql")).readBytes().toString(Charsets.UTF_8) }
