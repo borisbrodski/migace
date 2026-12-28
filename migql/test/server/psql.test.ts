@@ -317,9 +317,10 @@ describe('The page for hosts about psql', () => {
     const REPORT = fileURLToPath(new URL('../../../build/psql-report', import.meta.url));
     /** The blocks of the page that a run stands behind: each has the comment before it, and starts with the command that was typed. */
     const blocksOfThePage = (): string[] => (fs.existsSync(PAGE) ? [...fs.readFileSync(PAGE, 'utf8').matchAll(/<!-- from a run of psql -->\n```text\n([^]*?)\n```/g)].map(([, text]) => text) : []);
+    // psql on Windows ends a line with a carriage return. It goes before the end of a line is looked at.
     /** A line of the page or of a run without what differs between them: the folder of the script and the number of its line, the name of the database, the digits of a fingerprint, the line of the script's own block that raised an error. */
     const withoutTheRun = (line: string) => line.replace(/^psql:.*?migration-script-pg\.sql:\d+:/, 'psql:migration-script-pg.sql:…:').replace(/\bs1:[0-9a-f]+…?/g, 's1:…')
-        .replace(/of the database \S+ is empty/, 'of the database … is empty').replace(/ line \d+ at RAISE$/, ' line … at RAISE').trimEnd();
+        .replace(/of the database \S+ is empty/, 'of the database … is empty').trimEnd().replace(/ line \d+ at RAISE$/, ' line … at RAISE');
 
     /** What was typed and printed, in order: `build/psql-report/transcript.txt`. The page is written from it. */
     const transcript: string[] = [];
