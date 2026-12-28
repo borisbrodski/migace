@@ -1,6 +1,6 @@
 ---
 type: spec
-status: in work
+status: done
 milestone: M8.5
 ---
 

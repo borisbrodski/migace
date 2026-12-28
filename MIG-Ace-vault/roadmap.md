@@ -61,7 +61,7 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | done; questions 142 to 145 wait for the owner |
 | M8.3 IntelliJ IDEA | A plugin that brings the same language server; the way is chosen from a comparison first. | in work: the way is chosen, the LSP API of the platform |
 | M8.4 Eclipse | The language server in Eclipse. | after M8.3 |
-| M8.5 The editor after the answers of 27 December | A `when` in the editor, an older or unrelated snippet without a state, no completion in the settings files. | in work: built but the colours of native SQL and `drop constraint`, which wait for the questions 164 and 165 |
+| M8.5 The editor after the answers of 27 December | A `when` in the editor, an older or unrelated snippet without a state, no completion in the settings files. | done |
 | M9.1 npm package | `npm install migace` gives the command `mig`. One version for every artifact. | done |
 | M9.2 Start check for Java | A small Maven artifact: an application verifies the fingerprint at its start, or migrates first. | done |
 | M9.3 Gradle plugin | In Kotlin: `check` runs `mig test`, the JAR carries the script. | done |

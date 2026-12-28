@@ -134,7 +134,7 @@ The owner answered question 164 on 28 December: MigQL gets the statement.
 
 ### What is left of M8.5
 
-Nothing of the spec. It is done when the workflow of its last commit is green.
+Nothing of the spec. Run 52266351527 of `336bd72` (the colours) and run 52279925450 of `94ae198` (`drop constraint`, the last commit of the milestone) are green on Linux, Windows and macOS, in every job.
 
 
 ## 28 December: can the grammar give errors and completion too? A first try

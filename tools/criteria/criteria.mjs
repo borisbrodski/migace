@@ -81,6 +81,7 @@ export const NOT_BY_A_TEST = {
     'M7.4-AC-09': 'the notes Desired schema and model and Execution and ledger, and the website pages Running migrations, The desired schema, The proof loop, Commands and status',
     'M7.21-AC-08': 'the committed fingerprint of the bookshop in tools/fingerprint and the release files of the bookshop, which were written again; the journal note of M7.21 has the line for each part',
     'M7.21-AC-25': 'the website pages Native SQL and the path of a host; the scenario tests/mistakes/scenarios/backslash is data, which the runner of the scenarios plays',
+    'M8.5-AC-08': 'the website page Editor support, read against the language server: its lists of quick fixes and hovers name what is built, and it has the section about the colours of native SQL',
 };
 
 /** A criterion: `M4.6-AC-24`. A correction that a later spec makes to an earlier milestone has a C before its number: `M7.9-AC-C1`. */
