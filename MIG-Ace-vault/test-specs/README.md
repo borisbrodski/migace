@@ -52,3 +52,4 @@ Do not group findings. Do not leave one out because another one is worse.
 | [T3 Rolling upgrades in Kubernetes under load](t3-rolling-upgrades-under-load.md) | The three ways to run `start`, with requests going on, and what the application feels. |
 | [T4 Mistakes and repairs](t4-mistakes-and-repairs.md) | Releases that shipped a mistake, and every way to repair or mis-repair them. |
 | [T5 The developer's side, with odd input](t5-odd-input.md) | Names, sizes and projects that nobody had in mind. |
+| [T6 Poolers, proxies and replicas](t6-poolers-and-proxies.md) | What MIG-Ace does when something stands between it and the database. Asked for by the owner on 28 December; do it early. |

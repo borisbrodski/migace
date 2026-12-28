@@ -197,6 +197,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 164 `drop constraint` in MigQL | Answered by the owner on 28 December: "Sure, add drop constraint." **[decided]** MigQL has the statement `alter table <table> drop constraint <name>`, for a check, a unique constraint, a foreign key and the primary key. Completion offers the constraints of the table, and `mig make` writes the statement where it wrote native SQL. |
 
+| 163 Poolers and replicas | Decided on 28 December. A migration needs one real session on the primary server. The script makes sure first that it is on the primary, then that its session does not hold the lock of a run already, and only then takes the lock. A migration at the start of an application is refused when a pooler in transaction mode is found; the init container and the runner of a host get a direct connection of their own. Whether a pooler can be found with certainty is not known: the coder tries a test with two connections. A test spec lets the tester play poolers and proxies of every kind, to find out how this holds; what is built further follows from its findings. |
+| A push of the vault alone | Runs a reduced workflow, so that the many small pushes of a review do not queue before the pushes of the coder. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
