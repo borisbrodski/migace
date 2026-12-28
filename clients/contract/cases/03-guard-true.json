@@ -1,8 +1,11 @@
 {
-  "description": "A guard query that returns true: the statement that follows is sent.",
-  "script": "-- @migace script format=1\n-- @migace guard\nselect wanted()\n-- @migace statement outside-transaction\ncreate index concurrently a on t (c)\n-- @migace statement\nselect 3\n",
+  "description": "A guard is a query that ends with the line \"\\gset\" and an \"\\if\" around the statement it guards. The query returns true: the statement is sent.",
+  "script": "-- @migace script format=3\nselect wanted() as migace_guard\n\\gset\n\\if :migace_guard\ncreate index concurrently a on t (c)\n;\n\\endif\nselect 3\n;\n",
   "answers": [
     {
+      "columns": [
+        "migace_guard"
+      ],
       "rows": [
         [
           true
@@ -13,7 +16,7 @@
   "expected": {
     "outcome": "success",
     "sent": [
-      "select wanted()",
+      "select wanted() as migace_guard",
       "create index concurrently a on t (c)",
       "select 3"
     ]

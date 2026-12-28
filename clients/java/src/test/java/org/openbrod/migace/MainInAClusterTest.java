@@ -29,8 +29,8 @@ class MainInAClusterTest {
     static final String NEW = MigAceCheckTest.BUILT;
     static final String OLD = MigAceCheckTest.OTHER;
     /** A script with phases, as far as a runner sees it: the statement of the mark, its guard, the statement that takes the mark back, and a part. */
-    static final String SCRIPT = "-- @migace script format=2\n-- @migace statement\nselect 'the mark'\n-- @migace guard\nselect 'marked now'\n-- @migace statement veto\nselect 'take the mark back'\n"
-        + "-- @migace statement\nselect 'the part'\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n";
+    static final String SCRIPT = "-- @migace script format=3\nselect 'the mark'\n;\nselect 'marked now' as migace_guard\n\\gset\n\\if :migace_guard\n\\set migace_veto false\n\\if :migace_veto\nselect 'take the mark back'\n;\n\\endif\n\\endif\n"
+        + "select 'the part'\n;\n-- @migace finally\nselect 'cleaned up'\n;\n";
     static final String LINE = System.lineSeparator();
 
     @TempDir
@@ -53,8 +53,7 @@ class MainInAClusterTest {
         // The guard of the mark says yes: this run has made the mark.
         ScriptedDatabase.Answer yes = new ScriptedDatabase.Answer();
         yes.rows.add(Arrays.<Object>asList(true));
-        ScriptedDatabase.Answer none = new ScriptedDatabase.Answer();
-        driver.database.answers.addAll(Arrays.asList(none, none, none, yes));
+        driver.database.answersTo.put("select 'marked now' as migace_guard", yes);
     }
 
     @AfterEach
@@ -95,10 +94,10 @@ class MainInAClusterTest {
         return sent;
     }
 
-    static final List<String> WENT_ON = Arrays.asList("select 'the mark'", "select 'marked now'", "select 'the part'", "select 'cleaned up'");
-    /** Without somebody to ask, a runner sends neither the statement that takes the mark back nor its guard. */
-    static final List<String> NOBODY_ASKED = Arrays.asList("select 'the mark'", "select 'the part'", "select 'cleaned up'");
-    static final List<String> TOOK_BACK = Arrays.asList("select 'the mark'", "select 'marked now'", "select 'take the mark back'", "select 'cleaned up'");
+    static final List<String> WENT_ON = Arrays.asList("select 'the mark'", "select 'marked now' as migace_guard", "select 'the part'", "select 'cleaned up'");
+    /** Without somebody to ask, the variable of the veto is false, as the script sets it: the guard is asked, as psql asks it, and nothing is taken back. */
+    static final List<String> NOBODY_ASKED = Arrays.asList("select 'the mark'", "select 'marked now' as migace_guard", "select 'the part'", "select 'cleaned up'");
+    static final List<String> TOOK_BACK = Arrays.asList("select 'the mark'", "select 'marked now' as migace_guard", "select 'take the mark back'", "select 'cleaned up'");
 
     // M7.10-AC-02, M7.10-AC-03
     @Test
@@ -198,8 +197,7 @@ class MainInAClusterTest {
         driver.database.sent.clear();
         ScriptedDatabase.Answer yes = new ScriptedDatabase.Answer();
         yes.rows.add(Arrays.<Object>asList(true));
-        driver.database.answers.clear();
-        driver.database.answers.addAll(Arrays.asList(new ScriptedDatabase.Answer(), new ScriptedDatabase.Answer(), new ScriptedDatabase.Answer(), yes));
+        driver.database.answersTo.put("select 'marked now' as migace_guard", yes);
         assertEquals(1, run(pod(), "--phase", "finish"));
         assertTrue(said(err).contains("The script has no fingerprint file next to it, so the run cannot tell which pods use the schema. mig compile writes the file." + LINE), said(err));
         assertEquals(Collections.emptyList(), opened);

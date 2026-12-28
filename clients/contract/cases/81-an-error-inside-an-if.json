@@ -1,0 +1,23 @@
+{
+  "description": "An error inside an \"\\if\" stops the run like any other. The statements after finally are sent.",
+  "script": "-- @migace script format=3\n\\if true\nselect 1 / 0\n;\nselect 2\n;\n\\endif\nselect 3\n;\n-- @migace finally\nselect 4\n;\n",
+  "answers": [
+    {
+      "error": {
+        "code": "22012",
+        "message": "division by zero"
+      }
+    }
+  ],
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select 1 / 0",
+      "select 4"
+    ],
+    "error": {
+      "message": "division by zero",
+      "code": "22012"
+    }
+  }
+}

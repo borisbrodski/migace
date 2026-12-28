@@ -88,7 +88,7 @@ describe.skipIf(!hasJdk)('The Java program on a real server', () => {
     // M7.14-AC-03: a long part shows its progress while it runs. The driver of PostgreSQL hands a notice over when it arrives.
     test('prints a notice of a statement that runs long while the statement runs, not at its end', async () => {
         const scriptFile = path.join(temporaryFolder('migace-java-'), 'long.sql');
-        fs.writeFileSync(scriptFile, "-- @migace script format=1\n-- @migace statement label=\"a long part\"\ndo $$ begin raise notice 'portion 1'; perform pg_sleep(4); raise notice 'portion 2'; end $$\n");
+        fs.writeFileSync(scriptFile, "-- @migace script format=3\n-- @migace label=\"a long part\"\ndo $$ begin raise notice 'portion 1'; perform pg_sleep(4); raise notice 'portion 2'; end $$\n;\n");
         const database = await bookshop();
         const seen: Array<{ line: string, at: number }> = [];
 
@@ -107,7 +107,7 @@ describe.skipIf(!hasJdk)('The Java program on a real server', () => {
 
     test('ends with the code 1 and the message of the script when a part fails', async () => {
         const scriptFile = path.join(temporaryFolder('migace-java-'), 'failing.sql');
-        fs.writeFileSync(scriptFile, (await scriptOf(BOOKSHOP_MIGRATIONS)).replace('-- @migace script format=1', '-- @migace script format=1\n-- @migace statement label="a label"\nselect 1 / 0'));
+        fs.writeFileSync(scriptFile, (await scriptOf(BOOKSHOP_MIGRATIONS)).replace('-- @migace script format=3', '-- @migace script format=3\n-- @migace label="a label"\nselect 1 / 0\n;'));
 
         const result = java(await bookshop(), scriptFile);
 
@@ -204,9 +204,9 @@ describe.skipIf(!hasJdk)('The start check on a real server', () => {
 
         const failing = path.join(path.dirname(scriptFile), 'failing.sql');
         // A failure as a part reports it, placed before the statement that ends the run.
-        const end = '-- @migace statement\nselect pg_temp.migace_finish()';
+        const end = 'select pg_temp.migace_finish()';
         const made = fs.readFileSync(scriptFile, 'utf8').replace(end,
-            `-- @migace statement\nselect pg_temp.migace_fail('u', 'a-snippet', 'a-part', 'v1:0', 1, 1, null, clock_timestamp(), 'XX000', 'made to fail', null, null)\n${end}`);
+            `select pg_temp.migace_fail('u', 'a-snippet', 'a-part', 'v1:0', 1, 1, null, clock_timestamp(), 'XX000', 'made to fail', null, null)\n;\n${end}`);
         expect(made).toContain('made to fail');
         fs.writeFileSync(failing, made);
         const broken = await bookshop();

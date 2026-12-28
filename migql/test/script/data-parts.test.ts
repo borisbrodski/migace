@@ -214,7 +214,7 @@ describe('batch', () => {
     test('is a statement of its own outside a transaction', async () => {
         const script = await scriptWith(fill('batch: 10 by id'));
 
-        expect(script).toMatch(/^-- @migace statement outside-transaction label="20260302-0900-a, part fill"\ncall pg_temp\.migace_batch\(/m);
+        expect(script).toMatch(/^;\n-- @migace label="20260302-0900-a, part fill"\ncall pg_temp\.migace_batch\(/m);
     });
 
     // M4.8-AC-02

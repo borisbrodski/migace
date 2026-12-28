@@ -80,18 +80,6 @@
       "replacement": "'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc',"
     },
     {
-      "name": "runner: the fingerprint line is a marker",
-      "file": "databases/postgresql/src/runner.ts",
-      "text": "const MARKER = /^-- @migace (?!fingerprint )(\\S+)(.*)$/;",
-      "replacement": "const MARKER = /^-- @migace (\\S+)(.*)$/;"
-    },
-    {
-      "name": "runner: every line that starts with fingerprint is no marker",
-      "file": "databases/postgresql/src/runner.ts",
-      "text": "const MARKER = /^-- @migace (?!fingerprint )(\\S+)(.*)$/;",
-      "replacement": "const MARKER = /^-- @migace (?!f)(\\S+)(.*)$/;"
-    },
-    {
       "name": "compile: builds a database",
       "file": "cli/src/compile-command.ts",
       "text": "            const output = invocation.options.get('output') as string | undefined;",

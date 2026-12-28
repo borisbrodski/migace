@@ -1,6 +1,6 @@
 {
   "description": "The first error ends the run. Nothing is sent after it. The error is reported with the message and the code of the database.",
-  "script": "-- @migace script format=1\n-- @migace statement\nselect 1\n-- @migace statement\nselect 1 / 0\n-- @migace statement\nselect 3\n",
+  "script": "-- @migace script format=3\nselect 1\n;\nselect 1 / 0\n;\nselect 3\n;\n",
   "answers": [
     {},
     {

@@ -1,0 +1,13 @@
+{
+  "description": "The line \"-- @migace finally\" stands outside every \"\\if\". Inside one it is an error that names its line. Nothing is sent.",
+  "script": "-- @migace script format=3\nselect true as wanted\n\\gset\n\\if :wanted\n-- @migace finally\nselect 2\n;\n\\endif\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "Line 5"
+      ]
+    }
+  }
+}

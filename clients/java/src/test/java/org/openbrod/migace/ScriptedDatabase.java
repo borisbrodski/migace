@@ -17,6 +17,8 @@ final class ScriptedDatabase {
     /** What the database answers to one statement. */
     static final class Answer {
         List<List<Object>> rows = new ArrayList<>();
+        /** The names of the columns of the rows. A column without one is named column0, column1 and so on. */
+        List<String> columns = new ArrayList<>();
         List<String> notices = new java.util.concurrent.CopyOnWriteArrayList<>();
         /** What happens while the statement runs: a long statement gives notices before it ends. */
         Runnable during;
@@ -26,6 +28,8 @@ final class ScriptedDatabase {
 
     final List<String> sent = new ArrayList<>();
     final List<Answer> answers = new ArrayList<>();
+    /** What the database answers to a statement with exactly this text, wherever it comes. It takes none of the answers by position. */
+    final java.util.Map<String, Answer> answersTo = new java.util.HashMap<>();
     final List<String> log = new ArrayList<>();
     boolean autoCommit;
     boolean closed;
@@ -73,6 +77,7 @@ final class ScriptedDatabase {
 
     private Statement statement() {
         Answer[] current = new Answer[1];
+        String[] lastSql = new String[] {""};
         InvocationHandler handler = (proxy, method, args) -> {
             switch (method.getName()) {
                 case "execute": {
@@ -99,7 +104,9 @@ final class ScriptedDatabase {
                     }
                     boolean meta = sql.startsWith("select key, value from");
                     // Somebody who waits reads the meta table again: it holds what it held, until the test says otherwise.
-                    current[0] = sent.size() < answers.size() ? answers.get(sent.size()) : meta && lastMeta != null ? lastMeta : new Answer();
+                    current[0] = answersTo.containsKey(sql) ? answersTo.get(sql)
+                        : sent.size() < answers.size() ? answers.get(sent.size()) : meta && lastMeta != null ? lastMeta : new Answer();
+                    lastSql[0] = sql;
                     if (meta) {
                         for (int asks = 1; asks <= lockAsked.size(); asks++) {
                             current[0] = metaFrom.getOrDefault(asks, current[0]);
@@ -116,7 +123,7 @@ final class ScriptedDatabase {
                     }
                     return !current[0].rows.isEmpty();
                 }
-                case "getResultSet": return resultSet(current[0].rows.iterator());
+                case "getResultSet": return resultSet(current[0].rows.iterator(), current[0].columns, current[0].rows.isEmpty() ? 0 : current[0].rows.get(0).size(), lastSql[0]);
                 case "getWarnings": {
                     SQLWarning first = null;
                     for (String notice : current[0] == null ? new ArrayList<String>() : current[0].notices) {
@@ -136,10 +143,21 @@ final class ScriptedDatabase {
         return (Statement) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {Statement.class}, handler);
     }
 
-    private ResultSet resultSet(Iterator<List<Object>> rows) {
+    private ResultSet resultSet(Iterator<List<Object>> rows, List<String> columns, int width, String sql) {
+        // As in a database, the last column has the name that the statement gives it with "as".
+        java.util.regex.Matcher named = java.util.regex.Pattern.compile("\\bas (\\w+)\\s*$").matcher(sql);
+        String last = named.find() ? named.group(1) : "column" + (width - 1);
         List<Object>[] row = new List[1];
+        java.sql.ResultSetMetaData described = (java.sql.ResultSetMetaData) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {java.sql.ResultSetMetaData.class}, (proxy, method, args) -> {
+            switch (method.getName()) {
+                case "getColumnCount": return width;
+                case "getColumnLabel": return (Integer) args[0] <= columns.size() ? columns.get((Integer) args[0] - 1) : (Integer) args[0] == width ? last : "column" + ((Integer) args[0] - 1);
+                default: throw new UnsupportedOperationException(method.getName());
+            }
+        });
         return (ResultSet) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {ResultSet.class}, (proxy, method, args) -> {
             switch (method.getName()) {
+                case "getMetaData": return described;
                 case "next": {
                     if (!rows.hasNext()) {
                         return false;

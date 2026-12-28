@@ -1,0 +1,11 @@
+{
+  "description": "Only a line that holds \";\" alone ends a statement. A line that starts with \";\" and goes on, as a line of a text can, is a line of its statement.",
+  "script": "-- @migace script format=3\nselect 'first\n;second, and ; again\n; third'\n;\nselect 2\n;\n",
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select 'first\n;second, and ; again\n; third'",
+      "select 2"
+    ]
+  }
+}

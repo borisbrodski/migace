@@ -46,7 +46,7 @@ class MainCommandsTest {
     void aProjectOfAHost() throws SQLException, IOException {
         DriverManager.registerDriver(driver);
         here = Files.createDirectory(folder.resolve("here"));
-        Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=1\n-- @migace statement\nselect 1\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=3\nselect 1\n;\n".getBytes(StandardCharsets.UTF_8));
         Files.write(folder.resolve("password"), (SECRET + "\n").getBytes(StandardCharsets.UTF_8));
         // Only its owner reads the file of the password, where the system knows such rights: Windows does not, and warns about none.
         if (Files.getFileAttributeView(folder.resolve("password"), java.nio.file.attribute.PosixFileAttributeView.class) != null) {
@@ -220,7 +220,7 @@ class MainCommandsTest {
 
     @Test
     void aScriptIsNamedOrItIsTheOneOfTheFolderOfTheRun() throws Exception {
-        Path other = Files.write(folder.resolve("other.sql"), "-- @migace script format=1\n-- @migace statement\nselect 2\n".getBytes(StandardCharsets.UTF_8));
+        Path other = Files.write(folder.resolve("other.sql"), "-- @migace script format=3\nselect 2\n;\n".getBytes(StandardCharsets.UTF_8));
 
         assertEquals(0, run("migrate", "--connection", "staging", "--yes", other.toString()), errors());
         assertEquals("select 2", driver.database.sent.get(driver.database.sent.size() - 1));
@@ -474,7 +474,7 @@ class MainCommandsTest {
     @Test
     void alwaysSendsTheScriptToADatabaseThatHoldsItsFingerprint() throws Exception {
         String fingerprint = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
-        Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=1\n-- @migace stored-fingerprint\nselect 'stored'\n-- @migace statement\nselect 1\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=3\n-- @migace stored-fingerprint select 'stored'\nselect 1\n;\n".getBytes(StandardCharsets.UTF_8));
         write("migration-script-pg.json", "{", "  \"fingerprint\": \"" + fingerprint + "\",", "  \"script\": \"migration-script-pg.sql\",", "  \"ledger-prefix\": \"mig_\",", "  \"format\": 3", "}");
 
         assertEquals(0, run("migrate", "--connection", "staging", "--yes", "--always"), errors());
@@ -981,7 +981,7 @@ class MainCommandsTest {
         assertEquals("select 1", driver.database.sent.get(driver.database.sent.size() - 1));
 
         // The script of the folder of the run comes first.
-        Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=1\n-- @migace statement\nselect 2\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(here.resolve("migration-script-pg.sql"), "-- @migace script format=3\nselect 2\n;\n".getBytes(StandardCharsets.UTF_8));
         assertEquals(0, Main.run(new String[] {"migrate", "--connection", "staging", "--yes"}, host), errors());
         assertEquals("select 2", driver.database.sent.get(driver.database.sent.size() - 1));
     }

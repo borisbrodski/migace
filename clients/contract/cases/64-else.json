@@ -1,0 +1,26 @@
+{
+  "description": "The statements behind \"\\else\" are sent when the \"\\if\" was false, and only then.",
+  "script": "-- @migace script format=3\nselect a, b from run\n\\gset\n\\if :a\nselect 1\n;\n\\else\nselect 2\n;\n\\endif\n\\if :b\nselect 3\n;\n\\else\nselect 4\n;\n\\endif\n",
+  "answers": [
+    {
+      "columns": [
+        "a",
+        "b"
+      ],
+      "rows": [
+        [
+          false,
+          true
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select a, b from run",
+      "select 2",
+      "select 3"
+    ]
+  }
+}

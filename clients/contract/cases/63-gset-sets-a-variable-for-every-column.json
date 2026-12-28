@@ -1,0 +1,25 @@
+{
+  "description": "The line \"\\gset\" sends the query before it and makes a variable of every column of its one row, with the name of the column.",
+  "script": "-- @migace script format=3\nselect started, finished from run\n\\gset\n\\if :finished\nselect 1\n;\n\\endif\n\\if :started\nselect 2\n;\n\\endif\n",
+  "answers": [
+    {
+      "columns": [
+        "started",
+        "finished"
+      ],
+      "rows": [
+        [
+          true,
+          false
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select started, finished from run",
+      "select 2"
+    ]
+  }
+}

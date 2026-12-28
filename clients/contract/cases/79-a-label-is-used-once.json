@@ -1,0 +1,24 @@
+{
+  "description": "A statement behind a labelled one has no label.",
+  "script": "-- @migace script format=3\n-- @migace label=\"a, part p\"\nselect 1\n;\nselect 1 / 0\n;\n",
+  "answers": [
+    {},
+    {
+      "error": {
+        "code": "22012",
+        "message": "division by zero"
+      }
+    }
+  ],
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select 1",
+      "select 1 / 0"
+    ],
+    "error": {
+      "message": "division by zero",
+      "code": "22012"
+    }
+  }
+}

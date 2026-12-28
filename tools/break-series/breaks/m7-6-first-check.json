@@ -22,7 +22,7 @@
     {
       "name": "script: no query for the launcher",
       "file": "databases/postgresql/src/script.ts",
-      "text": "`${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix, ha), ",
+      "text": "        `${MARKER} stored-fingerprint ${storedFingerprint(plan.ledgerPrefix, ha).split('\\n').map(line => line.trim()).join(' ')}`,\n",
       "replacement": ""
     },
     {
@@ -100,14 +100,14 @@
     {
       "name": "runner: the question is a statement of the script",
       "file": "databases/postgresql/src/runner.ts",
-      "text": "        } else if (current?.kind === 'stored-fingerprint') {\n            storedFingerprint = sql;\n        } else if (current) {",
-      "replacement": "        } else if (current) {\n            storedFingerprint = current.kind === 'stored-fingerprint' ? sql : storedFingerprint;"
+      "text": "            storedFingerprint = rest;",
+      "replacement": "            storedFingerprint = rest;\n            items.push({ kind: 'statement', sql: rest, line: lineNumber });"
     },
     {
       "name": "runner: a second question is taken",
       "file": "databases/postgresql/src/runner.ts",
-      "text": "if (kind === 'stored-fingerprint' && storedFingerprint !== undefined) {",
-      "replacement": "if (false) {"
+      "text": "            if (storedFingerprint !== undefined) {\n                throw new ScriptRefused(`Line ${lineNumber}: a second \"-- @migace stored-fingerprint\"",
+      "replacement": "            if (false) {\n                throw new ScriptRefused(`Line ${lineNumber}: a second \"-- @migace stored-fingerprint\""
     },
     {
       "name": "file: any format",

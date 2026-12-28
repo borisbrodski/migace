@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { fingerprintOf } from '@openbrod/migace-postgresql';
 import { folderWith } from '../plan/project-folder.js';
-import { createScriptDatabase, scriptWith } from './support.js';
+import { createScriptDatabase, mainAndLast, scriptWith, upTo } from './support.js';
 import type { CompileOptions } from '../../generators/postgresql/plan.js';
 
 const { bare, bookshop, interrupted, launch, run, runFailing, rows, exec, schema, session } = createScriptDatabase();
@@ -160,15 +160,25 @@ describe('The phase of a run', () => {
         expect(await columns('t_a')).toEqual(['id', 'old_a', 'r']);
     });
 
-    // M7.8-AC-03
-    test('a phase that an earlier run left in the session does not count: the parameter counts when the runner names it', async () => {
+    // M7.8-AC-03, M7.21-AC-04: a value alone is never taken for the phase, and never ignored either, because a run of every phase in its place would finish the upgrade.
+    test('a phase that stands in the session and that the list of the parameters does not name stops the run before it changes anything', async () => {
         await finishedBefore();
-        await session("select set_config('migace.phase', 'start', false)");
+        const [main, last] = mainAndLast(await upgrade());
+        await session(`select set_config('migace.parameters', 'schema', false), set_config('migace.schema', '${schema()}', false), set_config('migace.phase', 'start', false)`);
 
-        const notices = await run(await upgrade());
+        let error: string | undefined;
+        for (const statement of main) {
+            error ??= await session(statement).then(() => undefined, (failure: Error) => failure.message);
+        }
+        for (const statement of last) {
+            await session(statement);
+        }
 
-        expect(done(notices).length).toBe(4);
+        expect(error).toContain('The setting migace.phase has a value, and migace.parameters does not name it.');
+        expect(await columns('t_a')).toEqual(['id', 'old_a', 'r']);
+        // The last statements of the script took the values of the session away: the next run is one of every phase.
         expect(await session("select current_setting('migace.phase') as phase")).toEqual([{ phase: '' }]);
+        expect(done(await run(await upgrade())).length).toBe(4);
     });
 
     // M7.8-AC-04
@@ -205,9 +215,7 @@ describe('The state of the phases in the meta table', () => {
         await finishedBefore();
         const script = await upgrade();
         // The run is lost after the start part of the first snippet.
-        const cut = script.slice(0, script.indexOf("select pg_temp.migace_known('", script.indexOf('20260303-0900-b')));
-
-        await interrupted(cut.slice(0, cut.lastIndexOf('-- @migace statement')), { schema: schema(), phase: 'start' });
+        await interrupted(upTo(script, '-- snippet 20260303-0900-b'), { schema: schema(), phase: 'start' });
 
         expect(await columns('t_a')).toEqual(['id', 'old_a', 'r', 'new_a']);
         expect(await meta('phase')).toEqual([`finished ${fingerprintOf(await before())}`]);
@@ -217,9 +225,7 @@ describe('The state of the phases in the meta table', () => {
         await finishedBefore();
         const script = await upgrade();
         await run(script, { schema: schema(), phase: 'start' });
-        const cut = script.slice(0, script.indexOf("select pg_temp.migace_known('", script.indexOf('20260303-0900-b')));
-
-        await interrupted(cut.slice(0, cut.lastIndexOf('-- @migace statement')), { schema: schema(), phase: 'finish' });
+        await interrupted(upTo(script, '-- snippet 20260303-0900-b'), { schema: schema(), phase: 'finish' });
 
         expect(await columns('t_a')).toEqual(['id', 'r', 'new_a']);
         expect(await columns('t_b')).toEqual(['id', 'old_b', 'new_b']);
@@ -438,7 +444,7 @@ describe('What the check of an older release reads', () => {
         await run(script, { schema: schema(), phase: 'start' });
         // The run is lost right after its mark, before the first part.
         const mark = 'select pg_temp.migace_phases()';
-        await interrupted(script.slice(0, script.indexOf(mark) + mark.length), { schema: schema(), phase: 'finish' });
+        await interrupted(`${script.slice(0, script.indexOf(mark) + mark.length)}\n;\n`, { schema: schema(), phase: 'finish' });
 
         expect(await meta('phase')).toEqual([`finishing ${fingerprintOf(script)}`]);
         expect((await read()).fingerprint).toBe(fingerprintOf(script));
@@ -458,12 +464,17 @@ describe('What the check of an older release reads', () => {
 
 // M7.8-AC-12
 describe('The mark finishing', () => {
-    test('a script with phases has the format 2 and one statement that takes the mark back, behind a guard', async () => {
+    // M7.21-AC-07
+    test('a script with phases has one statement that takes the mark back, behind a guard and behind a variable that is false for psql', async () => {
         const script = await upgrade();
 
-        expect(script.split('\n')[0]).toBe('-- @migace script format=2');
-        expect(script).toContain('-- @migace statement\nselect pg_temp.migace_phases()\n-- @migace guard\nselect pg_temp.migace_marked_now()\n-- @migace statement veto\nselect pg_temp.migace_take_back()\n');
-        expect((await scriptWith(BEFORE)).split('\n')[0]).toBe('-- @migace script format=1');
+        expect(script.split('\n')[0]).toBe('-- @migace script format=3');
+        expect(script).toContain(['select pg_temp.migace_phases()', ';', 'select pg_temp.migace_marked_now() as migace_guard', '\\gset', '\\if :migace_guard',
+            '\\set migace_veto false', '\\if :migace_veto', 'select pg_temp.migace_take_back()', ';', '\\endif', '\\endif', ''].join('\n'));
+        // A script without phases has the same format, and nothing to take back.
+        const without = await scriptWith(BEFORE);
+        expect(without.split('\n')[0]).toBe('-- @migace script format=3');
+        expect(without).not.toContain('migace_veto');
     });
 
     test('can be taken back by the caller of the runner before the first part: the state is started again, and an older release reads its own fingerprint', async () => {
@@ -729,7 +740,7 @@ describe('Phases: cases that a break of the code showed', () => {
         const script = await upgrade();
         await run(script, { schema: schema(), phase: 'start' });
         const mark = 'select pg_temp.migace_phases()';
-        await interrupted(script.slice(0, script.indexOf(mark) + mark.length), { schema: schema(), phase: 'finish' });
+        await interrupted(`${script.slice(0, script.indexOf(mark) + mark.length)}\n;\n`, { schema: schema(), phase: 'finish' });
         expect(await meta('fingerprint')).toEqual([fingerprintOf(script)]);
 
         const { statements } = await launch(script, { schema: schema(), phase: 'finish' });
@@ -758,9 +769,7 @@ describe('The phase start of a script on a database where the upgrade to another
     /** The phase start of the release with the mistake, whose session ends when the try of its second part has begun and its statement has not run. */
     async function lostInTheSecondPart(): Promise<void> {
         const lost = await mistake();
-        const step = lost.indexOf("select pg_temp.migace_step('UID2', '20260302-0900-a', 'fill'");
-        expect(step).toBeGreaterThan(0);
-        await interrupted(lost.slice(0, lost.lastIndexOf('-- @migace statement', step)), { schema: schema(), phase: 'start' });
+        await interrupted(upTo(lost, "select pg_temp.migace_step('UID2', '20260302-0900-a', 'fill'"), { schema: schema(), phase: 'start' });
         expect(await rows("select state from mig_part_run where part = 'fill'")).toEqual([{ state: 'started' }]);
     }
 

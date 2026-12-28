@@ -1,6 +1,6 @@
 {
   "description": "When only a statement after \"-- @migace finally\" fails, its error is reported. The statements after it are still sent.",
-  "script": "-- @migace script format=1\n-- @migace statement\nselect 1\n-- @migace finally\n-- @migace statement\nselect broken()\n-- @migace statement\nselect 3\n",
+  "script": "-- @migace script format=3\nselect 1\n;\n-- @migace finally\nselect broken()\n;\nselect 3\n;\n",
   "answers": [
     {},
     {

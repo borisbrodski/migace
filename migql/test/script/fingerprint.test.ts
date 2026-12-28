@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { fingerprintOf, LEDGER_FORMAT, runOn, runScript } from '@openbrod/migace-postgresql';
 import { fromDump } from './proof-support.js';
-import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, scriptOf, scriptWith } from './support.js';
+import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, FINALLY, scriptOf, scriptWith, storedFingerprintQuery } from './support.js';
 
 const { bookshop, bookshopWithLedger, bare, launch, run, runFailing, rows, exec, schema, session } = createScriptDatabase();
 
@@ -37,7 +37,7 @@ describe('The fingerprint line of the script', () => {
     });
 
     test('a text without the line has no fingerprint', () => {
-        expect(fingerprintOf('-- @migace script format=1\n')).toBeUndefined();
+        expect(fingerprintOf('-- @migace script format=3\n')).toBeUndefined();
     });
 });
 
@@ -61,7 +61,7 @@ describe('The fingerprint of the script in the ledger', () => {
         await bookshop('create table no_such_table (id bigint)');
         const first = await scriptWith(SNIPPET);
         await run(first);
-        const other = first.replace('-- @migace finally', "-- @migace statement\nselect 'another script with the same snippets'\n-- @migace finally");
+        const other = first.replace(FINALLY, `select 'another script with the same snippets'\n;\n${FINALLY}`);
         const renewed = other.replace(/^-- @migace fingerprint .*$/m, `-- @migace fingerprint ${digestOf(other)}`);
 
         await run(renewed);
@@ -74,7 +74,7 @@ describe('The fingerprint of the script in the ledger', () => {
 
 // M7.4-AC-06
 describe('A runner and the fingerprint line', () => {
-    test('the script has format 1, and the runner sends the line as a line of a statement without reading it', async () => {
+    test('the script has format 3, and the runner sends the line as a line of a statement without reading it', async () => {
         const script = await scriptWith(SNIPPET);
         const sent: string[] = [];
 
@@ -84,7 +84,7 @@ describe('A runner and the fingerprint line', () => {
             return [];
         }).catch(() => undefined);
 
-        expect(script.split('\n')[0]).toBe('-- @migace script format=1');
+        expect(script.split('\n')[0]).toBe('-- @migace script format=3');
         expect(sent[0]).toBe(`select set_config('migace.fingerprint', $migace_fingerprint$\n-- @migace fingerprint ${digestOf(script)}\n$migace_fingerprint$, false)`);
         expect(sent.filter(sql => sql.includes('-- @migace fingerprint '))).toHaveLength(1);
     });
@@ -182,7 +182,7 @@ describe('The first check of a launcher', () => {
     // M7.6-AC-06
     test('the question is no error for a schema without a ledger and for a ledger without a fingerprint: no row, and a row without a value', async () => {
         const script = await scriptWith(SNIPPET);
-        const question = /^-- @migace stored-fingerprint\n([\s\S]*?)\n-- @migace /m.exec(script)![1];
+        const question = storedFingerprintQuery(script);
         const ask = async () => {
             await session(`select set_config('migace.schema', '${schema()}', false)`);
             try {
@@ -208,7 +208,7 @@ describe('The first check of a launcher', () => {
         await bookshop(READY);
         const script = await scriptWith(SNIPPET);
         await run(script);
-        const broken = script.replace(/^-- @migace stored-fingerprint\n/m, "-- @migace stored-fingerprint\nselect 1 / 0 as no_answer union all\n");
+        const broken = script.replace(/^-- @migace stored-fingerprint /m, '-- @migace stored-fingerprint select 1 / 0 as no_answer union all ');
         expect(broken).not.toBe(script);
 
         const { statements } = await launch(broken, undefined, { fingerprintFile: { text: JSON.stringify({ fingerprint: digestOf(script), script: 'a.sql', 'ledger-prefix': 'mig_', format: 3 }), script: 'a.sql' } });

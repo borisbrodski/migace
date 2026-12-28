@@ -1,0 +1,14 @@
+{
+  "description": "A script has six lines of psql and no other: \"\\if\", \"\\elif\", \"\\else\", \"\\endif\", \"\\gset\" and \"\\set\". Another one is an error that names the line, and nothing is sent.",
+  "script": "-- @migace script format=3\nselect 1\n;\n\\i other.sql\nselect 2\n;\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "Line 4",
+        "\\i"
+      ]
+    }
+  }
+}

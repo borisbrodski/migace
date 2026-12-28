@@ -1,0 +1,10 @@
+{
+  "description": "The way in which a script writes a text whose lines start with a backslash or hold \";\" alone: as one text with escapes. It is sent as it stands.",
+  "script": "-- @migace script format=3\nselect pg_temp.migace_step(E'insert into note (text) values (''first\\n\\\\if x\\n;\\nlast'')')\n;\n",
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select pg_temp.migace_step(E'insert into note (text) values (''first\\n\\\\if x\\n;\\nlast'')')"
+    ]
+  }
+}

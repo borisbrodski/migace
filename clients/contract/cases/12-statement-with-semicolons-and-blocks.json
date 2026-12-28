@@ -1,6 +1,6 @@
 {
-  "description": "A statement is everything between two marker lines: semicolons, a block in dollar quotes and empty lines inside it are part of it. Empty lines before and after it are not sent.",
-  "script": "-- @migace script format=1\n-- @migace statement\n\ndo $migace$\nbegin\n    perform 1; perform 2;\n\n    raise notice 'a; b';\nend\n$migace$\n\n\n-- @migace statement\nselect 'a;b', $$;$$\n",
+  "description": "A statement is every line from its first to the line that holds \";\" alone: semicolons, a block in dollar quotes and empty lines inside it are part of it. Empty lines before and after it are not sent.",
+  "script": "-- @migace script format=3\n\ndo $migace$\nbegin\n    perform 1; perform 2;\n\n    raise notice 'a; b';\nend\n$migace$\n\n\n;\n\nselect 'a;b', $$;$$\n;\n",
   "expected": {
     "outcome": "success",
     "sent": [

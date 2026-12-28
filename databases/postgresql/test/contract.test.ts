@@ -15,7 +15,7 @@ interface Case {
     always?: boolean;
     veto?: { reason?: string };
     parameters?: Record<string, string>;
-    answers?: Array<{ rows?: unknown[][], notices?: string[], error?: { code: string, message: string } }>;
+    answers?: Array<{ columns?: string[], rows?: unknown[][], notices?: string[], error?: { code: string, message: string } }>;
     expected: { outcome: 'success' | 'failure' | 'refused', sent: string[], notices?: string[], error?: { message?: string, code?: string, mentions?: string[] } };
 }
 
@@ -36,7 +36,7 @@ async function play(given: Case) {
             if (answer.error) {
                 throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
             }
-            return (answer.rows ?? []).map(row => Object.fromEntries(row.map((value, index) => [`column${index}`, value])));
+            return (answer.rows ?? []).map(row => Object.fromEntries(row.map((value, index) => [answer.columns?.[index] ?? `column${index}`, value])));
         }, {
             parameters: given.parameters, onNotice: notice => notices.push(notice), always: given.always,
             ...(given.veto === undefined ? {} : { veto: () => Promise.resolve(given.veto?.reason) }),
@@ -65,12 +65,14 @@ describe('The cases of the client contract', () => {
         expect(valid.errors ?? [], file).toEqual([]);
     });
 
-    test('the README describes every key of a case and every marker', () => {
+    // M7.21-AC-05
+    test('the README describes every key of a case, every line of information and every line of psql that a script has', () => {
         const readme = fs.readFileSync(path.join(CONTRACT, 'README.md'), 'utf8');
 
-        for (const word of ['script', 'parameters', 'answers', 'rows', 'notices', 'error', 'expected', 'outcome', 'sent', 'mentions',
-            'scriptName', 'fingerprintFile', 'always', '-- @migace stored-fingerprint',
-            '-- @migace script format=1', '-- @migace statement', '-- @migace guard', '-- @migace finally', 'outside-transaction', 'label=']) {
+        for (const word of ['script', 'parameters', 'answers', 'columns', 'rows', 'notices', 'error', 'expected', 'outcome', 'sent', 'mentions',
+            'scriptName', 'fingerprintFile', 'always', '-- @migace stored-fingerprint <query>',
+            '-- @migace script format=3', '-- @migace label="<text>"', '-- @migace finally', '`\\gset`', '`\\set <name> <value>`', '`\\if <word>`', '`\\elif <word>`', '`\\else`', '`\\endif`',
+            '\\if :migace_guard', '\\if :migace_veto', '\\set ON_ERROR_STOP on', '\\set AUTOCOMMIT on']) {
             expect(readme, word).toContain(word);
         }
     });

@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import type { Plan, SchemaModel } from '@openbrod/migace-core';
-import { fingerprintOf, PostgresqlSchemaReader, RUN_SETTINGS, type RunOptions, runScript, writeScript } from '@openbrod/migace-postgresql';
+import { fingerprintOf, PostgresqlSchemaReader, RUN_SETTINGS, type RunOptions, runScript, statementsOfScript, writeScript } from '@openbrod/migace-postgresql';
 import { type CompileOptions, compilePlan } from '../../generators/postgresql/plan.js';
 import { loadProject } from '../../src/project.js';
 import { projectWith } from '../plan/project-folder.js';
@@ -163,6 +163,33 @@ export function createScriptDatabase() {
 }
 
 /** The script of a project folder. */
+/** The line of a script behind which its last statements stand: those that a runner sends also after an error. */
+export const FINALLY = '-- @migace finally';
+
+/**
+ * The statements of a script and its queries before `\gset`, as a session can send them one by one: those of the run,
+ * and those behind the line of `finally`. A query of a guard is among them, and the statement it guards too.
+ */
+export function mainAndLast(script: string): [string[], string[]] {
+    const finallyLine = script.split('\n').indexOf(FINALLY) + 1;
+    const statements = statementsOfScript(script);
+    return [statements.filter(each => each.line < finallyLine).map(each => each.sql), statements.filter(each => each.line > finallyLine).map(each => each.sql)];
+}
+
+/** The script up to the first statement that has the given text, without that statement: what a run sent whose session ended there. */
+export function upTo(script: string, text: string): string {
+    const statement = statementsOfScript(script).find(each => each.sql.includes(text));
+    if (!statement) {
+        throw new Error(`The script has no statement with the text ${text}`);
+    }
+    return script.split('\n').slice(0, statement.line - 1).join('\n') + '\n';
+}
+
+/** The query with which a runner asks for the fingerprint that the database holds, as the script has it in a line of information. */
+export function storedFingerprintQuery(script: string): string {
+    return /^-- @migace stored-fingerprint (.*)$/m.exec(script)![1];
+}
+
 export async function scriptOf(folder: string, options: CompileOptions = {}): Promise<string> {
     return writeScript(await planOf(folder, options));
 }

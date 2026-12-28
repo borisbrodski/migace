@@ -1,0 +1,13 @@
+{
+  "description": "The formats 1 and 2 had marker lines in place of the lines of psql. A runner of the format 3 refuses them before it sends anything.",
+  "script": "-- @migace script format=2\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "has the format 2"
+      ]
+    }
+  }
+}

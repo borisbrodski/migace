@@ -67,7 +67,7 @@ class MainTest {
     void registerTheDriver() throws SQLException, IOException {
         DriverManager.registerDriver(driver);
         script = folder.resolve("migration-script-pg.sql");
-        Files.write(script, "-- @migace script format=1\n-- @migace statement\nselect 1\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(script, "-- @migace script format=3\nselect 1\n;\n".getBytes(StandardCharsets.UTF_8));
     }
 
     @AfterEach
@@ -103,7 +103,7 @@ class MainTest {
     }
 
     private void checkedScript(String fingerprintFile) throws IOException {
-        Files.write(script, "-- @migace script format=1\n-- @migace stored-fingerprint\nselect 'stored'\n-- @migace statement\nselect 1\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(script, "-- @migace script format=3\n-- @migace stored-fingerprint select 'stored'\nselect 1\n;\n".getBytes(StandardCharsets.UTF_8));
         if (fingerprintFile != null) {
             Files.write(folder.resolve("migration-script-pg.json"), fingerprintFile.getBytes(StandardCharsets.UTF_8));
         }

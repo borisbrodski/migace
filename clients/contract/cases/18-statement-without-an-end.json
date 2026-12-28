@@ -1,0 +1,13 @@
+{
+  "description": "A statement ends with a line that holds \";\" alone. A statement without that line is an error that names the line where it starts. Nothing is sent.",
+  "script": "-- @migace script format=3\nselect 1\n;\nselect 2\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "Line 4"
+      ]
+    }
+  }
+}

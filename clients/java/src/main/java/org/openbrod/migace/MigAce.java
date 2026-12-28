@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.sql.SQLWarning;
 import java.sql.Statement;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
@@ -171,6 +172,7 @@ public final class MigAce {
             connection.setAutoCommit(true);
             try {
                 MigrationFailedException first = null;
+                Map<String, String> variables = new java.util.HashMap<>();
                 try {
                     for (Map.Entry<String, String> parameter : parameters.entrySet()) {
                         send(connection, "select set_config('migace." + parameter.getKey() + "', '" + parameter.getValue().replace("'", "''") + "', false)", null);
@@ -187,24 +189,17 @@ public final class MigAce {
                             ? "The phase start of this script has run on this database: " + expected + ". The phase finish is a run of its own."
                             : "The database is up to date: " + expected + ".");
                     } else {
-                        for (Script.Statement statement : parts.main) {
-                            sendStatement(connection, statement);
-                        }
+                        act(connection, parts.main, variables, false);
                     }
                 } catch (MigrationFailedException e) {
                     first = e;
                 }
                 // The statements after "-- @migace finally" are sent in any case. An error among them never hides the first one.
-                for (Script.Statement statement : parts.always) {
-                    try {
-                        sendStatement(connection, statement);
-                    } catch (MigrationFailedException e) {
-                        if (first == null) {
-                            first = e;
-                        } else {
-                            first.addSuppressed(e);
-                        }
-                    }
+                MigrationFailedException later = act(connection, parts.always, variables, true);
+                if (first == null) {
+                    first = later;
+                } else if (later != null) {
+                    first.addSuppressed(later);
                 }
                 if (first != null) {
                     throw first;
@@ -239,69 +234,179 @@ public final class MigAce {
      */
     private Object stored(Connection connection, String query) {
         try {
-            Object[] values = send(connection, query, null);
-            return values.length == 1 ? values[0] : null;
+            Answer answer = send(connection, query, null);
+            return answer.rows.size() == 1 ? answer.rows.get(0)[0] : null;
         } catch (MigrationFailedException e) {
             return null;
         }
     }
 
-    private void sendStatement(Connection connection, Script.Statement statement) {
-        if (statement.veto) {
-            askTheCaller(connection, statement);
-        } else if (statement.guard == null || guardSays(send(connection, statement.guard, statement.label), statement)) {
-            send(connection, statement.sql, statement.label);
+    /** An "\if" that is open while a script runs. */
+    private static final class Branch {
+        /** The statements of the branch that is read now are sent. */
+        boolean now;
+        /** A branch of this "\if" was taken, or the "\if" stands inside a branch that is not: no later branch is. */
+        boolean taken;
+        /** The caller refused to go on at this "\if", with this reason. */
+        String refused;
+
+        Branch(boolean now, boolean taken) {
+            this.now = now;
+            this.taken = taken;
         }
     }
 
     /**
-     * A statement that takes back: without a caller to ask, neither it nor its guard is sent. The caller is asked when
-     * the guard says that the run is at the point. When it refuses, the statement is sent and the run fails with the reason.
+     * Acts on the lines of a script in order, as psql would, and asks the caller at the line of the veto. After an error
+     * it stops and throws, unless it is to go on: then it gives back the first error, or null.
      */
-    private void askTheCaller(Connection connection, Script.Statement statement) {
-        if (veto == null || (statement.guard != null && !guardSays(send(connection, statement.guard, statement.label), statement))) {
-            return;
+    private MigrationFailedException act(Connection connection, List<Script.Item> items, Map<String, String> variables, boolean goOnAfterAnError) {
+        java.util.ArrayList<Branch> open = new java.util.ArrayList<>();
+        MigrationFailedException first = null;
+        for (Script.Item item : items) {
+            try {
+                act(connection, item, open, variables);
+            } catch (MigrationFailedException e) {
+                if (!goOnAfterAnError) {
+                    throw e;
+                }
+                if (first == null) {
+                    first = e;
+                } else {
+                    first.addSuppressed(e);
+                }
+            }
         }
-        String reason = veto.reason();
-        if (reason != null) {
-            send(connection, statement.sql, statement.label);
-            throw new MigrationFailedException(reason, null, false, null);
+        return first;
+    }
+
+    private void act(Connection connection, Script.Item item, java.util.ArrayList<Branch> open, Map<String, String> variables) {
+        boolean sending = true;
+        for (Branch branch : open) {
+            sending &= branch.now;
+        }
+        Branch top = open.isEmpty() ? null : open.get(open.size() - 1);
+        switch (item.kind) {
+            case IF: {
+                Branch branch = new Branch(false, !sending);
+                open.add(branch);
+                if (!sending) {
+                    return;
+                }
+                // The lines of the veto: without a caller the script's own value stands, and that is false.
+                if (item.word.equals(Script.VETO) && veto != null) {
+                    branch.refused = veto.reason();
+                    branch.now = branch.refused != null;
+                } else {
+                    branch.now = truth(item, variables);
+                }
+                branch.taken = branch.now;
+                return;
+            }
+            case ELIF: {
+                boolean asked = !top.taken;
+                top.now = false;
+                top.now = asked && truth(item, variables);
+                top.taken |= top.now;
+                return;
+            }
+            case ELSE:
+                top.now = !top.taken;
+                top.taken = true;
+                return;
+            case ENDIF:
+                open.remove(open.size() - 1);
+                if (top.refused != null) {
+                    throw new MigrationFailedException(top.refused, null, false, null);
+                }
+                return;
+            case SET:
+                if (sending) {
+                    variables.put(item.name, item.word);
+                }
+                return;
+            case STATEMENT:
+                if (sending) {
+                    send(connection, item.sql, item.label);
+                }
+                return;
+            default:
+                if (sending) {
+                    setVariables(send(connection, item.sql, item.label), item.line, variables);
+                }
         }
     }
 
+    /** The value of the word of an "\if": a variable, written ":name", or the word itself. A variable without a value is an error: psql would go on as if it were false. */
+    private static boolean truth(Script.Item item, Map<String, String> variables) {
+        String value = item.word.startsWith(":") ? variables.get(item.word.substring(1)) : item.word;
+        if (value == null) {
+            throw new MigrationFailedException("Line " + item.line + ": \\if " + item.word + " has no value.", null, false, null);
+        }
+        Boolean read = Script.psqlBoolean(value);
+        if (read == null) {
+            throw new MigrationFailedException("Line " + item.line + ": the word of this \\if is \"" + value + "\", which is neither true nor false.", null, false, null);
+        }
+        return read;
+    }
+
+    /** What "\gset" does: the one row of the answer becomes variables, one for each column. A column without a value takes the value of its variable away. */
+    private static void setVariables(Answer answer, int line, Map<String, String> variables) {
+        if (answer.rows.size() != 1) {
+            throw new MigrationFailedException("Line " + line + ": the query before \\gset returned " + (answer.rows.isEmpty() ? "no row" : "more than one row") + ".", null, false, null);
+        }
+        for (int index = 0; index < answer.columns.length; index++) {
+            String column = answer.columns[index];
+            Object value = answer.rows.get(0)[index];
+            if (!column.matches("\\w+")) {
+                throw new MigrationFailedException("Line " + line + ": the column \"" + column + "\" of the query before \\gset is no name of a variable.", null, false, null);
+            }
+            if (value == null) {
+                variables.remove(column);
+            } else {
+                variables.put(column, value.toString());
+            }
+        }
+    }
+
+    /** What a statement answered: the names of its columns, and its rows, of which a runner needs two at most. */
+    private static final class Answer {
+        String[] columns = new String[0];
+        final List<Object[]> rows = new java.util.ArrayList<>();
+    }
+
     /**
-     * Sends one statement. Returns the first values of its rows, up to two of them: enough to judge the answer of a guard.
+     * Sends one statement. Returns its first two rows: enough for a query that must return exactly one.
      * The notices of the statement reach the listener, also when the statement fails.
      */
-    private Object[] send(Connection connection, String sql, String label) {
+    private Answer send(Connection connection, String sql, String label) {
         try (Statement statement = connection.createStatement()) {
             Notices notices = new Notices(statement, listener);
             try {
-                boolean hasRows = statement.execute(sql);
-                java.util.List<Object> values = new java.util.ArrayList<>();
-                if (hasRows) {
+                Answer answer = new Answer();
+                if (statement.execute(sql)) {
                     try (ResultSet rows = statement.getResultSet()) {
-                        while (values.size() < 2 && rows.next()) {
-                            values.add(rows.getObject(1));
+                        java.sql.ResultSetMetaData described = rows.getMetaData();
+                        answer.columns = new String[described.getColumnCount()];
+                        for (int index = 0; index < answer.columns.length; index++) {
+                            answer.columns[index] = described.getColumnLabel(index + 1);
+                        }
+                        while (answer.rows.size() < 2 && rows.next()) {
+                            Object[] row = new Object[answer.columns.length];
+                            for (int index = 0; index < row.length; index++) {
+                                row[index] = rows.getObject(index + 1);
+                            }
+                            answer.rows.add(row);
                         }
                     }
                 }
-                return values.toArray();
+                return answer;
             } finally {
                 notices.end();
             }
         } catch (SQLException e) {
             throw new MigrationFailedException(label == null ? e.getMessage() : label + ": " + e.getMessage(), e.getSQLState(), false, e);
         }
-    }
-
-    /** A guard answers with one row that holds true or false. Any other answer is an error: the runner does not guess. */
-    private static boolean guardSays(Object[] values, Script.Statement statement) {
-        if (values.length == 1 && values[0] instanceof Boolean) {
-            return (Boolean) values[0];
-        }
-        String answer = values.length == 0 ? "no row" : values.length > 1 ? "more than one row" : "a row without true or false";
-        throw new MigrationFailedException("The guard before the statement at line " + statement.line + " returned " + answer + ".", null, false, null);
     }
 
     /** The pause between two looks at the notices of a statement that runs, in milliseconds. */

@@ -1,3 +1,3 @@
--- @migace script format=1
--- @migace statement
+-- @migace script format=3
 select 1
+;

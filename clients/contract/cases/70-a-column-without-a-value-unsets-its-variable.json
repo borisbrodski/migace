@@ -1,0 +1,29 @@
+{
+  "description": "A column without a value takes the value of its variable away, as in psql: the variable is as if it had never been set.",
+  "script": "-- @migace script format=3\n\\set wanted true\nselect wanted from run\n\\gset\n\\if :wanted\nselect 1\n;\n\\endif\n",
+  "answers": [
+    {
+      "columns": [
+        "wanted"
+      ],
+      "rows": [
+        [
+          null
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select wanted from run"
+    ],
+    "error": {
+      "mentions": [
+        "Line 5",
+        ":wanted",
+        "no value"
+      ]
+    }
+  }
+}

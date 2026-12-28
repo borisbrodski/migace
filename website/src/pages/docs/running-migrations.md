@@ -19,12 +19,14 @@ It is safe to run the script at any time, on any release of your database:
 Every snippet and every part starts with its name and its [description](/docs/snippets/#descriptions-for-the-administrator) as comments, so that an administrator who reads the script, or looks for a part that failed, sees what it is meant to do. After the description of a part, the script says what its statement does to the database: the lock, what is read or rewritten, and what a failure leaves behind:
 
 ```sql
--- @migace statement label="20260309-1400-review-table, part fk-book"
+-- @migace label="20260309-1400-review-table, part fk-book"
 -- part fk-book
 --   Links every review to its book. The table review is new and has few rows, so the check is short.
 --   A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.
 select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-book', …
 ```
+
+The script is a file that `psql` runs. Every statement of it ends with a line that holds `;` alone, and where the script decides whether a statement is sent, it does so with the lines of `psql`: a query whose answer `\gset` keeps, and an `\if` around the statement. A line that starts with `-- @migace` is a comment for `psql` and a piece of information for a runner. So a database administrator can run a release with `psql -X -f migration-script-pg.sql` and no program of MIG-Ace; the page [Running the script with psql](/docs/host/with-psql/) of the path for hosts shows how, and what a runner does beyond it.
 
 The [Gradle plugin](/docs/gradle-plugin/) puts the script into your JAR or WAR under `META-INF/migace/`. `mig compile` writes it as a separate file.
 
@@ -253,7 +255,7 @@ After the last snippet, the script replaces the views, functions and triggers th
 
 When a run ends without a failure, the script records its own [fingerprint](/docs/desired-schema/): the digest of the script file. The [proof loop](/docs/proof-loop/) has shown in your build that a database on which this script ran has the schema of `schema/`.
 
-The script carries the fingerprint in its fourth line, `-- @migace fingerprint s1:…`. You can check it with any tool that computes SHA-256: leave that line out and hash the rest of the file.
+The script carries the fingerprint in its fifth line, `-- @migace fingerprint s1:…`. You can check it with any tool that computes SHA-256: leave that line out and hash the rest of the file.
 
 ```sh
 grep -v '^-- @migace fingerprint ' migration-script-pg.sql | sha256sum

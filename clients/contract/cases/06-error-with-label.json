@@ -1,6 +1,6 @@
 {
   "description": "A statement can carry a label. The runner puts it in front of the message of an error of that statement.",
-  "script": "-- @migace script format=1\n-- @migace statement outside-transaction label=\"20260302-0900-a, part index\"\ncreate unique index concurrently a on t (c)\n",
+  "script": "-- @migace script format=3\n-- @migace label=\"20260302-0900-a, part index\"\ncreate unique index concurrently a on t (c)\n;\n",
   "answers": [
     {
       "error": {

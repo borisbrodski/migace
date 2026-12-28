@@ -170,12 +170,6 @@
       "replacement": "    if false then\n        return;"
     },
     {
-      "name": "format: a script with phases has the format 1",
-      "file": "databases/postgresql/src/script.ts",
-      "text": "format=${ha ? SCRIPT_FORMAT_WITH_PHASES : SCRIPT_FORMAT}",
-      "replacement": "format=${SCRIPT_FORMAT}"
-    },
-    {
       "name": "first check: a started database has nothing left for finish",
       "file": "databases/postgresql/src/script.ts",
       "text": "(%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%'))",
@@ -200,40 +194,22 @@
       "replacement": ""
     },
     {
-      "name": "runner: the caller is asked although the guard says no",
-      "file": "databases/postgresql/src/runner.ts",
-      "text": "        if (options.veto === undefined || (statement.guard !== undefined && !guardSays(await send(statement.guard, statement.label), statement))) {",
-      "replacement": "        if (options.veto === undefined) {"
-    },
-    {
       "name": "runner: a refusal of the caller is no error",
       "file": "databases/postgresql/src/runner.ts",
-      "text": "            throw new ScriptFailed(reason);",
-      "replacement": "            return;"
+      "text": "                if (top.refused !== undefined) {\n                    throw new ScriptFailed(top.refused);\n                }\n",
+      "replacement": ""
     },
     {
       "name": "runner: the statement that takes back is not sent",
       "file": "databases/postgresql/src/runner.ts",
-      "text": "        if (reason !== undefined) {\n            await send(statement.sql, statement.label);",
-      "replacement": "        if (reason !== undefined) {"
+      "text": "branch.now = branch.taken = branch.refused !== undefined;",
+      "replacement": "branch.now = branch.taken = false;"
     },
     {
-      "name": "runner: a statement with veto is sent like any other",
+      "name": "runner: the caller is never asked",
       "file": "databases/postgresql/src/runner.ts",
-      "text": "        if (statement.veto) {\n            await askTheCaller(statement);\n        } else if (",
-      "replacement": "        if (false) {\n            await askTheCaller(statement);\n        } else if ("
-    },
-    {
-      "name": "runner: the format 2 is refused",
-      "file": "databases/postgresql/src/runner.ts",
-      "text": "const SCRIPT_FORMATS = [1, 2];",
-      "replacement": "const SCRIPT_FORMATS = [1];"
-    },
-    {
-      "name": "runner: the word veto in a label is the attribute",
-      "file": "databases/postgresql/src/runner.ts",
-      "text": "marker[2].replace(/label=\"[^\"]*\"/, '')",
-      "replacement": "marker[2]"
+      "text": "if (item.word === `:${VETO}` && options.veto !== undefined) {",
+      "replacement": "if (false) {"
     },
     {
       "name": "schema: the marker of the phase finish is not seen",

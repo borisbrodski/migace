@@ -1,0 +1,22 @@
+{
+  "description": "The line \"-- @migace label=\" names what the next statement or query belongs to, and no other. The label of a query before \"\\gset\" stands in front of its error.",
+  "script": "-- @migace script format=3\n-- @migace label=\"a, part p\"\nselect wanted() as migace_guard\n\\gset\n\\if :migace_guard\nselect 1\n;\n\\endif\n",
+  "answers": [
+    {
+      "error": {
+        "code": "42883",
+        "message": "no function wanted"
+      }
+    }
+  ],
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select wanted() as migace_guard"
+    ],
+    "error": {
+      "message": "a, part p: no function wanted",
+      "code": "42883"
+    }
+  }
+}

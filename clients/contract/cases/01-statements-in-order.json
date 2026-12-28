@@ -1,6 +1,6 @@
 {
   "description": "Every statement is sent on its own, in the order of the script.",
-  "script": "-- @migace script format=1\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n-- @migace statement\nselect 3\n",
+  "script": "-- @migace script format=3\nselect 1\n;\nselect 2\n;\nselect 3\n;\n",
   "expected": {
     "outcome": "success",
     "sent": [

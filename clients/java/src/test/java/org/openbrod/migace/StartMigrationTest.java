@@ -319,8 +319,8 @@ class StartMigrationTest {
     // M7.8-AC-12
     @Test
     void migrateFinishAsksTheVetoBehindTheMarkAndFailsWithItsReasonWhenItRefuses() {
-        String script = "-- @migace script format=2\n-- @migace statement\nselect 'the mark'\n-- @migace guard\nselect 'marked now'\n-- @migace statement veto\nselect 'take the mark back'\n"
-            + "-- @migace statement\nselect 1\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n";
+        String script = "-- @migace script format=3\nselect 'the mark'\n;\nselect 'marked now' as migace_guard\n\\gset\n\\if :migace_guard\n\\set migace_veto false\n\\if :migace_veto\nselect 'take the mark back'\n;\n\\endif\n\\endif\n"
+            + "select 1\n;\n-- @migace finally\nselect 'cleaned up'\n;\n";
         ScriptedDatabase database = answering(ANY, ANY, ANY, row(Boolean.TRUE));
 
         MigrationFailedException refused = assertThrows(MigrationFailedException.class, () -> MigAce.forSchema(database.connection())
@@ -328,7 +328,7 @@ class StartMigrationTest {
 
         assertEquals("An older instance is still running.", refused.getMessage());
         assertEquals(Arrays.asList("select set_config('migace.phase', 'finish', false)", "select set_config('migace.parameters', 'phase', false)",
-            "select 'the mark'", "select 'marked now'", "select 'take the mark back'", "select 'cleaned up'"), database.sent);
+            "select 'the mark'", "select 'marked now' as migace_guard", "select 'take the mark back'", "select 'cleaned up'"), database.sent);
     }
 
     // M7.8-AC-10: after the phase start the application of this build may start; the check says so.
@@ -370,7 +370,7 @@ class StartMigrationTest {
     // M7.10-AC-01, found on the first run in a cluster: the Job of the chart migrated, and then failed for marks that a Job does not carry.
     @Test
     void anApplicationInAPodThatMigratesAtItsStartProvesItsMarksAndTheRunnerOfAJobWhichIsNoInstanceOfTheApplicationDoesNot() {
-        String script = "-- @migace script format=2\n-- @migace statement\nselect 1\n";
+        String script = "-- @migace script format=3\nselect 1\n;\n";
         java.util.Map<String, String> pod = MigAceCheckTest.pod(null, null);
 
         ScriptedDatabase ofTheApplication = answering(ANY, ANY, rows("fingerprint", BUILT, "run", "done"));

@@ -1,10 +1,13 @@
 {
-  "description": "The guard of the statement says that the run has reached the point, and the caller agrees to go on: the statement is not sent.",
-  "script": "-- @migace script format=2\n-- @migace statement\nselect 'the mark'\n-- @migace guard\nselect 'marked now'\n-- @migace statement veto\nselect 'take the mark back'\n-- @migace statement\nselect 1\n-- @migace finally\n-- @migace statement\nselect 'cleaned up'\n",
+  "description": "A runner with a caller asks it when the run comes to \"\\if :migace_veto\". The caller agrees to go on: the statements inside are not sent.",
+  "script": "-- @migace script format=3\nselect 'the mark'\n;\nselect 'marked now' as migace_guard\n\\gset\n\\if :migace_guard\n\\set migace_veto false\n\\if :migace_veto\nselect 'take the mark back'\n;\n\\endif\n\\endif\nselect 1\n;\n-- @migace finally\nselect 'cleaned up'\n;\n",
   "veto": {},
   "answers": [
     {},
     {
+      "columns": [
+        "migace_guard"
+      ],
       "rows": [
         [
           true
@@ -16,7 +19,7 @@
     "outcome": "success",
     "sent": [
       "select 'the mark'",
-      "select 'marked now'",
+      "select 'marked now' as migace_guard",
       "select 1",
       "select 'cleaned up'"
     ]

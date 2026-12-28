@@ -1,0 +1,14 @@
+{
+  "description": "psql reads the word of an \"\\if\" without regard to case: true, false, yes, no and every start of one of them, on, off, of, 1 and 0. A runner reads the same.",
+  "script": "-- @migace script format=3\n\\if TRUE\nselect 1\n;\n\\endif\n\\if tr\nselect 2\n;\n\\endif\n\\if y\nselect 3\n;\n\\endif\n\\if On\nselect 4\n;\n\\endif\n\\if 1\nselect 5\n;\n\\endif\n\\if F\nselect 6\n;\n\\endif\n\\if no\nselect 7\n;\n\\endif\n\\if of\nselect 8\n;\n\\endif\n\\if OFF\nselect 9\n;\n\\endif\n\\if 0\nselect 10\n;\n\\endif\n",
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select 1",
+      "select 2",
+      "select 3",
+      "select 4",
+      "select 5"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "description": "The statements after finally can have guards too. After an error among them the runner goes on with the next line.",
+  "script": "-- @migace script format=3\nselect 1\n;\n-- @migace finally\nselect saved() as migace_guard\n\\gset\n\\if :migace_guard\nselect restore()\n;\n\\endif\nselect unlock()\n;\n",
+  "answers": [
+    {},
+    {
+      "columns": [
+        "migace_guard"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select 1",
+      "select saved() as migace_guard",
+      "select restore()",
+      "select unlock()"
+    ]
+  }
+}

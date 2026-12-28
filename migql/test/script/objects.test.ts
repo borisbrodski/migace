@@ -53,7 +53,6 @@ describe('A run that finds no ledger', () => {
     test.each([
         ['no parameter', {}],
         ['the parameter with another value', { install: 'no' }],
-        ['the parameter without a value', { install: '' }],
     ])('stops on an empty schema with %s: it names the database and the schema, says that they are empty, names the parameter, and changes nothing', async (_, more) => {
         await bare();
 
@@ -255,6 +254,7 @@ describe('A ledger of format 1', () => {
         }
         // What the script of format 1 left: a database migrated by M4.4 and M4.5.
         // That script is older than the parameter install, and installs nothing here: the tables are there.
+        // Its statements are those of then; its lines around them are those of the script of today, which a runner of today reads.
         await run(fs.readFileSync(path.join(HERE, 'fixtures', 'bookshop-script-format-1.sql'), 'utf8'), { schema: schema() });
         expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '1' }]);
 

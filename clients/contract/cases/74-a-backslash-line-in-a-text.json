@@ -1,0 +1,13 @@
+{
+  "description": "A script never has a line that starts with a backslash inside a statement: where a text of a part has such a line, the script writes the text in another way. A runner that meets one refuses the script, because it could not tell it from a line of psql. Nothing is sent.",
+  "script": "-- @migace script format=3\nselect 'first line\n\\if not of psql\nlast line'\n;\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "Line 3"
+      ]
+    }
+  }
+}

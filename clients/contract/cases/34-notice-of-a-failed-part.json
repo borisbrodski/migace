@@ -1,6 +1,6 @@
 {
   "description": "The notice of a failed part has several lines: the message of PostgreSQL, then \"About this part:\" and the description of the part. It reaches the caller as one notice, with its line breaks.",
-  "script": "-- @migace script format=1\n-- @migace statement\n-- part fill\n--   Fills the column a.\n--   Reads the whole table.\nselect pg_temp.migace_step('A')\n-- @migace statement\nselect pg_temp.migace_end()\n",
+  "script": "-- @migace script format=3\n-- part fill\n--   Fills the column a.\n--   Reads the whole table.\nselect pg_temp.migace_step('A')\n;\nselect pg_temp.migace_end()\n;\n",
   "answers": [
     {
       "notices": [

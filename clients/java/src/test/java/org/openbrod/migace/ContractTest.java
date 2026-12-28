@@ -48,6 +48,7 @@ class ContractTest {
                 row.forEach(value -> values.add(value.isBoolean() ? (Object) value.booleanValue() : value.isNull() ? null : value.asText()));
                 scripted.rows.add(values);
             }
+            answer.path("columns").forEach(column -> scripted.columns.add(column.asText()));
             answer.path("notices").forEach(notice -> scripted.notices.add(notice.asText()));
             if (answer.has("error")) {
                 scripted.errorCode = answer.path("error").path("code").asText();
@@ -135,6 +136,7 @@ class ContractTest {
                 row.forEach(value -> values.add(value.isNull() ? null : value.asText()));
                 scripted.rows.add(values);
             }
+            answer.path("columns").forEach(column -> scripted.columns.add(column.asText()));
             if (answer.has("error")) {
                 scripted.errorCode = answer.path("error").path("code").asText();
                 scripted.errorMessage = answer.path("error").path("message").asText();

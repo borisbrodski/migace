@@ -1,0 +1,28 @@
+{
+  "description": "A column of the query before \"\\gset\" whose name is not made of letters, digits and underscores is an error, as in psql.",
+  "script": "-- @migace script format=3\nselect 1\n\\gset\nselect 2\n;\n",
+  "answers": [
+    {
+      "columns": [
+        "?column?"
+      ],
+      "rows": [
+        [
+          1
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select 1"
+    ],
+    "error": {
+      "mentions": [
+        "Line 3",
+        "?column?"
+      ]
+    }
+  }
+}

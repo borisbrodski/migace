@@ -43,20 +43,23 @@ How the script reaches its behaviour with an adapter that has no logic. **[direc
 
 ### The format of the script
 
-The script is a text file with LF line endings. Lines that start with `-- @migace` are marker lines; they separate statements. Every other line belongs to the statement of the marker above it. **[direction]**, fixed by the client contract.
+The script is a text file with LF line endings that `psql` runs, since [M7.21](../specs/m7-21-a-script-that-psql-runs.md): **[decided]** by the owner on 28 December 2026, a database administrator can run a release with `psql` and no tool of MIG-Ace. A statement ends with a line that holds `;` alone, and the lines that decide what is sent are those of `psql`. A runner reads the file line by line and needs to know nothing of SQL. Fixed by the client contract, `clients/contract/README.md`.
 
 | Line | Meaning |
 |---|---|
-| `-- @migace script format=1` | The first line. It names the version of this format. A runner refuses a version it does not know. |
-| `-- @migace statement` | The lines up to the next marker are one statement. The runner sends it. |
-| `-- @migace guard` | The lines up to the next marker are a query that returns one value. The statement that follows is sent only if the value is true. |
-| `-- @migace statement outside-transaction` | A statement that the database refuses inside a transaction. A runner with autocommit sends it like any other. |
-| `-- @migace finally` | The statements after it are sent also after an error. They set the session back: its search path and limits, the lock, the functions and the settings of the run. |
-| `… label="<text>"` | Says what the statement belongs to. A runner puts it in front of the message of an error of that statement. |
+| `-- @migace script format=3` | The first line. It names the version of this format. A runner refuses a version it does not know, also the formats 1 and 2, which had marker lines of MIG-Ace. |
+| `\set ON_ERROR_STOP on`, `\set AUTOCOMMIT on` | What `psql` needs to run the script as a runner does: it stops at the first error, and every statement is a transaction of its own. |
+| a line that holds `;` alone | Ends a statement. |
+| a line that holds `\gset` alone | Ends a query whose one row becomes variables, one for each column. |
+| `\if :migace_guard` … `\endif` | The statement between them is sent when the query before it answered true. Together with that query this is a guard: before a statement that the database refuses inside a transaction. |
+| `\set migace_veto false`, `\if :migace_veto` … `\endif` | The statements that take the mark of the phase `finish` back. `psql` never sends them; a runner with a caller asks its caller there. |
+| `-- @migace label="<text>"` | Says what the next statement belongs to. A runner puts it in front of the message of an error of that statement. A comment for `psql`. |
+| `-- @migace finally` | The statements after it are sent by a runner also after an error. They set the session back: its search path and limits, the lock, the functions and the settings of the run. `psql` ends at the first error, and its session with it. |
+| `-- @migace stored-fingerprint <query>` | The query of the first check of a runner. A comment for `psql`. |
 
-- Parameters of a run are session settings `migace.<name>`. The runner sets them before the first statement. `migace.schema` is the schema of the migration.
-- The script contains nothing that only one client understands.
-- No text of a snippet can be taken for a marker line. A statement of a part is a text literal inside a call of a function of the script; a quote in it is doubled. A part with a line that starts with `-- @migace` is rejected when the script is written.
+- Parameters of a run are session settings `migace.<name>`, and `migace.parameters` lists their names. A runner sets them before the first statement; an administrator with `psql` gives them with `PGOPTIONS` or with `set`. The script refuses a name it does not know, a name of the list without a value, and a parameter with a value that the list does not name. `migace.schema` is the schema of the migration.
+- The script contains nothing that only one client understands, beside the two last lines of the table.
+- No text of a snippet can be taken for a line of the script. A statement of a part is a text literal inside a call of a function of the script; a quote in it is doubled, and a text with a line that holds `;` alone or starts with a backslash is written with escapes, on one line. The one statement that stands in the script as it is, `create index concurrently`, is read as `psql` would read it when the script is written, and refused when `psql` would not take it for one statement.
 
 Parameters of a run. Their names are provisional. **[direction]**
 
@@ -166,7 +169,7 @@ The application compares its expected fingerprint with the one stored by the las
 
 **The state of the last run** ([M9.2](../specs/m9-2-start-check-for-java.md)). The script writes it into the meta table under the key `run`: `running` when the run starts, `running: <snippet>, part <part>` when a try of a part starts, and at the end `done` or `failed`, the second with `: <snippet>, part <part>` when a part or a replaceable object failed. A run that ended in the middle stays `running`. So an application that may read the meta table alone knows a failed run. **[decided]** that the script writes the state there; the form of the value is **[direction]**. The first check of a launcher gives no fingerprint when the state is not `done`: after a failed run of the same script the script is sent again. The format of the ledger stays 4: the key is a new row, and a ledger without it is judged by its fingerprint alone.
 
-**The state of the phases** ([M7.8](../specs/m7-8-phases-in-the-script.md)). A script of a project with `ha.enabled` knows the parameter `phase` and has the script format 2. It writes into the meta table:
+**The state of the phases** ([M7.8](../specs/m7-8-phases-in-the-script.md)). A script of a project with `ha.enabled` knows the parameter `phase`. It writes into the meta table:
 
 | Key | Value | Written |
 |---|---|---|

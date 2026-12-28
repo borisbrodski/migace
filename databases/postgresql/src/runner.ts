@@ -23,9 +23,9 @@ export interface RunOptions {
     /** Sends the script also to a database that has run it. */
     always?: boolean;
     /**
-     * Asked when the run comes to a statement with the attribute \`veto\`, which takes back what the run did before it.
-     * A text refuses to go on and is the reason: the runner sends that statement and ends with an error that carries
-     * the reason. Nothing agrees: the statement is not sent, and the run goes on. Without this option nobody is asked.
+     * Asked when the run comes to the line \`\if :migace_veto\`, whose statements take back what the run did before
+     * them. A text refuses to go on and is the reason: the runner sends those statements and ends with an error that
+     * carries the reason. Nothing agrees: they are not sent, and the run goes on. Without this option nobody is asked.
      */
     veto?: () => Promise<string | undefined>;
 }
@@ -39,21 +39,26 @@ export class ScriptFailed extends Error {
 /** The text is no script that this runner can read. Nothing was sent. */
 export class ScriptRefused extends Error { }
 
-/** The formats of a script that this runner reads. A script with phases has the format 2: it has a statement with the attribute \`veto\`. */
-const SCRIPT_FORMATS = [1, 2];
-/** A marker line. The line with the fingerprint of the script is none: a runner does not read it. */
-const MARKER = /^-- @migace (?!fingerprint )(\S+)(.*)$/;
+/** The format of a script that this runner reads: the statements end as psql needs it, and the control lines are those of psql. */
+const SCRIPT_FORMAT = 3;
+/** The variable of the line `\if :migace_veto`: a runner with a caller asks the caller in place of reading it. */
+const VETO = 'migace_veto';
 
-interface Statement {
-    sql: string;
-    /** A query that says whether the statement runs. */
-    guard?: string;
-    /** Says what the statement belongs to, for the message of an error. */
-    label?: string;
-    /** The line of the marker in the script. */
-    line: number;
-    /** The statement takes back what the run did before it. It is sent only when the caller refuses to go on. */
-    veto?: boolean;
+/** One line of a script that a runner acts on. `line` is its line in the script, or that of the first line of a statement. */
+type Item =
+    | { kind: 'statement' | 'gset', sql: string, label?: string, line: number }
+    | { kind: 'set', name: string, value: string, line: number }
+    | { kind: 'if' | 'elif', word: string, line: number }
+    | { kind: 'else' | 'endif', line: number };
+
+/** An `\if` that is open while a script runs. */
+interface Branch {
+    /** The statements of the branch that is read now are sent. */
+    now: boolean;
+    /** A branch of this `\if` was taken, or the `\if` stands inside a branch that is not: no later branch is. */
+    taken: boolean;
+    /** The caller refused to go on at this `\if`, with this reason. */
+    refused?: string;
 }
 
 export async function runScript(script: string, execute: Execute, options: RunOptions = {}): Promise<void> {
@@ -75,25 +80,106 @@ export async function runScript(script: string, execute: Execute, options: RunOp
             throw failed;
         }
     };
-    const sendStatement = async (statement: Statement) => {
-        if (statement.veto) {
-            await askTheCaller(statement);
-        } else if (statement.guard === undefined || guardSays(await send(statement.guard, statement.label), statement)) {
-            await send(statement.sql, statement.label);
-        }
-    };
-    /** A statement that takes back: without a caller to ask, neither it nor its guard is sent. A caller is asked when the guard says that the run is at the point. */
-    const askTheCaller = async (statement: Statement) => {
-        if (options.veto === undefined || (statement.guard !== undefined && !guardSays(await send(statement.guard, statement.label), statement))) {
-            return;
-        }
-        const reason = await options.veto();
-        if (reason !== undefined) {
-            await send(statement.sql, statement.label);
-            throw new ScriptFailed(reason);
-        }
-    };
     let firstError: unknown;
+    const variables = new Map<string, string>();
+    /** The value of the word of an `\if`: a variable, written `:name`, or the word itself. A variable without a value is an error: psql would go on as if it were false. */
+    const truth = (word: string, line: number): boolean => {
+        const value = word.startsWith(':') ? variables.get(word.slice(1)) : word;
+        if (value === undefined) {
+            throw new ScriptFailed(`Line ${line}: \\if ${word} has no value.`);
+        }
+        const read = psqlBoolean(value);
+        if (read === undefined) {
+            throw new ScriptFailed(`Line ${line}: the word of this \\if is "${value}", which is neither true nor false.`);
+        }
+        return read;
+    };
+    /** Sends the items in order, as psql would, and asks the caller at the line of the veto. */
+    const sendItems = async (items: Item[], afterAnError: boolean) => {
+        const open: Branch[] = [];
+        for (const item of items) {
+            try {
+                await sendItem(item, open, afterAnError);
+            } catch (error) {
+                if (!afterAnError) {
+                    throw error;
+                }
+                firstError ??= error;
+            }
+        }
+    };
+    /** The hook of the caller is for the statements of the run itself, not for those that put the session back. */
+    const sendItem = async (item: Item, open: Branch[], puttingBack: boolean) => {
+        const sending = open.every(branch => branch.now);
+        const top = open[open.length - 1];
+        switch (item.kind) {
+            case 'if': {
+                if (!sending) {
+                    open.push({ now: false, taken: true });
+                    return;
+                }
+                const branch: Branch = { now: false, taken: false };
+                open.push(branch);
+                // The lines of the veto: without a caller the script's own value stands, and that is false.
+                if (item.word === `:${VETO}` && options.veto !== undefined) {
+                    branch.refused = await options.veto();
+                    branch.now = branch.taken = branch.refused !== undefined;
+                } else {
+                    branch.now = branch.taken = truth(item.word, item.line);
+                }
+                return;
+            }
+            case 'elif': {
+                const asked = !top.taken;
+                top.now = false;
+                top.now = asked && truth(item.word, item.line);
+                top.taken ||= top.now;
+                return;
+            }
+            case 'else':
+                top.now = !top.taken;
+                top.taken = true;
+                return;
+            case 'endif':
+                open.pop();
+                if (top.refused !== undefined) {
+                    throw new ScriptFailed(top.refused);
+                }
+                return;
+            case 'set':
+                if (sending) {
+                    variables.set(item.name, item.value);
+                }
+                return;
+            case 'statement':
+                if (sending) {
+                    await (puttingBack ? undefined : options.beforeStatement?.(item.label));
+                    await send(item.sql, item.label);
+                }
+                return;
+            case 'gset':
+                if (sending) {
+                    await (puttingBack ? undefined : options.beforeStatement?.(item.label));
+                    setVariables(await send(item.sql, item.label), item.line);
+                }
+        }
+    };
+    /** What `\gset` does: the one row of the answer becomes variables, one for each column. A column without a value takes the value of its variable away. */
+    const setVariables = (rows: Array<Record<string, unknown>>, line: number) => {
+        if (rows.length !== 1) {
+            throw new ScriptFailed(`Line ${line}: the query before \\gset returned ${rows.length === 0 ? 'no row' : 'more than one row'}.`);
+        }
+        for (const [column, value] of Object.entries(rows[0])) {
+            if (!/^\w+$/.test(column)) {
+                throw new ScriptFailed(`Line ${line}: the column "${column}" of the query before \\gset is no name of a variable.`);
+            }
+            if (value === null || value === undefined) {
+                variables.delete(column);
+            } else {
+                variables.set(column, String(value));
+            }
+        }
+    };
     try {
         for (const [name, value] of parameters) {
             await send(`select set_config('migace.${name}', '${value.replace(/'/g, "''")}', false)`);
@@ -110,23 +196,14 @@ export async function runScript(script: string, execute: Execute, options: RunOp
                 ? `The phase start of this script has run on this database: ${expected}. The phase finish is a run of its own.`
                 : `The database is up to date: ${expected}.`);
         } else {
-            for (const statement of statements) {
-                await options.beforeStatement?.(statement.label);
-                await sendStatement(statement);
-            }
+            await sendItems(statements, false);
             await options.afterStatements?.();
         }
     } catch (error) {
         firstError = error;
     }
     // The statements after "-- @migace finally" are sent in any case. An error among them never hides the first one.
-    for (const statement of finallyStatements) {
-        try {
-            await sendStatement(statement);
-        } catch (error) {
-            firstError ??= error;
-        }
-    }
+    await sendItems(finallyStatements, true);
     if (firstError !== undefined) {
         throw firstError;
     }
@@ -173,79 +250,142 @@ function fingerprintOfFile(text: string, script: string): string {
     return file.fingerprint;
 }
 
-/** A guard answers with one row that holds true or false. Any other answer is an error: the runner does not guess. */
-function guardSays(rows: Array<Record<string, unknown>>, statement: Statement): boolean {
-    const value = rows.length === 1 ? Object.values(rows[0])[0] : undefined;
-    if (value === true || value === false) {
-        return value;
-    }
-    const answer = rows.length === 0 ? 'no row' : rows.length > 1 ? 'more than one row' : 'a row without true or false';
-    throw new ScriptFailed(`The guard before the statement at line ${statement.line} returned ${answer}.`);
+/** The statements of a script and its queries before `\gset`, in the order of the script, as a runner would send them if every `\if` held. */
+export function statementsOfScript(script: string): Array<{ sql: string, label?: string, line: number }> {
+    const { statements, finallyStatements } = readScript(script);
+    return [...statements, ...finallyStatements].flatMap(item => (item.kind === 'statement' || item.kind === 'gset' ? [{ sql: item.sql, line: item.line, ...(item.label !== undefined ? { label: item.label } : {}) }] : []));
 }
 
-const guardWithoutStatement = (line: number) => new ScriptRefused(`Line ${line}: this guard is not followed by a statement.`);
+/**
+ * A word as psql reads it for an `\if`, without regard to case: `true`, `false`, `yes`, `no` and every start of one of
+ * them, `on`, `off` and `of`, `1` and `0`. Nothing for every other word; the letter `o` alone could be `on` or `off`.
+ */
+export function psqlBoolean(word: string): boolean | undefined {
+    const lower = word.toLowerCase();
+    if (lower === '') {
+        return undefined;
+    }
+    if ('true'.startsWith(lower) || 'yes'.startsWith(lower) || lower === 'on' || lower === '1') {
+        return true;
+    }
+    if ('false'.startsWith(lower) || 'no'.startsWith(lower) || lower === 'of' || lower === 'off' || lower === '0') {
+        return false;
+    }
+    return undefined;
+}
 
-/** Reads the statements of a script. Nothing is sent before the whole script was read without a problem. */
-function readScript(script: string): { statements: Statement[], finallyStatements: Statement[], storedFingerprint?: string } {
+const INFORMATION = '-- @migace ';
+const CONTROL_LINES = '\\if, \\elif, \\else, \\endif, \\gset and \\set';
+
+/**
+ * Reads the lines of a script. Nothing is sent before the whole script was read without a problem.
+ *
+ * Between two statements a line is empty, a line of psql, a line of information (`-- @migace …`), or the first line
+ * of a statement. A statement ends with a line that holds `;` alone, a query that sets variables with `\gset` alone.
+ */
+function readScript(script: string): { statements: Item[], finallyStatements: Item[], storedFingerprint?: string } {
     const lines = script.replace(/\r\n/g, '\n').split('\n');
     const format = /^-- @migace script format=(\d+)$/.exec(lines[0] ?? '');
     if (!format) {
         throw new ScriptRefused('This is no migration script: its first line is not "-- @migace script format=…".');
     }
-    if (!SCRIPT_FORMATS.includes(Number(format[1]))) {
-        throw new ScriptRefused(`This runner reads the script formats ${SCRIPT_FORMATS.join(' and ')}. The script has the format ${format[1]}.`);
+    if (Number(format[1]) !== SCRIPT_FORMAT) {
+        throw new ScriptRefused(`This runner reads the script format ${SCRIPT_FORMAT}. The script has the format ${format[1]}.`);
     }
-    const statements: Statement[] = [];
+    const items: Item[] = [];
+    /** The lines of the \if that are open, with whether each has had its \else. */
+    const open: Array<{ line: number, hadElse: boolean }> = [];
     let finallyAt: number | undefined;
-    let current: { kind: 'statement' | 'guard' | 'stored-fingerprint', label?: string, veto: boolean, line: number, lines: string[] } | undefined;
-    let guard: string | undefined;
     let storedFingerprint: string | undefined;
-    const close = () => {
-        const sql = current?.lines.join('\n').trim() ?? '';
-        if (current?.kind === 'guard') {
-            guard = sql;
-        } else if (current?.kind === 'stored-fingerprint') {
-            storedFingerprint = sql;
-        } else if (current) {
-            statements.push({ sql, line: current.line, ...(guard !== undefined ? { guard } : {}), ...(current.label ? { label: current.label } : {}), ...(current.veto ? { veto: true } : {}) });
-            guard = undefined;
+    let label: string | undefined;
+    let statement: { line: number, lines: string[] } | undefined;
+    const end = (kind: 'statement' | 'gset') => {
+        if (statement) {
+            items.push({ kind, sql: statement.lines.join('\n').trim(), line: kind === 'gset' ? statement.line + statement.lines.length : statement.line, ...(label !== undefined ? { label } : {}) });
+        }
+        statement = undefined;
+        label = undefined;
+    };
+    const control = (line: string, lineNumber: number) => {
+        const [command, ...words] = line.trim().split(/\s+/);
+        const top = open[open.length - 1];
+        if (command === '\\if' || command === '\\elif') {
+            if (words.length !== 1) {
+                throw new ScriptRefused(`Line ${lineNumber}: ${command} takes one word.`);
+            }
+            if (command === '\\if') {
+                open.push({ line: lineNumber, hadElse: false });
+            } else if (top === undefined || top.hadElse) {
+                throw new ScriptRefused(`Line ${lineNumber}: \\elif without an \\if, or behind its \\else.`);
+            }
+            items.push({ kind: command === '\\if' ? 'if' : 'elif', word: words[0], line: lineNumber });
+        } else if (command === '\\else' && words.length === 0) {
+            if (top === undefined || top.hadElse) {
+                throw new ScriptRefused(`Line ${lineNumber}: \\else without an \\if, or a second one.`);
+            }
+            top.hadElse = true;
+            items.push({ kind: 'else', line: lineNumber });
+        } else if (command === '\\endif' && words.length === 0) {
+            if (open.pop() === undefined) {
+                throw new ScriptRefused(`Line ${lineNumber}: \\endif without an \\if.`);
+            }
+            items.push({ kind: 'endif', line: lineNumber });
+        } else if (command === '\\set') {
+            if (words.length !== 2 || !/^\w+$/.test(words[0])) {
+                throw new ScriptRefused(`Line ${lineNumber}: \\set takes a name and a value.`);
+            }
+            items.push({ kind: 'set', name: words[0], value: words[1], line: lineNumber });
+        } else if (command === '\\gset') {
+            throw new ScriptRefused(`Line ${lineNumber}: \\gset without a query before it.`);
+        } else {
+            throw new ScriptRefused(`Line ${lineNumber}: "${command}" is no line that a runner reads. A script has ${CONTROL_LINES}.`);
+        }
+    };
+    const information = (line: string, lineNumber: number) => {
+        const [, word, rest] = /^(\S+)\s*(.*)$/.exec(line.slice(INFORMATION.length)) ?? [];
+        const labelled = /^label="([^"]*)"$/.exec(line.slice(INFORMATION.length));
+        if (labelled) {
+            label = labelled[1];
+        } else if (word === 'finally' && rest === '') {
+            if (finallyAt !== undefined) {
+                throw new ScriptRefused(`Line ${lineNumber}: a second "-- @migace finally". A script has it at most once.`);
+            }
+            if (open.length > 0) {
+                throw new ScriptRefused(`Line ${lineNumber}: "-- @migace finally" inside the \\if of line ${open[open.length - 1].line}.`);
+            }
+            finallyAt = items.length;
+        } else if (word === 'stored-fingerprint' && rest !== '') {
+            if (storedFingerprint !== undefined) {
+                throw new ScriptRefused(`Line ${lineNumber}: a second "-- @migace stored-fingerprint". A script has it at most once.`);
+            }
+            storedFingerprint = rest;
+        } else {
+            throw new ScriptRefused(`Line ${lineNumber}: unknown line "-- @migace ${word ?? ''}".`);
         }
     };
     lines.slice(1).forEach((line, index) => {
         const lineNumber = index + 2;
-        const marker = MARKER.exec(line);
-        if (!marker) {
-            if (current) {
-                current.lines.push(line);
-            } else if (line.trim().length > 0) {
-                throw new ScriptRefused(`Line ${lineNumber}: text outside a statement.`);
+        if (statement) {
+            if (line === ';' || line === '\\gset') {
+                end(line === ';' ? 'statement' : 'gset');
+            } else if (line.startsWith('\\')) {
+                throw new ScriptRefused(`Line ${lineNumber}: "${line.trim().split(/\s+/)[0]}" inside the statement of line ${statement.line}. A line of a statement never starts with a backslash, and a statement ends with ";" or "\\gset" alone in a line.`);
+            } else {
+                statement.lines.push(line);
             }
-            return;
+        } else if (line.startsWith('\\')) {
+            control(line, lineNumber);
+        } else if (line.startsWith(INFORMATION)) {
+            information(line, lineNumber);
+        } else if (line.trim().length > 0) {
+            statement = { line: lineNumber, lines: [line] };
         }
-        const kind = marker[1];
-        if (kind !== 'statement' && kind !== 'guard' && kind !== 'finally' && kind !== 'stored-fingerprint') {
-            throw new ScriptRefused(`Line ${lineNumber}: unknown marker "${kind}".`);
-        }
-        if (current?.kind === 'guard' && kind !== 'statement') {
-            throw guardWithoutStatement(current.line);
-        }
-        close();
-        if (kind === 'stored-fingerprint' && storedFingerprint !== undefined) {
-            throw new ScriptRefused(`Line ${lineNumber}: a second "-- @migace stored-fingerprint". A script has it at most once.`);
-        }
-        if (kind === 'finally') {
-            if (finallyAt !== undefined) {
-                throw new ScriptRefused(`Line ${lineNumber}: a second "-- @migace finally". A script has it at most once.`);
-            }
-            finallyAt = statements.length;
-            current = undefined;
-            return;
-        }
-        current = { kind, label: /label="([^"]*)"/.exec(marker[2])?.[1], veto: kind === 'statement' && /(^|\s)veto(\s|$)/.test(marker[2].replace(/label="[^"]*"/, '')), line: lineNumber, lines: [] };
     });
-    if (current?.kind === 'guard') {
-        throw guardWithoutStatement(current.line);
+    if (statement) {
+        throw new ScriptRefused(`Line ${(statement as { line: number }).line}: this statement has no end, a line that holds ";" alone.`);
     }
-    close();
-    return { statements: statements.slice(0, finallyAt), finallyStatements: finallyAt === undefined ? [] : statements.slice(finallyAt), ...(storedFingerprint !== undefined ? { storedFingerprint } : {}) };
+    if (open.length > 0) {
+        throw new ScriptRefused(`Line ${open[open.length - 1].line}: this \\if has no \\endif.`);
+    }
+    return { statements: items.slice(0, finallyAt), finallyStatements: finallyAt === undefined ? [] : items.slice(finallyAt), ...(storedFingerprint !== undefined ? { storedFingerprint } : {}) };
 }

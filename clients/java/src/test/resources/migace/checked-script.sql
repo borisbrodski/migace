@@ -1,5 +1,4 @@
--- @migace script format=1
--- @migace stored-fingerprint
-select 'stored'
--- @migace statement
+-- @migace script format=3
+-- @migace stored-fingerprint select 'stored'
 select 1
+;

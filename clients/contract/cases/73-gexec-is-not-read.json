@@ -1,0 +1,14 @@
+{
+  "description": "A line of psql that ends a query in another way than \"\\gset\" is refused like every other unknown line.",
+  "script": "-- @migace script format=3\nselect 'select 1'\n\\gexec\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "Line 3",
+        "\\gexec"
+      ]
+    }
+  }
+}

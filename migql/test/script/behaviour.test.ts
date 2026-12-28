@@ -5,7 +5,7 @@ import { fingerprint } from '@openbrod/migace-core';
 import { fingerprintOf, LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@openbrod/migace-postgresql';
 import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { projectWith } from '../plan/project-folder.js';
-import { BOOKSHOP_MIGRATIONS, createScriptDatabase, planOf, scriptOf, scriptWith } from './support.js';
+import { BOOKSHOP_MIGRATIONS, createScriptDatabase, FINALLY, mainAndLast, planOf, scriptOf, scriptWith } from './support.js';
 
 const { bare, bookshop, bookshopWithLedger, empty, run, runFailing, rows, exec, model, schema, session, sessionState } = createScriptDatabase();
 
@@ -68,8 +68,8 @@ describe('The ledger', () => {
         expect(await locks()).toEqual([{ held: 0 }]);
 
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from customer', '  - q:', '      do: delete from no_such_table'] });
-        const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace (?!fingerprint ).*$/m).slice(1).map(text => text.trim()));
-        await session(`select set_config('migace.schema', '${schema()}', false), set_config('migace.extra_schemas', '', false)`);
+        const [main, last] = mainAndLast(script);
+        await session(`select set_config('migace.parameters', 'schema', false), set_config('migace.schema', '${schema()}', false), set_config('migace.extra_schemas', '', false)`);
         for (const statement of main.slice(0, -1)) {
             await session(statement);
         }
@@ -241,6 +241,41 @@ describe('Limits', () => {
         const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), lock_timout: '1s' });
 
         expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install.');
+        expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);
+        // The end of the script takes away what the list named, also a name that the script does not know: the next run in this session does not meet it.
+        expect(await session("select current_setting('migace.lock_timout', true) as left_behind")).toEqual([{ left_behind: '' }]);
+    });
+
+    // M7.21-AC-04: an administrator sets the parameters by hand, as settings of the session, and a mistyped name is found in each of its two places.
+    test('a parameter that has a value and that the list of the parameters does not name stops the run: a value by hand alone is never taken, and never ignored', async () => {
+        await bookshop();
+        const [main, last] = mainAndLast(await scriptWith(DELETE));
+        // What an administrator gives to psql, with two names forgotten in the list.
+        await session(`select set_config('migace.parameters', 'schema', false), set_config('migace.schema', '${schema()}', false),
+            set_config('migace.install', 'yes', false), set_config('migace.lock_timeout', '1s', false)`);
+
+        let error: string | undefined;
+        for (const statement of main) {
+            error ??= await session(statement).then(() => undefined, (failure: Error) => failure.message);
+        }
+        for (const statement of last) {
+            await session(statement);
+        }
+
+        expect(error).toBe('The settings migace.lock_timeout and migace.install have a value, and migace.parameters does not name them. A run takes the parameters that migace.parameters names, ' +
+            'separated by commas: add lock_timeout and install there, or take the values away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".');
+        expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);
+        // The run gave the session back as it was, and its parameters are gone: the next run is one without them.
+        expect(await run(await scriptWith(DELETE))).toEqual(['20260302-0900-a, part p: done', 'Done: 1 step ran.']);
+    });
+
+    // M7.21-AC-04
+    test('a parameter that the list names and that has no value stops the run: the name of its setting may be mistyped', async () => {
+        await bookshop();
+
+        const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), lock_timeout: '' });
+
+        expect(error).toBe('The parameter lock_timeout is named in migace.parameters, and the setting migace.lock_timeout has no value. Give it one, or take the name out of migace.parameters.');
         expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);
     });
 
@@ -552,8 +587,8 @@ describe('Conditions on parts', () => {
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - mandatory:', '      when: not exists (select 1 from customer where id = 99)',
             '      column-set-not-null: { table: customer, column: mail }'] });
         // The first step is done, then the session ends; as a lost connection leaves it.
-        const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace (?!fingerprint ).*$/m).slice(1).map(text => text.trim()));
-        await session(`select set_config('migace.schema', '${schema()}', false)`);
+        const [main, last] = mainAndLast(script);
+        await session(`select set_config('migace.parameters', 'schema', false), set_config('migace.schema', '${schema()}', false)`);
         const secondStep = main.findIndex(text => text.startsWith('select pg_temp.migace_begin(') && /, 2, 4,/.test(text));
         for (const statement of [...main.slice(0, secondStep), ...last]) {
             await session(statement);
@@ -627,8 +662,8 @@ describe('Conditions', () => {
         await bookshop(CUSTOMERS);
         // "ran" names only parts that run before, so the script never asks this during a run. The function of the script is asked directly.
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - mandatory:', '      column-set-not-null: { table: customer, column: mail }'] });
-        const [main, last] = script.split(/^-- @migace finally$/m).map(part => part.split(/^-- @migace (?!fingerprint ).*$/m).slice(1).map(text => text.trim()));
-        await session(`select set_config('migace.schema', '${schema()}', false)`);
+        const [main, last] = mainAndLast(script);
+        await session(`select set_config('migace.parameters', 'schema', false), set_config('migace.schema', '${schema()}', false)`);
         for (const statement of main.slice(0, main.findIndex(text => text.startsWith('select pg_temp.migace_begin(')))) {
             await session(statement);
         }
@@ -721,8 +756,9 @@ describe('A statement outside a transaction', () => {
         await bookshop(CUSTOMERS);
         const script = await scriptWith(INDEX);
 
-        expect(script).toContain(`-- @migace guard\n-- part index\n--   ${ADMINISTRATOR_TEXTS['create-index']}\nselect pg_temp.migace_begin(`);
-        expect(script).toContain('-- @migace statement outside-transaction label="20260302-0900-a, part index"\ncreate unique index concurrently ux_customer_name on customer (name)\n');
+        // M7.21-AC-02: the guard is a query whose answer psql keeps, and an \if around the statement.
+        expect(script).toContain(`-- @migace label="20260302-0900-a, part index"\n-- part index\n--   ${ADMINISTRATOR_TEXTS['create-index']}\nselect pg_temp.migace_begin(`);
+        expect(script).toContain(' as migace_guard\n\\gset\n\\if :migace_guard\n-- @migace label="20260302-0900-a, part index"\ncreate unique index concurrently ux_customer_name on customer (name)\n;\n\\endif\n');
         expect(await run(script)).toEqual(['20260302-0900-a, part index: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.']);
         expect(await states()).toEqual(['index 1/1 done', 'after 1/1 done']);
         expect(await run(script)).toEqual(['20260302-0900-a, part index: already done', '20260302-0900-a, part after: already done', 'Nothing to do.']);
@@ -774,11 +810,33 @@ describe('Hostile text in a snippet', () => {
         expect(writeScript(plan)).toContain('label="install, schema/10-a\'b.sql:1"');
     });
 
-    test('a line that looks like a marker of the script is rejected when the script is written', async () => {
-        const plan = await planOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      native:', '        postgresql: |', '          select 1', '          -- @migace statement', '          + 2'] }));
+    // M7.21-AC-05
+    test('no line of a text can be taken for a line of the script: the text arrives in the rows as written', async () => {
+        await bookshop(CUSTOMERS);
+        const text = ['first', '\\if :migace_guard', ';', '\\gset', '-- @migace finally', "it's \\ the last"];
+        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      native:', '        postgresql: |', "          update customer set name = 'first",
+            ...text.slice(1, -1).map(line => `          ${line}`), "          it''s \\ the last' where id = 1"] });
+
+        // What the script would read as a line of its own stands in no line of it: the text is written with escapes, on one line.
+        expect(script.split('\n').filter(line => line.startsWith('\\')).every(line => /^\\(set [A-Z_]+ on|gset|if :migace_guard|endif)$/.test(line))).toBe(true);
+        expect(script.split('\n').filter(line => line === FINALLY)).toHaveLength(1);
+        expect(await run(script)).toEqual(['20260302-0900-a, part p: done', 'Done: 1 step ran.']);
+        expect(await rows('select name from customer where id = 1')).toEqual([{ name: text.join('\n') }]);
+    });
+
+    // M7.21-AC-02: the one kind of statement that stands in the script as it is, because the database refuses it inside a function.
+    test.each([
+        ["create index concurrently ix_a on customer (name) where name <> 'a\n;\nb'", 'a line holds ";" alone, which ends a statement of the script'],
+        ["create index concurrently ix_a on customer (name) where name <> 'a\n\\gset\nb'", 'a line starts with a backslash, which is a line of psql in the script'],
+        ['create index concurrently ix_a on customer ((tags[1:PORT]))', 'psql would put the value of its variable PORT in the place of ":PORT"'],
+        ['create index concurrently ix_a on customer (name); drop table customer', 'a ";" outside a text ends a statement in psql: the text holds more than one statement'],
+        ['-- @migace finally\ncreate index concurrently ix_a on customer (name)', 'its first line starts with "-- @migace", which is a line of the script itself'],
+    ])('a statement outside a transaction that psql would read in another way is refused when the script is written: %j', async (sql, problem) => {
+        const plan = await planOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: create index concurrently ix_a on customer (name)'] }));
+        plan.snippets[0].parts[0].steps[0].sql = sql;
 
         expect(() => writeScript(plan)).toThrow(ScriptError);
-        expect(() => writeScript(plan)).toThrow('20260302-0900-a, part p: a line starts with "-- @migace". The script uses such lines to separate statements. Change the line.');
+        expect(() => writeScript(plan)).toThrow(`20260302-0900-a, part p: ${problem}. The script is a file that psql runs, and this statement cannot stand in it as it is. Write it another way.`);
     });
 
     test('the prefix of the ledger is a plain name', async () => {

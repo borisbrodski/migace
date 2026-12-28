@@ -1,0 +1,28 @@
+{
+  "description": "Of an \"\\if\" with \"\\elif\" and \"\\else\", the first branch that holds is taken, and no other.",
+  "script": "-- @migace script format=3\nselect a, b, c from run\n\\gset\n\\if :a\nselect 1\n;\n\\elif :b\nselect 2\n;\n\\elif :c\nselect 3\n;\n\\else\nselect 4\n;\n\\endif\nselect 5\n;\n",
+  "answers": [
+    {
+      "columns": [
+        "a",
+        "b",
+        "c"
+      ],
+      "rows": [
+        [
+          false,
+          true,
+          true
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select a, b, c from run",
+      "select 2",
+      "select 5"
+    ]
+  }
+}

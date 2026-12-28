@@ -1,19 +1,17 @@
--- @migace script format=1
--- @migace statement
+-- @migace script format=3
+\set ON_ERROR_STOP on
+\set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:dc09f909e29a897895aaf6dcaf68c2baccfda5a7ea1274cff742c38c609ae4b3
+-- @migace fingerprint s1:c5e4029f04e5404c2fe2249b77048439ae9585f58019bfe9b0d176c0dd97179e
 $migace_fingerprint$, false)
--- @migace stored-fingerprint
-select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint
-from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run
-where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
--- @migace statement
+;
+-- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
 select set_config('migace.session_search_path', current_setting('search_path'), false),
     set_config('migace.session_lock_timeout', current_setting('lock_timeout'), false),
     set_config('migace.session_statement_timeout', current_setting('statement_timeout'), false),
     set_config('migace.session_client_check', current_setting('client_connection_check_interval'), false),
     set_config('migace.session_saved', 'yes', false)
--- @migace statement
+;
 do $migace$
 begin
     perform set_config('client_connection_check_interval', '1s', false);
@@ -21,32 +19,48 @@ exception when others then
     null;
 end
 $migace$
--- @migace statement
+;
 do $migace$
 declare
+    v_named text[];
     v_unknown text;
+    v_unnamed text[];
+    v_empty text;
 begin
-    select string_agg(format('"%s"', trim(name)), ', ') into v_unknown
-    from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name
-    where trim(name) <> '' and trim(name) <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install']::text[]);
+    select coalesce(array_agg(trim(name)), '{}') into v_named
+    from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) <> '';
+    select string_agg(format('"%s"', name), ', ') into v_unknown from unnest(v_named) as name where name <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install']::text[]);
     if v_unknown is not null then
         raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install.', v_unknown;
     end if;
+    select array_agg(name order by position) into v_unnamed from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install']::text[]) with ordinality as known (name, position)
+    where coalesce(current_setting('migace.' || name, true), '') <> '' and name <> all (v_named);
+    if cardinality(v_unnamed) = 1 then
+        raise exception 'The setting migace.% has a value, and migace.parameters does not name it. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the value away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".', v_unnamed[1], v_unnamed[1];
+    elsif v_unnamed is not null then
+        raise exception 'The settings % have a value, and migace.parameters does not name them. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the values away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".',
+            (select string_agg('migace.' || name, case when position = cardinality(v_unnamed) then ' and ' else ', ' end order by position) from unnest(v_unnamed) with ordinality as each (name, position)),
+            (select string_agg(name, case when position = cardinality(v_unnamed) then ' and ' else ', ' end order by position) from unnest(v_unnamed) with ordinality as each (name, position));
+    end if;
+    select name into v_empty from unnest(v_named) as name where coalesce(current_setting('migace.' || name, true), '') = '' limit 1;
+    if v_empty is not null then
+        raise exception 'The parameter % is named in migace.parameters, and the setting migace.% has no value. Give it one, or take the name out of migace.parameters.', v_empty, v_empty;
+    end if;
 end
 $migace$
--- @migace statement
+;
 select set_config('migace.run_schema', coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()), false)
--- @migace statement
+;
 select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', ' order by position)
     from unnest(array[current_setting('migace.run_schema')] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)
--- @migace statement
+;
 select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.gave_up', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false)
--- @migace statement
+;
 select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false), set_config('migace.routines', '["function refresh_order_total()","procedure cancel_open_orders(interval)"]', false)
--- @migace statement
+;
 do $migace$
 begin
     while not pg_try_advisory_lock((1296648001::bigint << 32) | quote_ident(current_setting('migace.run_schema'))::regnamespace::oid::bigint) loop
@@ -59,11 +73,11 @@ begin
     end loop;
 end
 $migace$
--- @migace statement
+;
 select set_config('lock_timeout', lock_limit, false), set_config('statement_timeout', statement_limit, false)
 from (select coalesce(nullif(current_setting('migace.lock_timeout', true), ''), '5s') as lock_limit,
     coalesce(nullif(current_setting('migace.statement_timeout', true), ''), '0') as statement_limit) as limits
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$do $migace$
@@ -201,7 +215,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 create or replace function pg_temp.migace_has_rows(p_table text) returns boolean language plpgsql as $migace$
 declare
     v_found boolean;
@@ -214,7 +228,7 @@ begin
     return v_found;
 end
 $migace$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_ran(p_uid text, p_names text[]) returns boolean language plpgsql as $migace$
@@ -225,7 +239,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 create or replace function pg_temp.migace_first_untrue(p_conditions text[]) returns integer language plpgsql as $migace$
 declare
     v_true boolean;
@@ -239,7 +253,7 @@ begin
     return 0;
 end
 $migace$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_log(p_event text, p_snippet text, p_part text, p_step integer, p_message text) returns void language plpgsql as $migace$
@@ -250,7 +264,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_record(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_state text, p_sql text, p_started timestamptz,
@@ -268,7 +282,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_running(p_snippet text, p_part text) returns void language plpgsql as $migace$
@@ -279,7 +293,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 create or replace function pg_temp.migace_start_try(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text) returns void language plpgsql as $migace$
 begin
     perform set_config('migace.try', pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'started', p_sql, clock_timestamp(),
@@ -288,7 +302,7 @@ begin
     perform pg_temp.migace_running(p_snippet, p_part);
 end
 $migace$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_end_try(p_state text, p_code text, p_message text, p_detail text, p_context text) returns void language plpgsql as $migace$
@@ -300,7 +314,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 create or replace function pg_temp.migace_fail(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_started timestamptz,
     p_code text, p_message text, p_detail text, p_context text) returns void language plpgsql as $migace$
 begin
@@ -316,7 +330,7 @@ begin
         case when current_setting('migace.part_doc') <> '' then chr(10) || 'About this part:' || chr(10) || current_setting('migace.part_doc') else '' end;
 end
 $migace$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_begin(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_when text[], p_when_text text[], p_before text[], p_before_text text[], p_cleanup text, p_former text[], p_doc text) returns boolean language plpgsql as $migace$
@@ -404,13 +418,13 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 create or replace function pg_temp.migace_setting(p_name text, p_default text) returns text language plpgsql as $migace$
 begin
     return coalesce(nullif(current_setting('migace.' || p_name, true), ''), p_default);
 end
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_blockers() returns text language plpgsql as $migace$
 declare
     v_blockers text;
@@ -427,7 +441,7 @@ begin
     return v_blockers;
 end
 $migace$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace procedure pg_temp.migace_batch(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_head text, p_tail text, p_table text, p_column text, p_key text, p_size integer,
@@ -527,11 +541,11 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 create or replace function pg_temp.migace_count(p_number bigint, p_thing text) returns text language sql immutable as $migace$
     select p_number || ' ' || p_thing || case when p_number = 1 then '' else 's' end
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_no_lock(p_label text, p_attempt integer, p_attempts integer, out o_message text, out o_detail text, out o_give_up boolean)
     language plpgsql as $migace$
 declare
@@ -561,7 +575,7 @@ begin
     end if;
 end
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_give_up(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_started timestamptz, p_message text, p_detail text) returns void language plpgsql as $migace$
 begin
     if current_setting('migace.try') <> '' then
@@ -576,7 +590,7 @@ begin
     raise notice '%, part %: STOPPED AT A LOCK: %', p_snippet, p_part, p_message;
 end
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_lock_attempt(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_started timestamptz, p_attempt integer, p_attempts integer)
     returns boolean language plpgsql as $migace$
 declare
@@ -600,7 +614,7 @@ begin
     return true;
 end
 $migace$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_step(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_after text[], p_after_text text[], p_stop text, p_columns text[],
@@ -667,7 +681,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 create or replace function pg_temp.migace_outside_end(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_after text[], p_after_text text[]) returns void language plpgsql as $migace$
 declare
     v_untrue integer;
@@ -693,7 +707,7 @@ begin
     end if;
 end
 $migace$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_retired(p_uid text, p_snippet text, p_part text, p_checksum text, p_reason text, p_former text[]) returns void language plpgsql as $migace$
@@ -711,7 +725,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_known(p_uid text, p_snippet text, p_known text[], p_parts text[]) returns void language plpgsql as $migace$
@@ -749,7 +763,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_snippet(p_uid text, p_name text, p_parts text[], p_retired text) returns void language plpgsql as $migace$
@@ -779,15 +793,15 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 create or replace function pg_temp.migace_qualified(p_name text) returns text language sql as $migace$
     select quote_ident(current_setting('migace.run_schema')) || '.' || quote_ident(p_name)
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_routine(p_name text, p_identity text) returns text language sql as $migace$
     select pg_temp.migace_qualified(p_name) || substr(p_identity, length(p_name) + 1)
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_object_exists(p_kind text, p_name text, p_identity text, p_table text) returns boolean language plpgsql as $migace$
 begin
     if p_kind = 'view' then
@@ -800,7 +814,7 @@ begin
         and p.prokind = case p_kind when 'procedure' then 'p' else 'f' end);
 end
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_grants(p_view oid) returns text language sql as $migace$
     -- The permissions on a view that others than its owner have, as statements that give them again.
     select string_agg(format('grant %s on %s to %s', a.privilege_type, pg_temp.migace_qualified(c.relname),
@@ -808,7 +822,7 @@ create or replace function pg_temp.migace_grants(p_view oid) returns text langua
     from pg_class c, aclexplode(c.relacl) a
     where c.oid = p_view and a.grantee <> c.relowner
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_give_back(p_grants text) returns void language plpgsql as $migace$
 declare
     v_grant text;
@@ -818,7 +832,7 @@ begin
     end loop;
 end
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_no_materialized(p_views oid[], p_what text) returns void language plpgsql as $migace$
 declare
     v_name text;
@@ -829,14 +843,14 @@ begin
     end if;
 end
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_routine_label(p_routine oid, p_qualified boolean) returns text language sql as $migace$
     -- A function or a procedure as the ledger and a statement name it: "function total_of(bigint)".
     select case p.prokind when 'p' then 'procedure ' else 'function ' end || case when p_qualified then pg_temp.migace_qualified(p.proname) else p.proname::text end
         || '(' || oidvectortypes(p.proargtypes) || ')'
     from pg_proc p where p.oid = p_routine
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_routine_grants(p_routine oid) returns text language sql as $migace$
     -- The permissions on a function or a procedure that differ from those of a new one, as statements that set them again.
     select string_agg(line, E'\n' order by position, line) from (
@@ -847,7 +861,7 @@ create or replace function pg_temp.migace_routine_grants(p_routine oid) returns 
         where p.oid = p_routine and a.grantee not in (0, p.proowner)
     ) as lines
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_using(p_relation oid, p_attnum integer) returns table (class oid, object oid) language sql as $migace$
     -- What PostgreSQL ties to a column, or without a column to a whole relation, and a run can take away and bring back:
     -- the views that use it, the functions and procedures whose body PostgreSQL knows (begin atomic, or return), and the
@@ -866,7 +880,7 @@ create or replace function pg_temp.migace_using(p_relation oid, p_attnum integer
     )
     select class, object from found where not top
 $migace$
--- @migace statement
+;
 create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
 declare
     v_column text;
@@ -887,7 +901,7 @@ begin
     perform pg_temp.migace_take_away(p_snippet, p_part, p_snippet || ', part ' || p_part, v_views, v_routines, 'uses a column that this part changes', 'a column that this part changes');
 end
 $migace$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_take_away(p_snippet text, p_part text, p_who text, p_views oid[], p_routines oid[], p_uses text, p_what text)
@@ -971,7 +985,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 create or replace function pg_temp.migace_replace_view(p_name text, p_sql text) returns void language plpgsql as $migace$
 declare
     v_target oid;
@@ -990,7 +1004,7 @@ begin
     perform pg_temp.migace_give_back(v_grants);
 end
 $migace$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_object(p_kind text, p_name text, p_identity text, p_table text, p_checksum text,
@@ -1080,7 +1094,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_dropped(p_kind text, p_identity text) returns void language plpgsql as $migace$
@@ -1093,7 +1107,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_objects_end(p_script text[]) returns void language plpgsql as $migace$
@@ -1179,7 +1193,7 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_finish() returns void language plpgsql as $migace$
@@ -1228,17 +1242,20 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement label="install, schema/101-generated.sql:3"
+;
+-- @migace label="install, schema/101-generated.sql:3"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:3ec98e8afa076b566f9cf093f5fb4174bb66ee40203ac87b08eb862bf9f7a561', 1, 7,
     'create sequence bookshop_seq start with 1 increment by 50',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/101-generated.sql:3"
+;
+-- @migace label="install, schema/101-generated.sql:3"
 select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:3ec98e8afa076b566f9cf093f5fb4174bb66ee40203ac87b08eb862bf9f7a561', 1, 7,
     'create sequence bookshop_seq start with 1 increment by 50',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/101-generated.sql:5"
+;
+-- @migace label="install, schema/101-generated.sql:5"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:65416e529e94d9140e3c10a4ba6ed85daea7f7cd85f8eaa1aa1befe9e258c348', 2, 7,
     'create table customer (
   id            bigint        not null,
@@ -1250,7 +1267,8 @@ select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:6541
 )',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/101-generated.sql:5"
+;
+-- @migace label="install, schema/101-generated.sql:5"
 select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:65416e529e94d9140e3c10a4ba6ed85daea7f7cd85f8eaa1aa1befe9e258c348', 2, 7,
     'create table customer (
   id            bigint        not null,
@@ -1262,7 +1280,8 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:65416
 )',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/101-generated.sql:14"
+;
+-- @migace label="install, schema/101-generated.sql:14"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:0f1ce1b37032e6d84c10fc2b5812fc0928f5efeefc015240b5f54f5c49152da7', 3, 7,
     'create table book (
   id          bigint        not null,
@@ -1275,7 +1294,8 @@ select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:0f1c
 )',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/101-generated.sql:14"
+;
+-- @migace label="install, schema/101-generated.sql:14"
 select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:0f1ce1b37032e6d84c10fc2b5812fc0928f5efeefc015240b5f54f5c49152da7', 3, 7,
     'create table book (
   id          bigint        not null,
@@ -1288,7 +1308,8 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:0f1ce
 )',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/101-generated.sql:24"
+;
+-- @migace label="install, schema/101-generated.sql:24"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:7da83c6df3b1d01fea1b8fb07481db121dbce0b0d3a54154dfd93c3dfc128af8', 4, 7,
     'create table order_status (
   id    bigint      not null,
@@ -1299,7 +1320,8 @@ select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:7da8
 )',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/101-generated.sql:24"
+;
+-- @migace label="install, schema/101-generated.sql:24"
 select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:7da83c6df3b1d01fea1b8fb07481db121dbce0b0d3a54154dfd93c3dfc128af8', 4, 7,
     'create table order_status (
   id    bigint      not null,
@@ -1310,7 +1332,8 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:7da83
 )',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/101-generated.sql:32"
+;
+-- @migace label="install, schema/101-generated.sql:32"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:6fa1ea4a1dd32cd6e3dcf4529fb14156c41c2f3c5f79ee61c893fcfb648c5cb5', 5, 7,
     'create table orders (
   id          bigint        not null,
@@ -1325,7 +1348,8 @@ select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:6fa1
 )',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/101-generated.sql:32"
+;
+-- @migace label="install, schema/101-generated.sql:32"
 select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:6fa1ea4a1dd32cd6e3dcf4529fb14156c41c2f3c5f79ee61c893fcfb648c5cb5', 5, 7,
     'create table orders (
   id          bigint        not null,
@@ -1340,7 +1364,8 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:6fa1e
 )',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/101-generated.sql:44"
+;
+-- @migace label="install, schema/101-generated.sql:44"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:c6a712e9c926f2a965178a9b32c3bf2ba5dd62496129ca01b08b4dfc0404cfee', 6, 7,
     'create table order_item (
   id          bigint        not null,
@@ -1352,7 +1377,8 @@ select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:c6a7
 )',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/101-generated.sql:44"
+;
+-- @migace label="install, schema/101-generated.sql:44"
 select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:c6a712e9c926f2a965178a9b32c3bf2ba5dd62496129ca01b08b4dfc0404cfee', 6, 7,
     'create table order_item (
   id          bigint        not null,
@@ -1364,7 +1390,8 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:c6a71
 )',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/101-generated.sql:53"
+;
+-- @migace label="install, schema/101-generated.sql:53"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:ce8aa344daf764ac3c0034e08019722e978febdbe03ec311240e08300981fd34', 7, 7,
     'create table review (
   id          bigint         not null,
@@ -1379,7 +1406,8 @@ select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:ce8a
 )',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/101-generated.sql:53"
+;
+-- @migace label="install, schema/101-generated.sql:53"
 select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:ce8aa344daf764ac3c0034e08019722e978febdbe03ec311240e08300981fd34', 7, 7,
     'create table review (
   id          bigint         not null,
@@ -1394,37 +1422,44 @@ select pg_temp.migace_step('@install', 'install', '101-generated.sql', 'v1:ce8aa
 )',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/102-indexes.sql:3"
+;
+-- @migace label="install, schema/102-indexes.sql:3"
 select pg_temp.migace_begin('@install', 'install', '102-indexes.sql', 'v1:586d93cd1ce70ca9ee97ed75b603de0157a030b77b974dd7373571f2f95da48c', 1, 2,
     'create index ix_orders_customer on orders (customer_id)',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/102-indexes.sql:3"
+;
+-- @migace label="install, schema/102-indexes.sql:3"
 select pg_temp.migace_step('@install', 'install', '102-indexes.sql', 'v1:586d93cd1ce70ca9ee97ed75b603de0157a030b77b974dd7373571f2f95da48c', 1, 2,
     'create index ix_orders_customer on orders (customer_id)',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/102-indexes.sql:4"
+;
+-- @migace label="install, schema/102-indexes.sql:4"
 select pg_temp.migace_begin('@install', 'install', '102-indexes.sql', 'v1:21fd67cf61890c5238869c510850097397693d270d642c0cd997f519632a2493', 2, 2,
     'create index ix_review_book on review (book_id)',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/102-indexes.sql:4"
+;
+-- @migace label="install, schema/102-indexes.sql:4"
 select pg_temp.migace_step('@install', 'install', '102-indexes.sql', 'v1:21fd67cf61890c5238869c510850097397693d270d642c0cd997f519632a2493', 2, 2,
     'create index ix_review_book on review (book_id)',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/103-search.sql:4"
+;
+-- @migace label="install, schema/103-search.sql:4"
 select pg_temp.migace_begin('@install', 'install', '103-search.sql', 'v1:174ac24282c6740463381a328a1dd1048c6b9cfaaa39e9d080466bfa6bdcd6cc', 1, 1,
     'create index ix_book_title_lower on book (lower(title))',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/103-search.sql:4"
+;
+-- @migace label="install, schema/103-search.sql:4"
 select pg_temp.migace_step('@install', 'install', '103-search.sql', 'v1:174ac24282c6740463381a328a1dd1048c6b9cfaaa39e9d080466bfa6bdcd6cc', 1, 1,
     'create index ix_book_title_lower on book (lower(title))',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="install, schema/130-reference-data.sql:1"
+;
+-- @migace label="install, schema/130-reference-data.sql:1"
 select pg_temp.migace_begin('@install', 'install', '130-reference-data.sql', 'v1:49e9b57c6897090f1b9e7fc480ed3fd9e000abcef3abb1ca2468c9669011b218', 1, 1,
     '-- Rows that a new database needs from the first day. The existing shops got them from the part add-statuses.
 insert into order_status (id, code, label) values
@@ -1435,7 +1470,8 @@ insert into order_status (id, code, label) values
   (5, ''UNKNOWN'',   ''Unknown'')',
     null::text[], null::text[], null::text[], null::text[],
     null, null::text[], null)
--- @migace statement label="install, schema/130-reference-data.sql:1"
+;
+-- @migace label="install, schema/130-reference-data.sql:1"
 select pg_temp.migace_step('@install', 'install', '130-reference-data.sql', 'v1:49e9b57c6897090f1b9e7fc480ed3fd9e000abcef3abb1ca2468c9669011b218', 1, 1,
     '-- Rows that a new database needs from the first day. The existing shops got them from the part add-statuses.
 insert into order_status (id, code, label) values
@@ -1446,11 +1482,12 @@ insert into order_status (id, code, label) values
   (5, ''UNKNOWN'',   ''Unknown'')',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement
+;
 -- snippet 20260302-0900-customer-loyalty
 --   Every customer gets a loyalty level
 select pg_temp.migace_known('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', array['add-column', 'fill-existing', 'make-mandatory']::text[], array['add-column', 'fill-existing', 'make-mandatory']::text[])
--- @migace statement label="20260302-0900-customer-loyalty, part add-column"
+;
+-- @migace label="20260302-0900-customer-loyalty, part add-column"
 -- part add-column
 --   Adds the column loyalty_level, empty.
 --   Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
@@ -1459,12 +1496,14 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Adds the column loyalty_level, empty.', 'Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.']::text[], chr(10)))
--- @migace statement label="20260302-0900-customer-loyalty, part add-column"
+;
+-- @migace label="20260302-0900-customer-loyalty, part add-column"
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'add-column', 'v1:46ef9d6135ed41c4c238eb2a06c0cc0c6536bc5066fac6747273dfeacc803ede', 1, 1,
     'alter table customer add column loyalty_level varchar(10)',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260302-0900-customer-loyalty, part fill-existing"
+;
+-- @migace label="20260302-0900-customer-loyalty, part fill-existing"
 -- part fill-existing
 --   Gives every customer the level BRONZE.
 --   Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.
@@ -1473,12 +1512,14 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Gives every customer the level BRONZE.', 'Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.']::text[], chr(10)))
--- @migace statement label="20260302-0900-customer-loyalty, part fill-existing"
+;
+-- @migace label="20260302-0900-customer-loyalty, part fill-existing"
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'fill-existing', 'v1:1c27a3e76c95b432f00ab60011ab94f0cb1aaa69c14bac8f72ff5ae94ac975c3', 1, 1,
     'update customer set loyalty_level = ''BRONZE''',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
+;
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 -- part make-mandatory
 --   Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.
 --   Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.
@@ -1487,51 +1528,59 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
--- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
+;
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 1, 4,
     'alter table customer add constraint customer_loyalty_level_not_null check (loyalty_level is not null) not valid',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
+;
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 2, 4,
     'alter table customer validate constraint customer_loyalty_level_not_null',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
--- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
+;
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 2, 4,
     'alter table customer validate constraint customer_loyalty_level_not_null',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
+;
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 3, 4,
     'alter table customer alter column loyalty_level set not null',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
--- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
+;
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 3, 4,
     'alter table customer alter column loyalty_level set not null',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
+;
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 4, 4,
     'alter table customer drop constraint customer_loyalty_level_not_null',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
--- @migace statement label="20260302-0900-customer-loyalty, part make-mandatory"
+;
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 4, 4,
     'alter table customer drop constraint customer_loyalty_level_not_null',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement
+;
 select pg_temp.migace_snippet('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', array['add-column', 'fill-existing', 'make-mandatory']::text[], null)
--- @migace statement
+;
 -- snippet 20260309-1400-review-table
 --   Customers can review books
 select pg_temp.migace_known('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[], array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[])
--- @migace statement label="20260309-1400-review-table, part create-table"
+;
+-- @migace label="20260309-1400-review-table, part create-table"
 -- part create-table
 --   Creates the empty table review.
 --   Creates a new, empty table; no existing table is locked or read, except for a short lock on a table that a foreign key refers to. After a failure the transaction is rolled back and the table does not exist.
@@ -1548,7 +1597,8 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Creates the empty table review.', 'Creates a new, empty table; no existing table is locked or read, except for a short lock on a table that a foreign key refers to. After a failure the transaction is rolled back and the table does not exist.']::text[], chr(10)))
--- @migace statement label="20260309-1400-review-table, part create-table"
+;
+-- @migace label="20260309-1400-review-table, part create-table"
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'create-table', 'v1:fcd7c809cf3dbcb166fd96c3e71e858789a4c159f6f7c2d5c1e6be0dfc24a1f1', 1, 1,
     'create table review (
     id bigint not null,
@@ -1561,7 +1611,8 @@ select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-t
 )',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260309-1400-review-table, part fk-book"
+;
+-- @migace label="20260309-1400-review-table, part fk-book"
 -- part fk-book
 --   Links every review to its book. The table review is new and has few rows, so the check is short.
 --   A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.
@@ -1570,12 +1621,14 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Links every review to its book. The table review is new and has few rows, so the check is short.', 'A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.']::text[], chr(10)))
--- @migace statement label="20260309-1400-review-table, part fk-book"
+;
+-- @migace label="20260309-1400-review-table, part fk-book"
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-book', 'v1:426a7335bcdb53e691a14f3286e4d9967b19e18ce0db61ee2aa23065fe90b4cb', 1, 1,
     'alter table review add constraint fk_review_book foreign key (book_id) references book',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260309-1400-review-table, part fk-customer"
+;
+-- @migace label="20260309-1400-review-table, part fk-customer"
 -- part fk-customer
 --   Links every review to its customer. The table review is new and has few rows, so the check is short.
 --   A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.
@@ -1584,12 +1637,14 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Links every review to its customer. The table review is new and has few rows, so the check is short.', 'A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.']::text[], chr(10)))
--- @migace statement label="20260309-1400-review-table, part fk-customer"
+;
+-- @migace label="20260309-1400-review-table, part fk-customer"
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'fk-customer', 'v1:1b3fe3a75f4fe3571e96f281094d7941e34a2ce72d354b1bd69164fb7c6d19db', 1, 1,
     'alter table review add constraint fk_review_customer foreign key (customer_id) references customer',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260309-1400-review-table, part index-book"
+;
+-- @migace label="20260309-1400-review-table, part index-book"
 -- part index-book
 --   Builds the index of the reviews of a book.
 --   Without `concurrently`, the index is built under a SHARE lock: the table can be read, but writes wait until the whole table is read and sorted. With `concurrently` writes go on; the table is read twice, and the statement runs outside a transaction. A failed concurrent build leaves an invalid index, which the next run drops before it tries again.
@@ -1598,18 +1653,20 @@ select pg_temp.migace_begin('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Builds the index of the reviews of a book.', 'Without `concurrently`, the index is built under a SHARE lock: the table can be read, but writes wait until the whole table is read and sorted. With `concurrently` writes go on; the table is read twice, and the statement runs outside a transaction. A failed concurrent build leaves an invalid index, which the next run drops before it tries again.']::text[], chr(10)))
--- @migace statement label="20260309-1400-review-table, part index-book"
+;
+-- @migace label="20260309-1400-review-table, part index-book"
 select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', 'index-book', 'v1:3e42da17ec5e0197b6dff7e9afed933fbc8347797c6faa71f30bd98066a1f1c2', 1, 1,
     'create index ix_review_book on review (book_id)',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement
+;
 select pg_temp.migace_snippet('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[], null)
--- @migace statement
+;
 -- snippet 20260401-0830-orders-customer-index
 --   The order list of a customer loads quickly
 select pg_temp.migace_known('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-orders-customer-index', array['index']::text[], array['index']::text[])
--- @migace guard
+;
+-- @migace label="20260401-0830-orders-customer-index, part index"
 -- part index
 --   Builds the index of the orders of a customer while orders stays readable and writable.
 --   Without `concurrently`, the index is built under a SHARE lock: the table can be read, but writes wait until the whole table is read and sorted. With `concurrently` writes go on; the table is read twice, and the statement runs outside a transaction. A failed concurrent build leaves an invalid index, which the next run drops before it tries again.
@@ -1617,19 +1674,23 @@ select pg_temp.migace_begin('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-orders-
     'create index concurrently ix_orders_customer on orders (customer_id)',
     null::text[], null::text[],
     null::text[], null::text[],
-    'drop index if exists ix_orders_customer', null::text[], array_to_string(array['Builds the index of the orders of a customer while orders stays readable and writable.', 'Without `concurrently`, the index is built under a SHARE lock: the table can be read, but writes wait until the whole table is read and sorted. With `concurrently` writes go on; the table is read twice, and the statement runs outside a transaction. A failed concurrent build leaves an invalid index, which the next run drops before it tries again.']::text[], chr(10)))
--- @migace statement outside-transaction label="20260401-0830-orders-customer-index, part index"
+    'drop index if exists ix_orders_customer', null::text[], array_to_string(array['Builds the index of the orders of a customer while orders stays readable and writable.', 'Without `concurrently`, the index is built under a SHARE lock: the table can be read, but writes wait until the whole table is read and sorted. With `concurrently` writes go on; the table is read twice, and the statement runs outside a transaction. A failed concurrent build leaves an invalid index, which the next run drops before it tries again.']::text[], chr(10))) as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260401-0830-orders-customer-index, part index"
 create index concurrently ix_orders_customer on orders (customer_id)
--- @migace statement
+;
+\endif
 select pg_temp.migace_outside_end('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-orders-customer-index', 'index', 'v1:09382d5a6d84ee88ce142912f0783f6ddbefc650942de79ac8c3f9df919511c9', 1, 1,
     null::text[], null::text[])
--- @migace statement
+;
 select pg_temp.migace_snippet('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-orders-customer-index', array['index']::text[], null)
--- @migace statement
+;
 -- snippet 20260518-1000-order-status
 --   The order status moves from free text into the table order_status
 select pg_temp.migace_known('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[], array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[])
--- @migace statement label="20260518-1000-order-status, part create-status-table"
+;
+-- @migace label="20260518-1000-order-status, part create-status-table"
 -- part create-status-table
 --   Creates the empty table order_status.
 --   Creates a new, empty table; no existing table is locked or read, except for a short lock on a table that a foreign key refers to. After a failure the transaction is rolled back and the table does not exist.
@@ -1644,7 +1705,8 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Creates the empty table order_status.', 'Creates a new, empty table; no existing table is locked or read, except for a short lock on a table that a foreign key refers to. After a failure the transaction is rolled back and the table does not exist.']::text[], chr(10)))
--- @migace statement label="20260518-1000-order-status, part create-status-table"
+;
+-- @migace label="20260518-1000-order-status, part create-status-table"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'create-status-table', 'v1:06fe85072a15b7e15bdc4e92adbaa04735da4cc57f3392b69722242f3d18cc36', 1, 1,
     'create table order_status (
     id bigint not null,
@@ -1655,7 +1717,8 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
 )',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260518-1000-order-status, part add-statuses"
+;
+-- @migace label="20260518-1000-order-status, part add-statuses"
 -- part add-statuses
 --   Inserts the five statuses into order_status.
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-statuses', 'v1:e2211f2711807c75301dd39fdf617336ca5364591f7663afc0dd520c9c5fafc7', 1, 1,
@@ -1668,7 +1731,8 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], 'Inserts the five statuses into order_status.')
--- @migace statement label="20260518-1000-order-status, part add-statuses"
+;
+-- @migace label="20260518-1000-order-status, part add-statuses"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-statuses', 'v1:e2211f2711807c75301dd39fdf617336ca5364591f7663afc0dd520c9c5fafc7', 1, 1,
     'insert into order_status (id, code, label) values
     (1, ''OPEN'', ''Open''),
@@ -1678,7 +1742,8 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     (5, ''UNKNOWN'', ''Unknown'')',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260518-1000-order-status, part add-status-id"
+;
+-- @migace label="20260518-1000-order-status, part add-status-id"
 -- part add-status-id
 --   Adds the column status_id to orders, empty.
 --   Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
@@ -1687,12 +1752,14 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Adds the column status_id to orders, empty.', 'Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.']::text[], chr(10)))
--- @migace statement label="20260518-1000-order-status, part add-status-id"
+;
+-- @migace label="20260518-1000-order-status, part add-status-id"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-status-id', 'v1:cf0b54d570650f5262478046c444ab8169c494aba5c99159afa302534f919d9b', 1, 1,
     'alter table orders add column status_id bigint',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260518-1000-order-status, part link-status"
+;
+-- @migace label="20260518-1000-order-status, part link-status"
 -- part link-status
 --   Sets status_id from the old text status, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.
 --   Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.
@@ -1701,13 +1768,15 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Sets status_id from the old text status, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.', 'Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.']::text[], chr(10)))
--- @migace statement outside-transaction label="20260518-1000-order-status, part link-status"
+;
+-- @migace label="20260518-1000-order-status, part link-status"
 call pg_temp.migace_batch('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'link-status', 'v1:8586bf7e6c8cb8f0052b9fd0f5565c980d3571d468c6b1e9224ed49ff50cd9e8', 1, 1,
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id is null',
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where ', ' and (o.status_id is null)',
     'orders', 'id', 'o.id', 20000,
     null::text[], null::text[])
--- @migace statement label="20260518-1000-order-status, part default-unknown"
+;
+-- @migace label="20260518-1000-order-status, part default-unknown"
 -- part default-unknown
 --   Gives the orders whose status is not known the status UNKNOWN. Fails if more than 1000 orders would change; then look at the old statuses first.
 --   Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.
@@ -1716,12 +1785,14 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Gives the orders whose status is not known the status UNKNOWN. Fails if more than 1000 orders would change; then look at the old statuses first.', 'Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.']::text[], chr(10)))
--- @migace statement label="20260518-1000-order-status, part default-unknown"
+;
+-- @migace label="20260518-1000-order-status, part default-unknown"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'default-unknown', 'v1:17a5ddc83b5f4318bb8da3e363e83afbee6940222bee8b02fcaaf6149df60a56', 1, 1,
     'update orders set status_id = (select id from order_status where code = ''UNKNOWN'') where status_id is null',
     array['not exists (select 1 from orders where (orders.status_id is not null) is not true)']::text[], array['all: orders.status_id is not null']::text[],
     null, null::text[], 0, 1000, 'at-least 0, at-most 1000')
--- @migace statement label="20260518-1000-order-status, part status-fk"
+;
+-- @migace label="20260518-1000-order-status, part status-fk"
 -- part status-fk
 --   Links every order to its status. Fails if an order points to no status.
 --   Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.
@@ -1730,23 +1801,27 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Links every order to its status. Fails if an order points to no status.', 'Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.']::text[], chr(10)))
--- @migace statement label="20260518-1000-order-status, part status-fk"
+;
+-- @migace label="20260518-1000-order-status, part status-fk"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 1, 2,
     'alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260518-1000-order-status, part status-fk"
+;
+-- @migace label="20260518-1000-order-status, part status-fk"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 2, 2,
     'alter table orders validate constraint fk_orders_status',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Links every order to its status. Fails if an order points to no status.', 'Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.']::text[], chr(10)))
--- @migace statement label="20260518-1000-order-status, part status-fk"
+;
+-- @migace label="20260518-1000-order-status, part status-fk"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 2, 2,
     'alter table orders validate constraint fk_orders_status',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260518-1000-order-status, part status-mandatory"
+;
+-- @migace label="20260518-1000-order-status, part status-mandatory"
 -- part status-mandatory
 --   Makes status_id mandatory.
 --   Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.
@@ -1755,51 +1830,59 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Makes status_id mandatory.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
--- @migace statement label="20260518-1000-order-status, part status-mandatory"
+;
+-- @migace label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 1, 4,
     'alter table orders add constraint orders_status_id_not_null check (status_id is not null) not valid',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260518-1000-order-status, part status-mandatory"
+;
+-- @migace label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 2, 4,
     'alter table orders validate constraint orders_status_id_not_null',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Makes status_id mandatory.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
--- @migace statement label="20260518-1000-order-status, part status-mandatory"
+;
+-- @migace label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 2, 4,
     'alter table orders validate constraint orders_status_id_not_null',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260518-1000-order-status, part status-mandatory"
+;
+-- @migace label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 3, 4,
     'alter table orders alter column status_id set not null',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Makes status_id mandatory.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
--- @migace statement label="20260518-1000-order-status, part status-mandatory"
+;
+-- @migace label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 3, 4,
     'alter table orders alter column status_id set not null',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260518-1000-order-status, part status-mandatory"
+;
+-- @migace label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 4, 4,
     'alter table orders drop constraint orders_status_id_not_null',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Makes status_id mandatory.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
--- @migace statement label="20260518-1000-order-status, part status-mandatory"
+;
+-- @migace label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 4, 4,
     'alter table orders drop constraint orders_status_id_not_null',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement
+;
 select pg_temp.migace_snippet('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[], null)
--- @migace statement
+;
 -- snippet 20260525-1100-orders-ship-by
 --   Every order gets a ship-by date, three days after its creation
 select pg_temp.migace_known('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', array['add-column', 'fill-ship-by']::text[], array['add-column', 'fill-ship-by']::text[])
--- @migace statement label="20260525-1100-orders-ship-by, part add-column"
+;
+-- @migace label="20260525-1100-orders-ship-by, part add-column"
 -- part add-column
 --   Adds the column ship_by to orders, empty.
 --   Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
@@ -1808,12 +1891,14 @@ select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Adds the column ship_by to orders, empty.', 'Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.']::text[], chr(10)))
--- @migace statement label="20260525-1100-orders-ship-by, part add-column"
+;
+-- @migace label="20260525-1100-orders-ship-by, part add-column"
 select pg_temp.migace_step('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'add-column', 'v1:a2ec6b440775e1a479b8abea2917334b27d88602f6a4f2c3af4963e2a01c03ec', 1, 1,
     'alter table orders add column ship_by date',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260525-1100-orders-ship-by, part fill-ship-by"
+;
+-- @migace label="20260525-1100-orders-ship-by, part fill-ship-by"
 -- part fill-ship-by
 --   Sets ship_by to three days after the order was created, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.
 --   Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.
@@ -1822,19 +1907,21 @@ select pg_temp.migace_begin('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Sets ship_by to three days after the order was created, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.', 'Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.']::text[], chr(10)))
--- @migace statement outside-transaction label="20260525-1100-orders-ship-by, part fill-ship-by"
+;
+-- @migace label="20260525-1100-orders-ship-by, part fill-ship-by"
 call pg_temp.migace_batch('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', 'fill-ship-by', 'v1:2927b2a35c2338d449df4b3190e7d49b315504e9101ce39f35238ac1f677e3b7', 1, 1,
     'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ship_by is null',
     'update orders set ship_by = cast(created_at as date) + make_interval(days => 3) where ', ' and (ship_by is null)',
     'orders', 'id', 'orders.id', 20000,
     array['not exists (select 1 from orders where (orders.ship_by is not null) is not true)']::text[], array['all: orders.ship_by is not null']::text[])
--- @migace statement
+;
 select pg_temp.migace_snippet('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', array['add-column', 'fill-ship-by']::text[], null)
--- @migace statement
+;
 -- snippet 20260601-0900-book-price-check
 --   Book prices can no longer be negative
 select pg_temp.migace_known('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', array['price-not-negative']::text[], array['price-not-negative']::text[])
--- @migace statement label="20260601-0900-book-price-check, part price-not-negative"
+;
+-- @migace label="20260601-0900-book-price-check, part price-not-negative"
 -- part price-not-negative
 --   Refuses negative prices from now on. Fails, naming the books, if a price is negative already.
 --   Adds the constraint as not valid under an ACCESS EXCLUSIVE lock held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row breaks the rule, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.
@@ -1843,29 +1930,33 @@ select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-pr
     null::text[], null::text[],
     array['not exists (select 1 from book where (book.price_cents < 0))']::text[], array['none: book.price_cents < 0']::text[],
     null, null::text[], array_to_string(array['Refuses negative prices from now on. Fails, naming the books, if a price is negative already.', 'Adds the constraint as not valid under an ACCESS EXCLUSIVE lock held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row breaks the rule, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.']::text[], chr(10)))
--- @migace statement label="20260601-0900-book-price-check, part price-not-negative"
+;
+-- @migace label="20260601-0900-book-price-check, part price-not-negative"
 select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63', 1, 2,
     'alter table book add constraint ck_book_price check (price_cents >= 0) not valid',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement label="20260601-0900-book-price-check, part price-not-negative"
+;
+-- @migace label="20260601-0900-book-price-check, part price-not-negative"
 select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63', 2, 2,
     'alter table book validate constraint ck_book_price',
     null::text[], null::text[],
     array['not exists (select 1 from book where (book.price_cents < 0))']::text[], array['none: book.price_cents < 0']::text[],
     null, null::text[], array_to_string(array['Refuses negative prices from now on. Fails, naming the books, if a price is negative already.', 'Adds the constraint as not valid under an ACCESS EXCLUSIVE lock held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row breaks the rule, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.']::text[], chr(10)))
--- @migace statement label="20260601-0900-book-price-check, part price-not-negative"
+;
+-- @migace label="20260601-0900-book-price-check, part price-not-negative"
 select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63', 2, 2,
     'alter table book validate constraint ck_book_price',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement
+;
 select pg_temp.migace_snippet('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', array['price-not-negative']::text[], null)
--- @migace statement
+;
 -- snippet 20260608-1500-book-title-search
 --   Find a book by its title, whatever the case of its letters
 select pg_temp.migace_known('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['title-lower-index']::text[], array['title-lower-index']::text[])
--- @migace statement label="20260608-1500-book-title-search, part title-lower-index"
+;
+-- @migace label="20260608-1500-book-title-search, part title-lower-index"
 -- part title-lower-index
 --   Builds an index on the lower-case title of book. Blocks writes to book while it is built.
 select pg_temp.migace_begin('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'title-lower-index', 'v1:bbf78688dda3995462839f0c421e9e063f327c514fec32c5fa4a9af4e89b4207', 1, 1,
@@ -1873,18 +1964,20 @@ select pg_temp.migace_begin('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-ti
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], 'Builds an index on the lower-case title of book. Blocks writes to book while it is built.')
--- @migace statement label="20260608-1500-book-title-search, part title-lower-index"
+;
+-- @migace label="20260608-1500-book-title-search, part title-lower-index"
 select pg_temp.migace_step('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'title-lower-index', 'v1:bbf78688dda3995462839f0c421e9e063f327c514fec32c5fa4a9af4e89b4207', 1, 1,
     'create index ix_book_title_lower on book (lower(title))',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement
+;
 select pg_temp.migace_snippet('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['title-lower-index']::text[], null)
--- @migace statement
+;
 -- snippet 20260615-0900-order-total-bigint
 --   The order total gets a bigger number type
 select pg_temp.migace_known('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', array['widen-total']::text[], array['widen-total']::text[])
--- @migace statement label="20260615-0900-order-total-bigint, part widen-total"
+;
+-- @migace label="20260615-0900-order-total-bigint, part widen-total"
 -- part widen-total
 --   Changes total_cents of orders to bigint. The view v_order_totals is dropped before and created again after.
 --   Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes. A new or dropped default and `drop not null` change only the catalog and hold it for a moment; `set not null` reads every row while it holds it, and a new type rewrites the table and its indexes unless the old values fit as they are, such as a longer `varchar`. After a failure the transaction is rolled back and the column is as before.
@@ -1893,18 +1986,20 @@ select pg_temp.migace_begin('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-t
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Changes total_cents of orders to bigint. The view v_order_totals is dropped before and created again after.', 'Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes. A new or dropped default and `drop not null` change only the catalog and hold it for a moment; `set not null` reads every row while it holds it, and a new type rewrites the table and its indexes unless the old values fit as they are, such as a longer `varchar`. After a failure the transaction is rolled back and the column is as before.']::text[], chr(10)))
--- @migace statement label="20260615-0900-order-total-bigint, part widen-total"
+;
+-- @migace label="20260615-0900-order-total-bigint, part widen-total"
 select pg_temp.migace_step('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', 'widen-total', 'v1:4650afd17cd9490add7b0ea5ea8c8c5b5ce14dec3e2e53e67191f581fdaa262d', 1, 1,
     'alter table orders alter column total_cents type bigint',
     null::text[], null::text[],
     null, array['orders.total_cents']::text[], null, null, null)
--- @migace statement
+;
 select pg_temp.migace_snippet('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', array['widen-total']::text[], null)
--- @migace statement
+;
 -- snippet 20260622-0900-repair-order-status
 --   Orders wrongly set to UNKNOWN by release 1.2.0 get their real status
 select pg_temp.migace_known('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', array['relink']::text[], array['relink']::text[])
--- @migace statement label="20260622-0900-repair-order-status, part relink"
+;
+-- @migace label="20260622-0900-repair-order-status, part relink"
 -- part relink
 --   Corrects the orders that release 1.2.0 set to UNKNOWN although their old status is known. Runs only where link-status ran.
 --   Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.
@@ -1913,18 +2008,20 @@ select pg_temp.migace_begin('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-
     array['pg_temp.migace_ran(''01JG1D5R8Y3B6F9J2L4N7Q0T3W'', array[''link-status''])']::text[], array['ran order-status.link-status']::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Corrects the orders that release 1.2.0 set to UNKNOWN although their old status is known. Runs only where link-status ran.', 'Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.']::text[], chr(10)))
--- @migace statement label="20260622-0900-repair-order-status, part relink"
+;
+-- @migace label="20260622-0900-repair-order-status, part relink"
 select pg_temp.migace_step('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', 'relink', 'v1:7d3bbcfc038262e6a766eabdf67b5b8b320500358002a1caca9dcbeb91f847cd', 1, 1,
     'update orders o set status_id = (select s.id from order_status s where s.code = upper(trim(o.status))) where o.status_id = (select id from order_status where code = ''UNKNOWN'') and exists (select 1 from order_status s where s.code = upper(trim(o.status)))',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement
+;
 select pg_temp.migace_snippet('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', array['relink']::text[], null)
--- @migace statement
+;
 -- snippet 20260907-1000-customer-email
 --   The e-mail column is renamed from mail to email
 select pg_temp.migace_known('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', array['rename-mail']::text[], array['rename-mail']::text[])
--- @migace statement label="20260907-1000-customer-email, part rename-mail"
+;
+-- @migace label="20260907-1000-customer-email, part rename-mail"
 -- part rename-mail
 --   Renames the column mail of customer to email.
 --   Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.
@@ -1933,14 +2030,16 @@ select pg_temp.migace_begin('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-custome
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Renames the column mail of customer to email.', 'Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.']::text[], chr(10)))
--- @migace statement label="20260907-1000-customer-email, part rename-mail"
+;
+-- @migace label="20260907-1000-customer-email, part rename-mail"
 select pg_temp.migace_step('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:76730dec37f06625cb2cb36360e05d6c8ce3885b3ad7a9439687b367ba274c83', 1, 1,
     'alter table customer rename column mail to email',
     null::text[], null::text[],
     null, null::text[], null, null, null)
--- @migace statement
+;
 select pg_temp.migace_snippet('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', array['rename-mail']::text[], null)
--- @migace statement label="view v_order_totals"
+;
+-- @migace label="view v_order_totals"
 select pg_temp.migace_object('view', 'v_order_totals', 'v_order_totals', null, 'v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72',
     'create view v_order_totals as
   select o.customer_id,
@@ -1951,7 +2050,8 @@ select pg_temp.migace_object('view', 'v_order_totals', 'v_order_totals', null, '
   group by o.customer_id',
     null,
     null::text[])
--- @migace statement label="view v_top_customers"
+;
+-- @migace label="view v_top_customers"
 select pg_temp.migace_object('view', 'v_top_customers', 'v_top_customers', null, 'v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af',
     '-- Built on v_order_totals: a change of that view replaces this one in the same transaction.
 create view v_top_customers as
@@ -1961,7 +2061,8 @@ create view v_top_customers as
   where t.total_cents >= 100000',
     null,
     array['comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''']::text[])
--- @migace statement label="function refresh_order_total()"
+;
+-- @migace label="function refresh_order_total()"
 select pg_temp.migace_object('function', 'refresh_order_total', 'refresh_order_total()', null, 'v1:fbcf82e4d32c5a31a6cded90742d6d9704c39be9ce778030c8def439ca969434',
     'create function refresh_order_total() returns trigger
 language plpgsql as $$
@@ -1984,14 +2085,16 @@ begin
   return null;
 end $$',
     null::text[])
--- @migace statement label="trigger trg_order_item_total on order_item"
+;
+-- @migace label="trigger trg_order_item_total on order_item"
 select pg_temp.migace_object('trigger', 'trg_order_item_total', 'trg_order_item_total on order_item', 'order_item', 'v1:03513358f4652ea99b2c57e1012689861056d045bd56b263f0cdc40d6a52078e',
     'create trigger trg_order_item_total
   after insert or update or delete on order_item
   for each row execute function refresh_order_total()',
     null,
     null::text[])
--- @migace statement label="procedure cancel_open_orders(interval)"
+;
+-- @migace label="procedure cancel_open_orders(interval)"
 select pg_temp.migace_object('procedure', 'cancel_open_orders', 'cancel_open_orders(interval)', null, 'v1:e05215be9dd31afa7d4cc09eede172fb121dcc22a94856fff7f1a6aa0c46d6ba',
     '-- Called by a nightly job of the shop: orders that stay open too long are cancelled.
 create procedure cancel_open_orders(older_than interval)
@@ -2012,11 +2115,11 @@ begin atomic
     and created_at < now() - older_than;
 end',
     null::text[])
--- @migace statement
+;
 select pg_temp.migace_objects_end(array['view v_order_totals', 'view v_top_customers', 'function refresh_order_total()', 'trigger trg_order_item_total on order_item', 'procedure cancel_open_orders(interval)']::text[])
--- @migace statement
+;
 select pg_temp.migace_finish()
--- @migace statement
+;
 do $migace$
 begin
     if current_setting('migace.failed') <> '' then
@@ -2024,8 +2127,8 @@ begin
     end if;
 end
 $migace$
+;
 -- @migace finally
--- @migace statement
 do $migace_in_schema$
 begin
     -- Without a run there is no ledger to write to, and its schema is not known: a database that was up to date got no statement.
@@ -2050,12 +2153,12 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
--- @migace statement
+;
 select set_config('search_path', current_setting('migace.session_search_path'), false),
     set_config('lock_timeout', current_setting('migace.session_lock_timeout'), false),
     set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false)
 where current_setting('migace.session_saved', true) = 'yes'
--- @migace statement
+;
 do $migace$
 begin
     if current_setting('migace.session_saved', true) = 'yes' then
@@ -2065,7 +2168,7 @@ exception when others then
     null;
 end
 $migace$
--- @migace statement
+;
 do $migace$
 declare
     v_schema oid := to_regnamespace(quote_ident(nullif(current_setting('migace.run_schema', true), '')));
@@ -2076,7 +2179,7 @@ begin
     end if;
 end
 $migace$
--- @migace statement
+;
 do $migace$
 declare
     v_function regprocedure;
@@ -2086,5 +2189,9 @@ begin
     end loop;
 end
 $migace$
--- @migace statement
+;
+select set_config('migace.' || trim(name), '', false)
+from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
+;
 select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+;

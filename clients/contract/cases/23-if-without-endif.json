@@ -1,0 +1,13 @@
+{
+  "description": "An \"\\if\" without its \"\\endif\" is an error that names the line of the \"\\if\". Nothing is sent.",
+  "script": "-- @migace script format=3\nselect true as wanted\n\\gset\n\\if :wanted\nselect 1\n;\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "Line 4"
+      ]
+    }
+  }
+}

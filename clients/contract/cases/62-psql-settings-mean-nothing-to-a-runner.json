@@ -1,0 +1,10 @@
+{
+  "description": "The first lines of a script set what psql needs to run it. A runner keeps them as variables and does nothing else with them: it stops at the first error anyway, and every statement is a transaction of its own.",
+  "script": "-- @migace script format=3\n\\set ON_ERROR_STOP on\n\\set AUTOCOMMIT on\nselect 1\n;\n",
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select 1"
+    ]
+  }
+}

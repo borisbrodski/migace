@@ -1,0 +1,23 @@
+{
+  "description": "The lines of psql are read the same in a file with Windows line endings.",
+  "script": "-- @migace script format=3\r\nselect true as wanted\r\n\\gset\r\n\\if :wanted\r\nselect\r\n  1\r\n;\r\n\\endif\r\n",
+  "answers": [
+    {
+      "columns": [
+        "wanted"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select true as wanted",
+      "select\n  1"
+    ]
+  }
+}

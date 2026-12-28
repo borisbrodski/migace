@@ -85,10 +85,10 @@ describe('The descriptions in the script', () => {
         const described = await planOf(projectWith({ '20260302-0900-a': ['parts:', '  - p:', '      doc: Adds the column a.', '      do: alter table customer add column a integer'] }));
 
         expect(described.snippets[0].parts[0].checksum).toBe(plain.snippets[0].parts[0].checksum);
-        expect(writeScript(described)).toContain('-- @migace script format=1\n');
+        expect(writeScript(described)).toContain('-- @migace script format=3\n');
     });
 
-    test('come once for each snippet and part, right after the marker of its first statement', async () => {
+    test('come once for each snippet and part, as the first lines of its first statement', async () => {
         const script = await scriptWith({
             '20260302-0900-a': ['parts:', '  - p:', '      do: alter table customer add column a integer', '  - q:', '      retired: Not needed.', '      do: delete from customer'],
             '20260303-0900-b': ['retired: Replaced.', 'parts:', '  - r:', '      do: delete from customer'],
@@ -97,7 +97,8 @@ describe('The descriptions in the script', () => {
         const comments = lines.map((line, index) => [line, lines[index - 1]]).filter(([line]) => /^-- (snippet|part) /.test(line));
 
         expect(comments.map(([line]) => line)).toEqual(['-- snippet 20260302-0900-a', '-- part p', '-- part q', '-- snippet 20260303-0900-b']);
-        expect(comments.every(([, before]) => before.startsWith('-- @migace statement'))).toBe(true);
+        // Before them stands the end of the statement before, or the line that names what the statement belongs to.
+        expect(comments.map(([, before]) => before.replace(/".*"/, '"…"'))).toEqual([';', '-- @migace label="…"', ';', ';']);
     });
 });
 

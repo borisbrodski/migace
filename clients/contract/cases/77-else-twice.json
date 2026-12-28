@@ -1,0 +1,13 @@
+{
+  "description": "A second \"\\else\" of one \"\\if\", and an \"\\elif\" behind an \"\\else\", are errors that name the line. Nothing is sent.",
+  "script": "-- @migace script format=3\n\\if true\nselect 1\n;\n\\else\nselect 2\n;\n\\else\nselect 3\n;\n\\endif\n",
+  "expected": {
+    "outcome": "refused",
+    "sent": [],
+    "error": {
+      "mentions": [
+        "Line 8"
+      ]
+    }
+  }
+}

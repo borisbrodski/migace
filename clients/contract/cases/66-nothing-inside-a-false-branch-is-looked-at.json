@@ -1,0 +1,23 @@
+{
+  "description": "Inside a branch that is not taken nothing is sent and nothing is asked: a query before \"\\gset\" is not sent, a \"\\set\" sets nothing, and an \"\\if\" on a variable without a value is no error there.",
+  "script": "-- @migace script format=3\nselect false as wanted\n\\gset\n\\if :wanted\nselect inner_guard()\n\\gset\n\\if :never_set\nselect 1\n;\n\\elif :never_set_either\nselect 2\n;\n\\endif\n\\set wanted true\n\\endif\n\\if :wanted\nselect 3\n;\n\\endif\nselect 4\n;\n",
+  "answers": [
+    {
+      "columns": [
+        "wanted"
+      ],
+      "rows": [
+        [
+          false
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select false as wanted",
+      "select 4"
+    ]
+  }
+}

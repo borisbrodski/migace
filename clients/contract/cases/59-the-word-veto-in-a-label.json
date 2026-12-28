@@ -1,6 +1,6 @@
 {
-  "description": "The attribute veto is a word of the marker line outside the text of a label. A statement whose label has the word in it is a statement like any other.",
-  "script": "-- @migace script format=2\n-- @migace statement label=\"the veto of the cluster\"\nselect 1\n-- @migace statement label=\"veto\"\nselect 2\n",
+  "description": "A label is a text and nothing else: a statement whose label has the word veto in it is a statement like any other, and the caller is not asked.",
+  "script": "-- @migace script format=3\n-- @migace label=\"the veto of the cluster\"\nselect 1\n;\n-- @migace label=\"veto\"\nselect 2\n;\n",
   "veto": {
     "reason": "Never asked."
   },

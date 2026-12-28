@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { loadModule, parseSync } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { compare, differencesText, fingerprint } from '@openbrod/migace-core';
-import { readModel, runOn, secondRun } from '@openbrod/migace-postgresql';
+import { readModel, runOn, secondRun, statementsOfScript } from '@openbrod/migace-postgresql';
 import { bookshopBaseline } from './proof-support.js';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, scriptOf } from './support.js';
 
@@ -20,20 +20,24 @@ describe('The script of the bookshop', () => {
 
         expect(second).toBe(first);
         expect(first).not.toContain('\r');
-        expect(first.split('\n')[0]).toBe('-- @migace script format=1');
+        expect(first.split('\n')[0]).toBe('-- @migace script format=3');
         await expect(first).toMatchFileSnapshot(path.join(HERE, 'bookshop-script.sql'));
     });
 
-    test('every statement is accepted by PostgreSQL\'s own parser, and nothing is a command of one client', async () => {
+    // M7.21-AC-02
+    test('every statement is accepted by PostgreSQL\'s own parser, and the control lines are those of psql and no others', async () => {
         const script = await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA });
-        const statements = script.split(/^-- @migace (?!fingerprint ).*$/m).slice(1).map(text => text.trim()).filter(text => text.length > 0);
+        const statements = statementsOfScript(script);
 
         expect(statements.length).toBeGreaterThan(40);
         for (const statement of statements) {
-            expect(parseSync(statement).stmts, statement).toHaveLength(1);
+            expect(parseSync(statement.sql).stmts, statement.sql).toHaveLength(1);
         }
-        expect(script).not.toMatch(/^\\/m);
-        expect(script).not.toMatch(/:'?\w+'?(?=\s|$)(?<!::\w+)(?<=\s:\w+)/m);
+        const controlLines = new Set(script.split('\n').filter(line => line.startsWith('\\')));
+        expect([...controlLines].sort()).toEqual(['\\endif', '\\gset', '\\if :migace_guard', '\\set AUTOCOMMIT on', '\\set ON_ERROR_STOP on']);
+        // A line of information is a comment for psql. Between two statements the script has these and no others.
+        const information = new Set(script.split('\n').filter(line => line.startsWith('-- @migace ')).map(line => /^-- @migace ([a-z-]+)/.exec(line)?.[1]));
+        expect([...information].sort()).toEqual(['finally', 'fingerprint', 'label', 'script', 'stored-fingerprint']);
     });
 });
 

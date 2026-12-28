@@ -53,6 +53,12 @@ You can read them like any table, and a backup takes them along. A database that
 - **It never changes anything that is not in the script.** What a run will do, you can read before the run.
 - **It never keeps your session changed.** When the application calls the runner on one of its own connections, the connection comes back with the settings it had.
 
+## Changes of your own to the schema
+
+Do not change the schema of the application in a way that means something to it, such as an index of your own on one of its tables. A run knows what the releases built and nothing else. It does not carry your change through an upgrade: an index of yours on a column that an upgrade replaces goes with the column, and a constraint of yours can stop a step.
+
+If you need such a change, take it away before an upgrade and add it again after it. Better still, ask the developers to ship it, so that every installation has it and every upgrade is tested with it.
+
 ## How it connects, and what a pooler means
 
 A run needs one connection to the database that stays its own from the first statement to the last. On it, the run holds a lock for its schema, so that never two runs work at the same time. The database takes this lock away when the connection ends, however it ends. That lock, and no entry in a table, says whether a run is going on.
@@ -76,12 +82,13 @@ These pages follow, in this order. Each is written for you, and none sends you t
 
 1. **What MIG-Ace does to a database, and what it never does.** This page.
 2. **[Upgrading from a command line](/docs/host/command-line/):** the runner, the file with your databases, and where a password comes from. The pages after it use these commands.
-3. **[The first install](/docs/host/first-install/),** into an empty database.
-4. **[An upgrade with the application stopped](/docs/host/upgrade-stopped/).**
-5. **[An upgrade without downtime](/docs/host/upgrade-without-downtime/):** its two steps, `start` and `finish`, and who decides when each of them runs.
-6. **[In a cluster](/docs/host/kubernetes/):** the three ways to run `start`, and two ready sets of values, one that automates and one that leaves every step to you.
-7. **[OpenShift](/docs/host/openshift/).**
-8. **[An upgrade failed](/docs/host/upgrade-failed/):** what it leaves, and how to go on.
+3. **[Running the script with psql](/docs/host/with-psql/):** the same upgrade without a program of MIG-Ace, and what you give up for it.
+4. **[The first install](/docs/host/first-install/),** into an empty database.
+5. **[An upgrade with the application stopped](/docs/host/upgrade-stopped/).**
+6. **[An upgrade without downtime](/docs/host/upgrade-without-downtime/):** its two steps, `start` and `finish`, and who decides when each of them runs.
+7. **[In a cluster](/docs/host/kubernetes/):** the three ways to run `start`, and two ready sets of values, one that automates and one that leaves every step to you.
+8. **[OpenShift](/docs/host/openshift/).**
+9. **[An upgrade failed](/docs/host/upgrade-failed/):** what it leaves, and how to go on.
 
 Not written yet: a database that is older than the oldest release the script supports; the messages of the runner and of the check at the start of the application, each with what to do; the rights in the database and in the cluster, as a page of their own; and the settings of the connection that an application needs when it is upgraded without downtime.
 

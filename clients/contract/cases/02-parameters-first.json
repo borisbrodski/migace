@@ -1,6 +1,6 @@
 {
   "description": "The parameters of a run are sent as session settings before the first statement, in the order in which they are given. A quote in a value is doubled. Then the names of all parameters are sent as one more setting, migace.parameters, so that the script can refuse a name it does not know.",
-  "script": "-- @migace script format=1\n-- @migace statement\nselect 1\n",
+  "script": "-- @migace script format=3\nselect 1\n;\n",
   "parameters": {
     "schema": "book shop",
     "lock_timeout": "it's 5s"

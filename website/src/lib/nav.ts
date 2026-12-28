@@ -85,6 +85,7 @@ export const docsNav: NavGroup[] = [
     items: [
       { title: 'What MIG-Ace does to your database', href: '/docs/host/' },
       { title: 'Upgrading from a command line', href: '/docs/host/command-line/' },
+      { title: 'Running the script with psql', href: '/docs/host/with-psql/' },
       { title: 'The first install', href: '/docs/host/first-install/' },
       { title: 'An upgrade with the application stopped', href: '/docs/host/upgrade-stopped/' },
       { title: 'An upgrade without downtime', href: '/docs/host/upgrade-without-downtime/' },

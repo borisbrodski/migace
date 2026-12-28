@@ -16,7 +16,7 @@ import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 const JAVA_BUILD = fileURLToPath(new URL('../../../clients/java/build', import.meta.url));
 const USER = 'with_a_password';
 const PASSWORD = 'the-password-of-the-test';
-const SCRIPT = '-- @migace script format=1\n-- @migace statement\nselect 1\n';
+const SCRIPT = '-- @migace script format=3\nselect 1\n;\n';
 
 let server: TemporaryServer;
 let folder: string;

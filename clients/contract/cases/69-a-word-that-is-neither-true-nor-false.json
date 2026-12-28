@@ -1,0 +1,17 @@
+{
+  "description": "A word of an \"\\if\" that psql would not read as true or false is an error that names the line and the word; the letter o alone could be on or off. psql would go on as if it were false: a runner does not. The statements after finally are sent.",
+  "script": "-- @migace script format=3\nselect 1\n;\n\\if o\nselect 2\n;\n\\endif\n-- @migace finally\nselect 3\n;\n",
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select 1",
+      "select 3"
+    ],
+    "error": {
+      "mentions": [
+        "Line 4",
+        "\"o\""
+      ]
+    }
+  }
+}

@@ -1,16 +1,25 @@
 import { createHash } from 'node:crypto';
 import type { Plan, PlanHa, PlanCondition, PlanObject, PlanPart, PlanSnippet, PlanStep } from '@openbrod/migace-core';
+import { psqlLiteral, psqlProblem } from './psql-text.js';
 
-/** The version of the format of the script: its marker lines and what a runner has to do with them. */
-export const SCRIPT_FORMAT = 1;
-/** The format of a script with phases: it has a statement with the attribute `veto`, which a runner of the format 1 would send like any other. */
-export const SCRIPT_FORMAT_WITH_PHASES = 2;
+/**
+ * The version of the format of the script: a file that psql runs, whose statements end with a line that holds `;`
+ * alone and whose control lines are those of psql, and what a runner has to do with them. The formats 1 and 2 had
+ * marker lines of MIG-Ace in their place.
+ */
+export const SCRIPT_FORMAT = 3;
 /** The version of the format of the ledger tables. */
 export const LEDGER_FORMAT = 4;
 /** The way the fingerprint of a script is computed: SHA-256 over the script without its fingerprint line. */
 const FINGERPRINT_RULE = 's1';
 
 const MARKER = '-- @migace';
+/** What psql needs to run the script as a runner does: it stops at the first error, and every statement is a transaction of its own. */
+const SETTINGS_OF_PSQL = ['\\set ON_ERROR_STOP on', '\\set AUTOCOMMIT on'];
+/** The variable of psql that the query of a guard sets, and that the `\if` around the guarded statement reads. */
+const GUARD = 'migace_guard';
+/** The variable of the statements that take back: false for psql, and the place where a runner asks its caller. */
+const VETO = 'migace_veto';
 
 /**
  * The limits of a run and their defaults. Each is a parameter of the run; `0` means no limit.
@@ -54,12 +63,11 @@ export class ScriptError extends Error { }
 interface Section {
     kind: 'statement' | 'guard';
     sql: string;
-    outsideTransaction?: boolean;
-    /** The statement takes back what the run did before it. A runner sends it only when its caller refuses to go on. */
+    /** The statement takes back what the run did before it. psql never sends it, and a runner only when its caller refuses to go on. */
     veto?: boolean;
     /** Names what the statement belongs to, for the error of a runner. */
     label?: string;
-    /** Comment lines between the marker and the statement: the name and the description of a snippet or a part. */
+    /** Comment lines before the statement: the name and the description of a snippet or a part. */
     comment?: string[];
 }
 
@@ -84,8 +92,13 @@ export function writeScript(plan: Plan): string {
         ...finish(),
     ];
     // The fingerprint line stands inside a text in dollar quotes: a comment for a reader and a runner, a value for the run.
-    const before = [`${MARKER} script format=${ha ? SCRIPT_FORMAT_WITH_PHASES : SCRIPT_FORMAT}`, `${MARKER} statement`, "select set_config('migace.fingerprint', $migace_fingerprint$", ''].join('\n');
-    const after = ['$migace_fingerprint$, false)', `${MARKER} stored-fingerprint`, storedFingerprint(plan.ledgerPrefix, ha), ...sections.map(sectionText), `${MARKER} finally`, ...cleanUp(ha, name => `${SCHEMA}.${plan.ledgerPrefix}${name}`).map(sectionText), ''].join('\n');
+    const before = [`${MARKER} script format=${SCRIPT_FORMAT}`, ...SETTINGS_OF_PSQL, "select set_config('migace.fingerprint', $migace_fingerprint$", ''].join('\n');
+    const after = [
+        '$migace_fingerprint$, false)', END,
+        // A comment for psql, which never asks it, and one line for a runner.
+        `${MARKER} stored-fingerprint ${storedFingerprint(plan.ledgerPrefix, ha).split('\n').map(line => line.trim()).join(' ')}`,
+        ...sectionLines(sections), `${MARKER} finally`, ...sectionLines(cleanUp(ha, name => `${SCHEMA}.${plan.ledgerPrefix}${name}`)), '',
+    ].join('\n');
     return `${before}${FINGERPRINT_LINE}${digestOf(before + after)}\n${after}`;
 }
 
@@ -217,14 +230,37 @@ function digestOf(text: string): string {
     return `${FINGERPRINT_RULE}:${createHash('sha256').update(text).digest('hex')}`;
 }
 
-function sectionText(section: Section): string {
-    // A line of a statement that looks like a marker would be read as one by a runner.
-    const hostile = section.sql.split('\n').find(line => line.startsWith(MARKER));
-    if (hostile) {
-        throw new ScriptError(`${section.label ?? 'A statement'}: a line starts with "${MARKER}". The script uses such lines to separate statements. Change the line.`);
-    }
-    const attributes = (section.outsideTransaction ? ' outside-transaction' : '') + (section.veto ? ' veto' : '') + (section.label ? ` label="${section.label.replace(/"/g, "'")}"` : '');
-    return [`${MARKER} ${section.kind}${attributes}`, ...(section.comment ?? []), section.sql].join('\n');
+/** The line that ends a statement, for psql and for a runner. */
+const END = ';';
+
+/**
+ * The sections as lines of the script. A statement ends with a line that holds `;` alone. A guard is a query whose
+ * answer psql keeps as a variable, with `\gset`, and an `\if` around the statement that it guards. The statements
+ * that take back stand in an `\if` of their own, on a variable that the script sets to false.
+ */
+function sectionLines(sections: Section[]): string[] {
+    const lines: string[] = [];
+    let closing: string[] = [];
+    sections.forEach((section, index) => {
+        const label = section.kind === 'guard' ? sections[index + 1]?.label : section.label;
+        const about = [...(label ? [`${MARKER} label="${label.replace(/"/g, "'")}"`] : []), ...(section.comment ?? [])];
+        const problem = section.sql.trimStart().startsWith(MARKER) ? `its first line starts with "${MARKER}", which is a line of the script itself` : psqlProblem(section.sql);
+        if (problem) {
+            throw new ScriptError(`${label ?? 'A statement'}: ${problem}. The script is a file that psql runs, and this statement cannot stand in it as it is. Write it another way.`);
+        }
+        if (section.kind === 'guard') {
+            lines.push(...about, `${section.sql} as ${GUARD}`, '\\gset', `\\if :${GUARD}`);
+            closing.push('\\endif');
+            return;
+        }
+        if (section.veto) {
+            lines.push(`\\set ${VETO} false`, `\\if :${VETO}`);
+            closing.push('\\endif');
+        }
+        lines.push(...about, section.sql, END, ...closing);
+        closing = [];
+    });
+    return lines;
 }
 
 /**
@@ -268,10 +304,8 @@ function withComment([first, ...rest]: Section[], comment: string[]): Section[] 
 
 const statement = (sql: string): Section => ({ kind: 'statement', sql });
 
-/** A text as a literal. A quote inside it is doubled, so no text of a snippet can end the literal. */
-function literal(value: string | undefined): string {
-    return value === undefined ? 'null' : `'${value.replace(/'/g, "''")}'`;
-}
+/** A text as a literal: no text of a snippet can end the literal, and none can stand for a line of the script. */
+const literal = psqlLiteral;
 
 function list(values: string[]): string {
     return values.length === 0 ? 'null::text[]' : `array[${values.map(literal).join(', ')}]::text[]`;
@@ -510,7 +544,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
             return [
                 { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step.sql)},\n    ${before},\n    null, ${former}, ${doc})` },
                 {
-                    kind: 'statement', outsideTransaction: true, label,
+                    kind: 'statement', label,
                     sql: `call pg_temp.migace_batch(${identity}, ${position},\n    ${literal(step.sql)},\n    ${literal(batch.before)}, ${literal(batch.after)},\n    ` +
                         `${literal(batch.table)}, ${literal(batch.column)}, ${literal(batch.key)}, ${batch.size},\n    ${after})`,
                 },
@@ -519,7 +553,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         if (step?.outsideTransaction) {
             return [
                 { kind: 'guard', sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step.sql)},\n    ${before},\n    ${literal(step.cleanup)}, ${former}, ${doc})` },
-                { kind: 'statement', sql: step.sql, outsideTransaction: true, label },
+                { kind: 'statement', sql: step.sql, label },
                 statement(`select pg_temp.migace_outside_end(${identity}, ${position},\n    ${after})`),
             ];
         }
@@ -590,16 +624,33 @@ exception when others then
     null;
 end
 $migace$`),
-        // A mistyped parameter is never ignored. The runner names the parameters it sent in migace.parameters.
+        // A mistyped parameter is never ignored. The runner names the parameters it sent in migace.parameters, and an
+        // administrator with psql does the same: a name must stand in the list and have a value, so a slip in either is found.
         statement(`do $migace$
 declare
+    v_named text[];
     v_unknown text;
+    v_unnamed text[];
+    v_empty text;
 begin
-    select string_agg(format('"%s"', trim(name)), ', ') into v_unknown
-    from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name
-    where trim(name) <> '' and trim(name) <> all (${list(parameters)});
+    select coalesce(array_agg(trim(name)), '{}') into v_named
+    from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) <> '';
+    select string_agg(format('"%s"', name), ', ') into v_unknown from unnest(v_named) as name where name <> all (${list(parameters)});
     if v_unknown is not null then
         raise exception 'The parameter % is unknown. The parameters of this script are: ${parameters.join(', ')}.', v_unknown;
+    end if;
+    select array_agg(name order by position) into v_unnamed from unnest(${list(parameters)}) with ordinality as known (name, position)
+    where coalesce(current_setting('migace.' || name, true), '') <> '' and name <> all (v_named);
+    if cardinality(v_unnamed) = 1 then
+        raise exception 'The setting migace.% has a value, and migace.parameters does not name it. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the value away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".', v_unnamed[1], v_unnamed[1];
+    elsif v_unnamed is not null then
+        raise exception 'The settings % have a value, and migace.parameters does not name them. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the values away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".',
+            (select string_agg('migace.' || name, case when position = cardinality(v_unnamed) then ' and ' else ', ' end order by position) from unnest(v_unnamed) with ordinality as each (name, position)),
+            (select string_agg(name, case when position = cardinality(v_unnamed) then ' and ' else ', ' end order by position) from unnest(v_unnamed) with ordinality as each (name, position));
+    end if;
+    select name into v_empty from unnest(v_named) as name where coalesce(current_setting('migace.' || name, true), '') = '' limit 1;
+    if v_empty is not null then
+        raise exception 'The parameter % is named in migace.parameters, and the setting migace.% has no value. Give it one, or take the name out of migace.parameters.', v_empty, v_empty;
     end if;
 end
 $migace$`),
@@ -1986,6 +2037,9 @@ begin
     end loop;
 end
 $migace$`),
+        // What the caller named as a parameter goes first, also a name that this script does not know: the list itself is one of the settings below.
+        statement(`select set_config('migace.' || trim(name), '', false)
+from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'`),
         statement(`select set_config('migace.' || name, '', false) from unnest(${list([...RUN_SETTINGS, ...(ha ? PHASE_SETTINGS : [])])}) as name`),
     ];
 }

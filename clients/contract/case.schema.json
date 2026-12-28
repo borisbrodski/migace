@@ -31,7 +31,7 @@
     },
     "veto": {
       "type": "object",
-      "description": "The caller of the runner can be asked whether the run goes on at a statement with the attribute veto. With a reason it refuses; without one it agrees. Without this key there is no caller to ask.",
+      "description": "The caller of the runner can be asked whether the run goes on at the line \\if :migace_veto. With a reason it refuses; without one it agrees. Without this key there is no caller to ask.",
       "additionalProperties": false,
       "properties": {
         "reason": {
@@ -54,12 +54,19 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the columns of the result, which the line \\gset makes variables of. Without it the columns are named column0, column1 and so on."
+          },
           "rows": {
             "type": "array",
             "items": {
               "type": "array"
             },
-            "description": "The rows of the result. Only a guard query has some."
+            "description": "The rows of the result. Only a query before \\gset and the query of the stored fingerprint have some."
           },
           "notices": {
             "type": "array",

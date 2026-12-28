@@ -1,0 +1,209 @@
+{
+  "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*ContractTest\" --tests \"*MigAceTest\" --tests \"*MainInAClusterTest\" --tests \"*StartMigrationTest\"",
+  "breaks": [
+    {
+      "name": "java: a statement ends at a line that starts with \";\"",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "if (line.equals(\";\") || line.equals(\"\\\\gset\")) {",
+      "replacement": "if (line.startsWith(\";\") || line.equals(\"\\\\gset\")) {"
+    },
+    {
+      "name": "java: a query before \\gset is a statement like any other",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "items.add(new Item(query ? Kind.GSET : Kind.STATEMENT,",
+      "replacement": "items.add(new Item(Kind.STATEMENT,"
+    },
+    {
+      "name": "java: a line of psql inside a statement is a line of the statement",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "                } else if (line.startsWith(\"\\\\\")) {\n                    throw refused(\"Line \" + number + \": \\\"\" + line.trim()",
+      "replacement": "                } else if (false) {\n                    throw refused(\"Line \" + number + \": \\\"\" + line.trim()"
+    },
+    {
+      "name": "java: a statement without an end is sent",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "            if (statement != null) {\n                throw refused(\"Line \" + statementLine + \": this statement has no end",
+      "replacement": "            if (false) {\n                throw refused(\"Line \" + statementLine + \": this statement has no end"
+    },
+    {
+      "name": "java: an \\if without its \\endif is read",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "            if (!open.isEmpty()) {\n                throw refused(\"Line \" + open.get(open.size() - 1)[0] + \": this \\\\if has no \\\\endif.\");",
+      "replacement": "            if (false) {\n                throw refused(\"Line \" + open.get(open.size() - 1)[0] + \": this \\\\if has no \\\\endif.\");"
+    },
+    {
+      "name": "java: an unknown line of psql is left out",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "                throw refused(\"Line \" + number + \": \\\"\" + command + \"\\\" is no line that a runner reads. A script has \\\\if, \\\\elif, \\\\else, \\\\endif, \\\\gset and \\\\set.\");",
+      "replacement": "                return;"
+    },
+    {
+      "name": "java: an unknown line of information is left out",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "                throw refused(\"Line \" + number + \": unknown line \\\"-- @migace \" + word + \"\\\".\");",
+      "replacement": "                return;"
+    },
+    {
+      "name": "java: finally inside an \\if is taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "                if (!open.isEmpty()) {\n                    throw refused(\"Line \" + number + \": \\\"-- @migace finally\\\" inside",
+      "replacement": "                if (false) {\n                    throw refused(\"Line \" + number + \": \\\"-- @migace finally\\\" inside"
+    },
+    {
+      "name": "java: a second \\else is taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "                if (top == null || top[1] == 1) {\n                    throw refused(\"Line \" + number + \": \\\\else without",
+      "replacement": "                if (top == null) {\n                    throw refused(\"Line \" + number + \": \\\\else without"
+    },
+    {
+      "name": "java: a label stays for the statements behind",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "                    statement = null;\n                    label = null;",
+      "replacement": "                    statement = null;"
+    },
+    {
+      "name": "java: the letter o is on",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "lower.equals(\"on\") || lower.equals(\"1\")",
+      "replacement": "\"on\".startsWith(lower) || lower.equals(\"1\")"
+    },
+    {
+      "name": "java: true and false are read with regard to case",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "String lower = word.toLowerCase(Locale.ROOT);",
+      "replacement": "String lower = word;"
+    },
+    {
+      "name": "java: only the whole word true is true",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "\"true\".startsWith(lower) || \"yes\".startsWith(lower)",
+      "replacement": "lower.equals(\"true\") || lower.equals(\"yes\")"
+    },
+    {
+      "name": "java: the word of is not off",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "lower.equals(\"of\") || lower.equals(\"off\") || lower.equals(\"0\")",
+      "replacement": "lower.equals(\"off\") || lower.equals(\"0\")"
+    },
+    {
+      "name": "java: the format 4 is read",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "if (!first.group(1).equals(String.valueOf(FORMAT))) {",
+      "replacement": "if (Integer.parseInt(first.group(1)) < FORMAT) {"
+    },
+    {
+      "name": "java: the formats before are read",
+      "file": "clients/java/src/main/java/org/openbrod/migace/Script.java",
+      "text": "if (!first.group(1).equals(String.valueOf(FORMAT))) {",
+      "replacement": "if (Integer.parseInt(first.group(1)) > FORMAT) {"
+    },
+    {
+      "name": "java: the statements of a false branch are sent",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "            sending &= branch.now;",
+      "replacement": "            sending &= true;"
+    },
+    {
+      "name": "java: an \\if inside a false branch is looked at",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                if (!sending) {\n                    return;\n                }\n",
+      "replacement": ""
+    },
+    {
+      "name": "java: \\else is taken behind a branch that was taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                top.now = !top.taken;\n                top.taken = true;",
+      "replacement": "                top.now = true;\n                top.taken = true;"
+    },
+    {
+      "name": "java: \\elif is taken behind a branch that was taken",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                boolean asked = !top.taken;",
+      "replacement": "                boolean asked = true;"
+    },
+    {
+      "name": "java: a branch behind an \\elif that held is taken too",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                top.taken |= top.now;",
+      "replacement": ""
+    },
+    {
+      "name": "java: \\set sets a variable inside a false branch",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "            case SET:\n                if (sending) {",
+      "replacement": "            case SET:\n                if (true) {"
+    },
+    {
+      "name": "java: a column without a value keeps the value of its variable",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                variables.remove(column);",
+      "replacement": ""
+    },
+    {
+      "name": "java: a query before \\gset may return no row",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "        if (answer.rows.size() != 1) {",
+      "replacement": "        if (answer.rows.size() > 1) {"
+    },
+    {
+      "name": "java: a query before \\gset may return two rows",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "        if (answer.rows.size() != 1) {",
+      "replacement": "        if (answer.rows.isEmpty()) {"
+    },
+    {
+      "name": "java: a column that is no name becomes a variable",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "            if (!column.matches(\"\\\\w+\")) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "java: a variable without a value is false",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "        if (value == null) {\n            throw new MigrationFailedException(\"Line \" + item.line + \": \\\\if \" + item.word + \" has no value.\", null, false, null);\n        }",
+      "replacement": "        if (value == null) {\n            return false;\n        }"
+    },
+    {
+      "name": "java: a word that is neither true nor false is false",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "        if (read == null) {\n            throw new MigrationFailedException(\"Line \" + item.line + \": the word of this",
+      "replacement": "        if (read == null) {\n            return false;\n        }\n        if (read == null) {\n            throw new MigrationFailedException(\"Line \" + item.line + \": the word of this"
+    },
+    {
+      "name": "java: the caller is never asked",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                if (item.word.equals(Script.VETO) && veto != null) {",
+      "replacement": "                if (false) {"
+    },
+    {
+      "name": "java: a refusal of the caller is no error",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                if (top.refused != null) {\n                    throw new MigrationFailedException(top.refused, null, false, null);\n                }\n",
+      "replacement": ""
+    },
+    {
+      "name": "java: the statements that take back are not sent",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                    branch.now = branch.refused != null;",
+      "replacement": "                    branch.now = false;"
+    },
+    {
+      "name": "java: an error among the last statements stops them",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                if (!goOnAfterAnError) {\n                    throw e;\n                }",
+      "replacement": "                if (true) {\n                    throw e;\n                }"
+    },
+    {
+      "name": "java: the label of a query before \\gset is lost",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                    setVariables(send(connection, item.sql, item.label), item.line, variables);",
+      "replacement": "                    setVariables(send(connection, item.sql, null), item.line, variables);"
+    },
+    {
+      "name": "java: the second row of an answer is not read",
+      "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+      "text": "                        while (answer.rows.size() < 2 && rows.next()) {",
+      "replacement": "                        while (answer.rows.size() < 1 && rows.next()) {"
+    }
+  ]
+}

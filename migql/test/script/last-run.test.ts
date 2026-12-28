@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { folderWith } from '../plan/project-folder.js';
-import { createScriptDatabase, scriptWith } from './support.js';
+import { createScriptDatabase, scriptWith, upTo } from './support.js';
 
 const { bookshop, bare, interrupted, launch, run, runFailing, rows, exec } = createScriptDatabase();
 
@@ -54,10 +54,10 @@ describe('The state of the last run in the meta table', () => {
         await bookshop(READY);
         const script = await scriptWith(SNIPPET);
         // A session that ends in the middle: nothing after the last statement of the part is sent.
-        const cut = script.slice(0, script.indexOf("select pg_temp.migace_snippet("));
+        const cut = upTo(script, 'select pg_temp.migace_snippet(');
         expect(cut).toContain("select pg_temp.migace_step(");
 
-        await interrupted(cut.replace(/-- @migace statement\n$/, ''));
+        await interrupted(cut);
 
         expect(await state()).toEqual(['running: 20260302-0900-a, part p']);
         expect(await rows('select outcome from mig_run')).toEqual([{ outcome: 'running' }]);
@@ -71,7 +71,7 @@ describe('The state of the last run in the meta table', () => {
         expect(await state()).toEqual(['done']);
 
         // The second run has no part to start. It is lost before its end: the state is what it was before it.
-        await interrupted(script.slice(0, script.indexOf('-- @migace statement\nselect pg_temp.migace_finish()')));
+        await interrupted(upTo(script, 'select pg_temp.migace_finish()'));
 
         expect(await state()).toEqual(['done']);
         expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'done' }, { outcome: 'running' }]);
@@ -97,8 +97,7 @@ describe('The state of the last run in the meta table', () => {
         const script = await withView('select id, total from orders');
 
         // Lost behind the statement that replaced the view.
-        const at = script.indexOf('-- @migace statement\nselect pg_temp.migace_finish()');
-        await interrupted(script.slice(0, at));
+        await interrupted(upTo(script, 'select pg_temp.migace_finish()'));
 
         expect((await state())[0]).toMatch(/^running: objects, part view v_totals/);
     });

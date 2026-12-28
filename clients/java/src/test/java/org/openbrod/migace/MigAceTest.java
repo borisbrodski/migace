@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 
 class MigAceTest {
 
-    private static final String SCRIPT = "-- @migace script format=1\n-- @migace statement\nselect 1\n-- @migace statement\nselect 2\n";
+    private static final String SCRIPT = "-- @migace script format=3\nselect 1\n;\nselect 2\n;\n";
 
     static DataSource dataSourceOf(ScriptedDatabase database) {
         return new DataSource() {
@@ -129,8 +129,8 @@ class MigAceTest {
     // M4.4-AC-10
     @Test
     void aPoolOfOneConnectionGetsItBackAfterTheLastStatementsRanAlsoAfterAFailureAndTheNextRunUsesIt() {
-        String withFinally = "-- @migace script format=1\n-- @migace statement\nselect broken()\n-- @migace statement\nselect 2\n"
-            + "-- @migace finally\n-- @migace statement\nselect 'clean up'\n";
+        String withFinally = "-- @migace script format=3\nselect broken()\n;\nselect 2\n;\n"
+            + "-- @migace finally\nselect 'clean up'\n;\n";
         ScriptedDatabase database = new ScriptedDatabase();
         ScriptedDatabase.Answer failing = new ScriptedDatabase.Answer();
         failing.errorMessage = "function broken() does not exist";
@@ -152,7 +152,7 @@ class MigAceTest {
 
     @Test
     void anErrorAfterTheFirstOneIsKeptWithItAsSuppressed() {
-        String script = "-- @migace script format=1\n-- @migace statement\nselect 1 / 0\n-- @migace finally\n-- @migace statement\nselect broken()\n";
+        String script = "-- @migace script format=3\nselect 1 / 0\n;\n-- @migace finally\nselect broken()\n;\n";
         ScriptedDatabase database = new ScriptedDatabase();
         for (String message : new String[] {"division by zero", "function broken() does not exist"}) {
             ScriptedDatabase.Answer failing = new ScriptedDatabase.Answer();
@@ -272,7 +272,7 @@ class MigAceTest {
         List<String> notices = new java.util.concurrent.CopyOnWriteArrayList<>();
         MigAce.progressPause = 20;
         try {
-            MigAce.script("-- @migace script format=1\n-- @migace statement\nselect copy()\n").onNotice(notice -> {
+            MigAce.script("-- @migace script format=3\nselect copy()\n;\n").onNotice(notice -> {
                 notices.add(notice);
                 seen.countDown();
             }).exec(database.connection());

@@ -22,33 +22,58 @@ All logic of a migration is in the script: what runs, what is skipped, what is w
    select set_config('migace.parameters', '<name>,<name>', false)
    ```
 
-   The database cannot list the settings of a session that were set this way, so the script learns from this list which parameters were given, and refuses a name it does not know. Without parameters, this statement is not sent.
+   The database cannot list the settings of a session that were set this way, so the script learns from this list which parameters were given. It refuses a name it does not know, a name of the list whose setting has no value, and a parameter that has a value and is not in the list. Without parameters, this statement is not sent.
 4. With the **fingerprint file** of the script, it asks the database first: see [The first check](#the-first-check). Without the file this step is left out.
-5. It sends the **statements** of the script, one at a time and in order.
-6. Before a statement with a **guard** it sends the guard query. The query returns one row with one value. `true`: the statement is sent. `false`: the statement is not sent, and the runner goes on with the next one. No row, more than one row, or a value that is neither: an error, as if a statement had failed.
-7. At the **first error** it stops sending the statements before the line `-- @migace finally`. It reports the error with the message and the code of the database. If the statement has a label, the label and `: ` stand in front of the message. A failed guard is such an error, and so is a failed parameter.
-8. It then sends the statements after the line **`-- @migace finally`**, in order, whether an error came or not. They put the session back as it was before the run. An error among them does not stop them: the runner sends the next one. It never hides the first error: the runner reports the first error of the whole run.
-9. It passes the **notices** of the database to its caller, in the order in which they arrive.
+5. It acts on the **lines** of the script in order, as `psql` does: it sends a statement, it sends a query and keeps its answer as variables, and it leaves out what stands in an `\if` that does not hold. See [The script](#the-script).
+6. At the **first error** it stops acting on the lines before the line `-- @migace finally`. It reports the error with the message and the code of the database. If the statement has a label, the label and `: ` stand in front of the message. An answer that the lines of `psql` cannot take is such an error, and so is a failed parameter.
+7. It then acts on the lines after the line **`-- @migace finally`**, in order, whether an error came or not. They put the session back as it was before the run. An error among them does not stop them: the runner goes on with the next line. It never hides the first error: the runner reports the first error of the whole run.
+8. It passes the **notices** of the database to its caller, in the order in which they arrive.
 
 ## The script
 
-A script is a text file. Its line endings are LF or CRLF; a runner reads both. Lines that start with `-- @migace ` are marker lines, with one exception: the line `-- @migace fingerprint <value>` is no marker line.
+A script is a text file that `psql` runs: `psql -X -f <script>` on a database does what a runner does with it, as far as `psql` can. Its line endings are LF or CRLF; a runner reads both. A runner reads it line by line, and needs to know nothing of SQL.
+
+The first line is `-- @migace script format=3`. The number is the version of this contract. A runner refuses a number it does not know, also the formats `1` and `2` of earlier versions, which had marker lines of MIG-Ace in place of the lines of `psql`.
+
+**Between two statements** a line is one of these:
 
 | Line | Meaning |
 |---|---|
-| `-- @migace script format=1` | The first line of every script. The number is the version of this contract: `1`, or `2` for a script that has a statement with the attribute `veto`. A runner refuses a number it does not know. |
-| `-- @migace statement` | The lines up to the next marker line are one statement. |
-| `-- @migace guard` | The lines up to the next marker line are a guard query. It belongs to the statement that follows. A guard is always followed by a statement. |
-| `-- @migace finally` | The statements after this line are sent also after an error. A script has this line at most once. The line itself is no statement. |
-| `-- @migace stored-fingerprint` | The lines up to the next marker line are a query that reads the fingerprint which the database holds. It is no statement of the script: a runner sends it only for [the first check](#the-first-check). A script has this line at most once. |
-| `outside-transaction` | An attribute of a statement: the database refuses it inside a transaction. A runner with autocommit sends it like any other. |
-| `label="<text>"` | An attribute of a statement: what it belongs to. The text has no double quote. |
-| `veto` | An attribute of a statement, in a script of the format 2: the statement takes back what the run did before it. See [A statement that takes back](#a-statement-that-takes-back). |
+| an empty line | Nothing. |
+| a line that starts with `\` | A line of `psql`. A script has six of them, see below. Every other one is an error. |
+| `-- @migace label="<text>"` | What the next statement or query belongs to, and no other: the text stands in front of its error. The text has no double quote. |
+| `-- @migace finally` | The lines after this one are acted on also after an error. A script has this line at most once, and outside every `\if`. |
+| `-- @migace stored-fingerprint <query>` | The rest of the line is a query that reads the fingerprint which the database holds. It is no statement of the script: a runner sends it only for [the first check](#the-first-check), and `psql` never. A script has this line at most once. |
+| another line that starts with `-- @migace ` | An error. |
+| every other line | The first line of a statement. |
 
-- A statement is everything between its marker line and the next one: semicolons, blocks in dollar quotes, empty lines and comment lines are part of it. Empty lines before the first and after the last line of the statement are not sent. Line breaks inside a statement are sent as LF.
-- The first line must be the line with the format. After it, a line that is no marker line and stands before the first marker is an error, unless it is empty. An unknown marker is an error. A second `-- @migace finally` is an error, and so is a second `-- @migace stored-fingerprint`. A guard that is followed by a marker other than `-- @migace statement` is an error. Each of them names the line, and nothing is sent.
-- The line `-- @migace fingerprint <value>` carries the fingerprint of the script. A runner does not read it. It is a line of its statement like any comment line and is sent with it: the script keeps it inside a text in dollar quotes and stores the value at the end of a run. Before the first marker it is text outside a statement, and an error like any other line there.
-- The script contains nothing that only one client understands.
+For `psql` the lines that start with `-- @migace ` are comments.
+
+**A statement** is every line from its first to the line before its end. Its end is a line that holds `;` alone: the statement is sent. Or its end is a line that holds `\gset` alone: the statement is a query, it is sent, and its answer becomes variables. Empty lines, comment lines, semicolons and blocks in dollar quotes are part of a statement; empty lines after its last line are not sent; line breaks inside it are sent as LF. Neither `;` nor `\gset` is sent.
+
+- Inside a statement no line holds `;` alone, and no line starts with `\`. The script takes care of that: a text of a snippet with such a line is written with escapes, on one line (`E'first\n;\nlast'`). A runner that meets a line that starts with `\` inside a statement refuses the script.
+- The line `-- @migace fingerprint <value>` carries the fingerprint of the script. A runner does not read it. It is a line of its statement like any comment line and is sent with it: the script keeps it inside a text in dollar quotes and stores the value at the end of a run. Between two statements it would be an unknown line, and an error.
+- A statement that has no end when the script ends, an `\if` without its `\endif`, an `\endif`, `\else` or `\elif` without an `\if`, a second `\else`, an `\elif` behind an `\else`, a `\gset` without a query, a second `-- @migace finally` and one inside an `\if`: each is an error that names the line, and nothing is sent.
+
+**The six lines of `psql`.** Each stands alone in its line.
+
+| Line | What a runner does |
+|---|---|
+| `\gset` | Ends a query. The query must return exactly one row; no row and more than one row are errors, as in `psql`. Every column becomes a variable with the name of the column, which is made of letters, digits and underscores. Its value is the text of the column. A true column is `t` in `psql`; a runner may keep it as its driver hands it over, `t` or `true`, because an `\if` reads both. A column without a value takes the value of its variable away. |
+| `\set <name> <value>` | Gives the variable a value. The first lines of a script are `\set ON_ERROR_STOP on` and `\set AUTOCOMMIT on`: with them `psql` stops at the first error and makes every statement a transaction of its own. A runner does both anyway and keeps the two as variables that nothing reads. |
+| `\if <word>` | The lines up to the `\elif`, `\else` or `\endif` of this `\if` are acted on when the word is true. The word is a variable, written `:<name>`, or a value. |
+| `\elif <word>` | The same, when no branch of this `\if` before it was taken. |
+| `\else` | The lines up to the `\endif` are acted on when no branch before was taken. |
+| `\endif` | Ends the `\if`. |
+
+- True and false are read as `psql` reads them, without regard to case: `true`, `false`, `yes`, `no` and every start of one of them (`t`, `fa`, `y`), `on`, `off`, `of`, `1` and `0`.
+- A word that is none of these, and a variable without a value, are errors of the run that name the line. `psql` prints an error there and goes on as if the word were false; the script never lets that happen, and a runner does not guess.
+- Inside a branch that is not taken nothing is sent and nothing is asked: a query before `\gset` is not sent, `\set` sets nothing, and the word of an `\if` is not looked at. The lines are still read: a line that is no line of a script is an error there too.
+- A runner puts no variable into a statement. `psql` would put the value of a variable in the place of `:<name>` in a statement, so no statement of a script has `:` before the name of a variable of the script or of `psql` itself.
+
+**A guard** is these lines together: a query that returns true or false in the column `migace_guard`, `\gset`, `\if :migace_guard`, the guarded statement, `\endif`. The statement that the database refuses inside a transaction, such as `create index concurrently`, stands in the script as it is, behind such a guard; every other statement of a snippet is a text that a function of the script runs.
+
+- The script contains nothing that only one client understands, beside the lines `-- @migace finally` and `-- @migace stored-fingerprint`, which `psql` reads as comments: `psql` ends at the first error, and its session with it, so nothing is left to put back; and it asks no question before it sends the script.
 
 ## The first check
 
@@ -56,18 +81,30 @@ A database that holds the fingerprint of a script has run that script without a 
 
 1. The runner reads the fingerprint file before it sends anything. A file that is there and cannot be read, that has another `format` than `3`, that has no fingerprint in the known form, or whose `script` is not the file name of the script that was given, is an error: the runner refuses, and nothing is sent. A file that is missing is no error: the runner sends the script as without this check.
 2. After the parameters, and before the first statement, the runner sends the query of the line `-- @migace stored-fingerprint`. The script wrote it: it reads the meta table of the ledger in the schema of the run, with the prefix of the script, and nothing else. It takes no lock and writes nothing. It gives no value when the last run of a script failed or did not end: then the fingerprint that the table holds is that of a run before.
-3. If the answer is one row whose one value is the fingerprint of the file, the database is up to date. The runner passes the notice `The database is up to date: <fingerprint>.` to its caller, sends the statements after `-- @migace finally`, which put the session back, and ends with success. In a run with the parameter `phase` set to `start` the notice is `The phase start of this script has run on this database: <fingerprint>. The phase finish is a run of its own.`: a database that is started at the script gives the same answer as one that is finished at it, and only the second is up to date.
+3. If the answer is one row whose one value is the fingerprint of the file, the database is up to date. The runner passes the notice `The database is up to date: <fingerprint>.` to its caller, acts on the lines after `-- @migace finally`, which put the session back, and ends with success. In a run with the parameter `phase` set to `start` the notice is `The phase start of this script has run on this database: <fingerprint>. The phase finish is a run of its own.`: a database that is started at the script gives the same answer as one that is finished at it, and only the second is up to date.
 4. In every other case the runner sends the script as always: another value, no row, more than one row, a row without a value, or a query that the database refuses. A refused query is not reported: the script says what is wrong when it runs.
 5. The runner does not ask, and sends the script, when the parameter `replace_objects` is `all`, when its caller told it to send the script always, and when the script has no line `-- @migace stored-fingerprint`.
 
 ## A statement that takes back
 
-A script with phases has one statement with the attribute `veto`. It stands behind the statement that marks the phase `finish` in the database, and it takes that mark back. A runner never sends it as a matter of course.
+A script with phases has statements that take back what the run did before them. They stand behind the statement that marks the phase `finish` in the database, and they take that mark back. They are inside `\if :migace_veto`, and the line before that is `\set migace_veto false`: `psql` never sends them.
 
-1. Without a caller to ask, the runner sends neither the statement nor its guard, and goes on.
-2. With a caller to ask, the runner sends the guard of the statement first, if it has one. The guard says whether the run is at the point where something can be taken back. If it says no, the caller is not asked, the statement is not sent, and the run goes on.
-3. Otherwise the runner asks its caller. If the caller agrees, the statement is not sent and the run goes on.
-4. If the caller refuses, with a reason, the runner sends the statement, sends nothing more of the main part, sends the statements after `-- @migace finally`, and ends with an error whose message is the reason of the caller.
+```
+select pg_temp.migace_marked_now() as migace_guard
+\gset
+\if :migace_guard
+\set migace_veto false
+\if :migace_veto
+select pg_temp.migace_take_back()
+;
+\endif
+\endif
+```
+
+1. Without a caller to ask, a runner reads the variable as `psql` does: it is false, the statements are not sent, and the run goes on.
+2. With a caller to ask, the runner asks its caller when it comes to the line `\if :migace_veto`, in place of reading the variable. It comes there only when the `\if` around it holds: that one says whether the run is at the point where something can be taken back.
+3. If the caller agrees, the statements are not sent and the run goes on.
+4. If the caller refuses, with a reason, the runner sends the statements up to the `\endif` of this `\if`, acts on nothing more before `-- @migace finally`, acts on the lines after it, and ends with an error whose message is the reason of the caller.
 
 The caller is what the user of the runner gives it for this question: in the Java library `MigAce.veto(…)`, in the reference runner the option `veto`. It looks at what the script cannot see, such as the instances of the application that still run.
 
@@ -163,10 +200,11 @@ The check needs no right for this statement. It sets nothing in the session and 
 | `always` | The caller told the runner to send the script always. |
 | `parameters` | The parameters of the run, in the order in which they are sent. |
 | `answers` | What the scripted database answers. The first entry answers the first statement that is sent, parameters included. A statement without an entry succeeds. |
-| `answers[].rows` | The rows of the result. Each row is a list of values. Only a guard query has rows. |
+| `answers[].columns` | The names of the columns of the result, which `\gset` makes variables of. Without it they are `column0`, `column1` and so on. |
+| `answers[].rows` | The rows of the result. Each row is a list of values. Only a query before `\gset` and the query of the stored fingerprint have rows. |
 | `answers[].notices` | Notices that the database sends while the statement runs. |
 | `answers[].error` | The statement fails with this `code` and `message`, after its notices. |
-| `expected.outcome` | `success`, `failure` (a statement or a guard failed) or `refused` (the runner did not accept the script). |
+| `expected.outcome` | `success`, `failure` (a statement failed, or an answer was none that the lines of `psql` take) or `refused` (the runner did not accept the script). |
 | `expected.sent` | The statements that reach the database, in order. |
 | `expected.notices` | The notices that reach the caller, in order. Missing means none. |
 | `expected.error.message` | The exact message of the reported error. |

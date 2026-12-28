@@ -1,8 +1,11 @@
 {
-  "description": "A guard query that returns false: the statement that follows is not sent. The statements after it are.",
-  "script": "-- @migace script format=1\n-- @migace guard\nselect wanted()\n-- @migace statement outside-transaction\ncreate index concurrently a on t (c)\n-- @migace statement\nselect 3\n-- @migace guard\nselect wanted_too()\n-- @migace statement\nselect 4\n",
+  "description": "A guard that returns false: the statement inside its \"\\if\" is not sent, and the run goes on behind the \"\\endif\".",
+  "script": "-- @migace script format=3\nselect wanted() as migace_guard\n\\gset\n\\if :migace_guard\ncreate index concurrently a on t (c)\n;\n\\endif\nselect 3\n;\nselect wanted_too() as migace_guard\n\\gset\n\\if :migace_guard\nselect 4\n;\n\\endif\n",
   "answers": [
     {
+      "columns": [
+        "migace_guard"
+      ],
       "rows": [
         [
           false
@@ -11,6 +14,9 @@
     },
     {},
     {
+      "columns": [
+        "migace_guard"
+      ],
       "rows": [
         [
           true
@@ -21,9 +27,9 @@
   "expected": {
     "outcome": "success",
     "sent": [
-      "select wanted()",
+      "select wanted() as migace_guard",
       "select 3",
-      "select wanted_too()",
+      "select wanted_too() as migace_guard",
       "select 4"
     ]
   }

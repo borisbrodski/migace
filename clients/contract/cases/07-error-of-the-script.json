@@ -1,6 +1,6 @@
 {
   "description": "The last statement of a script raises the error that the script collected. The runner reports it as it is.",
-  "script": "-- @migace script format=1\n-- @migace statement\nselect step()\n-- @migace statement\ndo $migace$ begin raise exception 'x'; end $migace$\n",
+  "script": "-- @migace script format=3\nselect step()\n;\ndo $migace$ begin raise exception 'x'; end $migace$\n;\n",
   "answers": [
     {
       "notices": [

@@ -198,14 +198,14 @@ describe('mig compile', () => {
     });
 
     // M7.8, choice 5; the list comes from the release files: M7.9-AC-14 in ha.test.ts
-    test('with ha.enabled the script has the format 2, and its fingerprint file a list of compatible releases; without it the file has no list', async () => {
+    test('with ha.enabled the fingerprint file of the script has a list of compatible releases; without it the file has no list', async () => {
         const folder = project({ 'migace.yaml': 'ha:\n  enabled: true\n' });
 
         const { code, stderr } = await mig(['compile'], { cwd: folder });
 
         expect(stderr).toBe('');
         expect(code).toBe(0);
-        expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8').split('\n')[0]).toBe('-- @migace script format=2');
+        expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8').split('\n')[0]).toBe('-- @migace script format=3');
         const file = JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8')) as Record<string, unknown>;
         expect(Object.keys(file)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'compatible', 'format']);
         expect(file.compatible).toEqual([]);

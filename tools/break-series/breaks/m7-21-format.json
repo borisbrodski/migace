@@ -1,0 +1,353 @@
+{
+  "command": "cd databases/postgresql && npx vitest run test/contract.test.ts test/runner.test.ts test/psql-text.test.ts && cd ../../migql && npx vitest run test/script/behaviour.test.ts test/script/phases.test.ts test/script/bookshop-run.test.ts test/script/fingerprint.test.ts",
+  "breaks": [
+    {
+      "name": "runner: a statement ends at a line that starts with \";\"",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "if (line === ';' || line === '\\\\gset') {",
+      "replacement": "if (line.startsWith(';') || line === '\\\\gset') {"
+    },
+    {
+      "name": "runner: a query before \\gset is a statement like any other",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "end(line === ';' ? 'statement' : 'gset');",
+      "replacement": "end('statement');"
+    },
+    {
+      "name": "runner: a line of psql inside a statement is a line of the statement",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "            } else if (line.startsWith('\\\\')) {\n                throw new ScriptRefused(`Line ${lineNumber}: \"${line.trim().split(/\\s+/)[0]}\" inside",
+      "replacement": "            } else if (false) {\n                throw new ScriptRefused(`Line ${lineNumber}: \"${line.trim().split(/\\s+/)[0]}\" inside"
+    },
+    {
+      "name": "runner: a line of information inside a statement is read as one",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        if (statement) {\n            if (line === ';'",
+      "replacement": "        if (statement && !line.startsWith(INFORMATION)) {\n            if (line === ';'"
+    },
+    {
+      "name": "runner: a statement without an end is sent",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    if (statement) {\n        throw new ScriptRefused(`Line ${(statement as { line: number }).line}: this statement has no end",
+      "replacement": "    if (false) {\n        throw new ScriptRefused(`Line ${(statement as { line: number }).line}: this statement has no end"
+    },
+    {
+      "name": "runner: an \\if without its \\endif is read",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    if (open.length > 0) {\n        throw new ScriptRefused(`Line ${open[open.length - 1].line}: this \\\\if has no \\\\endif.`);",
+      "replacement": "    if (false) {\n        throw new ScriptRefused(`Line ${open[open.length - 1].line}: this \\\\if has no \\\\endif.`);"
+    },
+    {
+      "name": "runner: an unknown line of psql is left out",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "            throw new ScriptRefused(`Line ${lineNumber}: \"${command}\" is no line that a runner reads. A script has ${CONTROL_LINES}.`);",
+      "replacement": "            return;"
+    },
+    {
+      "name": "runner: an unknown line of information is left out",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "            throw new ScriptRefused(`Line ${lineNumber}: unknown line \"-- @migace ${word ?? ''}\".`);",
+      "replacement": "            return;"
+    },
+    {
+      "name": "runner: finally inside an \\if is taken",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "            if (open.length > 0) {\n                throw new ScriptRefused(`Line ${lineNumber}: \"-- @migace finally\" inside",
+      "replacement": "            if (false) {\n                throw new ScriptRefused(`Line ${lineNumber}: \"-- @migace finally\" inside"
+    },
+    {
+      "name": "runner: a second \\else is taken",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "            if (top === undefined || top.hadElse) {\n                throw new ScriptRefused(`Line ${lineNumber}: \\\\else without",
+      "replacement": "            if (top === undefined) {\n                throw new ScriptRefused(`Line ${lineNumber}: \\\\else without"
+    },
+    {
+      "name": "runner: a label stays for the statements behind",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        statement = undefined;\n        label = undefined;",
+      "replacement": "        statement = undefined;"
+    },
+    {
+      "name": "runner: the label of a query before \\gset is lost",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "                    setVariables(await send(item.sql, item.label), item.line);",
+      "replacement": "                    setVariables(await send(item.sql), item.line);"
+    },
+    {
+      "name": "runner: the statements of a false branch are sent",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        const sending = open.every(branch => branch.now);",
+      "replacement": "        const sending = true;"
+    },
+    {
+      "name": "runner: an \\if inside a false branch is looked at",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "                if (!sending) {\n                    open.push({ now: false, taken: true });\n                    return;\n                }\n",
+      "replacement": ""
+    },
+    {
+      "name": "runner: \\else is taken behind a branch that was taken",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "                top.now = !top.taken;\n                top.taken = true;",
+      "replacement": "                top.now = true;\n                top.taken = true;"
+    },
+    {
+      "name": "runner: \\elif is taken behind a branch that was taken",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "                const asked = !top.taken;",
+      "replacement": "                const asked = true;"
+    },
+    {
+      "name": "runner: a branch behind an \\elif that held is taken too",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "                top.taken ||= top.now;",
+      "replacement": ""
+    },
+    {
+      "name": "runner: \\set sets a variable inside a false branch",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "            case 'set':\n                if (sending) {",
+      "replacement": "            case 'set':\n                if (true) {"
+    },
+    {
+      "name": "runner: a column without a value keeps the value of its variable",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "                variables.delete(column);",
+      "replacement": ""
+    },
+    {
+      "name": "runner: a query before \\gset may return no row",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        if (rows.length !== 1) {",
+      "replacement": "        if (rows.length > 1) {"
+    },
+    {
+      "name": "runner: a query before \\gset may return two rows",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        if (rows.length !== 1) {",
+      "replacement": "        if (rows.length === 0) {"
+    },
+    {
+      "name": "runner: a column that is no name becomes a variable",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "            if (!/^\\w+$/.test(column)) {",
+      "replacement": "            if (false) {"
+    },
+    {
+      "name": "runner: a variable without a value is false",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        if (value === undefined) {\n            throw new ScriptFailed(`Line ${line}: \\\\if ${word} has no value.`);\n        }",
+      "replacement": "        if (value === undefined) {\n            return false;\n        }"
+    },
+    {
+      "name": "runner: a word that is neither true nor false is false",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "        if (read === undefined) {\n            throw new ScriptFailed(`Line ${line}: the word of this \\\\if is",
+      "replacement": "        if (read === undefined) {\n            return false;\n            throw new ScriptFailed(`Line ${line}: the word of this \\\\if is"
+    },
+    {
+      "name": "runner: the letter o is on",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "lower === 'on' || lower === '1'",
+      "replacement": "'on'.startsWith(lower) || lower === '1'"
+    },
+    {
+      "name": "runner: true and false are read with regard to case",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    const lower = word.toLowerCase();",
+      "replacement": "    const lower = word;"
+    },
+    {
+      "name": "runner: only the whole word true is true",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "'true'.startsWith(lower) || 'yes'.startsWith(lower)",
+      "replacement": "lower === 'true' || lower === 'yes'"
+    },
+    {
+      "name": "runner: the word of is not off",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "lower === 'of' || lower === 'off' || lower === '0'",
+      "replacement": "lower === 'off' || lower === '0'"
+    },
+    {
+      "name": "runner: the hook of the caller is called for the last statements too",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    const sendItem = async (item: Item, open: Branch[], puttingBack: boolean) => {",
+      "replacement": "    const sendItem = async (item: Item, open: Branch[], _puttingBack: boolean) => {\n        const puttingBack = false;"
+    },
+    {
+      "name": "runner: an error among the last statements stops them",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "                if (!afterAnError) {\n                    throw error;\n                }",
+      "replacement": "                throw error;"
+    },
+    {
+      "name": "runner: the format 4 is read",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    if (Number(format[1]) !== SCRIPT_FORMAT) {",
+      "replacement": "    if (Number(format[1]) < SCRIPT_FORMAT) {"
+    },
+    {
+      "name": "runner: the formats before are read",
+      "file": "databases/postgresql/src/runner.ts",
+      "text": "    if (Number(format[1]) !== SCRIPT_FORMAT) {",
+      "replacement": "    if (Number(format[1]) > SCRIPT_FORMAT) {"
+    },
+    {
+      "name": "text: a semicolon outside a text is no problem",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "        } else if (char === ';' && depth === 0) {",
+      "replacement": "        } else if (false) {"
+    },
+    {
+      "name": "text: a semicolon inside parentheses is a problem",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "        } else if (char === ';' && depth === 0) {",
+      "replacement": "        } else if (char === ';') {"
+    },
+    {
+      "name": "text: a backslash outside a text is no problem",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "        } else if (char === '\\\\') {\n            return 'a backslash outside a text starts a command of psql';",
+      "replacement": "        } else if (false) {\n            return 'a backslash outside a text starts a command of psql';"
+    },
+    {
+      "name": "text: a variable of psql is no problem",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "(VARIABLES_OF_PSQL.has(name) || name.startsWith(VARIABLES_OF_THE_SCRIPT))",
+      "replacement": "(name.startsWith(VARIABLES_OF_THE_SCRIPT))"
+    },
+    {
+      "name": "text: a variable of the script is no problem",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "(VARIABLES_OF_PSQL.has(name) || name.startsWith(VARIABLES_OF_THE_SCRIPT))",
+      "replacement": "(VARIABLES_OF_PSQL.has(name))"
+    },
+    {
+      "name": "text: a cast is a variable",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "char === ':' && next !== ':' && sql[at - 1] !== ':'",
+      "replacement": "char === ':' && next !== ':'"
+    },
+    {
+      "name": "text: a text with escapes is an ordinary text",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "            if (!quoted(\"'\", true)) {",
+      "replacement": "            if (!quoted(\"'\", false)) {"
+    },
+    {
+      "name": "text: a comment in a comment ends with the first end",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "                if (sql.startsWith('/*', at)) {\n                    open++;\n                    at += 2;\n                } else if",
+      "replacement": "                if (false) {\n                    open++;\n                    at += 2;\n                } else if"
+    },
+    {
+      "name": "text: a line comment is read as a statement",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "        if (char === '-' && next === '-') {",
+      "replacement": "        if (false) {"
+    },
+    {
+      "name": "text: a line with \";\" alone inside a text is no problem",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "    if (text === ';') {",
+      "replacement": "    if (false) {"
+    },
+    {
+      "name": "text: a carriage return hides a line with \";\" alone",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "    const text = line.endsWith('\\r') ? line.slice(0, -1) : line;",
+      "replacement": "    const text = line;"
+    },
+    {
+      "name": "text: a line that starts with a backslash is no problem",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "    return text.startsWith('\\\\') ? 'a line starts with a backslash, which is a line of psql in the script' : undefined;",
+      "replacement": "    return undefined;"
+    },
+    {
+      "name": "text: an empty statement is no problem",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "    return anything ? undefined : 'the statement is empty';",
+      "replacement": "    return undefined;"
+    },
+    {
+      "name": "text: a text with a line of the script is written as it is",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "    if (!value.split('\\n').slice(1).some(line => lineOfTheScript(line) !== undefined)) {",
+      "replacement": "    if (true) {"
+    },
+    {
+      "name": "text: a backslash of a text with escapes is not doubled",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "doubled.replace(/\\\\/g, '\\\\\\\\').replace(/\\r/g",
+      "replacement": "doubled.replace(/\\r/g"
+    },
+    {
+      "name": "script: a statement has no end",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        lines.push(...about, section.sql, END, ...closing);",
+      "replacement": "        lines.push(...about, section.sql, ...closing);"
+    },
+    {
+      "name": "script: a guard is a statement like any other",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if (section.kind === 'guard') {\n            lines.push(",
+      "replacement": "        if (false) {\n            lines.push("
+    },
+    {
+      "name": "script: the \\if of a guard is not closed",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "            closing.push('\\\\endif');\n            return;",
+      "replacement": "            return;"
+    },
+    {
+      "name": "script: the statement that takes back is sent by psql",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "            lines.push(`\\\\set ${VETO} false`, `\\\\if :${VETO}`);\n            closing.push('\\\\endif');",
+      "replacement": ""
+    },
+    {
+      "name": "script: the variable of the veto is true",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "`\\\\set ${VETO} false`",
+      "replacement": "`\\\\set ${VETO} true`"
+    },
+    {
+      "name": "script: a statement that psql would read in another way is written",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "        if (problem) {\n            throw new ScriptError(`${label ?? 'A statement'}: ${problem}.",
+      "replacement": "        if (false) {\n            throw new ScriptError(`${label ?? 'A statement'}: ${problem}."
+    },
+    {
+      "name": "script: a first line that looks like a line of information is written",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "section.sql.trimStart().startsWith(MARKER) ? `its first line starts with \"${MARKER}\", which is a line of the script itself` : psqlProblem(section.sql)",
+      "replacement": "psqlProblem(section.sql)"
+    },
+    {
+      "name": "script: the label of a guarded statement is not before its guard",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "const label = section.kind === 'guard' ? sections[index + 1]?.label : section.label;",
+      "replacement": "const label = section.label;"
+    },
+    {
+      "name": "script: psql does not stop at an error",
+      "file": "databases/postgresql/src/script.ts",
+      "text": "const SETTINGS_OF_PSQL = ['\\\\set ON_ERROR_STOP on', '\\\\set AUTOCOMMIT on'];",
+      "replacement": "const SETTINGS_OF_PSQL = ['\\\\set AUTOCOMMIT on'];"
+    },
+    {
+      "name": "script: the query of the stored fingerprint has more than one line",
+      "file": "databases/postgresql/src/script.ts",
+      "text": ".split('\\n').map(line => line.trim()).join(' ')}`,",
+      "replacement": "}`,"
+    },
+    {
+      "name": "text: a word is read letter by letter, and a letter e inside it starts a text with escapes",
+      "file": "databases/postgresql/src/psql-text.ts",
+      "text": "            while (at < sql.length && (WORD.test(sql[at]) || sql[at] === '$')) {\n                at++;\n            }",
+      "replacement": "            at++;"
+    }
+  ]
+}

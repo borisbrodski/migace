@@ -1,6 +1,6 @@
 {
-  "description": "The attribute outside-transaction changes nothing for a runner that sends every statement with autocommit on.",
-  "script": "-- @migace script format=1\n-- @migace statement outside-transaction\nvacuum t\n-- @migace statement\nselect 2\n",
+  "description": "A statement that the database refuses inside a transaction is a statement like any other: a runner with autocommit sends it as it is.",
+  "script": "-- @migace script format=3\nvacuum t\n;\nselect 2\n;\n",
   "expected": {
     "outcome": "success",
     "sent": [

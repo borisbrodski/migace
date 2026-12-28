@@ -1,6 +1,6 @@
 {
   "description": "The notices of the database are passed to the caller in the order in which they arrive: of a parameter, of a guard, of statements, and of the statement that fails.",
-  "script": "-- @migace script format=1\n-- @migace statement\nselect 1\n-- @migace guard\nselect wanted()\n-- @migace statement\nselect 2\n-- @migace statement\nselect 3\n",
+  "script": "-- @migace script format=3\nselect 1\n;\nselect wanted() as migace_guard\n\\gset\n\\if :migace_guard\nselect 2\n;\n\\endif\nselect 3\n;\n",
   "parameters": {
     "schema": "shop"
   },
@@ -18,6 +18,9 @@
       ]
     },
     {
+      "columns": [
+        "migace_guard"
+      ],
       "rows": [
         [
           true
@@ -48,7 +51,7 @@
       "select set_config('migace.schema', 'shop', false)",
       "select set_config('migace.parameters', 'schema', false)",
       "select 1",
-      "select wanted()",
+      "select wanted() as migace_guard",
       "select 2",
       "select 3"
     ],

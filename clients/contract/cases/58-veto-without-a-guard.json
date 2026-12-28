@@ -1,6 +1,6 @@
 {
-  "description": "A statement with the attribute veto and without a guard: the caller is asked whenever the run comes to it.",
-  "script": "-- @migace script format=2\n-- @migace statement veto\nselect 'take it back'\n-- @migace statement\nselect 1\n",
+  "description": "An \"\\if :migace_veto\" without an \"\\if\" around it: the caller is asked whenever the run comes to it.",
+  "script": "-- @migace script format=3\n\\set migace_veto false\n\\if :migace_veto\nselect 'take it back'\n;\n\\endif\nselect 1\n;\n",
   "veto": {
     "reason": "Not now."
   },

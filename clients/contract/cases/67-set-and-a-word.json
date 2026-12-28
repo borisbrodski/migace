@@ -1,0 +1,11 @@
+{
+  "description": "An \"\\if\" takes one word: a variable, written \":name\", or a value. \"\\set\" gives a variable a value.",
+  "script": "-- @migace script format=3\n\\set wanted true\n\\if :wanted\nselect 1\n;\n\\endif\n\\set wanted false\n\\if :wanted\nselect 2\n;\n\\endif\n\\if true\nselect 3\n;\n\\endif\n",
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select 1",
+      "select 3"
+    ]
+  }
+}
