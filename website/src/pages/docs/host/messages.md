@@ -1,0 +1,154 @@
+---
+layout: ../../../layouts/Doc.astro
+title: What a message means, and what to do
+description: For the person who runs the database - the messages with which an application refuses to start and with which a run stops before it changes anything, each with what it means and what to do.
+lead: MIG-Ace stops rather than guess. An application that finds a database which does not fit its release does not start, and a run that finds a database it should not change changes nothing. Each says why. This page lists what they say.
+audience: host
+---
+
+The texts below are those of the programs, word for word. Where a message names something of yours, a schema, a fingerprint or a table, the page has `…`.
+
+A **fingerprint** names one release of the migration script exactly: `s1:` and a long row of digits. A database holds the fingerprint of the script that last ran on it to its end, and an application knows the fingerprint of the script that it was built with. Most messages of this page are about the two not being the same.
+
+## The application does not start
+
+An application that brings MIG-Ace checks the database when it starts. It reads one small table, and changes nothing. When the database fits, it writes one line and goes on:
+
+<!-- a message of MIG-Ace -->
+```text
+The schema … is up to date: ….
+```
+
+Otherwise it writes one of the messages below as an error into its log, and ends.
+
+### The database was never set up
+
+<!-- a message of MIG-Ace -->
+```text
+The schema … is empty: it has no ledger of MIG-Ace and no table. Nothing is installed there unless the caller allows it: MigAce.forSchema(...).installIfEmpty().migrateIfRequired() in the application, or the runner with --install.
+```
+
+The schema is empty. Either this is a new database, and then somebody has to say so: see [The first install](/docs/host/first-install/). Or the address points at the wrong database, which is what the refusal is there for. Look at the address first.
+
+<!-- a message of MIG-Ace -->
+```text
+The schema … has no ledger of MIG-Ace: its table … is not there. Run the migration script of this build first.
+```
+
+The schema has tables, and none of MIG-Ace. No script of MIG-Ace has ever run here. Check the address and the name of the schema.
+
+<!-- a message of MIG-Ace -->
+```text
+The schema … holds no fingerprint: no run of a migration script has ended there without a failure. Run the migration script of this build first.
+```
+
+A first run began here and did not come to its end. Run the script again; it goes on where it stopped.
+
+### The database is at another release
+
+<!-- a message of MIG-Ace -->
+```text
+The schema … is not at the state of this application: the database holds the fingerprint …, and this build has …. Run the migration script of this build first.
+```
+
+The database and the application are of two releases. Which of the two is the older one, the message cannot know:
+
+- **The application is newer.** The upgrade of the database has not run. Run it: [with the application stopped](/docs/host/upgrade-stopped/) or [without downtime](/docs/host/upgrade-without-downtime/).
+- **The application is older.** Somebody started a version from before the last upgrade. Its script changes nothing on a newer database, so do not run it: start the version that the database is at. `status` of the runner says which release that is.
+
+### A run is going on, or stopped in the middle
+
+<!-- a message of MIG-Ace -->
+```text
+A run of the migration script on the schema … has not ended…. Wait for its end. If it was interrupted, run the migration script of this build again.
+```
+
+Somebody is upgrading this database right now. Wait. An application that is set to wait does that itself, and starts when the run has ended.
+
+<!-- a message of MIG-Ace -->
+```text
+The last run of the migration script on the schema … ended without a word…. Its session was lost, or its process was stopped. Nothing is wrong with what it left: …, and it goes on there.
+```
+
+A run began and is gone: its connection broke, or its process was stopped. The database knows that, because the lock of the run is free. Nothing is damaged. The end of the message says what to run again.
+
+<!-- a message of MIG-Ace -->
+```text
+The last run of the migration script on the schema … gave up at a lock…. Nothing is wrong with the database: run the migration script of this build again when the table is free.
+```
+
+A step of the run needed a table for itself, did not get it in the time it was given, and the run ended. Find what holds the table, a long transaction or a report, and run the script again.
+
+<!-- a message of MIG-Ace -->
+```text
+The last run of the migration script on the schema … failed…. Repair what that run reported, then run the migration script of this build.
+```
+
+A step failed, on the rows or on the configuration of this database. The message names the step, and the run said why. What to do then is a page of its own: [An upgrade failed](/docs/host/upgrade-failed/).
+
+### In the middle of an upgrade without downtime
+
+<!-- a message of MIG-Ace -->
+```text
+The phase start of a migration script on the schema … has not ended…. This application starts when the phase start of its script has ended.
+```
+
+The first step of the upgrade, `start`, is running. A new version waits for its end. The same message exists for a `start` that gave up at a lock and for one that failed, each with what to run again.
+
+<!-- a message of MIG-Ace -->
+```text
+The schema … is being finished at …: the phase finish of that migration script has begun…. This build has …. A release that is older than the one that is being finished does not start any more: the phase finish may already have removed what it needs.
+```
+
+The second step, `finish`, has begun for a newer release, and this application is of the older one. From that moment the older version no longer starts, also when `finish` failed. Start the new version. This is why `finish` is your deliberate call: see [An upgrade without downtime](/docs/host/upgrade-without-downtime/).
+
+### The application may not look
+
+<!-- a message of MIG-Ace -->
+```text
+The fingerprint of the schema … cannot be read: the user of the connection has …. The check needs usage on the schema and select on its table ….
+```
+
+The user of the application lacks a right. Give it: [The rights that MIG-Ace needs](/docs/host/rights/).
+
+### In a cluster: a pod does not say what it is
+
+<!-- a message of MIG-Ace -->
+```text
+The variable … is not set: the pod does not say which setup it belongs to.
+```
+
+In Kubernetes every pod of the application names its application and its release, so that the last step of an upgrade can see which versions still run. A pod that does not, or that names another release than the one it holds, does not start. This is a mistake in the chart of the application, or in the values of this release: the image and the fingerprint do not belong together. See [The values of the chart](/docs/host/chart-values/#what-changes-from-release-to-release), and tell the developers.
+
+## A run stops before it changes anything
+
+These come from the migration script itself, whoever runs it: the runner, `psql`, or the application.
+
+<!-- a message of MIG-Ace -->
+```text
+The schema … of the database … is empty: it has no ledger of MIG-Ace and no table. This run does not install a new schema there, and changes nothing. If this is the database that the application is to start on, allow the install: the parameter install=yes, which a runner takes as --install and the Java API as installIfEmpty().
+```
+
+An upgrade met an empty schema. It does not build a new one unless you say that this is wanted: see [The first install](/docs/host/first-install/). An upgrade that is pointed at a wrong, empty database stops here, and your application does not come up on a database without its data.
+
+<!-- a message of MIG-Ace -->
+```text
+This schema has objects and no ledger of MIG-Ace: …. Adopting such a database is not available yet. This run changes nothing.
+```
+
+The schema has tables that MIG-Ace did not make and does not know. It never changes such a schema. Check the name of the schema; an application that brings MIG-Ace wants a schema of its own.
+
+<!-- a message of MIG-Ace -->
+```text
+This database is in the middle of a rolling upgrade: it is started at …, and the phase finish of that script has not run. This script has no phases, because the project has no ha.enabled, and it changes nothing here. Run the phase finish of that script first, which is the script of the project with ha.enabled; then run this one.
+```
+
+An upgrade without downtime was started on this database and never finished, and the release that you run now does not upgrade in two steps any more. Finish the earlier upgrade with the script of its own release, then run this one.
+
+Two more stops have pages of their own: [A database that is too old for a release](/docs/host/database-too-old/), and the refusal of an upgrade without downtime after an upgrade that failed, on [An upgrade failed](/docs/host/upgrade-failed/).
+
+## Where to read them
+
+- **An application** writes the message as one error line into its log, and ends.
+- **The runner** prints it and ends with a code that is not zero.
+- **In a cluster** it is in the log of the pod, or of its init container: `kubectl logs`.

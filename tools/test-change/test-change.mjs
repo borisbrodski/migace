@@ -39,7 +39,7 @@ export const TABLE = [
 
     {
         name: 'the script of the database', changed: /^databases\/postgresql\/src\/script\.ts$/,
-        picks: [{ tests: 'migql/test/script/' }, { left: 'the tests on a real server and the scenarios of a mistake, which see every change of the script (npm run test:server)' }],
+        picks: [{ tests: 'migql/test/script/' }, { tests: 'tools/website/messages.test.ts' }, { left: 'the tests on a real server and the scenarios of a mistake, which see every change of the script (npm run test:server)' }],
     },
     { name: 'the reader of the schema', changed: /^databases\/postgresql\/src\/(schema-reader|catalog-queries)\.ts$/, picks: [{ tests: 'databases/postgresql/test/reader.test.ts' }] },
     { name: 'the client contract', changed: /^clients\/contract\//, picks: [{ tests: 'databases/postgresql/test/contract.test.ts' }] },
@@ -74,7 +74,7 @@ export const TABLE = [
     { name: 'the tests in VS Code', changed: /^editors\/vscode\/test\/e2e\//, picks: [{ left: 'the tests in VS Code' }] },
     { name: 'what the acceptance tests read', changed: /^tests\/acceptance\//, picks: [{ left: 'the acceptance tests, which build the tool first' }] },
     { name: 'a sample', changed: /^samples\//, picks: [{ left: 'the samples' }] },
-    { name: 'the Java runner', changed: /^clients\/java\//, picks: [{ command: 'node tools/java.mjs --in clients/java test' }] },
+    { name: 'the Java runner', changed: /^clients\/java\//, picks: [{ command: 'node tools/java.mjs --in clients/java test' }, { tests: 'tools/website/messages.test.ts' }] },
     { name: 'the Gradle plugin', changed: /^clients\/gradle\//, picks: [{ command: 'node tools/java.mjs --in clients/gradle test' }] },
     { name: 'the chart', changed: /^clients\/kubernetes\//, picks: [{ tests: 'tools/kubernetes/chart.test.ts' }] },
     { name: 'the extension', changed: /^editors\/vscode\/src\//, picks: [{ command: 'npm run test:editor' }] },

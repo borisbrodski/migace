@@ -73,3 +73,15 @@ Left: a database that is older than the oldest release the script supports; the 
 `website/src/pages/docs/host/database-too-old.md`: why a release has a limit, the message of the script, and the way through the release that the message names. The message is the one of `archivedSections` in `databases/postgresql/src/script.ts`, which `migql/test/script/archive.test.ts` holds word for word; the page shows it with a release named. Two sentences rest on what other tests show and no test of their own: that the version before still serves after such a stop (a run that starts no step leaves no mark, M7.19), and that an application of the new release does not start there (its check finds another fingerprint).
 
 Left: the messages of the runner and of the check, each with what to do; the settings of the connection, which wait for the answer about a pooler (question 163).
+
+## 28 December: the messages, held against the code
+
+`website/src/pages/docs/host/messages.md` lists the messages with which an application refuses to start (the check, `MigAceCheck`) and with which a run stops before it changes anything (the script), each with what it means and what to do: 16 messages in seven groups.
+
+This page takes M10.1-AC-05 by its word in another way than the build of the website: a block with the comment `<!-- a message of MIG-Ace -->` before it is read by `tools/website/messages.test.ts`, and every piece of its text between two placeholders `…` must stand in the sources of the check, of the runner or of the script, where a text that the code puts together from pieces counts as one text. So a message that is reworded in the code fails the test of the page in the fast stage, on every computer. A name, a fingerprint and a place are placeholders. This goes into question 158 as a second way beside the blocks that a run stands behind.
+
+Not on the page, each for a reason: the messages of a refused phase, which the script puts together from many pieces and which the page "An upgrade failed" shows from a real run; the messages about a pod whose marks are wrong, of which one stands for four; and the message of a check inside a transaction of the caller, which is the developer's.
+
+The page says for the message "is not at the state of this application" that the application may be the older one, and what to do then. The message itself still ends with "Run the migration script of this build first.", which is question 159.
+
+Left of M10.1: the settings of the connection, which wait for the answer about a pooler (question 163), and the owner's reading of the pages.
