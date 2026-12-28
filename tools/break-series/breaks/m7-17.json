@@ -419,14 +419,14 @@
     {
       "name": "instead: a drop of a column is not told",
       "file": "migql/src/constructs/generated-instead.ts",
-      "text": "    return isDropColumn(statement.action) ? 'drop-column'\n        : ",
-      "replacement": "    return "
+      "text": "    return isDropColumn(statement.action) ? 'drop-column' : undefined;",
+      "replacement": "    return undefined;"
     },
     {
       "name": "instead: every constraint is told as a unique one",
       "file": "migql/src/constructs/generated-instead.ts",
-      "text": "isAddConstraint(statement.action) && isUnique(statement.action.constraint?.rule) ? 'add-unique'",
-      "replacement": "isAddConstraint(statement.action) ? 'add-unique'"
+      "text": "return isUnique(rule) ? 'add-unique' : isPrimaryKey(rule) ? 'add-primary-key' : undefined;",
+      "replacement": "return 'add-unique';"
     },
     {
       "name": "instead: the text has no link",

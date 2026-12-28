@@ -254,6 +254,50 @@ In a copy: `m7-21-dry-run.json` (33 breaks of the script), `m7-21-dry-run-server
 | M7.21-AC-29 | Built. The download and the Gradle plugin are checked by the workflow; here only the Java runner and the commands of `mig` ran |
 | M7.21-AC-30 | Built; the replica is not tried |
 
+# Part three: the last indexes that blocked writes
+
+For a part of the phase `start` in a project with `ha.enabled`; a part of the phase `finish` and a project without rolling upgrades get what the author wrote, as before.
+
+## What was built
+
+- **`unique` in `add column` (AC-17).** Three steps: the column without the word, `create unique index concurrently`, and `alter table … add constraint … unique using index …`. The constraint has the name that `schema/` gives a unique constraint on that one column, and else the name that PostgreSQL would choose (`<table>_<column>_key`). The index is a step outside a transaction with a statement that clears an invalid index away, as every such index of MIG-Ace has: a run that died in the build drops what is left and builds again.
+- **A primary key that a part adds (AC-18),** five steps: a check constraint of MIG-Ace that no value of the columns of the key is missing, added `not valid`; its validation, which lets writes go on; the unique index, built while the table is written; `add constraint … primary key using index …`; and the drop of the check constraint. The check constraint is named `<prefix>pk_<table>` and exists only on the way.
+- **Native SQL (AC-19).** A statement in the SQL of the database is sent as written. In an editor, a `start` part of such a project gets a warning at the statement when it builds an index and holds writes up meanwhile: `create index` without `concurrently`, and `alter table … add` of a unique constraint or a primary key that takes no index. The words of the statement are read without a parser: comments and texts go first (`index-that-holds-writes-up.ts`).
+- The editor and `mig compile` say for the two new forms what the script holds in place of what the part says, with the words that the website page has.
+
+## Measured (AC-18, AC-20)
+
+PostgreSQL 14 on the computer of the session, a table of a million rows, the older version of the application writing one row after the other all the time. `migql/test/server/indexes-while-writing.test.ts` has the three cases and prints these lines.
+
+| The part | Its steps | The longest wait of a write for a lock |
+|---|---|---|
+| `add column code text unique` | the column 1 ms; the unique index 186 ms; the constraint that takes it under 1 ms | 0 ms |
+| `add constraint pk_shop_book primary key (id)`, where `id` is not mandatory yet | the check constraint 2 ms; its validation 37 ms; the unique index 327 ms; **the key that takes the index under 1 ms**; the drop of the check constraint under 1 ms | 0 ms |
+| a native `create index` on `lower(note)`, without `concurrently` | one statement | 306 ms: the whole build |
+
+The number that AC-18 asks for is the fourth step of the second row: with the mandatory rule proven by the check constraint, the statement that makes the key keeps writes waiting for less than a millisecond. The review measured 34 ms for the same statement without the check constraint, growing with the table, and 0.4 ms with it, on PostgreSQL 16.
+
+## Choices of the session
+
+1. **The check constraint of a primary key is always made,** also where every column of the key is mandatory already. The build does not know the database, and for a mandatory column the two statements cost a short look at the table.
+2. **`add column … primary key`** in one statement is left as written. A new column that is the key of a table with rows needs a value for every row first, which is more than a form of the same statement.
+3. **The warning of AC-19 reads words, not SQL.** A statement that hides its first words, such as one inside a `do` block, gets no warning.
+
+## The tests of part three, proven by deliberate breaks
+
+`tools/break-series/breaks/m7-21-indexes.json`, 29 breaks, in a copy: all are noticed. The first run had 30 and left three unnoticed, all in the reading of native SQL. A guard that the statement starts with `alter table` could never decide anything, because every word that is looked for comes behind `add`: it is gone, and with it a text in a comment was found, which the tests then caught. And no test had a text in quotes with one of the words in a place where it counts; two do now.
+
+A series works in a copy without the website, so the test that holds the words of the notes against the page is not in its command.
+
+## The criteria of part three
+
+| Criterion | State |
+|---|---|
+| M7.21-AC-17 | Built |
+| M7.21-AC-18 | Built, with the number above |
+| M7.21-AC-19 | Built |
+| M7.21-AC-20 | Built: three cases, one for each of the criteria above |
+
 # Part two: the form of a rename that says what the new column has (proposal, M7.21-AC-09)
 
 Not built yet. The spec asks for the form in the journal before it is built; this is it, with the reasons, so that the owner and the review can say no before code exists.
@@ -298,9 +342,9 @@ The bookshop's `customer.mail` has a type and nothing else, so its released rena
 ## The workflow
 
 - Part one: run 52209687496 of `084fb04` is green on Linux, Windows and macOS, with every job. The tests on a server, psql among them, ran there on PostgreSQL 15 to 18.
-- Before the push of part four, on the computer of the session: the fast stage, the slow stage, all of `migql/test/server` and the 62 scenarios on a server (a dry run on PostgreSQL 14), and `./gradlew check` of the Java runner with part one. - Part four: run 52215738596 of `d5da01d` is green on Linux, Windows and macOS in every job but one: the tests in VS Code on macOS failed at the limit of two seconds for the start of the extension, which is question 160 and no part of this change. That job was started again. The tests on a server, with a database set to the old reading, passed on PostgreSQL 15 to 18.
+- Before the push of part four, on the computer of the session: the fast stage, the slow stage, all of `migql/test/server` and the 62 scenarios on a server (a dry run on PostgreSQL 14), and `./gradlew check` of the Java runner with part one. - Part four: run 52215738596 of `d5da01d` is green on Linux, Windows and macOS in every job but one: the tests in VS Code on macOS failed at the limit of two seconds for the start of the extension, which is question 160 and no part of this change. That job was started again and passed: the run is green in every job with its second try. The tests on a server, with a database set to the old reading, passed on PostgreSQL 15 to 18.
 - Before the push of part five, on the computer of the session: the fast stage, the slow stage, all of `migql/test/server` (14 files) and the 62 scenarios on a server (a dry run on PostgreSQL 14), `./gradlew check` of the Java runner, and the unit tests of the Gradle plugin. Not run here: the builds of the plugin with Gradle TestKit, the samples with the download of the runner, and the tests in VS Code; the workflow runs them.
 
 ## Not done
 
-Parts two and three.
+Part two: the rename that says what its new column has (AC-09 to AC-16). Its form is proposed above and nothing of it is built.

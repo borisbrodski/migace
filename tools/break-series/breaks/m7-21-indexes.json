@@ -1,0 +1,179 @@
+{
+  "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/lsp/rolling-checks.test.ts test/validation/index-that-holds-writes-up.test.ts",
+  "breaks": [
+    {
+      "name": "unique column: the column keeps the word unique",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": "const withoutUnique = { ...definition, constraints: definition.constraints.filter(each => each.$type !== 'ColumnUnique') };",
+      "replacement": "const withoutUnique = definition;"
+    },
+    {
+      "name": "unique column: the name of schema/ is not taken",
+      "file": "migql/generators/postgresql/index.ts",
+      "text": "return addUniqueColumnInPhases(written.table, written.action.column, ofSchema?.name);",
+      "replacement": "return addUniqueColumnInPhases(written.table, written.action.column, undefined);"
+    },
+    {
+      "name": "unique column: a constraint of schema/ over more columns gives its name",
+      "file": "migql/generators/postgresql/index.ts",
+      "text": "each.columns.length === 1 && each.columns[0] === column",
+      "replacement": "each.columns.includes(column)"
+    },
+    {
+      "name": "unique column: built as written in a start part",
+      "file": "migql/generators/postgresql/index.ts",
+      "text": "if (context.phases && isAlterTable(written) && isAddColumn(written.action) && written.action.column.constraints.some(isColumnUnique)) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "unique column: every new column is built so",
+      "file": "migql/generators/postgresql/index.ts",
+      "text": "isAddColumn(written.action) && written.action.column.constraints.some(isColumnUnique)) {",
+      "replacement": "isAddColumn(written.action)) {"
+    },
+    {
+      "name": "primary key: built as written in a start part",
+      "file": "migql/generators/postgresql/index.ts",
+      "text": "if (context.phases && isAlterTable(written) && isAddConstraint(written.action) && isPrimaryKey(written.action.constraint.rule)) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "name": "primary key: built so also without rolling upgrades",
+      "file": "migql/generators/postgresql/index.ts",
+      "text": "if (context.phases && isAlterTable(written) && isAddConstraint(written.action) && isPrimaryKey(written.action.constraint.rule)) {",
+      "replacement": "if (isAlterTable(written) && isAddConstraint(written.action) && isPrimaryKey(written.action.constraint.rule)) {"
+    },
+    {
+      "name": "primary key: the prefix of the ledger is not used",
+      "file": "migql/generators/postgresql/index.ts",
+      "text": "written.action.constraint.rule.columns, context.prefix ?? 'mig_');",
+      "replacement": "written.action.constraint.rule.columns, 'mig_');"
+    },
+    {
+      "name": "primary key: the check constraint is validated when it is made",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": ".join(' and ')}) not valid` },",
+      "replacement": ".join(' and ')})` },"
+    },
+    {
+      "name": "primary key: the check constraint is never validated",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": "        { sql: `${alter} validate constraint ${proof}` },\n",
+      "replacement": ""
+    },
+    {
+      "name": "primary key: the check constraint stays",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": "        { sql: `${alter} drop constraint ${proof}` },\n",
+      "replacement": ""
+    },
+    {
+      "name": "primary key: only its first column is proven",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": "columns.map(each => `${name(each)} is not null`)",
+      "replacement": "[columns[0]].map(each => `${name(each)} is not null`)"
+    },
+    {
+      "name": "primary key: the key is made as written, behind its index",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": "{ sql: `${alter} add constraint ${key} primary key using index ${key}` },",
+      "replacement": "{ sql: `${alter} add constraint ${key} primary key (${names(columns)})` },"
+    },
+    {
+      "name": "primary key: its name is that of a unique constraint",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": "const key = name(constraint ?? chosenName(table, [], 'pkey'));",
+      "replacement": "const key = name(constraint ?? chosenName(table, columns, 'key'));"
+    },
+    {
+      "name": "primary key: its index is not unique",
+      "file": "migql/generators/postgresql/statements.ts",
+      "text": "indexWhileWriting(key, true, '', `on ${name(table)} (${names(columns)})`),\n        { sql: `${alter} add constraint ${key} primary key",
+      "replacement": "indexWhileWriting(key, false, '', `on ${name(table)} (${names(columns)})`),\n        { sql: `${alter} add constraint ${key} primary key"
+    },
+    {
+      "name": "note: no word about a unique column",
+      "file": "migql/src/constructs/generated-instead.ts",
+      "text": "return statement.action.column?.constraints.some(isColumnUnique) ? 'add-unique-column' : undefined;",
+      "replacement": "return undefined;"
+    },
+    {
+      "name": "note: every new column gets the word about a unique one",
+      "file": "migql/src/constructs/generated-instead.ts",
+      "text": "return statement.action.column?.constraints.some(isColumnUnique) ? 'add-unique-column' : undefined;",
+      "replacement": "return 'add-unique-column';"
+    },
+    {
+      "name": "note: no word about a primary key",
+      "file": "migql/src/constructs/generated-instead.ts",
+      "text": "return isUnique(rule) ? 'add-unique' : isPrimaryKey(rule) ? 'add-primary-key' : undefined;",
+      "replacement": "return isUnique(rule) ? 'add-unique' : undefined;"
+    },
+    {
+      "name": "warning: none at native SQL that builds an index",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "                    if (built !== undefined) {\n                        accept('warning', `This part runs in the phase start, while the application writes",
+      "replacement": "                    if (false) {\n                        accept('warning', `This part runs in the phase start, while the application writes"
+    },
+    {
+      "name": "warning: it does not say what is built",
+      "file": "migql/src/validation/migql-validator.ts",
+      "text": "and its statement builds ${built} under a lock",
+      "replacement": "and its statement builds an index under a lock"
+    },
+    {
+      "name": "detection: an index with concurrently is found",
+      "file": "migql/src/validation/index-that-holds-writes-up.ts",
+      "text": "if (/^create (unique )?index (?!concurrently\\b)/.test(words)) {",
+      "replacement": "if (/^create (unique )?index /.test(words)) {"
+    },
+    {
+      "name": "detection: a unique index is not found",
+      "file": "migql/src/validation/index-that-holds-writes-up.ts",
+      "text": "if (/^create (unique )?index (?!concurrently\\b)/.test(words)) {",
+      "replacement": "if (/^create index (?!concurrently\\b)/.test(words)) {"
+    },
+    {
+      "name": "detection: a constraint that takes an index is found",
+      "file": "migql/src/validation/index-that-holds-writes-up.ts",
+      "text": "    if (/ using index /.test(`${words} `)) {\n        return undefined;\n    }\n",
+      "replacement": ""
+    },
+    {
+      "name": "detection: a line comment is read as a statement",
+      "file": "migql/src/validation/index-that-holds-writes-up.ts",
+      "text": "        .replace(/--[^\\n]*/g, ' ')\n",
+      "replacement": ""
+    },
+    {
+      "name": "detection: a comment in a block is read",
+      "file": "migql/src/validation/index-that-holds-writes-up.ts",
+      "text": "        .replace(/\\/\\*[\\s\\S]*?\\*\\//g, ' ')\n",
+      "replacement": ""
+    },
+    {
+      "name": "detection: a text in quotes is read",
+      "file": "migql/src/validation/index-that-holds-writes-up.ts",
+      "text": "        .replace(/'(?:[^']|'')*'/g, \" '' \")\n",
+      "replacement": ""
+    },
+    {
+      "name": "detection: capital letters hide a statement",
+      "file": "migql/src/validation/index-that-holds-writes-up.ts",
+      "text": "        .trim()\n        .toLowerCase();",
+      "replacement": "        .trim();"
+    },
+    {
+      "name": "detection: a primary key in the words of a column is not found",
+      "file": "migql/src/validation/index-that-holds-writes-up.ts",
+      "text": "if (/ add (constraint \\S+ )?primary key\\b/.test(words) || / add (column )?(?!constraint\\b)\\S+ [^,]*\\bprimary key\\b/.test(words)) {",
+      "replacement": "if (/ add (constraint \\S+ )?primary key\\b/.test(words)) {"
+    },
+    {
+      "name": "detection: unique in the words of a column is not found",
+      "file": "migql/src/validation/index-that-holds-writes-up.ts",
+      "text": "if (/ add (constraint \\S+ )?unique\\b/.test(words) || / add (column )?(?!constraint\\b)\\S+ [^,]*\\bunique\\b/.test(words)) {",
+      "replacement": "if (/ add (constraint \\S+ )?unique\\b/.test(words)) {"
+    }
+  ]
+}

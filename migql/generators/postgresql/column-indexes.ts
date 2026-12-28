@@ -134,9 +134,13 @@ const LONGEST = 63;
 
 /**
  * The name that PostgreSQL gives an index or a unique constraint without one: the table, its columns and a label,
- * shortened as PostgreSQL shortens them. A second object with the same name would get a number, which is not known here.
+ * shortened as PostgreSQL shortens them. A primary key has the table and its label, `pkey`, and no columns.
+ * A second object with the same name would get a number, which is not known here.
  */
-export function chosenName(table: string, columns: string[], label: 'idx' | 'key'): string {
+export function chosenName(table: string, columns: string[], label: 'idx' | 'key' | 'pkey'): string {
+    if (label === 'pkey') {
+        return `${clipped(table, LONGEST - label.length - 1)}_${label}`;
+    }
     let joined = '';
     for (const column of columns) {
         joined = clipped(`${joined}${joined ? '_' : ''}${column}`, LONGEST);

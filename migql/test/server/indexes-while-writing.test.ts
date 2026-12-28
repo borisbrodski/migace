@@ -28,16 +28,24 @@ const RENAME = { ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      
 /** An index of the author, in a part of the phase start. */
 const INDEX = { ...BEFORE, '20260302-0900-a': ['parts:', '  - index:', '      do: create index ix_shop_book_note on shop_book (note, title)'] };
 
+/** M7.21-AC-17: a new column with the word unique, in a part of the phase start. */
+const UNIQUE_COLUMN = { ...BEFORE, '20260302-0900-a': ['parts:', '  - code:', '      do: alter table shop_book add column code text unique'] };
+/** M7.21-AC-18: a primary key on a column that is not mandatory yet. The table has lost its key before, and kept a unique index for the writes of the application. */
+const PRIMARY_KEY = { ...BEFORE, '20260302-0900-a': ['parts:', '  - key:', '      do: alter table shop_book add constraint pk_shop_book primary key (id)'] };
+const WITHOUT_A_KEY = ['create unique index ux_shop_book_id on shop_book (id)', 'alter table shop_book drop constraint shop_book_pkey', 'alter table shop_book alter column id drop not null'];
+/** M7.21-AC-19: an index in the SQL of the database, written without "concurrently": it is sent as written. */
+const NATIVE_INDEX = { ...BEFORE, '20260302-0900-a': ['parts:', '  - index:', '      native:', '        postgresql: create index ix_shop_book_native on shop_book (lower(note))'] };
+
 /** In seconds: `5s` as a number of milliseconds. */
 const LOCK_LIMIT = Number.parseFloat(LIMITS.lock_timeout) * 1000;
 
 /** A database with the table, finished at the release before the upgrade, and the script of the upgrade. */
-async function shopWith(rows: number, snippets: Record<string, string[]> = RENAME): Promise<{ database: string, upgrade: string }> {
+async function shopWith(rows: number, snippets: Record<string, string[]> = RENAME, more: string[] = []): Promise<{ database: string, upgrade: string }> {
     const database = `large_${++databases}`;
     await server().createDatabase(database);
     await run(database, emptyLedgerScript());
     const client = await connect(database);
-    for (const sql of tableWith(rows)) {
+    for (const sql of [...tableWith(rows), ...more]) {
         await client.query(sql);
     }
     await client.end();
@@ -155,6 +163,61 @@ describe('The rename of a column on a table of a million rows, in the phase star
         expect(beyondTheDisk(locked, disk)).toBeLessThan(LOCK_LIMIT);
         expect(longest).toBeLessThan(6 * LOCK_LIMIT);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_shop_book_note'::regclass")).toEqual([{ indisvalid: true }]);
+    }, 600_000);
+});
+
+// M7.21-AC-20
+describe('The last indexes of MigQL that blocked writes, on a table of a million rows, in the phase start', () => {
+    const stepsOf = async (database: string, part: string) => (await rows(database, `select step, round(extract(epoch from ended_at - started_at) * 1000) as ms, left(regexp_replace(sql, '\\s+', ' ', 'g'), 90) as sql
+        from mig_part_run where part = '${part}' and state = 'done' order by step`)).map(step => `MEASURED step ${step.step}: ${step.ms} ms, ${step.sql}`).join('\n');
+
+    // M7.21-AC-17
+    test('"unique" in add column: the column, its index while the table is written, and the constraint that takes it; no write waits as long as the lock limit', async () => {
+        const { database, upgrade } = await shopWith(ROWS, UNIQUE_COLUMN);
+
+        const { longest, writes, locked, disk } = await whileOlderWrites(database, () => run(database, upgrade, { phase: 'start' }));
+
+        console.log(`MEASURED unique in add column, phase start, ${ROWS} rows: ${writes} writes of the older version, the longest took ${Math.round(longest)} ms, `
+            + `the longest wait for a lock ${Math.round(locked)} ms; the longest write to a table of its own ${Math.round(disk)} ms\n${await stepsOf(database, 'code')}`);
+        expect(writes).toBeGreaterThan(100);
+        expect(beyondTheDisk(locked, disk)).toBeLessThan(LOCK_LIMIT);
+        expect(await rows(database, "select c.contype, i.indisvalid, i.indisunique from pg_constraint c join pg_index i on i.indexrelid = c.conindid where c.conname = 'shop_book_code_key'"))
+            .toEqual([{ contype: 'u', indisvalid: true, indisunique: true }]);
+        expect(await rows(database, "select sql from mig_part_run where part = 'code' and state = 'done' order by step")).toEqual([
+            { sql: 'alter table shop_book add column code text' },
+            { sql: 'create unique index concurrently shop_book_code_key on shop_book (code)' },
+            { sql: 'alter table shop_book add constraint shop_book_code_key unique using index shop_book_code_key' },
+        ]);
+    }, 600_000);
+
+    // M7.21-AC-18
+    test('a primary key on a column that is not mandatory yet: its rule is proven apart, its index is built while the table is written, and the key takes both in a moment', async () => {
+        const { database, upgrade } = await shopWith(ROWS, PRIMARY_KEY, WITHOUT_A_KEY);
+
+        const { longest, writes, locked, disk } = await whileOlderWrites(database, () => run(database, upgrade, { phase: 'start' }));
+
+        console.log(`MEASURED primary key, phase start, ${ROWS} rows: ${writes} writes of the older version, the longest took ${Math.round(longest)} ms, `
+            + `the longest wait for a lock ${Math.round(locked)} ms; the longest write to a table of its own ${Math.round(disk)} ms\n${await stepsOf(database, 'key')}`);
+        expect(writes).toBeGreaterThan(100);
+        expect(beyondTheDisk(locked, disk)).toBeLessThan(LOCK_LIMIT);
+        expect(await rows(database, "select c.conname, i.indisvalid from pg_constraint c join pg_index i on i.indexrelid = c.conindid where c.conrelid = 'shop_book'::regclass and c.contype = 'p'"))
+            .toEqual([{ conname: 'pk_shop_book', indisvalid: true }]);
+        expect(await rows(database, "select attnotnull from pg_attribute where attrelid = 'shop_book'::regclass and attname = 'id'")).toEqual([{ attnotnull: true }]);
+        // What MIG-Ace made for the way is gone again.
+        expect(await rows(database, "select conname from pg_constraint where conrelid = 'shop_book'::regclass and conname like 'mig\\_%'")).toEqual([]);
+        expect((await rows(database, "select step from mig_part_run where part = 'key' and state = 'done' order by step")).map(row => row.step)).toEqual([1, 2, 3, 4, 5]);
+    }, 600_000);
+
+    // M7.21-AC-19: the other side. What the author wrote in the SQL of the database is sent as written, and a write waits behind it.
+    test('an index in native SQL without "concurrently" is built as written, and the application waits for it: the editor has said so', async () => {
+        const { database, upgrade } = await shopWith(ROWS, NATIVE_INDEX);
+
+        const { writes, locked, by } = await whileOlderWrites(database, () => run(database, upgrade, { phase: 'start' }));
+
+        console.log(`MEASURED index in native SQL without concurrently, phase start, ${ROWS} rows: ${writes} writes of the older version, the longest wait for a lock ${Math.round(locked)} ms${by ? ` (behind: ${by})` : ''}`);
+        expect(await rows(database, "select sql from mig_part_run where part = 'index' and state = 'done'")).toEqual([{ sql: 'create index ix_shop_book_native on shop_book (lower(note))' }]);
+        expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_shop_book_native'::regclass")).toEqual([{ indisvalid: true }]);
+        expect(locked).toBeGreaterThan(0);
     }, 600_000);
 });
 

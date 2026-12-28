@@ -94,6 +94,62 @@ describe('An index that a part of the phase start creates, in a project with rol
         ]);
     });
 
+    // M7.21-AC-17
+    test('is the index of "unique" in add column too: the column first, then its index while the table is written, then the constraint that takes it', async () => {
+        expect(await stepsOf(['do: alter table orders add column code varchar(10) not null default \'\' unique'])).toEqual([
+            { sql: "alter table orders add column code varchar(10) not null default ''", outsideTransaction: false },
+            { sql: 'create unique index concurrently orders_code_key on orders (code)', outsideTransaction: true, cleanup: 'drop index if exists orders_code_key' },
+            { sql: 'alter table orders add constraint orders_code_key unique using index orders_code_key', outsideTransaction: false },
+        ]);
+    });
+
+    // M7.21-AC-17
+    test('the constraint of "unique" in add column has the name that schema/ gives it', async () => {
+        const schemaFolder = `${folderWith({ 'schema/100-tables.sql': 'create table orders (id bigint primary key, note text, constraint uq_orders_code_note unique (code, note), code varchar(10) constraint uq_orders_code unique);\n' })}/schema`;
+
+        expect((await stepsOf(['do: alter table orders add column code varchar(10) unique'], { ha: true, schemaFolder }) as Array<{ sql: string }>).map(step => step.sql)).toEqual([
+            'alter table orders add column code varchar(10)',
+            'create unique index concurrently uq_orders_code on orders (code)',
+            'alter table orders add constraint uq_orders_code unique using index uq_orders_code',
+        ]);
+    });
+
+    // M7.21-AC-18: the mandatory rule of a primary key is proven by a check constraint that is validated apart,
+    // so that the statement which takes the index needs the table for a moment only.
+    test('is the index of a primary key that a part adds: a check that no value is missing, validated apart, the index while the table is written, the key that takes it, and the check goes', async () => {
+        expect(await stepsOf(['do: alter table orders add constraint pk_orders primary key (note, id)'])).toEqual([
+            { sql: 'alter table orders add constraint mig_pk_orders check (note is not null and id is not null) not valid', outsideTransaction: false },
+            { sql: 'alter table orders validate constraint mig_pk_orders', outsideTransaction: false },
+            { sql: 'create unique index concurrently pk_orders on orders (note, id)', outsideTransaction: true, cleanup: 'drop index if exists pk_orders' },
+            { sql: 'alter table orders add constraint pk_orders primary key using index pk_orders', outsideTransaction: false },
+            { sql: 'alter table orders drop constraint mig_pk_orders', outsideTransaction: false },
+        ]);
+    });
+
+    // M7.21-AC-18
+    test('a primary key without a name has the name that PostgreSQL would choose, and what exists only on the way has the prefix of the ledger', async () => {
+        expect((await stepsOf(['do: alter table orders add primary key (id)'], { ha: true, ledgerPrefix: 'lg_' }) as Array<{ sql: string }>).map(step => step.sql)).toEqual([
+            'alter table orders add constraint lg_pk_orders check (id is not null) not valid',
+            'alter table orders validate constraint lg_pk_orders',
+            'create unique index concurrently orders_pkey on orders (id)',
+            'alter table orders add constraint orders_pkey primary key using index orders_pkey',
+            'alter table orders drop constraint lg_pk_orders',
+        ]);
+    });
+
+    // M7.21-AC-17, M7.21-AC-18
+    test('"unique" in add column and an added primary key are built as written in a part of the phase finish, and in a project without rolling upgrades', async () => {
+        const column = ['do: alter table orders add column code varchar(10) unique'];
+        const key = ['do: alter table orders add constraint pk_orders primary key (id)'];
+
+        for (const [lines, options] of [[[...column, 'phase: finish'], { ha: true }], [column, {}]] as Array<[string[], CompileOptions]>) {
+            expect(await stepsOf(lines, options)).toEqual([{ sql: 'alter table orders add column code varchar(10) unique', outsideTransaction: false }]);
+        }
+        for (const [lines, options] of [[[...key, 'phase: finish'], { ha: true }], [key, {}]] as Array<[string[], CompileOptions]>) {
+            expect(await stepsOf(lines, options)).toEqual([{ sql: 'alter table orders add constraint pk_orders primary key (id)', outsideTransaction: false }]);
+        }
+    });
+
     test('is built as written in a part of the phase finish, and in a project without rolling upgrades', async () => {
         const plain = [{ sql: 'create index ix_orders_note on orders (note)', outsideTransaction: false }];
         const constraint = ['do: alter table orders add constraint uq_orders_note unique (note)'];
@@ -105,7 +161,8 @@ describe('An index that a part of the phase start creates, in a project with rol
     });
 
     test('leaves every other constraint as it is written', async () => {
-        for (const statement of ['alter table orders add constraint ck check (note <> \'\')', 'alter table orders add constraint pk primary key (id)']) {
+        // A primary key was among them until M7.21-AC-18; it is built without blocking writes now, see above.
+        for (const statement of ['alter table orders add constraint ck check (note <> \'\')', 'alter table orders add constraint fk_customer foreign key (customer_id) references customer']) {
             expect((await stepsOf([`do: ${statement}`]) as Array<{ sql: string }>).map(step => step.sql)).toEqual([statement]);
         }
     });

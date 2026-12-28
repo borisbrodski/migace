@@ -1,5 +1,5 @@
 import { actionName } from '../actions/parameters.js';
-import { type ActionEntry, type DoEntry, isActionEntry, isAddConstraint, isAlterTable, isCreateIndex, isDoEntry, isDropColumn, isUnique, type Part } from '../generated/ast.js';
+import { type ActionEntry, type DoEntry, isActionEntry, isAddColumn, isAddConstraint, isAlterTable, isColumnUnique, isCreateIndex, isDoEntry, isDropColumn, isPrimaryKey, isUnique, type Part } from '../generated/ast.js';
 import { phaseOf } from '../model/snippet.js';
 
 /**
@@ -21,6 +21,8 @@ export const GENERATED_INSTEAD = {
         + 'So the application can write while the index is built; the build takes longer, and the next run clears away a try that did not end.',
     'add-unique': 'In a project with rolling upgrades the index of this constraint is built first, with "create unique index concurrently" in a statement outside a transaction, '
         + 'and the constraint then takes that index. So the application can write while the index is built.',
+    'add-unique-column': 'In a project with rolling upgrades this column is added without the word unique. Its unique index is then built with "create unique index concurrently" in a statement outside a transaction, and a constraint with the name that schema/ gives it takes that index. So the application can write while the index is built.',
+    'add-primary-key': 'In a project with rolling upgrades the index of this primary key is built first, with "create unique index concurrently" in a statement outside a transaction, and the key then takes that index. Before that a check constraint of MIG-Ace proves that no value of its columns is missing, so that the key needs the table for a moment only; the check constraint goes again.',
 } as const;
 
 export type GeneratedInstead = keyof typeof GENERATED_INSTEAD;
@@ -51,8 +53,14 @@ function ofStatement(entry: DoEntry): GeneratedInstead | undefined {
     if (!isAlterTable(statement)) {
         return undefined;
     }
-    return isDropColumn(statement.action) ? 'drop-column'
-        : isAddConstraint(statement.action) && isUnique(statement.action.constraint?.rule) ? 'add-unique' : undefined;
+    if (isAddColumn(statement.action)) {
+        return statement.action.column?.constraints.some(isColumnUnique) ? 'add-unique-column' : undefined;
+    }
+    if (isAddConstraint(statement.action)) {
+        const rule = statement.action.constraint?.rule;
+        return isUnique(rule) ? 'add-unique' : isPrimaryKey(rule) ? 'add-primary-key' : undefined;
+    }
+    return isDropColumn(statement.action) ? 'drop-column' : undefined;
 }
 
 /** What the author is told about such an operation: the text, and where the documentation says more. */

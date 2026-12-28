@@ -315,8 +315,10 @@ migrations/20260907-1000-customer-email.migql.yaml:6:5: note: In a project with 
 | `alter table … drop column` | In a project with rolling upgrades this drop is spread over the two phases. The phase start only lifts the mandatory rule of the column, so that the new version can insert without it; the phase finish drops the column, when no instance of the older version uses it any more. |
 | `create index` | In a project with rolling upgrades this index is built with `concurrently`, in a statement outside a transaction. So the application can write while the index is built; the build takes longer, and the next run clears away a try that did not end. |
 | `alter table … add constraint … unique` | In a project with rolling upgrades the index of this constraint is built first, with `create unique index concurrently` in a statement outside a transaction, and the constraint then takes that index. So the application can write while the index is built. |
+| `alter table … add column … unique` | In a project with rolling upgrades this column is added without the word unique. Its unique index is then built with `create unique index concurrently` in a statement outside a transaction, and a constraint with the name that schema/ gives it takes that index. So the application can write while the index is built. |
+| `alter table … add constraint … primary key` | In a project with rolling upgrades the index of this primary key is built first, with `create unique index concurrently` in a statement outside a transaction, and the key then takes that index. Before that a check constraint of MIG-Ace proves that no value of its columns is missing, so that the key needs the table for a moment only; the check constraint goes again. |
 
-A part with `phase: finish` is generated as it is written, and so is every part of a project without rolling upgrades. An index in native SQL is sent as you wrote it: write `concurrently` yourself there.
+A part with `phase: finish` is generated as it is written, and so is every part of a project without rolling upgrades. An index in native SQL is sent as you wrote it: write `concurrently` yourself there, or build the index first and let the constraint take it with `using index`. Your editor warns at a native statement of a start part that builds an index and holds writes up meanwhile.
 
 ## Running the two phases
 

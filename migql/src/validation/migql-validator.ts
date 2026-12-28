@@ -20,7 +20,8 @@ import type { MigqlServices } from '../migql-module.js';
 import { sameName } from '../model/names.js';
 import { isConditionName } from '../references/names.js';
 import { boundProblems } from '../expect-rows.js';
-import { generatedInstead, generatedInsteadText } from '../constructs/generated-instead.js';
+import { GENERATED_INSTEAD_PAGE, generatedInstead, generatedInsteadText } from '../constructs/generated-instead.js';
+import { indexThatHoldsWritesUp } from './index-that-holds-writes-up.js';
 import { nameEntry, partsOf, phaseOf, slugOf } from '../model/snippet.js';
 
 export function registerValidationChecks(services: MigqlServices): void {
@@ -57,6 +58,7 @@ export const IssueCodes = {
     DoHasAction: 'migql.do-has-action',
     StartPartMayBreakOlder: 'migql.start-part-may-break-older',
     GeneratedInstead: 'migql.generated-instead',
+    NativeIndexHoldsWritesUp: 'migql.native-index-holds-writes-up',
 } as const;
 
 const FILE_ENDING = '.migql.yaml';
@@ -314,6 +316,16 @@ export class MigqlValidator {
                 const taken = takenByAction(entry);
                 if (taken !== undefined) {
                     accept('warning', hint(taken), { node: entry, property: 'action', code: IssueCodes.StartPartMayBreakOlder });
+                }
+            } else if (isNativeEntry(entry)) {
+                // The build makes an index of MigQL without holding writes up. Native SQL is sent as it is written: the author is told.
+                for (const variant of entry.variants) {
+                    const built = indexThatHoldsWritesUp(variant.sql);
+                    if (built !== undefined) {
+                        accept('warning', `This part runs in the phase start, while the application writes, and its statement builds ${built} under a lock that holds every write to the table up until the index is built. `
+                            + 'Native SQL is sent as it is written. Write "create index concurrently", or build a unique index that way first and let the constraint take it with "using index". '
+                            + `See ${GENERATED_INSTEAD_PAGE}`, { node: variant, property: 'sql', code: IssueCodes.NativeIndexHoldsWritesUp });
+                    }
                 }
             }
         }

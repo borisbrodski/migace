@@ -82,6 +82,32 @@ describe('The simple checks of a start part in a project with rolling upgrades',
     });
 
     // M7.16-AC-06
+    // M7.21-AC-19
+    describe('native SQL that builds an index', () => {
+        const HOLDS = (what: string) => `This part runs in the phase start, while the application writes, and its statement builds ${what} under a lock that holds every write to the table up until the index is built. `
+            + 'Native SQL is sent as it is written. Write "create index concurrently", or build a unique index that way first and let the constraint take it with "using index". '
+            + 'See https://migace.openbrod.org/docs/zero-downtime#what-mig-ace-generates-instead';
+
+        test('is a warning at the statement of the database, with what it builds and how to write it', async () => {
+            const { shown, codes } = await inEditor(part('index', 'native:', '  postgresql: create index ix_orders_note on orders (lower(note))'));
+
+            expect(shown).toEqual([`6:21 warning: ${HOLDS('an index')}`]);
+            expect(codes).toEqual([IssueCodes.NativeIndexHoldsWritesUp]);
+            expect((await inEditor(part('unique', 'native:', '  postgresql: alter table orders add constraint uq_orders_note unique (note)'))).shown).toEqual([`6:21 warning: ${HOLDS('a unique constraint')}`]);
+            expect((await inEditor(part('key', 'native:', '  postgresql: alter table orders add primary key (id)'))).shown).toEqual([`6:21 warning: ${HOLDS('a primary key')}`]);
+        });
+
+        test('is none where the statement lets the application write, in a part of the phase finish, in a project without rolling upgrades, and outside an editor', async () => {
+            const blocking = part('index', 'native:', '  postgresql: create index ix_orders_note on orders (note)');
+
+            expect((await inEditor(part('index', 'native:', '  postgresql: create index concurrently ix_orders_note on orders (note)'))).shown).toEqual([]);
+            expect((await inEditor(part('unique', 'native:', '  postgresql: alter table orders add constraint uq_orders_note unique using index ix_orders_note'))).shown).toEqual([]);
+            expect((await inEditor([...blocking, '      phase: finish'])).shown).toEqual([]);
+            expect((await inEditor(blocking, '')).shown).toEqual([]);
+            expect((await inEditor(blocking, ROLLING, false)).shown).toEqual([]);
+        });
+    });
+
     describe('a narrower type for a column, where the editor knows the type that the column has', () => {
         const TYPES = { orders: { id: 'bigint', note: 'character varying(200)', total: 'numeric(10,2)' } };
         const narrowed = (statement: string, phase: string[] = []) => inEditor(part('narrow', `do: ${statement}`, ...phase), ROLLING, true, FILE, TYPES);
@@ -182,6 +208,11 @@ describe('Where a project with rolling upgrades gets something else than the par
         expect((await inEditor(part('drop', 'do: alter table orders drop column note'))).shown).toEqual([`5:11 information: ${GENERATED_INSTEAD['drop-column']}${SEE}`]);
         expect((await inEditor(part('index', 'do: create unique index ix_orders_note on orders (note)'))).shown).toEqual([`5:11 information: ${GENERATED_INSTEAD['create-index']}${SEE}`]);
         expect((await inEditor(part('unique', 'do: alter table orders add constraint uq_note unique (note)'))).shown).toEqual([`5:11 information: ${GENERATED_INSTEAD['add-unique']}${SEE}`]);
+        // M7.21-AC-17, M7.21-AC-18
+        expect((await inEditor(part('code', 'do: alter table orders add column code varchar(10) unique'))).shown).toEqual([`5:11 information: ${GENERATED_INSTEAD['add-unique-column']}${SEE}`]);
+        expect((await inEditor(part('key', 'do: alter table orders add constraint pk_orders primary key (id)'))).shown).toEqual([`5:11 information: ${GENERATED_INSTEAD['add-primary-key']}${SEE}`]);
+        // A column without the word, and a check constraint, are generated as written.
+        expect((await inEditor(part('plain', 'do: alter table orders add column code varchar(10)'))).shown).toEqual([]);
     });
 
     test('the finding has a code of its own, and no quick fix', async () => {

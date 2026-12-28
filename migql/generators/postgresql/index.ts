@@ -1,12 +1,12 @@
 import type { GeneratorManager } from 'langium-tools/generator';
 import type { ColumnValue, InsertEntry, Part, Snippet, UpsertEntry } from '../../src/generated/ast.js';
-import { isActionEntry, isAddConstraint, isAlterTable, isCreateIndex, isDoEntry, isDropColumn, isUnique, isInsertEntry, isIntoEntry, isKeyEntry, isNativeEntry, isRowsEntry, isUpsertEntry, isValuesEntry } from '../../src/generated/ast.js';
+import { isActionEntry, isAddColumn, isAddConstraint, isAlterTable, isColumnUnique, isCreateIndex, isDoEntry, isDropColumn, isPrimaryKey, isUnique, isInsertEntry, isIntoEntry, isKeyEntry, isNativeEntry, isRowsEntry, isUpsertEntry, isValuesEntry } from '../../src/generated/ast.js';
 import { nameEntry, partsOf } from '../../src/model/snippet.js';
 import { action } from './actions.js';
 import { conditionsOf } from './conditions.js';
 import { expression } from './expressions.js';
 import { name } from './names.js';
-import { type Context, dropColumnInPhases, NotGeneratedYet, statement, type Step, uniqueInPhases } from './statements.js';
+import { addUniqueColumnInPhases, type Context, dropColumnInPhases, NotGeneratedYet, primaryKeyInPhases, statement, type Step, uniqueInPhases } from './statements.js';
 
 export { type Context, NotGeneratedYet, type Step };
 
@@ -64,6 +64,15 @@ export function generateSteps(part: Part, context: Context = {}): Step[] {
             }
             if (context.phases && isAlterTable(written) && isAddConstraint(written.action) && isUnique(written.action.constraint.rule)) {
                 return uniqueInPhases(written.table, written.action.constraint.name, written.action.constraint.rule.columns);
+            }
+            // The two other places where a statement of MigQL builds a unique index: "unique" in add column, and a primary key.
+            if (context.phases && isAlterTable(written) && isAddColumn(written.action) && written.action.column.constraints.some(isColumnUnique)) {
+                const column = written.action.column.name;
+                const ofSchema = context.indexesOf?.(written.table, column).uniques.find(each => each.columns.length === 1 && each.columns[0] === column);
+                return addUniqueColumnInPhases(written.table, written.action.column, ofSchema?.name);
+            }
+            if (context.phases && isAlterTable(written) && isAddConstraint(written.action) && isPrimaryKey(written.action.constraint.rule)) {
+                return primaryKeyInPhases(written.table, written.action.constraint.name, written.action.constraint.rule.columns, context.prefix ?? 'mig_');
             }
             return [statement(written)];
         }

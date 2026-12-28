@@ -71,6 +71,35 @@ export function uniqueInPhases(table: string, constraint: string | undefined, co
 }
 
 /**
+ * `unique` in `add column` in a rolling upgrade: the column comes without the word, and its unique constraint is
+ * built as every unique constraint of a `start` part is. `constraint` is the name that `schema/` gives it.
+ */
+export function addUniqueColumnInPhases(table: string, definition: ColumnDefinition, constraint: string | undefined): Step[] {
+    const withoutUnique = { ...definition, constraints: definition.constraints.filter(each => each.$type !== 'ColumnUnique') };
+    return [{ sql: `alter table ${name(table)} add column ${column(withoutUnique)}` }, ...uniqueInPhases(table, constraint, [definition.name])];
+}
+
+/**
+ * A primary key that a part adds in a rolling upgrade. Its index is built first, while the application writes, and
+ * the key takes the index. The key also makes its columns mandatory, and for a column that is not, PostgreSQL would
+ * read the whole table under the lock that stops reads and writes. So a check constraint says first that no value is
+ * missing; it is added without a look at the rows and validated apart, which lets writes go on, and PostgreSQL then
+ * takes its word. The check constraint exists only on the way: it carries the prefix of the ledger and goes at the end.
+ */
+export function primaryKeyInPhases(table: string, constraint: string | undefined, columns: string[], prefix: string): Step[] {
+    const key = name(constraint ?? chosenName(table, [], 'pkey'));
+    const proof = name(`${prefix}pk_${table}`);
+    const alter = `alter table ${name(table)}`;
+    return [
+        { sql: `${alter} add constraint ${proof} check (${columns.map(each => `${name(each)} is not null`).join(' and ')}) not valid` },
+        { sql: `${alter} validate constraint ${proof}` },
+        indexWhileWriting(key, true, '', `on ${name(table)} (${names(columns)})`),
+        { sql: `${alter} add constraint ${key} primary key using index ${key}` },
+        { sql: `${alter} drop constraint ${proof}` },
+    ];
+}
+
+/**
  * The PostgreSQL statement for one statement of the statement language.
  * `do` runs what was written: one statement in, one statement out, and nothing added.
  */
