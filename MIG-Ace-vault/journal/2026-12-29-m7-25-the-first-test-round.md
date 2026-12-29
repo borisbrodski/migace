@@ -17,3 +17,44 @@ What was built for [M7.25](../specs/m7-25-the-first-test-round-and-keywords.md),
 - **The test of the installed package** runs the command as `npx --no-install migace`, and one test asks for both names in `node_modules/.bin`. It ran here with the network: 22 passed.
 - A sample or a pipeline that calls the command in a list of arguments, such as `['npx', 'mig']`, is not seen by the test. None exists.
 - Deliberate breaks: `m7-25-npx.json`, three, all noticed. The break of the manifest of the package was seen red before the code, and has no entry: the tests of `tools/package` do not run in the copy of a series.
+
+## AC-01 A baseline of a large schema does not return
+
+### The cause
+
+It is in PGlite, in the tool that runs `pg_dump` (`@electric-sql/pglite-tools`), and the newest versions have it too (PGlite 0.6.4 with its tools 0.5.4, tried on 29 December).
+
+- `pg_dump` talks to the database through two functions of the tool: one writes bytes, one reads the answer.
+- libpq, inside `pg_dump`, writes at most 8192 bytes at a time. The tool hands every piece to the database as if it were a whole message of the protocol.
+- A query of `pg_dump` lists the tables of the schema. From about 600 tables on it is longer than 8192 bytes and comes in two pieces. The database answers nothing to the first piece, the read function returns 0 bytes, and `pg_dump` asks again without an end. This loop holds the whole process: not even a timer of the command runs.
+- It is the number of tables, as the review saw. 1,200 tables without a key or an index hang; 600 tables with a key and an index do not.
+
+### What MIG-Ace does
+
+- **The pieces are joined.** `databases/postgresql/src/whole-messages.ts` gives `pg_dump` the database behind a wrapper: what is written is kept until it is whole messages, and then passed on. `wholeMessages` reads the lengths of the protocol; the first message of a connection has no type, and a length that cannot be passes everything on, so that nothing waits without an end.
+- **No newer version is needed,** and none would help.
+- **What was tried with the wrapper:** 1,000 tables with a key, an index and rows in every build (`cli/test/large-schema.slow.test.ts`, under five seconds); by hand 2,500 such tables, dumped in one second and loaded in three. From about 3,000 PostgreSQL says `out of shared memory`: one transaction holds a lock for every table and index, when a dump is loaded and when `pg_dump` reads. That is a message and no hang. The website says these sizes on the page "How MIG-Ace is tested", and the page of the status names the defect.
+
+### A call that does not return says so
+
+- A timer of the command cannot do it: the database holds the thread. `databases/postgresql/src/still-waiting.ts` starts a second thread that looks at a clock which every call of a database in memory sets. After half a minute without an answer it writes to the error output, and again every half minute: "mig: the PostgreSQL in memory has been writing the dump of the database for 30 seconds and has not answered. …". It writes with a call that does not need the first thread.
+- The thread starts with the first database of a command and keeps no command alive.
+- A statement of a snippet that really takes longer than half a minute in `mig test` gets the same line. That is true and harmless.
+
+### To report to PGlite
+
+Not reported yet: an issue in a public tracker is the owner's word. The small script:
+
+```js
+import { PGlite } from '@electric-sql/pglite';
+import { pgDump } from '@electric-sql/pglite-tools/pg_dump';
+const pg = await PGlite.create();
+for (let i = 0; i < 1200; i += 100) {
+    await pg.exec(Array.from({ length: 100 }, (_, k) => `create table t${i + k} (id bigint);`).join(''));
+}
+await pgDump({ pg });   // never returns; with 500 tables it returns at once
+```
+
+### Tests
+
+`databases/postgresql/test/whole-messages.test.ts`, `still-waiting.test.ts`, `pglite-database.test.ts`, `cli/test/large-schema.slow.test.ts`. Deliberate breaks: `m7-25-large-schema.json`, thirteen. The break that takes the wrapper out of the dump has no entry: the test with a thousand tables then holds its process, which was seen before the code.

@@ -1,10 +1,13 @@
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Database } from '@openbrod/migace-core';
-import { describeEngine, ENGINE, installedPackage, PGLITE } from '../src/pglite-database.js';
+import { describeEngine, ENGINE, installedPackage, PGLITE, pgliteWatchedBy, WATCH_OF_A_COMMAND } from '../src/pglite-database.js';
 import { PostgresqlSchemaReader } from '../src/schema-reader.js';
+import { watcher } from '../src/still-waiting.js';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 
 const opened: Database[] = [];
 
@@ -177,5 +180,26 @@ describe('A database that is kept as its files', () => {
 
     test('files that are no database are refused', async () => {
         await expect(PGLITE.restore!(new Uint8Array([1, 2, 3, 4]))).rejects.toThrow();
+    });
+});
+
+// M7.25-AC-01
+describe('A database in memory that does not answer', () => {
+    test('is named with what it is doing: every call of a database is watched', async () => {
+        const file = path.join(temporaryFolder('migace-waiting-'), 'said.txt');
+        const watch = watcher({ after: 300, to: file });
+        const database = await pgliteWatchedBy(watch).create();
+
+        // PostgreSQL sleeps in the thread of the command: nothing else runs there meanwhile.
+        await database.send('select pg_sleep(1)');
+        await database.query('select 1 as one');
+        await database.close();
+        watch.end();
+
+        expect(fs.readFileSync(file, 'utf8').split('\n')[0]).toMatch(/^mig: the PostgreSQL in memory has been running a statement for \d+ seconds? and has not answered\./);
+    });
+
+    test('the databases of a command are watched, with a notice on the error output after half a minute', () => {
+        expect(WATCH_OF_A_COMMAND).toEqual({ after: 30_000, to: 2 });
     });
 });

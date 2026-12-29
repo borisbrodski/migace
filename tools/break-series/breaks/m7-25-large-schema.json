@@ -1,0 +1,96 @@
+{
+  "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts",
+  "breaks": [
+    {
+      "name": "messages: the first message of a connection is read as one with a type",
+      "file": "databases/postgresql/src/whole-messages.ts",
+      "text": "const typed = bytes[at] === 0 ? 0 : 1;",
+      "replacement": "const typed = 1;",
+      "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts"
+    },
+    {
+      "name": "messages: a message that ends with the bytes is not whole",
+      "file": "databases/postgresql/src/whole-messages.ts",
+      "text": "if (at + typed + length > bytes.length) {",
+      "replacement": "if (at + typed + length >= bytes.length) {",
+      "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts"
+    },
+    {
+      "name": "messages: a length that is not there yet is read",
+      "file": "databases/postgresql/src/whole-messages.ts",
+      "text": "while (at + 5 <= bytes.length) {",
+      "replacement": "while (at + 1 <= bytes.length) {",
+      "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts"
+    },
+    {
+      "name": "messages: the start of a message is forgotten",
+      "file": "databases/postgresql/src/whole-messages.ts",
+      "text": "waiting = all.slice(ready);",
+      "replacement": "waiting = new Uint8Array(0);",
+      "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts"
+    },
+    {
+      "name": "messages: a piece without an end is passed on",
+      "file": "databases/postgresql/src/whole-messages.ts",
+      "text": "return ready === 0 ? Promise.resolve() : pg.execProtocolRawStream(all.slice(0, ready), options);",
+      "replacement": "return pg.execProtocolRawStream(all.slice(0, ready), options);",
+      "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts"
+    },
+    {
+      "name": "messages: what waited is not put before the new piece",
+      "file": "databases/postgresql/src/whole-messages.ts",
+      "text": "        all.set(waiting);\n",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts"
+    },
+    {
+      "name": "messages: a method of the database is called on the stand-in",
+      "file": "databases/postgresql/src/whole-messages.ts",
+      "text": "return typeof value === 'function' ? value.bind(target) : value;",
+      "replacement": "return value;",
+      "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts"
+    },
+    {
+      "name": "waiting: a call inside a call takes the name",
+      "file": "databases/postgresql/src/still-waiting.ts",
+      "text": "if (running++ === 0) {",
+      "replacement": "if (running++ >= 0) {",
+      "command": "cd databases/postgresql && npx vitest run test/still-waiting.test.ts"
+    },
+    {
+      "name": "waiting: the end of a call does not stop the clock",
+      "file": "databases/postgresql/src/still-waiting.ts",
+      "text": "if (--running === 0) {",
+      "replacement": "if (--running < 0) {",
+      "command": "cd databases/postgresql && npx vitest run test/still-waiting.test.ts"
+    },
+    {
+      "name": "waiting: the call is named once only",
+      "file": "databases/postgresql/src/still-waiting.ts",
+      "text": "waited >= after * (said + 1)",
+      "replacement": "said === 0 && waited >= after",
+      "command": "cd databases/postgresql && npx vitest run test/still-waiting.test.ts"
+    },
+    {
+      "name": "waiting: a statement is watched under another name",
+      "file": "databases/postgresql/src/pglite-database.ts",
+      "text": "watch('running a statement', () => pg.exec(",
+      "replacement": "watch('answering a question', () => pg.exec(",
+      "command": "cd databases/postgresql && npx vitest run test/pglite-database.test.ts -t \"does not answer\""
+    },
+    {
+      "name": "waiting: a command says nothing for five minutes",
+      "file": "databases/postgresql/src/pglite-database.ts",
+      "text": "{ after: 30_000, to: 2 }",
+      "replacement": "{ after: 300_000, to: 2 }",
+      "command": "cd databases/postgresql && npx vitest run test/pglite-database.test.ts -t \"does not answer\""
+    },
+    {
+      "name": "messages: a length that cannot be is read as a message, without an end",
+      "file": "databases/postgresql/src/whole-messages.ts",
+      "text": "        if (length < 4) {\n            return bytes.length;\n        }\n",
+      "replacement": "",
+      "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts"
+    }
+  ]
+}

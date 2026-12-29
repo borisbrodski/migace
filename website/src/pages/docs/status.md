@@ -123,7 +123,7 @@ The language, the generation of SQL for PostgreSQL, the migration script with it
 
 ## Known defects in what is built
 
-A review of the code found three defects, corrected since 28 November 2026. A test on the workflow found a fourth, corrected on 29 November 2026. A fifth was found while `mig baseline` was built and corrected on 5 December 2026. Each has a test that shows the defect on the code before:
+A review of the code found three defects, corrected since 28 November 2026. A test on the workflow found a fourth, corrected on 29 November 2026. A fifth was found while `mig baseline` was built and corrected on 5 December 2026. A sixth was found by the first round of an independent tester and corrected on 29 December 2026. Each has a test that shows the defect on the code before:
 
 | Defect | Corrected |
 |---|---|
@@ -132,6 +132,7 @@ A review of the code found three defects, corrected since 28 November 2026. A te
 | Two column names that differ only in case, and that are also keywords, got the same checksum | A name counts with its characters, wherever it stands. |
 | A step that waited for a lock could name a session of another database on the same server as the one that held it | The run looks at the locks of its own database only. |
 | After a character outside ASCII, such as the á of "Pedro Páramo", a SQL file was split into statements at the wrong places | A file of `schema/` and a baseline are split where PostgreSQL's parser says, counted in characters. |
+| `mig baseline` did not return for a schema of more than about 600 tables, and said nothing | Found by the first test round, corrected on 29 December 2026: the dump of the PostgreSQL in memory gets a long query as one message. See [the sizes that were tried](/docs/quality/#the-size-of-a-schema). |
 
 ## How it is checked
 

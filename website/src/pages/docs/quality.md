@@ -95,6 +95,18 @@ For the Java runner, in `clients/java`, and for the Gradle plugin, in `clients/g
 ./gradlew pitest       # mutation testing
 ```
 
+## The size of a schema
+
+The commands work in a PostgreSQL in memory. What was tried there:
+
+| Size | What happens |
+|---|---|
+| 1,000 tables, each with a primary key, an index and rows | A test of every build: the baseline is dumped and loaded again in under five seconds. |
+| 2,500 such tables | Tried by hand on 29 December 2026: dumped in one second, loaded in three. |
+| From about 3,000 such tables | PostgreSQL refuses with `out of shared memory`: one transaction holds a lock for every table and index, and the PostgreSQL in memory has room for a few thousand. The command stops with that message. |
+
+The editor is measured apart, on the bookshop grown to 200 tables.
+
 ## What is not covered yet
 
 - Mutation testing is not part of every build: a full run takes many hours. The `mig` command has no mutation score yet: its first full run is under way. Its newest tests were proven by deliberate breaks, one at a time, in a copy of the code; the 150 breaks are kept with the code and can run again.

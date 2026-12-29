@@ -160,8 +160,8 @@
     {
       "name": "dump: the session stays in its transaction",
       "file": "databases/postgresql/src/pglite-database.ts",
-      "text": "            await pg.exec('rollback');\n            return dump;",
-      "replacement": "            return dump;"
+      "text": "    await pg.exec('rollback');\n    return dump;",
+      "replacement": "    return dump;"
     }
   ]
 }
