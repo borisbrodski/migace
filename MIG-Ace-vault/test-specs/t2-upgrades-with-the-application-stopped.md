@@ -27,6 +27,8 @@ After the upgrade, compare the database with one that the same release installed
 
 **The command of the host.** Everything above through `migace-runner` as the page "Upgrading from a command line" shows it: `status` before and after, `--dry-run`, the questions, each way to give a password, a wrong password, a user without the rights, a schema that is not the default.
 
+**With psql.** Since 28 December the migration script is a file that `psql` runs alone, as the page "Running the script with psql" shows. Play every path and every interruption above a second time with `psql` in place of the runner. What `psql` leaves behind after an error is said on that page; hold the page against what you see. A database that the runner and `psql` bring to different states, or a ledger that differs in more than the page says, is a finding.
+
 ## What to write down
 
 The table of what was played. Every finding. And once, at the end of a round: which kinds of change and which interruptions never showed a problem, so that the next round goes elsewhere.

@@ -9,6 +9,8 @@ status: open
 
 Everything the other test specs stand on exists, can be made again with one command, and has numbers of a quiet system to compare with.
 
+**A correction of 29 December.** The sample application did not fit the schema of the bookshop when this was written; the tester found it. The coder grows the sample to the bookshop (M7.25-AC-07). Until that is done, the items 1 to 3 are made and the items 4 and 5 wait; [The next session](next-session.md) says when.
+
 ## What to make, under `tests/field/`
 
 1. **`ground/setup.sh`:** checks what the computer has (Docker, kubectl, helm, a JDK, Node, PostgreSQL 15 or newer) and says what is missing. It installs nothing by itself.

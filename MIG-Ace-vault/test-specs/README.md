@@ -30,6 +30,10 @@ These notes are for the **tester**: an agent with its own computer and a lot of 
 11. **One spec for a session,** and at its end the table of what was played is committed, also when nothing was found: a round without that table cannot be continued.
 9. **Be curious, and keep count.** The specs name scenarios; they are a start, not a limit. For every spec keep the table of what you played, with one line each, in `test-findings/<spec>-played.md`, so that the next session goes on and does not repeat.
 
+## Where to start a session
+
+Read [The next session](next-session.md). It names the spec and the first steps of the session that comes now, and the review writes it again after every round.
+
 ## What a finding is
 
 Anything a user would not expect: a wrong result, a failure, a message that does not help or says something false, a step that the manual does not explain, a wait without a word, an upgrade that disturbs the application, a database that ends in another state than an installed one. Also: something that works and that you can hardly believe works. When in doubt, write it.
@@ -43,6 +47,8 @@ One file for each finding, `test-findings/<date>-<short-name>.md`, from `test-fi
 - how often it happens: every time, or how many of how many tries;
 - where the form fits, the scenario as data under `tests/field/`, so that it can become a test.
 
+The website describes MIG-Ace as if it were finished. So a page can promise something that is not built yet. That is still a finding, in one short file: say what the page promises and what the tool does, and go on; do not look for the cause.
+
 Do not group findings. Do not leave one out because another one is worse.
 
 ## The specs
@@ -54,4 +60,4 @@ Do not group findings. Do not leave one out because another one is worse.
 | [T3 Rolling upgrades in Kubernetes under load](t3-rolling-upgrades-under-load.md) | The three ways to run `start`, with requests going on, and what the application feels. |
 | [T4 Mistakes and repairs](t4-mistakes-and-repairs.md) | Releases that shipped a mistake, and every way to repair or mis-repair them. |
 | [T5 The developer's side, with odd input](t5-odd-input.md) | Names, sizes and projects that nobody had in mind. |
-| [T6 Poolers, proxies and replicas](t6-poolers-and-proxies.md) | What MIG-Ace does when something stands between it and the database. Asked for by the owner on 28 December; do it early. |
+| [T6 Poolers, proxies and replicas](t6-poolers-and-proxies.md) | What MIG-Ace does when something stands between it and the database. Asked for by the owner on 28 December. Start it when [The next session](next-session.md) says that the guards of the coder are built. |
