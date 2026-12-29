@@ -3,6 +3,7 @@ import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } 
 import type { Change, DescribedColumn, RenameQuestion } from './changes.js';
 import type { CheckQuestion } from './passing-rows.js';
 import { hasSqlValueWord, migqlDefault, migqlType, name, postgresqlType, slug } from './sql.js';
+import { TODO } from './todos.js';
 
 /** The spelling that the project uses most for a function, by the main name of the function, where it is not the main name. */
 export type Spellings = Map<string, string>;
@@ -175,7 +176,7 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         case 'rename-table': return [{
             owner: change.to, ...named(change.to, 'rename-table', '', undefined, [change.from]), sign: '~', sentence: `Renames the table ${change.from} to ${change.to}.`, testTable: change.to,
             body: { native: `alter table ${name(change.from)} rename to ${name(change.to)}` },
-            ...(change.undecided ? { todo: `Decide whether the table ${change.from} is renamed to ${change.to}; if not, create ${change.to} and remove ${change.from}` } : {}),
+            ...(change.undecided ? { todo: TODO.tableRename.text(change.from, change.to) } : {}),
             provides: [KEY.table(change.to), KEY.free(change.from)], requires: [KEY.free(change.to)],
         }];
         case 'add-column': return addColumn(change.table, change.column, questions);
@@ -189,7 +190,7 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
             sentence: `Renames the column ${change.table}.${change.from} to ${change.to}.`, testTable: change.table,
             body: { action: 'column-rename', parameters: [['table', name(change.table)], ['from', name(change.from)], ['to', name(change.to)]],
                 ...(change.described ? await newColumn(change.table, change.described, spellings) : {}) },
-            ...(change.undecided ? { todo: `Decide whether ${change.table}.${change.from} is renamed to ${change.table}.${change.to}; if not, add ${change.table}.${change.to} and remove ${change.table}.${change.from}` } : {}),
+            ...(change.undecided ? { todo: TODO.columnRename.text(change.table, change.from, change.to) } : {}),
             provides: [KEY.column(change.table, change.to)], requires: [KEY.table(change.table)],
         }];
         case 'change-type': return changeType(change, questions);
@@ -205,8 +206,7 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         case 'change-generated': return [{
             owner: change.table, ...named(change.table, 'change-generated', change.column.name, 'change generated column'), sign: '~',
             sentence: `Changes how the database computes the column ${change.table}.${change.column.name}.`, body: { native: '?' },
-            todo: `PostgreSQL cannot change in place how ${change.table}.${change.column.name} is computed` +
-                `${change.column.generated !== undefined ? `, to ${change.column.generated}` : ''}; remove the column and add it again, or write the statement`,
+            todo: TODO.computed.text(change.table, change.column.name, change.column.generated),
             requires: [KEY.column(change.table, change.column.name)],
         }];
         case 'set-comment': return [setComment(change.table, change.column, change.comment)];
@@ -444,7 +444,7 @@ async function addIndex(owner: string, index: Index, options: { concurrently: bo
 async function removal(questions: Questions, what: string, part: Draft): Promise<Draft[]> {
     const confirmed = await questions.confirmRemoval(what);
     if (confirmed === false) {
-        return [{ ...part, todo: `Decide whether the ${what} is removed; its data would be lost` }];
+        return [{ ...part, todo: TODO.removal.text(what) }];
     }
     return [{ ...part, dropsData: true, ...(confirmed === undefined ? { unconfirmed: what } : {}) }];
 }
@@ -470,7 +470,7 @@ async function setNotNull(owner: string, column: Column, questions: Questions): 
     return [
         {
             owner, ...named(owner, 'fill', column.name), sign: '~', sentence: `Fills the empty rows of the column ${owner}.${column.name}.`, construct: 'update',
-            ...(value === undefined ? { body: { do: fill('?') }, todo: `Choose a value for the rows of ${owner} that exist` } : { body: await statement(fill(value)) }),
+            ...(value === undefined ? { body: { do: fill('?') }, todo: TODO.value.text(owner) } : { body: await statement(fill(value)) }),
             provides: [KEY.filled(owner, column.name)], requires: [KEY.column(owner, column.name)],
         },
         {
@@ -499,7 +499,7 @@ async function changeType(change: Extract<Change, { kind: 'change-type' }>, ques
     }
     const using = await questions.conversion(owner, column, postgresqlType(from), postgresqlType(to));
     const part = { ...await alterColumn(owner, column, 'change-type', using ? undefined : migql, sentence, using ? `${sql} using ${using}` : sql), ...needs };
-    return [using === undefined ? { ...part, todo: `Confirm the new type of ${owner}.${column}, ${postgresqlType(from)} to ${postgresqlType(to)}, or give the conversion with using` } : part];
+    return [using === undefined ? { ...part, todo: TODO.type.text(owner, column, postgresqlType(from), postgresqlType(to)) } : part];
 }
 
 function changeIdentity(change: Extract<Change, { kind: 'change-identity' }>): Draft {
@@ -548,7 +548,7 @@ function changeDomain(from: Domain, to: Domain, used: boolean): Draft[] {
     if (from.type !== to.type) {
         return [{
             ...native(owner, 'change-domain', '~', `Changes the type of the domain ${owner}.`, '?'),
-            todo: `Change the type of the domain ${owner} from ${from.type} to ${to.type}; PostgreSQL cannot do it while a column has the domain as its type`,
+            todo: TODO.domain.text(owner, from.type, to.type),
         }];
     }
     const alter = (what: string, sentence: string, change: string, object = '') => ({ ...native(owner, what, '~', sentence, `alter domain ${name(owner)} ${change}`, 'change domain'), name: partName(owner, what, object) });
@@ -572,7 +572,7 @@ function changeEnum(owner: string, from: string[], to: string[]): Draft[] {
     }
     return [{
         ...native(owner, 'change-enum', '~', `Changes the labels of the enum ${owner}.`, '?'),
-        todo: `Change the labels of ${owner} from ${from.join(', ')} to ${to.join(', ')}; PostgreSQL can only add labels, so the values need a conversion`,
+        todo: TODO.labels.text(owner, from, to),
     }];
 }
 

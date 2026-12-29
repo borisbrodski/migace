@@ -58,3 +58,10 @@ await pgDump({ pg });   // never returns; with 500 tables it returns at once
 ### Tests
 
 `databases/postgresql/test/whole-messages.test.ts`, `still-waiting.test.ts`, `pglite-database.test.ts`, `cli/test/large-schema.slow.test.ts`. Deliberate breaks: `m7-25-large-schema.json`, thirteen. The break that takes the wrapper out of the dump has no entry: the test with a thousand tables then holds its process, which was seen before the code.
+
+## AC-06 The kinds of `todo`
+
+- `mig make` writes nine kinds of `todo`. Their texts stood in the code where each is written; they are in one place now, `cli/src/make/todos.ts`, each with the words that it starts with.
+- The page of generated snippets has a table of the nine: the start of the `todo`, what `mig make` met, and what to do.
+- `tools/website/todos.test.ts` holds the table against the code: the same kinds, by their first words. A tenth kind in the code without a row fails it. `cli/test/make/todos.test.ts` holds every text against the words of its kind.
+- The copy of a break series leaves out every folder named `website`, the tests in `tools/website/` among them. So the two deliberate breaks of `m7-25-todos.json` prove the test of the texts, and the test of the table was seen red before the table was written.

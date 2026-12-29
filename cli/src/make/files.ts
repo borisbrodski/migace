@@ -3,6 +3,7 @@ import { newUid } from '@openbrod/migace-migql';
 import type { GeneratedSnippet } from './order.js';
 import type { GeneratedPart, PartBody } from './parts.js';
 import { name } from './sql.js';
+import { TODO } from './todos.js';
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0');
 
@@ -148,7 +149,7 @@ export function snippetText(snippet: GeneratedSnippet, migration: string, uid: s
         ...entry('', 'doc', snippet.doc ?? snippetDoc(snippet.parts)),
         '',
         'parts:',
-        ...(snippet.parts.length === 0 ? ['  - write-the-parts:', '      todo: write the parts', ''] : snippet.parts.flatMap(partLines)),
+        ...(snippet.parts.length === 0 ? ['  - write-the-parts:', `      todo: ${TODO.noParts.text()}`, ''] : snippet.parts.flatMap(partLines)),
         ...(entries.length === 0 ? [] : ['testdata:', ...entries.flatMap(entryLines), '']),
     ].join('\n');
 }

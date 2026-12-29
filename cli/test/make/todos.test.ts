@@ -1,0 +1,25 @@
+import { describe, expect, test } from 'vitest';
+import { TODO } from '../../src/make/todos.js';
+
+// M7.25-AC-06
+describe('The texts of the todos that mig make writes', () => {
+    test('every todo that mig make writes starts with the words of its kind, and of no kind with longer words', () => {
+        const written: Record<keyof typeof TODO, string> = {
+            tableRename: TODO.tableRename.text('orders', 'purchase'),
+            columnRename: TODO.columnRename.text('orders', 'note', 'remark'),
+            removal: TODO.removal.text('column orders.note'),
+            value: TODO.value.text('customer.loyalty_level'),
+            type: TODO.type.text('orders', 'total_cents', 'integer', 'bigint'),
+            computed: TODO.computed.text('book', 'price', 'price_cents / 100'),
+            domain: TODO.domain.text('money', 'integer', 'bigint'),
+            labels: TODO.labels.text('order_state', ['open', 'paid'], ['open', 'shipped']),
+            noParts: TODO.noParts.text(),
+        };
+        const kindOf = (text: string) => (Object.keys(TODO) as Array<keyof typeof TODO>).filter(kind => text.startsWith(TODO[kind].starts))
+            .sort((one, other) => TODO[other].starts.length - TODO[one].starts.length)[0];
+
+        for (const kind of Object.keys(written) as Array<keyof typeof TODO>) {
+            expect(kindOf(written[kind]), written[kind]).toBe(kind);
+        }
+    });
+});

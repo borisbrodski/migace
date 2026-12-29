@@ -1,0 +1,19 @@
+{
+  "command": "cd cli && npx vitest run test/make/todos.test.ts",
+  "breaks": [
+    {
+      "name": "todo: the text of a kind starts with other words than its kind says",
+      "file": "cli/src/make/todos.ts",
+      "text": "text: (owner: string) => `Choose a value for the rows of ${owner} that exist`",
+      "replacement": "text: (owner: string) => `Give a value for the rows of ${owner} that exist`",
+      "command": "cd cli && npx vitest run test/make/todos.test.ts"
+    },
+    {
+      "name": "todo: a rename of a table reads as the removal of something",
+      "file": "cli/src/make/todos.ts",
+      "text": "starts: 'Decide whether the table',",
+      "replacement": "starts: 'Decide whether the tables',",
+      "command": "cd cli && npx vitest run test/make/todos.test.ts"
+    }
+  ]
+}

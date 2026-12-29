@@ -111,6 +111,22 @@ No migration script was written.
 
 Replace the `?`, delete the `todo` line, and the build passes.
 
+### Every kind of `todo`
+
+A value for existing rows is one kind. `mig make` writes these, each when it could not ask you:
+
+| The `todo` starts with | What `mig make` met | What to do |
+|---|---|---|
+| `Choose a value for the rows of …` | A new mandatory column without a default, in a table that has rows. | Replace the `?` in the `update` with the value for the rows that exist, and delete the `todo` line. |
+| `Decide whether the table …` | One table is gone and another one with the same columns is new: a rename, or a drop and a create. | Keep the part if it is a rename. If it is not, replace the part with a `create table` and a `drop table`, and delete the `todo` line. |
+| `Decide whether …` | One column of a table is gone and another one of the same type is new: a rename, or a drop and an add. | Keep the `column-rename` if it is a rename. If it is not, write `add column` and `drop column` in its place, and delete the `todo` line. |
+| `Decide whether the …` | A table, a column or another object with data is no longer in `schema/`, and nobody confirmed that its data may go. | Keep the statement and delete the `todo` line if the data may go. If it may not, delete the part and put the object back into `schema/`. |
+| `Confirm the new type of …` | A column got a type to which PostgreSQL does not convert every value on its own. | Delete the `todo` line if every value converts, or write the conversion behind `using` in the statement first. |
+| `PostgreSQL cannot change in place how …` | The expression of a computed column changed. | Write the statements in place of the `?`: remove the column and add it again with the new expression, and delete the `todo` line. |
+| `Change the type of the domain …` | A domain got another type while columns use it. | Write the native statements in place of the `?`: a new domain, the columns moved to it, the old one dropped; then delete the `todo` line. |
+| `Change the labels of …` | The labels of an enum changed in another way than by new labels at the end. | Write the native statements in place of the `?`: a new enum, the columns converted to it, the old one dropped; then delete the `todo` line. |
+| `write the parts` | A snippet for which `mig make` found no part to write. | Write the parts of the snippet by hand, or delete the file if nothing is to do. |
+
 ## One snippet or several
 
 A single change to your entities can touch several tables. Without further settings, MIG-Ace writes one snippet per table and tells you about the alternative:
