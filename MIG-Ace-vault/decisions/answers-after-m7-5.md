@@ -204,6 +204,9 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 167 The names of a renamed column's indexes and constraints | Decided on 29 December. Most often the name of an index stays when a column of an entity gets another name. So the description of a rename has the names that are wanted at the end, and they may be the names that the old column's indexes and constraints have. In a rolling upgrade, where both exist for a time, the new one is built at `start` under a temporary name, made of the name and a digest and shortened to the limit of the database, and gets the wanted name at `finish`, when the old one is gone. |
 
+| 159 What a database says about its state | (b), and more: the database records the release or the git commit of the script that migrated it, and the time, so that an administrator can read the state of the schema easily and MIG-Ace can give detailed messages, such as the one of an older build that meets a newer database. |
+| 167, other databases | The owner asked whether indexes and other objects can be renamed in the databases that come later. Looked up on 29 December: an index can be renamed without building it again in Oracle, SQL Server, MySQL and MariaDB. A check constraint can be renamed in Oracle and SQL Server; the `ALTER TABLE` of MySQL and of MariaDB has no rename for it, so there it is added under the wanted name and the temporary one dropped. The limits of a name differ: 63 bytes in PostgreSQL, 64 characters in MySQL, 128 in SQL Server, 128 bytes in Oracle from 12.2 and 30 before. None of this was tried on a server. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
