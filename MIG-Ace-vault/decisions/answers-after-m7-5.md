@@ -209,6 +209,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 166 What psql prints | (b): the script keeps the answers of its statements from the screen itself, so that the plain command is readable. MIG-Ace itself never runs `psql` and works on a machine without it; `psql` is the way of an administrator by hand. Beside it: a run script for Linux and one for Windows that start the migration with `psql` so that the output looks good, and the instructions for hosts and database administrators on migrating with `psql` are brought up to date. |
 
+| 158 Messages on the pages of the host | (a), as built: a test holds a page against a real run or against the texts of the code, and the build of the website inserts nothing. The spec had asked for the weaker thing. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
