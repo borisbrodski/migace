@@ -7,6 +7,7 @@ import { scriptWith } from '../script/support.js';
 import { hasJdk, programArguments } from './java-program.js';
 import { useServer } from './support.js';
 import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
+import { happensWithin } from '../../../tools/testing/time.js';
 
 const { bookshop, connect, run, rows, server } = useServer();
 
@@ -127,7 +128,7 @@ describe.skipIf(!hasJdk)('An instance that meets a run of another instance', () 
         expect(hasty.lines.map(line => line.text)).toEqual(['Waiting for the end of a run of the migration script on the schema "public": 20260302-0900-a, part long.']);
         expect(gaveUpAfter).toBeGreaterThan(1900);
         // The start of the Java program is in this time too.
-        expect(gaveUpAfter).toBeLessThan(6000);
+        happensWithin('the instance gives up after its limit of two seconds', gaveUpAfter, 6000);
 
         await running;
         const ended = performance.now();
@@ -137,7 +138,7 @@ describe.skipIf(!hasJdk)('An instance that meets a run of another instance', () 
         // What the instance prints next, it prints when the lock is free and it has asked the database: the run has brought it up to date.
         const next = patient.lines[1];
         expect(next.text).toMatch(/^The database is up to date: s1:[0-9a-f]{64}\.$/);
-        expect(next.at - ended).toBeLessThan(250);
+        happensWithin('the instance goes on after the run has ended', next.at - ended, 250);
         expect(await rows(database, 'select outcome from mig_run order by id')).toEqual([{ outcome: 'done' }]);
     });
 
@@ -158,7 +159,7 @@ describe.skipIf(!hasJdk)('An instance that meets a run of another instance', () 
 
         expect(notices.slice(-2)).toEqual(['20260302-0900-a, part index: done', 'Done: 2 steps ran.']);
         // Three seconds of the long part, and the index of a small table: a run that waited for the waiting instances would not end.
-        expect(took).toBeLessThan(15_000);
+        happensWithin('the run ends though instances wait for it', took, 15_000);
         for (const each of waiting) {
             expect(await each.ended, each.errors()).toBe(0);
             expect(each.lines[0].text).toMatch(/^Waiting for the end of a run of the migration script on the schema "public"/);
@@ -218,7 +219,7 @@ describe.skipIf(!hasJdk)('A run that dies', () => {
             // PostgreSQL takes the lock away when the session of the run ends, however it ends. A process that is killed says
             // nothing: the server looks at its client once a second, because the script asked it to, and ends the session then.
             // A server on Windows cannot look, and ends the session when the statement of the part has ended.
-            expect(went!.at - died).toBeLessThan(how === 'the server ends the session' ? 1000 : process.platform === 'win32' ? 25_000 : 2500);
+            happensWithin('the instance goes on after the session of the run is gone', went!.at - died, how === 'the server ends the session' ? 1000 : process.platform === 'win32' ? 25_000 : 2500);
             expect(texts.slice(-2)).toEqual(['20260302-0900-a, part after: done', expect.stringMatching(/^Done: \d steps? ran\.$/)]);
 
             expect((await rows(database, 'select outcome from mig_run order by id')).map(row => row.outcome)).toEqual(['interrupted', 'done']);
@@ -235,7 +236,7 @@ describe.skipIf(!hasJdk)('A run that dies', () => {
         expect(await check.ended).toBe(1);
         expect(check.errors()).toBe('The last run of the migration script on the schema "public" ended without a word: 20260302-0900-a, part long. '
             + 'Its session was lost, or its process was stopped. Nothing is wrong with what it left: run the migration script of this build, and it goes on there.');
-        expect(performance.now() - began).toBeLessThan(10_000);
+        happensWithin('the check sees that the run has ended, long before its limit of a minute', performance.now() - began, 10_000);
         expect(await rows(database, "select value from mig_meta where key = 'run'")).toEqual([{ value: 'running: 20260302-0900-a, part long' }]);
     });
 });

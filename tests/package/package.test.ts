@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
 import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
+import { holdsTheLimit } from '../../tools/testing/time.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const VERSION = fs.readFileSync(path.join(ROOT, 'version.txt'), 'utf8').trim();
@@ -309,8 +310,8 @@ describe('The time of a command of the installed package', () => {
         // The numbers of this run, for the journal. The workflow prints the file.
         fs.writeFileSync(path.join(ROOT, 'dist/package-times.txt'), `mig --version: ${version.toFixed(2)} s\nmig compile of the bookshop: ${compile.toFixed(2)} s\nmeasured on ${process.platform}, the shortest of three runs\n`);
         if (process.platform === 'linux') {
-            expect(version).toBeLessThan(0.5);
-            expect(compile).toBeLessThan(2);
+            holdsTheLimit('mig --version of the installed package', version * 1000, 500);
+            holdsTheLimit('mig compile of the bookshop with the installed package', compile * 1000, 2000);
         }
     });
 

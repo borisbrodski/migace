@@ -9,6 +9,7 @@ import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 import { scriptWith } from '../script/support.js';
 import { hasJdk, programArguments } from './java-program.js';
 import { executeOn, LEDGER, RUN_PARAMETERS, useServer } from './support.js';
+import { happensWithin } from '../../../tools/testing/time.js';
 
 const { bookshop, connect, run, rows, model, server } = useServer();
 
@@ -106,7 +107,7 @@ describe('A dry run on a real server', () => {
         const dry = await runScript(slow, executeOn(client), { parameters: { ...RUN_PARAMETERS, dry_run: 'yes' } }).then(() => undefined, (error: Error) => error.message);
 
         expect(dry).toBe('A run of the migration script is going on in the schema public. A dry run waits for nothing: start it again when that run has ended.');
-        expect(Date.now() - started).toBeLessThan(2500);
+        happensWithin('a dry run that meets a run does not wait for it', Date.now() - started, 2500);
         expect(await running).toContain('20261101-0900-slow, part after: done');
     });
 

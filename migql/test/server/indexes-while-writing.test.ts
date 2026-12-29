@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { fingerprintOf, LIMITS } from '@openbrod/migace-postgresql';
 import { emptyLedgerScript, scriptWith } from '../script/support.js';
 import { useServer } from './support.js';
+import { happensWithin } from '../../../tools/testing/time.js';
 
 const { connect, run, rows, server } = useServer();
 let databases = 0;
@@ -133,8 +134,8 @@ describe('The rename of a column on a table of a million rows, in the phase star
         // The wait for a lock is what must stay under the limit, as far as the upgrade is answerable for it. On Windows in the workflow
         // a write took up to 6.3 s with a wait for a lock of 1.3 s, and once it waited 7.9 s behind a portion of the copy whose commit
         // waited for the disk: the write to a table of its own measures that wait of the disk.
-        expect(beyondTheDisk(locked, disk)).toBeLessThan(LOCK_LIMIT);
-        expect(longest).toBeLessThan(6 * LOCK_LIMIT);
+        happensWithin('a write of the older version gets its lock, the wait of the disk apart', beyondTheDisk(locked, disk), LOCK_LIMIT);
+        happensWithin('a write of the older version ends', longest, 6 * LOCK_LIMIT);
         expect(await rows(database, 'select count(*)::integer as differing from shop_book where name is distinct from title')).toEqual([{ differing: 0 }]);
         expect((await rows(database, "select indexdef from pg_indexes where tablename = 'shop_book' and indexdef like '%name%' order by 1"))
             .map(row => String(row.indexdef).replace(/INDEX \S+ ON/, 'INDEX … ON'))).toEqual([
@@ -156,8 +157,8 @@ describe('The rename of a column on a table of a million rows, in the phase star
             + `the longest write to a table of its own ${Math.round(disk)} ms`);
         expect(writes).toBeGreaterThan(100);
         // As above: the wait for a lock beyond the wait of the disk is the measure, and the whole time of a write only has a wide bound.
-        expect(beyondTheDisk(locked, disk)).toBeLessThan(LOCK_LIMIT);
-        expect(longest).toBeLessThan(6 * LOCK_LIMIT);
+        happensWithin('a write of the older version gets its lock, the wait of the disk apart', beyondTheDisk(locked, disk), LOCK_LIMIT);
+        happensWithin('a write of the older version ends', longest, 6 * LOCK_LIMIT);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_shop_book_note'::regclass")).toEqual([{ indisvalid: true }]);
     }, 600_000);
 });
@@ -176,7 +177,7 @@ describe('The last indexes of MigQL that blocked writes, on a table of a million
         console.log(`MEASURED unique in add column, phase start, ${ROWS} rows: ${writes} writes of the older version, the longest took ${Math.round(longest)} ms, `
             + `the longest wait for a lock ${Math.round(locked)} ms; the longest write to a table of its own ${Math.round(disk)} ms\n${await stepsOf(database, 'code')}`);
         expect(writes).toBeGreaterThan(100);
-        expect(beyondTheDisk(locked, disk)).toBeLessThan(LOCK_LIMIT);
+        happensWithin('a write of the older version gets its lock, the wait of the disk apart', beyondTheDisk(locked, disk), LOCK_LIMIT);
         expect(await rows(database, "select c.contype, i.indisvalid, i.indisunique from pg_constraint c join pg_index i on i.indexrelid = c.conindid where c.conname = 'shop_book_code_key'"))
             .toEqual([{ contype: 'u', indisvalid: true, indisunique: true }]);
         expect(await rows(database, "select sql from mig_part_run where part = 'code' and state = 'done' order by step")).toEqual([
@@ -195,7 +196,7 @@ describe('The last indexes of MigQL that blocked writes, on a table of a million
         console.log(`MEASURED primary key, phase start, ${ROWS} rows: ${writes} writes of the older version, the longest took ${Math.round(longest)} ms, `
             + `the longest wait for a lock ${Math.round(locked)} ms; the longest write to a table of its own ${Math.round(disk)} ms\n${await stepsOf(database, 'key')}`);
         expect(writes).toBeGreaterThan(100);
-        expect(beyondTheDisk(locked, disk)).toBeLessThan(LOCK_LIMIT);
+        happensWithin('a write of the older version gets its lock, the wait of the disk apart', beyondTheDisk(locked, disk), LOCK_LIMIT);
         expect(await rows(database, "select c.conname, i.indisvalid from pg_constraint c join pg_index i on i.indexrelid = c.conindid where c.conrelid = 'shop_book'::regclass and c.contype = 'p'"))
             .toEqual([{ conname: 'pk_shop_book', indisvalid: true }]);
         expect(await rows(database, "select attnotnull from pg_attribute where attrelid = 'shop_book'::regclass and attname = 'id'")).toEqual([{ attnotnull: true }]);

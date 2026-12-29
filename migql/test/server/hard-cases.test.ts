@@ -4,6 +4,7 @@ import { compare, differencesText } from '@openbrod/migace-core';
 import { fingerprintOf, runScript } from '@openbrod/migace-postgresql';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, emptyLedgerScript, scriptOf, scriptWith } from '../script/support.js';
 import { executeOn, RUN_PARAMETERS, useServer } from './support.js';
+import { happensWithin } from '../../../tools/testing/time.js';
 
 const { bookshop, connect, run, rows, model, server } = useServer();
 
@@ -68,7 +69,7 @@ describe('Two runs at the same time', () => {
             timed(run(database, quick, { schema: first })),
         ]);
 
-        expect(onOtherSchema - started).toBeLessThan(1500);
+        happensWithin('a run on another schema does not wait for the run of this one', onOtherSchema - started, 1500);
         expect(onSameSchema).toBeGreaterThanOrEqual(await slowEnd);
     });
 });
@@ -272,7 +273,7 @@ describe('A session that is used again', () => {
         // The try of the first session is abandoned; what it may have left is removed first.
         // The first session lives and sent the last statements of the script: its run is recorded as failed, not as one that ended without a word.
         expect(await notices(second, corrected)).toEqual(['index "ix_customer_x" does not exist, skipping', '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
-        expect(performance.now() - started).toBeLessThan(3000);
+        happensWithin('the second session goes on without waiting for the first', performance.now() - started, 3000);
         expect(await notices(first, corrected)).toEqual(['20260302-0900-a, part index: already done', 'Nothing to do.']);
         expect((await first.query("select current_setting('search_path') as path")).rows).toEqual([{ path: '"$user", public' }]);
     });
@@ -295,7 +296,7 @@ describe('A statement outside a transaction on a real server', () => {
         const message = await failure(runScript(script, executeOn(runner), { parameters: { ...RUN_PARAMETERS, lock_timeout: '500ms' } }));
 
         expect(message).toBe('20260302-0900-a, part index: canceling statement due to lock timeout');
-        expect(performance.now() - started).toBeLessThan(3000);
+        happensWithin('a statement gives up at its lock timeout of half a second', performance.now() - started, 3000);
         expect((await rows(database, 'select state from mig_part_run')).map(row => row.state)).toEqual(['started']);
         expect((await runner.query("select current_setting('lock_timeout') as limit")).rows).toEqual([{ limit: '1min' }]);
         await writer.query('commit');

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 // @ts-expect-error: a module of the tools, written in JavaScript
-import { failedTests, lines, newestFinishedIsRed, results } from './result.mjs';
+import { failedTests, lines, measured, measuredLines, newestFinishedIsRed, results } from './result.mjs';
+import { holdsTheLimit } from '../testing/time.js';
 
 const RUNS = {
     workflow_runs: [
@@ -184,5 +185,40 @@ describe('The tests that failed, from the log of a job', () => {
         ].join('\n');
 
         expect(failedTests(log)).toEqual(['org.openbrod.migace.StatusTest > says what is left', 'BuildTest > the archive holds the script()', 'the extension starts on the bookshop in under two seconds']);
+    });
+});
+
+// M7.24-AC-18
+describe('What the tests of a run measured', () => {
+    test('the lines of a log that say so, each once, without the time of the log and the colours', () => {
+        const log = [
+            '2026-12-29T18:00:01.0000000Z MEASURED the start of the extension on the bookshop: 2400 ms (the limit for a computer of a developer is 2000 ms; the ceiling of this test is 6000 ms)',
+            '2026-12-29T18:00:02.0000000Z \u001b[90mstdout\u001b[39m MEASURED names on 200 tables: checked 2100 ms after the snippet was opened',
+            '2026-12-29T18:00:02.0000000Z \u001b[90mstdout\u001b[39m MEASURED names on 200 tables: checked 2100 ms after the snippet was opened',
+            '2026-12-29T18:00:03.0000000Z  ✓ a test that measured nothing',
+        ].join('\r\n');
+
+        expect(measuredLines(log)).toEqual([
+            'the start of the extension on the bookshop: 2400 ms (the limit for a computer of a developer is 2000 ms; the ceiling of this test is 6000 ms)',
+            'names on 200 tables: checked 2100 ms after the snippet was opened',
+        ]);
+    });
+
+    test('a line that a test writes for a limit of a criterion is one of them', () => {
+        const said: string[] = [];
+        holdsTheLimit('an edit on 200 tables', 412, 1000, { say: line => said.push(line) });
+
+        expect(measuredLines(said.join('\n'))).toEqual(['an edit on 200 tables: 412 ms (the limit for a computer of a developer is 1000 ms; the ceiling of this test is 3000 ms)']);
+    });
+
+    test('of the newest full run that has finished, job by job: the jobs that ran, and of them those that measured', () => {
+        const hub = github({ workflow_runs: [RUNS.workflow_runs[0], RUNS.workflow_runs[1], RUNS.workflow_runs[3]] });
+        const logs: Record<number, string> = { 41: 'MEASURED the fast stage on 4 processors: core 3 s', 42: 'no measurement' };
+        const withLogs = { ...hub, log: (job: number) => (hub.asked.push(`log of ${job}`), logs[job]) };
+
+        expect(measured(withLogs, { branch: 'candidate' })).toEqual({ commit: 'ddddddd', jobs: [{ name: 'build (ubuntu-latest)', lines: ['the fast stage on 4 processors: core 3 s'] }] });
+        // The job that was skipped has no log.
+        expect(hub.asked.filter(entry => entry.startsWith('log of'))).toEqual(['log of 41', 'log of 42']);
+        expect(measured(github({ workflow_runs: [RUNS.workflow_runs[0]] }), { branch: 'candidate' })).toBeUndefined();
     });
 });

@@ -1,0 +1,96 @@
+{
+  "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\"",
+  "breaks": [
+    {
+      "name": "time: the ceiling is the limit",
+      "file": "tools/testing/time.ts",
+      "text": "const factor = options.factor ?? CEILING_FACTOR;",
+      "replacement": "const factor = 1;",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\""
+    },
+    {
+      "name": "time: a factor that is given does not count",
+      "file": "tools/testing/time.ts",
+      "text": "const factor = options.factor ?? CEILING_FACTOR;",
+      "replacement": "const factor = CEILING_FACTOR;",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\""
+    },
+    {
+      "name": "time: the ceiling itself passes",
+      "file": "tools/testing/time.ts",
+      "text": "if (took >= ceiling) {",
+      "replacement": "if (took > ceiling) {",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\""
+    },
+    {
+      "name": "time: nothing is said before the failure",
+      "file": "tools/testing/time.ts",
+      "text": "    if (took >= ceiling) {\n        throw",
+      "replacement": "    if (took >= ceiling && false) {\n        throw",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\""
+    },
+    {
+      "name": "time: what must happen within a time may take exactly that long",
+      "file": "tools/testing/time.ts",
+      "text": "if (took >= within) {",
+      "replacement": "if (took > within) {",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\""
+    },
+    {
+      "name": "time: a time under another name is not found",
+      "file": "tools/testing/time.ts",
+      "text": "subject !== undefined && !NO_TIME.test(subject)",
+      "replacement": "subject !== undefined && /took|Date\\.now/.test(subject)",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\""
+    },
+    {
+      "name": "time: a length counts as a time",
+      "file": "tools/testing/time.ts",
+      "text": "/\\.length\\b|indexOf\\(",
+      "replacement": "/indexOf\\(",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\""
+    },
+    {
+      "name": "time: a comparison with assert is not found",
+      "file": "tools/testing/time.ts",
+      "text": "return [expected, asserted].some(",
+      "replacement": "return [expected].some(",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\""
+    },
+    {
+      "name": "time: a comparison with expect is not found",
+      "file": "tools/testing/time.ts",
+      "text": "return [expected, asserted].some(",
+      "replacement": "return [asserted].some(",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/testing/time.test.ts -t \"ceiling|factor|found in the log|no factor|: true|: false\""
+    },
+    {
+      "name": "measured: a line is listed as often as it stands",
+      "file": "tools/workflow-result/result.mjs",
+      "text": "return [...new Set(log.split('\\n').map(plain).filter(line => line.includes('MEASURED ')).map(",
+      "replacement": "return [...(log.split('\\n').map(plain).filter(line => line.includes('MEASURED ')).map(",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "measured: the log of a job that was skipped is asked for",
+      "file": "tools/workflow-result/result.mjs",
+      "text": ".jobs.filter(job => job.conclusion !== 'skipped');",
+      "replacement": ".jobs;",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "measured: a job that measured nothing is listed",
+      "file": "tools/workflow-result/result.mjs",
+      "text": ".filter(job => job.lines.length > 0) };",
+      "replacement": " };",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "measured: a run that is going on is taken",
+      "file": "tools/workflow-result/result.mjs",
+      "text": "each.path === BUILD && each.status === 'completed');",
+      "replacement": "each.path === BUILD);",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    }
+  ]
+}

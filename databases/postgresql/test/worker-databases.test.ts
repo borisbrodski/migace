@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { openForNames, PGLITE, statesOfParts, workerDatabases, type WorkerDatabases } from '../src/index.js';
+import { happensWithin } from '../../../tools/testing/time.js';
 
 const started: WorkerDatabases[] = [];
 function databases(): WorkerDatabases {
@@ -51,8 +52,8 @@ describe('Databases in a thread of their own', () => {
         const working = await longestGap(() => database.send("select count(*) from generate_series(1, 3000000) as n where md5(n::text) like 'a%'"));
 
         // In the process, the first database keeps everything else waiting for more than a second, and this query for as long as it runs.
-        expect(starting).toBeLessThan(400);
-        expect(working).toBeLessThan(400);
+        happensWithin('the thread of the caller goes on while a database starts in its own thread', starting, 400);
+        happensWithin('the thread of the caller goes on while a database works in its own thread', working, 400);
     });
 
     test('an error of PostgreSQL comes back as it was, with its code and the character at which PostgreSQL stopped', async () => {

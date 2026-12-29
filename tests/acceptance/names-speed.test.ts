@@ -5,10 +5,11 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
 import { cleanEnvironment, grownBookshop, isFile, MIG, mig } from './support.js';
+import { holdsTheLimit } from '../../tools/testing/time.js';
 
 const NAME = '20261206-0900-shelves';
 const TABLES = 200;
-/** One second from the key to checked names, on the computers of the workflow. */
+/** One second from the key to checked names, on the computer of a developer (M8.2). A computer of the workflow holds three times that. */
 const LIMIT = 1000;
 
 /** A snippet of 200 lines with ten parts: five add a column to a shelf, five fill it with a statement of many lines. */
@@ -93,10 +94,10 @@ describe('The names in an editor on a schema of 200 tables', () => {
         await editor.sendRequest('shutdown');
         await editor.sendNotification('exit');
 
-        process.stdout.write(`MEASURED names on ${TABLES} tables: checked ${built} ms after the snippet was opened; an edit gave checked names after ${took.join(', ')} ms (limit ${LIMIT} ms)`
+        process.stdout.write(`MEASURED names on ${TABLES} tables: checked ${built} ms after the snippet was opened; an edit gave checked names after ${took.join(', ')} ms`
             + `${memory > 0 ? `; the language server used ${memory} MB` : ''}\n`);
         // The slower of the two edits in the middle counts: a computer of the workflow that stops for a moment is no slow editor.
-        expect([...took].sort((a, b) => a - b)[3]).toBeLessThan(LIMIT);
+        holdsTheLimit(`an edit on a schema of ${TABLES} tables, until its names are checked`, [...took].sort((a, b) => a - b)[3], LIMIT);
         expect(states.filter(each => each.state === 'building')).toHaveLength(1);
         expect(await ended).toBe(0);
     }, 120_000);

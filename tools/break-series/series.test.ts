@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { MARKER, STOPPED, broken, readBreaks, runCommand, runSeries } from './series.mjs';
 import { gitEnvironment, tryGit } from '../testing/git.js';
 import { temporaryFolder } from '../testing/temporary-folder.js';
+import { happensWithin } from '../testing/time.js';
 
 const folders: string[] = [];
 const temporary = () => {
@@ -214,7 +215,7 @@ describe('A test command of a series', () => {
 
         expect(code).toBe(STOPPED);
         expect(code).not.toBe(0);
-        expect(Date.now() - started).toBeLessThan(30_000);
+        happensWithin('a command that does not end is stopped at its limit of two seconds', Date.now() - started, 30_000);
         const child = Number(fs.readFileSync(path.join(folder, 'child'), 'utf8'));
         await expect.poll(() => alive(child), { timeout: 10_000 }).toBe(false);
     });

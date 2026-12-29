@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Api } from '../../../src/extension.js';
+import { holdsTheLimit } from '../../../../../tools/testing/time.js';
 
 const EXTENSION = 'openbrod.migace';
 /** The folder that VS Code has open: a copy of the bookshop, or a project that has nothing of MIG-Ace. */
@@ -121,12 +122,10 @@ const IN_THE_BOOKSHOP: Test[] = [
         const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', editor.document.uri, new vscode.Position(5, 6));
         const took = Date.now() - began;
 
-        // The limit of the spec is two seconds. The macOS computer of the workflow is at that limit and once above it:
-        // question 140. Until the owner has answered, the test fails there above four seconds, and prints what it measured.
-        const limit = process.platform === 'darwin' ? 4000 : 2000;
-        console.log(`MEASURED start of the extension on the bookshop: ${took} ms (limit ${limit} ms)`);
         assert.ok(hover.length > 0, 'The language server answers a hover on the name of a part.');
-        assert.ok(took < limit, `The start took ${took} ms.`);
+        // The limit of M8.1 is two seconds, on the computer of a developer. The macOS computer of the workflow is at that
+        // limit and often above it, so its ceiling is six times the limit and not three (question 160, M7.24-AC-18).
+        holdsTheLimit('the start of the extension on the bookshop', took, 2000, { factor: process.platform === 'darwin' ? 6 : 3, say: line => console.log(line) });
     }],
 
     // M8.1-AC-13
@@ -162,7 +161,7 @@ const IN_THE_BOOKSHOP: Test[] = [
             const plan = Date.now() - planBegan;
 
             console.log(`MEASURED finding after a key in a snippet of 200 lines: ${times.join(', ')} ms, of which ${took} ms counts; a finding of the plan of the project: ${plan} ms; findings before: ${before}`);
-            assert.ok(took < 500, `The finding took ${took} ms.`);
+            holdsTheLimit('a finding after typing in a snippet of 200 lines', took, 500, { say: line => console.log(line) });
         });
     }],
 

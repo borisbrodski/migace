@@ -70,3 +70,7 @@ A break was left in the code twice, in M4.6 and in M6.4, by a series that edited
 - `core/` imports nothing from `databases/` and nothing from `migql/generators/`.
 - All examples use the bookshop. Nothing comes from a real or private project.
 - When a spec leaves a detail open, do not invent it silently. Write the question into [Open questions](../questions/open-questions.md), choose the least surprising option, and mark the choice in the journal.
+
+## Times in tests
+
+A limit of time that a criterion gives for the computer of a user is held in a test with `holdsTheLimit` of `tools/testing/time.ts`: the test prints what it measured and fails at three times the limit, which only a real loss of speed reaches on a computer of the workflow. Something that must happen within a time, such as a lock that is free after a run has ended, is held with `happensWithin`; a test compares no time with an upper bound in another way, and a test of `tools/` fails for one that does.

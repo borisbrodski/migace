@@ -99,3 +99,18 @@ export function lines(found, branch = 'candidate') {
                     : full.state === 'red' ? `The newest finished full run is RED: ${full.commit}. ${REPAIR}` : `The newest finished full run is green: ${full.commit}.`}`;
     return [...runs, '', verdict];
 }
+
+/** What the tests said that they measured, from the log of a job: the lines with `MEASURED`, each once, without the time of the log. */
+export function measuredLines(log) {
+    return [...new Set(log.split('\n').map(plain).filter(line => line.includes('MEASURED ')).map(line => line.slice(line.indexOf('MEASURED ') + 'MEASURED '.length).trimEnd()))];
+}
+
+/** What the tests of the newest finished full run of a branch measured, job by job; nothing when no such run has finished. */
+export function measured(github, { branch }) {
+    const run = github.api(`repos/{owner}/{repo}/actions/runs?branch=${branch}&per_page=30`).workflow_runs.find(each => each.path === BUILD && each.status === 'completed');
+    if (run === undefined) {
+        return undefined;
+    }
+    const jobs = github.api(`repos/{owner}/{repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`).jobs.filter(job => job.conclusion !== 'skipped');
+    return { commit: run.head_sha.slice(0, 7), jobs: jobs.map(job => ({ name: job.name, lines: measuredLines(github.log(job.id)) })).filter(job => job.lines.length > 0) };
+}

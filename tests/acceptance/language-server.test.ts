@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
 import { bookshopCopy, cleanEnvironment, isFile, MIG, mig } from './support.js';
+import { happensWithin } from '../../tools/testing/time.js';
 
 interface Diagnostic { message: string, severity: number, range: { start: { line: number, character: number } } }
 interface Published { uri: string, diagnostics: Diagnostic[] }
@@ -181,9 +182,9 @@ describe('mig ls', () => {
         expect([...offered]).toEqual(expect.arrayContaining(['do:', 'when:', 'phase:', 'update', 'alter', 'insert']));
         // In the thread of the server, the first database alone keeps it from answering for more than a second.
         expect(hovers.length).toBeGreaterThan(5);
-        expect(slowest(errors)).toBeLessThan(1000);
-        expect(slowest(completions)).toBeLessThan(1000);
-        expect(slowest(hovers)).toBeLessThan(1000);
+        happensWithin('a syntax error is shown while the state is built', slowest(errors), 1000);
+        happensWithin('completion answers while the state is built', slowest(completions), 1000);
+        happensWithin('hover answers while the state is built', slowest(hovers), 1000);
         expect(await ended).toBe(0);
     }, 120_000);
 
@@ -230,7 +231,7 @@ describe('mig ls', () => {
         expect(afterTheWalk).toEqual({ states: files.map(() => ['waiting']), state: false });
         expect(building.at - stayed).toBeGreaterThan(4500);
         expect(files.map(told)).toEqual([...files.slice(0, -1).map(() => ['waiting']), ['waiting', 'building', 'checked']]);
-        expect(Math.max(...opened)).toBeLessThan(1000);
+        happensWithin('a snippet that is only opened answers without building a state', Math.max(...opened), 1000);
         expect(await ended).toBe(0);
     }, 120_000);
 

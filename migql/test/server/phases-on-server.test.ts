@@ -7,6 +7,7 @@ import { scriptWith } from '../script/support.js';
 import { hasJdk, programArguments, programStarted } from './java-program.js';
 import { useServer } from './support.js';
 import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
+import { happensWithin } from '../../../tools/testing/time.js';
 
 const { bookshop, connect, run, rows, server } = useServer();
 let databases = 0;
@@ -93,7 +94,7 @@ describe('While the phase start runs', () => {
         expect(notices).toContain('20260303-0900-b, part fill: done');
         // The run took at least the wait of its middle part, and the other session worked all through it.
         expect(rounds).toBeGreaterThan(3);
-        expect(longest).toBeLessThan(limit);
+        happensWithin('the other session does its work while the run waits', longest, limit);
         expect(await phase(database)).toEqual([`started ${fingerprintOf(upgrade)}`]);
     });
 });
