@@ -4,7 +4,7 @@ date: 2026-12-29
 commit: b77c49f
 spec: t5-odd-input
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # "Getting started" leaves out steps that the tool then asks for

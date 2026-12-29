@@ -4,7 +4,7 @@ date: 2026-12-28
 commit: b77c49f
 spec: t5-odd-input
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # `mig baseline` refuses every project with a partitioned table

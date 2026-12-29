@@ -1,0 +1,23 @@
+---
+type: spec
+status: open
+---
+
+# M7.25 The first test round, and keywords in native SQL
+
+The tester's first seven findings are in `MIG-Ace-vault/test-findings/`; the review checked each on 29 December and confirmed all seven (see the [journal](../journal/2026-12-29-the-first-test-round.md)). The coder still ignores that folder: what is to be built stands here.
+
+## From the findings
+
+- **M7.25-AC-01 A baseline of a large schema does not return.** `mig baseline` hangs without a word from some hundred tables on, in `database.dump()` of PGlite. The tester saw it from 453 tables (Linux arm64, Node 24). The review saw it with PGlite 0.5.17 and its tools 0.4.17 on Linux x86_64 with Node 22: 600 tables with a primary key, one index and two rows each are dumped in 0.9 s, 650 do not return within 55 s; one table whose dump has 840 KB is dumped in 0.2 s. So it is the number of objects and not the size. Find the cause. If it is in PGlite, report it there with the small script, and say in the journal what MIG-Ace does until it is corrected: another way to write the dump, or a newer version. In any case no command of MIG-Ace waits for a database without an end and without a word: a call that does not return says after a time what it waits for. A test with 1,000 tables in the slow stage, and the page of limits says what size was tried.
+- **M7.25-AC-02 A partitioned table.** `mig baseline` refuses a project with a partitioned table, because the generated test row fits no partition. The generated rows take a value inside the bounds of a partition of the table (range, list and hash, with and without a default partition); the round trip of `mig make` and the proof get a case with a partitioned table. Where a row cannot be made, the message says which table and that a row can be given by hand, and the page of test data names partitions.
+- **M7.25-AC-03 A failed check says which rows are wrong.** The website promises it ("reports how many rows are wrong and shows the ids of a few of them"), and today the message has the condition only. For `verify-before`, `verify-after` and `expect-rows` whose condition is about rows of a table: the message and the ledger have the number of rows and the values of the primary key of up to five of them, and no other value of a row, because a log is read by many. A condition from which no rows follow keeps the message of today. The scenario `divide-by-zero` and the pages that show a failed check are brought in step.
+- **M7.25-AC-04 "Getting started".** Followed to the letter, the page fails four times: it does not say that `migace.yaml` is created by hand or how; it does not name the baseline that `mig make` asks for; it says that the next build writes `schema/101-generated.sql`, which the Gradle plugin does not do; and it says that the Java call applies what is missing, where an empty database needs `installIfEmpty()`. Correct the page, and add an acceptance test that follows it to the letter in an empty folder with the staged artifacts, as the page of switching rolling upgrades has one.
+- **M7.25-AC-05 `npx mig` runs a stranger's package.** npm has a package named `mig` of another author. In a folder without MIG-Ace installed, `npx mig` downloads and runs it. This is the most serious of the seven: the manual teaches a command that can run code nobody chose. Every page, message and sample writes the command in a form that cannot do that: `npx migace …` where it is run through `npx` (the package `migace` gets a command of its own name beside `mig`), and `mig …` where the page has said how it is installed. A test of `tools/` fails for `npx mig` in a page, a message or a script. The page of the install says why.
+- **M7.25-AC-06 The `todo` of a rename.** The page of generated snippets explains only the `todo` that asks for a value. It gets the other kinds that `mig make` writes, each with what to do; a test holds the list of kinds on the page against the code.
+- **M7.25-AC-07 The sample and the bookshop are two schemas with one name.** Waits for the owner; nothing to build yet.
+
+## Keywords in native SQL (question 168)
+
+- **M7.25-AC-08** No warning and no error comes from the reading of a grammar for PostgreSQL; its own parser stays the judge. No formatting.
+- **M7.25-AC-09** In native SQL the editor completes keywords from what the grammar allows at the place, and only where that is useful: at the start of a statement and behind a complete piece. Where the text before the place does not parse, it offers none. A long list is fine. Names of tables and columns from the database of the editor are offered too if that is quick to build on what M8.2 has and right in the tests; if it turns out complicated or unreliable, leave it out and say why in the journal.

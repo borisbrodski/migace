@@ -4,7 +4,7 @@ date: 2026-12-29
 commit: b77c49f
 spec: t5-odd-input
 severity: rough
-status: new
+status: in a spec
 ---
 
 # The manual does not say how to answer the `todo` of a rename

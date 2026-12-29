@@ -26,6 +26,8 @@ These notes are for the **tester**: an agent with its own computer and a lot of 
 6. **Stay small:** tables of up to a million rows. That is enough to keep a database busy; more is not wanted for now.
 7. **Stay at home:** everything runs on your computer. PostgreSQL from the packages of the system or its official image; Kubernetes in Docker, as `npm run test:cluster:docker` builds it. No service outside is touched, and nothing is published.
 8. **Start each session** with `git pull`, `npm ci`, `npm run build`, `npm run stage`, and write the commit you test into every finding. A finding on an older commit is tried again on the newest before it is written.
+10. **The pinned versions first.** Use the Node and the JDK of `.tool-versions` (`mise install`). Another version is a scenario of its own, and a finding says which versions it had.
+11. **One spec for a session,** and at its end the table of what was played is committed, also when nothing was found: a round without that table cannot be continued.
 9. **Be curious, and keep count.** The specs name scenarios; they are a start, not a limit. For every spec keep the table of what you played, with one line each, in `test-findings/<spec>-played.md`, so that the next session goes on and does not repeat.
 
 ## What a finding is

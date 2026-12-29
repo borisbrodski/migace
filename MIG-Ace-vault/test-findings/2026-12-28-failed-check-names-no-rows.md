@@ -4,7 +4,7 @@ date: 2026-12-28
 commit: b77c49f
 spec: t4-mistakes-and-repairs
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # A failed check does not say which rows are wrong, as the manual promises

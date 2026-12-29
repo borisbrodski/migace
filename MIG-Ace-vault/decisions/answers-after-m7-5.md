@@ -213,6 +213,8 @@ Generating the DDL from the entity classes stays with the build of the applicati
 
 | 160, 162 Limits of time in the workflow | A test of the workflow does not hold a real limit of time: the computers there are shared and uneven. It holds a loose ceiling, about three times the limit, and prints what it measured. The real limits (the start of the extension in two seconds, an edit on 200 tables in one) are checked on real hardware, by the tester. |
 
+| 168 What else the editor takes from the grammars | (a) No warnings from the grammar for PostgreSQL. (b) Completion of keywords, only where it is useful; a long list of keywords is fine and may help. Names of objects too if that is quick to build; dropped if it is complicated or unreliable. (c) No formatting for now. |
+
 The review adds, as **[direction]**: rolling upgrades are a choice of the project, provisionally the project setting `ha.enabled`. The rules for views, functions, triggers and the `<=` proof hold when it is on. A project that upgrades with the application stopped changes its views and functions as before.
 
 ## What follows
