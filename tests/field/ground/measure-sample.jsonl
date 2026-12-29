@@ -1,0 +1,20 @@
+{"start":"2026-12-29T05:30:00.000Z","duration":120,"kind":"read","endpoint":"/books/1","result":200}
+{"start":"2026-12-29T05:30:01.000Z","duration":95,"kind":"read","endpoint":"/books/2","result":200}
+{"start":"2026-12-29T05:30:02.000Z","duration":150,"kind":"write","endpoint":"/orders","result":201}
+{"start":"2026-12-29T05:30:03.500Z","duration":180,"kind":"read","endpoint":"/books/3","result":200}
+{"start":"2026-12-29T05:30:05.000Z","duration":210,"kind":"write","endpoint":"/orders","result":201}
+{"start":"2026-12-29T05:30:06.000Z","duration":110,"kind":"read","endpoint":"/books/4","result":200}
+{"start":"2026-12-29T05:30:07.500Z","duration":130,"kind":"read","endpoint":"/books/5","result":200}
+{"start":"2026-12-29T05:30:08.000Z","duration":null,"kind":"write","endpoint":"/orders","result":"connect refused"}
+{"start":"2026-12-29T05:30:09.000Z","duration":105,"kind":"read","endpoint":"/books/6","result":200}
+{"start":"2026-12-29T05:30:10.000Z","duration":160,"kind":"write","endpoint":"/orders","result":201}
+{"start":"2026-12-29T05:30:11.000Z","duration":125,"kind":"read","endpoint":"/books/7","result":200}
+{"start":"2026-12-29T05:30:12.000Z","duration":220,"kind":"write","endpoint":"/orders","result":201}
+{"start":"2026-12-29T05:30:15.000Z","duration":140,"kind":"write","endpoint":"/orders","result":201}
+{"start":"2026-12-29T05:30:16.000Z","duration":115,"kind":"read","endpoint":"/books/8","result":200}
+{"start":"2026-12-29T05:30:17.000Z","duration":135,"kind":"read","endpoint":"/books/9","result":200}
+{"start":"2026-12-29T05:30:18.000Z","duration":170,"kind":"write","endpoint":"/orders","result":201}
+{"start":"2026-12-29T05:30:19.000Z","duration":null,"kind":"write","endpoint":"/orders","result":"timeout"}
+{"start":"2026-12-29T05:30:20.000Z","duration":120,"kind":"read","endpoint":"/books/10","result":200}
+{"start":"2026-12-29T05:30:21.000Z","duration":245,"kind":"write","endpoint":"/orders","result":201}
+{"start":"2026-12-29T05:30:57.000Z","duration":155,"kind":"read","endpoint":"/books/11","result":200}
