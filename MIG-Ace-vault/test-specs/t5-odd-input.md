@@ -23,6 +23,8 @@ To find what breaks when a project does not look like the bookshop: in `mig make
 
 **Hibernate.** The Spring sample with entities changed in the ways developers change them: a field renamed, an entity split, an inheritance strategy changed, a relation turned around, a column made lazy, a converter added. Does `mig make` propose what a developer would write, and where does it guess wrong?
 
+**Two limits that only you can hold.** The workflow of the project runs on shared computers and holds only loose ceilings of time. On your computer, measure and write down, ten times each and after every larger change of the editor: the time from opening a snippet in VS Code until the extension is ready (the limit is 2 seconds), and the time from an edit in a snippet of a project with 200 tables until its names are checked (the limit is 1 second; `tests/acceptance/names-speed.test.ts` shows how it is measured). A value over the limit in more than one of ten tries is a finding.
+
 ## What to write down
 
 The table of what was played. Every finding. Times for the sizes, as a table that can be compared after a later change.
