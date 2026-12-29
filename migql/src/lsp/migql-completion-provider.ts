@@ -1,17 +1,18 @@
-import { AstUtils, GrammarAST, type MaybePromise } from 'langium';
+import { AstUtils, GrammarAST, GrammarUtils, type LangiumDocument, type MaybePromise } from 'langium';
 import { type CompletionAcceptor, type CompletionContext, DefaultCompletionProvider, type NextFeature } from 'langium/lsp';
-import { CompletionItemKind, InsertTextFormat } from 'vscode-languageserver';
+import { type CancellationToken, type CompletionItem, CompletionItemKind, type CompletionList, type CompletionParams, InsertTextFormat } from 'vscode-languageserver';
 import { type Action, actionNamed } from '../actions/catalogue.js';
 import { ACTION_DESCRIPTIONS } from '../actions/descriptions.js';
 import { commentOf } from '../grammar-comments.js';
 import { actionOf, parametersOf } from '../actions/parameters.js';
 import {
-    type ActionEntry, type ExpectRowsEntry, isActionEntry, isExpectRowsEntry, isLetDefinition, isPart, isRowEntry, isTableEntry, isTestdataEntry, isTestRow, isVerifyEntry, isWhenEntry,
+    type ActionEntry, type ExpectRowsEntry, isActionEntry, isNativeVariant, isNewColumnItem, isExpectRowsEntry, isLetDefinition, isPart, isRowEntry, isTableEntry, isTestdataEntry, isTestRow, isVerifyEntry, isWhenEntry,
     type TestRow,
 } from '../generated/ast.js';
 import type { MigqlServices } from '../migql-module.js';
 import { writtenName } from '../written-name.js';
 import type { NamesOfParts } from './names-of-parts.js';
+import { nativeKeywords } from './native-keywords.js';
 import { tablesAround } from './tables-around.js';
 import { BOUNDS, boundEntries } from '../expect-rows.js';
 import { ALIASES, FUNCTIONS } from '../functions.js';
@@ -28,6 +29,23 @@ export class MigqlCompletionProvider extends DefaultCompletionProvider {
     constructor(services: MigqlServices) {
         super(services);
         this.names = services.lsp.NamesOfParts;
+    }
+
+    /**
+     * Inside the SQL of a database, under `native` or in an item of `new-column`, nothing of MigQL is offered: the
+     * keywords that the grammar of that database allows at the place are (`native-keywords.ts`).
+     */
+    override async getCompletion(document: LangiumDocument, params: CompletionParams, cancelToken?: CancellationToken): Promise<CompletionList | undefined> {
+        const native = nativeTextAt(document, document.textDocument.offsetAt(params.position));
+        if (!native) {
+            return super.getCompletion(document, params, cancelToken);
+        }
+        // The word that is being typed is what the editor filters by, and what a chosen word replaces.
+        const typed = /[A-Za-z_]*$/.exec(native.before)![0];
+        const range = { start: { line: params.position.line, character: params.position.character - typed.length }, end: params.position };
+        const words = await nativeKeywords(native.dialect, native.before.slice(0, native.before.length - typed.length));
+        const items = words.map((word): CompletionItem => ({ label: word, kind: CompletionItemKind.Keyword, detail: `Keyword of ${native.dialect}`, textEdit: { newText: word, range } }));
+        return { isIncomplete: false, items };
     }
 
     protected override completionFor(context: CompletionContext, next: NextFeature, acceptor: CompletionAcceptor): MaybePromise<void> {
@@ -322,4 +340,32 @@ function placeOfAnObject(context: CompletionContext): 'index' | 'constraint' | '
 /** The action in which the cursor stands. */
 function actionAt(context: CompletionContext): ActionEntry | undefined {
     return AstUtils.getContainerOfType(context.node, isActionEntry);
+}
+
+/**
+ * The SQL of a database around a place of a file: its dialect and its text up to the place. Nothing where the place
+ * is not in such a text. The place can stand behind the last word of the text, after white space that the text does
+ * not hold: on the same line, or on a later line that is indented deeper than the key, as a block of YAML goes on.
+ * A text that is still empty starts behind its key.
+ */
+function nativeTextAt(document: LangiumDocument, offset: number): { dialect: string, before: string } | undefined {
+    const whole = document.textDocument.getText();
+    for (const node of AstUtils.streamAst(document.parseResult.value)) {
+        const dialect = isNativeVariant(node) || isNewColumnItem(node) ? node.dialect : undefined;
+        const key = dialect === undefined ? undefined : GrammarUtils.findNodeForProperty(node.$cstNode, 'dialect');
+        if (!dialect || !key || offset < key.end) {
+            continue;
+        }
+        const text = GrammarUtils.findNodeForProperty(node.$cstNode, 'sql');
+        if (text && offset >= text.offset && offset <= text.end) {
+            return { dialect, before: text.text.slice(0, offset - text.offset) };
+        }
+        const gap = whole.slice(text ? text.end : key.end, offset);
+        const deeper = document.textDocument.positionAt(offset).character > key.range.start.character;
+        // Behind the key of an empty text stand the colon and, for a block, its sign.
+        if ((text ? /^\s*$/ : /^:[ \t]*(?:[|>][+-]?[ \t]*\n\s*)?$/).test(gap) && (!gap.includes('\n') || deeper)) {
+            return { dialect, before: text ? text.text + gap : '' };
+        }
+    }
+    return undefined;
 }

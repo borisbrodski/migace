@@ -65,3 +65,32 @@ await pgDump({ pg });   // never returns; with 500 tables it returns at once
 - The page of generated snippets has a table of the nine: the start of the `todo`, what `mig make` met, and what to do.
 - `tools/website/todos.test.ts` holds the table against the code: the same kinds, by their first words. A tenth kind in the code without a row fails it. `cli/test/make/todos.test.ts` holds every text against the words of its kind.
 - The copy of a break series leaves out every folder named `website`, the tests in `tools/website/` among them. So the two deliberate breaks of `m7-25-todos.json` prove the test of the texts, and the test of the table was seen red before the table was written.
+
+## AC-08 and AC-09 Keywords in native SQL
+
+### What is built
+
+- **`migql/src/lsp/native-keywords.ts`:** `nativeKeywords(dialect, before)` reads the SQL up to the place with the grammar of tree-sitter and asks its tables which symbols can follow the state behind the last word (`lookaheadIterator`). The symbols of keywords are called `kw_…` in the grammar of PostgreSQL; they are the words that are offered, sorted. No statement has a case of its own.
+- **Where the grammar cannot say, nothing is offered.** Two signs, both from the reading itself: the state behind the last word is 0, the state of a reading that is lost; or the last word is one that the reading put in itself to go on (`isMissing`). An error somewhere in the tree is no sign: `create ` is an unfinished statement and has one, and the list behind it is right.
+- **The completion** (`getCompletion` in `migql-completion-provider.ts`): inside the SQL of a database, under `native` or in an item of `new-column`, nothing of MigQL is offered, only these keywords. The word that is being typed is cut off before the grammar is asked, and a chosen word replaces it. The place may stand behind the last word of the text, or at the start of a text that is still empty.
+- **AC-08:** nothing is reported from the reading, and nothing formats.
+
+### What it offers
+
+| Text before the place | Offered |
+|---|---|
+| (empty) | 55 words that start a statement |
+| `create ` | 47: `index`, `table`, `sequence`, `unique`, … |
+| `alter table orders ` | 74: `add`, `alter`, `drop`, `rename`, … |
+| `delete from orders where id = 1 ` | 52: `and`, `or`, `returning`, … |
+| `select id from `, `… where `, `… not ` | nothing |
+
+The lists are loose: the tables of an LR parser merge places that look alike, so `alter table orders ` also offers `select`. The owner said that a long list is fine.
+
+### Names of tables and columns: left out
+
+The criterion allows to leave them out if they are unreliable, and they are. The grammar can say whether a name may stand at a place (the symbol `identifier` is among what may follow), but not whether it is a table or a column, and above all: the places where an author wants a name are behind `from`, `join`, `set` and `where`, and exactly there the reading is lost or has put in a word, so nothing is known. Names would be offered behind `update ` and as an alias behind `from orders `, and not where they are wanted. To do it right needs a list for each grammar of the kinds of node that hold a table, and a way to read an unfinished piece, which is more than a small step.
+
+### Tests
+
+`migql/test/lsp/native-keywords.test.ts`, `migql/test/lsp/native-completion.test.ts`. Deliberate breaks: `m7-25-native-keywords.json`, thirteen, all noticed; one was not noticed at first, because the test of the order looked at a place where the grammar's own order is the alphabet.

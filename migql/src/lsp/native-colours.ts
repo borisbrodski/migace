@@ -47,7 +47,7 @@ const withoutInlineFlag = (query: string) => query.replace(/"\(\?i\)([^"]*)"/g, 
 let loading: Promise<Grammars | undefined> | undefined;
 
 /** The two grammars of PostgreSQL, loaded once. */
-function grammars(): Promise<Grammars | undefined> {
+export function postgresqlGrammars(): Promise<Grammars | undefined> {
     loading ??= loadGrammars(folder());
     return loading;
 }
@@ -81,7 +81,7 @@ interface Found { from: number, to: number, type: string }
 
 /** The colours of a native text in the dialect of a database. None for a database without a grammar. */
 export async function nativeColours(dialect: string, sql: string): Promise<NativeColour[]> {
-    const loaded = dialect === 'postgresql' ? await grammars() : undefined;
+    const loaded = dialect === 'postgresql' ? await postgresqlGrammars() : undefined;
     if (!loaded) {
         return [];
     }

@@ -4,8 +4,8 @@
     {
       "name": "colours: another database is read as PostgreSQL",
       "file": "migql/src/lsp/native-colours.ts",
-      "text": "const loaded = dialect === 'postgresql' ? await grammars() : undefined;",
-      "replacement": "const loaded = await grammars();"
+      "text": "const loaded = dialect === 'postgresql' ? await postgresqlGrammars() : undefined;",
+      "replacement": "const loaded = await postgresqlGrammars();"
     },
     {
       "name": "colours: no colours at all",

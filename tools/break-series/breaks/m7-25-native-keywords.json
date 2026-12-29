@@ -1,0 +1,96 @@
+{
+  "command": "cd migql && npx vitest run test/lsp/native-keywords.test.ts",
+  "breaks": [
+    {
+      "name": "keywords: the start of a statement is a lost reading",
+      "file": "migql/src/lsp/native-keywords.ts",
+      "text": "let state = START;",
+      "replacement": "let state = LOST;",
+      "command": "cd migql && npx vitest run test/lsp/native-keywords.test.ts"
+    },
+    {
+      "name": "keywords: a word that the reading put in is a place to go on from",
+      "file": "migql/src/lsp/native-keywords.ts",
+      "text": "state = !last || last.isMissing ? LOST : last.nextParseState;",
+      "replacement": "state = !last ? LOST : last.nextParseState;",
+      "command": "cd migql && npx vitest run test/lsp/native-keywords.test.ts"
+    },
+    {
+      "name": "keywords: a lost reading offers every word",
+      "file": "migql/src/lsp/native-keywords.ts",
+      "text": "    if (state === LOST) {\n        return [];\n    }\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/lsp/native-keywords.test.ts"
+    },
+    {
+      "name": "keywords: the words are in the order of the grammar",
+      "file": "migql/src/lsp/native-keywords.ts",
+      "text": "return [...new Set(words)].sort();",
+      "replacement": "return words;",
+      "command": "cd migql && npx vitest run test/lsp/native-keywords.test.ts"
+    },
+    {
+      "name": "keywords: every database is read as PostgreSQL",
+      "file": "migql/src/lsp/native-keywords.ts",
+      "text": "dialect === 'postgresql' ? await postgresqlGrammars() : undefined",
+      "replacement": "await postgresqlGrammars()",
+      "command": "cd migql && npx vitest run test/lsp/native-keywords.test.ts"
+    },
+    {
+      "name": "native completion: a keyword is offered as plain text",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "kind: CompletionItemKind.Keyword, detail: `Keyword of",
+      "replacement": "kind: CompletionItemKind.Text, detail: `Keyword of",
+      "command": "cd migql && npx vitest run test/lsp/native-completion.test.ts"
+    },
+    {
+      "name": "native completion: the word that is typed counts as text before the place",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "native.before.slice(0, native.before.length - typed.length)",
+      "replacement": "native.before",
+      "command": "cd migql && npx vitest run test/lsp/native-completion.test.ts"
+    },
+    {
+      "name": "native completion: a chosen word is put behind what is typed",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "character: params.position.character - typed.length }",
+      "replacement": "character: params.position.character }",
+      "command": "cd migql && npx vitest run test/lsp/native-completion.test.ts"
+    },
+    {
+      "name": "native completion: a line behind the text that is not indented deeper belongs to it",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "&& (!gap.includes('\\n') || deeper)) {",
+      "replacement": "&& (true)) {",
+      "command": "cd migql && npx vitest run test/lsp/native-completion.test.ts"
+    },
+    {
+      "name": "native completion: the place behind the last word is not in the text",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "(text ? /^\\s*$/ : ",
+      "replacement": "(text ? /^$/ : ",
+      "command": "cd migql && npx vitest run test/lsp/native-completion.test.ts"
+    },
+    {
+      "name": "native completion: the white space before the place is left out",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "before: text ? text.text + gap : ''",
+      "replacement": "before: text ? text.text : ''",
+      "command": "cd migql && npx vitest run test/lsp/native-completion.test.ts"
+    },
+    {
+      "name": "native completion: an empty text is no text",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "/^:[ \\t]*(?:[|>][+-]?[ \\t]*\\n\\s*)?$/",
+      "replacement": "/^never$/",
+      "command": "cd migql && npx vitest run test/lsp/native-completion.test.ts"
+    },
+    {
+      "name": "native completion: an empty block is no text",
+      "file": "migql/src/lsp/migql-completion-provider.ts",
+      "text": "/^:[ \\t]*(?:[|>][+-]?[ \\t]*\\n\\s*)?$/",
+      "replacement": "/^:[ \\t]*$/",
+      "command": "cd migql && npx vitest run test/lsp/native-completion.test.ts"
+    }
+  ]
+}

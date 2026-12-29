@@ -105,7 +105,8 @@ A `native` part holds SQL of your database, which MigQL sends as it is. The edit
 
 - **It needs nothing from you.** The language server brings the grammars of PostgreSQL and of PL/pgSQL, so every editor that talks to it shows the same colours. Nothing is installed or compiled on your computer for them.
 - **The key picks the grammar.** Under `postgresql:` the text is read as SQL of PostgreSQL. SQL of another database has no colours yet.
-- **Colours, and nothing more.** This reading reports nothing and completes nothing. Whether PostgreSQL takes a statement is decided by PostgreSQL's own parser, and a table or a column that does not exist is an error from the database of the editor, as described above.
+- **Keywords are completed** from the same grammar, where it can say what follows: at the start of a statement, and behind a complete piece such as `alter table orders `, where it offers `add`, `alter`, `drop`, `rename` and the rest. The list is long rather than exact. Inside a piece that is not finished, such as behind `select id from `, the grammar knows nothing and the editor offers nothing; names of tables and columns are not completed in native SQL.
+- **This reading reports nothing.** Whether PostgreSQL takes a statement is decided by PostgreSQL's own parser, and a table or a column that does not exist is an error from the database of the editor, as described above.
 - **The same in the list `new-column`** of a rename, for an item in the SQL of the database.
 
 ## Hints for rolling upgrades
