@@ -1,6 +1,6 @@
 # T2 played — upgrades with the application stopped
 
-`node -v`: v22.22.2 · PostgreSQL 17.12 · commit 31d2a01 (on top of b463c3b)
+`node -v`: v22.22.2 · PostgreSQL 17.12 · commit 6cb4ab0 (on top of b463c3b; this line first named 31d2a01, the pre-review hash, corrected after the rebase)
 
 The runner of `build/staging/runner`, unpacked in /workspace/runner (outside the repository).
 The releases of step A in /workspace/releases/bookshop. The seed of tests/field/ground/seed.mjs.
