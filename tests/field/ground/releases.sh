@@ -22,8 +22,11 @@
 # release is then written with --ha-relevant, as the manual says (mig release takes the option
 # only once ha.enabled is set, and mig ha enable reads the release files that exist).
 #
-# The release file carries `date:` (the day `mig release` ran) and no option to fix it, so two
-# runs on different days differ in that line alone. Compare the scripts and the fingerprints.
+# Two runs on the same day give the same snippets, the same scripts and the same parts; the
+# fingerprint still differs, because `mig make` names the snippet after the minute it ran in and
+# writes a new uid into it, and the fingerprint is over the snippets. Compare the migration
+# scripts (build/migace/migration-script-pg.sql) and the parts, not the fingerprints, when you
+# check that a re-run built the same thing.
 #
 # Run from anywhere: bash tests/field/ground/releases.sh   (a few minutes; every mig command runs
 # in PGlite, no PostgreSQL server is needed — the proof starts no server.)
