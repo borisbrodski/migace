@@ -5,7 +5,7 @@ MIG-Ace without a build tool and without a framework: a `main` method, the Postg
 | File | What it is |
 |---|---|
 | `migace/` | The MIG-Ace project: `schema/` is the desired schema, `migrations/` gets the snippets. |
-| `migrate.sh` | Writes the migration script with `npx mig compile` and sends it with the runner. |
+| `migrate.sh` | Writes the migration script with `npx migace compile` and sends it with the runner. |
 | `src/shop/Main.java` | The application. It checks the schema at its start with `MigAceCheck` and counts the books. |
 | `run.sh` | Compiles and starts the application. |
 

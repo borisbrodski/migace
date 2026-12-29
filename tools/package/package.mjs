@@ -24,7 +24,7 @@ export function manifestOf(version, lock) {
         repository: { type: 'git', url: 'git+https://github.com/borisbrodski/migace.git' },
         keywords: ['migration', 'schema', 'postgresql', 'hibernate'],
         type: 'module',
-        bin: { mig: 'bin/mig.mjs' },
+        bin: { mig: 'bin/mig.mjs', migace: 'bin/mig.mjs' },
         engines: { node: '>=22' },
         files: FILES,
         dependencies: Object.fromEntries(DEPENDENCIES.map(name => [name, lock.packages[`node_modules/${name}`].version])),

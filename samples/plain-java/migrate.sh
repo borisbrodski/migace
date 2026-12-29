@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 
 # 1. Compile the snippets and the schema into one script, with its fingerprint file next to it.
-(cd migace && npx mig compile --output ../build/migace/migration-script-pg.sql)
+(cd migace && npx migace compile --output ../build/migace/migration-script-pg.sql)
 
 # 2. Send the script. The runner asks the database first and sends nothing to one that is up to date.
 url="$1"

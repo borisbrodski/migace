@@ -13,7 +13,7 @@ describe('The manifest of the package migace', () => {
     const manifest = manifestOf('0.1.0-dev', LOCK);
 
     test('has the name, the version, the command mig and Node 22 or newer', () => {
-        expect(manifest).toMatchObject({ name: 'migace', version: '0.1.0-dev', type: 'module', bin: { mig: 'bin/mig.mjs' }, engines: { node: '>=22' }, license: 'Apache-2.0' });
+        expect(manifest).toMatchObject({ name: 'migace', version: '0.1.0-dev', type: 'module', bin: { mig: 'bin/mig.mjs', migace: 'bin/mig.mjs' }, engines: { node: '>=22' }, license: 'Apache-2.0' });
         expect(manifest.homepage).toBe('https://migace.openbrod.org');
     });
 
@@ -43,7 +43,7 @@ describe('The lock that the package brings', () => {
 
         expect(lock).toMatchObject({ name: 'migace', version: '0.1.0-dev', lockfileVersion: 3, requires: true });
         expect(Object.keys(lock.packages)).toEqual(['', 'node_modules/@electric-sql/pglite', 'node_modules/@electric-sql/pglite-tools', 'node_modules/@pgsql/types', 'node_modules/libpg-query', 'node_modules/web-tree-sitter']);
-        expect(lock.packages['']).toEqual({ name: 'migace', version: '0.1.0-dev', license: 'Apache-2.0', dependencies: manifest.dependencies, bin: { mig: 'bin/mig.mjs' }, engines: { node: '>=22' } });
+        expect(lock.packages['']).toEqual({ name: 'migace', version: '0.1.0-dev', license: 'Apache-2.0', dependencies: manifest.dependencies, bin: { mig: 'bin/mig.mjs', migace: 'bin/mig.mjs' }, engines: { node: '>=22' } });
         for (const [path, entry] of Object.entries(lock.packages).slice(1)) {
             expect(entry, path).toEqual(LOCK.packages[path]);
             expect(entry, path).toHaveProperty('integrity');

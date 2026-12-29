@@ -34,10 +34,12 @@ The commands are also an npm package, for a pipeline, for another build tool, or
 
 ```sh
 npm install --save-dev migace
-npx mig --help
+npx migace --help
 ```
 
-The install runs no script and downloads only the packages that npm resolves: MIG-Ace itself and PostgreSQL in memory. `npx mig test` is the same as `mig test` everywhere on this site.
+The install runs no script and downloads only the packages that npm resolves: MIG-Ace itself and PostgreSQL in memory.
+
+The package brings its command under two names, `migace` and `mig`. This site writes `mig test`, which is `npx migace test` in a project that has the package installed. Through `npx`, always write `migace`: npm has a package named `mig` of another author, and in a folder where MIG-Ace is not installed, `npx` with the short name would download that package and run it.
 
 ## The project layout
 

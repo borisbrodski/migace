@@ -71,7 +71,7 @@ npm run test:java      # the Java runner in clients/java, with Gradle
 npm run test:gradle    # builds the npm package, then the Gradle plugin in clients/gradle: unit tests, coverage limits, and builds with Gradle TestKit; needs the network
 npm run test:coverage  # both stages of the packages in one run; fails below the limits in vitest.coverage.config.ts
 npm run package        # builds the workspace, then the npm package dist/migace-<version>.tgz
-npm run test:package   # builds the package, installs it into an empty folder outside the repository, runs it through npx mig; needs the network
+npm run test:package   # builds the package, installs it into an empty folder outside the repository, runs it through npx migace; needs the network
 npm run stage          # builds every artifact into build/staging/ (npm package, the extension for VS Code as a .vsix, Maven artifacts) and lists what a public release still lacks; needs a JDK and the network
 npm run test:vscode    # by hand and in the workflow: builds the npm package and the extension in editors/vscode, downloads VS Code once and runs the tests inside it; opens windows of VS Code with settings of their own; needs the network and a screen (on Linux without one: xvfb-run -a)
 npm run test:samples   # stages, then builds the samples in samples/ with the staged artifacts and starts them on the PostgreSQL installed here (15 or newer), unpacks the staged download of the runner and runs its commands on that PostgreSQL, and installs the staged extension into a clean VS Code that opens a sample; needs the network and a screen (on Linux without one it uses xvfb-run)

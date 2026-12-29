@@ -1,0 +1,26 @@
+{
+  "command": "npx vitest run --config tools/vitest.config.ts tools/commands",
+  "breaks": [
+    {
+      "name": "npx: options of npx before the command hide it",
+      "file": "tools/commands/npx.ts",
+      "text": "npx(?:\\s+--?[A-Za-z][A-Za-z-]*)*\\s+mig",
+      "replacement": "npx\\s+mig",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/commands"
+    },
+    {
+      "name": "npx: another command that starts with mig is refused",
+      "file": "tools/commands/npx.ts",
+      "text": "mig(?![A-Za-z0-9_@/.-])",
+      "replacement": "mig",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/commands"
+    },
+    {
+      "name": "npx: nothing is refused",
+      "file": "tools/commands/npx.ts",
+      "text": ".test(text);",
+      "replacement": ".test('');",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/commands"
+    }
+  ]
+}

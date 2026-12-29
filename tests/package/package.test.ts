@@ -30,8 +30,8 @@ function run(program: string, args: string[], cwd: string): { status: number | n
     return { status, stdout, stderr };
 }
 
-/** `npx mig …` in the bookshop: the command as the package installs it. */
-const mig = (...args: string[]) => run('npx', ['--no-install', 'mig', ...args], bookshop);
+/** `npx migace …` in the bookshop: the command as the package installs it. */
+const mig = (...args: string[]) => run('npx', ['--no-install', 'migace', ...args], bookshop);
 
 /** Every file below a folder, with `/` between folders. */
 function files(start: string, at = ''): string[] {
@@ -152,9 +152,17 @@ describe('The installed package', () => {
 });
 
 // M9.1-AC-02, M9.1-AC-03
-describe('The command of the installed package, through npx mig, in a copy of the bookshop next to it', () => {
+describe('The command of the installed package, through npx migace, in a copy of the bookshop next to it', () => {
     test('mig --version prints the version of version.txt', () => {
         expect(mig('--version')).toMatchObject({ status: 0, stdout: `${VERSION}\n` });
+    });
+
+    // M7.25-AC-05: npm has a package "mig" of another author, so through npx the command has the name of the package of MIG-Ace.
+    test('the package installs its command under two names: migace, which npx can only take from this package, and mig', () => {
+        const commands = fs.readdirSync(path.join(bookshop, '..', 'node_modules', '.bin')).map(name => name.replace(/\.(cmd|ps1)$/, ''));
+
+        expect([...new Set(commands)].filter(name => name.startsWith('mig')).sort()).toEqual(['mig', 'migace']);
+        expect(run('npx', ['--no-install', 'mig', '--version'], bookshop)).toMatchObject({ status: 0, stdout: `${VERSION}\n` });
     });
 
     test('mig config shows the settings and the PostgreSQL in which the tool works', () => {

@@ -195,4 +195,4 @@ So two checks agree at every start: MIG-Ace has proven in the build that its scr
 SchemaOutOfDateException: The schema of the connection is not at the state of this application: the database holds the fingerprint s1:2bf9d235…2691ca353, and this build has s1:2a2c3484…8fee0d33b. Run the migration script of this build first.
 ```
 
-There is a second sample without Gradle and without a framework, `samples/plain-java/`: `npx mig compile` writes the script, the runner sends it from a shell script, and a `main` method checks the schema with the small library `migace-check`.
+There is a second sample without Gradle and without a framework, `samples/plain-java/`: `npx migace compile` writes the script, the runner sends it from a shell script, and a `main` method checks the schema with the small library `migace-check`.

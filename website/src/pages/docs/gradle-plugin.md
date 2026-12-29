@@ -62,7 +62,7 @@ $ ./gradlew migRelease --args="1.3.0 --dry-run"
 $ ./gradlew migTest --args="--from 1.0.0"
 ```
 
-A build cannot answer questions. In a build without a console, `migMake` runs with `--batch` and writes a `todo` where it would have asked. To answer the questions yourself, run `npx mig make` in `src/main/migace/`.
+A build cannot answer questions. In a build without a console, `migMake` runs with `--batch` and writes a `todo` where it would have asked. To answer the questions yourself, run `npx migace make` in `src/main/migace/`.
 
 A finding is shown with the whole path of its file, so that your IDE opens it with a click:
 

@@ -6,7 +6,7 @@ This package brings the command `mig`.
 
 ```sh
 npm install --save-dev migace
-npx mig --help
+npx migace --help
 ```
 
 It needs Node 22 or newer. It needs no PostgreSQL server, no Docker and no network: the databases of a command are PostgreSQL in memory (PGlite).
