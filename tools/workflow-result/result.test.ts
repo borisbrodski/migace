@@ -116,6 +116,51 @@ describe('A red workflow is never left', () => {
     });
 });
 
+// M7.23-AC-02
+describe('A push of the vault alone runs a reduced workflow', () => {
+    const VAULT = { id: 7, path: '.github/workflows/vault.yml', head_sha: '7777777aaaa', status: 'completed', conclusion: 'success', display_title: 'Question 170 closed' };
+    const [running, red, , green] = RUNS.workflow_runs;
+    const found = (...runs: object[]) => results(github({ workflow_runs: runs } as typeof RUNS), { branch: 'candidate', limit: 2 });
+
+    test('its run is listed with the others, and marked', () => {
+        expect(found(VAULT, green)).toEqual([
+            { id: 7, commit: '7777777', title: 'Question 170 closed', state: 'green', jobs: [], reduced: true },
+            { id: 2, commit: 'bbbbbbb', title: 'M7.20: the small set', state: 'green', jobs: [] },
+        ]);
+        expect(lines(found(VAULT, green))).toEqual([
+            'green    7777777  Question 170 closed (the vault alone)',
+            'green    bbbbbbb  M7.20: the small set',
+            '',
+            'The newest finished run of candidate is green: 7777777, a run of the vault alone. The newest finished full run is green: bbbbbbb.',
+        ]);
+    });
+
+    test('a green run of the vault alone does not hide a red full run before it: the branch is red', () => {
+        expect(newestFinishedIsRed(found(VAULT, running, red))).toBe(true);
+        expect(lines(found(VAULT, running, red)).at(-1))
+            .toBe('The newest finished run of candidate is green: 7777777, a run of the vault alone. The newest finished full run is RED: ddddddd. Repair it before new work is pushed on top of it.');
+    });
+
+    test('a red run of the vault alone is red, whatever the full run before it says', () => {
+        const broken = { ...VAULT, conclusion: 'failure', id: 1 };
+
+        expect(newestFinishedIsRed(found(broken, green))).toBe(true);
+        expect(lines(found(broken, green)).at(-1)).toBe('The newest finished run of candidate is RED: 7777777, a run of the vault alone. Repair it before new work is pushed on top of it.');
+    });
+
+    test('the list goes on to the newest full run that has finished: a milestone is done by a full run', () => {
+        const listed = found(VAULT, { ...VAULT, head_sha: '8888888bbbb' }, { ...VAULT, head_sha: '9999999cccc' }, running, green);
+
+        expect(listed.map((run: { commit: string }) => run.commit)).toEqual(['7777777', '8888888', '9999999', 'eeeeeee', 'bbbbbbb']);
+        expect(newestFinishedIsRed(listed)).toBe(false);
+    });
+
+    test('before any full run has finished, the run of the vault alone decides', () => {
+        expect(lines(found(VAULT, running)).at(-1)).toBe('The newest finished run of candidate is green: 7777777, a run of the vault alone. No full run has finished yet.');
+        expect(newestFinishedIsRed(found(VAULT, running))).toBe(false);
+    });
+});
+
 // M7.20-AC-03
 describe('The tests that failed, from the log of a job', () => {
     test('a test of Vitest, with the file alone when the whole file failed, each once', () => {

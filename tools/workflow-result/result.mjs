@@ -2,6 +2,8 @@
 // the jobs, the steps and the tests that failed. The coder pushes and goes on, so this is how a failure is seen.
 
 const BUILD = '.github/workflows/build.yml';
+// A push that changes nothing outside the vault runs this one in place of the build: the tests that read the vault, on Linux.
+const VAULT = '.github/workflows/vault.yml';
 const FAILED = ['failure', 'cancelled', 'timed_out'];
 
 // eslint-disable-next-line no-control-regex
@@ -46,11 +48,11 @@ function failedJobs(jobs, github) {
  */
 export function results(github, { branch, limit }) {
     const runs = github.api(`repos/{owner}/{repo}/actions/runs?branch=${branch}&per_page=30`).workflow_runs;
-    const ofTheBuild = runs.filter(run => run.path === BUILD);
-    // The verdict needs a run that has ended: the list goes on to the newest one when the runs asked for are all going on.
-    const firstFinished = ofTheBuild.findIndex(run => run.status === 'completed');
+    const ofTheBuild = runs.filter(run => run.path === BUILD || run.path === VAULT);
+    // The verdict needs a full run that has ended: the list goes on to the newest one when the runs asked for are going on, or of the vault alone.
+    const firstFinished = ofTheBuild.findIndex(run => run.status === 'completed' && run.path === BUILD);
     return ofTheBuild.slice(0, Math.max(limit, firstFinished + 1)).map(run => {
-        const described = { id: run.id, commit: run.head_sha.slice(0, 7), title: run.display_title };
+        const described = { id: run.id, commit: run.head_sha.slice(0, 7), title: run.display_title, ...(run.path === VAULT ? { reduced: true } : {}) };
         if (run.status === 'completed' && run.conclusion === 'success') {
             return { ...described, state: 'green', jobs: [] };
         }
@@ -62,10 +64,14 @@ export function results(github, { branch, limit }) {
 }
 
 const newestFinished = found => found.find(run => run.state !== 'running');
+const newestFinishedFull = found => found.find(run => run.state !== 'running' && !run.reduced);
 
-/** Whether the newest run that has ended is red. A run that is going on does not hide a red one before it. */
+/**
+ * Whether the newest run that has ended is red, or the newest full one. A run that is going on does not hide a red
+ * one before it, and neither does a run of the vault alone, which says nothing about the product.
+ */
 export function newestFinishedIsRed(found) {
-    return newestFinished(found)?.state === 'red';
+    return newestFinished(found)?.state === 'red' || newestFinishedFull(found)?.state === 'red';
 }
 
 const STATES = { green: 'green  ', running: 'running', red: 'RED    ' };
@@ -76,14 +82,20 @@ export function lines(found, branch = 'candidate') {
         return [`No run of the build workflow was found for ${branch}.`];
     }
     const runs = found.flatMap(run => [
-        `${STATES[run.state]}  ${run.commit}  ${run.title}${run.state === 'running' ? ` (${run.finished} of ${run.of} jobs finished)` : ''}`,
+        `${STATES[run.state]}  ${run.commit}  ${run.title}${run.reduced ? ' (the vault alone)' : ''}${run.state === 'running' ? ` (${run.finished} of ${run.of} jobs finished)` : ''}`,
         ...run.jobs.flatMap(job => [`    ${job.name}: ${job.conclusion}${job.steps.length > 0 ? ` in ${job.steps.join(', ')}` : ''}`, ...job.tests.map(test => `        ${test}`)]),
     ]);
+    const REPAIR = 'Repair it before new work is pushed on top of it.';
     const last = newestFinished(found);
+    const full = newestFinishedFull(found);
+    const ofTheVault = last?.reduced ? ', a run of the vault alone' : '';
     const verdict = last === undefined
         ? `No run of ${branch} has finished yet.`
         : last.state === 'red'
-            ? `The newest finished run of ${branch} is RED: ${last.commit}. Repair it before new work is pushed on top of it.`
-            : `The newest finished run of ${branch} is green: ${last.commit}.`;
+            ? `The newest finished run of ${branch} is RED: ${last.commit}${ofTheVault}. ${REPAIR}`
+            : !last.reduced
+                ? `The newest finished run of ${branch} is green: ${last.commit}.`
+                : `The newest finished run of ${branch} is green: ${last.commit}${ofTheVault}. ${full === undefined ? 'No full run has finished yet.'
+                    : full.state === 'red' ? `The newest finished full run is RED: ${full.commit}. ${REPAIR}` : `The newest finished full run is green: ${full.commit}.`}`;
     return [...runs, '', verdict];
 }

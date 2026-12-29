@@ -1,0 +1,124 @@
+{
+  "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result",
+  "breaks": [
+    {
+      "name": "result: a run of the vault alone is not listed",
+      "file": "tools/workflow-result/result.mjs",
+      "text": "run.path === BUILD || run.path === VAULT",
+      "replacement": "run.path === BUILD",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "result: the list ends at a finished run of the vault alone",
+      "file": "tools/workflow-result/result.mjs",
+      "text": "run.status === 'completed' && run.path === BUILD",
+      "replacement": "run.status === 'completed'",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "result: a green run of the vault hides a red full run",
+      "file": "tools/workflow-result/result.mjs",
+      "text": " || newestFinishedFull(found)?.state === 'red';",
+      "replacement": ";",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "result: a red run of the vault alone is not red",
+      "file": "tools/workflow-result/result.mjs",
+      "text": "return newestFinished(found)?.state === 'red' || ",
+      "replacement": "return ",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "result: a run of the vault alone is not marked in its line",
+      "file": "tools/workflow-result/result.mjs",
+      "text": "run.reduced ? ' (the vault alone)' : ''",
+      "replacement": "''",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "result: the newest full run may be one of the vault alone",
+      "file": "tools/workflow-result/result.mjs",
+      "text": "run.state !== 'running' && !run.reduced",
+      "replacement": "run.state !== 'running'",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "result: the verdict does not say that the newest run is of the vault alone",
+      "file": "tools/workflow-result/result.mjs",
+      "text": "const ofTheVault = last?.reduced ? ', a run of the vault alone' : '';",
+      "replacement": "const ofTheVault = '';",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
+    },
+    {
+      "name": "vault: a link in a block of code counts",
+      "file": "tools/vault/vault.mjs",
+      "text": ".replace(/^(```|~~~)[^]*?^\\1.*$/gm, '')",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "vault: a link in a piece of code counts",
+      "file": "tools/vault/vault.mjs",
+      "text": ".replace(/`[^`\\n]*`/g, '')",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "vault: a page of the website counts as a file",
+      "file": "tools/vault/vault.mjs",
+      "text": "!target.startsWith('/') && ",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "vault: a link to the web counts as a file",
+      "file": "tools/vault/vault.mjs",
+      "text": " && !/^[a-z][a-z0-9+.-]*:/i.test(target)",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "vault: the place in a note stays in the name of the file",
+      "file": "tools/vault/vault.mjs",
+      "text": "target.replace(/#.*$/, '')",
+      "replacement": "target",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "vault: a link to a place of the same note counts",
+      "file": "tools/vault/vault.mjs",
+      "text": "target !== '' && ",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "vault: a name with an escaped space stays escaped",
+      "file": "tools/vault/vault.mjs",
+      "text": ".map(target => decodeURIComponent(target))",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "vault: a number inside a line is a question",
+      "file": "tools/vault/vault.mjs",
+      "text": "/^(\\d+)\\. /gm",
+      "replacement": "/(\\d+)\\. /gm",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "vault: a number that stands twice is fine",
+      "file": "tools/vault/vault.mjs",
+      "text": "numbers.indexOf(number) !== index",
+      "replacement": "false",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "vault: a number behind a larger one is fine",
+      "file": "tools/vault/vault.mjs",
+      "text": "number < numbers[index - 1]",
+      "replacement": "false",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    }
+  ]
+}

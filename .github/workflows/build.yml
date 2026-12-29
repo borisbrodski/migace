@@ -6,6 +6,9 @@ name: Build
 on:
   push:
     branches-ignore: [main]
+    # A push that changes nothing outside the vault runs the workflow of the vault alone (vault.yml). One changed
+    # file outside it makes it a full run.
+    paths-ignore: ['MIG-Ace-vault/**']
   schedule:
     # Every night: the oldest supported PostgreSQL version.
     - cron: '0 3 * * *'

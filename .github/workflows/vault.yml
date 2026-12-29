@@ -1,0 +1,27 @@
+name: Vault
+
+# A push that changes the vault runs the tests that read it, on Linux alone. The build workflow leaves a push out
+# that changes nothing outside the vault, so such a push runs this and nothing more (M7.23). A push that changes
+# the vault and something else runs both.
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['MIG-Ace-vault/**']
+
+permissions:
+  contents: read
+
+jobs:
+  vault:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+          cache: npm
+      - run: npm ci
+      # The links and the numbers of the questions, the criteria of the done specs, and the pages that the vault lists.
+      - run: npm run test:vault
