@@ -861,8 +861,8 @@
     {
       "name": "thread: the code of an error is lost",
       "file": "databases/postgresql/src/worker-databases.ts",
-      "text": "Object.assign(new Error(error.message), error.code === undefined ? {} : { code: error.code })",
-      "replacement": "new Error(error.message)",
+      "text": "error.code === undefined ? {} : { code: error.code }, error.position",
+      "replacement": "{}, error.position",
       "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
     },
     {

@@ -70,6 +70,7 @@ parentPort.on('message', async ({ call, operation, database, args }) => {
         parentPort.postMessage({ call, result: await operations[operation](pg, ...args) });
     } catch (error) {
         // An error of PostgreSQL has a code, which says what kind it is: a table that does not exist, a column that does not.
-        parentPort.postMessage({ call, error: { message: error?.message ?? String(error), code: error?.code } });
+        // And where it names one, the character of the statement at which it stopped.
+        parentPort.postMessage({ call, error: { message: error?.message ?? String(error), code: error?.code, position: error?.position } });
     }
 });

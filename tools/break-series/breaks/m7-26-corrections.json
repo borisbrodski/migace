@@ -1,0 +1,19 @@
+{
+  "command": "cd migql && npx vitest run test/report-file.test.ts",
+  "breaks": [
+    {
+      "name": "report: the folder is not made",
+      "file": "migql/test/server/report-file.ts",
+      "text": "        fs.mkdirSync(folder, { recursive: true });\n",
+      "replacement": "",
+      "command": "cd migql && npx vitest run test/report-file.test.ts"
+    },
+    {
+      "name": "report: the error says only what the system said",
+      "file": "migql/test/server/report-file.ts",
+      "text": "throw new Error(`This test writes its report to ${path.join(folder, file)}: the user who runs the tests must be able to write there. The system says: ${(error as Error).message}`, { cause: error });",
+      "replacement": "throw error;",
+      "command": "cd migql && npx vitest run test/report-file.test.ts"
+    }
+  ]
+}

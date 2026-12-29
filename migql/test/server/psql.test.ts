@@ -9,6 +9,7 @@ import { fingerprintOf } from '@openbrod/migace-postgresql';
 import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, scriptOf, scriptWith } from '../script/support.js';
 import { hasJdk, programArguments } from './java-program.js';
+import { writeReport } from './report-file.js';
 import { LEDGER, RUN_PARAMETERS, useServer } from './support.js';
 
 const { bookshop, connect, run, rows, model, server } = useServer();
@@ -367,8 +368,7 @@ describe('The page for hosts about psql', () => {
         expect(typed(running, rolling, { phase: 'start' }).code).toBe(0);
         expect(typed(running, rolling, { phase: 'finish' }).code).toBe(0);
 
-        fs.mkdirSync(REPORT, { recursive: true });
-        fs.writeFileSync(path.join(REPORT, 'transcript.txt'), transcript.join('\n'));
+        writeReport(REPORT, 'transcript.txt', transcript.join('\n'));
 
         const notShown = blocksOfThePage().filter(block => {
             const [command, ...lines] = block.split('\n').map(withoutTheRun);

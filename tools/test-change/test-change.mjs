@@ -41,6 +41,7 @@ export const TABLE = [
         name: 'the script of the database', changed: /^databases\/postgresql\/src\/script\.ts$/,
         picks: [{ tests: 'migql/test/script/' }, { tests: 'tools/website/messages.test.ts' }, { left: 'the tests on a real server and the scenarios of a mistake, which see every change of the script (npm run test:server)' }],
     },
+    { name: 'the run of the parts of a snippet for an editor', changed: /^databases\/postgresql\/(src\/(part-states|worker-databases)\.ts|worker\/)/, picks: [{ tests: 'databases/postgresql/test/part-states.test.ts' }, { tests: 'databases/postgresql/test/worker-databases.test.ts' }] },
     { name: 'the reader of the schema', changed: /^databases\/postgresql\/src\/(schema-reader|catalog-queries)\.ts$/, picks: [{ tests: 'databases/postgresql/test/reader.test.ts' }] },
     { name: 'the client contract', changed: /^clients\/contract\//, picks: [{ tests: 'databases/postgresql/test/contract.test.ts' }] },
     { name: 'mig compile', changed: /^cli\/src\/compile-command\.ts$/, picks: [{ tests: 'cli/test/compile.test.ts' }] },

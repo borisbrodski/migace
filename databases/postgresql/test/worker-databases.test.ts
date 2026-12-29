@@ -55,14 +55,15 @@ describe('Databases in a thread of their own', () => {
         expect(working).toBeLessThan(400);
     });
 
-    test('an error of PostgreSQL comes back as it was, with its code', async () => {
+    test('an error of PostgreSQL comes back as it was, with its code and the character at which PostgreSQL stopped', async () => {
         const database = await databases().create();
 
-        const error = await database.send('update no_such_table set a = 1').then(() => undefined, (caught: Error & { code?: string }) => caught);
+        const error = await database.send('update no_such_table set a = 1').then(() => undefined, (caught: Error & { code?: string, position?: string }) => caught);
 
         expect(error).toBeInstanceOf(Error);
         expect(error?.message).toBe('relation "no_such_table" does not exist');
         expect(error?.code).toBe('42P01');
+        expect(error?.position).toBe('8');
         // The database goes on.
         expect(await database.query('select 1 as one')).toEqual([{ one: 1 }]);
     });
@@ -167,6 +168,6 @@ describe('Databases in a thread of their own', () => {
         const inAThread = await names(databases());
 
         expect(inAThread).toEqual(await names(PGLITE));
-        expect(inAThread.stopped).toEqual({ part: 2, message: 'relation "order_items" does not exist', missing: { kind: 'table', name: 'order_items' } });
+        expect(inAThread.stopped).toEqual({ part: 2, message: 'relation "order_items" does not exist', missing: { kind: 'table', name: 'order_items' }, at: { step: 0, position: 8 } });
     });
 });

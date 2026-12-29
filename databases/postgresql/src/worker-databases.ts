@@ -11,7 +11,7 @@ export interface WorkerDatabases extends DatabaseProvider {
     calls(): number;
 }
 
-type Answer = { call: number, result?: unknown, error?: { message: string, code?: string } };
+type Answer = { call: number, result?: unknown, error?: { message: string, code?: string, position?: string } };
 
 /** The file of the thread: next to this code in the npm package, and in the folder `worker` of the package in the repository. */
 function fileOfTheThread(): URL {
@@ -58,7 +58,7 @@ export function workerDatabases(options: { file?: URL, run?: URL } = {}): Worker
                 const asked = waiting.get(call);
                 waiting.delete(call);
                 if (error) {
-                    asked?.reject(Object.assign(new Error(error.message), error.code === undefined ? {} : { code: error.code }));
+                    asked?.reject(Object.assign(new Error(error.message), error.code === undefined ? {} : { code: error.code }, error.position === undefined ? {} : { position: error.position }));
                 } else {
                     asked?.resolve(result);
                 }

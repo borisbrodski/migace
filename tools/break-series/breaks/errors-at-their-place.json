@@ -210,6 +210,20 @@
       "text": "node.range.start.line, node.range.end.line, error.sql",
       "replacement": "0, node.range.end.line, error.sql",
       "command": "cd migql && npx vitest run test/plan/plan.test.ts"
+    },
+    {
+      "name": "thread: the thread does not say the character of an error",
+      "file": "databases/postgresql/worker/pglite-worker.mjs",
+      "text": "code: error?.code, position: error?.position } });",
+      "replacement": "code: error?.code } });",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
+    },
+    {
+      "name": "thread: the character of an error is lost on this side",
+      "file": "databases/postgresql/src/worker-databases.ts",
+      "text": ", error.position === undefined ? {} : { position: error.position }));",
+      "replacement": "));",
+      "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
     }
   ]
 }
