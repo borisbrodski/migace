@@ -17,6 +17,7 @@ import type { ReleaseSet } from '../../src/releases/guard.js';
 import { conditionsOf } from './conditions.js';
 import { newColumnOf } from './new-column.js';
 import { uniqueOfColumn } from './unique-of-schema.js';
+import { placeInText } from '../../src/place-in-text.js';
 import { generateSteps } from './index.js';
 import { name } from './names.js';
 import { batched } from './statements.js';
@@ -222,7 +223,7 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
     const doc = snippet.entries.find(isDocEntry)?.text.trimEnd();
     const testRows = testRowsOf(snippet, source.file);
     const partPlace = (part: Part) => placeOf(source, part, `${source.file}, part "${part.name}"`);
-    const parts = partsOf(snippet).map(part => attempt(() => inPhase(compilePart(part, source.checksums.get(part.name) ?? '', phases), part, phases.ha), problems, partPlace(part)));
+    const parts = partsOf(snippet).map(part => attempt(() => inPhase(compilePart(part, source.checksums.get(part.name) ?? '', phases), part, phases.ha), problems, partPlace(part), part));
     partsOf(snippet).forEach((part, index) => {
         const compiled = parts[index];
         if (!compiled) {
@@ -372,13 +373,26 @@ function problemsOfCompiled(part: PlanPart, objects: SchemaObject[], version: nu
     ];
 }
 
-/** Collects the problem of one snippet or part, so that all problems of a project are reported together. */
-function attempt<T>(compile: () => T, problems: Message[], place: Place): T | undefined {
+/**
+ * Collects the problem of one snippet or part, so that all problems of a project are reported together. What the
+ * parser of PostgreSQL says about the native SQL of a part stands at the place in the file that the parser names.
+ */
+function attempt<T>(compile: () => T, problems: Message[], place: Place, part?: Part): T | undefined {
     try {
         return compile();
     } catch (error) {
-        problems.push(at(place, error instanceof Error ? error.message : String(error)));
+        const node = part?.$cstNode;
+        const found = node && error instanceof UnreadableNative && error.offset !== undefined
+            ? placeInText(node.root.fullText.split('\n'), node.range.start.line, node.range.end.line, error.sql, error.offset) : undefined;
+        problems.push(at(found ? { ...place, line: found.line + 1, column: found.character + 1 } : place, error instanceof Error ? error.message : String(error)));
         return undefined;
+    }
+}
+
+/** Native SQL that the parser of PostgreSQL cannot read, with the character at which it stopped, counted from 0, where it says one. */
+class UnreadableNative extends Error {
+    constructor(message: string, readonly sql: string, readonly offset: number | undefined) {
+        super(message);
     }
 }
 
@@ -546,7 +560,8 @@ function checkIsOneStatement(sql: string, oldStrings: boolean): void {
         // with a quote behind a backslash, stops it; with an E before it both ways read it.
         const old = oldStrings && sql.includes('\\') ? '. The build reads a backslash in an ordinary text the standard way, also in a project with '
             + `postgresql.native-sql.standard-conforming-strings: off. Write a text with a backslash with an E before it, which both ways read the same. See ${BACKSLASH_PAGE}` : '';
-        throw new Error(`PostgreSQL cannot read the native SQL: ${error instanceof Error ? error.message : String(error)}${old}`);
+        const position = (error as { sqlDetails?: { cursorPosition?: number } }).sqlDetails?.cursorPosition;
+        throw new UnreadableNative(`PostgreSQL cannot read the native SQL: ${error instanceof Error ? error.message : String(error)}${old}`, sql, position);
     }
     if (statements !== 1) {
         throw new Error(`the native SQL has ${statements} statements. A part is one statement or one block; write two parts.`);

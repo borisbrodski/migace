@@ -24,9 +24,22 @@ export interface MissingName {
     table?: string;
 }
 
+/**
+ * Why a part did not run: what PostgreSQL said, or why the part is not run here. With the name that PostgreSQL missed,
+ * when that is why, and with the place that PostgreSQL names: the statement of the part, counted from 0, and the
+ * character of that statement, counted from 1.
+ */
+export interface Failure {
+    message: string;
+    missing?: MissingName;
+    at?: { step: number, position: number };
+    /** Set when PostgreSQL refuses the statement because it stands in a transaction, as every part of such a run does: a run of the script does not fail there. */
+    transaction?: true;
+}
+
 export interface PartsRun {
-    /** The part at which the run stopped: it failed, or it is not run here. With the name that PostgreSQL missed, when that is why. */
-    stopped?: { part: number, message: string, missing?: MissingName };
+    /** The part at which the run stopped: it failed, or it is not run here. */
+    stopped?: { part: number } & Failure;
     /**
      * The parts whose condition asks for rows. The database of an editor has none, so the condition has no answer. In
      * the snippet of the editor such a part is run as one that runs, so that its names are checked, and then taken
@@ -34,7 +47,7 @@ export interface PartsRun {
      */
     undecided: number[];
     /** The parts of `undecided` that failed when they were run. Such a failure is of that part alone: the run goes on. */
-    failed: Array<{ part: number, message: string, missing?: MissingName }>;
+    failed: Array<{ part: number } & Failure>;
     /** The parts whose condition asks for the structure, and that the state answers with no: they are left out. */
     leftOut: number[];
 }
@@ -73,6 +86,8 @@ function runsThere(database: Database): database is DatabaseInAThread {
 const UNDEFINED_TABLE = '42P01';
 const UNDEFINED_COLUMN = '42703';
 const UNDEFINED_OBJECT = '42704';
+/** The classes of the errors about a transaction: a statement that cannot run in one, and one that ends it. */
+const OF_A_TRANSACTION = /^(?:25|2D)/;
 /** The schema with what a run for names records: nothing of it is in the names of the schema of the project. */
 const OWN_SCHEMA = 'migace_editor';
 
@@ -222,13 +237,14 @@ export async function statesOfParts(database: Database, schema: string, ledgerPr
     return { before, objects, undecided, failed, leftOut, models, ...(stopped ? { stopped } : { after, objectsAfter }) };
 }
 
-type Outcome = 'ran' | 'left out' | 'undecided' | { message: string, missing?: MissingName };
+type Outcome = 'ran' | 'left out' | 'undecided' | Failure;
 
 /** Runs one part in the transaction of the caller. After a failure the transaction takes nothing more. */
 async function runPart(database: Database, schema: string, part: PartToRun): Promise<Outcome> {
     if ('skipped' in part) {
         return { message: part.skipped };
     }
+    let sending: number | undefined;
     try {
         if (part.when !== undefined) {
             const [{ holds }] = await database.send(`select (${part.when}) as holds`);
@@ -236,7 +252,7 @@ async function runPart(database: Database, schema: string, part: PartToRun): Pro
                 return holds === false ? 'left out' : 'undecided';
             }
         }
-        for (const step of part.steps) {
+        for (const [index, step] of part.steps.entries()) {
             for (const column of step.columns ?? []) {
                 await clearUsersOf(database, schema, column);
             }
@@ -244,6 +260,8 @@ async function runPart(database: Database, schema: string, part: PartToRun): Pro
             if (step.strings) {
                 await database.send(`set local standard_conforming_strings = ${step.strings}; set local escape_string_warning = off`);
             }
+            // PostgreSQL counts the characters of what it was sent: of another form than the written one, the place says nothing.
+            sending = inATransaction(step.sql) === step.sql ? index : undefined;
             await database.send(inATransaction(step.sql));
             if (step.strings) {
                 await database.send('set local standard_conforming_strings = on');
@@ -255,7 +273,11 @@ async function runPart(database: Database, schema: string, part: PartToRun): Pro
         return 'ran';
     } catch (error) {
         const missing = missingName(error);
-        return { message: (error as Error).message, ...(missing ? { missing } : {}) };
+        const position = Number((error as { position?: string }).position);
+        return {
+            message: (error as Error).message, ...(missing ? { missing } : {}), ...(sending !== undefined && position > 0 ? { at: { step: sending, position } } : {}),
+            ...(OF_A_TRANSACTION.test((error as { code?: string }).code ?? '') ? { transaction: true as const } : {}),
+        };
     }
 }
 

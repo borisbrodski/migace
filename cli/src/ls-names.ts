@@ -1,9 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { closeNames, type Database, type DatabaseProvider, type SchemaNames, type SchemaObjects } from '@openbrod/migace-core';
-import { partsOfSnippet, readReleases, RENAME_WITHOUT_DESCRIPTION, type SnippetPart, statementsOf } from '@openbrod/migace-migql';
+import { partsOfSnippet, placeInText, readReleases, RENAME_WITHOUT_DESCRIPTION, type SnippetPart, statementsOf } from '@openbrod/migace-migql';
 import {
-    copyLine, doneParts, hasLedger, loadStatements, type MissingName, openForNames, psqlCommand, runParts, StatementFailed, statesOfParts, withoutRestrict,
+    copyLine, doneParts, type Failure, hasLedger, loadStatements, type MissingName, openForNames, type PartToRun, psqlCommand, runParts, StatementFailed, statesOfParts, withoutRestrict,
 } from '@openbrod/migace-postgresql';
 import { checkAgain, onAsked, onClosed, onEdited, onSaved, onTyped, openFiles, refreshColours, showProgress, type StartedServer, typedText, uriOfFile } from '@openbrod/migace-migql/server';
 import { slashes } from './compile-command.js';
@@ -199,9 +199,8 @@ export class NamesOfAnEditor {
             if (stopped && at && !('skipped' in at.run)) {
                 const part = snippets.find(each => each.name === at.snippet)!.parts.find(each => each.name === at.part)!;
                 const absolute = fileOf(at.snippet);
-                findings.set(absolute, [stopped.missing
-                    ? missing(part, stopped.missing, before[stopped.part], texts(absolute) ?? fs.readFileSync(absolute, 'utf8'))
-                    : note(part, `This part fails in the database of the editor: ${stopped.message}`)]);
+                const text = texts(absolute) ?? fs.readFileSync(absolute, 'utf8');
+                findings.set(absolute, [stopped.missing ? missing(part, stopped.missing, before[stopped.part], text) : failure(part, stopped, at.run, text)]);
             }
             return { files: [...new Set(behind.map(each => fileOf(each.snippet)))], findings };
         });
@@ -398,10 +397,10 @@ export class NamesOfAnEditor {
             if (!run.undecided.includes(place)) {
                 return [note(part, 'The condition of this part holds in the state before it: the part runs here.')];
             }
-            const failure = run.failed.find(failed => failed.part === place);
+            const failed = run.failed.find(each => each.part === place);
             return [
                 note(part, 'The condition of this part asks for rows, and the database of the editor has none: the part is checked as one that runs, and what it changes is not there for the parts behind it.'),
-                ...(failure?.missing ? [missing(part, failure.missing, run.before[place], text, run.objects[place])] : failure ? [note(part, `This part fails in the database of the editor: ${failure.message}`)] : []),
+                ...(failed?.missing ? [missing(part, failed.missing, run.before[place], text, run.objects[place])] : failed ? [failure(part, failed, each.run, text)] : []),
             ];
         });
         // M7.21: a rename in two phases builds its column from what its part says. What the column has before the part, and the part does not say, would be lost.
@@ -418,18 +417,21 @@ export class NamesOfAnEditor {
         if (run.stopped) {
             const at = edited[run.stopped.part];
             const behind = edited.slice(run.stopped.part + 1).find(each => each.index !== undefined);
-            const fails = `fails in the database of the editor${run.stopped.missing ? '.' : `: ${run.stopped.message}`}`;
+            const fails = 'fails in the database of the editor';
             if (at.index !== undefined) {
                 const part = target.parts[at.index];
                 if (run.stopped.missing) {
                     findings.push(missing(part, run.stopped.missing, run.before[run.stopped.part], text, run.objects[run.stopped.part]));
+                } else if (!('skipped' in at.run) && !run.stopped.transaction) {
+                    findings.push(failure(part, run.stopped, at.run, text));
                 }
                 if (behind) {
-                    findings.push(note(part, `The names in the parts behind this part are not checked: ${'skipped' in at.run ? sentence(at.run.skipped) : `this part ${fails}`}`));
+                    const why = 'skipped' in at.run ? sentence(at.run.skipped) : `this part ${fails}${run.stopped.transaction ? `: ${run.stopped.message}` : '.'}`;
+                    findings.push(note(part, `The names in the parts behind this part are not checked: ${why}`));
                 }
             } else if (behind) {
                 // A part of another snippet, or a step that waited for the phase finish, stands between the two phases of this snippet.
-                findings.push(note(target.parts[behind.index!], `The names of this part and of the parts behind it are not checked: ${at.snippet}, part ${at.part} ${fails}`));
+                findings.push(note(target.parts[behind.index!], `The names of this part and of the parts behind it are not checked: ${at.snippet}, part ${at.part} ${fails}${run.stopped.missing ? '.' : `: ${run.stopped.message}`}`));
             }
         }
         return { before, objects, after, reached, start: run.before[0], startObjects: run.objects[0], end: run.after, endObjects: run.objectsAfter,
@@ -494,6 +496,21 @@ function snippetsBeforeRolling(project: Project): ReadonlySet<string> | undefine
 }
 
 const note = (part: SnippetPart, message: string): NameFinding => ({ range: nameOf(part), severity: 3, message, source: 'MIG-Ace names' });
+
+/**
+ * The error for a part that PostgreSQL refuses for another reason than a name, with what PostgreSQL said. It stands at
+ * the place that PostgreSQL names, where the statement is in the text of the part as it was sent, and else at the part.
+ */
+function failure(part: SnippetPart, failed: Failure, run: PartToRun, text: string): NameFinding {
+    // The database of the editor runs a part inside a transaction, and a run of the script does not: this failure is of the editor alone.
+    if (failed.transaction) {
+        return note(part, `This part fails in the database of the editor: ${failed.message}`);
+    }
+    const sent = failed.at && 'steps' in run ? run.steps[failed.at.step].sql : undefined;
+    const place = sent === undefined ? undefined : placeInText(text.split('\n'), part.range.start.line, part.range.end.line, sent, failed.at!.position - 1);
+    const range = place ? { start: { line: place.line, character: place.character }, end: { line: place.line, character: place.character + place.length } } : nameOf(part);
+    return { range, severity: 1, message: `This part fails in the database of the editor: ${failed.message}`, source: 'MIG-Ace names' };
+}
 
 const wordOf = (name: string) => new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, 'i');
 

@@ -105,7 +105,7 @@ describe('A part that fails', () => {
 
         const { before, stopped } = await run(database, ['alter table orders add column ship_by date'], ['update order_items set quantity = 1'], ['alter table orders add column later text']);
 
-        expect(stopped).toEqual({ part: 1, message: 'relation "order_items" does not exist', missing: { kind: 'table', name: 'order_items' } });
+        expect(stopped).toEqual({ part: 1, message: 'relation "order_items" does not exist', missing: { kind: 'table', name: 'order_items' }, at: { step: 0, position: 8 } });
         // The parts behind it meet the state before the failed part: they are completed from it.
         expect(before.map(names => columns(names, 'orders'))).toEqual([['id', 'total_cents', 'note'], ['id', 'total_cents', 'note', 'ship_by'], ['id', 'total_cents', 'note', 'ship_by']]);
     });
@@ -114,15 +114,36 @@ describe('A part that fails', () => {
         expect((await run(await bookshop(), ['alter table orders drop column remark'])).stopped)
             .toEqual({ part: 0, message: 'column "remark" of relation "orders" does not exist', missing: { kind: 'column', name: 'remark', table: 'orders' } });
         expect((await run(await bookshop(), ['update orders set total_cents = totl * 2'])).stopped)
-            .toEqual({ part: 0, message: 'column "totl" does not exist', missing: { kind: 'column', name: 'totl' } });
+            .toEqual({ part: 0, message: 'column "totl" does not exist', missing: { kind: 'column', name: 'totl' }, at: { step: 0, position: 33 } });
         expect((await run(await bookshop(), ['update orders o set note = c.nam from customer c where c.id = o.id'])).stopped)
-            .toEqual({ part: 0, message: 'column c.nam does not exist', missing: { kind: 'column', name: 'nam' } });
+            .toEqual({ part: 0, message: 'column c.nam does not exist', missing: { kind: 'column', name: 'nam' }, at: { step: 0, position: 28 } });
     });
 
     test('for another reason: the run stops with what PostgreSQL said, and names no missing name', async () => {
         const { stopped } = await run(await bookshop(), ['alter table orders add column note text']);
 
         expect(stopped).toEqual({ part: 0, message: 'column "note" of relation "orders" already exists' });
+    });
+
+    // The owner, 29 December 2026: what PostgreSQL says about a part is an error at the place that PostgreSQL names.
+    test('at a place that PostgreSQL names: the run says in which statement of the part, and at which character of it', async () => {
+        const { stopped } = await run(await bookshop(), ['update orders set note = 1', 'update orders set note = 1 form customer']);
+
+        expect(stopped).toEqual({ part: 0, message: 'syntax error at or near "form"', at: { step: 1, position: 28 } });
+    });
+
+    test('at a place in a statement that is sent in another form than it is written: the place is not said', async () => {
+        const { stopped } = await run(await bookshop(), ['create index concurrently ix_orders_note on orders (note) wher note is not null']);
+
+        expect(stopped).toEqual({ part: 0, message: 'syntax error at or near "wher"' });
+    });
+
+    test('because the run is one transaction: the failure says so, since a run of the script does not fail there', async () => {
+        const commits = await run(await bookshop(), ['do $$ begin update orders set note = null; commit; end $$']);
+        const refuses = await run(await bookshop(), ['vacuum orders']);
+
+        expect(commits.stopped).toEqual({ part: 0, message: 'invalid transaction termination', transaction: true });
+        expect(refuses.stopped).toEqual({ part: 0, message: 'VACUUM cannot run inside a transaction block', transaction: true });
     });
 
     test('leaves the database as it was, also for the next run', async () => {
@@ -241,7 +262,7 @@ describe('A part with a condition', () => {
 
         expect(stopped).toBeUndefined();
         expect(undecided).toEqual([0]);
-        expect(failed).toEqual([{ part: 0, message: 'column "no_such_column" of relation "orders" does not exist', missing: { kind: 'column', name: 'no_such_column', table: 'orders' } }]);
+        expect(failed).toEqual([{ part: 0, message: 'column "no_such_column" of relation "orders" does not exist', missing: { kind: 'column', name: 'no_such_column', table: 'orders' }, at: { step: 0, position: 19 } }]);
         expect(columns(before[2], 'orders')).toEqual(['id', 'total_cents', 'note', 'later']);
     });
 
@@ -343,7 +364,7 @@ describe('The parts before a snippet', () => {
 
         const result = await runParts(database, 'public', 'mig_', [part('alter table orders add column ship_by date'), part('update nothing set x = 1'), part('alter table orders add column later date')]);
 
-        expect(result).toEqual({ undecided: [], failed: [], leftOut: [], stopped: { part: 1, message: 'relation "nothing" does not exist', missing: { kind: 'table', name: 'nothing' } } });
+        expect(result).toEqual({ undecided: [], failed: [], leftOut: [], stopped: { part: 1, message: 'relation "nothing" does not exist', missing: { kind: 'table', name: 'nothing' }, at: { step: 0, position: 8 } } });
         expect(columns(await readNames(database, 'public', 'mig_'), 'orders')).toEqual(['id', 'total_cents', 'note', 'ship_by']);
     });
 

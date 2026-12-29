@@ -53,6 +53,14 @@ It follows the parts above your cursor too. A column added in the first part of 
 
 The editor also keeps a small PostgreSQL in memory. It runs the parts of the snippet you are editing there and undoes them right away. So a table or a column that does not exist when a part runs is an error at its name while you type, and it is the error that `mig test` would report for the same part. Native SQL is checked the same way.
 
+Whatever else PostgreSQL refuses is an error too, with the words of PostgreSQL and at the place that PostgreSQL names: a value of the wrong type at the value, a column that exists already, an operator that the types do not have. Native SQL is read by PostgreSQL's own parser before that, so a syntax error stands at the word where the parser stopped, in the editor and in `mig compile`:
+
+```text
+migrations/20261206-0900-order-note.migql.yaml:8:36: error: PostgreSQL cannot read the native SQL: syntax error at or near ")"
+```
+
+Two things are not errors. The database of the editor has no rows, so it cannot find what only your rows break; `mig test` with test data does that. And it runs a part inside a transaction that it undoes: a statement that PostgreSQL refuses there, such as `vacuum`, is a note at the part, because a run of the script does not fail there.
+
 ### Basic support and full support
 
 - **Opening a snippet costs nothing.** It opens like any file, with basic support at once: syntax errors, the findings of `mig compile`, completion of keys, keywords and functions, hover and quick fixes. The status bar says `basic support`. Go through ten snippets to find one, and nothing is built.
@@ -67,7 +75,7 @@ Colours, grey text and progress are standard parts of the language server protoc
 - **The state before the snippet is built once.** When the names of a snippet start, the language server loads the newest [baseline](/docs/proof-loop/) without its rows and runs the parts of every snippet before yours. Until that is done, the status bar says `names are not checked yet`, and everything else works. For the bookshop this takes about two seconds, and well under a second for every edit after it.
 - **It is kept on your disk,** in `.migace/state/` of the project. The folder keeps itself out of git. The next start of the editor restores the state and builds nothing. The folder holds the newest four states.
 - **The states form one chain.** The state before a later snippet is the state before an earlier one and the parts between them. So when you move on to another snippet, the editor goes on from the state it has, and the baseline alone is kept as a state of its own: its dump is loaded once, whatever changes in the snippets.
-- **A part that cannot run leaves the state as it was.** That is a part that does not parse yet, a part that fails for another reason than a name, and a native part for another database. The parts behind it are still completed, from the state before it, and one note at the part says that the names behind it are not checked.
+- **A part that cannot run leaves the state as it was.** That is a part that does not parse yet, a part that PostgreSQL refuses, and a native part for another database. The parts behind it are still completed, from the state before it, and one note at the part says that the names behind it are not checked.
 - **A part with `when` is edited like any other.** A condition about the structure, such as `column orders.status exists`, is answered from the state before the part: the part runs or is left out, and a part that is left out is grey. A condition that asks for rows, such as `table orders has rows`, has no answer in a database without rows. Such a part is checked as one that runs: its names are checked and completed against the state before it. What it changes is not there for the parts behind it, and for every later snippet. A note at the part says in one sentence which of these the editor took.
 - **With [rolling upgrades](/docs/zero-downtime/),** a part of the phase `start` still sees what the `finish` parts of earlier snippets of the same release will remove, and a part of the phase `finish` does not.
 - **An edit can break a later snippet.** When you rename a column that a snippet behind yours still uses, the error belongs to that snippet. A second after you stop typing, the editor runs on through the snippets behind yours and shows the first part that fails, in the file of its snippet. That file does not have to be open: it is marked in the list of problems and in the explorer. Mend your edit and the mark is gone.

@@ -27,6 +27,45 @@ async function problemsOf(folder: string): Promise<string[]> {
     }
 }
 
+// The owner, 29 December 2026: what PostgreSQL's parser says about native SQL is shown at the place that it names.
+describe('Native SQL that PostgreSQL cannot read', () => {
+    const placesOf = async (rest: string[]) => {
+        try {
+            await compilePlan(await loadProject(projectWith({ '20260302-0900-a': rest })));
+            return [];
+        } catch (error) {
+            return (error as PlanError).messages.map(each => `${each.line}:${each.column} ${each.message}`);
+        }
+    };
+
+    test('is a problem at the word that the parser names, on the line of the key and in a text of several lines', async () => {
+        // A snippet of these tests starts with two lines: its name and its uid.
+        expect(await placesOf(['parts:', '  - p:', '      native:', '        postgresql: create index ix on book using (title']))
+            .toEqual(['6:51 PostgreSQL cannot read the native SQL: syntax error at or near "("']);
+        expect(await placesOf(['parts:', '  - p:', '      native:', '        postgresql: |', '          update book', '             set price = (1 +) * 2', '           where id = 1']))
+            .toEqual(['8:30 PostgreSQL cannot read the native SQL: syntax error at or near ")"']);
+    });
+
+    test('in two parts with the same text: each problem stands in its own part', async () => {
+        const broken = ['      native:', '        postgresql: update book set price = (1 +) * 2'];
+
+        expect(await placesOf(['parts:', '  - p:', ...broken, '  - q:', ...broken])).toEqual([
+            '6:49 PostgreSQL cannot read the native SQL: syntax error at or near ")"',
+            '9:49 PostgreSQL cannot read the native SQL: syntax error at or near ")"',
+        ]);
+    });
+
+    test('that ends too early is a problem behind its last character', async () => {
+        expect(await placesOf(['parts:', '  - p:', '      native:', '        postgresql: update book set']))
+            .toEqual(['6:36 PostgreSQL cannot read the native SQL: syntax error at end of input']);
+    });
+
+    test('with letters of more than one byte before the place: the place is that of the character', async () => {
+        expect(await placesOf(['parts:', '  - p:', '      native:', "        postgresql: update book set title = 'Überraschung für Zoë' wher id = 1"]))
+            .toEqual(['6:68 PostgreSQL cannot read the native SQL: syntax error at or near "wher"']);
+    });
+});
+
 // M4.1-AC-01
 describe('The bookshop snippets', () => {
     test('load without a problem, and every snippet has a uid', async () => {

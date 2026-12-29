@@ -1,0 +1,215 @@
+{
+  "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts",
+  "breaks": [
+    {
+      "name": "place: a statement that is sent in another form has a place",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "sending = inATransaction(step.sql) === step.sql ? index : undefined;",
+      "replacement": "sending = index;",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "place: an error without a position has a place",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "sending !== undefined && position > 0 ?",
+      "replacement": "sending !== undefined ?",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "place: the character is one too small",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "at: { step: sending, position }",
+      "replacement": "at: { step: sending, position: position - 1 }",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "place: the statement is always the first",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "at: { step: sending, position }",
+      "replacement": "at: { step: 0, position }",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "transaction: a statement that ends the transaction is not known",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "/^(?:25|2D)/",
+      "replacement": "/^(?:25)/",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "transaction: a statement that cannot run in one is not known",
+      "file": "databases/postgresql/src/part-states.ts",
+      "text": "/^(?:25|2D)/",
+      "replacement": "/^(?:2D)/",
+      "command": "cd databases/postgresql && npx vitest run test/part-states.test.ts"
+    },
+    {
+      "name": "editor: the place is one character too far",
+      "file": "cli/src/ls-names.ts",
+      "text": "failed.at!.position - 1)",
+      "replacement": "failed.at!.position)",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
+    },
+    {
+      "name": "editor: a failure is a note",
+      "file": "cli/src/ls-names.ts",
+      "text": "    return { range, severity: 1, message: `This part fails in the database of the editor: ${failed.message}`",
+      "replacement": "    return { range, severity: 3, message: `This part fails in the database of the editor: ${failed.message}`",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
+    },
+    {
+      "name": "editor: a failure is always at the part",
+      "file": "cli/src/ls-names.ts",
+      "text": " : nameOf(part);\n    return { range, severity: 1, message: `This part fails",
+      "replacement": " : nameOf(part);\n    return { range: nameOf(part), severity: 1, message: `This part fails",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
+    },
+    {
+      "name": "editor: a failure of the transaction is an error where a condition asks for rows",
+      "file": "cli/src/ls-names.ts",
+      "text": "    if (failed.transaction) {",
+      "replacement": "    if (failed.transaction && false) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
+    },
+    {
+      "name": "editor: a failure of the transaction is reported at a last part",
+      "file": "cli/src/ls-names.ts",
+      "text": "} else if (!('skipped' in at.run) && !run.stopped.transaction) {",
+      "replacement": "} else if (!('skipped' in at.run)) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
+    },
+    {
+      "name": "editor: a part that is not run here is an error",
+      "file": "cli/src/ls-names.ts",
+      "text": "} else if (!('skipped' in at.run) && !run.stopped.transaction) {",
+      "replacement": "} else if (!run.stopped.transaction) {",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
+    },
+    {
+      "name": "editor: the note of a failure of the transaction does not say what PostgreSQL said",
+      "file": "cli/src/ls-names.ts",
+      "text": "${run.stopped.transaction ? `: ${run.stopped.message}` : '.'}",
+      "replacement": "${'.'}",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
+    },
+    {
+      "name": "editor: the note behind an error says again what PostgreSQL said",
+      "file": "cli/src/ls-names.ts",
+      "text": "${run.stopped.transaction ? `: ${run.stopped.message}` : '.'}",
+      "replacement": "${`: ${run.stopped.message}`}",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
+    },
+    {
+      "name": "editor: a later snippet that fails has nothing",
+      "file": "cli/src/ls-names.ts",
+      "text": "stopped.missing ? missing(part, stopped.missing, before[stopped.part], text) : failure(part, stopped, at.run, text)]",
+      "replacement": "...(stopped.missing ? [missing(part, stopped.missing, before[stopped.part], text)] : [])]",
+      "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
+    },
+    {
+      "name": "text: the line ends of Windows count",
+      "file": "migql/src/place-in-text.ts",
+      "text": "const written = lines.map(line => line.trimEnd());",
+      "replacement": "const written = lines;",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: white space at the end of a line of the statement counts",
+      "file": "migql/src/place-in-text.ts",
+      "text": "const sent = statement.split('\\n').map(line => line.trimEnd());",
+      "replacement": "const sent = statement.split('\\n');",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: an empty statement has a place",
+      "file": "migql/src/place-in-text.ts",
+      "text": "    if (sent[0] === '') {",
+      "replacement": "    if (false) {",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: something may stand before a later line",
+      "file": "migql/src/place-in-text.ts",
+      "text": "        && (index === 0 || written[line + index].slice(0, written[line + index].length - each.length).trim() === ''));",
+      "replacement": "        );",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: the search starts at the first line of the file",
+      "file": "migql/src/place-in-text.ts",
+      "text": "for (let line = from;",
+      "replacement": "for (let line = 0;",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: the search goes on behind the last line asked for",
+      "file": "migql/src/place-in-text.ts",
+      "text": "line + sent.length - 1 <= Math.min(to, written.length - 1)",
+      "replacement": "line + sent.length - 1 <= written.length - 1",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: the search goes on behind the end of the file",
+      "file": "migql/src/place-in-text.ts",
+      "text": "line + sent.length - 1 <= Math.min(to, written.length - 1)",
+      "replacement": "line + sent.length - 1 <= to",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: a text in quotes is one character",
+      "file": "migql/src/place-in-text.ts",
+      "text": "/^(?:[A-Za-z0-9_]+|'[^']*')/",
+      "replacement": "/^(?:[A-Za-z0-9_]+)/",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: a word is one character",
+      "file": "migql/src/place-in-text.ts",
+      "text": "/^(?:[A-Za-z0-9_]+|'[^']*')/",
+      "replacement": "/^(?:'[^']*')/",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: the line is the first of the statement",
+      "file": "migql/src/place-in-text.ts",
+      "text": "return { line: line + row,",
+      "replacement": "return { line,",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "text: the character is the start of the line of the statement",
+      "file": "migql/src/place-in-text.ts",
+      "text": "- sent[row].length + column, length }",
+      "replacement": "- sent[row].length, length }",
+      "command": "cd migql && npx vitest run test/place-in-text.test.ts"
+    },
+    {
+      "name": "build: the parser's place is not taken",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "${old}`, sql, position);",
+      "replacement": "${old}`, sql, undefined);",
+      "command": "cd migql && npx vitest run test/plan/plan.test.ts"
+    },
+    {
+      "name": "build: the line is one too small",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "{ ...place, line: found.line + 1,",
+      "replacement": "{ ...place, line: found.line,",
+      "command": "cd migql && npx vitest run test/plan/plan.test.ts"
+    },
+    {
+      "name": "build: the column is one too small",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "column: found.character + 1 } : place",
+      "replacement": "column: found.character } : place",
+      "command": "cd migql && npx vitest run test/plan/plan.test.ts"
+    },
+    {
+      "name": "build: the place is looked for from the start of the file",
+      "file": "migql/generators/postgresql/plan.ts",
+      "text": "node.range.start.line, node.range.end.line, error.sql",
+      "replacement": "0, node.range.end.line, error.sql",
+      "command": "cd migql && npx vitest run test/plan/plan.test.ts"
+    }
+  ]
+}

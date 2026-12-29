@@ -557,8 +557,8 @@
     {
       "name": "names: the note stands also at a last part",
       "file": "cli/src/ls-names.ts",
-      "text": "                if (behind) {\n                    findings.push(note(part,",
-      "replacement": "                if (part) {\n                    findings.push(note(part,",
+      "text": "                if (behind) {\n                    const why =",
+      "replacement": "                if (part) {\n                    const why =",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
@@ -1617,15 +1617,15 @@
     {
       "name": "behind: a missing name is reported as a note",
       "file": "cli/src/ls-names.ts",
-      "text": "                findings.set(absolute, [stopped.missing\n                    ? missing(",
-      "replacement": "                findings.set(absolute, [false\n                    ? missing(",
+      "text": "                findings.set(absolute, [stopped.missing ? missing(",
+      "replacement": "                findings.set(absolute, [false ? missing(",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {
       "name": "behind: the later snippet is read from the disk though it is typed",
       "file": "cli/src/ls-names.ts",
-      "text": "texts(absolute) ?? fs.readFileSync(absolute, 'utf8'))\n                    : note(",
-      "replacement": "fs.readFileSync(absolute, 'utf8'))\n                    : note(",
+      "text": "const text = texts(absolute) ?? fs.readFileSync(absolute, 'utf8');\n                findings.set(",
+      "replacement": "const text = fs.readFileSync(absolute, 'utf8');\n                findings.set(",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {

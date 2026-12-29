@@ -4,8 +4,8 @@
     {
       "name": "condition: a name that is not there in a part with an undecided condition is no error",
       "file": "cli/src/ls-names.ts",
-      "text": "...(failure?.missing ? [missing(part, failure.missing, run.before[place], text, run.objects[place])] :",
-      "replacement": "...(failure?.missing && place < 0 ? [missing(part, failure.missing, run.before[place], text, run.objects[place])] :"
+      "text": "...(failed?.missing ? [missing(part, failed.missing, run.before[place], text, run.objects[place])] :",
+      "replacement": "...(failed?.missing && place < 0 ? [missing(part, failed.missing, run.before[place], text, run.objects[place])] :"
     },
     {
       "name": "condition: a part with an undecided condition is not reached",

@@ -153,21 +153,59 @@ describe('A part that the database of the editor cannot run', () => {
         expect(found.after!.map(names => `${names?.get('orders')?.has('note')} ${names?.has('gift_card')}`)).toEqual(['true false', 'true false', 'true true']);
     });
 
-    test('one that fails for another reason than a name says what PostgreSQL said, once', async () => {
+    // The owner, 29 December 2026: what PostgreSQL says about a part is an error, at the place that PostgreSQL names.
+    test('one that fails for another reason than a name is an error with what PostgreSQL said, at the part where PostgreSQL names no place', async () => {
         const found = await namesOf(bookshopCopy(), NEW, snippet(
             part('add-again', 'do: alter table orders add column status varchar(20)'),
             part('behind', 'do: update orders set nothing_like_it = 1'),
         ));
 
         expect(found.shown).toEqual([
-            '4:5-14 note: The names in the parts behind this part are not checked: this part fails in the database of the editor: column "status" of relation "orders" already exists',
+            '4:5-14 error: This part fails in the database of the editor: column "status" of relation "orders" already exists',
+            '4:5-14 note: The names in the parts behind this part are not checked: this part fails in the database of the editor.',
         ]);
     });
 
-    test('the last part of a snippet has nothing behind it: a failure that is no name is not reported', async () => {
+    test('the last part of a snippet has nothing behind it: its failure is the error alone', async () => {
         const found = await namesOf(bookshopCopy(), NEW, snippet(part('add-again', 'do: alter table orders add column status varchar(20)')));
 
-        expect(found.shown).toEqual([]);
+        expect(found.shown).toEqual(['4:5-14 error: This part fails in the database of the editor: column "status" of relation "orders" already exists']);
+    });
+
+    test('native SQL that PostgreSQL refuses is an error at the place that PostgreSQL names, also in a text of several lines', async () => {
+        const line = await namesOf(bookshopCopy(), NEW, snippet(part('fill', 'native:', "  postgresql: update orders set total_cents = 'many' where id = 1")));
+        const block = await namesOf(bookshopCopy(), NEW, snippet(part('fill', 'native:', '  postgresql: |', '    update orders', "       set total_cents = total_cents || 'many'", '     where id = 1')));
+
+        expect(line.shown).toEqual(['6:53-59 error: This part fails in the database of the editor: invalid input syntax for type bigint: "many"']);
+        expect(block.shown).toEqual(['8:32-43 error: This part fails in the database of the editor: column "total_cents" is of type bigint but expression is of type text']);
+    });
+
+    test('a value of the wrong type in a statement of MigQL is an error at the value', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(part('fill', "do: update orders set total_cents = 'many'")));
+
+        expect(found.shown).toEqual(['5:43-49 error: This part fails in the database of the editor: invalid input syntax for type bigint: "many"']);
+    });
+
+    test('where the script holds another statement than the part says, the error is at the part', async () => {
+        // The script calls coalesce: the characters that PostgreSQL counts are not those of the file.
+        const found = await namesOf(bookshopCopy(), NEW, snippet(part('fill', "do: update orders set total_cents = nvl('many', 'more')")));
+
+        expect(found.shown).toEqual(['4:5-9 error: This part fails in the database of the editor: column "total_cents" is of type bigint but expression is of type text']);
+    });
+
+    test('a part that fails only because the editor runs it in a transaction is no error: a run of the script does not fail there', async () => {
+        const vacuum = part('tidy', 'native:', '  postgresql: vacuum orders');
+        const last = await namesOf(bookshopCopy(), NEW, snippet(vacuum));
+        const followed = await namesOf(bookshopCopy(), NEW, snippet(vacuum, part('behind', 'do: update orders set nothing_like_it = 1')));
+
+        expect(last.shown).toEqual([]);
+        expect(followed.shown).toEqual(['4:5-9 note: The names in the parts behind this part are not checked: this part fails in the database of the editor: VACUUM cannot run inside a transaction block']);
+    });
+
+    test('such a part with a condition that asks for rows has a note with what PostgreSQL said, and no error', async () => {
+        const found = await namesOf(bookshopCopy(), NEW, snippet(part('tidy', 'native:', '  postgresql: vacuum orders', 'when: table orders has rows')));
+
+        expect(found.shown.slice(1)).toEqual(['4:5-9 note: This part fails in the database of the editor: VACUUM cannot run inside a transaction block']);
     });
 
     test('a native part for another database is not run, with the same note', async () => {
@@ -779,12 +817,12 @@ describe('What an edit does to the snippets behind it', () => {
         expect(found!.findings.get(later)!.map(each => `${each.range.start.character}-${each.range.end.character} ${each.message}`)).toEqual(['28-31 The table orders has no column nte when this part runs. Did you mean note?']);
     });
 
-    test('a later part that fails for another reason than a name is a note at the part, with what PostgreSQL said', async () => {
+    test('a later part that fails for another reason than a name is an error at the part, with what PostgreSQL said', async () => {
         const folder = bookshopWithThree(part('add-remark', 'do: alter table orders add column remark varchar(200)'));
 
         const found = await behindOf(folder, snippet(part('add-remark-first', 'do: alter table orders add column remark text')));
 
-        expect(found!.shown).toEqual({ [LATER]: ['4:5-15 note: This part fails in the database of the editor: column "remark" of relation "orders" already exists'] });
+        expect(found!.shown).toEqual({ [LATER]: ['4:5-15 error: This part fails in the database of the editor: column "remark" of relation "orders" already exists'] });
     });
 
     test('a later part that is not run here ends the walk without a word: its own file says why', async () => {
