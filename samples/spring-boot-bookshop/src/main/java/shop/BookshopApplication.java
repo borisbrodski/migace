@@ -1,5 +1,8 @@
 package shop;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -14,10 +17,26 @@ public class BookshopApplication {
         // the cluster lists the pod as "Error" while a rollout takes it away. So the application closes down itself,
         // in the same order as always, and then ends with the code 0.
         application.setRegisterShutdownHook(false);
-        ConfigurableApplicationContext context = application.run(args);
+        // The signal can come at any moment, also between the last step of the start and the next line of this
+        // method. So the hook is there before the start, and it knows the context from the moment that Spring has made it.
+        AtomicReference<ConfigurableApplicationContext> made = new AtomicReference<>();
+        AtomicBoolean failed = new AtomicBoolean();
+        application.addInitializers(made::set);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            context.close();
-            Runtime.getRuntime().halt(0);
+            ConfigurableApplicationContext context = made.get();
+            if (context != null) {
+                context.close();
+            }
+            // An application that could not start keeps the code of its failure.
+            if (!failed.get()) {
+                Runtime.getRuntime().halt(0);
+            }
         }, "end-with-0"));
+        try {
+            application.run(args);
+        } catch (RuntimeException | Error failure) {
+            failed.set(true);
+            throw failure;
+        }
     }
 }

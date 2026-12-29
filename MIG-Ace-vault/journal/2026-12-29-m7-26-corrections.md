@@ -33,3 +33,11 @@ Nothing changes until the run scripts of M7.24-AC-16 exist, as the criterion say
 
 - `databases/postgresql/test/worker-databases.test.ts`, `migql/test/report-file.test.ts`.
 - Deliberate breaks: two more in `errors-at-their-place.json` for the thread, two in `m7-26-corrections.json`; all noticed.
+
+## Found in the workflow on the way: the sample ended with 143 on the signal
+
+The run of `9f856d3` failed in one job, the samples on Linux: "on the signal with which a cluster stops a pod, the application closes down and ends with the code 0" got the code 143.
+
+- **The cause is in the sample, not in the test.** The sample registered the hook that ends it with 0 behind `application.run(args)`. Spring prints "Started BookshopApplication" inside that call. The test sends the signal when it sees the line, and a cluster can send it at any moment: between the line and the hook, the process took the signal as every Java process does and ended with 143.
+- **The repair** (`samples/spring-boot-bookshop/src/main/java/shop/BookshopApplication.java`): the hook is registered before the start, and learns the context from an initializer, which Spring calls when it has made the context. An application that could not start keeps the code of its failure: the hook forces 0 only when `run` did not throw.
+- **No new test:** the window is a few milliseconds, and the test that exists is the one that met it. The eight tests of the sample on a real PostgreSQL ran here with the repair, the refusal with its code among them.
