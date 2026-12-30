@@ -15,10 +15,11 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 
 1. [M7.28](m7-28-the-second-test-round.md), part one: AC-01 (a repaired part of several steps), AC-02 (an index build that gives up at a lock), AC-03 (`status` on a database that is not finished). These break an upgrade or mislead a host in the middle of one.
 2. M7.28, parts two and three: AC-04 to AC-07.
-3. What is open of before: [M7.24](m7-24-answers-to-the-questions-158-to-167.md) AC-13 and part three (a run with `psql` that reads well), [M7.25](m7-25-the-first-test-round-and-keywords.md) AC-02 to AC-04, [M7.26](m7-26-corrections-of-the-review-of-29-december.md)-AC-03.
-4. On with [M10.1](m10-1-two-views-of-the-documentation.md) and [M8.3](m8-3-intellij-idea.md).
+3. [M7.29](m7-29-the-schema-a-database-should-have.md): the schema a database should have, the owner's design of 31 December. Its AC-01 and AC-02, the measurement and the proposal of the format, come first and go to the review before the rest is built.
+4. What is open of before: [M7.24](m7-24-answers-to-the-questions-158-to-167.md) AC-13 and part three (a run with `psql` that reads well), [M7.25](m7-25-the-first-test-round-and-keywords.md) AC-02 to AC-04, [M7.26](m7-26-corrections-of-the-review-of-29-december.md)-AC-03.
+5. On with [M10.1](m10-1-two-views-of-the-documentation.md) and [M8.3](m8-3-intellij-idea.md).
 
-The questions 169, 170 and 171 wait for the owner; none blocks the list above. The order of before: set by the review on 30 December after its [review](../journal/2026-12-30-review-of-the-coder-and-the-tester.md):**
+Question 169 waits for the owner; it blocks nothing of the list above. M7.28 has a part four since the answer to question 170. The order of before: set by the review on 30 December after its [review](../journal/2026-12-30-review-of-the-coder-and-the-tester.md):**
 
 1. [M7.25](m7-25-the-first-test-round-and-keywords.md)-AC-07: the sample grows to the bookshop. The tester waits for it with the load and the cluster.
 2. [M7.27](m7-27-corrections-of-the-review-of-30-december.md): four small corrections; AC-02 first, because every push of the tester costs a whole build.

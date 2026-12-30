@@ -38,8 +38,15 @@ The tester's ten findings of 29 and 30 December, checked by the review; see the 
   - A page of the manual, "Moving columns to another table", with a split and a join of the bookshop from `mig make` to a proven release; an acceptance test follows it.
 - **M7.28-AC-07 The trigger of the bookshop overflows.** `refresh_order_total()` in `examples/bookshop/schema/120-functions.sql` sums `quantity * price_cents` as integers. With a price near the largest integer, any part that writes `order_item` fails with `integer out of range`. Sum as `bigint`; `orders.total_cents` gets the type that holds the sum, with a snippet and a release of the bookshop as a user would make them. The sample follows.
 
+## Part four: a part that its condition left out (question 170)
+
+Decided by the owner on 30 December: a script decides a condition once for a database.
+
+- **M7.28-AC-08** A part that a run left out by its `when` stays left out for every later run of a script with the same fingerprint: the script does not ask its condition again, with a runner, with the library and with `psql` alike. `status` and a dry run say "left out by its condition, decided on <date>" and count it among what is done. A script with another fingerprint decides the condition again, as today. M4.1-AC-30 and the page of conditions are changed to say this; the sentence "decided again on the next run" goes.
+- **M7.28-AC-09** The run parameter `decide_again` (`migrate --decide-again`; with `psql` as the other parameters; the names are provisional) lets a run ask the conditions of the parts that were left out once more and run those that have become true. A runner with it sends the script also to a database that holds its fingerprint. It is a word of a person at a command: the library has it as a method of its own and `migrateIfRequired()` never does it, and the chart has no value for it. In a project with `ha.enabled` it follows the rules of the phases as a run does.
+- **M7.28-AC-10** The three ways to ask agree: on a database where a part was left out and its condition has become true, `status`, a dry run and `migrate` say the same, without and with the option. The tester's play is the test, with the runner and with `psql` on a real server.
+
 ## Not in this spec
 
-- A `when` part that was skipped and is not decided again by `migrate` of the runner: question 170, for the owner.
-- An index that somebody dropped by hand and that no command misses: question 171, for the owner.
+- An index that somebody dropped by hand and that no command misses: answered with question 171, built as [M7.29](m7-29-the-schema-a-database-should-have.md).
 - A session that holds the lock of a run and is not named: built with M7.22-AC-05 after the finding was made; the tester tries it again.
