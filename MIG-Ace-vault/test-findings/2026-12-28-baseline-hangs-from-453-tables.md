@@ -41,3 +41,15 @@ Every time from 453 tables on (453 to 500 tried, on Linux arm64 with Node 24).
 The call that does not return is `database.dump()` of PGlite in `cli/src/baseline-command.ts`. The schema and the rows are in place in under 2 s. In a script of my own that only builds such tables and dumps them, the same call hangs from 376 tables on. The limit on locks is not the cause: that fails with its own message, at 2580 relations.
 
 A time limit on the call with a message, or another way to dump, would help.
+
+## Tried again
+
+Tried again on 2026-12-30, commit `7fc759e`, Node 22.22.2, PostgreSQL 17.12, after `npm ci`, `npm run build`, `npm run stage`. The hang is fixed: `mig baseline` now completes at every size I tried, one at a time (the note says the 2,500-table baseline needs memory; 6.8 GB was available each time):
+
+| Tables | Time | Result |
+|---|---|---|
+| 500 | 4.5 s | wrote the baseline, 500 tables, 1000 rows |
+| 1000 | 7.4 s | wrote the baseline, 1000 tables, 2000 rows |
+| 2500 | 17.5 s | wrote the baseline, 2500 tables, 5000 rows |
+
+The project was generated with a script of my own: N tables with four columns and one index each, 200 snippets, `ha.enabled: false`. No `out of shared memory` message at 2500 tables. The finding no longer holds.
