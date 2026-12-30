@@ -205,7 +205,7 @@ public final class MigAceCheck {
                         + "The check does not wait for it here: its connection is inside a transaction of the caller, and a transaction that stays open holds up an index that the run builds. "
                         + "Start the application again when the migration has finished.", true);
                 }
-                waiting.once(where);
+                waiting.once(where, this::holderOfTheLock);
             }
         }
         LOG.log(System.Logger.Level.INFO, "The schema " + name() + " is up to date: " + file.fingerprint + ".");
@@ -221,7 +221,7 @@ public final class MigAceCheck {
         private long said = -1;
 
         /** Called each time the run is found to be going on: says what is to say, gives up at the limit, or pauses. */
-        void once(String where) {
+        void once(String where, java.util.function.Supplier<String> holder) {
             long now = clock.getAsLong();
             if (patience != null && now - began >= patience.toMillis()) {
                 throw new SchemaOutOfDateException("A run of the migration script on the schema " + name() + " has not ended after " + counted(patience.toMillis() / 1000, "second")
@@ -231,7 +231,8 @@ public final class MigAceCheck {
                 waitingSaid.accept("Waiting for the end of a run of the migration script on the schema " + name() + where + ".");
                 said = now;
             } else if (now - said >= SAYS_AGAIN_AFTER) {
-                waitingSaid.accept("Still waiting for the end of a run of the migration script on the schema " + name() + ", for " + counted((now - began) / 60_000, "minute") + where + ".");
+                waitingSaid.accept("Still waiting for the end of a run of the migration script on the schema " + name() + ", for " + counted((now - began) / 60_000, "minute") + where + "."
+                    + holder.get());
                 said = now;
             }
             pause.accept(ASKS_AGAIN_AFTER);
@@ -260,7 +261,43 @@ public final class MigAceCheck {
             } catch (FingerprintFile.Unreadable | SQLException e) {
                 // Where the run is, is for the line only. The check that follows the script says what is wrong with the file or the database.
             }
-            waiting.once(where);
+            waiting.once(where, () -> holderOfTheLock(on));
+        }
+    }
+
+    /**
+     * What a wait says about the session that holds the lock of a run: how long it has been idle, and from five minutes
+     * on what that may mean. The words are an expression of SQL, the one that the migration script uses when it waits
+     * itself; a test of the script holds the two together.
+     */
+    static final String HOLDER_OF_THE_LOCK = "case when (a.state) like 'idle%' then format(' The session that holds the lock (process %s) has been idle for %s%s', l.pid, case when (extract(epoch from clock_timestamp() - a.state_change)) >= 120 then floor((extract(epoch from clock_timestamp() - a.state_change)) / 60)::bigint::text || ' minutes' when (extract(epoch from clock_timestamp() - a.state_change)) >= 60 then '1 minute' when floor(extract(epoch from clock_timestamp() - a.state_change))::bigint = 1 then '1 second' else floor(extract(epoch from clock_timestamp() - a.state_change))::bigint::text || ' seconds' end, case when (extract(epoch from clock_timestamp() - a.state_change)) >= 300 then ': the run may be over, and its lock left behind in a pooler, which keeps a session open when its client has gone. This wait goes on. Look at that session, and end it if no run belongs to it.' else '.' end) else '' end";
+
+    /** What the database sees of the session that holds the lock of a run, for the line of a wait. Nothing where it does not say: the wait goes on either way. */
+    private String holderOfTheLock(Connection on) {
+        try (Statement statement = on.createStatement()) {
+            statement.execute("select coalesce(max(" + HOLDER_OF_THE_LOCK + "), '') from pg_locks l left join pg_stat_activity a on a.pid = l.pid"
+                + " where l.locktype = 'advisory' and l.granted and l.mode = 'ExclusiveLock' and l.database = (select oid from pg_database where datname = current_database())"
+                + " and l.classid = 1296648001 and l.objsubid = 1 and l.objid = (select s.oid from pg_catalog.pg_namespace s where s.nspname = "
+                + (schema == null ? "current_schema()" : text(schema)) + ")");
+            try (ResultSet holder = statement.getResultSet()) {
+                String said = holder.next() ? holder.getString(1) : null;
+                return said == null ? "" : said;
+            }
+        } catch (SQLException e) {
+            return "";
+        }
+    }
+
+    private String holderOfTheLock() {
+        try {
+            if (connection != null) {
+                return holderOfTheLock(connection);
+            }
+            try (Connection own = dataSource.getConnection()) {
+                return holderOfTheLock(own);
+            }
+        } catch (SQLException e) {
+            return "";
         }
     }
 
@@ -499,6 +536,10 @@ public final class MigAceCheck {
             throw new SchemaOutOfDateException("The last run of the migration script on the schema " + name() + " gave up at a lock" + where(run) + ". "
                 + "Nothing is wrong with the database: run the migration script of this build again when the table is free.");
         }
+        if (run.startsWith("no session")) {
+            throw new SchemaOutOfDateException("The last run of the migration script on the schema " + name() + " did not reach its own session on the primary" + where(run) + ". "
+                + "Nothing is wrong with the database: run the migration script of this build again, on a connection to the server itself.");
+        }
         if (run.startsWith("running")) {
             if (!asked.runGoingOn) {
                 throw died("The last run of the migration script", run, "run the migration script of this build");
@@ -530,6 +571,10 @@ public final class MigAceCheck {
         if (phaseRun.startsWith("no lock")) {
             throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " gave up at a lock" + where(phaseRun) + ". "
                 + "Nothing is wrong with the database: run the phase start of the migration script of this build again when the table is free.");
+        }
+        if (phaseRun.startsWith("no session")) {
+            throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " did not reach its own session on the primary" + where(phaseRun) + ". "
+                + "Nothing is wrong with the database: run the phase start of the migration script of this build again, on a connection to the server itself.");
         }
         if (phaseRun.startsWith("failed")) {
             throw new SchemaOutOfDateException("The phase start of a migration script on the schema " + name() + " failed" + where(phaseRun) + ". "

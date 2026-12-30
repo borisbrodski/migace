@@ -291,6 +291,20 @@ class MigAceCheckTest {
             + "Nothing is wrong with the database: run the migration script of this build again when the table is free.", failure.getMessage());
     }
 
+    // M7.22-AC-04
+    @Test
+    void aRunWhoseStatementReachedAnotherSessionOrServerIsNamedAsOneAfterWhichNothingIsWrong() {
+        SchemaOutOfDateException run = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(holding(OTHER, "no session: 20260615-0900-order-total-bigint, part widen-total").connection(), "shop").fingerprintFile(FILE).verify());
+        SchemaOutOfDateException start = assertThrows(SchemaOutOfDateException.class,
+            () -> MigAceCheck.forSchema(inPhase(OTHER, "finished " + OTHER, "no session: 20260302-0900-a, part add").connection(), "shop").fingerprintFile(FILE).verify());
+
+        assertEquals("The last run of the migration script on the schema \"shop\" did not reach its own session on the primary: 20260615-0900-order-total-bigint, part widen-total. "
+            + "Nothing is wrong with the database: run the migration script of this build again, on a connection to the server itself.", run.getMessage());
+        assertEquals("The phase start of a migration script on the schema \"shop\" did not reach its own session on the primary: 20260302-0900-a, part add. "
+            + "Nothing is wrong with the database: run the phase start of the migration script of this build again, on a connection to the server itself.", start.getMessage());
+    }
+
     // M9.2-AC-02
     @Test
     void aRunThatHasNotEndedIsNamedWithTheSnippetAndThePartWhereItIs() {

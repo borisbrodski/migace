@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { fingerprint } from '@openbrod/migace-core';
-import { fingerprintOf, LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@openbrod/migace-postgresql';
+import { fingerprintOf, holderOfTheLock, LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@openbrod/migace-postgresql';
 import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { projectWith } from '../plan/project-folder.js';
 import { BOOKSHOP_MIGRATIONS, createScriptDatabase, FINALLY, mainAndLast, planOf, scriptOf, scriptWith } from './support.js';
@@ -1083,5 +1084,200 @@ describe('Former names in the ledger', () => {
         const [notice] = await run(await scriptWith(changed));
 
         expect(notice).toMatch(/^20260302-0900-a, part link-status: already done, in another version than this script has \(ran v1:\w+, now v1:\w+\)$/);
+    });
+});
+
+// M7.22: one session on the primary
+describe('One session on the primary', () => {
+    const TABLES = ['create table t_a (id bigint primary key, old_a integer)'];
+    const SNIPPETS = { '20260301-0900-r': ['parts:', '  - p:', '      do: alter table t_a add column r integer', '  - q:', '      do: alter table t_a add column s integer'] };
+    const script = async () => writeScript(await planOf(projectWith(SNIPPETS)));
+    const runs = async () => (await rows('select count(*)::integer as runs from mig_run'))[0].runs;
+    const columns = async () => (await rows(`select column_name from information_schema.columns where table_schema = '${schema()}' and table_name = 't_a' order by 1`)).map(row => row.column_name);
+
+    /** The lock of a run in a schema, as a session takes it. */
+    const lockOf = (name: string) => `(1296648001::bigint << 32) | '${name}'::regnamespace::oid::bigint`;
+
+    // M7.22-AC-01
+    describe('A run on a server that only reads', () => {
+        const REPLICA = 'This server only reads: it is a replica, and a migration needs the primary, the server that takes writes. Nothing was changed and nothing was locked. '
+            + 'Connect to the primary and start the run again. Its address is often the service whose name ends in -rw, or the port of the primary where a proxy has two.';
+        /** No server of the tests in memory is a replica. The session is told that it is one: a function of that name stands before the one of PostgreSQL. */
+        const asAReplica = async <T>(during: () => Promise<T>): Promise<T> => {
+            await session('create schema if not exists replica');
+            await session("create or replace function replica.pg_is_in_recovery() returns boolean language sql as 'select true'");
+            await session('set search_path to replica, pg_catalog, public');
+            try {
+                return await during();
+            } finally {
+                await session('set search_path to public');
+            }
+        };
+
+        test.each([['a run', {}], ['a dry run', { dry_run: 'yes' }]])('%s ends at the question, before it changes or locks anything, and says where a migration belongs', async (_what, more) => {
+            await bookshop(...TABLES);
+            let sent = 0;
+
+            const { error, notices } = await asAReplica(async () => runFailing(await script(), { schema: schema(), ...more }, { beforeStatement: async () => { sent++; } }));
+
+            expect(error).toBe(REPLICA);
+            expect(notices).toEqual([]);
+            // The first statement tells the session the fingerprint of the script. The second is the question.
+            expect(sent).toBe(2);
+            expect(await runs()).toBe(0);
+            expect(await columns()).toEqual(['id', 'old_a']);
+        });
+    });
+
+    // M7.22-AC-02
+    describe('A run in a session that holds the lock of a run already', () => {
+        const SHARED = 'Another run of a migration script works in this same session of the database: the session held the lock of a run before this run asked for it. '
+            + 'That happens behind a pooler in transaction mode, which gives every transaction a session that others use too. This run changed nothing. '
+            + 'Connect to the server itself, or through a pooler in session mode, and start the run again.';
+
+        test('ends before it changes anything, says that the session is shared, and leaves the lock to the run that took it', async () => {
+            await bookshop(...TABLES);
+            await session(`select pg_advisory_lock(${lockOf(schema())})`);
+            try {
+                const { error } = await runFailing(await script());
+
+                expect(error).toBe(SHARED);
+                expect(await runs()).toBe(0);
+                expect(await columns()).toEqual(['id', 'old_a']);
+                expect(await session("select count(*)::integer as locks from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()")).toEqual([{ locks: 1 }]);
+            } finally {
+                await session('select pg_advisory_unlock_all()');
+            }
+        });
+
+        test('a session that holds the lock of a run in another schema is a session of its own for this one', async () => {
+            await bookshop(...TABLES);
+            const other = schema();
+            await bookshop(...TABLES);
+            await session(`select pg_advisory_lock(${lockOf(other)})`);
+            try {
+                await run(await script());
+
+                expect(await columns()).toEqual(['id', 'old_a', 'r', 's']);
+            } finally {
+                await session('select pg_advisory_unlock_all()');
+            }
+        });
+    });
+
+    // M7.22-AC-03
+    describe('A run whose statement reaches another session than the statements before it', () => {
+        const ANOTHER = 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. '
+            + 'What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+        /** The tests have one session. It is told, before a part, that the run noted another backend at its start: what a statement finds in a session that is not its own. */
+        const swappedBefore = (part: string) => {
+            let swapped = false;
+            return {
+                beforeStatement: async (label: string | undefined) => {
+                    if (!swapped && label === `20260301-0900-r, part ${part}`) {
+                        swapped = true;
+                        await session("select set_config('migace.session_pid', '1', false)");
+                    }
+                },
+            };
+        };
+
+        test('ends before the part with a message in words, and the parts before it stay done', async () => {
+            await bookshop(...TABLES);
+
+            const { error } = await runFailing(await script(), undefined, swappedBefore('q'));
+
+            expect(error).toBe(`20260301-0900-r, part q: ${ANOTHER}`);
+            expect(await columns()).toEqual(['id', 'old_a', 'r']);
+            expect(await rows('select part, state from mig_part_run order by id')).toEqual([{ part: 'p', state: 'done' }]);
+        });
+
+        test('is no failed run: the session that found it is not the one of the run and records nothing, and the next run says that the run before ended without a word and goes on', async () => {
+            await bookshop(...TABLES);
+            await runFailing(await script(), undefined, swappedBefore('q'));
+            expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'running' }]);
+
+            await run(await script());
+
+            expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'interrupted' }, { outcome: 'done' }]);
+            expect(await columns()).toEqual(['id', 'old_a', 'r', 's']);
+        });
+
+        // The fourth statement is the question right behind the one in which the run notes its session; the tenth is a
+        // setting of the run, some statements before the lock.
+        test.each([[4, 'right behind the statement that notes the session'], [10, 'between that question and the lock']])(
+            'is found before the lock too: a run whose statement %i is in another session, %s, ends there, with no part named and no run recorded', async at => {
+                await bookshop(...TABLES);
+                let sent = 0;
+
+                const { error } = await runFailing(await script(), undefined, { beforeStatement: async () => {
+                    if (++sent === at) {
+                        await session("select set_config('migace.session_pid', '', false)");
+                    }
+                } });
+
+                expect(error).toBe(ANOTHER);
+                expect(await runs()).toBe(0);
+            });
+    });
+
+    // M7.22-AC-04
+    describe('A run whose statement a server refuses because it only reads', () => {
+        /** What a replica answers to a statement that writes, said by the part itself: the tests have no replica. */
+        const REFUSED = { '20260301-0900-r': ['parts:', '  - p:', '      do: alter table t_a add column r integer', '  - q:', '      native:', '        postgresql: |',
+            '          do $$ begin', "            raise exception using errcode = '25006', message = 'cannot execute ALTER TABLE in a read-only transaction';", '          end $$'] };
+        const REPLICA = 'This statement reached a server that only reads, a replica: a proxy that sends statements to several servers stands between this run and the primary. '
+            + 'What the run did before is recorded, and nothing is half done by this. Connect to the primary itself and start the run again. PostgreSQL said: cannot execute ALTER TABLE in a read-only transaction';
+
+        test('ends with a message in words, and its outcome is one of its own that breaks no installation', async () => {
+            await bookshop(...TABLES);
+
+            const { error, notices } = await runFailing(writeScript(await planOf(projectWith(REFUSED))));
+
+            expect(error).toBe(`20260301-0900-r, part q: ${REPLICA}`);
+            expect(notices.at(-1)).toBe('Stopped: a statement did not reach the session of this run on the primary. Nothing is wrong with the database: start the same run again on the server itself.');
+            expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'another session' }]);
+            expect(await rows("select value from mig_meta where key = 'run'")).toEqual([{ value: 'no session: 20260301-0900-r, part q' }]);
+            expect(await rows('select part, state, error_code from mig_part_run order by id')).toEqual([{ part: 'p', state: 'done', error_code: null }, { part: 'q', state: 'failed', error_code: '25006' }]);
+        });
+
+        test('the next run goes on at that part', async () => {
+            await bookshop(...TABLES);
+            await runFailing(writeScript(await planOf(projectWith(REFUSED))));
+
+            const notices = await run(await script());
+
+            expect(notices).toContain('20260301-0900-r, part p: already done');
+            expect(await columns()).toEqual(['id', 'old_a', 'r', 's']);
+            expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'another session' }, { outcome: 'done' }]);
+        });
+    });
+
+    // M7.22-AC-05
+    describe('What a run that waits says about the session that holds the lock of a run', () => {
+        const said = async (state: string | null, idle: number) => (await session(`select ${holderOfTheLock(state === null ? 'null::text' : `'${state}'`, String(idle), '4711')} as said`))[0].said;
+
+        test('how long it has been idle, when it is', async () => {
+            expect(await said('idle', 42)).toBe(' The session that holds the lock (process 4711) has been idle for 42 seconds.');
+            expect(await said('idle', 1)).toBe(' The session that holds the lock (process 4711) has been idle for 1 second.');
+            expect(await said('idle in transaction', 180)).toBe(' The session that holds the lock (process 4711) has been idle for 3 minutes.');
+        });
+
+        test('after five minutes of idleness, that the run may be over and its lock left behind in a pooler; the wait goes on', async () => {
+            expect(await said('idle', 299)).toBe(' The session that holds the lock (process 4711) has been idle for 4 minutes.');
+            expect(await said('idle', 300)).toBe(' The session that holds the lock (process 4711) has been idle for 5 minutes: the run may be over, and its lock left behind in a pooler, '
+                + 'which keeps a session open when its client has gone. This wait goes on. Look at that session, and end it if no run belongs to it.');
+        });
+
+        test('the wait of the Java check asks the database with the same words', () => {
+            const check = fs.readFileSync(fileURLToPath(new URL('../../../clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java', import.meta.url)), 'utf8');
+
+            expect(check).toContain(`HOLDER_OF_THE_LOCK = ${JSON.stringify(holderOfTheLock('a.state', 'extract(epoch from clock_timestamp() - a.state_change)', 'l.pid'))};`);
+        });
+
+        test('nothing about a session that works, and nothing where the user may not read the state of the sessions of others', async () => {
+            expect(await said('active', 900)).toBe('');
+            expect(await said(null, 900)).toBe('');
+        });
     });
 });

@@ -46,6 +46,10 @@ final class ScriptedDatabase {
      * when the meta table says so.
      */
     final List<String> lockAsked = new ArrayList<>();
+    /** The questions about the session that holds the lock of a run, what the database says of it, and the error of a database that does not answer them. */
+    final List<String> holderAsked = new ArrayList<>();
+    String holder = "";
+    String holderError;
     final List<Boolean> runsGoingOn = new ArrayList<>();
     /** What the meta table holds from the given question for the lock on: for a run that ends while somebody waits. */
     final java.util.Map<Integer, Answer> metaFrom = new java.util.HashMap<>();
@@ -90,6 +94,15 @@ final class ScriptedDatabase {
                         }
                         current[0] = new Answer();
                         current[0].rows.add(java.util.Arrays.<Object>asList(ledger));
+                        return true;
+                    }
+                    if (sql.contains("pg_stat_activity")) {
+                        holderAsked.add(sql);
+                        if (holderError != null) {
+                            throw new SQLException(holderError, "42501");
+                        }
+                        current[0] = new Answer();
+                        current[0].rows.add(java.util.Arrays.<Object>asList(holder));
                         return true;
                     }
                     if (sql.contains("pg_try_advisory_lock_shared")) {

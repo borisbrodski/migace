@@ -63,7 +63,7 @@ export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only',
     'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped',
-    'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
+    'failed', 'failed_at', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
 /** The snippet under which the statements of an install are recorded in the ledger. */
@@ -312,6 +312,8 @@ function snippetStatements(snippet: PlanSnippet, ha: boolean): Section[] {
         statement(`select pg_temp.migace_known(${literal(snippet.uid)}, ${literal(snippet.name)}, ${list(snippet.parts.flatMap(namesOf))}, ${activeParts(snippet)})`),
         ...snippet.parts.flatMap((part, index) => [
             ...(ha && part.phase === 'finish' && snippet.parts[index - 1]?.phase !== 'finish' ? [partsOfPhase('finish')] : []),
+            // Before every part that can run: is this still the session in which the run began?
+            ...(part.retired === undefined ? sessionCheck(`${snippet.name}, part ${part.name}`) : []),
             ...withComment(partSections(snippet, part), described('part', part.name, aboutPart(part))),
         ]),
         ...(ha && snippet.parts.some(part => part.phase === 'finish') ? [partsOfPhase('start')] : []),
@@ -554,6 +556,59 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
     }
 }
 
+/** What a run says on a server that only reads. */
+const REPLICA = 'This server only reads: it is a replica, and a migration needs the primary, the server that takes writes. Nothing was changed and nothing was locked. '
+    + 'Connect to the primary and start the run again. Its address is often the service whose name ends in -rw, or the port of the primary where a proxy has two.';
+/** What a run says when a statement finds itself in another session than the one in which the run began. */
+const ANOTHER_SESSION = 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. '
+    + 'What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+
+/**
+ * The question whether the session is still the one in which the run began, and the end of the run where it is not.
+ * A pooler in transaction mode gives every statement a session that it has free; there the settings of the run are
+ * unknown, and so are its functions, which live in the session. A statement of the script cannot say that in words
+ * by itself: PostgreSQL refuses it before it runs. So the question is a statement of its own, before every part.
+ */
+function sessionCheck(label?: string): Section[] {
+    return [
+        { kind: 'guard', sql: "select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text" },
+        { kind: 'statement', label, sql: `do $migace$
+begin
+    raise exception '${ANOTHER_SESSION}';
+end
+$migace$` },
+    ];
+}
+
+/** What a run says when a server that only reads refused one of its statements in the middle. */
+const READ_ONLY_SERVER = 'This statement reached a server that only reads, a replica: a proxy that sends statements to several servers stands between this run and the primary. '
+    + 'What the run did before is recorded, and nothing is half done by this. Connect to the primary itself and start the run again.';
+/** The outcome of a run whose statement reached another session or server than its own. As a run that gave up at a lock, it breaks no installation. */
+const OTHER_SESSION_OUTCOME = 'another session';
+
+/** A number of seconds in words, as an expression of SQL: whole seconds below a minute, whole minutes from there on. */
+function countedTime(seconds: string): string {
+    return `case when (${seconds}) >= 120 then floor((${seconds}) / 60)::bigint::text || ' minutes' when (${seconds}) >= 60 then '1 minute' `
+        + `when floor(${seconds})::bigint = 1 then '1 second' else floor(${seconds})::bigint::text || ' seconds' end`;
+}
+
+/**
+ * What a run or an instance that waits for the lock of a run says about the session that holds it, as an expression
+ * of SQL over the state of that session, the seconds since its state changed, and its process: how long it has been
+ * idle, and from five minutes on what that may mean. A session that works, and one whose state the user may not
+ * read, get no word.
+ */
+export function holderOfTheLock(state: string, idleSeconds: string, pid: string): string {
+    return `case when (${state}) like 'idle%' then format(' The session that holds the lock (process %s) has been idle for %s%s', ${pid}, ${countedTime(idleSeconds)}, `
+        + `case when (${idleSeconds}) >= 300 then ': the run may be over, and its lock left behind in a pooler, which keeps a session open when its client has gone. `
+        + `This wait goes on. Look at that session, and end it if no run belongs to it.' else '.' end) else '' end`;
+}
+
+/** What a run says in a session that holds the lock of a run before the run asked for it. */
+const SHARED_SESSION = 'Another run of a migration script works in this same session of the database: the session held the lock of a run before this run asked for it. '
+    + 'That happens behind a pooler in transaction mode, which gives every transaction a session that others use too. This run changed nothing. '
+    + 'Connect to the server itself, or through a pooler in session mode, and start the run again.';
+
 /** Stands for the schema of the run in the text of a statement, until the statement puts the name in. */
 const SCHEMA = '@migace_schema@';
 /** The schema of the run, as the first statement of the script stores it. */
@@ -597,6 +652,15 @@ function start(plan: Plan): Section[] {
     const ha = plan.ha !== undefined;
     const parameters = ha ? [...PARAMETERS, PHASE_PARAMETER] : PARAMETERS;
     return [
+        // First the primary, then the lock: a replica takes no write, and a run that learned that from its first write
+        // would have asked for a lock and made its functions before. So this is asked before anything else.
+        statement(`do $migace$
+begin
+    if pg_is_in_recovery() then
+        raise exception '${REPLICA}';
+    end if;
+end
+$migace$`),
         // What the run changes in the session, so that the last statements can set it back.
         statement(`select set_config('migace.session_search_path', current_setting('search_path'), false),
     set_config('migace.session_lock_timeout', current_setting('lock_timeout'), false),
@@ -605,7 +669,9 @@ function start(plan: Plan): Section[] {
     set_config('migace.session_strings', current_setting('standard_conforming_strings'), false),
     set_config('migace.session_escape_warning', current_setting('escape_string_warning'), false),
     set_config('migace.session_read_only', current_setting('default_transaction_read_only'), false),
+    set_config('migace.session_pid', pg_backend_pid()::text, false),
     set_config('migace.session_saved', 'yes', false)`),
+        ...sessionCheck(),
         // A database can be set to read a backslash in an ordinary text as an escape, as PostgreSQL did before 9.1. The
         // script is written the standard way, so its session reads it that way: this statement comes before the first
         // statement with a backslash in a text, and psql follows the value that the server reports. The sessions of
@@ -672,9 +738,6 @@ begin
         return;
     end if;
     raise notice '${DRY_FIRST_LINE}';
-    if pg_is_in_recovery() then
-        raise exception 'A dry run cannot be made on this server: it is a replica that only reads, and a dry run makes temporary functions for its session, as every run does. Make it on the primary server; it changes nothing there.';
-    end if;
     if not has_database_privilege(current_database(), 'TEMPORARY') then
         raise exception 'A dry run cannot be made with the user %: it has no right for temporary objects in the database %, and a dry run makes temporary functions for its session, as every run does. The owner of the database gives the right with: grant temporary on database % to %', current_user, current_database(), quote_ident(current_database()), quote_ident(current_user);
     end if;
@@ -700,33 +763,57 @@ $migace$`)] : []),
     from unnest(array[${RUN_SCHEMA}] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)`),
-        statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.gave_up', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
+        statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
     set_config('migace.dry_stop', '', false), set_config('migace.dry_changed', '', false), set_config('migace.dry_said', '', false),
     set_config('migace.dry_start', '0', false), set_config('migace.dry_finish', '0', false),
     set_config('migace.dry_created', '0', false), set_config('migace.dry_replaced', '0', false), set_config('migace.dry_dropped', '0', false)`),
         statement(`select set_config('migace.views', ${literal(viewsOf(plan))}, false), set_config('migace.routines', ${literal(routinesOf(plan))}, false)`),
+        ...sessionCheck(),
         // One run at a time. A run that waits here must not hold a transaction open: "create index concurrently" of the run
         // that has the lock waits for every older transaction, and the two would wait for each other. So the wait is a loop
         // that ends its transaction before every pause.
         statement(`do $migace$
+declare
+    v_said timestamptz;
+    v_holder text;
 begin
     -- A dry run changes nothing, so it does not keep a run away: it takes the lock in the shared form, which a run
     -- that goes on refuses, and then it says so and ends.
     if ${DRY} then
         if not pg_try_advisory_lock_shared(${LOCK_KEY}) then
             perform set_config('migace.failed', format('A run of the migration script is going on in the schema %s. A dry run waits for nothing: start it again when that run has ended.', ${RUN_SCHEMA}), false);
+        else
+            perform set_config('migace.lock_taken', 'yes', false);
         end if;
+        return;
+    end if;
+    -- A session of its own never holds the lock of a run at this moment. One that a pooler shares with another run
+    -- does, and PostgreSQL would give the lock to it a second time. The lock stays with the run that took it.
+    if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.database = (select oid from pg_database where datname = current_database())
+            and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then
+        perform set_config('migace.failed', '${SHARED_SESSION}', false);
         return;
     end if;
     while not pg_try_advisory_lock(${LOCK_KEY}) loop
         if current_setting('migace.waited_since') = '' then
             perform set_config('migace.waited_since', clock_timestamp()::text, false);
+            v_said := clock_timestamp();
+        elsif clock_timestamp() - v_said >= coalesce(nullif(current_setting('migace.lock_report', true), ''), '${LIMITS.lock_report}')::interval then
+            -- The owner's rule is to wait without a limit. So the wait says what it can see of the session that holds the lock.
+            v_said := clock_timestamp();
+            select coalesce(max(${holderOfTheLock('a.state', 'extract(epoch from clock_timestamp() - a.state_change)', 'l.pid')}), '') into v_holder
+            from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+            where l.locktype = 'advisory' and l.granted and l.mode = 'ExclusiveLock' and l.database = (select oid from pg_database where datname = current_database())
+                and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1;
+            raise notice 'Still waiting for the end of another run of the migration script in the schema %, for %.%', ${RUN_SCHEMA},
+                (select ${countedTime("extract(epoch from clock_timestamp() - current_setting('migace.waited_since')::timestamptz)")}), v_holder;
         end if;
         commit;
         perform pg_sleep(0.2);
         commit;
     end loop;
+    perform set_config('migace.lock_taken', 'yes', false);
 end
 $migace$`),
         // The limits hold for every statement after this one, also for a statement outside a transaction.
@@ -1005,6 +1092,12 @@ begin
         perform pg_temp.migace_end_try('failed', p_code, p_message, p_detail, p_context);
     else
         perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'failed', p_sql, p_started, p_code, p_message, p_detail, p_context);
+    end if;
+    -- A server that only reads refused the statement (the error 25006), on a run that began on the primary: the
+    -- statement went to a replica. The database is not broken by that, and the run says what stands in its way.
+    if p_code = '25006' and not ${DRY} then
+        perform set_config('migace.other_session', 'yes', false);
+        p_message := '${READ_ONLY_SERVER} PostgreSQL said: ' || p_message;
     end if;
     perform set_config('migace.failed', format('%s, part %s: %s', p_snippet, p_part, p_message), false);
     perform set_config('migace.failed_at', format('%s, part %s', p_snippet, p_part), false);
@@ -1915,6 +2008,7 @@ declare
     v_run bigint := nullif(current_setting('migace.run'), '')::bigint;
     v_failed boolean := current_setting('migace.failed') <> '';
     v_gave_up boolean := current_setting('migace.gave_up') <> '';
+    v_other_session boolean := current_setting('migace.other_session') <> '';
     v_at text := nullif(current_setting('migace.failed_at'), '');
     v_executed integer := current_setting('migace.executed')::integer;
     v_outcome text;
@@ -1939,14 +2033,20 @@ ${ha ? `        if ${WHOLE_RUN} and v_left > 0 then
         return;
     end if;
     -- A run that gave up at a lock did not fail: nothing is wrong with the database, and the same run goes on later.
-    v_outcome := case when v_gave_up then 'gave up at a lock' when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end;
+    -- Neither did a run whose statement reached another session or server than its own.
+    v_outcome := case when v_gave_up then 'gave up at a lock' when v_other_session then '${OTHER_SESSION_OUTCOME}' when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end;
     update ${t('run')} set ended_at = clock_timestamp(), outcome = v_outcome where id = v_run;
     perform pg_temp.migace_log('run ended', null, null, null, v_outcome);
     insert into ${t('meta')} (key, value) values (${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`},
-        case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)
+        case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_other_session then 'no session' || coalesce(': ' || v_at, '')
+            when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)
     on conflict (key) do update set value = excluded.value;
     if v_gave_up then
         raise notice 'Stopped at a lock. Nothing is wrong with the database: start the same run again when the table is free.';
+        return;
+    end if;
+    if v_other_session then
+        raise notice 'Stopped: a statement did not reach the session of this run on the primary. Nothing is wrong with the database: start the same run again on the server itself.';
         return;
     end if;
     if v_failed then
@@ -2170,6 +2270,10 @@ begin
     if nullif(current_setting('migace.run', true), '') is null or coalesce(current_setting('migace.failed', true), '') <> '' then
         return;
     end if;
+    -- A session that is not the one of the run records nothing for it.
+    if coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text then
+        return;
+    end if;
     execute replace($migace_body$do $migace$
 declare
     v_run bigint := current_setting('migace.run')::bigint;
@@ -2207,6 +2311,10 @@ $migace$`),
 declare
     v_schema oid := to_regnamespace(quote_ident(nullif(current_setting('migace.run_schema', true), '')));
 begin
+    -- Only a lock that this run took: one that the session held before belongs to another run.
+    if coalesce(current_setting('migace.lock_taken', true), '') <> 'yes' then
+        return;
+    end if;
     if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid()
             and l.classid = 1296648001 and l.objid = v_schema and l.objsubid = 1 and l.mode = 'ExclusiveLock') then
         perform pg_advisory_unlock((1296648001::bigint << 32) | v_schema::bigint);

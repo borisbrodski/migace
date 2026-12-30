@@ -77,6 +77,45 @@ class StartMigrationTest {
         assertEquals(1 + 21, database.lockAsked.size());
     }
 
+    // M7.22-AC-05
+    @Test
+    void theLineOfEveryMinuteSaysWhatTheDatabaseSeesOfTheSessionThatHoldsTheLockAndTheWaitGoesOn() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "running: 20260302-0900-a, part p"));
+        database.autoCommit = true;
+        database.metaFrom.put(1 + 1300, rows("fingerprint", BUILT, "run", "done"));
+        database.holder = " The session that holds the lock (process 4711) has been idle for 5 minutes: the run may be over, and its lock left behind in a pooler, "
+            + "which keeps a session open when its client has gone. This wait goes on. Look at that session, and end it if no run belongs to it.";
+        long[] now = {0};
+        List<String> notices = new ArrayList<>();
+
+        MigAce.forSchema(database.connection(), "shop").onNotice(notices::add).waiting(() -> now[0], millis -> now[0] += millis).migrateIfRequired();
+
+        assertEquals(Arrays.asList(
+            "Waiting for the end of a run of the migration script on the schema \"shop\": 20260302-0900-a, part p.",
+            "Still waiting for the end of a run of the migration script on the schema \"shop\", for 1 minute: 20260302-0900-a, part p." + database.holder,
+            "Still waiting for the end of a run of the migration script on the schema \"shop\", for 2 minutes: 20260302-0900-a, part p." + database.holder),
+            notices.subList(notices.size() - 3, notices.size()));
+        // Asked once for each of those lines, with the words that the script itself uses when it waits.
+        assertEquals(2, database.holderAsked.size());
+        assertTrue(database.holderAsked.get(0).contains("from pg_locks l left join pg_stat_activity a on a.pid = l.pid"), database.holderAsked.get(0));
+        assertTrue(database.holderAsked.get(0).contains("s.nspname = 'shop'"), database.holderAsked.get(0));
+    }
+
+    // M7.22-AC-05: a user who may not read the sessions of others, or a database that does not answer: the line is the one of before.
+    @Test
+    void whereTheDatabaseDoesNotSayWhoHoldsTheLockTheLineSaysNothingAboutIt() {
+        ScriptedDatabase database = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "running: 20260302-0900-a, part p"));
+        database.autoCommit = true;
+        database.metaFrom.put(1 + 700, rows("fingerprint", BUILT, "run", "done"));
+        database.holderError = "permission denied for view pg_stat_activity";
+        long[] now = {0};
+        List<String> notices = new ArrayList<>();
+
+        MigAce.forSchema(database.connection(), "shop").onNotice(notices::add).waiting(() -> now[0], millis -> now[0] += millis).migrateIfRequired();
+
+        assertEquals("Still waiting for the end of a run of the migration script on the schema \"shop\", for 1 minute: 20260302-0900-a, part p.", notices.get(notices.size() - 1));
+    }
+
     // M7.19-AC-02: by default a start waits for a run of another instance for as long as it takes.
     @Test
     void withoutALimitAStartWaitsForARunOfAnotherProcessForAsLongAsItTakesAndSaysSoOnceAMinute() {

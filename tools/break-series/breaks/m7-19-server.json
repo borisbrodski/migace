@@ -22,14 +22,14 @@
     {
       "name": "lock: a run that gave up is recorded as a failed run",
       "file": "databases/postgresql/src/script.ts",
-      "text": "v_outcome := case when v_gave_up then 'gave up at a lock' when v_failed",
-      "replacement": "v_outcome := case when false then 'gave up at a lock' when v_failed"
+      "text": "v_outcome := case when v_gave_up then 'gave up at a lock' when v_other_session",
+      "replacement": "v_outcome := case when false then 'gave up at a lock' when v_other_session"
     },
     {
       "name": "lock: the state of a run that gave up says failed",
       "file": "databases/postgresql/src/script.ts",
-      "text": "case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_failed",
-      "replacement": "case when false then 'no lock' || coalesce(': ' || v_at, '') when v_failed"
+      "text": "case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_other_session",
+      "replacement": "case when false then 'no lock' || coalesce(': ' || v_at, '') when v_other_session"
     },
     {
       "name": "lock: a run that gave up ends with the line of a failed part",

@@ -2,10 +2,18 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:4511cc606ec99682364ef8c830b010c7c33d74277a4c33ee840745379613bdbf
+-- @migace fingerprint s1:cfd8b6dceaf4f6dafc8a9945290db146c86222165ab8611a3c6704d2f8f5b676
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
+do $migace$
+begin
+    if pg_is_in_recovery() then
+        raise exception 'This server only reads: it is a replica, and a migration needs the primary, the server that takes writes. Nothing was changed and nothing was locked. Connect to the primary and start the run again. Its address is often the service whose name ends in -rw, or the port of the primary where a proxy has two.';
+    end if;
+end
+$migace$
+;
 select set_config('migace.session_search_path', current_setting('search_path'), false),
     set_config('migace.session_lock_timeout', current_setting('lock_timeout'), false),
     set_config('migace.session_statement_timeout', current_setting('statement_timeout'), false),
@@ -13,8 +21,19 @@ select set_config('migace.session_search_path', current_setting('search_path'), 
     set_config('migace.session_strings', current_setting('standard_conforming_strings'), false),
     set_config('migace.session_escape_warning', current_setting('escape_string_warning'), false),
     set_config('migace.session_read_only', current_setting('default_transaction_read_only'), false),
+    set_config('migace.session_pid', pg_backend_pid()::text, false),
     set_config('migace.session_saved', 'yes', false)
 ;
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 select set_config('standard_conforming_strings', 'on', false)
 ;
 do $migace$
@@ -74,9 +93,6 @@ begin
         return;
     end if;
     raise notice 'A dry run: it says what a run of this script would do here, and changes nothing.';
-    if pg_is_in_recovery() then
-        raise exception 'A dry run cannot be made on this server: it is a replica that only reads, and a dry run makes temporary functions for its session, as every run does. Make it on the primary server; it changes nothing there.';
-    end if;
     if not has_database_privilege(current_database(), 'TEMPORARY') then
         raise exception 'A dry run cannot be made with the user %: it has no right for temporary objects in the database %, and a dry run makes temporary functions for its session, as every run does. The owner of the database gives the right with: grant temporary on database % to %', current_user, current_database(), quote_ident(current_database()), quote_ident(current_user);
     end if;
@@ -90,7 +106,7 @@ select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', 
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)
 ;
-select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.gave_up', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
+select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
     set_config('migace.dry_stop', '', false), set_config('migace.dry_changed', '', false), set_config('migace.dry_said', '', false),
     set_config('migace.dry_start', '0', false), set_config('migace.dry_finish', '0', false),
@@ -98,24 +114,57 @@ select set_config('migace.failed', '', false), set_config('migace.failed_at', ''
 ;
 select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false), set_config('migace.routines', '["function refresh_order_total()","procedure cancel_open_orders(interval)"]', false)
 ;
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
 do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+do $migace$
+declare
+    v_said timestamptz;
+    v_holder text;
 begin
     -- A dry run changes nothing, so it does not keep a run away: it takes the lock in the shared form, which a run
     -- that goes on refuses, and then it says so and ends.
     if current_setting('migace.dry') = 'yes' then
         if not pg_try_advisory_lock_shared((1296648001::bigint << 32) | quote_ident(current_setting('migace.run_schema'))::regnamespace::oid::bigint) then
             perform set_config('migace.failed', format('A run of the migration script is going on in the schema %s. A dry run waits for nothing: start it again when that run has ended.', current_setting('migace.run_schema')), false);
+        else
+            perform set_config('migace.lock_taken', 'yes', false);
         end if;
+        return;
+    end if;
+    -- A session of its own never holds the lock of a run at this moment. One that a pooler shares with another run
+    -- does, and PostgreSQL would give the lock to it a second time. The lock stays with the run that took it.
+    if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.database = (select oid from pg_database where datname = current_database())
+            and l.classid = 1296648001 and l.objid = quote_ident(current_setting('migace.run_schema'))::regnamespace::oid and l.objsubid = 1) then
+        perform set_config('migace.failed', 'Another run of a migration script works in this same session of the database: the session held the lock of a run before this run asked for it. That happens behind a pooler in transaction mode, which gives every transaction a session that others use too. This run changed nothing. Connect to the server itself, or through a pooler in session mode, and start the run again.', false);
         return;
     end if;
     while not pg_try_advisory_lock((1296648001::bigint << 32) | quote_ident(current_setting('migace.run_schema'))::regnamespace::oid::bigint) loop
         if current_setting('migace.waited_since') = '' then
             perform set_config('migace.waited_since', clock_timestamp()::text, false);
+            v_said := clock_timestamp();
+        elsif clock_timestamp() - v_said >= coalesce(nullif(current_setting('migace.lock_report', true), ''), '1min')::interval then
+            -- The owner's rule is to wait without a limit. So the wait says what it can see of the session that holds the lock.
+            v_said := clock_timestamp();
+            select coalesce(max(case when (a.state) like 'idle%' then format(' The session that holds the lock (process %s) has been idle for %s%s', l.pid, case when (extract(epoch from clock_timestamp() - a.state_change)) >= 120 then floor((extract(epoch from clock_timestamp() - a.state_change)) / 60)::bigint::text || ' minutes' when (extract(epoch from clock_timestamp() - a.state_change)) >= 60 then '1 minute' when floor(extract(epoch from clock_timestamp() - a.state_change))::bigint = 1 then '1 second' else floor(extract(epoch from clock_timestamp() - a.state_change))::bigint::text || ' seconds' end, case when (extract(epoch from clock_timestamp() - a.state_change)) >= 300 then ': the run may be over, and its lock left behind in a pooler, which keeps a session open when its client has gone. This wait goes on. Look at that session, and end it if no run belongs to it.' else '.' end) else '' end), '') into v_holder
+            from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+            where l.locktype = 'advisory' and l.granted and l.mode = 'ExclusiveLock' and l.database = (select oid from pg_database where datname = current_database())
+                and l.classid = 1296648001 and l.objid = quote_ident(current_setting('migace.run_schema'))::regnamespace::oid and l.objsubid = 1;
+            raise notice 'Still waiting for the end of another run of the migration script in the schema %, for %.%', current_setting('migace.run_schema'),
+                (select case when (extract(epoch from clock_timestamp() - current_setting('migace.waited_since')::timestamptz)) >= 120 then floor((extract(epoch from clock_timestamp() - current_setting('migace.waited_since')::timestamptz)) / 60)::bigint::text || ' minutes' when (extract(epoch from clock_timestamp() - current_setting('migace.waited_since')::timestamptz)) >= 60 then '1 minute' when floor(extract(epoch from clock_timestamp() - current_setting('migace.waited_since')::timestamptz))::bigint = 1 then '1 second' else floor(extract(epoch from clock_timestamp() - current_setting('migace.waited_since')::timestamptz))::bigint::text || ' seconds' end), v_holder;
         end if;
         commit;
         perform pg_sleep(0.2);
         commit;
     end loop;
+    perform set_config('migace.lock_taken', 'yes', false);
 end
 $migace$
 ;
@@ -397,6 +446,12 @@ begin
         perform pg_temp.migace_end_try('failed', p_code, p_message, p_detail, p_context);
     else
         perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'failed', p_sql, p_started, p_code, p_message, p_detail, p_context);
+    end if;
+    -- A server that only reads refused the statement (the error 25006), on a run that began on the primary: the
+    -- statement went to a replica. The database is not broken by that, and the run says what stands in its way.
+    if p_code = '25006' and not current_setting('migace.dry') = 'yes' then
+        perform set_config('migace.other_session', 'yes', false);
+        p_message := 'This statement reached a server that only reads, a replica: a proxy that sends statements to several servers stands between this run and the primary. What the run did before is recorded, and nothing is half done by this. Connect to the primary itself and start the run again. PostgreSQL said: ' || p_message;
     end if;
     perform set_config('migace.failed', format('%s, part %s: %s', p_snippet, p_part, p_message), false);
     perform set_config('migace.failed_at', format('%s, part %s', p_snippet, p_part), false);
@@ -1370,6 +1425,7 @@ declare
     v_run bigint := nullif(current_setting('migace.run'), '')::bigint;
     v_failed boolean := current_setting('migace.failed') <> '';
     v_gave_up boolean := current_setting('migace.gave_up') <> '';
+    v_other_session boolean := current_setting('migace.other_session') <> '';
     v_at text := nullif(current_setting('migace.failed_at'), '');
     v_executed integer := current_setting('migace.executed')::integer;
     v_outcome text;
@@ -1383,14 +1439,20 @@ begin
         return;
     end if;
     -- A run that gave up at a lock did not fail: nothing is wrong with the database, and the same run goes on later.
-    v_outcome := case when v_gave_up then 'gave up at a lock' when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end;
+    -- Neither did a run whose statement reached another session or server than its own.
+    v_outcome := case when v_gave_up then 'gave up at a lock' when v_other_session then 'another session' when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end;
     update @migace_schema@.mig_run set ended_at = clock_timestamp(), outcome = v_outcome where id = v_run;
     perform pg_temp.migace_log('run ended', null, null, null, v_outcome);
     insert into @migace_schema@.mig_meta (key, value) values ('run',
-        case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)
+        case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_other_session then 'no session' || coalesce(': ' || v_at, '')
+            when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)
     on conflict (key) do update set value = excluded.value;
     if v_gave_up then
         raise notice 'Stopped at a lock. Nothing is wrong with the database: start the same run again when the table is free.';
+        return;
+    end if;
+    if v_other_session then
+        raise notice 'Stopped: a statement did not reach the session of this run on the primary. Nothing is wrong with the database: start the same run again on the server itself.';
         return;
     end if;
     if v_failed then
@@ -1664,6 +1726,18 @@ insert into order_status (id, code, label) values
 select pg_temp.migace_known('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', array['add-column', 'fill-existing', 'make-mandatory']::text[], array['add-column', 'fill-existing', 'make-mandatory']::text[])
 ;
 -- @migace label="20260302-0900-customer-loyalty, part add-column"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260302-0900-customer-loyalty, part add-column"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260302-0900-customer-loyalty, part add-column"
 -- part add-column
 --   Adds the column loyalty_level, empty.
 --   Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
@@ -1680,6 +1754,18 @@ select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer
     null, null::text[], null, null, null)
 ;
 -- @migace label="20260302-0900-customer-loyalty, part fill-existing"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260302-0900-customer-loyalty, part fill-existing"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260302-0900-customer-loyalty, part fill-existing"
 -- part fill-existing
 --   Gives every customer the level BRONZE.
 --   Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.
@@ -1695,6 +1781,18 @@ select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer
     null::text[], null::text[],
     null, null::text[], null, null, null)
 ;
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 -- part make-mandatory
 --   Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.
@@ -1757,6 +1855,18 @@ select pg_temp.migace_snippet('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custo
 select pg_temp.migace_known('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[], array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[])
 ;
 -- @migace label="20260309-1400-review-table, part create-table"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260309-1400-review-table, part create-table"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260309-1400-review-table, part create-table"
 -- part create-table
 --   Creates the empty table review.
 --   Creates a new, empty table; no existing table is locked or read, except for a short lock on a table that a foreign key refers to. After a failure the transaction is rolled back and the table does not exist.
@@ -1789,6 +1899,18 @@ select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-t
     null, null::text[], null, null, null)
 ;
 -- @migace label="20260309-1400-review-table, part fk-book"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260309-1400-review-table, part fk-book"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260309-1400-review-table, part fk-book"
 -- part fk-book
 --   Links every review to its book. The table review is new and has few rows, so the check is short.
 --   A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.
@@ -1805,6 +1927,18 @@ select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-t
     null, null::text[], null, null, null)
 ;
 -- @migace label="20260309-1400-review-table, part fk-customer"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260309-1400-review-table, part fk-customer"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260309-1400-review-table, part fk-customer"
 -- part fk-customer
 --   Links every review to its customer. The table review is new and has few rows, so the check is short.
 --   A check or unique constraint takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, and reads every row while it holds it; a unique constraint builds its index meanwhile. A foreign key takes a SHARE ROW EXCLUSIVE lock on both tables, which blocks writes, and reads every row of the table. After a failure the transaction is rolled back and nothing is left; the actions constraint-add-check and constraint-add-foreign-key check the rows without blocking writes.
@@ -1820,6 +1954,18 @@ select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-t
     null::text[], null::text[],
     null, null::text[], null, null, null)
 ;
+-- @migace label="20260309-1400-review-table, part index-book"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260309-1400-review-table, part index-book"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260309-1400-review-table, part index-book"
 -- part index-book
 --   Builds the index of the reviews of a book.
@@ -1842,6 +1988,18 @@ select pg_temp.migace_snippet('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-revie
 --   The order list of a customer loads quickly
 select pg_temp.migace_known('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-orders-customer-index', array['index']::text[], array['index']::text[])
 ;
+-- @migace label="20260401-0830-orders-customer-index, part index"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260401-0830-orders-customer-index, part index"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260401-0830-orders-customer-index, part index"
 -- part index
 --   Builds the index of the orders of a customer while orders stays readable and writable.
@@ -1866,6 +2024,18 @@ select pg_temp.migace_snippet('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-order
 --   The order status moves from free text into the table order_status
 select pg_temp.migace_known('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[], array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[])
 ;
+-- @migace label="20260518-1000-order-status, part create-status-table"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260518-1000-order-status, part create-status-table"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260518-1000-order-status, part create-status-table"
 -- part create-status-table
 --   Creates the empty table order_status.
@@ -1895,6 +2065,18 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     null, null::text[], null, null, null)
 ;
 -- @migace label="20260518-1000-order-status, part add-statuses"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260518-1000-order-status, part add-statuses"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260518-1000-order-status, part add-statuses"
 -- part add-statuses
 --   Inserts the five statuses into order_status.
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'add-statuses', 'v1:e2211f2711807c75301dd39fdf617336ca5364591f7663afc0dd520c9c5fafc7', 1, 1,
@@ -1920,6 +2102,18 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     null, null::text[], null, null, null)
 ;
 -- @migace label="20260518-1000-order-status, part add-status-id"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260518-1000-order-status, part add-status-id"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260518-1000-order-status, part add-status-id"
 -- part add-status-id
 --   Adds the column status_id to orders, empty.
 --   Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
@@ -1935,6 +2129,18 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     null::text[], null::text[],
     null, null::text[], null, null, null)
 ;
+-- @migace label="20260518-1000-order-status, part link-status"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260518-1000-order-status, part link-status"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260518-1000-order-status, part link-status"
 -- part link-status
 --   Sets status_id from the old text status, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.
@@ -1953,6 +2159,18 @@ call pg_temp.migace_batch('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-sta
     null::text[], null::text[])
 ;
 -- @migace label="20260518-1000-order-status, part default-unknown"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260518-1000-order-status, part default-unknown"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260518-1000-order-status, part default-unknown"
 -- part default-unknown
 --   Gives the orders whose status is not known the status UNKNOWN. Fails if more than 1000 orders would change; then look at the old statuses first.
 --   Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.
@@ -1968,6 +2186,18 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     array['not exists (select 1 from orders where (orders.status_id is not null) is not true)']::text[], array['all: orders.status_id is not null']::text[],
     null, null::text[], 0, 1000, 'at-least 0, at-most 1000')
 ;
+-- @migace label="20260518-1000-order-status, part status-fk"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260518-1000-order-status, part status-fk"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260518-1000-order-status, part status-fk"
 -- part status-fk
 --   Links every order to its status. Fails if an order points to no status.
@@ -1997,6 +2227,18 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     null::text[], null::text[],
     null, null::text[], null, null, null)
 ;
+-- @migace label="20260518-1000-order-status, part status-mandatory"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260518-1000-order-status, part status-mandatory"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260518-1000-order-status, part status-mandatory"
 -- part status-mandatory
 --   Makes status_id mandatory.
@@ -2059,6 +2301,18 @@ select pg_temp.migace_snippet('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order
 select pg_temp.migace_known('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', array['add-column', 'fill-ship-by']::text[], array['add-column', 'fill-ship-by']::text[])
 ;
 -- @migace label="20260525-1100-orders-ship-by, part add-column"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260525-1100-orders-ship-by, part add-column"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260525-1100-orders-ship-by, part add-column"
 -- part add-column
 --   Adds the column ship_by to orders, empty.
 --   Takes an ACCESS EXCLUSIVE lock on the table, which blocks reads and writes, for a moment: without a default, or with a constant default, PostgreSQL changes only the catalog. A default that is computed for each row, such as `clock_timestamp()`, rewrites the whole table while the lock is held. After a failure the transaction is rolled back and the table is as before.
@@ -2074,6 +2328,18 @@ select pg_temp.migace_step('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-s
     null::text[], null::text[],
     null, null::text[], null, null, null)
 ;
+-- @migace label="20260525-1100-orders-ship-by, part fill-ship-by"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260525-1100-orders-ship-by, part fill-ship-by"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260525-1100-orders-ship-by, part fill-ship-by"
 -- part fill-ship-by
 --   Sets ship_by to three days after the order was created, 20000 orders at a time, each portion committed on its own. After a failure the next run continues with the orders that are left.
@@ -2097,6 +2363,18 @@ select pg_temp.migace_snippet('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-order
 --   Book prices can no longer be negative
 select pg_temp.migace_known('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', array['price-not-negative']::text[], array['price-not-negative']::text[])
 ;
+-- @migace label="20260601-0900-book-price-check, part price-not-negative"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260601-0900-book-price-check, part price-not-negative"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260601-0900-book-price-check, part price-not-negative"
 -- part price-not-negative
 --   Refuses negative prices from now on. Fails, naming the books, if a price is negative already.
@@ -2133,6 +2411,18 @@ select pg_temp.migace_snippet('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-
 select pg_temp.migace_known('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['title-lower-index']::text[], array['title-lower-index']::text[])
 ;
 -- @migace label="20260608-1500-book-title-search, part title-lower-index"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260608-1500-book-title-search, part title-lower-index"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260608-1500-book-title-search, part title-lower-index"
 -- part title-lower-index
 --   Builds an index on the lower-case title of book. Blocks writes to book while it is built.
 select pg_temp.migace_begin('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', 'title-lower-index', 'v1:bbf78688dda3995462839f0c421e9e063f327c514fec32c5fa4a9af4e89b4207', 1, 1,
@@ -2153,6 +2443,18 @@ select pg_temp.migace_snippet('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-
 --   The order total gets a bigger number type
 select pg_temp.migace_known('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', array['widen-total']::text[], array['widen-total']::text[])
 ;
+-- @migace label="20260615-0900-order-total-bigint, part widen-total"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260615-0900-order-total-bigint, part widen-total"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260615-0900-order-total-bigint, part widen-total"
 -- part widen-total
 --   Changes total_cents of orders to bigint. The view v_order_totals is dropped before and created again after.
@@ -2176,6 +2478,18 @@ select pg_temp.migace_snippet('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order
 select pg_temp.migace_known('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', array['relink']::text[], array['relink']::text[])
 ;
 -- @migace label="20260622-0900-repair-order-status, part relink"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260622-0900-repair-order-status, part relink"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
+-- @migace label="20260622-0900-repair-order-status, part relink"
 -- part relink
 --   Corrects the orders that release 1.2.0 set to UNKNOWN although their old status is known. Runs only where link-status ran.
 --   Changes rows under a ROW EXCLUSIVE lock, which lets others read and write other rows, and locks each row it changes until its transaction commits. It reads the whole table unless an index finds the rows, and writes a new version of every changed row; with `batch` the rows change in portions, each committed on its own. After a failure the statement changed nothing, or with `batch` the portions before the failed one keep their new values.
@@ -2197,6 +2511,18 @@ select pg_temp.migace_snippet('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repai
 --   The e-mail column is renamed from mail to email
 select pg_temp.migace_known('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', array['rename-mail']::text[], array['rename-mail']::text[])
 ;
+-- @migace label="20260907-1000-customer-email, part rename-mail"
+select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
+\gset
+\if :migace_guard
+-- @migace label="20260907-1000-customer-email, part rename-mail"
+do $migace$
+begin
+    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+end
+$migace$
+;
+\endif
 -- @migace label="20260907-1000-customer-email, part rename-mail"
 -- part rename-mail
 --   Renames the column mail of customer to email.
@@ -2388,6 +2714,10 @@ begin
     if nullif(current_setting('migace.run', true), '') is null or coalesce(current_setting('migace.failed', true), '') <> '' then
         return;
     end if;
+    -- A session that is not the one of the run records nothing for it.
+    if coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text then
+        return;
+    end if;
     execute replace($migace_body$do $migace$
 declare
     v_run bigint := current_setting('migace.run')::bigint;
@@ -2427,6 +2757,10 @@ do $migace$
 declare
     v_schema oid := to_regnamespace(quote_ident(nullif(current_setting('migace.run_schema', true), '')));
 begin
+    -- Only a lock that this run took: one that the session held before belongs to another run.
+    if coalesce(current_setting('migace.lock_taken', true), '') <> 'yes' then
+        return;
+    end if;
     if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid()
             and l.classid = 1296648001 and l.objid = v_schema and l.objsubid = 1 and l.mode = 'ExclusiveLock') then
         perform pg_advisory_unlock((1296648001::bigint << 32) | v_schema::bigint);
@@ -2455,5 +2789,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'failed', 'failed_at', 'gave_up', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'failed', 'failed_at', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

@@ -182,6 +182,9 @@ final class Status {
             lines.add("The last run" + ofAPhase + " failed" + (run.contains(": ") ? ": " + run.substring(run.indexOf(": ") + 2) : "") + ".");
         } else if (run != null && run.startsWith("no lock")) {
             lines.add("The last run" + ofAPhase + " gave up at a lock" + whereOf(run) + ". Nothing is wrong with the database: the next run goes on there.");
+        } else if (run != null && run.startsWith("no session")) {
+            lines.add("The last run" + ofAPhase + " did not reach its own session on the primary" + whereOf(run)
+                + ". Nothing is wrong with the database: the next run goes on there, on a connection to the server itself.");
         } else if (run != null && run.startsWith("running")) {
             // The lock of the run says whether it is going on. A mark without the lock is of a run that could not say that it ended.
             lines.add(held.runGoingOn ? "A run" + ofAPhase + " is going on now" + whereOf(run) + "."

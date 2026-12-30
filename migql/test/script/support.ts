@@ -149,10 +149,10 @@ export function createScriptDatabase() {
                 end $$`);
         },
         /** Runs a script that must fail. Returns the message of the error and the notices before it. */
-        runFailing: async (script: string, parameters: Record<string, string> = { schema, install: 'yes' }): Promise<{ error: string, notices: string[] }> => {
+        runFailing: async (script: string, parameters: Record<string, string> = { schema, install: 'yes' }, options: RunOptions = {}): Promise<{ error: string, notices: string[] }> => {
             const notices: string[] = [];
             try {
-                await runChecked(script, parameters, notices);
+                await runChecked(script, parameters, notices, options);
             } catch (error) {
                 return { error: (error as Error).message, notices };
             }
@@ -170,11 +170,13 @@ export const FINALLY = '-- @migace finally';
 
 /**
  * The statements of a script and its queries before `\gset`, as a session can send them one by one: those of the run,
- * and those behind the line of `finally`. A query of a guard is among them, and the statement it guards too.
+ * and those behind the line of `finally`. A query of a guard is among them, and the statement it guards too, but for
+ * the guard of the session, which holds only for a run that a pooler moved.
  */
 export function mainAndLast(script: string): [string[], string[]] {
     const finallyLine = script.split('\n').indexOf(FINALLY) + 1;
-    const statements = statementsOfScript(script);
+    // Without the statement that ends a run which finds itself in another session: its guard never holds in a session of its own.
+    const statements = statementsOfScript(script).filter(each => !each.sql.includes('This statement reached another session'));
     return [statements.filter(each => each.line < finallyLine).map(each => each.sql), statements.filter(each => each.line > finallyLine).map(each => each.sql)];
 }
 

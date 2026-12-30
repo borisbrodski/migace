@@ -767,6 +767,16 @@ class MainCommandsTest {
         assertEquals(0, run("status", "--connection", "staging"), errors());
         assertTrue(printed().contains(NL + "The last run of a phase gave up at a lock: 20261201-0900-book-copies, part fill-copies. "
             + "Nothing is wrong with the database: the next run goes on there." + NL), printed());
+
+        // M7.22-AC-04
+        out.reset();
+        driver.database.sent.clear();
+        driver.database.answers.clear();
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done", "phase|started " + NEW, "phase-run|no session: 20261201-0900-book-copies, part fill-copies"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, said("start|a|p|to run"));
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+        assertTrue(printed().contains(NL + "The last run of a phase did not reach its own session on the primary: 20261201-0900-book-copies, part fill-copies. "
+            + "Nothing is wrong with the database: the next run goes on there, on a connection to the server itself." + NL), printed());
     }
 
     // M9.6-AC-08

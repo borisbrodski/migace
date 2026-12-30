@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
-import { fingerprintOf } from '@openbrod/migace-postgresql';
+import { fingerprintOf, runScript } from '@openbrod/migace-postgresql';
 import { scriptWith } from '../script/support.js';
 import { hasJdk, programArguments } from './java-program.js';
 import { useServer } from './support.js';
@@ -105,6 +105,51 @@ describe('Two runs at the same time on a database that is up to date', () => {
         expect([...seen]).toEqual(['done']);
         expect(await rows(database, "select outcome, count(*)::integer as runs from mig_run group by outcome order by outcome")).toEqual([{ outcome: 'done', runs: 1 }, { outcome: 'nothing to do', runs: 2 * ROUNDS }]);
     }, 900_000);
+});
+
+// M7.22-AC-05, M7.22-AC-02
+describe('A run that waits for the lock of a run which a session holds and does nothing with', () => {
+    const LOCK = "(1296648001::bigint << 32) | 'public'::regnamespace::oid::bigint";
+
+    test('says in every time of lock_report how long it has waited and how long that session has been idle, and goes on when the lock is free', async () => {
+        const database = await bookshop();
+        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - column:', '      do: alter table customer add column seen_once integer'] });
+        const holder = await connect(database);
+        await holder.query(`select pg_advisory_lock(${LOCK})`);
+        const [{ pid }] = (await holder.query('select pg_backend_pid() as pid')).rows;
+        const notices: string[] = [];
+
+        const waiting = run(database, script, { lock_report: '1s' }, notices);
+        while (notices.filter(notice => notice.startsWith('Still waiting')).length < 2) {
+            await sleep(100);
+        }
+        await holder.query(`select pg_advisory_unlock(${LOCK})`);
+        await waiting;
+
+        const said = notices.filter(notice => notice.startsWith('Still waiting'));
+        expect(said[0]).toMatch(new RegExp(`^Still waiting for the end of another run of the migration script in the schema public, for [12] seconds?\\. `
+            + `The session that holds the lock \\(process ${pid}\\) has been idle for [12] seconds?\\.$`));
+        expect(notices.at(-1)).toBe('Done: 1 step ran.');
+        await holder.end();
+    }, 60_000);
+
+    test('in that very session, a run does not take the lock a second time: it ends and says that the session is shared', async () => {
+        const database = await bookshop();
+        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - column:', '      do: alter table customer add column seen_once integer'] });
+        const shared = await connect(database);
+        await shared.query(`select pg_advisory_lock(${LOCK})`);
+
+        await expect(runScript(script, async (sql, onNotice) => {
+            shared.removeAllListeners('notice');
+            shared.on('notice', notice => onNotice(notice.message ?? ''));
+            return (await shared.query(sql)).rows as Array<Record<string, unknown>>;
+        }, { parameters: { schema: 'public' } })).rejects.toThrow('Another run of a migration script works in this same session of the database');
+
+        // The lock is still with the one that took it, and nothing was changed.
+        expect((await shared.query(`select count(*)::integer as locks from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()`)).rows).toEqual([{ locks: 1 }]);
+        expect(await rows(database, "select count(*)::integer as columns from information_schema.columns where table_name = 'customer' and column_name = 'seen_once'")).toEqual([{ columns: 0 }]);
+        await shared.end();
+    }, 60_000);
 });
 
 describe.skipIf(!hasJdk)('An instance that meets a run of another instance', () => {

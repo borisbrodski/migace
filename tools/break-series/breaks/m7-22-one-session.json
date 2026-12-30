@@ -1,0 +1,136 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts -t \"One session on the primary\"",
+    "breaks": [
+        {
+            "name": "replica: the run does not ask whether the server only reads",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if pg_is_in_recovery() then\n        raise exception '${REPLICA}';",
+            "replacement": "    if false then\n        raise exception '${REPLICA}';"
+        },
+        {
+            "name": "shared session: a lock that the session holds already is taken again",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);",
+            "replacement": "and l.classid = 1296648001 and l.objid = 0 and l.objsubid = 1) then\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);"
+        },
+        {
+            "name": "shared session: the lock of a run in any schema counts",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);",
+            "replacement": "and l.classid = 1296648001 and l.objsubid = 1) then\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);"
+        },
+        {
+            "name": "shared session: the last statements give back a lock that the run did not take",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if coalesce(current_setting('migace.lock_taken', true), '') <> 'yes' then\n        return;\n    end if;\n",
+            "replacement": ""
+        },
+        {
+            "name": "another session: the run does not note its session",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    set_config('migace.session_pid', pg_backend_pid()::text, false),",
+            "replacement": "    set_config('migace.session_pid', '1', false),"
+        },
+        {
+            "name": "another session: no question before a part",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            ...(part.retired === undefined ? sessionCheck(`${snippet.name}, part ${part.name}`) : []),\n",
+            "replacement": ""
+        },
+        {
+            "name": "another session: no question before the lock",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        ...sessionCheck(),\n        // One run at a time.",
+            "replacement": "        // One run at a time."
+        },
+        {
+            "name": "another session: the last statements record a failed run for a session that is not its own",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text then\n        return;\n    end if;",
+            "replacement": ""
+        },
+        {
+            "name": "read-only server: the statement that it refused is a failure like any other",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if p_code = '25006' and not ${DRY} then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "read-only server: the outcome is failed",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "when v_other_session then '${OTHER_SESSION_OUTCOME}' when v_failed",
+            "replacement": "when v_failed"
+        },
+        {
+            "name": "read-only server: the state of the run says failed",
+            "file": "databases/postgresql/src/script.ts",
+            "text": " when v_other_session then 'no session' || coalesce(': ' || v_at, '')\n",
+            "replacement": "\n"
+        },
+        {
+            "name": "read-only server: the run does not say that nothing is wrong",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_other_session then\n        raise notice 'Stopped: a statement did not reach the session of this run on the primary. Nothing is wrong with the database: start the same run again on the server itself.';\n        return;\n    end if;",
+            "replacement": ""
+        },
+        {
+            "name": "holder: five minutes of idleness say nothing more",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "case when (${idleSeconds}) >= 300 then",
+            "replacement": "case when (${idleSeconds}) >= 3000 then"
+        },
+        {
+            "name": "holder: a session that works is named",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "return `case when (${state}) like 'idle%' then",
+            "replacement": "return `case when (${state}) like '%' then"
+        },
+        {
+            "name": "holder: a minute is sixty-one seconds",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "when (${seconds}) >= 60 then '1 minute' ",
+            "replacement": "when (${seconds}) >= 61 then '1 minute' "
+        },
+        {
+            "name": "holder: the check of Java has other words",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "has been idle for %s%s', l.pid,",
+            "replacement": "was idle for %s%s', l.pid,"
+        },
+        {
+            "name": "java: the minute line of a wait does not ask who holds the lock",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "                    + holder.get());",
+            "replacement": "                    );",
+            "command": "cd clients/java && ./gradlew test --console=plain -q"
+        },
+        {
+            "name": "java: a database that does not say who holds the lock ends the wait",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        } catch (SQLException e) {\n            return \"\";\n        }\n    }\n\n    private String holderOfTheLock() {",
+            "replacement": "        } catch (SQLException e) {\n            throw new IllegalStateException(e);\n        }\n    }\n\n    private String holderOfTheLock() {",
+            "command": "cd clients/java && ./gradlew test --console=plain -q"
+        },
+        {
+            "name": "java: a run that did not reach its session is not named by the check",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        if (run.startsWith(\"no session\")) {",
+            "replacement": "        if (run.startsWith(\"no such\")) {",
+            "command": "cd clients/java && ./gradlew test --console=plain -q"
+        },
+        {
+            "name": "java: a phase start that did not reach its session is not named by the check",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        if (phaseRun.startsWith(\"no session\")) {",
+            "replacement": "        if (phaseRun.startsWith(\"no such\")) {",
+            "command": "cd clients/java && ./gradlew test --console=plain -q"
+        },
+        {
+            "name": "java: status does not name a run that did not reach its session",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "run.startsWith(\"no session\")",
+            "replacement": "run.startsWith(\"no such\")",
+            "command": "cd clients/java && ./gradlew test --console=plain -q"
+        }
+    ]
+}

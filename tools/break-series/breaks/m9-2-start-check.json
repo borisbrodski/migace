@@ -16,14 +16,14 @@
     {
       "name": "state: a run that ends stays running",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    insert into ${t('meta')} (key, value) values (${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`},\n        case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)\n    on conflict (key) do update set value = excluded.value;\n",
+      "text": "    insert into ${t('meta')} (key, value) values (${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`},\n        case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_other_session then 'no session' || coalesce(': ' || v_at, '')\n            when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)\n    on conflict (key) do update set value = excluded.value;\n",
       "replacement": ""
     },
     {
       "name": "state: a failed run is done",
       "file": "databases/postgresql/src/script.ts",
-      "text": "case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)",
-      "replacement": "'done')"
+      "text": "            when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)",
+      "replacement": "            else 'done' end)"
     },
     {
       "name": "state: a failed run does not say where",
