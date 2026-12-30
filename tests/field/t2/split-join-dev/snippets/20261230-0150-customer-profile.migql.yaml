@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../.migace/schemas/migql.schema.json
+migration: 20261230-0150-customer-profile
+uid: 01MB2A8MKMR0AD1B1RVB7XC411
+doc: Creates the table customer_profile; adds the foreign key fk_customer_profile_customer from customer_profile to customer; adds the index ix_customer_profile_notes on customer_profile
+
+parts:
+  - customer-profile-create-table:
+      doc: Creates the table customer_profile.
+      do: |
+        create table customer_profile (
+          id bigint not null,
+          loyalty_level varchar(10) not null,
+          notes varchar(500),
+          constraint customer_profile_pkey primary key (id)
+        )
+
+  - customer-profile-add-fk-customer-profile-customer:
+      doc: Adds the foreign key fk_customer_profile_customer from customer_profile to customer_profile to customer.
+      constraint-add-foreign-key: { name: fk_customer_profile_customer, table: customer_profile, columns: id, references: customer }
+
+  - customer-profile-add-ix-customer-profile-notes:
+      doc: Adds the index ix_customer_profile_notes on customer_profile.
+      do: create index ix_customer_profile_notes on customer_profile (notes)
+
+testdata:
+  - table: customer
+    as: maria
+    fill: all
+    row: { name: 'Maria Example', loyalty_level: 'GOLD' }
+  - table: customer_profile
+    fill: all
+    row: { id: maria.id, loyalty_level: 'GOLD', notes: 'Maria profile' }

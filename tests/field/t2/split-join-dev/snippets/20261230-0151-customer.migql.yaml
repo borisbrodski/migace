@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../.migace/schemas/migql.schema.json
+migration: 20261230-0151-customer
+uid: 01MB2A8MKK2MV3XAXHBTMT1ZGM
+doc: Copies the loyalty_level and notes values from customer into customer_profile; removes the index ix_customer_notes of customer; removes the column customer.loyalty_level and its values; removes the column customer.notes and its values
+
+parts:
+  - customer-copy-to-profile:
+      doc: Copies id, loyalty_level and notes from customer into customer_profile.
+      native:
+        postgresql: insert into customer_profile (id, loyalty_level, notes) select id, loyalty_level, notes from customer
+
+  - customer-drop-ix-customer-notes:
+      doc: Removes the index ix_customer_notes of customer.
+      do: drop index ix_customer_notes
+
+  - customer-drop-column-loyalty-level:
+      doc: Removes the column customer.loyalty_level and its values.
+      do: alter table customer drop column loyalty_level
+
+  - customer-drop-column-notes:
+      doc: Removes the column customer.notes and its values.
+      do: alter table customer drop column notes
+
+testdata:
+  - table: customer
+    fill: all
+  - table: customer
+    fill: required

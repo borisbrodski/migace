@@ -1,0 +1,4 @@
+dialects: [ postgresql ]
+name: bookshop
+ha:
+  enabled: false
