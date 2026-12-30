@@ -125,3 +125,20 @@ Unlike a column drop (where the runner drops the view, names it, and keeps the d
 The dry run is silent here too: it does not look at the views that depend on the tables the parts drop, so it cannot warn that the run will fail on them. The developer learns of the dependency only when the run has stopped.
 
 The lost data of the join is **not** a finding: `mig make` said "! drops data" and "Removed without confirmation: table customer_profile", and the uniform 'GOLD' for all was the developer's own answer to the todo. The tool worked as designed. A developer who wants to keep the rows writes the split and the join by hand, in the right order (create, copy, then drop); see the play `tests/field/t2/table-split-join-by-hand.sh` and the finding `t2-table-split-join-by-hand.md`.
+
+## Tried again
+
+Tried again on 2026-12-30, commit `3e3b4e4`, Node 22.22.2, PostgreSQL 17.12. The release
+script at `/workspace/releases/bookshop2/1.6.0` is the old format (`v_format > 4`), so 1.6.0
+was rebuilt with the mig of this commit into `/workspace/releases/bookshop2/1.6.0h` (ledger
+format 5); fresh database `bookshop_av_retest` at 1.5.0 (19 steps), seeded, the view
+`v_admin_emails` with comment and grant. **Still there:** status and dry-run name no view,
+the run drops it and says so; `mig_log` keeps the bare `CREATE VIEW …` without the comment.
+
+```text
+dry-run:  Views, functions, procedures and triggers: 0 would be created, 0 replaced, 0 dropped, 5 left alone.
+run:      ... part customer-change-type-email: the view v_admin_emails uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.
+after:    view count: 0     log: view dropped | create view public.v_admin_emails as  SELECT id, email FROM customer;
+```
+
+Log: `/workspace/logs/av-retest2.log`.

@@ -51,3 +51,20 @@ which is what the part promises. That is the behaviour the test is for.
 seed.mjs already does it: `sum(cast(i.quantity as bigint) * i.price_cents)`. Until then a test that
 writes a column of `order_item` for every row cannot pass on the grown variant, and the tester has to
 know that before writing a line about a release.
+
+## Tried again
+
+Tried again on 2026-12-30, commit `3e3b4e4`, Node 22.22.2, PostgreSQL 17.12. Fresh
+`bookshop_trigger_overflow` on the grown seed (the check dropped before the seed), upgraded with
+the rebuilt runner. **Still there:** the part fails with `integer out of range` and stops before
+the parts that follow. The part that fails is now `fill-cents` (snippet
+`20261230-1636-recompute-order-totals`), the part the rebuilt script uses for the same write;
+the overflow is the same — `quantity * price_cents` is evaluated as `integer`.
+
+```text
+20261230-1636-recompute-order-totals, part fill-cents: FAILED: integer out of range
+Stopped. Nothing after the failed part was run.
+ERROR: 20261230-1636-recompute-order-totals, part fill-cents: integer out of range
+```
+
+Log: `/workspace/logs/trigger-overflow2.log`.

@@ -66,3 +66,21 @@ An administrator who drops an index by hand — to rebuild it another way, or by
 ## The scenario as data
 
 `tests/field/t2/play10-hand-changes.sh` case 2, `/workspace/logs/play10.log` lines 88–117.
+
+## Tried again
+
+Tried again on 2026-12-30, commit `3e3b4e4`, Node 22.22.2, PostgreSQL 17.12. Fresh
+`bookshop_p10b` at 1.4.0, `ix_orders_customer` dropped by hand, upgraded with the rebuilt
+runner; all cases of the script ran to the end (exit 0). **Still there:** after the upgrade
+`ix_orders_customer` is still gone — it is not in the list of indexes after the upgrade — and
+the run still says it succeeded. The part that would rebuild it (`orders-add-ix-orders-currency`
+is a different index; `ix_orders_customer` comes from the 1.4.0 install and is not a part of the
+1.5.0 script) is not re-examined, so the loss is never noticed.
+
+```text
+[17:04:50] Dropped ix_orders_customer
+[17:04:51] Done: 3 steps ran.
+[17:04:51] --- indexes after upgrade ---   (ix_orders_customer absent; ix_orders_currency present)
+```
+
+Log: `/workspace/logs/play10-replay.log`.

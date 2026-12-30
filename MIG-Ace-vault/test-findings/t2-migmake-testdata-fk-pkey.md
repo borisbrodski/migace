@@ -86,3 +86,22 @@ was satisfied because the testdata for customer_profile references named custome
 The finding is smaller than it was: **what mig make writes does not pass, and the way out
 is in the manual.** The developer must hand-write test rows that reference named rows in
 the parent table. `mig make` does not do this, but the manual shows how.
+
+## Tried again
+
+Tried again on 2026-12-30, commit `3e3b4e4`, Node 22.22.2, PostgreSQL 17.12. Fresh project
+`/workspace/scratch/fk-pkey-retest` (baseline 1.0.0 from examples/bookshop, schema adds
+`customer_profile` whose primary key `id` is a foreign key to `customer`). `mig make --from
+1.0.0 --no-llm --batch` wrote the snippet with the testdata as the finding describes. **Still
+there:** `mig test` failed with `duplicate key value violates unique constraint
+"customer_profile_pkey"`; both `fill: all` and `fill: required` generate the same `id`. Hand-
+writing testdata with a named customer row and a `row:` that references its `id` made
+`mig test` pass.
+
+```text
+✗ 20261230-1905-customer-profile, the test row at …:24 failed on baseline 1.0.0
+  insert into "public"."customer_profile" ("id", "loyalty_level", "notes") values ($1::bigint, 'l'::character varying(10), null) returning *
+  ERROR: duplicate key value violates unique constraint "customer_profile_pkey"
+```
+
+Log: `mig test` output above; the project is `/workspace/scratch/fk-pkey-retest`.

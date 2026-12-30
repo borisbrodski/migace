@@ -96,3 +96,22 @@ developer asks the runner's `migrate` with the same script. Reproduced twice
 - Part: `20261230-0005-test-when-false`, `when: table nonexistent_table exists`.
 - Logs: `/workspace/logs/a1-disagreement.log`, `/workspace/logs/a1-psql-run.log`.
 - The play script is `tests/field/t2/when-skipped-runner-vs-psql.sh`.
+
+## Tried again
+
+Tried again on 2026-12-30, commit `3e3b4e4`, Node 22.22.2, PostgreSQL 17.12. Fresh
+database `bookshop_f1_replay` at 1.5.0 (seeded small); release 1.7.4 recompiled with the mig
+of this commit into `/workspace/scratch/1.7.4-recompiled` (fingerprint
+`s1:80de8540…`). The part `add-when-false-column` skipped; after the developer created the
+table `nonexistent_table`, **still there:** status names the part, dry-run says "would run",
+but migrate says "the database is up to date" and changes nothing. The same script with psql
+runs the part.
+
+```text
+status: A full run has 2 parts to run: add-when-false-column
+dry-run: 20261230-0005-test-when-false, part add-when-false-column: would run
+migrate: The database is up to date: s1:80de8540…
+psql:  NOTICE: 20261230-0005-test-when-false, part add-when-false-column: done
+```
+
+Log: `/workspace/logs/replay-f1.log`.

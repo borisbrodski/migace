@@ -83,3 +83,28 @@ A single report query that runs a few seconds longer than `lock_timeout` (5 s by
 ## The scenario as data
 
 `tests/field/t2/play6c-longquery-snapshot.sh` (the three tries), `/workspace/logs/longquery-3try.log` (their output), `/workspace/logs/play6a-run3.log` line 93 (the same failure with a repeatable-read reader), `/workspace/logs/play9-run.log` (the message that does name the session, when the wait is inside a transaction).
+
+## Tried again
+
+Tried again on 2026-12-30, commit `3e3b4e4`, Node 22.22.2, PostgreSQL 17.12. The play was
+played correctly this time: each of the three tries starts from a fresh database cloned from
+a template at 1.4.0 (1 000 000 `order_item` rows, `customer` without the `notes` column, so
+the upgrade adds it), the long query on `book` runs without `begin`, and one second later the
+upgrade to 1.5.0 starts. **Still there:** all three tries reach the index part, the part
+`customer-add-ix-customer-notes` fails with `ERROR: canceling statement due to lock timeout`,
+the ledger records the part as `started` with **no error**, and the database is left with the
+index `ix_customer_notes` **present but invalid** (`pg_index.indisvalid = f`) — not "left with
+no index", as the first write-up said. The long query holds no lock on `customer`; it holds an
+older snapshot, visible only as `backend_xmin` in `pg_stat_activity`. (The first write-up also
+asked `pg_indexes` for `ix_orders_currency`, a different index; the part builds
+`ix_customer_notes`, and the check now asks `pg_index` for every invalid index.)
+
+```text
+20261230-1631-customer, part customer-add-ix-customer-notes: ERROR: canceling statement due to lock timeout
+ 20 |      2 | customer-add-ix-customer-notes | started |            |
+EVERY index that is invalid (pg_index.indisvalid = f):
+ ix_customer_notes | f
+```
+
+Log: `/workspace/logs/play6c-corrected.log` (all three tries reach the index part and leave
+`ix_customer_notes` invalid; the script is `tests/field/t2/play6c-longquery-snapshot.sh`).

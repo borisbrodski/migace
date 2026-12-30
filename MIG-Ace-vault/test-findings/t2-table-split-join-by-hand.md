@@ -81,3 +81,23 @@ with data preservation.
 
 The order of the snippets (one per table) makes the copy hard to place: the copy must
 stand between two snippets, but mig make puts them in the wrong order for a split.
+
+## Tried again
+
+Tried again on 2026-12-30, commit `3e3b4e4`, Node 22.22.2, PostgreSQL 17.12. The split and
+the join played with `mig make` on a fresh `bookshop_split_dev`, with the runner rebuilt
+after the last play. **Still there:** the split runs "Done: 8 steps ran" and the join runs
+"Done: 10 steps ran"; the checksum of (id, loyalty_level, notes) is the same before and
+after the round trip, `1000|0ba744686c0d544f80434240c396069b`, and the joined schema equals
+a fresh 1.5.0 install. The committed baseline fixture is an old-format ledger dump, so the
+replay installs 1.5.0 from the release script before running the split.
+
+```text
+Done: 8 steps ran.                       (sj-run5.log, the split)
+join run: Done: 10 steps ran.            (sj-join2-out.log, the join)
+before: 1000|0ba744686c0d544f80434240c396069b
+after join (customer): 1000|0ba744686c0d544f80434240c396069b
+MATCH: the join preserved the data — full round trip
+```
+
+Logs: `/workspace/logs/sj-run5.log`, `/workspace/logs/sj-join2-out.log`.
