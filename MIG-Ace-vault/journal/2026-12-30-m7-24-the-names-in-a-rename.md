@@ -56,3 +56,7 @@ A write takes four milliseconds here because every one is written to the disk. T
 - Run here: the fast stage of MigQL (2,906) and of the core (129), the round trip of `mig make` (205), the cases on PostgreSQL 14 (16).
 - The expected files of the bookshop were written again: its rename of `customer.mail` is a plain rename with a description, so its script changed, and its fingerprint with it.
 - Deliberate breaks: `m7-24-names-in-a-rename.json`, seventeen, all noticed. Four entries of older files had lost their text and are repaired.
+
+## The workflow
+
+Run 52685726923 of `ce134af` is green on the three systems. The run of the commit before it was red for a reason of part two; see [its journal](2026-12-30-m7-24-what-a-database-says-about-its-state.md).
