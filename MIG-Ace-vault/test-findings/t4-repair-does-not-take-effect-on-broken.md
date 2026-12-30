@@ -4,7 +4,7 @@ date: 2026-12-30
 commit: 4322a1d
 spec: t4-mistakes-and-repairs
 severity: misleads
-status: open
+status: in a spec
 ---
 
 # A repair that changes a part's text never takes effect on a broken install

@@ -4,7 +4,7 @@ date: 2026-12-30
 commit: 284dc1a
 spec: T2
 severity: medium
-status: new
+status: corrected
 ---
 
 # A dead session holds up every later run, and nothing tells the user which process to end

@@ -4,7 +4,7 @@ date: 2026-12-30
 commit: 284dc1a
 spec: T2
 severity: medium
-status: new
+status: in a spec
 ---
 
 # After a killed runner the status can say "nothing is left to run" while the database is not finished

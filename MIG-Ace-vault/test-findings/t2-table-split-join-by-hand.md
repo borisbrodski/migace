@@ -4,7 +4,7 @@ date: 2026-12-30
 commit: 284dc1a
 spec: T2
 severity: low
-status: corrected
+status: in a spec
 ---
 
 # A split or join as a developer with MIG-Ace: the order of the snippets makes the copy hard to place

@@ -4,7 +4,7 @@ date: 2026-12-29
 commit: 19732ad
 spec: T2
 severity: medium
-status: new
+status: confirmed
 ---
 
 # An index that was dropped by hand is never built again, and no command says so
