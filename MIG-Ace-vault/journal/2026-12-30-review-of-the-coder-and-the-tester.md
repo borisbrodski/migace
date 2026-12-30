@@ -41,4 +41,4 @@ Each push of the tester ran the whole build, 44 to 51 minutes on three systems, 
 
 ## For the owner
 
-- Whether the defect of PGlite is reported to its makers. The coder has the small script ready.
+- Whether the defect of PGlite is reported to its makers. **Answered the same night: yes.** The review reproduced it with PGlite 0.6.4 and its tools 0.5.4 (500 tables in 0.3 s, 1,200 never), wrote the report, and before posting it searched the issues of `electric-sql/pglite` in the owner's browser: it is issue 1340 there, opened by somebody else, with the same cause and a pull request 1341 that corrects it. Nothing was posted. What MIG-Ace takes from that issue is [M7.27](../specs/m7-27-corrections-of-the-review-of-30-december.md)-AC-05.
