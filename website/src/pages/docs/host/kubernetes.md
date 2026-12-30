@@ -51,7 +51,8 @@ So a new pod is not ready before somebody ran `start`, and it does not restart i
 ```text
 $ kubectl logs bookshop-7d9c5b6f4-x2x8k -c migace-wait
 Waiting until the database suits this release. Now: The schema "public" is not at the state of this application: the database holds
-the fingerprint s1:7a01…, and this build has s1:0ea3…. Run the migration script of this build first.
+the fingerprint s1:7a01…, and this build has s1:0ea3…. Which of the two is the newer one, they do not say. If this build is newer, run
+its migration script first. If the database is newer, start the build that it was migrated with, or a later one.
 The schema "public" is up to date: s1:0ea3….
 ```
 

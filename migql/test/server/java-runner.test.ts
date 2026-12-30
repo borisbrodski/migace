@@ -342,7 +342,7 @@ describe.skipIf(!hasJdk)('A phase that fails in the middle, on a real server', (
         ]);
         expect(check(next).code).toBe(0);
         expect(check(before).errors).toBe(`The schema "public" is not at the state of this application: the database holds the fingerprint ${next.fingerprint}, and this build has ${before.fingerprint}. `
-            + 'Run the migration script of this build first.');
+            + 'Which of the two is the newer one, they do not say. If this build is newer, run its migration script first. If the database is newer, start the build that it was migrated with, or a later one.');
     });
 
     test('the first start with phases on a database that never had one, when it fails: the new release is told the snippet and the part too', async () => {

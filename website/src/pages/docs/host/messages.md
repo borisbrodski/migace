@@ -48,10 +48,24 @@ A first run began here and did not come to its end. Run the script again; it goe
 
 <!-- a message of MIG-Ace -->
 ```text
-The schema … is not at the state of this application: the database holds the fingerprint …, and this build has …. Run the migration script of this build first.
+This database is at release … (…), migrated on …. This build is release … (…), which is older. Start release … or a later one.
 ```
 
-The database and the application are of two releases. Which of the two is the older one, the message cannot know:
+The database was upgraded to a later release than this application is. The database says which releases its own script knows as older, and this one is among them. Start the release that the message names, or a later one. A database that a build between two releases left says `a build after release …` and to start the build that it was migrated with.
+
+<!-- a message of MIG-Ace -->
+```text
+This database is at release … (…), migrated on …. This build is release … (…), which is newer. Run the migration script of this build first.
+```
+
+The application is of a later release than the database. The upgrade of the database has not run. Run it: [with the application stopped](/docs/host/upgrade-stopped/) or [without downtime](/docs/host/upgrade-without-downtime/).
+
+<!-- a message of MIG-Ace -->
+```text
+The schema … is not at the state of this application: the database holds the fingerprint …, and this build has …. Which of the two is the newer one, they do not say. If this build is newer, run its migration script first. If the database is newer, start the build that it was migrated with, or a later one.
+```
+
+The database and the application are of two builds, and neither says which is the older one: the database was last migrated by a version of MIG-Ace that did not record its release, or one of the two is a build between two releases.
 
 - **The application is newer.** The upgrade of the database has not run. Run it: [with the application stopped](/docs/host/upgrade-stopped/) or [without downtime](/docs/host/upgrade-without-downtime/).
 - **The application is older.** Somebody started a version from before the last upgrade. Its script changes nothing on a newer database, so do not run it: start the version that the database is at. `status` of the runner says which release that is.

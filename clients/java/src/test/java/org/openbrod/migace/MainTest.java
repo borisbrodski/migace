@@ -206,7 +206,7 @@ class MainTest {
         int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "reader", "--schema", "shop", "--check", script.toString());
 
         assertEquals(0, code);
-        assertEquals(Arrays.asList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), driver.database.sent);
+        assertEquals(Arrays.asList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), driver.database.sent);
         assertEquals("The schema \"shop\" is up to date: " + FINGERPRINT + "." + System.lineSeparator(), output());
     }
 
@@ -241,7 +241,7 @@ class MainTest {
         assertEquals(0, code, output());
         assertEquals(String.join(System.lineSeparator(),
             "Waiting until the database suits this release. Now: The schema of the connection is not at the state of this application: the database holds the fingerprint "
-                + OTHER + ", and this build has " + FINGERPRINT + ". Run the migration script of this build first.",
+                + OTHER + ", and this build has " + FINGERPRINT + ". " + MigAceCheckTest.EITHER,
             "Still waiting. Now: The last run of the migration script on the schema of the connection failed: 20260302-0900-a, part p. "
                 + "Repair what that run reported, then run the migration script of this build.",
             "The schema of the connection is up to date: " + FINGERPRINT + ".", ""), output());
@@ -280,7 +280,7 @@ class MainTest {
 
         assertEquals(1, code, output());
         assertTrue(output().endsWith("Waited 6 s, and the database does not suit this release: The schema of the connection is not at the state of this application: the database holds the fingerprint "
-            + OTHER + ", and this build has " + FINGERPRINT + ". Run the migration script of this build first." + System.lineSeparator()), output());
+            + OTHER + ", and this build has " + FINGERPRINT + ". " + MigAceCheckTest.EITHER + System.lineSeparator()), output());
         assertEquals(4, driver.database.sent.size());
     }
 
@@ -380,7 +380,7 @@ class MainTest {
             "select 1",
             "select 2",
             "select 'cleaned up'",
-            "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), driver.database.sent);
+            "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), driver.database.sent);
         assertEquals("The schema \"shop\" is up to date: " + FINGERPRINT + "." + System.lineSeparator(), output());
     }
 

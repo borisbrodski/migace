@@ -317,9 +317,10 @@ describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
             log = namespace.logs('app=late');
             return log.includes(releases.second.fingerprint) && log.includes(releases.first.fingerprint) || log.slice(-2000);
         });
-        transcript.typed('kubectl logs <the pod of the release before>   # the line of the cause', cause(log, 'the database holds the fingerprint'));
+        transcript.typed('kubectl logs <the pod of the release before>   # the line of the cause', cause(log, 'This database is at'));
 
-        expect(log).toContain(`the database holds the fingerprint ${releases.second.fingerprint}, and this build has ${releases.first.fingerprint}`);
+        expect(log).toContain(`This database is at a build after release ${FIRST_RELEASE} (${releases.second.fingerprint})`);
+        expect(log).toContain(`This build is release ${FIRST_RELEASE} (${releases.first.fingerprint}), which is older.`);
         namespace.kubectl('delete', 'deployment', 'late');
         await eventually('the pod of the release before is gone', 180, () => namespace.pods('app=late').length === 0);
     });

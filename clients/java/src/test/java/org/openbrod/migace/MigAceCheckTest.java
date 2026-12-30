@@ -22,6 +22,10 @@ class MigAceCheckTest {
     static final String OTHER = "s1:cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34";
     static final String FILE = "{\n  \"fingerprint\": \"" + BUILT + "\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 3\n}\n";
 
+    /** What the check says where neither the database nor the build says which of them is newer. */
+    static final String EITHER = "Which of the two is the newer one, they do not say. "
+        + "If this build is newer, run its migration script first. If the database is newer, start the build that it was migrated with, or a later one.";
+
     /** A database whose meta table holds the given fingerprint and the given state of the last run; nothing for a key leaves its row out. */
     static ScriptedDatabase holding(String fingerprint, String run) {
         ScriptedDatabase database = new ScriptedDatabase();
@@ -57,7 +61,7 @@ class MigAceCheckTest {
             + "when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
             + "from (select 1) one left join pg_catalog.pg_namespace s on s.nspname = 'public' "
             + "left join pg_catalog.pg_class c on c.relnamespace = s.oid and c.relname = 'mig_meta'"), database.asked);
-        assertEquals(Arrays.asList("select key, value from \"public\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
+        assertEquals(Arrays.asList("select key, value from \"public\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), database.sent);
         assertEquals(Arrays.asList("ask in autocommit false", "send in autocommit false"), database.log);
     }
 
@@ -73,7 +77,7 @@ class MigAceCheckTest {
             + "(select n.oid from pg_catalog.pg_namespace n where n.nspname = current_schema()) and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'empty' end "
             + "when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
             + "from (select to_regclass('\"mig_meta\"') as oid) c"), database.asked);
-        assertEquals(Arrays.asList("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
+        assertEquals(Arrays.asList("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), database.sent);
     }
 
     // M9.2-AC-03
@@ -83,7 +87,7 @@ class MigAceCheckTest {
 
         MigAceCheck.forSchema(database.connection(), "Shop \"A\"").fingerprintFile(FILE.replace("mig_", "shop_ledger_")).verify();
 
-        assertEquals(Arrays.asList("select key, value from \"Shop \"\"A\"\"\".\"shop_ledger_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
+        assertEquals(Arrays.asList("select key, value from \"Shop \"\"A\"\"\".\"shop_ledger_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), database.sent);
         assertTrue(database.asked.get(0).endsWith("s.nspname = 'Shop \"A\"' left join pg_catalog.pg_class c on c.relnamespace = s.oid and c.relname = 'shop_ledger_meta'"), database.asked.get(0));
 
         // In the question the schema is a text: a quote of a text is doubled. The prefix of the ledger has none.
@@ -99,7 +103,71 @@ class MigAceCheckTest {
             () -> MigAceCheck.forSchema(holding(OTHER, "done").connection(), "shop").fingerprintFile(FILE).verify());
 
         assertEquals("The schema \"shop\" is not at the state of this application: the database holds the fingerprint " + OTHER
-            + ", and this build has " + BUILT + ". Run the migration script of this build first.", failure.getMessage());
+            + ", and this build has " + BUILT + ". " + EITHER, failure.getMessage());
+    }
+
+    /** A database that says which release it is at, as a run writes it since the ledger format 5. */
+    private static ScriptedDatabase atRelease(String fingerprint, String release, String olderReleases) {
+        ScriptedDatabase database = holding(fingerprint, "done");
+        ScriptedDatabase.Answer meta = database.answers.get(0);
+        meta.rows.add(Arrays.<Object>asList("release", release));
+        meta.rows.add(Arrays.<Object>asList("migrated-at", "2026-12-29T18:04:11Z"));
+        if (olderReleases != null) {
+            meta.rows.add(Arrays.<Object>asList("releases", olderReleases));
+        }
+        return database;
+    }
+
+    private static String failureOf(ScriptedDatabase database, String file) {
+        return assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(file).verify()).getMessage();
+    }
+
+    // M7.24-AC-12
+    @Test
+    void anOlderBuildOnANewerDatabaseIsToldThatItIsTheOlderOneAndWhichReleaseToStart() {
+        String message = failureOf(atRelease(OTHER, "1.5.0", "1.3.0 s1:" + "c".repeat(64) + ", 1.4.0 " + BUILT), FILE);
+
+        assertEquals("This database is at release 1.5.0 (" + OTHER + "), migrated on 2026-12-29. This build is release 1.4.0 (" + BUILT + "), which is older. "
+            + "Start release 1.5.0 or a later one.", message);
+    }
+
+    // M7.24-AC-12
+    @Test
+    void anOlderBuildOnADatabaseOfABuildThatNoReleaseHasIsToldToStartTheBuildOfTheDatabase() {
+        String message = failureOf(atRelease(OTHER, "after 1.4.0", "1.4.0 " + BUILT), FILE);
+
+        assertEquals("This database is at a build after release 1.4.0 (" + OTHER + "), migrated on 2026-12-29. This build is release 1.4.0 (" + BUILT + "), which is older. "
+            + "Start the build that this database was migrated with or a later one.", message);
+    }
+
+    // M7.24-AC-12
+    @Test
+    void aBuildAtAReleaseThatTheDatabaseDoesNotKnowAsOlderIsTheNewerOne() {
+        String atARelease = FILE.replace("\"script\"", "\"release\": \"1.5.0\",\n  \"script\"");
+
+        String message = failureOf(atRelease(OTHER, "1.4.0", "1.3.0 s1:" + "c".repeat(64)), atARelease);
+
+        assertEquals("This database is at release 1.4.0 (" + OTHER + "), migrated on 2026-12-29. This build is release 1.5.0 (" + BUILT + "), which is newer. "
+            + "Run the migration script of this build first.", message);
+    }
+
+    // M7.24-AC-12: a build that no release has, and a database whose script knows no release before it.
+    @Test
+    void whereNeitherSaysWhichIsNewerTheCheckSaysBothPossibilities() {
+        String neither = "The schema \"shop\" is not at the state of this application: the database holds the fingerprint " + OTHER + ", and this build has " + BUILT + ". " + EITHER;
+
+        assertEquals(neither, failureOf(atRelease(OTHER, "1.4.0", "1.3.0 s1:" + "c".repeat(64)), FILE));
+        assertEquals(neither, failureOf(atRelease(OTHER, "1.4.0", null), FILE.replace("\"script\"", "\"release\": \"1.5.0\",\n  \"script\"")));
+    }
+
+    // M7.24-AC-12
+    @Test
+    void theCheckReadsWhatTheDatabaseSaysAboutItsStateWithTheOneSelectOnTheMetaTable() {
+        ScriptedDatabase database = atRelease(BUILT, "1.4.0", null);
+
+        MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify();
+
+        assertEquals(Arrays.asList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), database.sent);
     }
 
     // M7.14-AC-11
@@ -358,7 +426,7 @@ class MigAceCheckTest {
         SchemaOutOfDateException finished = assertThrows(SchemaOutOfDateException.class,
             () -> MigAceCheck.forSchema(inPhase(BUILT, "finished " + BUILT, "done").connection(), "shop").fingerprintFile(older).verify());
         assertEquals("The schema \"shop\" is not at the state of this application: the database holds the fingerprint " + BUILT
-            + ", and this build has " + OTHER + ". Run the migration script of this build first.", finished.getMessage());
+            + ", and this build has " + OTHER + ". " + EITHER, finished.getMessage());
     }
 
     // M7.14-AC-09: from the mark of the phase finish on, an older release is told what is going on, and where the phase finish failed

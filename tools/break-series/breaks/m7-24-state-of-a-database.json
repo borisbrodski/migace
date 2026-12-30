@@ -141,6 +141,55 @@
             "text": "    } catch {\n        return undefined;\n    }\n}\n\n/** Resolves what the user wrote",
             "replacement": "    } catch (error) {\n        throw error;\n    }\n}\n\n/** Resolves what the user wrote",
             "command": "cd cli && npx vitest run --config vitest.both.config.ts test/revision.slow.test.ts"
+        },
+        {
+            "name": "check: a build that the database knows as older is not told so",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        if (database != null && older.containsKey(built)) {",
+            "replacement": "        if (false) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+        },
+        {
+            "name": "check: a build at a release that the database does not know as older is not called newer",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        if (database != null && olderReleases != null && releaseOfTheBuild != null) {",
+            "replacement": "        if (false) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+        },
+        {
+            "name": "check: a build that no release has is called newer",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        if (database != null && olderReleases != null && releaseOfTheBuild != null) {",
+            "replacement": "        if (database != null && olderReleases != null) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+        },
+        {
+            "name": "check: a database that names no older release makes every build newer",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        if (database != null && olderReleases != null && releaseOfTheBuild != null) {",
+            "replacement": "        if (database != null && releaseOfTheBuild != null) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+        },
+        {
+            "name": "check: the day of the migration is not said",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "? \"), migrated on \" + migratedAt.substring(0, 10) : \")\");",
+            "replacement": "? \")\" : \")\");",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+        },
+        {
+            "name": "check: the release of the database is not asked for",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "\"phase-run\", \"release\", \"migrated-at\", \"releases\");",
+            "replacement": "\"phase-run\", \"release-not\", \"migrated-at\", \"releases\");",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
+        },
+        {
+            "name": "check: a database of a build between two releases is called a release",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        boolean between = release != null && release.startsWith(\"after \");",
+            "replacement": "        boolean between = false;",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*MigAceCheckTest\""
         }
     ]
 }

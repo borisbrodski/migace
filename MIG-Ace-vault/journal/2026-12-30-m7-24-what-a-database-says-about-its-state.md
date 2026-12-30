@@ -5,7 +5,7 @@ date: 2026-12-30
 
 # M7.24, part two: what a database says about its state
 
-By the coder. Spec: [M7.24](../specs/m7-24-answers-to-the-questions-158-to-167.md), AC-09 to AC-14. **Built: AC-09, AC-10, AC-11 and AC-14,** what the script and the commands do. **Open: AC-12 and AC-13,** what the Java check says with it, the block of `status`, and the page of the host.
+By the coder. Spec: [M7.24](../specs/m7-24-answers-to-the-questions-158-to-167.md), AC-09 to AC-14. **Built: AC-09, AC-10, AC-11, AC-12 and AC-14.** **Open: AC-13,** the block of `status` and of a dry run, and the page of the host "What state is my database in".
 
 ## AC-09 The script says what it is
 
@@ -42,9 +42,25 @@ The line `releases` of the block, and the key `releases` of the meta table: ever
 
 It has `revision` and `built` beside `release`, before `format`, which ends the file. The format stays 3: the keys are new and optional, and the reader of Java takes a file with keys that it does not know. The JSON Schema of the file has them; the schema of the client contract and the committed schemas of the bookshop and of the samples were written again.
 
+## AC-12 What the check says with it
+
+`MigAceCheck` reads three more keys with its one `select` on the meta table: `release`, `migrated-at` and `releases`. Where the database is at another state than the build, it now says one of three things:
+
+| When | Message |
+|---|---|
+| The fingerprint of this build is among the releases that the database knows as older | "This database is at release 1.5.0 (s1:…), migrated on 2026-12-29. This build is release 1.4.0 (s1:…), which is older. Start release 1.5.0 or a later one." |
+| The database names its release and the releases before it, this build is at a release, and it is not among them | "This database is at release 1.4.0 (s1:…), migrated on 2026-12-29. This build is release 1.5.0 (s1:…), which is newer. Run the migration script of this build first." |
+| Otherwise | "The schema … is not at the state of this application: the database holds the fingerprint …, and this build has …. Which of the two is the newer one, they do not say. If this build is newer, run its migration script first. If the database is newer, start the build that it was migrated with, or a later one." |
+
+- **A database that a build between two releases left** is "at a build after release 1.4.0 (s1:…)", and the older build is told to start "the build that this database was migrated with or a later one".
+- **Where the check cannot tell:** a database of a ledger before format 5; a database whose script knew no release before it; and a build that no release has and that the database does not know as older, which may be newer or may be an older build between two releases.
+- **"Newer" is a conclusion, not a proof.** A build at a release that the database's script does not list among the releases before it came after that script, unless it is of another line of releases, such as a hotfix of an older line that the newer line never took. The message still says the right thing to do for it only if the script of this build can run on that database, which the script itself decides when it runs. The review may want the cautious third message there too.
+- The old sentence "Run the migration script of this build first." for this case is gone from the pages and the tests that quoted it: the sample, the rolling upgrade of the sample, the tests on a cluster, the server test of the Java runner, and four pages.
+- Tests: six in `MigAceCheckTest`; the rolling upgrade of the sample on a real PostgreSQL now sees the first message, with both builds named.
+
 ## Tests and breaks
 
 - `migql/test/script/fingerprint.test.ts` (nine new), `cli/test/compile.test.ts` (two new, nine with the new keys), `cli/test/revision.slow.test.ts` (two, with a real git repository).
 - Run here: the fast stages of MigQL (2,915), the command package (708) and the tools (431), the slow stage of the command package (667), the whole server stage as a dry run on PostgreSQL 14 (131), the scenarios of a mistake in both stages, the acceptance tests, `./gradlew check` of the Java runner.
 - The server test that holds `psql` against the two runners compared the meta tables value for value; it leaves the second of `migrated-at` out now.
-- Deliberate breaks: `m7-24-state-of-a-database.json`, twenty-two, all noticed. Nine entries of older files had lost their text and are repaired.
+- Deliberate breaks: `m7-24-state-of-a-database.json`, twenty-nine, all noticed. Nine entries of older files had lost their text and are repaired.

@@ -333,7 +333,7 @@ public class SchemaCheck {
 The check reads the fingerprint file that your build packed, and compares its fingerprint with the one the database holds. If someone starts version 1.3.0 of the bookshop against a database that is still on 1.1.0, the application stops with a clear message instead of failing later with a confusing SQL error:
 
 ```text
-The schema "public" is not at the state of this application: the database holds the fingerprint s1:0ea33837…4c9ca26d, and this build has s1:3799a055…b222b4e1. Run the migration script of this build first.
+This database is at release 1.1.0 (s1:0ea33837…4c9ca26d), migrated on 2026-06-12. This build is release 1.3.0 (s1:3799a055…b222b4e1), which is newer. Run the migration script of this build first.
 ```
 
 | What the check finds | What it throws |

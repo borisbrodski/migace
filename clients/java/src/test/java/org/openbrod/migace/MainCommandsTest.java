@@ -519,7 +519,7 @@ class MainCommandsTest {
         assertTrue(printed().contains("is up to date: " + fingerprint), printed());
         // Nothing asks before a check, and nothing of the script is sent: the one statement is the question of the check.
         assertEquals(Collections.emptyList(), asked);
-        assertEquals(Collections.singletonList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), driver.database.sent);
+        assertEquals(Collections.singletonList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), driver.database.sent);
     }
 
     // M9.6-AC-10
@@ -691,7 +691,7 @@ class MainCommandsTest {
             "  20261201-0900-book-copies, part drop-old",
             ""), printed());
         // M7.21-AC-29: nothing but the question of the check and the script as a dry run was sent, and nobody was asked.
-        assertEquals(Arrays.asList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')",
+        assertEquals(Arrays.asList("select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')",
             "select set_config('migace.schema', 'shop', false)", "select set_config('migace.dry_run', 'yes', false)", "select set_config('migace.parameters', 'schema,dry_run', false)", OF_THE_SCRIPT),
             driver.database.sent);
         assertEquals(Collections.emptyList(), asked);

@@ -190,7 +190,8 @@ describe('A rolling upgrade of the sample in a cluster', () => {
             return log.includes(next.fingerprint) && log.includes(old.fingerprint) || log.slice(-2000);
         });
 
-        expect(log).toContain(`the database holds the fingerprint ${next.fingerprint}, and this build has ${old.fingerprint}`);
+        expect(log).toContain(`This database is at a build after release ${FIRST_RELEASE} (${next.fingerprint})`);
+        expect(log).toContain(`This build is release ${FIRST_RELEASE} (${old.fingerprint}), which is older.`);
         expect(namespace.kubectl('get', 'deployment', 'late', '-o', 'jsonpath={.status.readyReplicas}')).toBe('');
         namespace.kubectl('delete', 'deployment', 'late');
     });

@@ -128,10 +128,12 @@ describe.runIf(process.platform === 'linux')('The rolling upgrade of the Spring 
             await old.stop();
         }
 
-        // After the phase finish a pod of the first release does not start, and its log names the two fingerprints.
+        // After the phase finish a pod of the first release does not start, and its log names the two builds with their fingerprints.
         const refused = await runApplication(oldJar, address, CHECK);
         expect(refused.code).not.toBe(0);
-        expect(refused.log).toContain(`the database holds the fingerprint ${newFingerprint}, and this build has ${oldFingerprint}`);
+        // M7.24-AC-12: the database knows the first release as an older one, so the message says which of the two is behind.
+        expect(refused.log).toMatch(new RegExp(`This database is at a build after release ${RELEASED} \\(${newFingerprint}\\), migrated on \\d{4}-\\d\\d-\\d\\d\\. `
+            + `This build is release ${RELEASED} \\(${oldFingerprint}\\), which is older\\. Start the build that this database was migrated with or a later one\\.`));
         const after = await startApplication(newJar, address, CHECK);
         await after.stop();
     });

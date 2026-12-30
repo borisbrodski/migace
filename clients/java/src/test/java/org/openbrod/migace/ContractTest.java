@@ -170,7 +170,7 @@ class ContractTest {
 
         assertEquals(expected.path("outcome").asText(), outcome);
         if (outcome.equals("success")) {
-            sent.add("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')");
+            sent.add("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')");
         }
         assertEquals(sent, database.sent);
     }

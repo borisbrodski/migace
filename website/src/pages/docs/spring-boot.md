@@ -207,7 +207,7 @@ In a cluster the simpler way is not to migrate in the application at all: the in
 | The refusal | The JAR of the next state with `bookshop.database=check` does not start on a database of the state before. Its log has the reason, first as one line of the level `ERROR` from `org.openbrod.migace.MigAceCheck`, and again at the end of the stack trace of the start that failed: |
 
 ```text
-SchemaOutOfDateException: The schema of the connection is not at the state of this application: the database holds the fingerprint s1:2bf9d235…2691ca353, and this build has s1:2a2c3484…8fee0d33b. Run the migration script of this build first.
+SchemaOutOfDateException: The schema of the connection is not at the state of this application: the database holds the fingerprint s1:2bf9d235…2691ca353, and this build has s1:2a2c3484…8fee0d33b. Which of the two is the newer one, they do not say. If this build is newer, run its migration script first. If the database is newer, start the build that it was migrated with, or a later one.
 ```
 
 There is a second sample without Gradle and without a framework, `samples/plain-java/`, a book stall with one table: `npx migace compile` writes the script, the runner sends it from a shell script, and a `main` method checks the schema with the small library `migace-check`.

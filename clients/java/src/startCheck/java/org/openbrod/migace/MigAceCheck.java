@@ -39,7 +39,7 @@ public final class MigAceCheck {
     private static final System.Logger LOG = System.getLogger(MigAceCheck.class.getName());
 
     /** The keys of the meta table that the check reads. */
-    private static final java.util.List<String> KEYS = java.util.Arrays.asList("fingerprint", "run", "phase", "phase-run");
+    private static final java.util.List<String> KEYS = java.util.Arrays.asList("fingerprint", "run", "phase", "phase-run", "release", "migrated-at", "releases");
 
     private final DataSource dataSource;
     private final Connection connection;
@@ -193,7 +193,7 @@ public final class MigAceCheck {
         while (true) {
             Held held = held(table);
             try {
-                judge(file.fingerprint, held);
+                judge(file.fingerprint, file.releaseOf(file.fingerprint), held);
                 break;
             } catch (SchemaOutOfDateException e) {
                 if (!e.runHasNotEnded() || !waits) {
@@ -522,7 +522,7 @@ public final class MigAceCheck {
      * instances go on; from the mark {@code finishing} on it is that of the new release. The state of a run of one
      * phase is under {@code phase-run}.
      */
-    private void judge(String built, Held asked) {
+    private void judge(String built, String releaseOfTheBuild, Held asked) {
         String[] held = asked.values;
         String fingerprint = held[0];
         String run = held[1] == null ? "" : held[1];
@@ -584,8 +584,37 @@ public final class MigAceCheck {
             throw new SchemaOutOfDateException("The schema " + name() + " holds no fingerprint: no run of a migration script has ended there without a failure. "
                 + "Run the migration script of this build first.");
         }
-        throw new SchemaOutOfDateException("The schema " + name() + " is not at the state of this application: the database holds the fingerprint " + fingerprint
-            + ", and this build has " + built + ". Run the migration script of this build first.");
+        throw new SchemaOutOfDateException(anotherState(fingerprint, held[4], held[5], held[6], built, releaseOfTheBuild));
+    }
+
+    /**
+     * What to say of a database that is at another state than this build. Since the ledger format 5 a database says
+     * which release it is at and which releases its script knows as older, so the check can often tell which of the
+     * two is behind. Where it cannot, it says both possibilities. A release is named with its fingerprint, never alone.
+     */
+    private String anotherState(String fingerprint, String release, String migratedAt, String olderReleases, String built, String releaseOfTheBuild) {
+        java.util.Map<String, String> older = new java.util.LinkedHashMap<>();
+        for (String each : olderReleases == null ? new String[0] : olderReleases.split(", ")) {
+            int space = each.lastIndexOf(' ');
+            if (space > 0) {
+                older.put(each.substring(space + 1), each.substring(0, space));
+            }
+        }
+        boolean between = release != null && release.startsWith("after ");
+        String database = release == null ? null
+            : (between ? "This database is at a build after release " + release.substring("after ".length()) : "This database is at release " + release)
+                + " (" + fingerprint + (migratedAt != null && migratedAt.length() >= 10 ? "), migrated on " + migratedAt.substring(0, 10) : ")");
+        if (database != null && older.containsKey(built)) {
+            return database + ". This build is release " + older.get(built) + " (" + built
+                + (between ? "), which is older. Start the build that this database was migrated with or a later one." : "), which is older. Start release " + release + " or a later one.");
+        }
+        // A build at a release that the script of the database does not know as older came after it.
+        if (database != null && olderReleases != null && releaseOfTheBuild != null) {
+            return database + ". This build is release " + releaseOfTheBuild + " (" + built + "), which is newer. Run the migration script of this build first.";
+        }
+        return "The schema " + name() + " is not at the state of this application: the database holds the fingerprint " + fingerprint
+            + ", and this build has " + built + ". Which of the two is the newer one, they do not say. "
+            + "If this build is newer, run its migration script first. If the database is newer, start the build that it was migrated with, or a later one.";
     }
 
     /** A mark says that a run is going on, and nobody holds the lock of the run: the run is over, and it could not say so. */

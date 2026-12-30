@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class StartMigrationTest {
 
     private static final String BUILT = MigAceCheckTest.BUILT;
-    private static final String SELECT = "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')";
+    private static final String SELECT = "select key, value from \"shop\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')";
 
     private static ScriptedDatabase.Answer rows(Object... values) {
         ScriptedDatabase.Answer answer = new ScriptedDatabase.Answer();
@@ -325,7 +325,7 @@ class StartMigrationTest {
 
         MigAce.forSchema(database.connection()).migrateIfRequired();
 
-        assertEquals(Arrays.asList("select 'stored'", "select 'cleaned up'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
+        assertEquals(Arrays.asList("select 'stored'", "select 'cleaned up'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), database.sent);
     }
 
     // M9.2-AC-08
@@ -424,7 +424,7 @@ class StartMigrationTest {
 
         MigAce.forSchema(database.connection()).migrateStart();
 
-        assertEquals("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')", database.sent.get(database.sent.size() - 1));
+        assertEquals("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')", database.sent.get(database.sent.size() - 1));
     }
 
     // M9.2-AC-07
@@ -434,7 +434,7 @@ class StartMigrationTest {
 
         MigAce.forSchema(database.connection()).resource(StartMigrationTest.class.getClassLoader(), "migace/checked-script.sql").migrateIfRequired();
 
-        assertEquals(Arrays.asList("select 'stored'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run')"), database.sent);
+        assertEquals(Arrays.asList("select 'stored'", "select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), database.sent);
     }
 
     // M9.2-AC-07
