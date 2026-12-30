@@ -28,7 +28,7 @@ afterAll(() => {
         }
     }
 });
-const LEFT_OUT = new Set(['build', '.gradle', 'first-state', 'out', 'lib', 'node_modules']);
+const LEFT_OUT = new Set(['build', '.gradle', 'next-state', 'out', 'lib', 'node_modules']);
 
 /**
  * A copy of a sample in a folder outside the repository, as a stranger has it: nothing of MIG-Ace is near it.
@@ -43,13 +43,9 @@ export function sampleCopy(name: string, change: (folder: string) => void = () =
     return folder;
 }
 
-/** Puts the files of the first state of a sample over a copy of it, and takes the snippets away that came later. */
-export function firstState(name: string): (folder: string) => void {
-    return folder => {
-        fs.cpSync(path.join(ROOT, 'samples', name, 'first-state', 'src'), path.join(folder, 'src'), { recursive: true });
-        const migrations = path.join(folder, 'src/main/migace/migrations');
-        fs.readdirSync(migrations).forEach(file => fs.rmSync(path.join(migrations, file)));
-    };
+/** Puts the files of the next state of a sample over a copy of it: the changed classes, the schema file, and the snippet that came with them. */
+export function nextState(name: string): (folder: string) => void {
+    return folder => fs.cpSync(path.join(ROOT, 'samples', name, 'next-state', 'src'), path.join(folder, 'src'), { recursive: true });
 }
 
 /** Runs Gradle in a sample with its own wrapper. MIG-Ace comes from the staging folder, by coordinates and version. */

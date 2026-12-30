@@ -14,12 +14,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class BookController {
 
     /** A book as a request sends it and as an answer shows it. */
-    public record BookData(Long id, String title, String author, int priceCents) {
+    public record BookData(Long id, String title, String author, int priceCents, int stock, String language) {
     }
 
-    private final BookRepository books;
+    private final Books books;
 
-    public BookController(BookRepository books) {
+    public BookController(Books books) {
         this.books = books;
     }
 
@@ -31,10 +31,10 @@ public class BookController {
     @PostMapping("/books")
     @ResponseStatus(HttpStatus.CREATED)
     public BookData add(@RequestBody BookData book) {
-        return dataOf(books.save(new Book(book.title(), book.author(), book.priceCents())));
+        return dataOf(books.save(new Book(book.title(), book.author(), book.priceCents(), book.stock(), book.language())));
     }
 
     private static BookData dataOf(Book book) {
-        return new BookData(book.getId(), book.getTitle(), book.getAuthor(), book.getPriceCents());
+        return new BookData(book.getId(), book.getTitle(), book.getAuthor(), book.getPriceCents(), book.getStock(), book.getLanguage());
     }
 }

@@ -94,3 +94,53 @@ The criterion allows to leave them out if they are unreliable, and they are. The
 ### Tests
 
 `migql/test/lsp/native-keywords.test.ts`, `migql/test/lsp/native-completion.test.ts`. Deliberate breaks: `m7-25-native-keywords.json`, thirteen, all noticed; one was not noticed at first, because the test of the order looked at a place where the grammar's own order is the alphabet.
+
+## AC-07 The sample is the bookshop (30 December)
+
+### The decision that was needed
+
+The sample had a story of its own: version 1.0.0, and 1.1.0 in which a book gets a language. Three sets of tests live on that story: the upgrade of the sample, the rolling upgrade, and the cluster. The coder proposed to the owner on 29 December, in the chat: the sample itself becomes the bookshop exactly, and a folder `next-state/` holds the next version, the book with a language. The owner answered "continue implementation" and named no other way, so it is built so. The other way, the releases of the bookshop as versions of the application, would need the entity classes of every release.
+
+### What is built
+
+- **The project of the sample is `examples/bookshop`, file for file**, without its README: the snippets, the release files 1.1.0 to 1.2.1, the baseline 1.0.0 with its rows, and `schema/` with the views, the trigger with its function, the procedure and the first rows. One file differs: `schema/101-generated.sql` is written by Hibernate. `tools/samples/samples.test.ts` holds the copy.
+- **Six entities** give the six tables. What it took to make Hibernate write the schema of the bookshop:
+
+| In the bookshop | In the entity |
+|---|---|
+| one sequence `bookshop_seq`, in steps of 50 | a class `Keyed` that every entity with a generated key extends, with `@SequenceGenerator` |
+| `order_status` with keys that the rows bring | an `@Id` without a generator |
+| `timestamp` without a number of digits | `columnDefinition = "timestamp"`; Hibernate writes `timestamp(6)` otherwise, and the comparison sees the difference |
+| a foreign key without a name (`references customer`) | the name that PostgreSQL gives it, `orders_customer_id_fkey` |
+| `ck_book_price`, `uq_order_status_code` | `@Table(check = …)`, `@Table(uniqueConstraints = …)` |
+| `check (stars between 1 and 5)` on the column | `@Column(check = @CheckConstraint(…))`, without a name: PostgreSQL names it `review_stars_check` in both |
+
+- **The proof that the two are one schema** is the build of the sample: `mig test` migrates the baseline of the bookshop with the snippets of the bookshop and compares the result with `schema/`, in which the tables are Hibernate's. It says `1.0.0 migrated: 10 snippets, 22 parts` and `compared: A = B`. The order of columns differs (Hibernate sorts them by name), which the comparison does not count. The test of the sample holds both lines.
+- **An address to read and one to add for every table:** `/customers`, `/books`, `/order-statuses`, `/orders`, `/order-items`, `/reviews`, each with `GET …/{id}` and `POST`. A row names another row by its key (`customerId`); a key that no row has is the answer 400. The total of an order is never sent by the application: the trigger of the bookshop writes it.
+- **`next-state/`** holds four files: `Book.java` and `BookController.java` with the language, the schema file of Hibernate with the column, and the snippet `book-language`. The tests lay them over a copy of the sample.
+- **The plain Java sample** is the book stall now (`bookstall`), with its one table.
+
+### The tests
+
+- `tests/samples/spring-boot.test.ts`: every table is written and read on a real PostgreSQL, and the total of the order is what the trigger wrote; the JAR starts on a database that the script of `examples/bookshop` installed, and on one that this script upgraded from the baseline with its rows, runs no part there, and reads and writes; the upgrade and the refusal run from the sample to its next state.
+- `tests/samples/rolling.ts`: the first state is the sample with rolling upgrades switched on in a copy: the release files of before get `ha-relevant: false`, what the sample has today is released as 1.3.0, and that is the HA baseline. The second state is the next state. The cluster tests take the name of the release from there.
+- `tests/samples/runner-download.test.ts` makes a project of its own from the schema of the sample, without its history, so the pages of the host keep their releases 1.0.0 and 1.1.0.
+- Run here: the tests of the samples on PostgreSQL 14 (Spring Boot 11, rolling 3, download 6, plain Java 1, all passed), and the cluster tests on the Kubernetes in Docker (`npm run test:cluster:docker`: 33 passed in 16 minutes, and nothing of the run was left in Docker).
+
+### Found on the way
+
+- **The baseline of the bookshop leaves its sequence at 1** while its rows have the keys 1 to 5. The tools do not mind. An application that takes its keys from the sequence would collide with the rows. The test that starts the sample on the upgraded baseline sets the sequence behind the rows first, as a shop with an application would have it. Whether the baseline should do that itself is the review's to say; the dump is made by `tools/bookshop-baseline/`.
+- **A request without a number:** the JSON reader of Spring Boot 4 refuses a request that leaves out a field of a plain `int`. The fields that a request leaves out (the total, the price of an item) are `Long` and `Integer` in the records.
+- **A time loses digits:** Java has nine digits for the second and PostgreSQL six, so a row that is read again was not the row that was answered. The entities cut the time to six digits.
+- **A test of `tools/` read two jobs as one.** The test of the samples job cut the workflow from `samples:` to `node-download:`, and the job `vscode` came between them later. A deliberate break (the samples on Linux only) was not noticed; the test reads one job now.
+
+### The findings that these criteria came from
+
+M7.27-AC-04. The coder reads nothing in `test-findings/`; these are the file names.
+
+| Criterion | Finding |
+|---|---|
+| AC-01 | `test-findings/2026-12-28-baseline-hangs-from-453-tables.md` |
+| AC-05 | `test-findings/2026-12-29-npx-mig-runs-another-package.md` |
+| AC-06 | `test-findings/2026-12-29-rename-todo-not-in-the-manual.md` |
+| AC-07 | `test-findings/2026-12-29-sample-does-not-fit-the-bookshop.md` |

@@ -1,0 +1,23 @@
+migration: 20260302-0900-customer-loyalty
+uid: 01JF2A6QW3ZK8M4T7R9B5X0C1D
+doc: Every customer gets a loyalty level
+
+parts:
+  - add-column:
+      doc: Adds the column loyalty_level, empty.
+      do: alter table customer add column loyalty_level varchar(10)
+
+  - fill-existing:
+      doc: Gives every customer the level BRONZE.
+      do: update customer set loyalty_level = 'BRONZE'
+
+  - make-mandatory:
+      doc: Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.
+      column-set-not-null: { table: customer, column: loyalty_level }
+
+testdata:
+  - table: customer
+    fill: all
+    row: { loyalty_level: 'GOLD' }
+  - table: customer
+    fill: required

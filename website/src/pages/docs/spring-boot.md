@@ -29,7 +29,9 @@ The [Gradle plugin](/docs/gradle-plugin/) proves the migrations when you run `./
     implementation("org.openbrod.migace:migace-runner:${property("migaceVersion")}")
 ```
 
-The MIG-Ace project is in `src/main/migace/`: the desired schema in `schema/`, the snippets in `migrations/`, and a baseline of release 1.0.0 with rows in `baselines/`.
+The MIG-Ace project is in `src/main/migace/`: the desired schema in `schema/`, the snippets in `migrations/`, the release files in `releases/`, and a baseline of release 1.0.0 with rows in `baselines/`.
+
+The sample is the bookshop of the other pages. Its project is the one of `examples/bookshop`, file for file, with one difference: the tables in `schema/101-generated.sql` are written by Hibernate here. Its six entities are the six tables of the bookshop (customers, books, orders, order items, order statuses, reviews), and each table has an address that reads a row and one that adds a row. The views, the trigger with its function, the procedure and the first rows of a new database are in the other files of `schema/`, written by hand: Hibernate knows nothing of them. The build proves that the two fit, because the proof migrates the baseline of the bookshop with the snippets of the bookshop and compares the result with what Hibernate wrote. So the application starts on a database that the script of `examples/bookshop` installed or upgraded.
 
 ## Hibernate writes the desired schema
 
@@ -48,8 +50,11 @@ Nobody writes the tables of the bookshop by hand. Hibernate knows what it expect
             .build();
         try {
             Metadata metadata = new MetadataSources(registry)
-                .addAnnotatedClass(Book.class)
                 .addAnnotatedClass(Customer.class)
+                .addAnnotatedClass(Book.class)
+                .addAnnotatedClass(OrderStatus.class)
+                .addAnnotatedClass(Order.class)
+                .addAnnotatedClass(OrderItem.class)
                 .addAnnotatedClass(Review.class)
                 .buildMetadata();
             // The settings of JPA for a script of the schema: the statements that create it, into the file, and nothing to a database.
@@ -96,26 +101,26 @@ A test of the sample compares the committed file with what Hibernate writes now.
 
 ## A change of an entity
 
-Version 1.1.0 of the sample gave a book a language:
+The folder `next-state/` of the sample holds its next version, in which a book has a language. It has the four files that change:
 
-<!-- from samples/spring-boot-bookshop/src/main/java/shop/Book.java -->
+<!-- from samples/spring-boot-bookshop/next-state/src/main/java/shop/Book.java -->
 ```java
-    // New in 1.1.0 of the sample. The snippet in src/main/migace/migrations/ adds the column to a database of 1.0.0.
+    // New in the next state of the sample. The snippet in src/main/migace/migrations/ adds the column to a database of the state before.
     @Column(name = "language", length = 2)
     private String language;
 ```
 
-Three commands followed:
+Three commands made the other three:
 
 ```text
 $ ./gradlew generateSchema     # Hibernate writes the schema file again, now with the column
 $ ./gradlew migMake            # MIG-Ace writes the snippet for the difference
-$ ./gradlew check              # the proof: a database of 1.0.0 with rows is migrated and compared
+$ ./gradlew check              # the proof: the baseline with its rows is migrated and compared
 ```
 
 `migMake` wrote this snippet. It was not edited:
 
-<!-- from samples/spring-boot-bookshop/src/main/migace/migrations/20261222-1051-book-language.migql.yaml -->
+<!-- from samples/spring-boot-bookshop/next-state/src/main/migace/migrations/20261222-1051-book-language.migql.yaml -->
 ```yaml
 migration: 20261222-1051-book-language
 uid: 01MAEJJMDS3E0Z655AVWFCK3AC
@@ -188,11 +193,13 @@ So two checks agree at every start: MIG-Ace has proven in the build that its scr
 |---|---|
 | The build | `./gradlew build` proves the migrations and puts the script into the JAR. MIG-Ace comes by coordinates and version only. |
 | An empty database | The JAR starts, installs the schema, and a request writes and reads a book. |
-| The upgrade | The JAR of 1.0.0 writes a book. The JAR of 1.1.0 starts on the same database, adds the column, and the book is still there. |
-| The refusal | The JAR of 1.1.0 with `bookshop.database=check` does not start on a database of 1.0.0. Its log has the reason, first as one line of the level `ERROR` from `org.openbrod.migace.MigAceCheck`, and again at the end of the stack trace of the start that failed: |
+| Every table | A request adds a row to each of the six tables and reads it again, and the trigger of the bookshop writes the total of the order. |
+| A database of the bookshop | The script of `examples/bookshop` installs one database and upgrades another from the baseline with its rows. The JAR starts on both, runs no part, and reads and writes. |
+| The upgrade | The JAR of the sample writes a book. The JAR of its next state starts on the same database, adds the column, and the book is still there. |
+| The refusal | The JAR of the next state with `bookshop.database=check` does not start on a database of the state before. Its log has the reason, first as one line of the level `ERROR` from `org.openbrod.migace.MigAceCheck`, and again at the end of the stack trace of the start that failed: |
 
 ```text
 SchemaOutOfDateException: The schema of the connection is not at the state of this application: the database holds the fingerprint s1:2bf9d235…2691ca353, and this build has s1:2a2c3484…8fee0d33b. Run the migration script of this build first.
 ```
 
-There is a second sample without Gradle and without a framework, `samples/plain-java/`: `npx migace compile` writes the script, the runner sends it from a shell script, and a `main` method checks the schema with the small library `migace-check`.
+There is a second sample without Gradle and without a framework, `samples/plain-java/`, a book stall with one table: `npx migace compile` writes the script, the runner sends it from a shell script, and a `main` method checks the schema with the small library `migace-check`.

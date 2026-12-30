@@ -34,8 +34,11 @@ public final class GenerateSchema {
             .build();
         try {
             Metadata metadata = new MetadataSources(registry)
-                .addAnnotatedClass(Book.class)
                 .addAnnotatedClass(Customer.class)
+                .addAnnotatedClass(Book.class)
+                .addAnnotatedClass(OrderStatus.class)
+                .addAnnotatedClass(Order.class)
+                .addAnnotatedClass(OrderItem.class)
                 .addAnnotatedClass(Review.class)
                 .buildMetadata();
             // The settings of JPA for a script of the schema: the statements that create it, into the file, and nothing to a database.

@@ -1,4 +1,6 @@
-# The bookshop in plain Java
+# The book stall in plain Java
+
+A stall with one table of books: much smaller than the shop of `examples/bookshop`, which the Spring Boot sample next to it is.
 
 MIG-Ace without a build tool and without a framework: a `main` method, the PostgreSQL driver, and two small scripts.
 
@@ -27,8 +29,8 @@ The runner is for the step that migrates, the check for the application. The app
 
 ```sh
 npm install
-./migrate.sh jdbc:postgresql://localhost:5432/bookshop bookshop_owner --install
-./run.sh jdbc:postgresql://localhost:5432/bookshop bookshop_app
+./migrate.sh jdbc:postgresql://localhost:5432/bookstall bookstall_owner --install
+./run.sh jdbc:postgresql://localhost:5432/bookstall bookstall_app
 ```
 
 `migrate.sh` with `--install` installs the schema into an empty database. Without it a run on an empty database stops and changes nothing; leave it out for every later run. `run.sh` on a database that was not migrated ends with the message of the check:

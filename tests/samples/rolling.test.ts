@@ -3,10 +3,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { startTemporaryServer, type TemporaryServer } from '@openbrod/migace-postgresql';
-import { built, first, packed, PROJECT, second } from './rolling.js';
+import { built, first, FIRST_RELEASE, packed, PROJECT, second } from './rolling.js';
 import { applicationJar, type DatabaseAddress, entriesOf, runApplication, startApplication } from './support.js';
 
-const BOOK = { title: 'The Trial', author: 'Franz Kafka', priceCents: 1290 };
+const BOOK = { title: 'The Trial', author: 'Franz Kafka', priceCents: 1290, stock: 3 };
+/** The release of the first state, as a pattern reads it. */
+const RELEASED = FIRST_RELEASE.replaceAll('.', '\\.');
 
 /**
  * The runner as a program, from the JAR of the application. A Spring Boot JAR has its libraries inside, so the
@@ -55,15 +57,15 @@ describe('The Spring Boot sample as a project with rolling upgrades', () => {
         const before = packed(first());
         const after = packed(second());
 
-        expect(built.proof).toMatch(/ha 1\.0\.0 +start: 1 snippet, 1 part; 1\.0\.0 still works +ok/);
-        expect(built.proof).toMatch(/ha 1\.0\.0 +proven from 1\.0\.0 in \d+\.\d s +ok/);
+        expect(built.proof).toMatch(new RegExp(`ha ${RELEASED} +start: 1 snippet, 1 part; ${RELEASED} still works +ok`));
+        expect(built.proof).toMatch(new RegExp(`ha ${RELEASED} +proven from ${RELEASED} in \\d+\\.\\d s +ok`));
         expect(built.proof).toContain('Proven with 1 baseline and 1 walk of a rolling upgrade.');
         // M7.17-AC-01: the first build is at its release and says so; the second is built between two releases.
-        expect(before).toMatchObject({ name: 'bookshop', release: '1.0.0', compatible: [] });
-        expect(after).toMatchObject({ name: 'bookshop', compatible: [{ release: '1.0.0', fingerprint: before.fingerprint }] });
+        expect(before).toMatchObject({ name: 'bookshop', release: FIRST_RELEASE, compatible: [] });
+        expect(after).toMatchObject({ name: 'bookshop', compatible: [{ release: FIRST_RELEASE, fingerprint: before.fingerprint }] });
         expect(after).not.toHaveProperty('release');
-        // The release file of 1.0.0 holds the fingerprint of the script that the first build ships.
-        expect(fs.readFileSync(path.join(second(), PROJECT, 'releases/1.0.0.yaml'), 'utf8')).toContain(`\nfingerprint: ${before.fingerprint}\nha-relevant: true\n`);
+        // The release file of the first state holds the fingerprint of the script that the first build ships.
+        expect(fs.readFileSync(path.join(second(), PROJECT, `releases/${FIRST_RELEASE}.yaml`), 'utf8')).toContain(`\nfingerprint: ${before.fingerprint}\nha-relevant: true\n`);
         expect(entriesOf(applicationJar(second()))).toContain('META-INF/migace/migration-script-pg.json');
     });
 });

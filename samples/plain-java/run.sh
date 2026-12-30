@@ -1,6 +1,6 @@
 #!/bin/sh
 # Compiles and starts the application. It refuses to work on a database that is not at the state of the script.
-# Usage: ./run.sh <jdbc url> <user>     The password is read from BOOKSHOP_DB_PASSWORD.
+# Usage: ./run.sh <jdbc url> <user>     The password is read from BOOKSTALL_DB_PASSWORD.
 set -e
 cd "$(dirname "$0")"
 

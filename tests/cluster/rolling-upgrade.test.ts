@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { first, packed, second } from '../samples/rolling.js';
+import { first, FIRST_RELEASE, packed, second } from '../samples/rolling.js';
 import { applicationJar, gradle } from '../samples/support.js';
 import { chart, CLIENT, eventually, image, MARKS_ENV, Namespace, workload } from './cluster.js';
 
@@ -123,7 +123,7 @@ describe('A rolling upgrade of the sample in a cluster', () => {
         expect(refused.completed).toBe(false);
         expect(refused.log).toContain('The phase finish does not go on, and its mark is taken back');
         // M7.17-AC-01: the release with its fingerprint, where the fingerprint file of the run names the release.
-        expect(refused.log).toContain(`${namespace.name}/${straggler}  1.0.0 (${old.fingerprint})  running`);
+        expect(refused.log).toContain(`${namespace.name}/${straggler}  ${FIRST_RELEASE} (${old.fingerprint})  running`);
         expect(refused.log).toContain(`${namespace.name}/${namespace.pods('app=unmarked')[0]}  no annotation migace.openbrod.org/fingerprint`);
         expect(refused.log).toContain('The pod template of the deployment');
         expect(refused.log).not.toContain(namespace.pods('app=reports')[0]);
@@ -135,7 +135,7 @@ describe('A rolling upgrade of the sample in a cluster', () => {
         await eventually('the pod without a mark is gone', 120, () => namespace.pods('app=unmarked').length === 0);
         const again = await finish('finish-with-one-old-pod');
         expect(again.completed).toBe(false);
-        expect(again.log).toContain(`${namespace.name}/${namespace.pods('app=straggler')[0]}  1.0.0 (${old.fingerprint})`);
+        expect(again.log).toContain(`${namespace.name}/${namespace.pods('app=straggler')[0]}  ${FIRST_RELEASE} (${old.fingerprint})`);
         expect(again.log).not.toContain('no annotation');
     });
 

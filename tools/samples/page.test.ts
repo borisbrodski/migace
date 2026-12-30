@@ -36,7 +36,7 @@ describe('The website page With Spring Boot', () => {
 
         expect(files).toContain('src/main/java/shop/DatabaseAtStart.java');
         expect(files).toContain('src/main/java/shop/GenerateSchema.java');
-        expect(files.some(file => /^src\/main\/migace\/migrations\/.*\.migql\.yaml$/.test(file))).toBe(true);
+        expect(files.some(file => /^next-state\/src\/main\/migace\/migrations\/.*\.migql\.yaml$/.test(file))).toBe(true);
         expect(page).toContain('MigAce.forSchema(dataSource).migrateIfRequired();');
     });
 

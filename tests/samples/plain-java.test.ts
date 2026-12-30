@@ -61,7 +61,7 @@ describe.runIf(process.platform === 'linux')('The plain Java sample on a real Po
 
         const started = script('run.sh', 'plain_migrated');
         expect(started.status, started.stderr).toBe(0);
-        expect(started.stdout.trim()).toBe('The bookshop has 0 books.');
+        expect(started.stdout.trim()).toBe('The book stall has 0 books.');
 
         // A second migration sends nothing of the script.
         expect(script('migrate.sh', 'plain_migrated').stdout).toMatch(/The database is up to date: s1:[0-9a-f]{64}\./);

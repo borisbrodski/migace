@@ -68,10 +68,34 @@
       "replacement": "rootProject.name = \"spring-boot-bookshop\"\nincludeBuild(\"../../clients/gradle\")"
     },
     {
-      "name": "samples: the first state knows the language",
-      "file": "samples/spring-boot-bookshop/first-state/src/main/java/shop/Book.java",
+      "name": "samples: the sample itself knows the language",
+      "file": "samples/spring-boot-bookshop/src/main/java/shop/Book.java",
       "text": "/** A book of the shop. */",
       "replacement": "/** A book of the shop, without its language. */"
+    },
+    {
+      "name": "samples: a file of the project of the sample differs from the bookshop",
+      "file": "samples/spring-boot-bookshop/src/main/migace/schema/110-views.sql",
+      "text": "where t.total_cents >= 100000",
+      "replacement": "where t.total_cents >= 200000"
+    },
+    {
+      "name": "samples: a table of the sample has no address that writes",
+      "file": "samples/spring-boot-bookshop/src/main/java/shop/ShopController.java",
+      "text": "@PostMapping(\"/reviews\")",
+      "replacement": "@PostMapping(\"/review\")"
+    },
+    {
+      "name": "samples: a table of the bookshop is missing in the schema of Hibernate",
+      "file": "samples/spring-boot-bookshop/src/main/migace/schema/101-generated.sql",
+      "text": "create table review (",
+      "replacement": "create table reviews ("
+    },
+    {
+      "name": "samples: the plain sample is called the bookshop",
+      "file": "samples/plain-java/package.json",
+      "text": "\"plain-java-bookstall\"",
+      "replacement": "\"plain-java-bookshop\""
     },
     {
       "name": "workflow: the samples run on Linux only",

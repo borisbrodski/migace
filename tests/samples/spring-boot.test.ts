@@ -1,19 +1,24 @@
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { startTemporaryServer, type TemporaryServer } from '@openbrod/migace-postgresql';
-import { applicationJar, type DatabaseAddress, entriesOf, firstState, gradle, MAVEN_VERSION, ROOT, runApplication, sampleCopy, STAGING, startApplication, VERSION } from './support.js';
+import { findPostgresql, startTemporaryServer, type TemporaryServer } from '@openbrod/migace-postgresql';
+import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
+import { applicationJar, type DatabaseAddress, entriesOf, gradle, MAVEN_VERSION, nextState, ROOT, runApplication, sampleCopy, STAGING, startApplication, VERSION } from './support.js';
 
 const SAMPLE = 'spring-boot-bookshop';
-const BOOK = { title: 'The Trial', author: 'Franz Kafka', priceCents: 1290 };
+const BOOK = { title: 'The Trial', author: 'Franz Kafka', priceCents: 1290, stock: 3 };
 /** The first start on a new database: the application is told that it may install. */
 const INSTALL = '--bookshop.database=install';
 
-/** The builds of the two states of the sample. Each is made once, in a copy outside the repository. */
+/**
+ * The builds of the two states of the sample: the sample as it is, which is the bookshop, and its next state, in
+ * which a book has a language. Each is made once, in a copy outside the repository.
+ */
 const built: { first?: string, second?: string } = {};
 
-function second(): string {
-    built.second ??= (() => {
+function first(): string {
+    built.first ??= (() => {
         const folder = sampleCopy(SAMPLE);
         const { code, output } = gradle(folder, 'build');
         if (code !== 0) {
@@ -22,29 +27,29 @@ function second(): string {
         fs.writeFileSync(path.join(folder, 'build-output.txt'), output);
         return folder;
     })();
-    return built.second;
-}
-
-function first(): string {
-    built.first ??= (() => {
-        const folder = sampleCopy(SAMPLE, firstState(SAMPLE));
-        const { code, output } = gradle(folder, 'build');
-        if (code !== 0) {
-            throw new Error(`The build of the first state of the sample failed:\n${output}`);
-        }
-        return folder;
-    })();
     return built.first;
 }
 
-async function post(address: string, book: object): Promise<Record<string, unknown>> {
-    const answer = await fetch(`${address}/books`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(book) });
+function second(): string {
+    built.second ??= (() => {
+        const folder = sampleCopy(SAMPLE, nextState(SAMPLE));
+        const { code, output } = gradle(folder, 'build');
+        if (code !== 0) {
+            throw new Error(`The build of the next state of the sample failed:\n${output}`);
+        }
+        return folder;
+    })();
+    return built.second;
+}
+
+async function post(address: string, book: object, table = 'books'): Promise<Record<string, unknown>> {
+    const answer = await fetch(`${address}/${table}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(book) });
     expect(answer.status).toBe(201);
     return await answer.json() as Record<string, unknown>;
 }
 
-async function read(address: string, id: unknown): Promise<Record<string, unknown>> {
-    const answer = await fetch(`${address}/books/${String(id)}`);
+async function read(address: string, id: unknown, table = 'books'): Promise<Record<string, unknown>> {
+    const answer = await fetch(`${address}/${table}/${String(id)}`);
     expect(answer.status).toBe(200);
     return await answer.json() as Record<string, unknown>;
 }
@@ -58,11 +63,13 @@ test('the staging folder is filled: "npm run stage" comes before these tests, an
 describe('The Spring Boot sample, built with the staging folder as its only source of MIG-Ace', () => {
     // M9.4-AC-04
     test('its build proves the migrations and puts the script into the JAR of the application', () => {
-        const folder = second();
+        const folder = first();
         const output = fs.readFileSync(path.join(folder, 'build-output.txt'), 'utf8');
 
         expect(output).toContain('Proven with 1 baseline.');
-        expect(output).toMatch(/1\.0\.0 +migrated: 1 snippet, 1 part +ok/);
+        // M7.25-AC-07: the schema file that Hibernate wrote is what the snippets of the bookshop make of its baseline.
+        expect(output).toMatch(/1\.0\.0 +migrated: 10 snippets, 22 parts +ok/);
+        expect(output).toMatch(/1\.0\.0 +compared: A = B +ok/);
         const entries = entriesOf(applicationJar(folder));
         expect(entries).toContain('META-INF/migace/migration-script-pg.sql');
         expect(entries).toContain('META-INF/migace/migration-script-pg.json');
@@ -118,7 +125,7 @@ describe.runIf(process.platform === 'linux')('The Spring Boot sample on a real P
     // M9.4-AC-05, M9.4-AC-08
     // M7.14-AC-11, M7.14-AC-12
     test('the application does not install an empty database unless it is told to: it ends, and says how an install is allowed', async () => {
-        const refused = await runApplication(applicationJar(second()), await database());
+        const refused = await runApplication(applicationJar(first()), await database());
 
         expect(refused.code).not.toBe(0);
         expect(refused.log).toContain('is empty: it has no ledger of MIG-Ace and no table.');
@@ -126,14 +133,85 @@ describe.runIf(process.platform === 'linux')('The Spring Boot sample on a real P
     });
 
     test('the application installs an empty database at its start when it is told to, Hibernate finds the schema that it expects, and a request reads a book', async () => {
-        const application = await startApplication(applicationJar(second()), await database(), INSTALL);
+        const application = await startApplication(applicationJar(first()), await database(), INSTALL);
         try {
             expect(application.log()).toContain('Installed. Every snippet is recorded as included.');
             expect(application.log()).toMatch(/The schema of the connection is up to date: s1:[0-9a-f]{64}\./);
 
-            const added = await post(application.address, { ...BOOK, language: 'de' });
+            const added = await post(application.address, BOOK);
 
-            expect(await read(application.address, added.id)).toEqual({ id: added.id, ...BOOK, language: 'de' });
+            expect(await read(application.address, added.id)).toEqual({ id: added.id, ...BOOK });
+        } finally {
+            await application.stop();
+        }
+    });
+
+    // M7.25-AC-07
+    test('every table of the bookshop has an address that writes a row and one that reads it, and the trigger of the bookshop keeps the total of an order', async () => {
+        const application = await startApplication(applicationJar(first()), await database(), INSTALL);
+        try {
+            const { address } = application;
+            const written = async (table: string, row: Record<string, unknown>): Promise<Record<string, unknown>> => {
+                const added = await post(address, row, table);
+                expect(added, table).toMatchObject(row);
+                expect(await read(address, added.id, table), table).toEqual(added);
+                return added;
+            };
+
+            const customer = await written('customers', { name: 'Ada', email: 'ada@example.org', loyaltyLevel: 'GOLD' });
+            const book = await written('books', BOOK);
+            const status = await written('order-statuses', { id: 6, code: 'RETURNED', label: 'Returned' });
+            const order = await written('orders', { customerId: customer.id, statusId: status.id, shipBy: '2027-01-15' });
+            const item = await written('order-items', { orderId: order.id, bookId: book.id, quantity: 2 });
+            await written('reviews', { bookId: book.id, customerId: customer.id, stars: 5, text: 'Read it twice.' });
+
+            expect(item.priceCents).toBe(BOOK.priceCents);
+            // The statuses that a new database has from its first day are there, and the trigger of schema/ has written the total.
+            expect(await read(address, 1, 'order-statuses')).toEqual({ id: 1, code: 'OPEN', label: 'Open' });
+            expect((await read(address, order.id, 'orders')).totalCents).toBe(2 * BOOK.priceCents);
+            // A row that names a row which is not there is refused as a wrong request, and a key that no row has is not found.
+            const wrong = await fetch(`${address}/reviews`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bookId: 999999, customerId: customer.id, stars: 3 }) });
+            expect(wrong.status).toBe(400);
+            expect((await fetch(`${address}/customers/999999`)).status).toBe(404);
+        } finally {
+            await application.stop();
+        }
+    });
+
+    // M7.25-AC-07: the sample and examples/bookshop are one schema, so the sample serves a database of the bookshop.
+    test.each([
+        ['installed', false],
+        ['upgraded from its baseline 1.0.0, which has rows', true],
+    ])('the application starts on a database that the script of examples/bookshop %s, runs no part there, and reads and writes', async (_what, upgraded) => {
+        const address = await database();
+        const folder = temporaryFolder('migace-sample-bookshop-');
+        fs.cpSync(path.join(ROOT, 'examples/bookshop'), path.join(folder, 'bookshop'), { recursive: true });
+        const script = path.join(folder, 'migration-script-pg.sql');
+        const compiled = spawnSync(process.execPath, [path.join(ROOT, 'cli/bin/mig.mjs'), 'compile', '--output', script], { cwd: path.join(folder, 'bookshop'), encoding: 'utf8' });
+        expect(compiled.status, compiled.stderr).toBe(0);
+        const psql = (file: string, ...more: string[]): string => {
+            const ran = spawnSync(path.join(findPostgresql().bin, 'psql'), ['-X', '-q', '-h', address.host, '-p', String(address.port), '-U', address.user, '-d', address.database, '-v', 'ON_ERROR_STOP=1', '-f', file, ...more],
+                { encoding: 'utf8', env: { ...process.env, PGOPTIONS: '-c migace.parameters=schema,install -c migace.schema=public -c migace.install=yes' } });
+            expect(ran.status, ran.stderr).toBe(0);
+            return ran.stderr;
+        };
+        if (upgraded) {
+            // The dump names a setting that only a newer PostgreSQL knows: psql goes on behind it.
+            // The dump sets a limit that only PostgreSQL 17 and later know, and that no load needs.
+            const dump = path.join(folder, '1.0.0.sql');
+            fs.writeFileSync(dump, fs.readFileSync(path.join(ROOT, 'examples/bookshop/baselines/1.0.0/1.0.0.sql'), 'utf8').replace(/^SET transaction_timeout\b.*$/m, ''));
+            // The rows of the baseline were written by hand, with keys that its sequence never gave out. A shop with
+            // an application has its sequence behind its rows.
+            psql(dump, '-c', "select setval('public.bookshop_seq', 1000)");
+        }
+        expect(psql(script)).toContain(upgraded ? '20260907-1000-customer-email, part rename-mail: done' : 'Installed. Every snippet is recorded as included.');
+
+        const application = await startApplication(applicationJar(first()), address);
+        try {
+            expect(application.log()).not.toMatch(/, part [\w-]+: done/);
+            expect(await read(application.address, 4, 'order-statuses')).toEqual({ id: 4, code: 'CANCELLED', label: 'Cancelled' });
+            const added = await post(application.address, BOOK);
+            expect(await read(application.address, added.id)).toEqual({ id: added.id, ...BOOK });
         } finally {
             await application.stop();
         }

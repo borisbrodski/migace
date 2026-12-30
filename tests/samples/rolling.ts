@@ -1,36 +1,55 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { firstState, gradle, sampleCopy } from './support.js';
+import { gradle, nextState, sampleCopy } from './support.js';
 
 const SAMPLE = 'spring-boot-bookshop';
 export const PROJECT = 'src/main/migace';
-const SETTINGS = 'name: bookshop\nha:\n  enabled: true\n';
+const SETTINGS = 'dialects: [postgresql]\nname: bookshop\nha:\n  enabled: true\n';
+/** The release that the first state is, the first one that a rolling upgrade can start at. */
+export const FIRST_RELEASE = '1.3.0';
+/** The release that the second state becomes for the third. */
+const SECOND_RELEASE = '1.4.0';
 
 const failed = (what: string, output: string): never => {
     throw new Error(`${what} failed:\n${output}`);
 };
 
+/** Writes a release of a copy with Gradle, as one whose instances can still be running. */
+function release(folder: string, version: string): void {
+    // On Windows the wrapper of Gradle is started by a shell, where an argument with a space needs quotes.
+    const released = gradle(folder, 'migRelease', process.platform === 'win32' ? `--args="${version} --ha-relevant"` : `--args=${version} --ha-relevant`);
+    if (released.code !== 0) {
+        failed(`The release ${version}`, released.output);
+    }
+}
+
+/** The files of the project that the first state made: its settings and its release files. The later states take them. */
+function fromTheFirst(copy: string): void {
+    const releases = path.join(first(), PROJECT, 'releases');
+    fs.copyFileSync(path.join(first(), PROJECT, 'migace.yaml'), path.join(copy, PROJECT, 'migace.yaml'));
+    fs.readdirSync(releases).forEach(file => fs.copyFileSync(path.join(releases, file), path.join(copy, PROJECT, 'releases', file)));
+}
+
 /**
  * The sample as a project with rolling upgrades, in its two states. The sample itself has none; a copy gets them:
- * a name for its setup, `ha.enabled`, its release 1.0.0 written again as a relevant one, and that release as the
- * HA baseline. Each state is built once, with the proof of the build.
+ * a name for its setup, `ha.enabled`, its releases of before marked as releases of which no instance runs any more,
+ * what it has today released as ${FIRST_RELEASE}, a relevant release, and that release as the HA baseline. The second state
+ * is the next state of the sample. Each state is built once, with the proof of the build.
  */
 export const built: { first?: string, second?: string, third?: string, proof?: string } = {};
 
 export function first(): string {
     built.first ??= (() => {
         const folder = sampleCopy(SAMPLE, copy => {
-            firstState(SAMPLE)(copy);
+            const releases = path.join(copy, PROJECT, 'releases');
+            for (const file of fs.readdirSync(releases)) {
+                const text = fs.readFileSync(path.join(releases, file), 'utf8');
+                fs.writeFileSync(path.join(releases, file), text.replace(/^(fingerprint: .*)$/m, '$1\nha-relevant: false'));
+            }
             fs.writeFileSync(path.join(copy, PROJECT, 'migace.yaml'), SETTINGS);
-            // The release file of the sample holds the fingerprint of a script without phases. The release is written again.
-            fs.rmSync(path.join(copy, PROJECT, 'releases/1.0.0.yaml'));
         });
-        // On Windows the wrapper of Gradle is started by a shell, where an argument with a space needs quotes.
-        const released = gradle(folder, 'migRelease', process.platform === 'win32' ? '--args="1.0.0 --ha-relevant"' : '--args=1.0.0 --ha-relevant');
-        if (released.code !== 0) {
-            failed('The release of the first state', released.output);
-        }
-        fs.writeFileSync(path.join(folder, PROJECT, 'migace.yaml'), `${SETTINGS}  baseline: 1.0.0\n`);
+        release(folder, FIRST_RELEASE);
+        fs.writeFileSync(path.join(folder, PROJECT, 'migace.yaml'), `${SETTINGS}  baseline: ${FIRST_RELEASE}\n`);
         const { code, output } = gradle(folder, 'build');
         return code === 0 ? folder : failed('The build of the first state', output);
     })();
@@ -40,9 +59,8 @@ export function first(): string {
 export function second(): string {
     built.second ??= (() => {
         const folder = sampleCopy(SAMPLE, copy => {
-            for (const file of ['migace.yaml', 'releases/1.0.0.yaml']) {
-                fs.copyFileSync(path.join(first(), PROJECT, file), path.join(copy, PROJECT, file));
-            }
+            nextState(SAMPLE)(copy);
+            fromTheFirst(copy);
         });
         const { code, output } = gradle(folder, 'build');
         built.proof = output;
@@ -72,7 +90,7 @@ parts:
       do: create index ix_book_language on book (language)
   - ${THIRD.start.part}:
       doc: The shop buys for itself as this customer.
-      do: insert into customer (id, name) values (${THIRD.start.id}, 'The shop')
+      do: insert into customer (id, name, created_at, loyalty_level) values (${THIRD.start.id}, 'The shop', current_timestamp, 'BRONZE')
   - by-author:
       do: create index ix_book_author on book (author)
   - by-price:
@@ -80,7 +98,7 @@ parts:
       phase: finish
   - ${THIRD.finish.part}:
       doc: Returned books go to this customer.
-      do: insert into customer (id, name) values (${THIRD.finish.id}, 'The archive')
+      do: insert into customer (id, name, created_at, loyalty_level) values (${THIRD.finish.id}, 'The archive', current_timestamp, 'BRONZE')
       phase: finish
   - by-title:
       do: create index ix_book_title on book (title)
@@ -103,23 +121,19 @@ create index ix_book_title on book (title);
 `;
 
 /**
- * A third state, for an upgrade that fails in the middle: the second state released as 1.1.0, and one more snippet
+ * A third state, for an upgrade that fails in the middle: the second state released, and one more snippet
  * whose parts are indexes, three in each phase. The application is that of the second state.
  */
 export function third(): string {
     built.third ??= (() => {
         const folder = sampleCopy(SAMPLE, copy => {
-            for (const file of ['migace.yaml', 'releases/1.0.0.yaml']) {
-                fs.copyFileSync(path.join(first(), PROJECT, file), path.join(copy, PROJECT, file));
-            }
+            nextState(SAMPLE)(copy);
+            fromTheFirst(copy);
         });
         // The second state is released: a rolling upgrade to the third state starts at it.
-        const released = gradle(folder, 'migRelease', process.platform === 'win32' ? '--args="1.1.0 --ha-relevant"' : '--args=1.1.0 --ha-relevant');
-        if (released.code !== 0) {
-            failed('The release of the second state', released.output);
-        }
+        release(folder, SECOND_RELEASE);
         fs.writeFileSync(path.join(folder, PROJECT, `migrations/${THIRD.snippet}.migql.yaml`), THIRD_SNIPPET);
-        fs.writeFileSync(path.join(folder, PROJECT, 'schema/110-indexes.sql'), THIRD_INDEXES);
+        fs.writeFileSync(path.join(folder, PROJECT, 'schema/104-book-indexes.sql'), THIRD_INDEXES);
         const { code, output } = gradle(folder, 'build');
         return code === 0 ? folder : failed('The build of the third state', output);
     })();

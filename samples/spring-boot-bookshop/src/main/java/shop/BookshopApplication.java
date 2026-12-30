@@ -7,7 +7,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/** The bookshop: a small Spring Boot application with three entities and one address that reads and writes books. */
+/** The bookshop: a small Spring Boot application with the six tables of the bookshop as entities, and for each an address that reads a row and one that adds a row. */
 @SpringBootApplication
 public class BookshopApplication {
 

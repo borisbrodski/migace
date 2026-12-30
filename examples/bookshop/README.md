@@ -29,6 +29,10 @@ The snippets are the ones the website shows. They differ where the tool does not
 
 The dump is written by a program, so that it can be made again: `node tools/bookshop-baseline/make.mjs` after `npm run build`. It creates the ledger, runs the schema files of release 1.0.0 and the rows of `tools/bookshop-baseline/`, and writes the database with `pgDump` of PGlite. A test checks that the committed dump is what the program makes. The baseline was not made with `mig baseline` and has no rows of an LLM: its rows are the untidy ones of an old shop, written by hand.
 
+## The sample that is this bookshop
+
+`samples/spring-boot-bookshop/` is a Spring Boot application on this schema. Its project in `src/main/migace/` is a copy of this folder, file for file, in which Hibernate writes `schema/101-generated.sql` from the entities; a test fails when a file here changes and the copy does not. After a change here, copy the file there.
+
 The bookshop needs no extension. Its examples stay close to what most SQL databases have.
 
 ## How the baseline would be moved

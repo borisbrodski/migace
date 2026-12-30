@@ -15,7 +15,7 @@ import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
 const WINDOWS = process.platform === 'win32';
 const FOLDER = `migace-runner-${MAVEN_VERSION}`;
 const SAMPLE = path.join(ROOT, 'samples', 'spring-boot-bookshop');
-const SETTINGS = 'name: bookshop\nha:\n  enabled: true\n';
+const SETTINGS = 'dialects: [postgresql]\nname: bookshop\nha:\n  enabled: true\n';
 
 const folders: string[] = [];
 const temporary = (name: string) => folders[folders.push(temporaryFolder(`migace-download-${name}-`)) - 1];
@@ -91,20 +91,18 @@ describe('The download of the runner on a real PostgreSQL', () => {
         done(WINDOWS ? 'npm.cmd' : 'npm', ['install', '--no-audit', '--no-fund', path.join(STAGING, 'npm', `migace-${VERSION}.tgz`)], project);
         const mig = (...args: string[]) => done(process.execPath, [path.join(project, 'node_modules/migace/bin/mig.mjs'), ...args], migace);
         const out = temporary('scripts');
-        // The first state: the schema without the snippet of today, released as 1.0.0 in a project with rolling upgrades.
-        const later = fs.readdirSync(path.join(migace, 'migrations')).map(file => [file, fs.readFileSync(path.join(migace, 'migrations', file))] as const);
-        const schemaOfToday = temporary('schema');
-        fs.cpSync(path.join(migace, 'schema'), schemaOfToday, { recursive: true });
-        fs.cpSync(path.join(SAMPLE, 'first-state/src/main/migace/schema'), path.join(migace, 'schema'), { recursive: true });
-        later.forEach(([file]) => fs.rmSync(path.join(migace, 'migrations', file)));
+        // A shop of its own, with the schema of the sample and none of its history: its first release is 1.0.0, in a
+        // project with rolling upgrades.
+        for (const folder of ['migrations', 'releases', 'baselines']) {
+            fs.rmSync(path.join(migace, folder), { recursive: true });
+        }
+        fs.mkdirSync(path.join(migace, 'migrations'));
         fs.writeFileSync(path.join(migace, 'migace.yaml'), SETTINGS);
-        fs.rmSync(path.join(migace, 'releases/1.0.0.yaml'));
         mig('release', '1.0.0', '--ha-relevant');
         fs.writeFileSync(path.join(migace, 'migace.yaml'), `${SETTINGS}  baseline: 1.0.0\n`);
         mig('compile', '--output', path.join(out, 'first', 'migration-script-pg.sql'));
-        // The second state: the sample as it is, with its snippet.
-        fs.cpSync(schemaOfToday, path.join(migace, 'schema'), { recursive: true });
-        later.forEach(([file, text]) => fs.writeFileSync(path.join(migace, 'migrations', file), text));
+        // The second release: the next state of the sample, with its snippet.
+        fs.cpSync(path.join(SAMPLE, 'next-state/src/main/migace'), migace, { recursive: true });
         mig('release', '1.1.0', '--ha-relevant');
         mig('compile', '--output', path.join(out, 'second', 'migration-script-pg.sql'));
         scripts = { first: path.join(out, 'first'), second: path.join(out, 'second') };

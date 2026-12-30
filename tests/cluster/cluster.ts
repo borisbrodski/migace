@@ -222,7 +222,7 @@ spec:
         - |
           old=0; new=0; errors=0
           while [ ! -f /tmp/stop ]; do
-            written=$(curl -s -m 20 -w ' status %{http_code}' -H 'content-type: application/json' -d '{"title":"The Trial","author":"Franz Kafka","priceCents":1290}' http://bookshop/books)
+            written=$(curl -s -m 20 -w ' status %{http_code}' -H 'content-type: application/json' -d '{"title":"The Trial","author":"Franz Kafka","priceCents":1290,"stock":3}' http://bookshop/books)
             code=$?
             id=$(echo "$written" | sed -n 's/.*"id":\\([0-9]*\\).*/\\1/p')
             if [ -z "$id" ]; then errors=$((errors + 1)); echo "no answer to a write: curl ended with $code and got: $written"; sleep 0.2; continue; fi

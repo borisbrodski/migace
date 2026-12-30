@@ -1,20 +1,14 @@
 package shop;
 
+import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /** A book of the shop. */
 @Entity
-@Table(name = "book")
-public class Book {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+@Table(name = "book", check = @CheckConstraint(name = "ck_book_price", constraint = "price_cents >= 0"))
+public class Book extends Keyed {
 
     @Column(name = "title", nullable = false, length = 200)
     private String title;
@@ -25,22 +19,17 @@ public class Book {
     @Column(name = "price_cents", nullable = false)
     private int priceCents;
 
-    // New in 1.1.0 of the sample. The snippet in src/main/migace/migrations/ adds the column to a database of 1.0.0.
-    @Column(name = "language", length = 2)
-    private String language;
+    @Column(name = "stock", nullable = false)
+    private int stock;
 
     protected Book() {
     }
 
-    public Book(String title, String author, int priceCents, String language) {
+    public Book(String title, String author, int priceCents, int stock) {
         this.title = title;
         this.author = author;
         this.priceCents = priceCents;
-        this.language = language;
-    }
-
-    public Long getId() {
-        return id;
+        this.stock = stock;
     }
 
     public String getTitle() {
@@ -55,7 +44,7 @@ public class Book {
         return priceCents;
     }
 
-    public String getLanguage() {
-        return language;
+    public int getStock() {
+        return stock;
     }
 }

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { first, packed, second, third, THIRD } from '../samples/rolling.js';
+import { first, FIRST_RELEASE, packed, second, third, THIRD } from '../samples/rolling.js';
 import { applicationJar, gradle } from '../samples/support.js';
 import { chart, CLIENT, eventually, image, MARKS_ENV, Namespace, type Said, workload } from './cluster.js';
 
@@ -298,7 +298,7 @@ describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
         expect(refused.log).toContain('The phase finish does not go on, and its mark is taken back');
         // M7.17-AC-01: the pod of the first release is listed by the name of its release, with its fingerprint. The second
         // build stands between two releases, so the head of the list names its fingerprint alone.
-        expect(refused.log).toContain(`  1.0.0 (${releases.first.fingerprint})  running`);
+        expect(refused.log).toContain(`  ${FIRST_RELEASE} (${releases.first.fingerprint})  running`);
         expect(refused.log).toContain(`do not run the migration script of this run, ${releases.second.fingerprint}:`);
 
         transcript.scenario('Finish');
@@ -328,7 +328,7 @@ describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
     test('start fails in a part in the middle: the pods of the release before go on serving and can be replaced, the new release says where it stopped, and start goes on there', async () => {
         transcript.scenario('Start fails in the middle');
         // A customer that stands in the way of the second part of the phase start.
-        typedSql(`insert into customer (id, name) values (${THIRD.start.id}, 'in the way')`);
+        typedSql(`insert into customer (id, name, created_at, loyalty_level) values (${THIRD.start.id}, 'in the way', current_timestamp, 'BRONZE')`);
         const failure = `part ${THIRD.start.part}: ${THIRD.failure}`;
 
         const client = await withClient(async () => {
@@ -401,7 +401,7 @@ describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
     // M7.14-AC-09
     test('finish fails in a part in the middle: the pods of the new release go on serving and can be replaced, a pod of the release before is refused, and finish goes on there', async () => {
         transcript.scenario('Finish fails in the middle');
-        typedSql(`insert into customer (id, name) values (${THIRD.finish.id}, 'in the way')`);
+        typedSql(`insert into customer (id, name, created_at, loyalty_level) values (${THIRD.finish.id}, 'in the way', current_timestamp, 'BRONZE')`);
 
         const client = await withClient(async () => {
             const failed = await finish('finish-third', releases.third);
