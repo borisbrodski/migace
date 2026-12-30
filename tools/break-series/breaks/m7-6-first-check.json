@@ -16,8 +16,8 @@
     {
       "name": "run: the row has no fingerprint",
       "file": "databases/postgresql/src/script.ts",
-      "text": "values (clock_timestamp(), 'running', ${FINGERPRINT_OF_RUN}) returning id into v_run;",
-      "replacement": "values (clock_timestamp(), 'running', null) returning id into v_run;"
+      "text": "    values (clock_timestamp(), 'running', ${FINGERPRINT_OF_RUN}, ${aboutOfRun('release')},",
+      "replacement": "    values (clock_timestamp(), 'running', null, ${aboutOfRun('release')},"
     },
     {
       "name": "script: no query for the launcher",

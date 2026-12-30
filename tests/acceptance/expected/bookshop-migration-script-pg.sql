@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:7dda6d292b452759c3d6a799ff28d11a20bc4cc46d4930b5d1f81cf47fc995aa
+-- @migace fingerprint s1:9470bc7a74c74b6e919dd37445cd87ee9b43a793eac8fc540c68dca18389dbf4
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -197,8 +197,8 @@ begin
     end if;
     if to_regclass(quote_ident(current_setting('migace.run_schema')) || '.mig_meta') is not null then
         select value::integer into v_format from @migace_schema@.mig_meta where key = 'format';
-        if v_format > 4 then
-            perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, 4), false);
+        if v_format > 5 then
+            perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, 5), false);
             return;
         end if;
         -- A project can switch rolling upgrades off. A database that the script with phases started and did not finish
@@ -211,9 +211,9 @@ begin
             return;
         end if;
         -- A dry run reads the ledger as it is. A run would bring it to the format of this script first.
-        if current_setting('migace.dry') = 'yes' and v_format < 4 then
+        if current_setting('migace.dry') = 'yes' and v_format < 5 then
             perform set_config('migace.dry_stop', 'yes', false);
-            perform set_config('migace.failed', format('Dry run: the ledger of this database has the format %s, and a run of this script brings it to the format 4 first. What the run would do after that, a dry run cannot say from the ledger as it is. Nothing was changed.', v_format), false);
+            perform set_config('migace.failed', format('Dry run: the ledger of this database has the format %s, and a run of this script brings it to the format 5 first. What the run would do after that, a dry run cannot say from the ledger as it is. Nothing was changed.', v_format), false);
             return;
         end if;
         -- Format 2 adds the table of the replaceable objects.
@@ -235,6 +235,12 @@ begin
         if v_format < 4 then
             alter table @migace_schema@.mig_run add column fingerprint text;
             update @migace_schema@.mig_meta set value = '4' where key = 'format';
+        end if;
+        -- Format 5 records for every run which release it was, of which revision and build, and who ran it: the table of runs is the history of the database.
+        if v_format < 5 then
+            alter table @migace_schema@.mig_run add column if not exists release text, add column if not exists revision text, add column if not exists built text,
+                add column if not exists migace text, add column if not exists db_user text;
+            update @migace_schema@.mig_meta set value = '5' where key = 'format';
         end if;
         if exists (select 1 from @migace_schema@.mig_meta where key = 'install' and value = 'started') then
             v_mode := 'install';
@@ -281,7 +287,8 @@ begin
         create table @migace_schema@.mig_meta (key text primary key, value text not null);
         create table @migace_schema@.mig_run (
             id bigint generated always as identity primary key,
-            started_at timestamptz not null, ended_at timestamptz, outcome text not null, fingerprint text);
+            started_at timestamptz not null, ended_at timestamptz, outcome text not null, fingerprint text,
+            release text, revision text, built text, migace text, db_user text);
         create table @migace_schema@.mig_snippet (uid text primary key, name text not null, state text not null, updated_at timestamptz not null);
         create table @migace_schema@.mig_part_run (
             id bigint generated always as identity primary key,
@@ -306,12 +313,13 @@ begin
     if current_setting('migace.dry') = 'yes' then
         return;
     end if;
-    insert into @migace_schema@.mig_meta (key, value) values ('format', '4') on conflict (key) do nothing;
+    insert into @migace_schema@.mig_meta (key, value) values ('format', '5') on conflict (key) do nothing;
     -- This run holds the lock of the schema, so a run that still says running is over: its session was lost or its
     -- process was stopped. The lock says whether a run is going on; the rows and the marks say where it was.
     update @migace_schema@.mig_run set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
     get diagnostics v_died = row_count;
-    insert into @migace_schema@.mig_run (started_at, outcome, fingerprint) values (clock_timestamp(), 'running', substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)')) returning id into v_run;
+    insert into @migace_schema@.mig_run (started_at, outcome, fingerprint, release, revision, built, migace, db_user)
+    values (clock_timestamp(), 'running', substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)'), nullif(substring(current_setting('migace.fingerprint') from '-- @migace release ([^\n]*)'), ''), nullif(substring(current_setting('migace.fingerprint') from '-- @migace revision ([^\n]*)'), ''), nullif(substring(current_setting('migace.fingerprint') from '-- @migace built ([^\n]*)'), ''), nullif(substring(current_setting('migace.fingerprint') from '-- @migace migace ([^\n]*)'), ''), session_user::text) returning id into v_run;
     perform set_config('migace.run', v_run::text, false);
     insert into @migace_schema@.mig_log (run_id, at, event) values (v_run, clock_timestamp(), 'run started');
     if v_died > 0 then
@@ -1462,6 +1470,11 @@ begin
     end if;
     insert into @migace_schema@.mig_meta (key, value) values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)'))
     on conflict (key) do update set value = excluded.value;
+    delete from @migace_schema@.mig_meta where key in ('release', 'revision', 'built', 'migace', 'releases', 'migrated-at', 'migrated-by');
+    insert into @migace_schema@.mig_meta (key, value) select key, value from (values ('release', nullif(substring(current_setting('migace.fingerprint') from '-- @migace release ([^\n]*)'), '')), ('revision', nullif(substring(current_setting('migace.fingerprint') from '-- @migace revision ([^\n]*)'), '')), ('built', nullif(substring(current_setting('migace.fingerprint') from '-- @migace built ([^\n]*)'), '')),
+        ('migace', nullif(substring(current_setting('migace.fingerprint') from '-- @migace migace ([^\n]*)'), '')), ('releases', nullif(substring(current_setting('migace.fingerprint') from '-- @migace releases ([^\n]*)'), '')),
+        ('migrated-at', to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')), ('migrated-by', session_user::text)) as said (key, value) where value is not null;
+
     -- A database that had rolling upgrades keeps the state of its phases in step: it is finished at this script.
     -- So the project can switch them on again, and the phase start runs from where this script left the database.
     update @migace_schema@.mig_meta set value = 'finished ' || substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)') where key = 'phase';

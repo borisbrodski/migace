@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { UsageError } from '../src/errors.js';
-import { filesAt, resolveRevision } from '../src/revision.js';
+import { filesAt, resolveRevision, revisionOfTheWorkingTree } from '../src/revision.js';
 import { TestRepository } from './git-support.js';
 import { temporaryFolder } from './support.js';
 
@@ -164,5 +164,27 @@ describe('The files of a project at a revision', () => {
         filesAt(git.folder, resolveRevision(git.folder, 'v1', git.env), target, git.env);
 
         expect(fs.readFileSync(path.join(target, 'large.bin')).equals(bytes)).toBe(true);
+    });
+});
+
+// M7.24-AC-09
+describe('The revision that a script names as its source', () => {
+    test('is the commit of the working tree, in seven characters, with a word when a file of the repository differs from it', () => {
+        const git = repository();
+        const project = path.join(git.folder, 'shop');
+        const head = git.git('rev-parse', 'HEAD').trim();
+
+        expect(revisionOfTheWorkingTree(project, git.env)).toBe(head.slice(0, 7));
+        git.write({ 'shop/migrations/c.migql.yaml': 'not committed\n' });
+        expect(revisionOfTheWorkingTree(project, git.env)).toBe(`${head.slice(0, 7)} with changes that are not committed`);
+    });
+
+    test('is nothing for a folder in no git repository, for a repository without a commit, and on a computer without git', () => {
+        const outside = temporaryFolder();
+        const empty = new TestRepository();
+
+        expect(revisionOfTheWorkingTree(outside, empty.env)).toBeUndefined();
+        expect(revisionOfTheWorkingTree(empty.folder, empty.env)).toBeUndefined();
+        expect(revisionOfTheWorkingTree(repository().folder, { PATH: path.join(outside, 'no-programs-here') })).toBeUndefined();
     });
 });

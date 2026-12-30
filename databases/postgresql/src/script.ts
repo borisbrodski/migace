@@ -9,7 +9,7 @@ import { psqlLiteral, psqlProblem } from './psql-text.js';
  */
 export const SCRIPT_FORMAT = 3;
 /** The version of the format of the ledger tables. */
-export const LEDGER_FORMAT = 4;
+export const LEDGER_FORMAT = 5;
 /** The way the fingerprint of a script is computed: SHA-256 over the script without its fingerprint line. */
 const FINGERPRINT_RULE = 's1';
 
@@ -115,6 +115,65 @@ export function writeScript(plan: Plan): string {
     ].join('\n');
     return `${before}${FINGERPRINT_LINE}${digestOf(before + after)}\n${after}`;
 }
+
+/**
+ * What a script says about itself, beside its fingerprint: nothing of this is part of what the script does, so the
+ * fingerprint leaves it out. Two builds of the same sources have one fingerprint and may differ in every line here.
+ */
+export interface ScriptAbout {
+    /** The release whose script it is, or `after <release>` for a script that no release has. */
+    release?: string;
+    /** The revision of the project in its version control, with a word when the working tree had changes. */
+    revision?: string;
+    /** The time of the build. */
+    built?: string;
+    /** The version of MIG-Ace that wrote the script. */
+    version?: string;
+    /** The releases that the project has before this script, the oldest first, each with the fingerprint of its script. */
+    releases?: Array<{ release: string, fingerprint: string }>;
+}
+
+/** The lines of the block, in their order: the word behind the marker, and what a script says under it. */
+const ABOUT_LINES: Array<[word: string, what: string, of: (about: ScriptAbout) => string | undefined]> = [
+    ['release', 'release', about => about.release],
+    ['revision', 'revision', about => about.revision],
+    ['built', 'time of the build', about => about.built],
+    ['migace', 'version of MIG-Ace', about => about.version],
+    ['releases', 'list of the releases', about => (about.releases?.length ? about.releases.map(each => `${each.release} ${each.fingerprint}`).join(', ') : undefined)],
+];
+
+/**
+ * The script with the block that says what it is: lines behind the fingerprint line, inside the same text, which a
+ * reader and a runner take as comments and a run reads as values. A block that is there already is replaced.
+ */
+export function describeScript(script: string, about: ScriptAbout): string {
+    const block = ABOUT_LINES.flatMap(([word, what, of]) => {
+        const value = of(about);
+        if (value === undefined) {
+            return [];
+        }
+        if (/[\r\n]/.test(value)) {
+            throw new ScriptError(`The ${what} of a script is one line: ${JSON.stringify(value)}.`);
+        }
+        if (value.includes('$migace_fingerprint$')) {
+            throw new ScriptError(`The ${what} of a script cannot hold the text $migace_fingerprint$.`);
+        }
+        return [`${MARKER} ${word} ${value}`];
+    });
+    const lines = script.split('\n').filter(line => !ABOUT_LINES.some(([word]) => line.startsWith(`${MARKER} ${word} `)));
+    const at = lines.findIndex(line => line.startsWith(FINGERPRINT_LINE));
+    return [...lines.slice(0, at + 1), ...block, ...lines.slice(at + 1)].join('\n');
+}
+
+/** What the script that runs says about itself under a word of its block: nothing where it has no such line. */
+const aboutOfRun = (word: string) => `nullif(substring(current_setting('migace.fingerprint') from '${MARKER} ${word} ([^\\n]*)'), '')`;
+
+/** What a run that ends without a failure writes into the meta table beside the fingerprint, each under its key. A key whose value is unknown goes. */
+const stateOfTheDatabase = (t: (name: string) => string) => `    delete from ${t('meta')} where key in ('release', 'revision', 'built', 'migace', 'releases', 'migrated-at', 'migrated-by');
+    insert into ${t('meta')} (key, value) select key, value from (values ('release', ${aboutOfRun('release')}), ('revision', ${aboutOfRun('revision')}), ('built', ${aboutOfRun('built')}),
+        ('migace', ${aboutOfRun('migace')}), ('releases', ${aboutOfRun('releases')}),
+        ('migrated-at', to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')), ('migrated-by', session_user::text)) as said (key, value) where value is not null;
+`;
 
 /** The fingerprint of the script that runs, as its first statement has set it: the word behind `fingerprint` in the fingerprint line. */
 const FINGERPRINT_OF_RUN = "substring(current_setting('migace.fingerprint') from 'fingerprint (\\S+)')";
@@ -877,6 +936,12 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
             alter table ${t('run')} add column fingerprint text;
             update ${t('meta')} set value = '4' where key = 'format';
         end if;
+        -- Format 5 records for every run which release it was, of which revision and build, and who ran it: the table of runs is the history of the database.
+        if v_format < 5 then
+            alter table ${t('run')} add column if not exists release text, add column if not exists revision text, add column if not exists built text,
+                add column if not exists migace text, add column if not exists db_user text;
+            update ${t('meta')} set value = '5' where key = 'format';
+        end if;
         if exists (select 1 from ${t('meta')} where key = 'install' and value = 'started') then
             v_mode := 'install';
         end if;
@@ -922,7 +987,8 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
         create table ${t('meta')} (key text primary key, value text not null);
         create table ${t('run')} (
             id bigint generated always as identity primary key,
-            started_at timestamptz not null, ended_at timestamptz, outcome text not null, fingerprint text);
+            started_at timestamptz not null, ended_at timestamptz, outcome text not null, fingerprint text,
+            release text, revision text, built text, migace text, db_user text);
         create table ${t('snippet')} (uid text primary key, name text not null, state text not null, updated_at timestamptz not null);
         create table ${t('part_run')} (
             id bigint generated always as identity primary key,
@@ -952,7 +1018,8 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
     -- process was stopped. The lock says whether a run is going on; the rows and the marks say where it was.
     update ${t('run')} set outcome = 'interrupted', ended_at = clock_timestamp() where outcome = 'running';
     get diagnostics v_died = row_count;
-    insert into ${t('run')} (started_at, outcome, fingerprint) values (clock_timestamp(), 'running', ${FINGERPRINT_OF_RUN}) returning id into v_run;
+    insert into ${t('run')} (started_at, outcome, fingerprint, release, revision, built, migace, db_user)
+    values (clock_timestamp(), 'running', ${FINGERPRINT_OF_RUN}, ${aboutOfRun('release')}, ${aboutOfRun('revision')}, ${aboutOfRun('built')}, ${aboutOfRun('migace')}, session_user::text) returning id into v_run;
     perform set_config('migace.run', v_run::text, false);
     insert into ${t('log')} (run_id, at, event) values (v_run, clock_timestamp(), 'run started');
     if v_died > 0 then
@@ -2054,7 +2121,7 @@ ${ha ? `    -- The state of the phases, written with the end of the step. A whol
     if ${WHOLE_RUN} or current_setting('migace.phase') = 'finish' then
         insert into ${t('meta')} (key, value) values ('fingerprint', ${FINGERPRINT_OF_RUN})
         on conflict (key) do update set value = excluded.value;
-        insert into ${t('meta')} (key, value) values ('${PHASE_STATE}', 'finished ' || ${FINGERPRINT_OF_RUN})
+${stateOfTheDatabase(t)}        insert into ${t('meta')} (key, value) values ('${PHASE_STATE}', 'finished ' || ${FINGERPRINT_OF_RUN})
         on conflict (key) do update set value = excluded.value;
         delete from ${t('meta')} where key = 'fingerprint-before';
     elsif current_setting('migace.phase_done') <> 'yes' then
@@ -2063,6 +2130,7 @@ ${ha ? `    -- The state of the phases, written with the end of the step. A whol
     end if;
 ` : `    insert into ${t('meta')} (key, value) values ('fingerprint', ${FINGERPRINT_OF_RUN})
     on conflict (key) do update set value = excluded.value;
+${stateOfTheDatabase(t)}
     -- A database that had rolling upgrades keeps the state of its phases in step: it is finished at this script.
     -- So the project can switch them on again, and the phase start runs from where this script left the database.
     update ${t('meta')} set value = 'finished ' || ${FINGERPRINT_OF_RUN} where key = 'phase';

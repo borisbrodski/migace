@@ -88,7 +88,7 @@
     {
       "name": "compile: no fingerprint file",
       "file": "cli/src/compile-command.ts",
-      "text": "    writeFile(fingerprintFileOf(file),\n        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha), project.settings.get<string | undefined>('name'), schema,\n            releaseWith(project, fingerprint)));",
+      "text": "    writeFile(fingerprintFileOf(file),\n        fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha), project.settings.get<string | undefined>('name'), schema,\n            releaseWith(project, fingerprint), { revision: about.revision, built: about.built }));",
       "replacement": ""
     },
     {
@@ -130,14 +130,14 @@
     {
       "name": "fingerprint file: four spaces",
       "file": "cli/src/compile-command.ts",
-      "text": "JSON.stringify(file, undefined, 2)",
-      "replacement": "JSON.stringify(file, undefined, 4)"
+      "text": "JSON.stringify({ ...keys, ...ofTheBuild, format }, undefined, 2)",
+      "replacement": "JSON.stringify({ ...keys, ...ofTheBuild, format }, undefined, 4)"
     },
     {
       "name": "fingerprint file: no line end at its end",
       "file": "cli/src/compile-command.ts",
-      "text": "    return `${JSON.stringify(file, undefined, 2)}\\n`;",
-      "replacement": "    return `${JSON.stringify(file, undefined, 2)}`;"
+      "text": "    return `${JSON.stringify({ ...keys, ...ofTheBuild, format }, undefined, 2)}\\n`;",
+      "replacement": "    return `${JSON.stringify({ ...keys, ...ofTheBuild, format }, undefined, 2)}`;"
     },
     {
       "name": "fingerprint file: another format",

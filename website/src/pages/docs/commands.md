@@ -69,6 +69,7 @@ Runs the [proof loop](/docs/proof-loop/): from every baseline, and as an install
 | `--from 1.0.0` | Proves this one baseline only. Faster while you work on a snippet. |
 | `--dump <folder>` | Writes every database of the proof as a dump into the folder, so you can look into it. |
 | `--output <file>` | Where the proven script is written, with its fingerprint file next to it. Default: `build/migace/migration-script-pg.sql` in the project folder. |
+| `--revision <text>` | With `--output`: the revision that the script names as its source, as for [`mig compile`](#mig-compile). |
 | `--path 1.2.0,1.2.1` | Replays one upgrade path: each release in this order, as its [release file](/docs/releases-and-branches/#what-a-release-keeps) has it, then the working tree. A name that is no release is a git revision. See [a concrete upgrade path](/docs/proof-loop/#a-concrete-upgrade-path). |
 
 The command ends with an error if any step fails, so it fits into CI as it is. A path of releases reads the release files and needs no git history, so it runs in a pipeline with a shallow clone.
@@ -107,6 +108,9 @@ Writes the migration script and, next to it, `migration-script-pg.json` with the
 | Option | Meaning |
 |---|---|
 | `--output <file>` | The file of the script. The fingerprint file gets the same name with `.json` in place of `.sql`. |
+| `--revision <text>` | The revision of your project that the script names as its source. Default: the commit of the git repository around the project folder, with a word when the working tree has changes; nothing where there is no git. |
+
+The script says what it is, in lines behind its fingerprint: the release whose script it is, or `after 1.2.1` for a script that no release has; the revision; the time of the build; the version of MIG-Ace; and the releases before it. A run writes them into the database, so that a database can say which release it is at, since when, and who migrated it. None of it is part of the fingerprint: two builds of the same sources have one fingerprint. A build that must give the same file twice names its time in the variable `SOURCE_DATE_EPOCH`.
 
 ## `mig release`
 

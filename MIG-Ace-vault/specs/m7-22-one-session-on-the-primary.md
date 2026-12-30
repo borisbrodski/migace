@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: done
 ---
 
 # M7.22 One session on the primary

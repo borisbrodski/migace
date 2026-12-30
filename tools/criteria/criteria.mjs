@@ -82,6 +82,8 @@ export const NOT_BY_A_TEST = {
     'M7.21-AC-08': 'the committed fingerprint of the bookshop in tools/fingerprint and the release files of the bookshop, which were written again; the journal note of M7.21 has the line for each part',
     'M7.21-AC-25': 'the website pages Native SQL and the path of a host; the scenario tests/mistakes/scenarios/backslash is data, which the runner of the scenarios plays',
     'M8.5-AC-08': 'the website page Editor support, read against the language server: its lists of quick fixes and hovers name what is built, and it has the section about the colours of native SQL',
+    'M7.22-AC-06': 'a trial by hand with PgBouncer on a real PostgreSQL: the journal note of M7.22 has the script, the numbers for each mode and size of the pool, and why nothing of it is built',
+    'M7.22-AC-10': 'the website page Which address a migration takes, of the path of a host; its blocks of messages are held against the code by tools/website/messages.test.ts',
     'M7.27-AC-04': 'the last section of the journal note of M7.25, which names the file of the finding behind each criterion that is built',
 };
 

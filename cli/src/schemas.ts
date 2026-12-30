@@ -69,12 +69,22 @@ export function fingerprintFileSchema(): Schema {
             fingerprint: {
                 type: 'string',
                 pattern: '^s1:[0-9a-f]{64}$',
-                description: 'The fingerprint of the script: "s1:" and the SHA-256 digest, in hexadecimal digits, of the script without its line "-- @migace fingerprint …".',
+                description: 'The fingerprint of the script: "s1:" and the SHA-256 digest, in hexadecimal digits, of the script without its line "-- @migace fingerprint …" and without the lines behind it that say what the script is: "-- @migace release", "revision", "built", "migace" and "releases".',
             },
             release: {
                 type: 'string',
                 minLength: 1,
                 description: 'Only where the build knows it: the release whose release file holds this fingerprint, the newest when several do. A script that was built between two releases has none. A message names a release together with its fingerprint, never alone: two builds can carry the same version.',
+            },
+            revision: {
+                type: 'string',
+                minLength: 1,
+                description: 'Which revision of the project the script was built from: the commit of its git repository, with a word when the working tree had changes, or what the build gave with --revision. No part of the fingerprint: two builds of the same sources have one fingerprint.',
+            },
+            built: {
+                type: 'string',
+                pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$',
+                description: 'When the script was built, in UTC. No part of the fingerprint.',
             },
             script: {
                 type: 'string',

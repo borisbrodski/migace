@@ -19,7 +19,8 @@ let databases = 0;
 const RUNS = 'select outcome, fingerprint from mig_run order by id';
 const SNIPPETS = 'select uid, name, state from mig_snippet order by name';
 const OBJECTS = 'select kind, identity, checksum from mig_object order by kind, identity';
-const META = "select key, value from mig_meta where key <> 'install' order by key";
+// Without the second at which the run ended, which two runs do not share. Who ran it is the same user in both.
+const META = "select key, value from mig_meta where key not in ('install', 'migrated-at') order by key";
 const LOG = "select event, snippet_name, part, step, message from mig_log order by id";
 const ledgerOf = async (database: string) => ({
     tries: await rows(database, LEDGER), runs: await rows(database, RUNS), snippets: await rows(database, SNIPPETS), objects: await rows(database, OBJECTS),

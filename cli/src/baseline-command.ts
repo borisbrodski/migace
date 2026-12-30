@@ -158,6 +158,8 @@ async function fixedTimes(database: Database, schema: string, prefix: string): P
         const [table, name] = [quoted(String(column.table_name)), quoted(String(column.column_name))];
         await database.send(`update ${quoted(schema)}.${table} set ${name} = timestamptz '2000-01-01 00:00:00+00' where ${name} is not null`);
     }
+    // The meta table says when the last run ended, as a text.
+    await database.send(`update ${quoted(schema)}.${quoted(`${prefix}meta`)} set value = '2000-01-01T00:00:00Z' where key = 'migrated-at'`);
 }
 
 /** The baseline that a move starts from. */

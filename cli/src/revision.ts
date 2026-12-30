@@ -31,6 +31,24 @@ function git(folder: string, env: Env, args: string[], input?: Buffer): Buffer |
     return run.status === 0 ? run.stdout : undefined;
 }
 
+/**
+ * The revision that the working tree of the project is at, for a script that says what it was built from: the first
+ * seven characters of the commit, and a word when a file of the repository differs from it. Nothing where the folder
+ * is in no git repository, where the repository has no commit yet, and where this computer has no git.
+ */
+export function revisionOfTheWorkingTree(projectFolder: string, env: Env): string | undefined {
+    try {
+        const commit = git(projectFolder, env, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])?.toString('utf8').trim();
+        if (!commit) {
+            return undefined;
+        }
+        const changed = (git(projectFolder, env, ['status', '--porcelain'])?.toString('utf8').trim() ?? '') !== '';
+        return `${commit.slice(0, 7)}${changed ? ' with changes that are not committed' : ''}`;
+    } catch {
+        return undefined;
+    }
+}
+
 /** Resolves what the user wrote to a commit of the repository around the project folder. */
 export function resolveRevision(projectFolder: string, name: string, env: Env): Revision {
     if (git(projectFolder, env, ['rev-parse', '--git-dir']) === undefined) {

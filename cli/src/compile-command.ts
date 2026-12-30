@@ -3,12 +3,13 @@ import * as path from 'node:path';
 import type { Database, DatabaseProvider, Plan, PlanHa, SchemaModel } from '@openbrod/migace-core';
 import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readReleases, readSchemaFolder, RELEASED_PART } from '@openbrod/migace-migql';
 import { CHANGED_WITHOUT_EFFECT } from '@openbrod/migace-migql';
-import { buildSchema, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
+import { buildSchema, describeScript, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation, type Option } from './command.js';
 import { atItsRelease, compatibleNamesOf, compatibleOf, haOf, ranBeforeRolling } from './ha.js';
 import { type Painter, painter } from './paint.js';
 import { compileOptionsOf, type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 import { ensureSchemas, FINGERPRINT_FILE_FORMAT, schemaReference } from './schemas.js';
+import { aboutOf, REVISION } from './script-about.js';
 import { version } from './version.js';
 
 export const DEFAULT_SCRIPT = 'build/migace/migration-script-pg.sql';
@@ -19,7 +20,7 @@ export function compileCommand(databases: DatabaseProvider): Command {
         name: 'compile',
         summary: 'Writes the migration script from the snippets and the schema files.',
         usage: 'mig compile',
-        options: [...PROJECT_OPTIONS, OUTPUT],
+        options: [...PROJECT_OPTIONS, OUTPUT, REVISION],
         async run(invocation: Invocation) {
             const project = await projectOf(invocation, databases);
             const paint = painter(project.color);
@@ -57,14 +58,16 @@ export function writeScriptFiles(script: string, project: Project, invocation: I
     const output = invocation.options.get(OUTPUT.name) as string | undefined;
     const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);
     const fingerprint = fingerprintOf(script)!;
-    writeFile(file, script);
+    // What the script is: its release, the revision and the time of its build. The fingerprint leaves this block out.
+    const about = aboutOf(project, invocation, fingerprint);
+    writeFile(file, describeScript(script, about));
     const schema = schemaReference(project.settings.folder, path.dirname(file), 'fingerprint');
     if (schema !== undefined) {
         ensureSchemas(project.settings.folder, version());
     }
     writeFile(fingerprintFileOf(file),
         fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha), project.settings.get<string | undefined>('name'), schema,
-            releaseWith(project, fingerprint)));
+            releaseWith(project, fingerprint), { revision: about.revision, built: about.built }));
     return { file, fingerprint };
 }
 
@@ -97,13 +100,17 @@ function releaseWith(project: Project, fingerprint: string): string | undefined 
  * ledger, a reader finds the meta table that holds the fingerprint of the database. `schema` is where an editor finds
  * the schema of the file, relative to it. `release` is the release of the script, where the build knows one.
  */
-export function fingerprintFile(fingerprint: string, script: string, ledgerPrefix: string, compatible?: CompatibleRelease[], name?: string, schema?: string, release?: string): string {
+export function fingerprintFile(fingerprint: string, script: string, ledgerPrefix: string, compatible?: CompatibleRelease[], name?: string, schema?: string, release?: string,
+    build: { revision?: string, built?: string } = {}): string {
     // A script with phases names the releases from which its phase start may run. A script without phases has no such list.
     const file = {
         ...(schema === undefined ? {} : { $schema: schema }), fingerprint, ...(release === undefined ? {} : { release }), script, 'ledger-prefix': ledgerPrefix,
         ...(name === undefined ? {} : { name }), ...(compatible ? { compatible } : {}), format: FINGERPRINT_FILE_FORMAT,
     };
-    return `${JSON.stringify(file, undefined, 2)}\n`;
+    // Which build this is, for a message that names it: before the format, which ends the file. Nothing of it is part of the fingerprint.
+    const { format, ...keys } = file;
+    const ofTheBuild = { ...(build.revision === undefined ? {} : { revision: build.revision }), ...(build.built === undefined ? {} : { built: build.built }) };
+    return `${JSON.stringify({ ...keys, ...ofTheBuild, format }, undefined, 2)}\n`;
 }
 
 /**

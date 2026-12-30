@@ -29,18 +29,22 @@ describe('mig in a copy of the bookshop', () => {
     });
 
     // M5.1-AC-32
-    test('mig compile writes the committed expected script, byte for byte, on every system', () => {
+    test('mig compile writes the committed expected script, byte for byte but for the lines about its build, on every system', () => {
         const folder = bookshopCopy();
 
         const run = mig(['compile'], folder);
 
         expect(run.stderr).not.toContain(': error: ');
         expect(run.code).toBe(0);
-        const script = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        // Without the lines in which the script says when and from what it was built: they differ from build to build, and the fingerprint leaves them out.
+        const written = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        const script = written.split('\n').filter(line => !/^-- @migace (release|revision|built|migace|releases) /.test(line)).join('\n');
         if (process.env.ACCEPTANCE_UPDATE === 'yes') {
             fs.writeFileSync(EXPECTED, script);
         }
         expect(script).toBe(fs.readFileSync(EXPECTED, 'utf8'));
+        // M7.24-AC-09: the bookshop has a snippet that no release has, so its script comes after its newest release.
+        expect(written).toMatch(/\n-- @migace fingerprint s1:[0-9a-f]{64}\n-- @migace release after 1\.2\.1\n-- @migace built \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n-- @migace migace \S+\n-- @migace releases 1\.1\.0 s1:/);
     });
 
     // M7.4-AC-03
@@ -52,7 +56,8 @@ describe('mig in a copy of the bookshop', () => {
         const carried = /^-- @migace fingerprint (s1:[0-9a-f]{64})$/m.exec(fs.readFileSync(EXPECTED, 'utf8'))?.[1];
         expect(carried).toBeDefined();
         expect(JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8')))
-            .toEqual({ $schema: '../../.migace/schemas/fingerprint.schema.json', fingerprint: carried, script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 });
+            .toEqual({ $schema: '../../.migace/schemas/fingerprint.schema.json', fingerprint: carried, built: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
+                script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 });
         expect(run.stdout).toContain(`\n  fingerprint ${carried}\n`);
     });
 

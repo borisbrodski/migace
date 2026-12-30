@@ -95,3 +95,7 @@ A test on a server holds what makes the check and a waiting instance safe behind
 
 - **The tests that send every statement of a script by hand** took every statement behind an `\if` as one to send. The statement of the new guard ends the run, so the helper leaves it out.
 - **The comment of a part** stands before the first statement of the part. The question of the session stands before that comment, so the page of a part in the script reads as before.
+
+## The workflow, and the cluster
+
+Run 52669186259 of `0f06925` is green on Linux, Windows and macOS, with every job. The tests on a cluster ran on the Kubernetes in Docker with the example of the chart as it is now (`npm run test:cluster:docker`): 33 passed, and nothing of the run was left in Docker. A first try of them failed in one file with "Gradle build daemon has been stopped: stop command received" during a build of the sample: something else on this computer stopped the daemons of Gradle while the tests built, most likely a build of the coder's own in parallel. Run alone, they passed.

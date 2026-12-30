@@ -96,7 +96,7 @@ describe('The script of a project with rolling upgrades', () => {
 
         expect(fingerprintFile(folder).named).toEqual([{ release: '1.0.0', fingerprint: fingerprintOf(folder, '1.0.0') }]);
         expect(fingerprintFile(folder).release).toBe('1.1.0');
-        expect(Object.keys(JSON.parse(read(folder, 'build/migace/migration-script-pg.json')) as object)).toEqual(['$schema', 'fingerprint', 'release', 'script', 'ledger-prefix', 'compatible', 'format']);
+        expect(Object.keys(JSON.parse(read(folder, 'build/migace/migration-script-pg.json')) as object)).toEqual(['$schema', 'fingerprint', 'release', 'script', 'ledger-prefix', 'compatible', 'built', 'format']);
     });
 
     // M7.17-AC-01

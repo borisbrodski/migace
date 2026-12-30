@@ -193,7 +193,12 @@ CREATE TABLE public.mig_run (
     started_at timestamp with time zone NOT NULL,
     ended_at timestamp with time zone,
     outcome text NOT NULL,
-    fingerprint text
+    fingerprint text,
+    release text,
+    revision text,
+    built text,
+    migace text,
+    db_user text
 );
 
 
@@ -295,7 +300,7 @@ INSERT INTO public.customer VALUES (3, 'Harbour Books', 'orders@harbour.example'
 -- Data for Name: mig_meta; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public.mig_meta VALUES ('format', '4');
+INSERT INTO public.mig_meta VALUES ('format', '5');
 INSERT INTO public.mig_meta VALUES ('install', 'done');
 
 

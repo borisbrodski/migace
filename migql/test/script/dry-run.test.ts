@@ -266,7 +266,7 @@ describe('A dry run on a ledger of an older format', () => {
         const was = await everything();
 
         expect(await dry(await scriptWith(SECOND))).toEqual([FIRST_LINE,
-            'Dry run: the ledger of this database has the format 3, and a run of this script brings it to the format 4 first. What the run would do after that, a dry run cannot say from the ledger as it is. Nothing was changed.']);
+            'Dry run: the ledger of this database has the format 3, and a run of this script brings it to the format 5 first. What the run would do after that, a dry run cannot say from the ledger as it is. Nothing was changed.']);
         expect(await everything()).toEqual(was);
     });
 });

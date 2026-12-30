@@ -61,6 +61,12 @@ export function unreleasedBookshop(): string {
     return folder;
 }
 
+/** The time at which every command of a test runs. */
+export const NOW = new Date('2026-12-06T09:00:00Z');
+
+/** A script without the lines in which it says what it is: its release, the revision and the time of its build. The fingerprint leaves them out too. */
+export const withoutItsDescription = (script: string) => script.split('\n').filter(line => !/^-- @migace (release|revision|built|migace|releases) /.test(line)).join('\n');
+
 export interface RunOptions {
     cwd?: string;
     env?: Record<string, string>;
@@ -85,6 +91,8 @@ export async function mig(args: string[], options: RunOptions = {}): Promise<Res
         home: options.home ?? temporaryFolder(),
         platform: options.platform ?? 'linux',
         temporary: options.temporary ?? temporaryFolder(),
+        // The time of a test stands still: a script names the time of its build.
+        now: () => NOW,
         stdout: { write: text => { stdout += text; }, isTTY: options.terminal ?? options.answers !== undefined },
         stderr: { write: text => { stderr += text; }, isTTY: options.terminal ?? false },
         stdin: {

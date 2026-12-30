@@ -31,6 +31,8 @@ export interface Environment {
     readonly stderr: Output;
     /** Standard input; without it nobody can be asked. */
     readonly stdin?: Input;
+    /** The time of now, for a test that needs it to stand still. Default: the clock of the computer. */
+    readonly now?: () => Date;
 }
 
 export function processEnvironment(): Environment {

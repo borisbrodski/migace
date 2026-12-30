@@ -4,6 +4,7 @@ import { compare, type Database, type DatabaseProvider, differencesText, type Pl
 import { statementsOf } from '@openbrod/migace-migql';
 import { applied, copyLine, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
+import { REVISION } from './script-about.js';
 import { count, expectedSchema, failureText, notComparedLines, OUTPUT, planOf, slashes, writeFile, writeScriptFiles } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { haOf, rangeWarning } from './ha.js';
@@ -31,6 +32,7 @@ export function testCommand(databases: DatabaseProvider): Command {
             ...PROJECT_OPTIONS,
             { name: 'from', value: 'name', description: 'Proves this one baseline, besides the expected schema and the install.' },
             { ...OUTPUT, description: `The file to which the proven script is written, with its fingerprint file next to it. ${OUTPUT.description.split('. ')[1]}` },
+            REVISION,
             { name: 'dump', value: 'folder', description: 'Writes every database of the proof, as it is at the end, as a dump into the folder.' },
             { name: 'path', value: 'releases', description: 'Replays one upgrade path: each release, from the release files, in the given order, then the working tree. Releases with commas between them; a name that is no release is a git revision.' },
         ],

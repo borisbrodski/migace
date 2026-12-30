@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import { fingerprintOf, LEDGER_FORMAT, runOn, runScript } from '@openbrod/migace-postgresql';
+import { describeScript, fingerprintOf, LEDGER_FORMAT, runOn, runScript } from '@openbrod/migace-postgresql';
 import { fromDump } from './proof-support.js';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, createScriptDatabase, FINALLY, scriptOf, scriptWith, storedFingerprintQuery } from './support.js';
 
@@ -14,6 +14,12 @@ const stored = () => rows("select value from mig_meta where key = 'fingerprint'"
 /** The fingerprint as anybody computes it from the file, without MIG-Ace. */
 function digestOf(script: string): string {
     const lines = script.split('\n').filter(line => !line.startsWith('-- @migace fingerprint '));
+    return `s1:${createHash('sha256').update(lines.join('\n')).digest('hex')}`;
+}
+
+/** The same for a script that says more about itself: the lines of that block are left out too. */
+function digestWithout(script: string): string {
+    const lines = script.split('\n').filter(line => !/^-- @migace (fingerprint|release|revision|built|migace|releases) /.test(line));
     return `s1:${createHash('sha256').update(lines.join('\n')).digest('hex')}`;
 }
 
@@ -94,14 +100,14 @@ describe('The fingerprint in the row of a run', () => {
     const runs = () => rows('select outcome, fingerprint from mig_run order by id');
 
     // M7.6-AC-01
-    test('is the fingerprint of the script that ran, in a ledger of format 4', async () => {
+    test('is the fingerprint of the script that ran, in a ledger of format 4 and later', async () => {
         await bookshop('create table no_such_table (id bigint)');
         const script = await scriptWith(SNIPPET);
 
         await run(script);
 
-        expect(LEDGER_FORMAT).toBe(4);
-        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '4' }]);
+        expect(LEDGER_FORMAT).toBe(5);
+        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '5' }]);
         expect(await runs()).toEqual([{ outcome: 'done', fingerprint: digestOf(script) }]);
     });
 
@@ -119,7 +125,7 @@ describe('The fingerprint in the row of a run', () => {
     });
 
     // M7.6-AC-02
-    test('a ledger of format 3 is brought to format 4 by the next run; its runs from before have no fingerprint', async () => {
+    test('a ledger of format 3 is brought to the format of today by the next run; its runs from before have no fingerprint', async () => {
         const database = await fromDump(fileURLToPath(new URL('./fixtures/bookshop-baseline-ledger-format-3.sql', import.meta.url)));
         const query = (sql: string) => database.query(sql);
         expect(await query("select value from mig_meta where key = 'format'")).toEqual([{ value: '3' }]);
@@ -129,8 +135,123 @@ describe('The fingerprint in the row of a run', () => {
         const { failure } = await runOn(database, script, 'public');
 
         expect(failure).toBeUndefined();
-        expect(await query("select value from mig_meta where key = 'format'")).toEqual([{ value: '4' }]);
+        expect(await query("select value from mig_meta where key = 'format'")).toEqual([{ value: String(LEDGER_FORMAT) }]);
         expect(await query('select outcome, fingerprint from mig_run order by id')).toEqual([{ outcome: 'done', fingerprint: null }, { outcome: 'done', fingerprint: digestOf(script) }]);
+    });
+});
+
+// M7.24-AC-09
+describe('What a script says about itself', () => {
+    const ABOUT = { release: '1.5.0', revision: '3f2a1bc', built: '2026-12-29T18:04:11Z', version: '0.3.0', releases: [{ release: '1.3.0', fingerprint: `s1:${'a'.repeat(64)}` }, { release: '1.4.0', fingerprint: `s1:${'b'.repeat(64)}` }] };
+
+    test('stands in lines behind the fingerprint line, and the fingerprint leaves them out: the same project built at two times and two revisions has one fingerprint', async () => {
+        const script = await scriptWith(SNIPPET);
+
+        const [one, other] = [describeScript(script, ABOUT), describeScript(script, { ...ABOUT, revision: '77c0de1 with changes that are not committed', built: '2026-12-30T07:00:00Z' })];
+
+        expect(one).not.toBe(other);
+        expect([fingerprintOf(one), fingerprintOf(other)]).toEqual([fingerprintOf(script), fingerprintOf(script)]);
+        const lines = one.split('\n');
+        const at = lines.findIndex(line => line.startsWith('-- @migace fingerprint '));
+        expect(lines.slice(at + 1, at + 6)).toEqual([
+            '-- @migace release 1.5.0', '-- @migace revision 3f2a1bc', '-- @migace built 2026-12-29T18:04:11Z', '-- @migace migace 0.3.0',
+            `-- @migace releases 1.3.0 s1:${'a'.repeat(64)}, 1.4.0 s1:${'b'.repeat(64)}`,
+        ]);
+        // Anybody can still compute the fingerprint from the file: the digest of the script without the lines of the block.
+        expect(digestWithout(one)).toBe(fingerprintOf(script));
+    });
+
+    test('is written once: a script that is described again has the new lines and not the old ones, and what is not known has no line', async () => {
+        const script = await scriptWith(SNIPPET);
+
+        const again = describeScript(describeScript(script, ABOUT), { release: 'after 1.5.0', version: '0.3.1' });
+
+        expect(again.split('\n').filter(line => /^-- @migace (release|revision|built|migace|releases) /.test(line))).toEqual(['-- @migace release after 1.5.0', '-- @migace migace 0.3.1']);
+        expect(fingerprintOf(again)).toBe(fingerprintOf(script));
+    });
+
+    test('a value that could end the line or the text of the statement is refused', async () => {
+        const script = await scriptWith(SNIPPET);
+
+        expect(() => describeScript(script, { revision: 'one\ntwo' })).toThrow('The revision of a script is one line');
+        expect(() => describeScript(script, { release: '1.0 $migace_fingerprint$' })).toThrow('The release of a script cannot hold the text $migace_fingerprint$');
+    });
+});
+
+// M7.24-AC-10, M7.24-AC-11
+describe('What a run that ends without a failure records about the database', () => {
+    const DONE = { '20260302-0900-a': ['parts:', '  - p:', '      do: alter table customer add column seen integer'] };
+    const ABOUT = { release: '1.5.0', revision: '3f2a1bc', built: '2026-12-29T18:04:11Z', version: '0.3.0', releases: [{ release: '1.4.0', fingerprint: `s1:${'b'.repeat(64)}` }] };
+    const state = async () => Object.fromEntries((await rows("select key, value from mig_meta where key in ('release', 'revision', 'built', 'migace', 'releases', 'migrated-at', 'migrated-by')")).map(row => [row.key, row.value]));
+
+    test('the release, the revision, the time of the build and the version of MIG-Ace of its script, when the run ended, and the user of the database that ran it', async () => {
+        await bookshop();
+        const [{ now, who }] = await rows("select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD') as now, current_user as who");
+
+        await run(describeScript(await scriptWith(DONE), ABOUT));
+
+        const found = await state();
+        expect(found).toMatchObject({ release: '1.5.0', revision: '3f2a1bc', built: '2026-12-29T18:04:11Z', migace: '0.3.0', releases: `1.4.0 s1:${'b'.repeat(64)}`, 'migrated-by': who });
+        expect(found['migrated-at']).toMatch(new RegExp(`^${now}T\\d\\d:\\d\\d:\\d\\dZ$`));
+    });
+
+    test('the row of the run has the same, so the table of runs is the history of the database: which release came when', async () => {
+        await bookshop();
+
+        await run(describeScript(await scriptWith(DONE), ABOUT));
+        await run(describeScript(await scriptWith({ ...DONE, '20260303-0900-b': ['parts:', '  - q:', '      do: alter table customer add column seen_again integer'] }), { ...ABOUT, release: 'after 1.5.0', revision: '77c0de1' }));
+
+        expect(await rows('select outcome, release, revision, built, migace, db_user = current_user as by_me, ended_at is not null as ended from mig_run order by id')).toEqual([
+            { outcome: 'done', release: '1.5.0', revision: '3f2a1bc', built: '2026-12-29T18:04:11Z', migace: '0.3.0', by_me: true, ended: true },
+            { outcome: 'done', release: 'after 1.5.0', revision: '77c0de1', built: '2026-12-29T18:04:11Z', migace: '0.3.0', by_me: true, ended: true },
+        ]);
+        expect((await state()).release).toBe('after 1.5.0');
+    });
+
+    test('a failed run records itself in its row and leaves what the database says about its state as it was', async () => {
+        await bookshop();
+        await run(describeScript(await scriptWith(DONE), ABOUT));
+        const before = await state();
+
+        await runFailing(describeScript(await scriptWith({ ...DONE, '20260303-0900-b': ['parts:', '  - q:', '      do: delete from no_such_table'] }), { ...ABOUT, release: 'after 1.5.0' }));
+
+        expect(await state()).toEqual(before);
+        expect(await rows('select outcome, release from mig_run order by id')).toEqual([{ outcome: 'done', release: '1.5.0' }, { outcome: 'failed', release: 'after 1.5.0' }]);
+    });
+
+    test('a script that says nothing about itself leaves no word of an earlier script behind: only when and by whom', async () => {
+        await bookshop();
+        await run(describeScript(await scriptWith(DONE), ABOUT));
+
+        await run(await scriptWith({ ...DONE, '20260303-0900-b': ['parts:', '  - q:', '      do: alter table customer add column seen_again integer'] }));
+
+        expect(Object.keys(await state()).sort()).toEqual(['migrated-at', 'migrated-by']);
+        expect(await rows('select release, revision from mig_run order by id desc limit 1')).toEqual([{ release: null, revision: null }]);
+    });
+
+    test('in a project with rolling upgrades, the phase start records its run and leaves the state of the database as it was; the phase finish writes it', async () => {
+        await bookshop();
+        const before = await scriptWith(DONE, { ha: true });
+        await run(describeScript(before, { ...ABOUT, release: '1.4.0' }));
+        const upgrade = describeScript(await scriptWith({ ...DONE, '20260303-0900-b': ['parts:', '  - q:', '      do: alter table customer add column seen_again integer'] }, { ha: true, compatible: [fingerprintOf(before)!] }), ABOUT);
+
+        await run(upgrade, { schema: schema(), phase: 'start' });
+        expect((await state()).release).toBe('1.4.0');
+        await run(upgrade, { schema: schema(), phase: 'finish' });
+
+        expect((await state()).release).toBe('1.5.0');
+        expect(await rows('select release from mig_run order by id')).toEqual([{ release: '1.4.0' }, { release: '1.5.0' }, { release: '1.5.0' }]);
+    });
+
+    test('a ledger of format 4 is brought to format 5 by the next run, and its runs from before have no release', async () => {
+        await bookshop();
+        await run(await scriptWith(DONE));
+        await exec("alter table mig_run drop column release, drop column revision, drop column built, drop column migace, drop column db_user; update mig_meta set value = '4' where key = 'format'");
+
+        await run(describeScript(await scriptWith({ ...DONE, '20260303-0900-b': ['parts:', '  - q:', '      do: alter table customer add column seen_again integer'] }), ABOUT));
+
+        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '5' }]);
+        expect(await rows('select outcome, release from mig_run order by id')).toEqual([{ outcome: 'done', release: null }, { outcome: 'done', release: '1.5.0' }]);
     });
 });
 

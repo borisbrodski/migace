@@ -7,7 +7,8 @@ import type { DatabaseProvider } from '@openbrod/migace-core';
 import { compilePlan, generatedInsteadText, loadProject } from '@openbrod/migace-migql';
 import { fingerprintOf, PGLITE, writeScript } from '@openbrod/migace-postgresql';
 import { compileCommand } from '../src/compile-command.js';
-import { bookshopCopy, folderWith, mig } from './support.js';
+import { version } from '../src/version.js';
+import { bookshopCopy, folderWith, mig, withoutItsDescription } from './support.js';
 
 const SNIPPET = (name: string, uid: string, ...part: string[]) => [`migration: ${name}`, `uid: ${uid}`, 'parts:', ...part].join('\n') + '\n';
 const ADD_NOTE = SNIPPET('20260302-0900-order-note', '01JG0000000000000000000001', '  - add-note:', '      do: alter table orders add column note varchar(200)');
@@ -126,7 +127,10 @@ describe('mig compile', () => {
         expect(stderr).toBe('');
         expect(code).toBe(0);
         const script = await libraryScript(folder, 'lg_');
-        expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8')).toBe(script);
+        // The file says more than the library knows: when it was built, and by which version. The fingerprint leaves that out.
+        const written = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        expect(withoutItsDescription(written)).toBe(script);
+        expect(written.split('\n').filter(line => /^-- @migace (release|revision|built|migace|releases) /.test(line))).toEqual(['-- @migace built 2026-12-06T09:00:00Z', `-- @migace migace ${version()}`]);
         expect(stdout).toBe([
             `wrote ${SCRIPT}`,
             '  1 snippet, 1 part, 0 replaceable objects',
@@ -138,14 +142,14 @@ describe('mig compile', () => {
 
     // M7.4-AC-03
     // M9.2-AC-03
-    test('writes the fingerprint file next to the script: four keys in a fixed order, as the committed JSON Schema says', async () => {
+    test('writes the fingerprint file next to the script: its keys in a fixed order, as the committed JSON Schema says', async () => {
         const folder = project();
 
         await mig(['compile'], { cwd: folder });
 
         const script = fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
         const text = fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8');
-        expect(text).toBe(`{\n  "$schema": "../../.migace/schemas/fingerprint.schema.json",\n  "fingerprint": "${fingerprintOf(script)}",\n  "script": "migration-script-pg.sql",\n  "ledger-prefix": "mig_",\n  "format": 3\n}\n`);
+        expect(text).toBe(`{\n  "$schema": "../../.migace/schemas/fingerprint.schema.json",\n  "fingerprint": "${fingerprintOf(script)}",\n  "script": "migration-script-pg.sql",\n  "ledger-prefix": "mig_",\n  "built": "2026-12-06T09:00:00Z",\n  "format": 3\n}\n`);
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(JSON.parse(text)), JSON.stringify(valid.errors)).toBe(true);
         expect(valid({ fingerprint: 'abc', script: 'a.sql', 'ledger-prefix': 'mig_', format: 3 })).toBe(false);
@@ -241,7 +245,7 @@ describe('mig compile', () => {
         expect(code).toBe(0);
         expect(fs.readFileSync(path.join(folder, SCRIPT), 'utf8').split('\n')[0]).toBe('-- @migace script format=3');
         const file = JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8')) as Record<string, unknown>;
-        expect(Object.keys(file)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'compatible', 'format']);
+        expect(Object.keys(file)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'compatible', 'built', 'format']);
         expect(file.compatible).toEqual([]);
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(file), JSON.stringify(valid.errors)).toBe(true);
@@ -266,12 +270,12 @@ describe('mig compile', () => {
 
         expect((await mig(['release', '1.0.0'], { cwd: folder })).code).toBe(0);
         await mig(['compile'], { cwd: folder });
-        expect(keys()).toEqual(['$schema', 'fingerprint', 'release', 'script', 'ledger-prefix', 'format']);
+        expect(keys()).toEqual(['$schema', 'fingerprint', 'release', 'script', 'ledger-prefix', 'built', 'format']);
         expect(release()).toBe('1.0.0');
 
         fs.writeFileSync(path.join(folder, 'migrations/20260303-0900-b.migql.yaml'), SNIPPET('20260303-0900-b', '01JG0000000000000000000002', '  - p:', '      do: delete from orders where total < 0'));
         await mig(['compile'], { cwd: folder });
-        expect(keys()).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'format']);
+        expect(keys()).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'built', 'format']);
     });
 
     // M7.10 choice 3
@@ -282,7 +286,7 @@ describe('mig compile', () => {
         await mig(['compile'], { cwd: plain });
 
         const file = JSON.parse(fs.readFileSync(path.join(named, 'build/migace/migration-script-pg.json'), 'utf8')) as Record<string, unknown>;
-        expect(Object.keys(file)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'name', 'compatible', 'format']);
+        expect(Object.keys(file)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'name', 'compatible', 'built', 'format']);
         expect(file.name).toBe('bookshop');
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(file), JSON.stringify(valid.errors)).toBe(true);
@@ -292,7 +296,7 @@ describe('mig compile', () => {
 
         const withoutPhases = project({ 'migace.yaml': 'name: bookshop\n' });
         await mig(['compile'], { cwd: withoutPhases });
-        expect(Object.keys(JSON.parse(fs.readFileSync(path.join(withoutPhases, 'build/migace/migration-script-pg.json'), 'utf8')) as object)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'name', 'format']);
+        expect(Object.keys(JSON.parse(fs.readFileSync(path.join(withoutPhases, 'build/migace/migration-script-pg.json'), 'utf8')) as object)).toEqual(['$schema', 'fingerprint', 'script', 'ledger-prefix', 'name', 'built', 'format']);
     });
 
     // The database keeps a name without quotes in small letters. A prefix with a capital letter would name tables that a reader does not find.
@@ -350,7 +354,7 @@ describe('mig compile', () => {
     });
 
     // M5.1-AC-32
-    test('gives the same file byte for byte in another folder, with no time, no path and \\n at the end of every line', async () => {
+    test('gives the same file byte for byte in another folder at the same time, with no path, no time but that of its build, and \\n at the end of every line', async () => {
         const first = project({ 'schema/20-more.sql': 'create table extra (id bigint primary key);\r\n' });
         const second = project({ 'schema/20-more.sql': 'create table extra (id bigint primary key);\n' });
 
@@ -361,7 +365,42 @@ describe('mig compile', () => {
         expect(fs.readFileSync(path.join(second, SCRIPT), 'utf8')).toBe(script);
         expect(script).not.toContain(first);
         expect(script).not.toContain('\r');
-        expect(script).not.toMatch(/20\d\d-\d\d-\d\dT\d\d/);
+        expect(withoutItsDescription(script)).not.toMatch(/20\d\d-\d\d-\d\dT\d\d/);
+    });
+
+    // M7.24-AC-09, M7.24-AC-11, M7.24-AC-14
+    test('the script says what it is, behind its fingerprint: its release or the release that it comes after, the time of the build, the version of MIG-Ace, and the releases before it; the fingerprint file names the build too', async () => {
+        const folder = project();
+        const block = () => fs.readFileSync(path.join(folder, SCRIPT), 'utf8').split('\n').filter(line => /^-- @migace (release|revision|built|migace|releases) /.test(line));
+        const file = () => JSON.parse(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.json'), 'utf8')) as Record<string, unknown>;
+        expect((await mig(['release', '1.0.0'], { cwd: folder })).code).toBe(0);
+
+        await mig(['compile', '--revision', 'build 4711'], { cwd: folder });
+        const first = fingerprintOf(fs.readFileSync(path.join(folder, SCRIPT), 'utf8'))!;
+        expect(block()).toEqual(['-- @migace release 1.0.0', '-- @migace revision build 4711', '-- @migace built 2026-12-06T09:00:00Z', `-- @migace migace ${version()}`]);
+        expect(file()).toMatchObject({ release: '1.0.0', revision: 'build 4711', built: '2026-12-06T09:00:00Z' });
+
+        // A script that no release has comes after the newest one, and knows the releases before it with their fingerprints.
+        fs.writeFileSync(path.join(folder, 'migrations/20260303-0900-b.migql.yaml'), SNIPPET('20260303-0900-b', '01JG0000000000000000000002', '  - p:', '      do: delete from orders where total < 0'));
+        await mig(['compile'], { cwd: folder, env: { SOURCE_DATE_EPOCH: '1798761600' } });
+        expect(block()).toEqual(['-- @migace release after 1.0.0', '-- @migace built 2027-01-01T00:00:00Z', `-- @migace migace ${version()}`, `-- @migace releases 1.0.0 ${first}`]);
+        expect(file()).toMatchObject({ built: '2027-01-01T00:00:00Z' });
+        expect(file()).not.toHaveProperty('revision');
+    });
+
+    // M7.24-AC-09
+    test('the same project built at two times and from two revisions has one fingerprint and one script but for those lines', async () => {
+        const folder = project();
+        const built = async (...more: string[]) => {
+            await mig(['compile', ...more], { cwd: folder, env: { SOURCE_DATE_EPOCH: more.length > 0 ? '1798761600' : '1798848000' } });
+            return fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        };
+
+        const [one, other] = [await built('--revision', '3f2a1bc'), await built()];
+
+        expect(one).not.toBe(other);
+        expect(fingerprintOf(one)).toBe(fingerprintOf(other));
+        expect(withoutItsDescription(one)).toBe(withoutItsDescription(other));
     });
 
     // M5.1-AC-12
@@ -472,7 +511,7 @@ describe('The reference to the schema in the fingerprint file', () => {
 
         expect(fs.readdirSync(outside).sort()).toEqual(['script.json', 'script.sql']);
         // The fingerprint file stays as small as it was: the check at the start of an application reads nothing about single parts.
-        expect(Object.keys(fingerprintFile(path.join(outside, 'script.json')))).toEqual(['fingerprint', 'script', 'ledger-prefix', 'format']);
+        expect(Object.keys(fingerprintFile(path.join(outside, 'script.json')))).toEqual(['fingerprint', 'script', 'ledger-prefix', 'built', 'format']);
     });
 
     test('a file outside the project has none, and no schema is written for it', async () => {
@@ -481,7 +520,7 @@ describe('The reference to the schema in the fingerprint file', () => {
 
         await mig(['compile', '--output', path.join(outside, 'script.sql')], { cwd: folder });
 
-        expect(Object.keys(fingerprintFile(path.join(outside, 'script.json')))).toEqual(['fingerprint', 'script', 'ledger-prefix', 'format']);
+        expect(Object.keys(fingerprintFile(path.join(outside, 'script.json')))).toEqual(['fingerprint', 'script', 'ledger-prefix', 'built', 'format']);
         expect(exists(folder, '.migace')).toBe(false);
     });
 
