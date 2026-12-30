@@ -22,9 +22,14 @@ object Scenario {
         assertEquals(TaskOutcome.SUCCESS, first.task(":migTest")?.outcome)
         assertTrue(first.output.contains("Proven with 1 baseline."), first.output)
         // The script of the JAR is the one that the repository expects for the bookshop, with its fingerprint file.
-        assertEquals(File(Shop.REPOSITORY, "tests/acceptance/expected/bookshop-migration-script-pg.sql").readText(), shop.inJar("META-INF/migace/migration-script-pg.sql"))
+        // Without the lines in which the script says when and from what it was built: the fingerprint leaves them out too.
+        val described = Regex("^-- @migace (release|revision|built|migace|releases) ")
+        assertEquals(File(Shop.REPOSITORY, "tests/acceptance/expected/bookshop-migration-script-pg.sql").readText(),
+            shop.inJar("META-INF/migace/migration-script-pg.sql")!!.split("\n").filterNot { described.containsMatchIn(it) }.joinToString("\n"))
         val fingerprint = Regex("""^-- @migace fingerprint (\S+)$""", RegexOption.MULTILINE).find(shop.inJar("META-INF/migace/migration-script-pg.sql")!!)!!.groupValues[1]
-        assertEquals("{\n  \"fingerprint\": \"$fingerprint\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 3\n}\n", shop.inJar("META-INF/migace/migration-script-pg.json"))
+        // The fingerprint file names the time of the build too, and the revision where the project is in a git repository.
+        assertTrue(Regex("\\{\n  \"fingerprint\": \"${Regex.escape(fingerprint)}\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n(  \"revision\": \"[^\"]+\",\n)?  \"built\": \"\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\",\n  \"format\": 3\n}\n")
+            .matches(shop.inJar("META-INF/migace/migration-script-pg.json")!!), shop.inJar("META-INF/migace/migration-script-pg.json"))
         // M7.21-AC-29: the build writes the script and its fingerprint file, and the application carries these two and nothing else of MIG-Ace.
         assertEquals(listOf("migration-script-pg.json", "migration-script-pg.sql"), File(shop.dir, "build/migace/script").list()!!.sorted())
         // The commands write into the build folder of Gradle: the project folder stays as it is.

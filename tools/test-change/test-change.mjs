@@ -44,7 +44,10 @@ export const TABLE = [
     { name: 'the run of the parts of a snippet for an editor', changed: /^databases\/postgresql\/(src\/(part-states|worker-databases)\.ts|worker\/)/, picks: [{ tests: 'databases/postgresql/test/part-states.test.ts' }, { tests: 'databases/postgresql/test/worker-databases.test.ts' }] },
     { name: 'the reader of the schema', changed: /^databases\/postgresql\/src\/(schema-reader|catalog-queries)\.ts$/, picks: [{ tests: 'databases/postgresql/test/reader.test.ts' }] },
     { name: 'the client contract', changed: /^clients\/contract\//, picks: [{ tests: 'databases/postgresql/test/contract.test.ts' }] },
-    { name: 'mig compile', changed: /^cli\/src\/compile-command\.ts$/, picks: [{ tests: 'cli/test/compile.test.ts' }] },
+    {
+        name: 'mig compile, and what a script says about itself', changed: /^cli\/src\/(compile-command|script-about)\.ts$/,
+        picks: [{ tests: 'cli/test/compile.test.ts' }, { left: 'the files that mig compile writes, which the test of the installed package and the scenario of the Gradle plugin hold against committed ones (npm run test:package, npm run test:gradle)' }],
+    },
     { name: 'the connection to a language model', changed: /^cli\/src\/llm\.ts$/, picks: [{ tests: 'cli/test/llm-connection.test.ts' }, { tests: 'cli/test/llm/' }] },
     { name: 'the functions of MigQL', changed: /^migql\/src\/functions\.ts$/, picks: [{ tests: 'migql/test/validation/functions.test.ts' }] },
     { name: 'expect-rows', changed: /^migql\/src\/expect-rows\.ts$/, picks: [{ tests: 'migql/test/validation/expect-rows.test.ts' }, { tests: 'migql/test/lsp/expect-rows.test.ts' }] },

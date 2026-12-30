@@ -7,7 +7,7 @@ import { scriptWith } from '../script/support.js';
 import { hasJdk, programArguments } from './java-program.js';
 import { useServer } from './support.js';
 import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
-import { happensWithin } from '../../../tools/testing/time.js';
+import { happensWithin, holdsTheLimit } from '../../../tools/testing/time.js';
 
 const { bookshop, connect, run, rows, server } = useServer();
 
@@ -183,7 +183,9 @@ describe.skipIf(!hasJdk)('An instance that meets a run of another instance', () 
         // What the instance prints next, it prints when the lock is free and it has asked the database: the run has brought it up to date.
         const next = patient.lines[1];
         expect(next.text).toMatch(/^The database is up to date: s1:[0-9a-f]{64}\.$/);
-        happensWithin('the instance goes on after the run has ended', next.at - ended, 250);
+        // M7.24-AC-18: "by the lock, and not by the next look at the clock a minute later". The quarter of a second is the
+        // limit for a computer of a developer; on a computer of the workflow the ceiling is two seconds.
+        holdsTheLimit('the instance goes on after the run has ended', next.at - ended, 250, { factor: 8 });
         expect(await rows(database, 'select outcome from mig_run order by id')).toEqual([{ outcome: 'done' }]);
     });
 

@@ -255,14 +255,17 @@ describe('The command of the installed package, through npx migace, in a copy of
         }
     }, 120_000);
 
-    test('mig compile writes the script that the repository expects, byte for byte, and its fingerprint file', () => {
+    test('mig compile writes the script that the repository expects, byte for byte but for the lines about its build, and its fingerprint file', () => {
         const { status, stderr } = mig('compile');
 
         expect(stderr).not.toContain(': error: ');
         expect(status).toBe(0);
-        expect(fs.readFileSync(path.join(bookshop, 'build/migace/migration-script-pg.sql'), 'utf8'))
+        // Without the lines in which the script says when and from what it was built: the fingerprint leaves them out too.
+        const written = fs.readFileSync(path.join(bookshop, 'build/migace/migration-script-pg.sql'), 'utf8');
+        expect(written.split('\n').filter(line => !/^-- @migace (release|revision|built|migace|releases) /.test(line)).join('\n'))
             .toBe(fs.readFileSync(path.join(ROOT, 'tests/acceptance/expected/bookshop-migration-script-pg.sql'), 'utf8'));
-        expect(fs.existsSync(path.join(bookshop, 'build/migace/migration-script-pg.json'))).toBe(true);
+        expect(written).toMatch(/\n-- @migace release after 1\.2\.1\n(-- @migace revision [^\n]+\n)?-- @migace built \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n-- @migace migace \S+\n/);
+        expect(JSON.parse(fs.readFileSync(path.join(bookshop, 'build/migace/migration-script-pg.json'), 'utf8'))).toMatchObject({ built: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/), format: 3 });
     });
 
     test('mig test proves the bookshop', () => {

@@ -64,3 +64,9 @@ It has `revision` and `built` beside `release`, before `format`, which ends the 
 - Run here: the fast stages of MigQL (2,915), the command package (708) and the tools (431), the slow stage of the command package (667), the whole server stage as a dry run on PostgreSQL 14 (131), the scenarios of a mistake in both stages, the acceptance tests, `./gradlew check` of the Java runner.
 - The server test that holds `psql` against the two runners compared the meta tables value for value; it leaves the second of `migrated-at` out now.
 - Deliberate breaks: `m7-24-state-of-a-database.json`, twenty-nine, all noticed. Nine entries of older files had lost their text and are repaired.
+
+## A red run, and what the small set missed
+
+Run 52679… of `ca14014` was red on the three systems. The lines about the build of a script are in every file that `mig compile` writes, and two tests outside the stages that the coder had run compare such a file with a committed one: the test of the installed package (`tests/package/package.test.ts`) and the scenario of the Gradle plugin (`Scenario.kt`). Both leave those lines out now and hold that they are there. The rule of the way of working says it: run `npm run test:package` and `npm run test:gradle` before a push that touches the commands. The table of `tools/test-change` names both for a change of `cli/src/compile-command.ts` from now on.
+
+On macOS the same run failed where an instance goes on after the run that it waited for: 279 ms, against 250. M7.24-AC-18 had said what that test is to hold, a ceiling of two seconds in the workflow, and the coder had built it on 29 December as a time without a factor. It holds the quarter of a second as a limit for the computer of a developer now, with a ceiling of two seconds.
