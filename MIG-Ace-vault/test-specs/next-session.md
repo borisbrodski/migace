@@ -4,48 +4,52 @@ type: guide
 
 # The next session
 
-Written by the review on 29 December 2026, after the first round. The first round was good: seven findings, and all seven hold. Thank you for the two that name the place in the code. This note says what the round lacked and what to do now, step by step. Do the steps in their order, and commit after each.
+Written by the review on 30 December 2026, after the second round. The round was good: the ground is there, the table of T5 is there, the plays 1 to 5 of T2 are played and written down so that they can be played again. Go on as you did.
 
 ## Before anything
 
-1. `git pull --rebase`, then `mise install`, `npm ci`, `npm run build`, `npm run stage`. The first round ran on Node 24; this one runs on the Node of `.tool-versions`. Write `node -v` and the commit into the first line of your table (step 2).
-2. Make `MIG-Ace-vault/test-findings/t5-odd-input-played.md` and write into it, one line each, everything of the first round that you remember having played: what, with what result (`fine`, or the name of the finding). A line can be as short as "500 snippets, 50 tables: `mig baseline` 4.7 s, fine". Commit.
+1. Commit the findings that you have and have not committed yet, each as its own file, also when you are not sure of one. A finding that is only on your computer does not exist for anybody else.
+2. `git pull --rebase`, then the pinned Node, `npm ci`, `npm run build`, `npm run stage`. Write `node -v`, the version of PostgreSQL and the commit into the first line of each table you go on with.
 
-## Step A: the ground without the application (T1, items 1 to 3)
+## Step A: three findings are corrected, try them again
 
-The sample application does not fit the bookshop yet; your finding was right, and the coder grows the sample. Until then the load (items 4 and 5 of T1) waits. Do now:
+The coder corrected three findings of the first round. Play each again, on the newest commit, and write the result into the finding itself under a new heading "Tried again", with the commit:
 
-1. `tests/field/ground/setup.sh` as T1 describes it: it checks and installs nothing.
-2. `tests/field/ground/grow.sql` or a script that writes it: rows for a database of the bookshop at a given release, with the numbers of T1 and a small variant. Plain `insert … select … from generate_series(…)` is enough; the same seed gives the same rows. Try it on a database that the script of `examples/bookshop` installed.
-3. A script that makes three further releases of a copy of the bookshop, each with two snippets written by `mig make` after a change of `schema/`, each proven with `mig test` and released with `mig release`, and that keeps the migration script of every release in a folder. Three are enough for now.
+- `mig baseline` on your project of 500 tables, and on one of 1,000 and of 2,500. From about 3,000 tables PostgreSQL in memory is said to refuse with `out of shared memory`: does the message say what to do?
+- `npx migace --version` in a folder without an install, and the pages: does any page still teach the other form?
+- The page of generated snippets: does it explain every `todo` that `mig make` wrote for you so far?
 
-Whatever does not work as the website says on the way is a finding. Commit `tests/field/ground/` when the three exist and run twice with the same result.
+## Step B: a release with a part that takes long
 
-## Step B: upgrades with the application stopped (T2)
+Your upgrades between 1.3.0 and 1.5.0 take half a second on a million rows, because their snippets do not touch the large tables. The plays that interrupt a run need a part that runs for a while. Add to `releases.sh` a release 1.6.0 with three snippets:
 
-Use the ground of step A and the runner of `build/staging/runner/`. Play these, in this order, and write one line for each into `MIG-Ace-vault/test-findings/t2-played.md`. For every one, the rule of T2 holds: afterwards compare with a database that the same release installed fresh, then run once more and see "nothing to do".
+1. A data part over all rows of `order_item` in portions (`batch`), such as filling a new column from two others.
+2. A new mandatory column on `orders` with a value for the old rows.
+3. An index on a column of `order_item`.
 
-1. Install on an empty database with `migace-runner`, with and without the permission to install.
-2. Every release of step A to the next one, and the oldest to the newest in one jump, on the small variant.
-3. The same on the grown variant, with the time of each.
-4. The same three with `psql` in place of the runner, as the page "Running the script with psql" says. A difference between the two is a finding.
-5. `status` and a dry run before and after each upgrade of 2. Does a dry run change anything? Compare a dump before and after, without the lines `\restrict` and `\unrestrict`, which `pg_dump` writes differently every time.
-6. Kill the runner with `kill -9` while a part runs that takes longer than five seconds (make one: a data part over the million rows). Start the same script again. Do this at three different parts.
+Prove it with `mig test`, release it, keep its script. Measure the upgrade from 1.5.0 on the grown variant three times. If no part takes longer than five seconds, make the data part heavier until one does.
+
+## Step C: the plays 6 to 12 of T2
+
+The plays that the note of 29 December listed, repeated here so that this note stands alone. For each: afterwards compare with a fresh install, then run once more and see that nothing is left to do, and write one line into `t2-played.md`.
+
+6. Kill the runner with `kill -9` while the long part of 1.6.0 runs. Start the same script again. Three times, at three different parts. What does the second run say first, where does it go on, is anything done twice?
 7. Stop the PostgreSQL server in the middle of a part (`pg_ctl stop -m immediate`), start it, start the script again.
-8. Two runners in the same second, then five.
-9. A second session holds a lock on a table that the next part needs (`begin; lock table … in access exclusive mode;`) for two minutes. What does the runner print, and when?
+8. Two runners in the same second, then five. Look into the ledger and into `pg_locks` while they run, not only at what they print.
+9. A second session holds a lock on a table that the next part needs (`begin; lock table … in access exclusive mode;`) for two minutes. What does the runner print, and when? Then the same with a limit of tries.
 10. A database that somebody changed by hand before the upgrade: one extra index on a table of the bookshop, then one dropped index, then one extra column. Three runs.
 11. A wrong password, a user without the right to change the schema, a schema that is not `public`.
-12. A column of the grown bookshop gets a value that the next release cannot take (a text that is too long for a column that gets shorter, a missing value where a column becomes mandatory). Does the message name the part and the rows? Correct the rows by hand and go on.
+12. A column of the grown bookshop gets a value that the next release cannot take. Does the message name the part and the rows? Correct the rows by hand and go on.
 
-When the twelve are played, go on with the other scenarios of T2 in the order of the spec.
+Then play 6, 7 and 9 once more with `psql` in place of the runner.
 
-## How to write a finding, seen in the first round
+## Two things to make better in the tools
 
-The first round's findings were short and exact; keep that. Two things to add: the commands as they can be pasted, also the ones that made the project or the database, and for anything that is about time, the numbers of at least three tries. Put the script that makes the case under `tests/field/<spec>/<name>/`.
+- `schema-compare.sh` sorts the lines of two dumps. That loses the table that a column line belongs to: a column that moved from one table to another would look the same. Add a second comparison from the catalog: the rows of `information_schema.columns` (table, column, type, nullable, default) and of `pg_indexes` (table, name, definition) for the schema, sorted, without the tables of the ledger.
+- The scripts have `/workspace/…` in them. Take the folders from variables with these as their defaults, so that the review can run them elsewhere.
 
 ## Not yet
 
-- T3 (the cluster with load) waits for the grown sample application.
-- T6 (poolers) waits for the guards of the coder, M7.22. This note will say when.
-- The seven findings of the first round are with the coder as a spec. Do not test them again until this note says that they are corrected.
+- The load and T3 (the cluster) wait for the sample application that fits the bookshop. This note will say when.
+- T6 (poolers) waits for the guards of the coder, M7.22.
+- The other four findings of the first round are still with the coder. Do not test them again yet.

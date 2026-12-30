@@ -4,7 +4,7 @@ date: 2026-12-29
 commit: b77c49f
 spec: t1-the-ground
 severity: rough
-status: confirmed
+status: in a spec
 ---
 
 # The sample application cannot run on the bookshop that T1 and T3 use

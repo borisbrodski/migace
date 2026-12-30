@@ -4,7 +4,7 @@ date: 2026-12-29
 commit: b77c49f
 spec: t5-odd-input
 severity: misleads
-status: in a spec
+status: corrected
 ---
 
 # `npx mig` runs a stranger's package where MIG-Ace is not installed

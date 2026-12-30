@@ -4,7 +4,7 @@ date: 2026-12-28
 commit: b77c49f
 spec: t5-odd-input
 severity: rough
-status: in a spec
+status: corrected
 ---
 
 # `mig baseline` hangs without a word from 453 tables on

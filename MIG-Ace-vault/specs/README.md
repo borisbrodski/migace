@@ -11,7 +11,16 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 
 ## The order for the next session
 
-**The order for the next session, set by the review on 29 December after its [review](../journal/2026-12-29-review-of-m7-19-to-m8-5.md):**
+**The order for the next session, set by the review on 30 December after its [review](../journal/2026-12-30-review-of-the-coder-and-the-tester.md):**
+
+1. [M7.25](m7-25-the-first-test-round-and-keywords.md)-AC-07: the sample grows to the bookshop. The tester waits for it with the load and the cluster.
+2. [M7.27](m7-27-corrections-of-the-review-of-30-december.md): four small corrections; AC-02 first, because every push of the tester costs a whole build.
+3. [M7.22](m7-22-one-session-on-the-primary.md): one session on the primary. The tester waits for it with T6; say in the journal when the guards of the script are built.
+4. [M7.24](m7-24-answers-to-the-questions-158-to-167.md), parts one to three.
+5. [M7.25](m7-25-the-first-test-round-and-keywords.md)-AC-02 to AC-04: partitioned tables, the rows of a failed check, "Getting started".
+6. On with [M10.1](m10-1-two-views-of-the-documentation.md) and [M8.3](m8-3-intellij-idea.md).
+
+Done since the order of 29 December: M7.26, M7.23, M7.24 part four, M7.25-AC-01, AC-05, AC-06, AC-08, AC-09. The order of before: set by the review on 29 December after its [review](../journal/2026-12-29-review-of-m7-19-to-m8-5.md):**
 
 1. [M7.26](m7-26-corrections-of-the-review-of-29-december.md)-AC-01: the workflow is red since `93f1c80`. Repair it before anything else; then the rest of M7.26.
 2. [M7.25](m7-25-the-first-test-round-and-keywords.md)-AC-05: the manual teaches `npx mig`, which can run a stranger's package.
