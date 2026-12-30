@@ -3,7 +3,7 @@ type: finding
 date: 2026-12-30
 commit: 4322a1d
 spec: t4-mistakes-and-repairs
-severity: misleads
+severity: breaks an upgrade
 status: in a spec
 ---
 

@@ -3,7 +3,7 @@ type: finding
 date: 2026-12-30
 commit: a8e6217
 spec: T2
-severity: medium
+severity: rough
 status: in a spec
 ---
 

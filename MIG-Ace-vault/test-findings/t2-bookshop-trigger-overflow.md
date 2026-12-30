@@ -1,3 +1,12 @@
+---
+type: finding
+date: 2026-12-29
+commit: 300cd0b
+spec: T2
+severity: breaks an upgrade
+status: in a spec
+---
+
 # The trigger refresh_order_total() sums integers and overflows on the largest prices
 
 **What I did.** Play 3 of T2 on the grown variant of the ground. The release 1.4.0 has a part that

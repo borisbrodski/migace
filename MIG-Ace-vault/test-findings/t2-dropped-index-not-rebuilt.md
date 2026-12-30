@@ -3,7 +3,7 @@ type: finding
 date: 2026-12-29
 commit: 19732ad
 spec: T2
-severity: medium
+severity: misleads
 status: confirmed
 ---
 
