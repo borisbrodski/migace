@@ -132,6 +132,13 @@
       "file": "migql/src/lsp/migql-semantic-token-provider.ts",
       "text": "acceptor({ line: line + colour.line,",
       "replacement": "acceptor({ line,"
+    },
+    {
+      "name": "grammars: the build of the workspace does not find them",
+      "file": "migql/src/lsp/native-colours.ts",
+      "text": ", new URL('../../../grammars/', import.meta.url)]",
+      "replacement": "]",
+      "command": "npm run build && cd cli && npx vitest run --config vitest.both.config.ts test/ls-built.slow.test.ts"
     }
   ]
 }

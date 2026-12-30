@@ -102,8 +102,15 @@ The commands work in a PostgreSQL in memory. What was tried there:
 | Size | What happens |
 |---|---|
 | 1,000 tables, each with a primary key, an index and rows | A test of every build: the baseline is dumped and loaded again in under five seconds. |
-| 2,500 such tables | Tried by hand on 29 December 2026: dumped in one second, loaded in three. |
-| From about 3,000 such tables | PostgreSQL refuses with `out of shared memory`: one transaction holds a lock for every table and index, and the PostgreSQL in memory has room for a few thousand. The command stops with that message. |
+| 4,000 such tables, without rows | A test of every build. |
+| 10,000 | Tried by hand on 30 December 2026: dumped in 15 seconds and loaded in 11, with 2.2 GB of memory for the two databases. |
+| 20,000 | Tried the same day: dumped in 34 seconds and loaded in 25, with 3.7 GB of memory. |
+| One table with 1,000 columns whose names have 63 characters | A test of every build. |
+| 200 tables with names of 63 characters, in a schema with such a name | A test of every build. |
+| Three tables with 400 foreign keys, 400 indexes and 400 triggers | A test of every build. |
+| More | Not tried. What ends first is the memory of the computer. |
+
+The load of a baseline is one transaction, and PostgreSQL holds a lock for every table and index that a transaction touches. With the room for locks that PostgreSQL has by itself, a schema of 3,500 tables with a key and an index each ended with `out of shared memory`. MIG-Ace starts its PostgreSQL in memory with sixteen times that room (`max_locks_per_transaction = 1024`), which costs about 50 MB of memory for each database and no time at the start. The limit was one of the tool, not of a project, and it is gone for every size below.
 
 The editor is measured apart, on the bookshop grown to 200 tables.
 

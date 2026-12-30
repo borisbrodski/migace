@@ -132,7 +132,7 @@ A review of the code found three defects, corrected since 28 November 2026. A te
 | Two column names that differ only in case, and that are also keywords, got the same checksum | A name counts with its characters, wherever it stands. |
 | A step that waited for a lock could name a session of another database on the same server as the one that held it | The run looks at the locks of its own database only. |
 | After a character outside ASCII, such as the á of "Pedro Páramo", a SQL file was split into statements at the wrong places | A file of `schema/` and a baseline are split where PostgreSQL's parser says, counted in characters. |
-| `mig baseline` did not return for a schema of more than about 600 tables, and said nothing | Found by the first test round, corrected on 29 December 2026: the dump of the PostgreSQL in memory gets a long query as one message. See [the sizes that were tried](/docs/quality/#the-size-of-a-schema). |
+| `mig baseline` did not return for a schema for which the dump sends a statement of more than 8 KiB, such as the list of about 600 tables or the columns of a very wide table, and said nothing | Found by the first test round, corrected on 29 December 2026: the dump of the PostgreSQL in memory gets a long statement as one message. The defect is in the dump tool of PGlite and known to its makers (issue 1340 of `electric-sql/pglite`); MIG-Ace works around it until a version with the correction is taken. See [the sizes that were tried](/docs/quality/#the-size-of-a-schema). |
 
 ## How it is checked
 

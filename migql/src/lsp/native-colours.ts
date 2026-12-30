@@ -34,9 +34,12 @@ const KINDS: Record<string, string> = {
 interface Grammar { parser: Parser, query: Query }
 export interface Grammars { sql: Grammar, plpgsql: Grammar }
 
-/** The folder of the grammars: beside the code of MigQL in the repository, and beside the bundled code in the npm package. */
+/**
+ * The folder of the grammars: beside the code of MigQL in the repository, seen from the sources and from the build of
+ * the workspace, which is one folder deeper, and beside the bundled code in the npm package.
+ */
 function folder(): URL | undefined {
-    return [new URL('../../grammars/', import.meta.url), new URL('../grammars/', import.meta.url), new URL('./grammars/', import.meta.url)]
+    return [new URL('../../grammars/', import.meta.url), new URL('../grammars/', import.meta.url), new URL('./grammars/', import.meta.url), new URL('../../../grammars/', import.meta.url)]
         .find(place => fs.existsSync(new URL('postgres.wasm.gz', place)));
 }
 

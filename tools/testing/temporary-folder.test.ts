@@ -5,29 +5,19 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { makesATemporaryFolder, removeFolder, temporaryFolder } from './temporary-folder.js';
+import { filesOfTests as files } from './test-files.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const HELPER = 'tools/testing/temporary-folder.ts';
 /** Test files and their helpers. In `tools/` a file `.mjs` that is no test is a tool, which looks after its folders itself. */
 const TEST_FOLDERS = ['cli/test', 'core/test', 'migql/test', 'databases/postgresql/test', 'tests', 'tools', 'editors/vscode/test'];
 const JAVA_TEST_FOLDERS = ['clients/java/src/test', 'clients/gradle/src/test'];
-const LEFT_OUT = new Set(['node_modules', 'out', 'dist', 'build', 'coverage']);
 /** The files that make a temporary folder themselves, each with its reason. */
 const ON_THEIR_OWN: Record<string, string> = {
     'tools/testing/temporary-folder.test.ts': 'this file, which has such calls as examples',
     'tests/package/alone.mjs': 'runs with Node alone in a folder where nothing of the repository is, and removes its folder at its end',
     'editors/vscode/test/e2e/run.mjs': 'starts VS Code without Vitest, and removes its folder at its end',
 };
-
-function files(folder: string, wanted: (file: string) => boolean): string[] {
-    return fs.readdirSync(path.join(ROOT, folder), { withFileTypes: true }).flatMap(entry => {
-        const file = `${folder}/${entry.name}`;
-        if (entry.isDirectory()) {
-            return LEFT_OUT.has(entry.name) ? [] : files(file, wanted);
-        }
-        return wanted(file) ? [file] : [];
-    });
-}
 
 const ofTheTests = (file: string) => /\.(ts|mjs|mts)$/.test(file) && (!file.startsWith('tools/') || /\.ts$/.test(file));
 const text = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');

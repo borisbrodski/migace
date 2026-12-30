@@ -17,9 +17,12 @@ let last = 0;
 /** The files of a new, empty cluster: every database after the first starts from a copy of them, in a fifth of the time. */
 let cluster;
 
+/** Room for the locks of a transaction on a schema of many thousand tables: LOCKS_OF_A_TRANSACTION of pglite-database.ts, which a test holds against this. */
+const SETTINGS = { postgresqlconf: ['max_locks_per_transaction = 1024'] };
+
 async function created() {
     if (cluster === undefined) {
-        const first = await PGlite.create();
+        const first = await PGlite.create(SETTINGS);
         cluster = await first.dumpDataDir('none');
         return first;
     }
@@ -50,7 +53,7 @@ const operations = {
         return (await runs.get(module)).statesOfParts(asDatabase(pg), schema, ledgerPrefix, parts);
     },
     create: async () => known(await created()),
-    restore: async (_, files) => known(await PGlite.create({ loadDataDir: new Blob([files]) })),
+    restore: async (_, files) => known(await PGlite.create({ ...SETTINGS, loadDataDir: new Blob([files]) })),
     send: (pg, sql) => asDatabase(pg).send(sql),
     query: (pg, sql, parameters) => asDatabase(pg).query(sql, parameters),
     // Compressed, the files of a schema of 200 tables are 5 MB in place of 45.

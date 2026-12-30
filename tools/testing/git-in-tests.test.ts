@@ -4,25 +4,16 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { callsGit, gitEnvironment, runGit, tryGit } from './git.js';
 import { temporaryFolder } from './temporary-folder.js';
+import { filesOfTests } from './test-files.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const HELPER = 'tools/testing/git.ts';
 /** This file has calls of git as examples. */
 const EXAMPLES = 'tools/testing/git-in-tests.test.ts';
 const TEST_FOLDERS = ['cli/test', 'core/test', 'migql/test', 'databases/postgresql/test', 'tests', 'tools'];
-const LEFT_OUT = new Set(['node_modules', 'out', 'dist', 'build', 'coverage']);
 
 /** The files of the tests and of their helpers. A tool in `tools/` that is no test may use the git of its user. */
-function testFiles(folder: string): string[] {
-    return fs.readdirSync(path.join(ROOT, folder), { withFileTypes: true }).flatMap(entry => {
-        const file = `${folder}/${entry.name}`;
-        if (entry.isDirectory()) {
-            return LEFT_OUT.has(entry.name) ? [] : testFiles(file);
-        }
-        const inTools = folder === 'tools' || folder.startsWith('tools/');
-        return /\.(ts|mjs)$/.test(entry.name) && (!inTools || /\.test\.(ts|mjs)$/.test(entry.name)) ? [file] : [];
-    });
-}
+const testFiles = (folder: string): string[] => filesOfTests(folder, file => /\.(ts|mjs)$/.test(file) && (!file.startsWith('tools/') || /\.test\.(ts|mjs)$/.test(file)));
 
 // M7.5-AC-13
 describe('Git in the tests', () => {

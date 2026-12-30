@@ -2,11 +2,16 @@
  * `pg_dump` of PGlite talks to the database through two functions, one that writes bytes and one that reads the
  * answer. It writes at most 8192 bytes at a time, and the tool hands every piece to the database as if it were a whole
  * message of the protocol. A query that is longer comes in two pieces: the database answers nothing to the first, and
- * `pg_dump` waits for the answer without an end, in a loop that stops the whole process. Such a query lists the
- * tables of the schema, and from about 600 tables on it is longer than one piece (PGlite 0.5.17 with its tools
- * 0.4.17, and 0.6.4 with 0.5.4).
+ * `pg_dump` waits for the answer without an end, in a loop that stops the whole process. Every statement of
+ * `pg_dump` over 8 KiB does it: the list of about 600 tables, the query for the rows of a table with very many
+ * columns, long names (PGlite 0.5.17 with its tools 0.4.17, and 0.6.4 with 0.5.4).
  *
  * So the pieces are kept here until a message is whole.
+ *
+ * The makers know the defect: issue 1340 of electric-sql/pglite, "pgDump never finishes when one of pg_dump's
+ * statements is longer than 8 KiB", with the pull request 1341, which frames the messages in the tool. When a
+ * version of the tool with that correction is taken, this file goes. Until then both together do no harm: pieces
+ * that are whole messages pass through here as they come.
  */
 
 /**

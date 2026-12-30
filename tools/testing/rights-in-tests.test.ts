@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { filesOfTests } from './test-files.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const FOLDERS = ['core/test', 'migql/test', 'databases/postgresql/test', 'cli/test', 'tests', 'tools', 'editors/vscode/test'];
@@ -11,11 +12,7 @@ function takesARightFromEverybodyButRoot(text: string): boolean {
     return /chmodSync\(.*,\s*0o[0-5][0-7]{2}\)/.test(text) && !text.includes('getuid');
 }
 
-function testFiles(folder: string): string[] {
-    return fs.readdirSync(path.join(root, folder), { withFileTypes: true, recursive: true })
-        .filter(entry => entry.isFile() && entry.name.endsWith('.test.ts') && !entry.parentPath.includes('node_modules'))
-        .map(entry => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
-}
+const testFiles = (folder: string): string[] => filesOfTests(folder, file => file.endsWith('.test.ts'));
 
 // Question 161 (e), from the review of 27 December
 describe('A test that takes the right to write away', () => {

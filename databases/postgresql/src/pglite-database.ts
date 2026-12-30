@@ -12,6 +12,15 @@ import { passingWholeMessages } from './whole-messages.js';
  */
 export const PGLITE: DatabaseProvider = pgliteWatchedBy();
 
+/**
+ * How many locks PostgreSQL has room for, for each transaction that can run. A transaction holds one for every table
+ * and index that it creates or reads, and the load of a dump is one transaction. With the 64 of PostgreSQL a schema
+ * of 3,500 tables with a key and an index did not load; with 1024 one of 20,000 does, for 50 MB more at the start.
+ * The thread of the databases has the same number in its own file.
+ */
+export const LOCKS_OF_A_TRANSACTION = 1024;
+const SETTINGS = { postgresqlconf: [`max_locks_per_transaction = ${LOCKS_OF_A_TRANSACTION}`] };
+
 /** After how long a call that has not returned is named, and where: half a minute, on the error output. */
 export const WATCH_OF_A_COMMAND = { after: 30_000, to: 2 };
 
@@ -26,8 +35,8 @@ export function pgliteWatchedBy(given?: Watch): DatabaseProvider {
         // The engine is loaded by the first database: a command that starts none never loads it.
         const { PGlite } = await import('@electric-sql/pglite');
         if (cluster === undefined) {
-            // The first database is the new cluster itself. Its files are kept before anybody uses it.
-            const first = PGlite.create();
+            // The first database is the new cluster itself. Its files are kept before anybody uses it, with its settings.
+            const first = PGlite.create(SETTINGS);
             const files = first.then(pg => pg.dumpDataDir('none'));
             cluster = files;
             files.catch(() => {
@@ -40,7 +49,7 @@ export function pgliteWatchedBy(given?: Watch): DatabaseProvider {
     },
     async restore(files: Uint8Array): Promise<Database> {
         const { PGlite } = await import('@electric-sql/pglite');
-        return pgliteDatabase(await PGlite.create({ loadDataDir: new Blob([files as Uint8Array<ArrayBuffer>]) }), watch);
+        return pgliteDatabase(await PGlite.create({ ...SETTINGS, loadDataDir: new Blob([files as Uint8Array<ArrayBuffer>]) }), watch);
     },
     describe() {
         // The version cannot change while the process runs.

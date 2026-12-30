@@ -41,6 +41,8 @@ describe('The command of MIG-Ace through npx', () => {
         // The two files that say what is refused.
         const own = ['tools/commands/npx.test.ts', 'tools/commands/npx.ts'];
 
+        // M7.27-AC-02: the scripts of the tester are read too, though the rules for the tests leave them out.
+        expect(files('').some(file => file.startsWith('tests/field/'))).toBe(true);
         expect(files('').filter(file => !own.includes(file) && teachesNpxMig(fs.readFileSync(path.join(ROOT, file), 'utf8')))).toEqual([]);
     });
 });

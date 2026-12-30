@@ -1,0 +1,40 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/pglite-database.test.ts test/worker-databases.test.ts",
+    "breaks": [
+        {
+            "name": "locks: the first database has the locks of PostgreSQL",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "const first = PGlite.create(SETTINGS);",
+            "replacement": "const first = PGlite.create();",
+            "command": "cd databases/postgresql && npx vitest run test/pglite-database.test.ts -t \"locks of one transaction\""
+        },
+        {
+            "name": "locks: a database that comes back has the locks of PostgreSQL",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "PGlite.create({ ...SETTINGS, loadDataDir: new Blob([files as Uint8Array<ArrayBuffer>]) })",
+            "replacement": "PGlite.create({ loadDataDir: new Blob([files as Uint8Array<ArrayBuffer>]) })",
+            "command": "cd databases/postgresql && npx vitest run test/pglite-database.test.ts -t \"locks of one transaction\""
+        },
+        {
+            "name": "locks: the thread has another number than a command",
+            "file": "databases/postgresql/worker/pglite-worker.mjs",
+            "text": "'max_locks_per_transaction = 1024'",
+            "replacement": "'max_locks_per_transaction = 512'",
+            "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts -t \"room for the locks\""
+        },
+        {
+            "name": "locks: the first database of the thread has the locks of PostgreSQL",
+            "file": "databases/postgresql/worker/pglite-worker.mjs",
+            "text": "const first = await PGlite.create(SETTINGS);",
+            "replacement": "const first = await PGlite.create();",
+            "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts -t \"room for the locks\""
+        },
+        {
+            "name": "locks: a database of the thread that comes back has the locks of PostgreSQL",
+            "file": "databases/postgresql/worker/pglite-worker.mjs",
+            "text": "known(await PGlite.create({ ...SETTINGS, loadDataDir: new Blob([files]) }))",
+            "replacement": "known(await PGlite.create({ loadDataDir: new Blob([files]) }))",
+            "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts -t \"room for the locks\""
+        }
+    ]
+}

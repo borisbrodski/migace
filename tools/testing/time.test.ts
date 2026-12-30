@@ -2,18 +2,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { filesOfTests } from './test-files.js';
 import { comparesATimeItself, happensWithin, holdsTheLimit, measuredLine } from './time.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const TEST_FOLDERS = ['cli/test', 'core/test', 'migql/test', 'databases/postgresql/test', 'tests', 'tools', 'editors/vscode/test'];
-const LEFT_OUT = new Set(['node_modules', 'out', 'dist', 'build', 'coverage']);
 
-function files(folder: string): string[] {
-    return fs.readdirSync(path.join(ROOT, folder), { withFileTypes: true }).flatMap(entry => {
-        const file = `${folder}/${entry.name}`;
-        return entry.isDirectory() ? (LEFT_OUT.has(entry.name) ? [] : files(file)) : /\.(ts|mts|mjs)$/.test(entry.name) ? [file] : [];
-    });
-}
+const files = (folder: string): string[] => filesOfTests(folder, file => /\.(ts|mts|mjs)$/.test(file));
 
 // M7.24-AC-18
 describe('A limit of time that a criterion gives for the computer of a user', () => {

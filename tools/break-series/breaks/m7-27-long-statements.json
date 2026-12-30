@@ -1,0 +1,40 @@
+{
+    "command": "npm run build && cd cli && npx vitest run --config vitest.both.config.ts test/large-schema.slow.test.ts",
+    "breaks": [
+        {
+            "name": "dump: the pieces of pg_dump go to the database as they come, with a thousand tables",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "pgDump({ pg: passingWholeMessages(pg),",
+            "replacement": "pgDump({ pg,",
+            "command": "npm run build && cd cli && npx vitest run --config vitest.both.config.ts test/large-schema.slow.test.ts -t \"is dumped, and the dump gives the same tables\""
+        },
+        {
+            "name": "dump: the pieces of pg_dump go to the database as they come, with a thousand columns",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "pgDump({ pg: passingWholeMessages(pg),",
+            "replacement": "pgDump({ pg,",
+            "command": "npm run build && cd cli && npx vitest run --config vitest.both.config.ts test/large-schema.slow.test.ts -t \"one table with a thousand columns\""
+        },
+        {
+            "name": "dump: the pieces of pg_dump go to the database as they come, with names of 63 characters",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "pgDump({ pg: passingWholeMessages(pg),",
+            "replacement": "pgDump({ pg,",
+            "command": "npm run build && cd cli && npx vitest run --config vitest.both.config.ts test/large-schema.slow.test.ts -t \"tables with names of 63 characters\""
+        },
+        {
+            "name": "dump: the pieces of pg_dump go to the database as they come, with foreign keys, indexes and triggers",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "pgDump({ pg: passingWholeMessages(pg),",
+            "replacement": "pgDump({ pg,",
+            "command": "npm run build && cd cli && npx vitest run --config vitest.both.config.ts test/large-schema.slow.test.ts -t \"three tables with hundreds\""
+        },
+        {
+            "name": "locks: four thousand tables with the locks of PostgreSQL",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "export const LOCKS_OF_A_TRANSACTION = 1024;",
+            "replacement": "export const LOCKS_OF_A_TRANSACTION = 64;",
+            "command": "npm run build && cd cli && npx vitest run --config vitest.both.config.ts test/large-schema.slow.test.ts -t \"four thousand\""
+        }
+    ]
+}

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Database } from '@openbrod/migace-core';
-import { describeEngine, ENGINE, installedPackage, PGLITE, pgliteWatchedBy, WATCH_OF_A_COMMAND } from '../src/pglite-database.js';
+import { describeEngine, ENGINE, installedPackage, LOCKS_OF_A_TRANSACTION, PGLITE, pgliteWatchedBy, WATCH_OF_A_COMMAND } from '../src/pglite-database.js';
 import { PostgresqlSchemaReader } from '../src/schema-reader.js';
 import { watcher } from '../src/still-waiting.js';
 import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
@@ -156,6 +156,32 @@ describe('The PGlite of MIG-Ace', () => {
         expect(installed('@electric-sql/pglite').version).toBe(tool['@electric-sql/pglite']);
         expect(installed('@electric-sql/pglite-tools').version).toBe(tool['@electric-sql/pglite-tools']);
         expect(installed('@electric-sql/pglite-tools').peerDependencies?.['@electric-sql/pglite']).toBe(tool['@electric-sql/pglite']);
+    });
+});
+
+// M7.27-AC-03
+describe('The locks of one transaction', () => {
+    const locks = async (database: { query: (sql: string) => Promise<Array<Record<string, unknown>>> }) => (await database.query('show max_locks_per_transaction'))[0].max_locks_per_transaction;
+
+    test('have room for a schema of twenty thousand tables: in the first database, in every later one, and in one that comes back from its files', async () => {
+        const [first, later] = [await PGLITE.create(), await PGLITE.create()];
+        const back = await PGLITE.restore!(await later.keep!());
+
+        expect(LOCKS_OF_A_TRANSACTION).toBe(1024);
+        expect([await locks(first), await locks(later), await locks(back)]).toEqual(['1024', '1024', '1024']);
+        await Promise.all([first, later, back].map(each => each.close()));
+    });
+
+    test('have that room in a database that comes back from files which an earlier version kept, with the room that PostgreSQL has by itself', async () => {
+        const old = await PGlite.create();
+        expect((await old.query('show max_locks_per_transaction')).rows).toEqual([{ max_locks_per_transaction: '64' }]);
+        const files = new Uint8Array(await (await old.dumpDataDir('gzip')).arrayBuffer());
+        await old.close();
+
+        const back = await PGLITE.restore!(files);
+
+        expect(await locks(back)).toBe('1024');
+        await back.close();
     });
 });
 

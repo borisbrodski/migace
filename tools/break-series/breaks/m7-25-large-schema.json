@@ -91,6 +91,13 @@
       "text": "        if (length < 4) {\n            return bytes.length;\n        }\n",
       "replacement": "",
       "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts"
+    },
+    {
+      "name": "messages: the first message of a tool that frames by itself is kept back",
+      "file": "databases/postgresql/src/whole-messages.ts",
+      "text": "const typed = bytes[at] === 0 ? 0 : 1;",
+      "replacement": "const typed = 1;",
+      "command": "cd databases/postgresql && npx vitest run test/whole-messages.test.ts -t \"frames the messages itself\""
     }
   ]
 }

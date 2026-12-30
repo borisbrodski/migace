@@ -82,6 +82,22 @@ describe('A database that is given whole messages alone', () => {
         expect(pg.sent).toEqual([message('S', []), message('Q', [7])]);
     });
 
+    // M7.27-AC-05: the makers of the tool will frame the messages there. Then this stand-in changes nothing.
+    test('passes on what a tool sends that frames the messages itself, piece for piece, with the answer of each', () => {
+        const pg = database();
+        const answers: number[] = [];
+        const careful = passingWholeMessages(pg);
+        const startOfAConnection = [0, 0, 0, 8, 0, 3, 0, 0];
+        const pieces = [startOfAConnection, message('Q', LONG), message('Q', [7]), [...message('Q', [8]), ...message('S', [])]];
+
+        for (const piece of pieces) {
+            void careful.execProtocolRawStream(bytes(piece), { onRawData: data => answers.push(...data) });
+        }
+
+        expect(pg.sent).toEqual(pieces);
+        expect(answers).toEqual(pieces.map(piece => piece.length & 255));
+    });
+
     test('is the same database in everything else', () => {
         const careful = passingWholeMessages(database());
 

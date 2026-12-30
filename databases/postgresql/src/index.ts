@@ -2,7 +2,7 @@ export { mergeNotCompared, PostgresqlSchemaReader, type NotCompared, type Query,
 export { psqlBoolean, runScript, ScriptFailed, ScriptRefused, statementsOfScript, type Execute, type RunOptions } from './runner.js';
 export { LEDGER_FORMAT, LIMITS, PARAMETERS, QUESTION_FUNCTIONS, RUN_SETTINGS, SCRIPT_FORMAT, ScriptError, fingerprintOf, writeScript } from './script.js';
 export { BINARIES_VARIABLE, findPostgresql, type Installation } from './installation.js';
-export { PGLITE } from './pglite-database.js';
+export { LOCKS_OF_A_TRANSACTION, PGLITE } from './pglite-database.js';
 export { workerDatabases, type WorkerDatabases } from './worker-databases.js';
 export { readNames, readObjects } from './names.js';
 export { doneParts, openForNames, runParts, statesOfParts, type DatabaseInAThread, type Failure, type MissingName, type PartsRun, type PartToRun, type StatesOfParts, type StepToRun } from './part-states.js';

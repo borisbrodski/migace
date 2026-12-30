@@ -1,5 +1,6 @@
+import { PGlite } from '@electric-sql/pglite';
 import { afterEach, describe, expect, test } from 'vitest';
-import { openForNames, PGLITE, statesOfParts, workerDatabases, type WorkerDatabases } from '../src/index.js';
+import { LOCKS_OF_A_TRANSACTION, openForNames, PGLITE, statesOfParts, workerDatabases, type WorkerDatabases } from '../src/index.js';
 import { happensWithin } from '../../../tools/testing/time.js';
 
 const started: WorkerDatabases[] = [];
@@ -171,4 +172,21 @@ describe('Databases in a thread of their own', () => {
         expect(inAThread).toEqual(await names(PGLITE));
         expect(inAThread.stopped).toEqual({ part: 2, message: 'relation "order_items" does not exist', missing: { kind: 'table', name: 'order_items' }, at: { step: 0, position: 8 } });
     });
+});
+
+// M7.27-AC-03
+test('the databases of the thread, which is a file of its own, have as much room for the locks of one transaction as those of a command', async () => {
+    const provider = databases();
+    const locks = async (database: { query: (sql: string) => Promise<Array<Record<string, unknown>>> }) => (await database.query('show max_locks_per_transaction'))[0].max_locks_per_transaction;
+
+    const [first, later] = [await provider.create(), await provider.create()];
+    const back = await provider.restore!(await later.keep!());
+
+    expect([await locks(first), await locks(later), await locks(back)]).toEqual(Array(3).fill(String(LOCKS_OF_A_TRANSACTION)));
+
+    // Files that an earlier version kept have the room that PostgreSQL has by itself.
+    const old = await PGlite.create();
+    const files = new Uint8Array(await (await old.dumpDataDir('gzip')).arrayBuffer());
+    await old.close();
+    expect(await locks(await provider.restore!(files))).toBe(String(LOCKS_OF_A_TRANSACTION));
 });

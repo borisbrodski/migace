@@ -2,7 +2,7 @@
 // the jobs, the steps and the tests that failed. The coder pushes and goes on, so this is how a failure is seen.
 
 const BUILD = '.github/workflows/build.yml';
-// A push that changes nothing outside the vault runs this one in place of the build: the tests that read the vault, on Linux.
+// A push that changes nothing outside the vault and the folder of the tester runs this one in place of the build: the tests that read them, on Linux.
 const VAULT = '.github/workflows/vault.yml';
 const FAILED = ['failure', 'cancelled', 'timed_out'];
 
@@ -49,7 +49,7 @@ function failedJobs(jobs, github) {
 export function results(github, { branch, limit }) {
     const runs = github.api(`repos/{owner}/{repo}/actions/runs?branch=${branch}&per_page=30`).workflow_runs;
     const ofTheBuild = runs.filter(run => run.path === BUILD || run.path === VAULT);
-    // The verdict needs a full run that has ended: the list goes on to the newest one when the runs asked for are going on, or of the vault alone.
+    // The verdict needs a full run that has ended: the list goes on to the newest one when the runs asked for are going on, or ran without the build.
     const firstFinished = ofTheBuild.findIndex(run => run.status === 'completed' && run.path === BUILD);
     return ofTheBuild.slice(0, Math.max(limit, firstFinished + 1)).map(run => {
         const described = { id: run.id, commit: run.head_sha.slice(0, 7), title: run.display_title, ...(run.path === VAULT ? { reduced: true } : {}) };
@@ -68,7 +68,7 @@ const newestFinishedFull = found => found.find(run => run.state !== 'running' &&
 
 /**
  * Whether the newest run that has ended is red, or the newest full one. A run that is going on does not hide a red
- * one before it, and neither does a run of the vault alone, which says nothing about the product.
+ * one before it, and neither does a run without the build, which says nothing about the product.
  */
 export function newestFinishedIsRed(found) {
     return newestFinished(found)?.state === 'red' || newestFinishedFull(found)?.state === 'red';
@@ -82,20 +82,20 @@ export function lines(found, branch = 'candidate') {
         return [`No run of the build workflow was found for ${branch}.`];
     }
     const runs = found.flatMap(run => [
-        `${STATES[run.state]}  ${run.commit}  ${run.title}${run.reduced ? ' (the vault alone)' : ''}${run.state === 'running' ? ` (${run.finished} of ${run.of} jobs finished)` : ''}`,
+        `${STATES[run.state]}  ${run.commit}  ${run.title}${run.reduced ? ' (without the build)' : ''}${run.state === 'running' ? ` (${run.finished} of ${run.of} jobs finished)` : ''}`,
         ...run.jobs.flatMap(job => [`    ${job.name}: ${job.conclusion}${job.steps.length > 0 ? ` in ${job.steps.join(', ')}` : ''}`, ...job.tests.map(test => `        ${test}`)]),
     ]);
     const REPAIR = 'Repair it before new work is pushed on top of it.';
     const last = newestFinished(found);
     const full = newestFinishedFull(found);
-    const ofTheVault = last?.reduced ? ', a run of the vault alone' : '';
+    const withoutTheBuild = last?.reduced ? ', a run without the build' : '';
     const verdict = last === undefined
         ? `No run of ${branch} has finished yet.`
         : last.state === 'red'
-            ? `The newest finished run of ${branch} is RED: ${last.commit}${ofTheVault}. ${REPAIR}`
+            ? `The newest finished run of ${branch} is RED: ${last.commit}${withoutTheBuild}. ${REPAIR}`
             : !last.reduced
                 ? `The newest finished run of ${branch} is green: ${last.commit}.`
-                : `The newest finished run of ${branch} is green: ${last.commit}${ofTheVault}. ${full === undefined ? 'No full run has finished yet.'
+                : `The newest finished run of ${branch} is green: ${last.commit}${withoutTheBuild}. ${full === undefined ? 'No full run has finished yet.'
                     : full.state === 'red' ? `The newest finished full run is RED: ${full.commit}. ${REPAIR}` : `The newest finished full run is green: ${full.commit}.`}`;
     return [...runs, '', verdict];
 }

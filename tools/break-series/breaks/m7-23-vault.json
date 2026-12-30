@@ -32,7 +32,7 @@
     {
       "name": "result: a run of the vault alone is not marked in its line",
       "file": "tools/workflow-result/result.mjs",
-      "text": "run.reduced ? ' (the vault alone)' : ''",
+      "text": "run.reduced ? ' (without the build)' : ''",
       "replacement": "''",
       "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
     },
@@ -46,8 +46,8 @@
     {
       "name": "result: the verdict does not say that the newest run is of the vault alone",
       "file": "tools/workflow-result/result.mjs",
-      "text": "const ofTheVault = last?.reduced ? ', a run of the vault alone' : '';",
-      "replacement": "const ofTheVault = '';",
+      "text": "const withoutTheBuild = last?.reduced ? ', a run without the build' : '';",
+      "replacement": "const withoutTheBuild = '';",
       "command": "npx vitest run --config tools/vitest.config.ts tools/workflow-result"
     },
     {
@@ -119,6 +119,48 @@
       "text": "number < numbers[index - 1]",
       "replacement": "false",
       "command": "npx vitest run --config tools/vitest.config.ts tools/vault/vault.test.ts -t \"are the files|are not the links|order of the file|must each\""
+    },
+    {
+      "name": "tester: the build starts for a push of the folder of the tester",
+      "file": ".github/workflows/build.yml",
+      "text": "    paths-ignore: ['MIG-Ace-vault/**', 'tests/field/**']",
+      "replacement": "    paths-ignore: ['MIG-Ace-vault/**']",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/workflow.test.ts tools/testing/test-files.test.ts tools/commands/npx.test.ts -t \"^(?!.*of the pages that it lists)\""
+    },
+    {
+      "name": "tester: a push of the folder of the tester starts no workflow",
+      "file": ".github/workflows/vault.yml",
+      "text": "    paths: ['MIG-Ace-vault/**', 'tests/field/**']",
+      "replacement": "    paths: ['MIG-Ace-vault/**']",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/workflow.test.ts tools/testing/test-files.test.ts tools/commands/npx.test.ts -t \"^(?!.*of the pages that it lists)\""
+    },
+    {
+      "name": "tester: the reduced workflow does not read the texts of the repository",
+      "file": ".github/workflows/vault.yml",
+      "text": "      - run: npm run test:texts\n",
+      "replacement": "",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/workflow.test.ts tools/testing/test-files.test.ts tools/commands/npx.test.ts -t \"^(?!.*of the pages that it lists)\""
+    },
+    {
+      "name": "tester: the rules for the tests read the folder of the tester",
+      "file": "tools/testing/test-files.ts",
+      "text": "if (folder === OF_THE_TESTER) {",
+      "replacement": "if (folder === 'nowhere') {",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/workflow.test.ts tools/testing/test-files.test.ts tools/commands/npx.test.ts -t \"^(?!.*of the pages that it lists)\""
+    },
+    {
+      "name": "tester: the form of npx is not read in the folder of the tester",
+      "file": "tools/commands/npx.test.ts",
+      "text": "'MIG-Ace-vault', '.vscode-test', 'attachments']",
+      "replacement": "'MIG-Ace-vault', '.vscode-test', 'attachments', 'field']",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/workflow.test.ts tools/testing/test-files.test.ts tools/commands/npx.test.ts -t \"^(?!.*of the pages that it lists)\""
+    },
+    {
+      "name": "tester: the files that a build writes are read by the rules",
+      "file": "tools/testing/test-files.ts",
+      "text": "return LEFT_OUT.has(entry.name) ? [] : filesOfTests(file, wanted);",
+      "replacement": "return filesOfTests(file, wanted);",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/vault/workflow.test.ts tools/testing/test-files.test.ts tools/commands/npx.test.ts -t \"^(?!.*of the pages that it lists)\""
     }
   ]
 }

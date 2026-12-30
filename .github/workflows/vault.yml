@@ -1,13 +1,13 @@
 name: Vault
 
-# A push that changes the vault runs the tests that read it, on Linux alone. The build workflow leaves a push out
-# that changes nothing outside the vault, so such a push runs this and nothing more (M7.23). A push that changes
-# the vault and something else runs both.
+# A push that changes the vault or the folder of the tester (tests/field/) runs the tests that read them, on Linux
+# alone. The build workflow leaves a push out that changes nothing outside the two folders, so such a push runs
+# this and nothing more (M7.23, M7.27). A push that changes one of them and something else runs both.
 
 on:
   push:
     branches-ignore: [main]
-    paths: ['MIG-Ace-vault/**']
+    paths: ['MIG-Ace-vault/**', 'tests/field/**']
 
 permissions:
   contents: read
@@ -25,3 +25,6 @@ jobs:
       - run: npm ci
       # The links and the numbers of the questions, the criteria of the done specs, and the pages that the vault lists.
       - run: npm run test:vault
+      # The tests that read every text of the repository, the scripts of the tester among them: the form of the
+      # command through npx, and the rules for the tests of the product.
+      - run: npm run test:texts

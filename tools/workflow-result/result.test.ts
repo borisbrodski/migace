@@ -129,24 +129,24 @@ describe('A push of the vault alone runs a reduced workflow', () => {
             { id: 2, commit: 'bbbbbbb', title: 'M7.20: the small set', state: 'green', jobs: [] },
         ]);
         expect(lines(found(VAULT, green))).toEqual([
-            'green    7777777  Question 170 closed (the vault alone)',
+            'green    7777777  Question 170 closed (without the build)',
             'green    bbbbbbb  M7.20: the small set',
             '',
-            'The newest finished run of candidate is green: 7777777, a run of the vault alone. The newest finished full run is green: bbbbbbb.',
+            'The newest finished run of candidate is green: 7777777, a run without the build. The newest finished full run is green: bbbbbbb.',
         ]);
     });
 
     test('a green run of the vault alone does not hide a red full run before it: the branch is red', () => {
         expect(newestFinishedIsRed(found(VAULT, running, red))).toBe(true);
         expect(lines(found(VAULT, running, red)).at(-1))
-            .toBe('The newest finished run of candidate is green: 7777777, a run of the vault alone. The newest finished full run is RED: ddddddd. Repair it before new work is pushed on top of it.');
+            .toBe('The newest finished run of candidate is green: 7777777, a run without the build. The newest finished full run is RED: ddddddd. Repair it before new work is pushed on top of it.');
     });
 
     test('a red run of the vault alone is red, whatever the full run before it says', () => {
         const broken = { ...VAULT, conclusion: 'failure', id: 1 };
 
         expect(newestFinishedIsRed(found(broken, green))).toBe(true);
-        expect(lines(found(broken, green)).at(-1)).toBe('The newest finished run of candidate is RED: 7777777, a run of the vault alone. Repair it before new work is pushed on top of it.');
+        expect(lines(found(broken, green)).at(-1)).toBe('The newest finished run of candidate is RED: 7777777, a run without the build. Repair it before new work is pushed on top of it.');
     });
 
     test('the list goes on to the newest full run that has finished: a milestone is done by a full run', () => {
@@ -157,7 +157,7 @@ describe('A push of the vault alone runs a reduced workflow', () => {
     });
 
     test('before any full run has finished, the run of the vault alone decides', () => {
-        expect(lines(found(VAULT, running)).at(-1)).toBe('The newest finished run of candidate is green: 7777777, a run of the vault alone. No full run has finished yet.');
+        expect(lines(found(VAULT, running)).at(-1)).toBe('The newest finished run of candidate is green: 7777777, a run without the build. No full run has finished yet.');
         expect(newestFinishedIsRed(found(VAULT, running))).toBe(false);
     });
 });

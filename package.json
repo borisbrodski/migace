@@ -24,6 +24,7 @@
     "test:all": "npm test && npm run test:slow",
     "test:tools": "vitest run --config tools/vitest.config.ts",
     "test:vault": "vitest run --config tools/vitest.config.ts tools/vault/ tools/criteria/ tools/website/two-views.test.ts",
+    "test:texts": "vitest run --config tools/vitest.config.ts tools/commands/ tools/testing/",
     "test:acceptance": "vitest run --config tests/acceptance/vitest.config.ts",
     "test:acceptance:slow": "vitest run --config tests/acceptance/vitest.slow.config.ts",
     "test:editor": "vitest run --config editors/vscode/vitest.config.ts",

@@ -242,7 +242,7 @@
     {
       "name": "kept database: restore gives an empty database",
       "file": "databases/postgresql/src/pglite-database.ts",
-      "text": "PGlite.create({ loadDataDir: new Blob([files as Uint8Array<ArrayBuffer>]) })",
+      "text": "PGlite.create({ ...SETTINGS, loadDataDir: new Blob([files as Uint8Array<ArrayBuffer>]) })",
       "replacement": "PGlite.create()",
       "command": "cd databases/postgresql && npx vitest run test/pglite-database.test.ts"
     },
@@ -924,7 +924,7 @@
     {
       "name": "thread: restore gives an empty database",
       "file": "databases/postgresql/worker/pglite-worker.mjs",
-      "text": "known(await PGlite.create({ loadDataDir: new Blob([files]) }))",
+      "text": "known(await PGlite.create({ ...SETTINGS, loadDataDir: new Blob([files]) }))",
       "replacement": "known(await created())",
       "command": "cd databases/postgresql && npx vitest run test/worker-databases.test.ts"
     },
