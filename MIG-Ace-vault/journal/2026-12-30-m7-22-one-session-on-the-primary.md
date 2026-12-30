@@ -5,7 +5,7 @@ date: 2026-12-30
 
 # M7.22 One session on the primary: the guards of the script
 
-By the coder. Spec: [M7.22](../specs/m7-22-one-session-on-the-primary.md). **The guards of the script, AC-01 to AC-05, are built**; the tester can play T6 against them. AC-06 to AC-10 (the test with two connections, the connection of its own for the migration, the chart, the page) are open.
+By the coder. Spec: [M7.22](../specs/m7-22-one-session-on-the-primary.md). **The guards of the script, AC-01 to AC-05, are built**; the tester can play T6 against them. AC-06, the test with two connections, is tried, and by its result nothing of it is built. AC-07, the connection of its own for the migration, is built in the Java API. AC-08 to AC-10 (the chart, a test of the check, the page) are open.
 
 ## What the script does now
 
@@ -43,6 +43,34 @@ A statement that fails with the error 25006 in a run that is no dry run: the try
 - **The script** had no line while it waited for the lock of a run. It has one now, in every time of `lock_report` (a minute): "Still waiting for the end of another run of the migration script in the schema …, for …", with those words. `psql` shows it. Tested on a server with a second session that holds the lock and does nothing.
 - **The Java check** adds the words to its line of every minute, for an instance and for the runner. It asks the database with the same expression; a test of the script holds the text in `MigAceCheck.java` against it. A database that does not answer the question changes nothing of the line.
 - It still waits without a limit.
+
+## AC-06 The test with two connections: it does not find the pooler every time, so nothing of it is built
+
+Played with PgBouncer 1.16.1, the package of Ubuntu 22.04 unpacked into a folder and not installed, before PostgreSQL 14.25; the script is [attachments/2026-12-30-two-connections.mjs](attachments/2026-12-30-two-connections.mjs). The first connection begins a transaction and notes its backend; the second begins one too; both end, the first one first; the first asks for its backend again. Two hundred tries each. "Found" means that the backend changed, or that the pooler refused the transaction.
+
+| Mode of the pooler | Sessions in the pool | Quiet | Under load: ten clients with short statements |
+|---|---|---|---|
+| none, the server itself | | found 0 of 200 | found 0 of 200 |
+| session | 2 | found 0 | not played: the pool is smaller than the load |
+| session | 20 | found 0 | found 0 |
+| transaction | 1 | **found 0** | **found 0** |
+| transaction | 2 | found 197 | **found 53** |
+| transaction | 20 | found 198 | found 198 |
+| statement | 1, 2, 20 | found 200 | found 200 |
+
+- **No false alarm:** a session of its own, and a pooler in session mode, never look like a pooler in transaction mode.
+- **Statement mode is always found,** because the pooler refuses `begin` there.
+- **Transaction mode is missed** always with a pool of one session, where every client gets the one backend; in three of four tries with two sessions under load, where the others take the backends in between; and now and then elsewhere.
+- **So, by the criterion, the Java runner makes no such test.** A test that says "no pooler" in the cases where the lock of a run is worth least would be believed. What guards a run is what the script does itself: the question before the lock (AC-02) finds the pool of one session when another run is in it, and the question of the session (AC-03) finds a statement that lands elsewhere.
+- A pool of one session in session mode serves one client at a time; the test needs two connections and would wait for itself there.
+
+## AC-07 A connection of its own for the migration
+
+`MigAce.forSchema(dataSourceOfTheApplication).migrateThrough(direct).migrateIfRequired()`, and the same for `migrateStart()` and `migrateFinish()`. `direct` is a second data source, whose connection is opened for the run and closed after it, or a connection of the caller, which stays open. The wait for a run of another instance, the lock and the script go through it; the check of the schema goes through the connection of the application, the one that the application will work with. A data source that cannot connect is a failure of the migration that says which connection it was.
+
+- **The name `migrateThrough` is provisional.**
+- **An address, a user and the place of a password,** which the criterion names as the other form, are not built: an application has data sources, and the places of a password of the runner (a file, a variable, a command, the keyboard) are parts of the program of the runner, which no application calls. If the owner wants the form, it is a small addition on top.
+- Tests: three in `StartMigrationTest`; five deliberate breaks, all noticed.
 
 ## Tests
 

@@ -102,35 +102,70 @@
             "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
             "text": "                    + holder.get());",
             "replacement": "                    );",
-            "command": "cd clients/java && ./gradlew test --console=plain -q"
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
         },
         {
             "name": "java: a database that does not say who holds the lock ends the wait",
             "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
             "text": "        } catch (SQLException e) {\n            return \"\";\n        }\n    }\n\n    private String holderOfTheLock() {",
             "replacement": "        } catch (SQLException e) {\n            throw new IllegalStateException(e);\n        }\n    }\n\n    private String holderOfTheLock() {",
-            "command": "cd clients/java && ./gradlew test --console=plain -q"
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
         },
         {
             "name": "java: a run that did not reach its session is not named by the check",
             "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
             "text": "        if (run.startsWith(\"no session\")) {",
             "replacement": "        if (run.startsWith(\"no such\")) {",
-            "command": "cd clients/java && ./gradlew test --console=plain -q"
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
         },
         {
             "name": "java: a phase start that did not reach its session is not named by the check",
             "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
             "text": "        if (phaseRun.startsWith(\"no session\")) {",
             "replacement": "        if (phaseRun.startsWith(\"no such\")) {",
-            "command": "cd clients/java && ./gradlew test --console=plain -q"
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
         },
         {
             "name": "java: status does not name a run that did not reach its session",
             "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
             "text": "run.startsWith(\"no session\")",
             "replacement": "run.startsWith(\"no such\")",
-            "command": "cd clients/java && ./gradlew test --console=plain -q"
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test"
+        },
+        {
+            "name": "own connection: the script goes through the connection of the application",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "            migration.exec(through);",
+            "replacement": "            migration.exec(on);",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\""
+        },
+        {
+            "name": "own connection: the lock of a run is asked on the connection of the application",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "            check.waitForARunToEnd(through);",
+            "replacement": "            check.waitForARunToEnd(on);",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\""
+        },
+        {
+            "name": "own connection: the connection of a data source stays open",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "            try (Connection opened = direct) {\n                migrate(migration, on, opened);",
+            "replacement": "            try (Connection opened = null) {\n                migrate(migration, on, direct);",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\""
+        },
+        {
+            "name": "own connection: a data source that cannot connect is not named",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "\"The connection for the migration, which is not the one of the application, cannot be opened: \" + e.getMessage()",
+            "replacement": "e.getMessage()",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\""
+        },
+        {
+            "name": "own connection: a connection of the caller is forgotten",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "        if (migrationConnection != null) {\n            migrate(migration, on, migrationConnection);",
+            "replacement": "        if (migrationConnection != null) {\n            migrate(migration, on, on);",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"*StartMigrationTest\""
         }
     ]
 }

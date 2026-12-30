@@ -77,6 +77,52 @@ class StartMigrationTest {
         assertEquals(1 + 21, database.lockAsked.size());
     }
 
+    // M7.22-AC-07: the data source of the application leads through a pooler, and the migration needs a session of its own.
+    @Test
+    void withAConnectionOfItsOwnTheMigrationGoesThroughItAndTheCheckThroughTheConnectionOfTheApplication() {
+        ScriptedDatabase direct = answering(ANY, ANY, row(BUILT), ANY);
+        direct.autoCommit = true;
+        ScriptedDatabase application = answering(rows("fingerprint", BUILT, "run", "done"));
+
+        MigAce.forSchema(application.connection(), "shop").migrateThrough(direct.connection()).migrateIfRequired();
+
+        // The lock of a run and everything of the script are asked on the connection of the migration, the check of the schema on the other one.
+        assertEquals(1, direct.lockAsked.size());
+        assertEquals(4, direct.sent.size());
+        assertEquals(0, application.lockAsked.size());
+        assertEquals(Arrays.asList(SELECT), application.sent);
+        // A connection that the caller gave stays open: it is the caller's.
+        assertFalse(direct.closed);
+    }
+
+    // M7.22-AC-07
+    @Test
+    void aDataSourceForTheMigrationGivesAConnectionThatIsClosedAfterTheRun() {
+        ScriptedDatabase direct = answering(ANY, ANY, row(BUILT), ANY);
+        direct.autoCommit = true;
+        ScriptedDatabase application = answering(rows("fingerprint", BUILT, "run", "done"));
+
+        MigAce.forSchema(application.connection(), "shop").migrateThrough(direct.dataSource()).migrateIfRequired();
+
+        assertEquals(4, direct.sent.size());
+        assertEquals(Arrays.asList(SELECT), application.sent);
+        assertTrue(direct.closed);
+    }
+
+    // M7.22-AC-07
+    @Test
+    void aConnectionForTheMigrationThatCannotBeOpenedIsAFailureOfTheMigrationThatNamesIt() {
+        ScriptedDatabase direct = new ScriptedDatabase();
+        direct.refusesToConnect = "Connection to db-rw:5432 refused";
+        ScriptedDatabase application = answering(rows("fingerprint", BUILT, "run", "done"));
+
+        MigrationFailedException failure = assertThrows(MigrationFailedException.class,
+            () -> MigAce.forSchema(application.connection(), "shop").migrateThrough(direct.dataSource()).migrateIfRequired());
+
+        assertEquals("The connection for the migration, which is not the one of the application, cannot be opened: Connection to db-rw:5432 refused", failure.getMessage());
+        assertTrue(application.sent.isEmpty());
+    }
+
     // M7.22-AC-05
     @Test
     void theLineOfEveryMinuteSaysWhatTheDatabaseSeesOfTheSessionThatHoldsTheLockAndTheWaitGoesOn() {

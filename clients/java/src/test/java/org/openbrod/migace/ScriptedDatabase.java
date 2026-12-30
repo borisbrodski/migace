@@ -57,6 +57,22 @@ final class ScriptedDatabase {
     /** The error of the question to the catalog, for a database that cannot answer it. */
     String catalogError;
 
+    /** What a data source of this database says in place of a connection, for a test of a server that cannot be reached. */
+    String refusesToConnect;
+
+    /** A data source that gives the connection of this database, or refuses. */
+    javax.sql.DataSource dataSource() {
+        return (javax.sql.DataSource) Proxy.newProxyInstance(ScriptedDatabase.class.getClassLoader(), new Class<?>[] {javax.sql.DataSource.class}, (proxy, method, args) -> {
+            if (!method.getName().equals("getConnection")) {
+                throw new UnsupportedOperationException(method.getName());
+            }
+            if (refusesToConnect != null) {
+                throw new SQLException(refusesToConnect, "08001");
+            }
+            return connection();
+        });
+    }
+
     Connection connection() {
         return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {Connection.class}, (proxy, method, args) -> {
             switch (method.getName()) {

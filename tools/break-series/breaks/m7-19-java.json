@@ -70,7 +70,7 @@
     {
       "name": "start: it does not wait for the lock before it sends the script",
       "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
-      "text": "            check.waitForARunToEnd(on);\n",
+      "text": "            check.waitForARunToEnd(through);\n",
       "replacement": ""
     },
     {

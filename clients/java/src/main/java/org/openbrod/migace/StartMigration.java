@@ -47,6 +47,30 @@ public final class StartMigration {
         }
     };
 
+    /** The connection of the migration, when it is not the one of the application: a data source, or a connection of the caller. */
+    private DataSource migrationSource;
+    private Connection migrationConnection;
+
+    /**
+     * A connection for the migration apart from the one of the application. A migration needs one real session on the
+     * server that takes writes. When the data source of the application leads through a pooler in transaction mode
+     * or to a proxy that sends statements to several servers, give a data source here that leads to the primary
+     * itself: the script runs through it, and the schema is checked through the connection of the application,
+     * which is the one that the application will work with. The connection is opened for the run and closed after it.
+     */
+    public StartMigration migrateThrough(DataSource direct) {
+        this.migrationSource = direct;
+        this.migrationConnection = null;
+        return this;
+    }
+
+    /** The same with a connection that the caller opened and closes. It is in autocommit mode, as the driver gives it. */
+    public StartMigration migrateThrough(Connection direct) {
+        this.migrationConnection = direct;
+        this.migrationSource = null;
+        return this;
+    }
+
     /** The variables of the environment, for a test that plays a pod. */
     StartMigration environment(java.util.function.Function<String, String> variables) {
         this.environment = variables;
@@ -177,7 +201,28 @@ public final class StartMigration {
         }
     }
 
+    /** Migrates through the connection of the migration, if the caller gave one, and checks through `on`, the connection of the application. */
     private void migrate(MigAce migration, Connection on) {
+        if (migrationConnection != null) {
+            migrate(migration, on, migrationConnection);
+        } else if (migrationSource != null) {
+            Connection direct;
+            try {
+                direct = migrationSource.getConnection();
+            } catch (SQLException e) {
+                throw new MigrationFailedException("The connection for the migration, which is not the one of the application, cannot be opened: " + e.getMessage(), e.getSQLState(), false, e);
+            }
+            try (Connection opened = direct) {
+                migrate(migration, on, opened);
+            } catch (SQLException e) {
+                throw new MigrationFailedException(e.getMessage(), e.getSQLState(), false, e);
+            }
+        } else {
+            migrate(migration, on, on);
+        }
+    }
+
+    private void migrate(MigAce migration, Connection on, Connection through) {
         MigAceCheck given = MigAceCheck.forSchema(on, schema).fingerprintFile(fingerprintFile).environment(environment);
         MigAceCheck check = instance ? given : given.asAJob();
         // A run of another instance may be going on: of an instance that started at the same time, or of a step of the
@@ -185,8 +230,8 @@ public final class StartMigration {
         // allows, and then judges what the database holds.
         (patience == null ? check.waitForRunWithoutALimit() : check.waitForRun(patience)).waiting(clock, pause, this::say);
         try {
-            check.waitForARunToEnd(on);
-            migration.exec(on);
+            check.waitForARunToEnd(through);
+            migration.exec(through);
             check.verifyQuietly();
         } catch (SchemaCheckException e) {
             throw MigAceCheck.reported(e);
