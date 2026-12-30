@@ -88,3 +88,13 @@ alter table review drop constraint fk_review_book;
 The repair then runs `fk-wrong` from step 1 with the new text and the constraint
 becomes `FOREIGN KEY (book_id) REFERENCES book(id)`. The schema of that database
 compares identical with a fresh install of 1.6.0 (log lines 641–642).
+
+## Story 2 shows the way out
+
+Story 2 of `tests/field/mistakes/more-stories.sh` (log
+`/workspace/logs/more-stories-s2d.log`) shows the way out of a repair written
+the same way as the manual says: the repair ships a new snippet whose first
+part drops the rule the failed part left behind and whose second part adds
+the wider one (`do` block plus `constraint-add-check`), so the broken
+installation runs to the end and the constraint ends
+`CHECK ((stock >= '-10'::integer))` (log lines 48, 61, 72).
