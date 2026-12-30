@@ -1,0 +1,26 @@
+# An application behind a pooler. Its own connections go through the pooler; the migration does not.
+#
+#   helm upgrade --install bookshop . --values values-pooler.yaml --set image=... --set migace.image=... --set-string migace.fingerprint=...
+#
+# - A migration needs one real session on the server that takes writes. A pooler in transaction mode gives every
+#   transaction another session, and the lock of a run is worth nothing there. So the init container of every pod,
+#   and the phase finish, connect to the primary itself: migace.database.url.
+# - The application only checks its schema at its start. That is one question and is safe through a pooler.
+# - The passwords are references to Secrets, as everywhere in the chart. Both accesses may use the same one.
+database:
+  url: jdbc:postgresql://pgbouncer:6432/bookshop?autosave=conservative
+  user: bookshop
+  passwordSecret:
+    name: bookshop-database
+    key: password
+
+migace:
+  start: init-container
+  database:
+    # The service of the primary. An operator for PostgreSQL in Kubernetes usually names it <cluster>-rw.
+    url: jdbc:postgresql://postgresql-rw:5432/bookshop
+    user: bookshop
+    schema: public
+    passwordSecret:
+      name: bookshop-database
+      key: password

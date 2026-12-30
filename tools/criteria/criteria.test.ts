@@ -24,6 +24,13 @@ describe('The check of the criteria', () => {
         expect(criteriaOf(spec)).toEqual(['M98-AC-01', 'M98-AC-02']);
     });
 
+    // The specs of a review give a criterion its title inside the bold: before 30 December 2026 none of them was read.
+    test('reads a criterion whose title stands in the bold with it, and no bold text that only names one', () => {
+        const spec = '- **M98-AC-01 The build finds the grammars.** From the sources it fits.\n- **M98-AC-02** A column.\n\n**See M97-AC-04 for this.** And **M98-AC-03\nbroken** over two lines.';
+
+        expect(criteriaOf(spec)).toEqual(['M98-AC-01', 'M98-AC-02']);
+    });
+
     // A correction that a later spec makes to an earlier milestone has a C before its number: M7.9-AC-C1.
     test('reads a correction as a criterion, in a spec and in a test', () => {
         expect(criteriaOf('- **M98-AC-C1** A correction.\n- **M98-AC-01** A table.')).toEqual(['M98-AC-C1', 'M98-AC-01']);

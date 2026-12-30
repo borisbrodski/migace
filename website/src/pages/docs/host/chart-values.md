@@ -38,7 +38,7 @@ You give them as every value of Helm: in a file with `--values`, or one at a tim
 | `migace.rolling` | `false`: the application has no upgrades without downtime. The script runs whole, and there is no `finish`. | `true` |
 | `migace.install` | Whether a run may [install into an empty database](/docs/host/kubernetes/#a-first-install): `auto`, `always` or `never`. | `auto` |
 | `migace.command` | How the image starts the runner. The developers set it where their image needs another one. | `java -cp /app/lib/* org.openbrod.migace.Main` |
-| `migace.database.url`, `user`, `schema` | The database, as JDBC knows it, with the user that may change the schema. | required |
+| `migace.database.url`, `user`, `schema` | The connection of the migration: the server that takes writes, as JDBC knows it, with the user that may change the schema. Never the address of a pooler in transaction mode. See [below](#the-address-of-the-database). | required |
 | `migace.database.passwordSecret` | The Secret with the password of that user, and its key. The password is never an argument of a command. With `manual`, nothing of the chart reads it. | key `password` |
 | `migace.wait.user`, `passwordSecret`, `timeout` | With `manual`: the user with which a pod waits, its Secret, and a limit of the wait in seconds. | required with `manual`; no limit |
 | `migace.namespaces` | More namespaces with pods that use the schema. | none |
@@ -55,6 +55,18 @@ Everything else you set once.
 ## The address of the database
 
 Give the application `autosave=conservative` in its own address, as the example has it. When `start` adds a column, a statement that an older pod has prepared fails once for each connection, with `cached plan must not change result type`. With this setting the JDBC driver of PostgreSQL prepares the statement again and repeats it, and the pod loses no request.
+
+The application and the migration have an address each. `migace.database.url` is the one of the migration, for the init container, the Job and `finish`: it must lead to the server that takes writes itself, because a run needs one session of its own there. The address of the application is a value of the chart of the application; in the example it is `database.url`. It may lead through a pooler or to a proxy, and then the two differ:
+
+```yml
+database:
+  url: jdbc:postgresql://pgbouncer:6432/bookshop?autosave=conservative   # the application, through its pooler
+migace:
+  database:
+    url: jdbc:postgresql://postgresql-rw:5432/bookshop                   # the migration, to the primary itself
+```
+
+The example has this as `values-pooler.yaml`. What a run says when its address is wrong is on [Which address a migration takes](/docs/host/which-address/).
 
 The user of `migace.database` is the one that may change the schema. The application can connect with another user, which has fewer rights: see [The rights that MIG-Ace needs](/docs/host/rights/).
 

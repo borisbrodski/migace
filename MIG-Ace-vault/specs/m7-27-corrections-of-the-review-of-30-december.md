@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: done
 ---
 
 # M7.27 Corrections of the review of 30 December

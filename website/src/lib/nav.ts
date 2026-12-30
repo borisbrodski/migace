@@ -92,6 +92,7 @@ export const docsNav: NavGroup[] = [
       { title: 'An upgrade without downtime', href: '/docs/host/upgrade-without-downtime/' },
       { title: 'Rolling upgrades in Kubernetes', href: '/docs/host/kubernetes/' },
       { title: 'The values of the chart', href: '/docs/host/chart-values/' },
+      { title: 'Which address a migration takes', href: '/docs/host/which-address/' },
       { title: 'Rolling upgrades in OpenShift', href: '/docs/host/openshift/' },
       { title: 'An upgrade failed', href: '/docs/host/upgrade-failed/' },
       { title: 'A database that is too old for a release', href: '/docs/host/database-too-old/' },

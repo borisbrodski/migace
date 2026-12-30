@@ -5,7 +5,7 @@ date: 2026-12-30
 
 # M7.22 One session on the primary: the guards of the script
 
-By the coder. Spec: [M7.22](../specs/m7-22-one-session-on-the-primary.md). **The guards of the script, AC-01 to AC-05, are built**; the tester can play T6 against them. AC-06, the test with two connections, is tried, and by its result nothing of it is built. AC-07, the connection of its own for the migration, is built in the Java API. AC-08 to AC-10 (the chart, a test of the check, the page) are open.
+By the coder. Spec: [M7.22](../specs/m7-22-one-session-on-the-primary.md). **The guards of the script, AC-01 to AC-05, are built** (commit `9a3f85a`); the tester can play T6 against them. AC-06, the test with two connections, is tried, and by its result nothing of it is built. AC-07, the connection of its own for the migration, is built in the Java API. AC-08, AC-09 and AC-10 (the chart, a test of the check, the page) are built too. The milestone is done when the workflow of its last commit is green.
 
 ## What the script does now
 
@@ -71,6 +71,18 @@ Played with PgBouncer 1.16.1, the package of Ubuntu 22.04 unpacked into a folder
 - **The name `migrateThrough` is provisional.**
 - **An address, a user and the place of a password,** which the criterion names as the other form, are not built: an application has data sources, and the places of a password of the runner (a file, a variable, a command, the keyboard) are parts of the program of the runner, which no application calls. If the owner wants the form, it is a small addition on top.
 - Tests: three in `StartMigrationTest`; five deliberate breaks, all noticed.
+
+## AC-08 The chart
+
+The chart had the access of the migration as values of its own since M7.14, `migace.database` with its address, user, schema and the Secret of the password, used by the init container, the Job, the phase `finish` and the pods that wait. What was missing: the example gave the application the address of the migration. Now the application has `database.url`, and `values-pooler.yaml` of the example shows an application behind a pooler whose init container and `finish` connect to the primary. The default values still have one server and no pooler, so both addresses are the same there, and the tests on a cluster run as before. Tests: five in `tools/kubernetes/chart.test.ts`, for the three ways to run `start`.
+
+## AC-09 The check stays as it is
+
+A test on a server holds what makes the check and a waiting instance safe behind a pooler: the question for the lock, read from the source of the Java check, is one statement; it answers at once whether a run holds the lock; and the session that asked holds no lock afterwards, got or not. So whatever session a pooler gives it will do.
+
+## AC-10 The page
+
+`/docs/host/which-address/`, "Which address a migration takes": why one session, a table of setups with the address for each, each message of this spec with what to do, and the wait that does not end. Of RDS Proxy it says what Amazon documents and that it was not tried. Several servers that take writes are named as not supported. It also names the raw messages of PostgreSQL for a swap between two statements of one step (question 169 (b), built as recommended; take it out if the answer is no). The blocks of messages are held against the code; for that, the four texts of the script are one text each. The page for developers "With Spring Boot" says when the connection of its own is needed, and the pages of the chart name the two addresses.
 
 ## Tests
 

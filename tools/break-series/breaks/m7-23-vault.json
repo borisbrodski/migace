@@ -161,6 +161,13 @@
       "text": "return LEFT_OUT.has(entry.name) ? [] : filesOfTests(file, wanted);",
       "replacement": "return filesOfTests(file, wanted);",
       "command": "npx vitest run --config tools/vitest.config.ts tools/vault/workflow.test.ts tools/testing/test-files.test.ts tools/commands/npx.test.ts -t \"^(?!.*of the pages that it lists)\""
+    },
+    {
+      "name": "criteria: a criterion with its title in the bold is not read",
+      "file": "tools/criteria/criteria.mjs",
+      "text": "(M\\d+(?:\\.\\d+)?-AC-C?\\d+)(?: [^*\\n]+)?\\*\\*/g",
+      "replacement": "(M\\d+(?:\\.\\d+)?-AC-C?\\d+)\\*\\*/g",
+      "command": "npx vitest run --config tools/vitest.config.ts tools/criteria/criteria.test.ts -t \"title stands in the bold\""
     }
   ]
 }

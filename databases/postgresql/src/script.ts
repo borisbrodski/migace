@@ -557,11 +557,9 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
 }
 
 /** What a run says on a server that only reads. */
-const REPLICA = 'This server only reads: it is a replica, and a migration needs the primary, the server that takes writes. Nothing was changed and nothing was locked. '
-    + 'Connect to the primary and start the run again. Its address is often the service whose name ends in -rw, or the port of the primary where a proxy has two.';
+const REPLICA = 'This server only reads: it is a replica, and a migration needs the primary, the server that takes writes. Nothing was changed and nothing was locked. Connect to the primary and start the run again. Its address is often the service whose name ends in -rw, or the port of the primary where a proxy has two.';
 /** What a run says when a statement finds itself in another session than the one in which the run began. */
-const ANOTHER_SESSION = 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. '
-    + 'What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+const ANOTHER_SESSION = 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 
 /**
  * The question whether the session is still the one in which the run began, and the end of the run where it is not.
@@ -581,8 +579,7 @@ $migace$` },
 }
 
 /** What a run says when a server that only reads refused one of its statements in the middle. */
-const READ_ONLY_SERVER = 'This statement reached a server that only reads, a replica: a proxy that sends statements to several servers stands between this run and the primary. '
-    + 'What the run did before is recorded, and nothing is half done by this. Connect to the primary itself and start the run again.';
+const READ_ONLY_SERVER = 'This statement reached a server that only reads, a replica: a proxy that sends statements to several servers stands between this run and the primary. What the run did before is recorded, and nothing is half done by this. Connect to the primary itself and start the run again.';
 /** The outcome of a run whose statement reached another session or server than its own. As a run that gave up at a lock, it breaks no installation. */
 const OTHER_SESSION_OUTCOME = 'another session';
 
@@ -605,9 +602,7 @@ export function holderOfTheLock(state: string, idleSeconds: string, pid: string)
 }
 
 /** What a run says in a session that holds the lock of a run before the run asked for it. */
-const SHARED_SESSION = 'Another run of a migration script works in this same session of the database: the session held the lock of a run before this run asked for it. '
-    + 'That happens behind a pooler in transaction mode, which gives every transaction a session that others use too. This run changed nothing. '
-    + 'Connect to the server itself, or through a pooler in session mode, and start the run again.';
+const SHARED_SESSION = 'Another run of a migration script works in this same session of the database: the session held the lock of a run before this run asked for it. That happens behind a pooler in transaction mode, which gives every transaction a session that others use too. This run changed nothing. Connect to the server itself, or through a pooler in session mode, and start the run again.';
 
 /** Stands for the schema of the run in the text of a statement, until the statement puts the name in. */
 const SCHEMA = '@migace_schema@';

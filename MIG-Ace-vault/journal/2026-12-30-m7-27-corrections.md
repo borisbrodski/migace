@@ -58,4 +58,8 @@ The journal note of M7.25 names the finding of each criterion that is built ([M7
 
 ## The workflow
 
-The run of the last commit is named here when it has ended.
+Run 52661621394 of `3621a81` is green on Linux, Windows and macOS, with every job. The same run holds the sample as the bookshop (M7.25-AC-07), commit `cf807c7`. The push itself started both workflows, the build and the one of the vault, because it changed files on both sides; a push of `tests/field/` alone has not been seen yet.
+
+## Found on the way
+
+- **The check of the criteria did not read this spec.** It took a criterion as the bold text that is its number alone, `**M7.27-AC-01**`. The specs that the review writes give the title in the same bold, `**M7.27-AC-01 The build …**`, so none of their criteria was held against the tests. It reads both forms now, and a test holds that; with it every criterion of M7.27 is named by a test, or explained in the list by hand (AC-04).

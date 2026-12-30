@@ -113,6 +113,7 @@ Your `values.yaml` decides what a person gets who sets nothing. The example has 
 
 - `values-automated.yaml`: every pod runs the phase `start` in its init container, and `finish` is one command.
 - `values-manual.yaml`: no container may change the schema. A person runs both phases, the pods of a new release wait until `start` has run, and the application connects with a user of its own.
+- `values-pooler.yaml`: the application connects through a pooler, and its init container and `finish` connect to the primary itself. A migration needs one real session on the server that takes writes; the page of the host [Which address a migration takes](/docs/host/which-address/) says why.
 
 Ship such files with your chart when your users differ in this. What every value means for them is on their page, [The values of the chart](/docs/host/chart-values/).
 

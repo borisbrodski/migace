@@ -187,6 +187,14 @@ spring.jpa.hibernate.ddl-auto=validate
 
 So two checks agree at every start: MIG-Ace has proven in the build that its script leads to the schema of `schema/`, and Hibernate finds that the schema fits the entities.
 
+## When the data source leads through a pooler
+
+A migration needs one real session on the server that takes writes, from its first statement to its last. The data source of an application often does not give that: it leads through a pooler in transaction mode, which gives every transaction another session, or to a proxy that sends some statements to a replica. The check of the schema is one question and is safe there. The migration is not.
+
+Then give the migration a connection of its own, to the primary itself: `MigAce.forSchema(dataSource).migrateThrough(direct).migrateIfRequired()`. `direct` is a second data source, which is opened for the run and closed after it, or a connection that you opened. The script runs through it, and the schema is checked through `dataSource`, the one that the application works with. `migrateStart()` and `migrateFinish()` take it the same way.
+
+In a cluster the simpler way is not to migrate in the application at all: the init container of the chart migrates, with an address of its own, and the application only checks. See [The Helm chart](/docs/helm-chart/). What a run says when it got a wrong address is on the page of the host, [Which address a migration takes](/docs/host/which-address/).
+
 ## What the tests of the sample show
 
 | Test | What happens |

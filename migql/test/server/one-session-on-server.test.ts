@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { runScript } from '@openbrod/migace-postgresql';
 import type pg from 'pg';
@@ -45,5 +47,38 @@ describe('A run whose statements go to another session of the server from one pa
         expect(await columns(database)).toEqual(['seen_once', 'seen_twice']);
         expect(await rows(database, 'select outcome from mig_run order by id')).toEqual([{ outcome: 'interrupted' }, { outcome: 'done' }]);
         await other.end();
+    }, 60_000);
+});
+
+// M7.22-AC-09: the check at the start of an application, and an instance that waits, stay as they are behind a pooler.
+describe('The question with which a check asks whether a run is going on', () => {
+    /** The statement as the Java check sends it for the schema public, read from its source. */
+    const question = (() => {
+        const source = fs.readFileSync(fileURLToPath(new URL('../../../clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java', import.meta.url)), 'utf8');
+        const pieces = [...source.matchAll(/"((?:select case when pg_try_advisory_lock_shared| from \(select \(1296648001::bigint << 32\) \| s\.oid)[^"]*)"/g)].map(([, piece]) => piece);
+        expect(pieces).toHaveLength(2);
+        return `${pieces.join('')}'public') k`;
+    })();
+    const LOCK = "(1296648001::bigint << 32) | 'public'::regnamespace::oid::bigint";
+    const held = async (session: pg.Client) => (await session.query("select count(*)::integer as locks from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()")).rows[0].locks;
+
+    test('is one statement that does not wait and leaves nothing in its session, whether a run holds the lock or not: so any session that a pooler gives it will do', async () => {
+        const database = await bookshop();
+        const [run, check] = [await connect(database), await connect(database)];
+        expect(question).not.toContain(';');
+
+        // No run: the check gets the lock and gives it back in the same statement.
+        expect((await check.query(question)).rows).toEqual([{ case: false }]);
+        expect(await held(check)).toBe(0);
+
+        // A run holds the lock: the check is told so at once, and holds nothing.
+        await run.query(`select pg_advisory_lock(${LOCK})`);
+        expect((await check.query(question)).rows).toEqual([{ case: true }]);
+        expect(await held(check)).toBe(0);
+        expect((await check.query("select count(*)::integer as waiting from pg_locks where locktype = 'advisory' and not granted")).rows).toEqual([{ waiting: 0 }]);
+
+        // And the run is not touched by the question: its lock is still its own.
+        expect(await held(run)).toBe(1);
+        await Promise.all([run.end(), check.end()]);
     }, 60_000);
 });

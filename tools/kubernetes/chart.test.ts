@@ -356,6 +356,51 @@ describe.skipIf(!hasHelm)('The two ready sets of values of the example', () => {
     });
 });
 
+// M7.22-AC-08
+describe.skipIf(!hasHelm)('The connection of the migration, beside that of the application', () => {
+    const POOLER = 'jdbc:postgresql://pgbouncer:6432/bookshop?autosave=conservative';
+    const PRIMARY = 'jdbc:postgresql://postgresql-rw:5432/bookshop';
+    const addressOfTheApplication = (objects: KubernetesObject[]) => one(objects, 'Deployment').spec.template.spec.containers[0].env.find((each: KubernetesObject) => each.name === 'BOOKSHOP_DB_URL').value;
+    const urlOf = (args: string[]) => args[args.indexOf('--url') + 1];
+
+    test.each([
+        ['init-container', {}],
+        ['job', {}],
+        ['manual', { 'migace.wait': { user: 'bookshop_reader', passwordSecret: { name: 'bookshop-reader' } } }],
+    ])('with start: %s, the application takes its own address, and what migrates or waits takes the address of the migration', (way, more) => {
+        const objects = rendered({ 'migace.start': way, 'database.url': POOLER, 'migace.database.url': PRIMARY, ...more });
+        const pod = one(objects, 'Deployment').spec.template.spec;
+
+        expect(addressOfTheApplication(objects)).toBe(POOLER);
+        if (way === 'job') {
+            expect(urlOf(argsOf(one(objects, 'Job', 'bookshop-migace-start')))).toBe(PRIMARY);
+        } else {
+            expect(urlOf(pod.initContainers[0].args)).toBe(PRIMARY);
+        }
+        if (way !== 'manual') {
+            expect(urlOf(argsOf(one(objects, 'CronJob', 'bookshop-migace-finish')))).toBe(PRIMARY);
+        }
+    });
+
+    test('values-pooler.yaml: the application is behind a pooler, and its init container and the phase finish connect to the primary; no password is a value', () => {
+        const objects = rendered({}, 'bookshop', 'shop', { values: [path.join(EXAMPLE, 'values-pooler.yaml')] });
+        const pod = one(objects, 'Deployment').spec.template.spec;
+
+        expect(addressOfTheApplication(objects)).toBe('jdbc:postgresql://pgbouncer:6432/bookshop?autosave=conservative');
+        expect(urlOf(pod.initContainers[0].args)).toBe('jdbc:postgresql://postgresql-rw:5432/bookshop');
+        expect(urlOf(argsOf(one(objects, 'CronJob', 'bookshop-migace-finish')))).toBe('jdbc:postgresql://postgresql-rw:5432/bookshop');
+        expect(pod.initContainers[0].env[0].valueFrom.secretKeyRef).toEqual({ name: 'bookshop-database', key: 'password' });
+        expect(fs.readFileSync(path.join(EXAMPLE, 'values-pooler.yaml'), 'utf8')).not.toMatch(/^\s*password:/m);
+    });
+
+    test('the example without other values has one server and no pooler: both addresses are that server', () => {
+        const objects = rendered();
+
+        expect(addressOfTheApplication(objects)).toBe('jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative');
+        expect(urlOf(one(objects, 'Deployment').spec.template.spec.initContainers[0].args)).toBe('jdbc:postgresql://postgresql:5432/bookshop?autosave=conservative');
+    });
+});
+
 describe.skipIf(!hasHelm)('The plain YAML of the example', () => {
     // M7.10-AC-09
     test('is there as plain YAML too: the files of clients/kubernetes/plain/ are its rendering, without what only Helm reads', () => {
