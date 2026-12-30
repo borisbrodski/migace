@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@openbrod/migace-core';
 import { fingerprintOf } from '@openbrod/migace-postgresql';
+import { nameBetweenThePhases, nameBetweenThePhasesBefore, nameBetweenThePhasesSql } from '../../generators/postgresql/rename-in-phases.js';
 import { createScriptDatabase, scriptWith } from './support.js';
 
 const { empty, exec, model, rows, run, runFailing, schema } = createScriptDatabase();
@@ -78,7 +79,7 @@ describe('The rename of a column in the phase start', () => {
 
         await run(await upgrade(), phase('start'));
 
-        const named = (list: string[]) => list.map(each => each.replace(/^mig_n_[0-9a-f]{24}: /, 'mig_n_…: ')).sort();
+        const named = (list: string[]) => list.map(each => each.replace(/^mig_n_[0-9a-f]{8}_\w+: /, 'mig_n_…: ')).sort();
         expect(named(await constraints())).toEqual([
             'mig_n_…: UNIQUE (email)',
             'mig_n_…: UNIQUE (note, email)',
@@ -102,7 +103,7 @@ describe('The rename of a column in the phase start', () => {
         await run(await upgrade(), phase('start'));
 
         const steps = (await rows("select sql from mig_part_run where part = 'rename' and state = 'done' order by step")).map(row => String(row.sql)
-            .replace(/mig_n_[0-9a-f]{24}/g, 'mig_n_…').replace(/\n[\s\S]*$/, ' …'));
+            .replace(/mig_n_[0-9a-f]{8}_\w+/g, 'mig_n_…').replace(/\n[\s\S]*$/, ' …'));
         expect(steps).toEqual([
             'do $migace$ …',
             'create function mig_sync_shop_customer_mail() returns trigger language plpgsql as $migace_sync$ …',
@@ -341,7 +342,7 @@ describe('The rename of a column with more to it', () => {
             'create table shop_customer (id bigint primary key, group_code text constraint fk_customer_group references shop_group (code) on delete cascade)', "insert into shop_customer values (1, 'a')");
         const snippets = { ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: shop_customer, from: group_code, to: customer_group }'] };
         const keys = async () => (await rows("select conname, pg_get_constraintdef(oid) as definition from pg_constraint where conrelid = 'shop_customer'::regclass and contype = 'f' order by 2"))
-            .map(row => `${String(row.conname).replace(/^mig_n_[0-9a-f]{24}$/, 'mig_n_…')}: ${row.definition}`);
+            .map(row => `${String(row.conname).replace(/^mig_n_[0-9a-f]{8}_\w+$/, 'mig_n_…')}: ${row.definition}`);
 
         await run(await upgrade(snippets), phase('start'));
         expect(await keys()).toEqual([
@@ -475,7 +476,7 @@ describe('The rename of a column with a check constraint and an index that compu
         const started = await run(await upgrade(WITH_MORE), phase('start'));
 
         expect(started.filter(notice => /FAILED/.test(notice))).toEqual([]);
-        expect((await constraints()).filter(each => /^mig_n_/.test(each)).map(each => each.replace(/^mig_n_[0-9a-f]{24}: /, '')).sort())
+        expect((await constraints()).filter(each => /^mig_n_/.test(each)).map(each => each.replace(/^mig_n_[0-9a-f]{8}_\w+: /, '')).sort())
             .toEqual(["CHECK (((email)::text <> ''::text))", "CHECK (((email)::text <> '-'::text))", 'CHECK (((email)::text <> note))']);
         expect(await rows("select count(*)::integer as unchecked from pg_constraint where conrelid = 'shop_customer'::regclass and not convalidated")).toEqual([{ unchecked: 0 }]);
         // A row of the older version is held to the check constraints of the new column too.
@@ -553,5 +554,104 @@ describe('The rename of a column whose new column the author added before, with 
         expect(await constraints()).toEqual(["ck_email: CHECK (((email)::text <> ''::text))", 'shop_customer_pkey: PRIMARY KEY (id)']);
         expect((await indexes()).filter(each => !/pkey/.test(each))).toEqual(['ix_email_lower: btree (lower((email)::text))']);
         expect(await rows('select email from shop_customer where id = 3')).toEqual([{ email: 'c@example.org' }]);
+    });
+});
+
+// M7.24-AC-02
+describe('The name between the two phases', () => {
+    test('is the same when the database puts it together, for the copy of a foreign key, as when the build does: also for a long name and for letters of several bytes', async () => {
+        const names = ['fk_customer_group', `fk_${'order_item_'.repeat(5)}title`, `fk_${'ü'.repeat(40)}`, 'Fk Group "A"', `${'€'.repeat(16)}x`];
+
+        for (const wanted of names) {
+            const [{ said }] = await rows(`select ${nameBetweenThePhasesSql('mig_', `'${wanted.replace(/'/g, "''")}'::text`)} as said`);
+            expect(said, wanted).toBe(nameBetweenThePhases('mig_', wanted));
+        }
+    });
+
+    test('a phase finish of this build finishes a rename that an older build started, under the form that the name had then', async () => {
+        await finishedBefore('create table shop_group (code text primary key)', "insert into shop_group values ('a')",
+            "create table shop_customer (id bigint primary key, mail varchar(100) not null default 'none', note text, group_code text constraint fk_customer_group references shop_group (code), "
+            + "constraint uq_shop_customer_mail unique (mail), constraint ck_shop_customer_mail check (mail <> ''))",
+            'create index ix_shop_customer_mail on shop_customer (mail desc, note)', "insert into shop_customer values (1, 'one@example.org', 'n', 'a')");
+        const snippets = { ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: shop_customer, from: mail, to: email }',
+            '      new-column:', "        - alter table shop_customer add column email varchar(100) not null default 'none'",
+            '        - postgresql: create index ix_shop_customer_mail on shop_customer (email desc, note)',
+            '        - alter table shop_customer add constraint uq_shop_customer_mail unique (email)',
+            "        - alter table shop_customer add constraint ck_shop_customer_mail check (email <> '')",
+            '  - group:', '      column-rename: { table: shop_customer, from: group_code, to: customer_group }'] };
+        await run(await upgrade(snippets), phase('start'));
+        // What the older build would have left: the same objects, under the names of its form.
+        await exec(`alter index ${nameBetweenThePhases('mig_', 'ix_shop_customer_mail')} rename to ${nameBetweenThePhasesBefore('mig_', 'ix_shop_customer_mail')}`);
+        for (const constraint of ['uq_shop_customer_mail', 'ck_shop_customer_mail', 'fk_customer_group']) {
+            await exec(`alter table shop_customer rename constraint ${nameBetweenThePhases('mig_', constraint)} to ${nameBetweenThePhasesBefore('mig_', constraint)}`);
+        }
+
+        const notices = await run(await upgrade(snippets), phase('finish'));
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await constraints()).toEqual([
+            "ck_shop_customer_mail: CHECK (((email)::text <> ''::text))",
+            'fk_customer_group: FOREIGN KEY (customer_group) REFERENCES shop_group(code)',
+            'shop_customer_pkey: PRIMARY KEY (id)',
+            'uq_shop_customer_mail: UNIQUE (email)',
+        ]);
+        expect(await indexes()).toEqual(['ix_shop_customer_mail: btree (email DESC, note)', 'shop_customer_pkey: UNIQUE btree (id)', 'uq_shop_customer_mail: UNIQUE btree (email)']);
+        expect(await ownObjects()).toEqual([]);
+    });
+});
+
+// M7.24-AC-04
+describe('The plain rename of a column, where no older version runs, with a description that wants other names', () => {
+    const TABLE = [
+        "create table shop_customer (id bigint primary key, mail varchar(100) not null, note text, constraint uq_old unique (mail), constraint ck_old check (mail <> ''))",
+        'create index ix_old on shop_customer (mail desc, note)',
+        'create index ix_lower_old on shop_customer (lower(mail)) where id > 0',
+        "insert into shop_customer values (1, 'one@example.org', 'n')",
+    ];
+    const renamed = (...items: string[]) => ({ ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: shop_customer, from: mail, to: email }',
+        '      new-column:', '        - alter table shop_customer add column email varchar(100) not null', ...items.map(item => `        - ${item}`)] });
+    /** The objects of the table by their identity in the catalog: one that is renamed keeps it, one that is built again gets a new one. */
+    const identities = async () => Object.fromEntries((await rows(`select c.relname as name, c.oid::integer as oid from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = 'shop_customer'::regclass
+        union all select conname, oid::integer from pg_constraint where conrelid = 'shop_customer'::regclass and contype = 'c'`)).map(row => [row.name, row.oid]));
+
+    test('renames the index and the constraint whose definition is the same, and builds none again for a name', async () => {
+        await empty(...TABLE);
+        const before = await identities();
+
+        await run(await scriptWith(renamed(
+            'postgresql: create index ix_new on shop_customer (email desc, note)',
+            'postgresql: create index ix_lower_new on shop_customer (lower(email)) where id > 0',
+            'alter table shop_customer add constraint uq_new unique (email)',
+            "alter table shop_customer add constraint ck_new check (email <> '')")));
+
+        const after = await identities();
+        expect(Object.keys(after).sort()).toEqual(['ck_new', 'ix_lower_new', 'ix_new', 'shop_customer_pkey', 'uq_new']);
+        expect([after.ix_new, after.ix_lower_new, after.uq_new, after.ck_new]).toEqual([before.ix_old, before.ix_lower_old, before.uq_old, before.ck_old]);
+        expect(await ownObjects()).toEqual([]);
+        expect(await rows("select count(*)::integer as left_over from pg_class where relname like 'migace%' or (relname = 'shop_customer' and relpersistence = 't')")).toEqual([{ left_over: 0 }]);
+    });
+
+    test('builds an index whose definition is another one under the wanted name, and the one that the description does not name goes', async () => {
+        await empty(...TABLE);
+        const before = await identities();
+
+        await run(await scriptWith(renamed('postgresql: create index ix_new on shop_customer (email, note)', 'alter table shop_customer add constraint uq_old unique (email)')));
+
+        const after = await identities();
+        expect(Object.keys(after).sort()).toEqual(['ix_new', 'shop_customer_pkey', 'uq_old']);
+        expect(after.ix_new).not.toBe(before.ix_old);
+        expect(after.uq_old).toBe(before.uq_old);
+        expect(await indexes()).toContain('ix_new: btree (email, note)');
+    });
+
+    test('a unique index is not taken for one that is not unique, though the columns are the same', async () => {
+        await empty(...TABLE);
+        const before = await identities();
+
+        await run(await scriptWith(renamed('postgresql: create unique index ix_new on shop_customer (email desc, note)')));
+
+        const after = await identities();
+        expect(after.ix_new).not.toBe(before.ix_old);
+        expect(await indexes()).toContain('ix_new: UNIQUE btree (email DESC, note)');
     });
 });

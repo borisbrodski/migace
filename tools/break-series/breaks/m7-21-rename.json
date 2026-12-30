@@ -280,8 +280,8 @@
     {
       "name": "plain: the type of the description is not held against the column",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            ...typeIsThatOfTheOldColumn(what, from, described.type),\n            '    -- What the column has and the description does not name goes.',",
-      "replacement": "            '    -- What the column has and the description does not name goes.',"
+      "text": "            ...typeIsThatOfTheOldColumn(what, from, described.type),\n            // What the description wants under a name that the table lacks may be there under another name.",
+      "replacement": "            // What the description wants under a name that the table lacks may be there under another name."
     },
     {
       "name": "plain: a constraint that the description does not name stays",

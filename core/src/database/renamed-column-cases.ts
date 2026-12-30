@@ -31,6 +31,13 @@ export interface RenamedColumnCase {
     copy: 'before' | 'during';
     /** Every row afterwards, with the one value that both of its columns hold. */
     expected: Array<{ id: number, value: string | null }>;
+    /**
+     * The indexes of the old column, each with the name that it has before the rename and the name that the part
+     * wants for the index of the new column. The first is an index of the column alone, a second one of the column
+     * and the key. Between the phases both columns have their index, so one of the two has a name of MIG-Ace; after
+     * the phase finish the indexes of the new column have the wanted names.
+     */
+    indexes?: Array<{ before: string, wanted: string }>;
 }
 
 /** A session of one version of the application. */
@@ -43,14 +50,24 @@ export interface RenamedColumnSession {
 
 /** What a database package gives to play a case on its server. */
 export interface RenamedColumnStage {
-    /** A table with a key and the old column, mandatory or not, with these rows; then the rename up to the point where both columns are kept the same. */
-    prepare(mandatory: boolean, rows: RenamedColumnCase['rows']): Promise<void>;
+    /**
+     * A table with a key and the old column, mandatory or not, with these rows and these indexes; then the rename,
+     * whose part wants the indexes under their wanted names, up to the point where both columns are kept the same.
+     */
+    prepare(mandatory: boolean, rows: RenamedColumnCase['rows'], indexes?: RenamedColumnCase['indexes']): Promise<void>;
+    /** The phase `finish` of the rename. */
+    finish(): Promise<void>;
+    /** The names of the indexes of the table, without the one of its key, sorted. */
+    indexNames(): Promise<string[]>;
     /** The copy of the values, and what the phase `start` of the rename does after it. */
     copy(): Promise<void>;
     session(): Promise<RenamedColumnSession>;
     /** Every row with the values of its two columns, in the order of the keys. */
     rows(): Promise<Array<{ id: number, older: string | null, newer: string | null }>>;
 }
+
+/** A name of 63 bytes, the longest that PostgreSQL takes; other databases take as much or more. */
+const LONG_NAME = `ix_renamed_case_${'value_of_the_row_'.repeat(3)}`.slice(0, 63);
 
 /** The rows of a table with many rows: enough for a copy to take several portions on a small server. */
 const many = (count: number) => Array.from({ length: count }, (_, index) => ({ id: index + 1, value: `value ${index + 1}` }));
@@ -111,6 +128,21 @@ export const RENAMED_COLUMN_CASES: RenamedColumnCase[] = [
             { id: 3001, value: 'older 3001' }, { id: 3002, value: 'newer 3002' },
         ],
     },
+    // The names of what a renamed column has. Most often an index keeps its name when the column gets another one.
+    ...[
+        { name: 'an index of the column keeps its name', indexes: [{ before: 'ix_renamed_case_value', wanted: 'ix_renamed_case_value' }] },
+        { name: 'an index of the column gets another name', indexes: [{ before: 'ix_renamed_case_old', wanted: 'ix_renamed_case_new' }] },
+        { name: 'an index whose name is as long as a database takes one, 63 bytes, keeps it', indexes: [{ before: LONG_NAME, wanted: LONG_NAME }] },
+        {
+            name: 'two indexes whose long names differ in their last letter keep them: between the phases a digest tells them apart',
+            indexes: [{ before: `${LONG_NAME.slice(0, 62)}a`, wanted: `${LONG_NAME.slice(0, 62)}a` }, { before: `${LONG_NAME.slice(0, 62)}b`, wanted: `${LONG_NAME.slice(0, 62)}b` }],
+        },
+    ].map((each): RenamedColumnCase => ({
+        ...each, mandatory: false, copy: 'before',
+        rows: [{ id: 1, value: 'a' }],
+        steps: [{ by: 'older', insert: { id: 2, value: 'b' } }, { by: 'newer', insert: { id: 3, value: 'c' } }],
+        expected: [{ id: 1, value: 'a' }, { id: 2, value: 'b' }, { id: 3, value: 'c' }],
+    })),
 ];
 
 /** The time that the second of two sessions gets to arrive at the row that the first one holds. */
@@ -121,7 +153,7 @@ const ARRIVAL = 150;
  * The caller compares: both columns of every row must hold the expected value.
  */
 export async function playRenamedColumnCase(given: RenamedColumnCase, stage: RenamedColumnStage): Promise<Awaited<ReturnType<RenamedColumnStage['rows']>>> {
-    await stage.prepare(given.mandatory, given.rows);
+    await stage.prepare(given.mandatory, given.rows, given.indexes);
     if (given.copy === 'before') {
         await stage.copy();
     }

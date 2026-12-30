@@ -102,9 +102,10 @@ export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: R
         for (const pair of before ? pairs(missing(before.columns, table.columns), missing(table.columns, before.columns), sameKind) : []) {
             const answer = await isRename(`column ${table.name}.${pair.from.name}`, `${table.name}.${pair.to.name}`);
             if (answer !== false) {
-                renamed = withRenamedColumn(renamed, table.name, pair.from.name, pair.to.name);
+                const named = withNamesOfSchema(withRenamedColumn(renamed, table.name, pair.from.name, pair.to.name), table, pair.to.name);
+                renamed = named.model;
                 const described = describedColumn(renamed, table.name, pair.to.name);
-                renames.push({ kind: 'rename-column', table: table.name, from: pair.from.name, to: pair.to.name, undecided: answer === undefined, ...(described ? { described } : {}) });
+                renames.push(...named.freed, { kind: 'rename-column', table: table.name, from: pair.from.name, to: pair.to.name, undecided: answer === undefined, ...(described ? { described } : {}) });
             }
         }
     }
@@ -120,6 +121,50 @@ export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: R
         ...objects.filter(goesLast),
         ...leftToSchema(a, renamed),
     ];
+}
+
+/**
+ * B after the rename of a column, with the names that `schema/` has for the indexes and constraints of that column:
+ * an index or a constraint of the column that `schema/` has under another name, the same but for the name, is read
+ * under that name. The part of the rename then says the name that is wanted, and the rename gives it; no second part
+ * renames the index. Where something else of the table holds that name, it goes first: `freed` are those changes.
+ */
+function withNamesOfSchema<Model extends Pick<SchemaModel, 'tables'>>(model: Model, wanted: Table, column: string): { model: Model, freed: Change[] } {
+    const table = byName(model.tables, wanted.name);
+    const described = table && describedColumn(model, wanted.name, column);
+    if (!table || !described) {
+        return { model, freed: [] };
+    }
+    const butForTheName = (a: { name: string }, b: { name: string }) => same({ ...a, name: '' }, { ...b, name: '' });
+    const names = new Map<string, string>();
+    const freed: Change[] = [];
+    const gone = new Set<string>();
+    /** The name of `schema/` for one thing of the column, where it has the same thing under a name that B lacks for it. */
+    function adopt<T extends { name: string }>(has: T[], ofTheColumn: T[], wants: T[], drop: (name: string) => Change): void {
+        for (const each of ofTheColumn.filter(one => !wants.some(other => same(one, other)))) {
+            const other = wants.find(candidate => butForTheName(candidate, each) && !has.some(one => same(one, candidate)) && ![...names.values()].includes(candidate.name));
+            if (!other) {
+                continue;
+            }
+            // Something else of the table holds the wanted name: it is not what `schema/` has under it, so it goes, before the rename.
+            if (has.some(one => one.name === other.name)) {
+                freed.push(drop(other.name));
+                gone.add(other.name);
+            }
+            names.set(each.name, other.name);
+        }
+    }
+    adopt(table.indexes, described.indexes, wanted.indexes, index => ({ kind: 'drop-index', table: wanted.name, index }));
+    adopt(table.uniques, described.uniques, wanted.uniques, constraint => ({ kind: 'drop-unique', table: wanted.name, constraint }));
+    adopt(table.checks, described.checks, wanted.checks, constraint => ({ kind: 'drop-check', table: wanted.name, constraint }));
+    if (names.size === 0) {
+        return { model, freed };
+    }
+    const renamed = <T extends { name: string }>(list: T[]) => list.filter(each => !gone.has(each.name)).map(each => (names.has(each.name) ? { ...each, name: names.get(each.name)! } : each));
+    return {
+        model: { ...model, tables: model.tables.map(each => (each.name === wanted.name ? { ...each, indexes: renamed(each.indexes), uniques: renamed(each.uniques), checks: renamed(each.checks) } : each)) },
+        freed,
+    };
 }
 
 /** Pairs of one gone and one added thing that fit, each used once. */

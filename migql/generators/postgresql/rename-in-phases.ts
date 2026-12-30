@@ -39,10 +39,13 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
         + ` else '' end`;
     const notNull = name(`${sync}_set`);
     const hasCheck = `exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(`${sync}_set`)})`;
-    /** The name that a copy of a foreign key has between the phases: the prefix, and a digest of the name of its original. */
-    const copyName = (original: string) => `${text(`${prefix}n_`)} || substr(md5(${original}), 1, 24)`;
-    /** The name that an index or a unique constraint of `schema/` has between the phases: the old column may still hold its name. */
-    const meanwhile = (final: string) => name(`${prefix}n_${createHash('md5').update(final).digest('hex').slice(0, 24)}`);
+    /** The name that a copy of a foreign key has between the phases, from the name of its original, which only the database knows. */
+    const copyName = (original: string) => nameBetweenThePhasesSql(prefix, original);
+    /** The name that an index or a constraint of the description has between the phases: the old column may still hold its name. */
+    const meanwhile = (final: string) => name(nameBetweenThePhases(prefix, final));
+    /** The same two names in the form of the builds before M7.24. */
+    const before = (final: string) => nameBetweenThePhasesBefore(prefix, final);
+    const beforeSql = (original: string) => `${text(`${prefix}n_`)} || substr(md5(${original}), 1, 24)`;
     const objects = described?.objects ?? [];
     /** Whether the table has an index or a constraint of this name. */
     const onTheTable = (called: string) => `(exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${called})`
@@ -216,6 +219,21 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                 ] : []),
                 '    -- The foreign keys of the old column, which go with it. Their copies get their names afterwards.',
                 `    v_constraints := array(select c.conname::text from pg_constraint c where c.conrelid = ${relation} and c.contype = 'f' and v_old = any(c.conkey) order by c.conname);`,
+                // A rename that a build before M7.24 started left its objects under the form that the name had then. They get the name of today first.
+                '    foreach v_name in array v_constraints loop',
+                `        if exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${beforeSql('v_name')}) then`,
+                `            execute format('alter table %s rename constraint %I to %I', ${relation}, ${beforeSql('v_name')}, ${copyName('v_name')});`,
+                '        end if;',
+                '    end loop;',
+                ...objects.flatMap(each => each.kind === 'index' ? [
+                    `    if to_regclass(${text(name(before(each.name)))}) is not null then`,
+                    `        alter index ${name(before(each.name))} rename to ${meanwhile(each.name)};`,
+                    '    end if;',
+                ] : [
+                    `    if exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(before(each.name))}) then`,
+                    `        ${alter} rename constraint ${name(before(each.name))} to ${meanwhile(each.name)};`,
+                    '    end if;',
+                ]),
                 `    drop trigger ${name(sync)} on ${name(table)};`,
                 `    drop function ${name(sync)}();`,
                 ...(described?.default !== undefined ? [`    ${alter} alter column ${b} set default ${described.default};`] : [
@@ -255,6 +273,38 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
     ];
 }
 
+/** The bytes that PostgreSQL takes of a name. */
+const NAME_BYTES = 63;
+
+/**
+ * The name that an index or a constraint of a renamed column has between the two phases, when the old column may
+ * still hold the name that is wanted: the prefix of MIG-Ace, by which the reader of a schema knows what is not the
+ * application's; a short digest of the wanted name, which tells two long names apart; and the wanted name, so that
+ * a person who meets it in an error of the database knows what it is. The wanted name is shortened to what
+ * PostgreSQL takes, counted in bytes and never in the middle of a letter.
+ */
+export function nameBetweenThePhases(prefix: string, wanted: string): string {
+    const start = `${prefix}n_${createHash('md5').update(wanted).digest('hex').slice(0, 8)}_`;
+    let kept = '';
+    for (const letter of wanted) {
+        if (Buffer.byteLength(start + kept + letter, 'utf8') > NAME_BYTES) {
+            break;
+        }
+        kept += letter;
+    }
+    return start + kept;
+}
+
+/** The same name as an expression of SQL, for a wanted name that only the database knows. PostgreSQL shortens a name as the function above does. */
+export function nameBetweenThePhasesSql(prefix: string, wanted: string): string {
+    return `(${text(`${prefix}n_`)} || substr(md5(${wanted}), 1, 8) || '_' || ${wanted})::name::text`;
+}
+
+/** The form of that name before M7.24: the prefix and a longer digest. A rename that an older build started has it. */
+export function nameBetweenThePhasesBefore(prefix: string, wanted: string): string {
+    return `${prefix}n_${createHash('md5').update(wanted).digest('hex').slice(0, 24)}`;
+}
+
 /**
  * The lines of a block that stop a rename whose description gives another type than the old column has. PostgreSQL
  * says how it writes a type only for a column that exists, so the type of the description becomes the one column of
@@ -283,6 +333,13 @@ export function renameColumnAsDescribed(table: string, from: string, to: string,
     const alter = `alter table ${name(table)}`;
     const what = `column-rename ${table}.${from} to ${to}`.replace(/%/g, '%%');
     const namesOf = (kinds: string[]) => `array[${described.objects.filter(each => kinds.includes(each.kind)).map(each => text(each.name)).join(', ')}]::name[]`;
+    // An index whose statement names the table as this code writes it can be made on a copy of the table: the statement is not taken apart.
+    const onACopy = (definition: string) => definition.toLowerCase().startsWith(`on ${name(table).toLowerCase()} `) || definition.toLowerCase().startsWith(`on ${name(table).toLowerCase()}(`);
+    const wantedIndexes = described.objects.flatMap(each => (each.kind === 'index' && onACopy(each.definition) ? [each] : []));
+    const wantedChecks = described.objects.flatMap(each => (each.kind === 'check' ? [each] : []));
+    const wantedUniques = described.objects.flatMap(each => (each.kind === 'unique' ? [each] : []));
+    const ofTheColumn = `(v_old.number = any(i.indkey) or ${computesWith('v_old.number')})`;
+    const ownIndex = 'not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)';
     return [
         { sql: `${alter} rename column ${name(from)} to ${name(to)}` },
         block([
@@ -290,10 +347,58 @@ export function renameColumnAsDescribed(table: string, from: string, to: string,
             '    v_old record;',
             '    v_described text;',
             '    v_each record;',
+            `    v_table regclass := ${relation};`,
+            '    v_same name;',
+            '    v_wanted jsonb := \'{}\';',
             'begin',
             '    select a.attnum as number, format_type(a.atttypid, a.atttypmod) as type, a.attidentity <> \'\' as identity into v_old',
             `    from pg_attribute a where a.attrelid = ${relation} and a.attname = ${text(to)} and a.attnum > 0 and not a.attisdropped;`,
             ...typeIsThatOfTheOldColumn(what, from, described.type),
+            // What the description wants under a name that the table lacks may be there under another name. How PostgreSQL
+            // writes the definition of an index or a check is known only for one that exists, so each is made for a
+            // moment on an empty copy of the table, a temporary table of the same name, which this session sees first.
+            ...(wantedIndexes.length + wantedChecks.length > 0 ? [
+                `    execute format('create temporary table %I (like %s)', ${text(table)}, v_table);`,
+                ...wantedIndexes.flatMap(each => [
+                    `    if to_regclass(${text(name(each.name))}) is null then`,
+                    `        create ${each.unique ? 'unique ' : ''}index migace_described ${each.definition};`,
+                    `        v_wanted := v_wanted || jsonb_build_object(${text(`index ${each.name}`)}, (select i.indisunique::text || substring(pg_get_indexdef(i.indexrelid) from ' USING .*$') from pg_index i where i.indexrelid = 'pg_temp.migace_described'::regclass));`,
+                    '        drop index pg_temp.migace_described;',
+                    '    end if;',
+                ]),
+                ...wantedChecks.flatMap(each => [
+                    `    if not exists (select 1 from pg_constraint c where c.conrelid = v_table and c.conname = ${text(each.name)}) then`,
+                    `        ${alter} add constraint migace_described check (${each.condition});`,
+                    `        v_wanted := v_wanted || jsonb_build_object(${text(`check ${each.name}`)}, (select pg_get_constraintdef(c.oid) from pg_constraint c where c.conrelid = ${relation} and c.conname = 'migace_described'));`,
+                    `        ${alter} drop constraint migace_described;`,
+                    '    end if;',
+                ]),
+                `    execute format('drop table pg_temp.%I', ${text(table)});`,
+            ] : []),
+            '    -- What the column has under another name, the same but for the name, gets the name that the description wants. Nothing is built again for a name.',
+            ...wantedIndexes.flatMap(each => [
+                `    select c.relname into v_same from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = v_table and not i.indisprimary and ${ofTheColumn} and ${ownIndex}`,
+                `        and c.relname <> all(${namesOf(['index'])}) and i.indisunique::text || substring(pg_get_indexdef(i.indexrelid) from ' USING .*$') = v_wanted ->> ${text(`index ${each.name}`)} order by c.relname limit 1;`,
+                '    if v_same is not null then',
+                `        execute format('alter index %I rename to %I', v_same, ${text(each.name)});`,
+                '    end if;',
+            ]),
+            ...wantedChecks.flatMap(each => [
+                `    select c.conname into v_same from pg_constraint c where c.conrelid = v_table and c.contype = 'c' and v_old.number = any(c.conkey) and c.conname <> all(${namesOf(['unique', 'check'])})`,
+                `        and regexp_replace(pg_get_constraintdef(c.oid), ' NOT VALID$', '') = v_wanted ->> ${text(`check ${each.name}`)} order by c.conname limit 1;`,
+                '    if v_same is not null then',
+                `        execute format('alter table %s rename constraint %I to %I', v_table, v_same, ${text(each.name)});`,
+                '    end if;',
+            ]),
+            ...wantedUniques.flatMap(each => [
+                `    select c.conname into v_same from pg_constraint c where c.conrelid = v_table and c.contype = 'u' and c.conname <> all(${namesOf(['unique', 'check'])})`,
+                `        and not exists (select 1 from pg_constraint k where k.conrelid = v_table and k.conname = ${text(each.name)})`,
+                `        and (select array_agg(a.attname::text order by k.position) from unnest(c.conkey) with ordinality as k (attnum, position) join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum)`,
+                `            = array[${each.columns.map(column => text(column)).join(', ')}]::text[] order by c.conname limit 1;`,
+                '    if v_same is not null then',
+                `        execute format('alter table %s rename constraint %I to %I', v_table, v_same, ${text(each.name)});`,
+                '    end if;',
+            ]),
             '    -- What the column has and the description does not name goes.',
             `    for v_each in select c.conname from pg_constraint c where c.conrelid = ${relation} and c.contype in ('u', 'c') and v_old.number = any(c.conkey)`,
             `            and c.conname <> all(${namesOf(['unique', 'check'])}) order by c.conname loop`,

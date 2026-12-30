@@ -11,6 +11,8 @@ function modelStage(): RenamedColumnStage & { log: string[] } {
     const log: string[] = [];
     const held = new Map<number, Promise<void>>();
     let mandatory = false;
+    let names: string[] = [];
+    let wanted: string[] = [];
     const apply = (write: RenamedColumnWrite) => {
         const mine = write.by;
         const other = mine === 'older' ? 'newer' : 'older';
@@ -38,11 +40,19 @@ function modelStage(): RenamedColumnStage & { log: string[] } {
     };
     return {
         log,
-        async prepare(isMandatory, given) {
+        async prepare(isMandatory, given, indexes = []) {
             mandatory = isMandatory;
             given.forEach(row => rows.set(row.id, { older: row.value, newer: null }));
+            // Between the phases the old column has its indexes under their names, and the new one under names of the model.
+            names = [...indexes.map(index => index.before), ...indexes.map((_, at) => `model_n_${at}`)].sort();
+            wanted = indexes.map(index => index.wanted).sort();
             log.push(`prepare ${given.length}`);
         },
+        async finish() {
+            names = wanted;
+            log.push('finish');
+        },
+        indexNames: async () => names,
         async copy() {
             log.push('copy starts');
             for (const row of rows.values()) {
@@ -93,8 +103,9 @@ function modelStage(): RenamedColumnStage & { log: string[] } {
 
 // M7.12-AC-09
 describe('The cases of a renamed column, which every database must pass', () => {
-    test('are the seven of the specification, each with a name of its own', () => {
-        expect(RENAMED_COLUMN_CASES.map(each => each.name)).toEqual([
+    test('are the seven of the specification about the values, and four about the names of an index, each with a name of its own', () => {
+        expect(new Set(RENAMED_COLUMN_CASES.map(each => each.name)).size).toBe(11);
+        expect(RENAMED_COLUMN_CASES.filter(each => each.indexes === undefined).map(each => each.name)).toEqual([
             'the older version inserts with the old column only',
             'the new version inserts with the new column only',
             'each version updates its own column',
@@ -148,5 +159,22 @@ describe('Playing a case of a renamed column', () => {
         await playRenamedColumnCase(together, stage);
 
         expect(stage.log.slice(3)).toEqual(['begin', 'older wrote row 1', 'newer waits for row 1', 'commit', 'newer wrote row 1']);
+    });
+
+    // M7.24-AC-05
+    test('the list has the cases of the names of an index: one that stays, one that changes, one of 63 bytes, and two that differ in their last letter alone', async () => {
+        const named = RENAMED_COLUMN_CASES.filter(each => each.indexes !== undefined);
+
+        expect(named.map(each => each.indexes!.map(index => (index.before === index.wanted ? 'stays' : 'changes')).join(', '))).toEqual(['stays', 'changes', 'stays', 'stays, stays']);
+        expect(Buffer.byteLength(named[2].indexes![0].wanted, 'utf8')).toBe(63);
+        const [one, other] = named[3].indexes!.map(index => index.wanted);
+        expect([Buffer.byteLength(one, 'utf8'), one.slice(0, 62), one === other]).toEqual([63, other.slice(0, 62), false]);
+        for (const given of named) {
+            const stage = modelStage();
+            await playRenamedColumnCase(given, stage);
+            expect(await stage.indexNames()).toHaveLength(2 * given.indexes!.length);
+            await stage.finish();
+            expect(await stage.indexNames()).toEqual(given.indexes!.map(index => index.wanted).sort());
+        }
     });
 });

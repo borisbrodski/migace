@@ -1,0 +1,111 @@
+{
+    "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/rename-in-phases.test.ts",
+    "breaks": [
+        {
+            "name": "name: the wanted name is not in the name between the phases",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "    return start + kept;",
+            "replacement": "    return start;"
+        },
+        {
+            "name": "name: the name between the phases is cut by letters, not by bytes",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "        if (Buffer.byteLength(start + kept + letter, 'utf8') > NAME_BYTES) {",
+            "replacement": "        if ((start + kept + letter).length > NAME_BYTES) {"
+        },
+        {
+            "name": "name: the name between the phases may be one byte too long",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "const NAME_BYTES = 63;",
+            "replacement": "const NAME_BYTES = 64;"
+        },
+        {
+            "name": "name: the database puts the name together another way than the build",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "substr(md5(${wanted}), 1, 8) || '_' || ${wanted})::name::text`",
+            "replacement": "substr(md5(${wanted}), 1, 8) || '-' || ${wanted})::name::text`"
+        },
+        {
+            "name": "name: the database does not shorten the name",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "|| '_' || ${wanted})::name::text`;",
+            "replacement": "|| '_' || ${wanted})`;"
+        },
+        {
+            "name": "older build: its index is not taken over by finish",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                    `    if to_regclass(${text(name(before(each.name)))}) is not null then`,",
+            "replacement": "                    '    if false then',"
+        },
+        {
+            "name": "older build: its constraint is not taken over by finish",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                    `    if exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${text(before(each.name))}) then`,",
+            "replacement": "                    '    if false then',"
+        },
+        {
+            "name": "older build: the copy of its foreign key is not taken over by finish",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                `        if exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${beforeSql('v_name')}) then`,",
+            "replacement": "                '        if false then',"
+        },
+        {
+            "name": "plain: an index of the same definition is built again",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                `        execute format('alter index %I rename to %I', v_same, ${text(each.name)});`,",
+            "replacement": "                '        null;',"
+        },
+        {
+            "name": "plain: a check of the same definition is built again",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                `        and regexp_replace(pg_get_constraintdef(c.oid), ' NOT VALID$', '') = v_wanted ->> ${text(`check ${each.name}`)} order by c.conname limit 1;`,",
+            "replacement": "                '        and false;',"
+        },
+        {
+            "name": "plain: a unique constraint of the same columns is built again",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                `            = array[${each.columns.map(column => text(column)).join(', ')}]::text[] order by c.conname limit 1;`,",
+            "replacement": "                '            = array[]::text[] order by c.conname limit 1;',"
+        },
+        {
+            "name": "plain: a unique index is taken for one that is not",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "and i.indisunique::text || substring(pg_get_indexdef(i.indexrelid) from ' USING .*$') = v_wanted",
+            "replacement": "and 'true' || substring(pg_get_indexdef(i.indexrelid) from ' USING .*$') = v_wanted"
+        },
+        {
+            "name": "plain: the copy of the table stays in the session",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                `    execute format('drop table pg_temp.%I', ${text(table)});`,",
+            "replacement": ""
+        },
+        {
+            "name": "make: the description keeps the names of before",
+            "file": "cli/src/make/changes.ts",
+            "text": "            names.set(each.name, other.name);",
+            "replacement": "",
+            "command": "cd cli && npx vitest run --config vitest.both.config.ts test/make/round-trip.slow.test.ts -t \"renamed column\""
+        },
+        {
+            "name": "make: the thing that holds the wanted name is not dropped",
+            "file": "cli/src/make/changes.ts",
+            "text": "                freed.push(drop(other.name));\n                gone.add(other.name);",
+            "replacement": "",
+            "command": "cd cli && npx vitest run --config vitest.both.config.ts test/make/round-trip.slow.test.ts -t \"renamed column\""
+        },
+        {
+            "name": "make: the part that frees a name can come after the rename",
+            "file": "cli/src/make/parts.ts",
+            "text": "...change.described.indexes, ...change.described.uniques, ...change.described.checks].map(each => KEY.free(each.name)) : [])],",
+            "replacement": "].map((each: { name: string }) => KEY.free(each.name)) : [])],",
+            "command": "cd cli && npx vitest run --config vitest.both.config.ts test/make/round-trip.slow.test.ts -t \"renamed column\""
+        },
+        {
+            "name": "cases: the index of a case is not wanted by the part",
+            "file": "migql/test/server/renamed-column-postgresql.test.ts",
+            "text": "        ...indexes.map((index, at) => `        - create index ${index.wanted} on renamed_case (${columnsOf('new_name', at)})`)] }));",
+            "replacement": "] }));",
+            "command": "cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts renamed-column"
+        }
+    ]
+}

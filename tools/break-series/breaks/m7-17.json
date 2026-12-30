@@ -4,14 +4,14 @@
     {
       "name": "rename: the names between the phases have no prefix of the ledger",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "name(`${prefix}n_${createHash('md5').update(final).digest('hex').slice(0, 24)}`)",
-      "replacement": "name(`mig_n_${createHash('md5').update(final).digest('hex').slice(0, 24)}`)"
+      "text": "    const start = `${prefix}n_${createHash('md5').update(wanted).digest('hex').slice(0, 8)}_`;",
+      "replacement": "    const start = `mig_n_${createHash('md5').update(wanted).digest('hex').slice(0, 8)}_`;"
     },
     {
       "name": "rename: every name between the phases is the same",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "createHash('md5').update(final).digest('hex').slice(0, 24)",
-      "replacement": "createHash('md5').update('').digest('hex').slice(0, 24)"
+      "text": "createHash('md5').update(wanted).digest('hex').slice(0, 8)}_`;",
+      "replacement": "createHash('md5').update('').digest('hex').slice(0, 8)}_`;"
     },
     {
       "name": "refusal: an index with the column among its columns stops",

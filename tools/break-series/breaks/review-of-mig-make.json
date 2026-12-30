@@ -16,7 +16,7 @@
     {
       "name": "changes 3: renamed = withRenamedColumn(renamed, table.name, pair.from.name, pair.",
       "file": "cli/src/make/changes.ts",
-      "text": "                renamed = withRenamedColumn(renamed, table.name, pair.from.name, pair.to.name);",
+      "text": "                renamed = named.model;",
       "replacement": ""
     },
     {

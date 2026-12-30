@@ -1,6 +1,7 @@
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { type CompileOptions, compileProject, PlanError } from '../../generators/postgresql/plan.js';
+import { nameBetweenThePhases } from '../../generators/postgresql/rename-in-phases.js';
 import { generatedInsteadText } from '../../src/constructs/generated-instead.js';
 import { loadProject } from '../../src/project.js';
 import { folderWith, projectWith } from './project-folder.js';
@@ -205,7 +206,7 @@ describe('column-rename in a project with rolling upgrades', () => {
         '  - postgresql: create unique index ix_customer_lower on customer (lower(email)) where email is not null',
     ];
     const described = async (options: CompileOptions, lines = DESCRIBED) => (await partOf(lines, options) as { steps: Array<{ sql: string, phase?: string, outsideTransaction: boolean, cleanup?: string }> }).steps;
-    const meanwhile = (sql: string) => sql.replace(/mig_n_[0-9a-f]{24}/g, 'mig_n_…');
+    const meanwhile = (sql: string) => sql.replace(/mig_n_[0-9a-f]{8}_\w+/g, 'mig_n_…');
 
     test('with a description builds what the description says: the column with its type, then behind the trigger each index and constraint as a statement of its own, in the order of the list', async () => {
         const steps = await described({ ha: true });
@@ -355,8 +356,8 @@ describe('column-rename in a project with rolling upgrades', () => {
     test('carries the prefix of the ledger in the names between the phases, and quotes a name of the description that needs it', async () => {
         const steps = await described({ ha: true, ledgerPrefix: 'shop_' }, [...RENAME, 'new-column:', '  - alter table customer add column email text', '  - create index "Ix Mail" on customer (email)']);
 
-        expect(steps[4].sql).toMatch(/^create index concurrently if not exists shop_n_[0-9a-f]{24} on customer \(email\)$/);
-        expect(steps.at(-1)!.sql).toMatch(/alter index shop_n_[0-9a-f]{24} rename to "Ix Mail";/);
+        expect(steps[4].sql).toMatch(/^create index concurrently if not exists "shop_n_[0-9a-f]{8}_Ix Mail" on customer \(email\)$/);
+        expect(steps.at(-1)!.sql).toMatch(/alter index "shop_n_[0-9a-f]{8}_Ix Mail" rename to "Ix Mail";/);
     });
 
     // M7.21-AC-09: the part says what the new column has, in every form of the rename.
@@ -479,5 +480,36 @@ describe('The notes of a build about parts that are generated in another form', 
     test('are none without rolling upgrades, and none in a plan for a stopped application', async () => {
         expect(await notesOf({})).toEqual([]);
         expect(await notesOf({ ha: true, stopped: true })).toEqual([]);
+    });
+});
+
+// M7.24-AC-02
+describe('The name that an index or a constraint of a renamed column has between the two phases', () => {
+    const bytes = (written: string) => Buffer.byteLength(written, 'utf8');
+
+    test('can be read by a person: the prefix of MIG-Ace, a short digest of the wanted name, and the wanted name', () => {
+        expect(nameBetweenThePhases('mig_', 'ix_book_title_lower')).toMatch(/^mig_n_[0-9a-f]{8}_ix_book_title_lower$/);
+        expect(nameBetweenThePhases('shop_', 'ck_book_price')).toMatch(/^shop_n_[0-9a-f]{8}_ck_book_price$/);
+        // The digest follows from the wanted name alone: the same on every computer, and in every release.
+        expect(nameBetweenThePhases('mig_', 'ix_book_title_lower')).toBe('mig_n_e64bfa6c_ix_book_title_lower');
+    });
+
+    test('fits the 63 bytes that PostgreSQL takes of a name: the wanted name is shortened, and the digest still tells two long names apart', () => {
+        const long = `ix_${'order_item_'.repeat(5)}title`;
+        const [one, other] = [nameBetweenThePhases('mig_', `${long}_a`), nameBetweenThePhases('mig_', `${long}_b`)];
+
+        expect(bytes(long)).toBe(63);
+        expect(bytes(nameBetweenThePhases('mig_', long))).toBe(63);
+        expect(nameBetweenThePhases('mig_', long).slice(15)).toBe(long.slice(0, 48));
+        expect(one.slice(15)).toBe(other.slice(15));
+        expect(one).not.toBe(other);
+    });
+
+    test('is counted in bytes, and never ends in the middle of a letter', () => {
+        const name = nameBetweenThePhases('mig_', `ix_${'ü'.repeat(40)}`);
+
+        expect(Buffer.byteLength(name, 'utf8')).toBeLessThanOrEqual(63);
+        expect(name).toMatch(/^mig_n_[0-9a-f]{8}_ix_ü+$/);
+        expect(bytes(name)).toBe(62);
     });
 });

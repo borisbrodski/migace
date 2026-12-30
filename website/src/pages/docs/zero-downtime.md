@@ -274,7 +274,7 @@ parts:
 
 `mig make` writes the list for you when it writes a rename: what the old column has, with the new name in it. In an editor, a rename without the list in a project with rolling upgrades is an error when the column has an index or a constraint, and a quick fix writes the list.
 
-MIG-Ace writes one statement for each line: `create index concurrently` for an index, the constraint from such an index for a unique constraint, and a check constraint whose rows are looked at behind the copy. PostgreSQL builds all of them without blocking a write. Between the phases they have names of MIG-Ace, `mig_n_…`, because the old column may still hold the names; the finish phase gives them the names of the list.
+MIG-Ace writes one statement for each line: `create index concurrently` for an index, the constraint from such an index for a unique constraint, and a check constraint whose rows are looked at behind the copy. PostgreSQL builds all of them without blocking a write.
 
 The script builds what the part says and reads nothing from your `schema/`. So the script of a later release gives the rename of an older release the same steps, whatever `schema/` has become since. What the list leaves out, the new column does not get: an index that the old column had and the list does not name is gone after the finish phase, and `mig test` fails with its name, because the database then differs from `schema/`.
 
@@ -283,6 +283,27 @@ What the list says differently from the old column is a change on the way: anoth
 A unique index of the list that is `nulls not distinct` is built as a plain unique one, and `mig compile` warns with its name. A column that is still empty has only empty values, which `nulls not distinct` would refuse from the second row on. Make the index again with its option in a part of the finish phase.
 
 Without `new-column` the column is built alone, with the type, the mandatory rule and the default that the old column has in the database.
+
+### The names between the phases
+
+The names of the list are the names that you want at the end. Most often they are the names that the old column's index and constraints have today: an index keeps its name when the column of an entity gets another one. Then the name is taken while both columns are there, and a database has one index of a name.
+
+So between the phases, what the new column has carries a name of MIG-Ace, and the finish phase gives it the name of the list, after the old column has gone with what it had:
+
+| | Between the phases | After finish |
+|---|---|---|
+| The index of `mail` | `ix_customer_mail` | gone with the column |
+| The index of `email` | `mig_n_e3182e3c_ix_customer_mail` | `ix_customer_mail` |
+
+The name is the prefix of the tables of MIG-Ace and `n_`, eight characters that tell two long names apart, and the name that is wanted, shortened where the whole would be longer than the 63 bytes that PostgreSQL takes. It is built so in every case, also where the wanted name is free: the script of a release must do the same on every database.
+
+**What an administrator and the new version of the application see meanwhile:** these names. `\d customer` lists them, and an error of the database about such a constraint names it so: a row that the new version writes against the check of the list fails with `violates check constraint "mig_n_7508e389_ck_customer_email"`, not with `"ck_customer_email"`. An application that tells its users by the name of a constraint what was wrong with their input should take the end of the name between the phases, or better not depend on the name at all.
+
+`mig make` writes the names that your `schema/` has. Where `schema/` gives the index of the renamed column another name, the list has that name, and the rename gives it: no second part renames the index. Where something else of the table holds the wanted name and goes, its part stands before the rename.
+
+Where no older version runs, in a project without rolling upgrades and in the plan that brings an old database up in one go, the rename is the one statement of PostgreSQL, and what the column has under another name than the list wants, the same but for the name, is renamed. Nothing is built again for a name.
+
+The renames of the finish phase are short. Measured on PostgreSQL 14 with a million rows and eight sessions that wrote without a pause: `alter index … rename to` took 3.6 ms and `alter table … rename constraint` 5.2 ms in the middle of a hundred tries, the longest 7.5 ms, and a write waited no longer while they ran than before them.
 
 ### Columns that it refuses
 

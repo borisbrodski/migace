@@ -96,6 +96,10 @@ const CASES: Record<string, Case> = {
     'a renamed column whose index and check have other names afterwards, with an index that goes and one that comes': {
         before: withMore('email', undefined, 'create index ix_customer_gone on customer (email);\n'),
         after: withMore('mail_address', { index: 'ix_customer_address', check: 'ck_customer_address' }, 'create index ix_customer_new on customer (name, mail_address);\n'), testData: false },
+    // M7.24-AC-01: the wanted name is taken by something else when the rename starts.
+    'a renamed column whose index gets a name that another index of the table has before, which goes': {
+        before: withMore('email', undefined, 'create index ix_customer_address on customer (name);\n'),
+        after: withMore('mail_address', { index: 'ix_customer_address', check: 'ck_customer_mail' }), testData: false },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     'a table that is not a rename: one created, one removed': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']), questions: NO },
@@ -238,6 +242,34 @@ describe('The snippets of mig make for a renamed column, compiled for rolling up
             'alter table customer add constraint uq_customer_mail unique (mail_address, name)',
             "postgresql: alter table customer add constraint ck_customer_mail check ((mail_address)::text <> ''::text)",
         ]);
+    });
+});
+
+// M7.24-AC-01
+describe('The names of the indexes and constraints of a renamed column, in the list new-column that mig make writes', () => {
+    const made = async (name: string) => {
+        const { before, after } = CASES[name];
+        const trip = await trips.run(before!, after, { testData: false });
+        const [rename] = trip.snippets.flatMap(snippet => snippet.parts).filter(part => part.name === 'customer-rename-column-email');
+        return { items: (rename.body as { newColumn: string[] }).newColumn, parts: trip.parts };
+    };
+
+    test('are those of schema/: a name that changes is written as schema/ has it, and no second part renames the index or the constraint', async () => {
+        const { items, parts } = await made('a renamed column whose index and check have other names afterwards, with an index that goes and one that comes');
+
+        expect(items).toContain('create index ix_customer_address on customer (mail_address, name)');
+        expect(items).toContain("postgresql: alter table customer add constraint ck_customer_address check ((mail_address)::text <> ''::text)");
+        expect(items.join('\n')).not.toMatch(/ix_customer_mail|ck_customer_mail/);
+        expect(parts.filter(part => /rename-(index|constraint)|alter index|rename constraint/.test(part))).toEqual([]);
+    });
+
+    test('a name that another index of the table has before is written too, and that index goes in a part before the rename', async () => {
+        const { items, parts } = await made('a renamed column whose index gets a name that another index of the table has before, which goes');
+
+        expect(items).toContain('create index ix_customer_address on customer (mail_address, name)');
+        const [drop, rename] = [parts.findIndex(part => /customer-drop-ix-customer-address/.test(part)), parts.findIndex(part => /customer-rename-column-email/.test(part))];
+        expect([drop, rename]).toEqual([0, 1]);
+        expect(parts).toHaveLength(2);
     });
 });
 

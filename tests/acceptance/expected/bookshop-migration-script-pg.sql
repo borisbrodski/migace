@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:cfd8b6dceaf4f6dafc8a9945290db146c86222165ab8611a3c6704d2f8f5b676
+-- @migace fingerprint s1:7dda6d292b452759c3d6a799ff28d11a20bc4cc46d4930b5d1f81cf47fc995aa
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -2546,6 +2546,9 @@ declare
     v_old record;
     v_described text;
     v_each record;
+    v_table regclass := ''customer''::regclass;
+    v_same name;
+    v_wanted jsonb := ''{}'';
 begin
     select a.attnum as number, format_type(a.atttypid, a.atttypmod) as type, a.attidentity <> '''' as identity into v_old
     from pg_attribute a where a.attrelid = ''customer''::regclass and a.attname = ''email'' and a.attnum > 0 and not a.attisdropped;
@@ -2555,6 +2558,7 @@ begin
     if v_described <> v_old.type then
         raise exception ''column-rename customer.mail to email: "new-column" gives the column the type %, and mail has the type %. A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own.'', v_described, v_old.type;
     end if;
+    -- What the column has under another name, the same but for the name, gets the name that the description wants. Nothing is built again for a name.
     -- What the column has and the description does not name goes.
     for v_each in select c.conname from pg_constraint c where c.conrelid = ''customer''::regclass and c.contype in (''u'', ''c'') and v_old.number = any(c.conkey)
             and c.conname <> all(array[]::name[]) order by c.conname loop
@@ -2584,6 +2588,9 @@ declare
     v_old record;
     v_described text;
     v_each record;
+    v_table regclass := ''customer''::regclass;
+    v_same name;
+    v_wanted jsonb := ''{}'';
 begin
     select a.attnum as number, format_type(a.atttypid, a.atttypmod) as type, a.attidentity <> '''' as identity into v_old
     from pg_attribute a where a.attrelid = ''customer''::regclass and a.attname = ''email'' and a.attnum > 0 and not a.attisdropped;
@@ -2593,6 +2600,7 @@ begin
     if v_described <> v_old.type then
         raise exception ''column-rename customer.mail to email: "new-column" gives the column the type %, and mail has the type %. A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own.'', v_described, v_old.type;
     end if;
+    -- What the column has under another name, the same but for the name, gets the name that the description wants. Nothing is built again for a name.
     -- What the column has and the description does not name goes.
     for v_each in select c.conname from pg_constraint c where c.conrelid = ''customer''::regclass and c.contype in (''u'', ''c'') and v_old.number = any(c.conkey)
             and c.conname <> all(array[]::name[]) order by c.conname loop

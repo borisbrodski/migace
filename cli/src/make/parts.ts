@@ -191,7 +191,9 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
             body: { action: 'column-rename', parameters: [['table', name(change.table)], ['from', name(change.from)], ['to', name(change.to)]],
                 ...(change.described ? await newColumn(change.table, change.described, spellings) : {}) },
             ...(change.undecided ? { todo: TODO.columnRename.text(change.table, change.from, change.to) } : {}),
-            provides: [KEY.column(change.table, change.to)], requires: [KEY.table(change.table)],
+            // A name that the new column is to have and that something else of the table still holds is free first: that thing goes in a part before this one.
+            provides: [KEY.column(change.table, change.to)],
+            requires: [KEY.table(change.table), ...(change.described ? [...change.described.indexes, ...change.described.uniques, ...change.described.checks].map(each => KEY.free(each.name)) : [])],
         }];
         case 'change-type': return changeType(change, questions);
         case 'set-not-null': return setNotNull(change.table, change.column, questions);
