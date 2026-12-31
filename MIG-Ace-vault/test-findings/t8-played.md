@@ -69,6 +69,17 @@ Again on PostgreSQL 17 with the product as of e4461cf: the same 110 of 110, and 
 
 `tests/field/search/all-at-once.mjs 40 5`: five programs, runner and `psql` mixed, run the same phase on one database at the same moment. 40 plays with 62 phases, on PostgreSQL 18; 4 times one program was killed with `kill -9`, 2 times the server ended the session that worked. **Every other program ended well, no step of a part was done twice, and the schema and the rows were those of one quiet run: 40 of 40.** Thirteen more interruptions came when the program had ended already. Forty more on PostgreSQL 16, with `40 9` and interruptions that wait until a part runs: 69 phases, 10 programs killed and 9 sessions ended, and the same result, 40 of 40. Forty more on PostgreSQL 17 with the product as of e4461cf, `40 77`: 25 phases with an interruption, 40 of 40. The bookshop had only the rows of its install here.
 
+## A backup that is restored elsewhere
+
+The page says: "The ledger travels with the database. A backup that you restore elsewhere still knows its own history." `tests/field/search/restored.mjs`: `pg_dump -Fc` of a database on PostgreSQL 15, `pg_restore` on PostgreSQL 18 into a database with another name, whose owner is another user and no superuser. Product as of e4461cf.
+
+**It holds, 8 of 8,** for a database that was finished (two ways to go on), between the phases with one and with two renamed columns, after a part that failed, after a run that was cut in `start` and one that was cut in `finish`, and with six runs behind it. Each time:
+
+- the start check of seven releases gave the same answers there as at home, and those of the manual;
+- the dry run said the same, word for word;
+- the upgrade went on where it stood, and ended with the schema of a fresh install and the rows of the database at home that went on in the same way;
+- the runs from before were in the ledger, everything belonged to the new owner, and nothing was left behind.
+
 ## Rows that break a part
 
 `tests/field/search/bad-rows.mjs`: 21 kinds of parts that an old row can break (constraints by statement and by action, a shorter type, data parts, `batch`, the checks, native SQL), each in the bookshop without rolling upgrades and in the project of the tree with them. PostgreSQL 18, product as of e4461cf, 42 plays.

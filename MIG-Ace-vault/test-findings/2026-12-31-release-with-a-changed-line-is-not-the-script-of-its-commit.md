@@ -43,7 +43,14 @@ Nothing warned: `mig release`, `mig compile` and `mig test` of 2.1.0 ended well,
 
 ## How often
 
-Every time, for a release that has a `changed` line. Without one the two scripts are the same.
+Every time, for a release that has a `changed` line. Tried again in `examples/bookshop`, with `mig compile`, `mig release 9.0.0`, `mig compile`:
+
+| What the release has | Before, and in the release file | After |
+|---|---|---|
+| nothing special | `s1:33b0553f…` | the same |
+| another `doc` in a released snippet, which needs no `changed` | `s1:50ea10c9…` | the same |
+| an edited part with `changed` | `s1:2b4d6267…` | `s1:d998f16e…` |
+| a renamed snippet with `changed` | `s1:8ba1f5bd…` | `s1:c00eb8c8…` |
 
 ## What I think the cause is
 
