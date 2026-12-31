@@ -95,5 +95,11 @@ Tests: three more in `cli/test/release-command.test.ts`. Deliberate breaks: the 
 - Deliberate breaks: `tools/break-series/breaks/m7-32-at-rest.json`, five, all noticed after one more test; seven older entries followed the new text.
 - The whole server stage on the PostgreSQL of this computer: 205 pass. The scenarios of `tests/mistakes/` on a server: 68 pass. Slow stage and the tests of the Java runner pass.
 
-**Not built yet:** the test of AC-24 that holds `status`, the start check and the first query against each other in every state of the tester's table, by the runner, with `--packed`, by the library and by `psql`; and the same for M7.33-AC-09.
+**The test of the three that ask is built:** `migql/test/server/after-a-failed-run.test.ts`, on a server, with the Java runner as a host calls it. Five states, each with the last run failed at a part by a division by zero: without phases; with phases after a run without a phase, after a phase `start`, after a phase `finish`, and on a database that was finished when `--decide-again` reached a part that then failed, which is the case of the finding. In each, `status` names the part and the check does not let an application start; the row is repaired; and the same step is given again in three ways: as the command of the runner, with the packed script, and by `psql`. The part runs, the check passes, and a third call finds nothing left. Fifteen tests.
+
+- **Two things to know.** The table of states is in the notes of the tester, which the coder does not read; the states are those that the criterion names. And "by the library" is played by the packed script: `--packed` sends the script through `MigAce.forSchema(…).migrateIfRequired()`, `migrateStart()` and `migrateFinish()`, which is what an application calls.
+- **After a failed phase `finish` the check passes,** and the test holds that: the schema of the new version is whole then, and its instances serve. What is left is said by `status`.
+- **The break of the finding is noticed by this test:** a first query that does not look at the last whole run. The break of the last run of one phase is not, because in these states the key of the phases already keeps the runner from its answer; that condition is for M7.33-AC-09, an older script after the failed `start` of a later release, and its test is in `migql/test/script/phases.test.ts`.
+
+**Not built yet:** the play of M7.33-AC-09 with the three runners on a server.
 
