@@ -9,6 +9,11 @@
 # load before the upgrade and after finish (default 40 and 40); KEEP=1 leaves the namespace.
 # POOLER=transaction (or session) puts PgBouncer between the application and the database; the migration keeps the
 # address of the database itself, as values-pooler.yaml of the example does.
+# TIGHT=1 makes the rules of the namespace tight, as the pages of the rights and of OpenShift describe them: the application
+# has a user of the database that only reads and writes rows; every pod gets a user id that no image names (OpenShift
+# gives such a one, but a longer number than a cluster without root has; here Helm writes it in, which does not reach the hooks of "job"), and limits; and a network policy
+# keeps the pods from everything but the namespace and the names, so also from the API of the cluster. The question
+# to the cluster is then switched off, as the page says; ASK=1 leaves it on, to see what finish says.
 # EVENT is what happens around the upgrade (EVENT_S: for how many seconds, default 45):
 #   report       a transaction has read the table book and stays open, from before start on
 #   open-write   a transaction has changed a row of book and stays open, from before start on
@@ -31,7 +36,7 @@ WAY="${1:?way}"; VARIANT="${2:?small or grown}"; RATE="${3:?rate}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../../.." && pwd)"
 eval "$("$HERE/../ground/cluster.sh" env)"
 T3="${T3:-${XDG_CACHE_HOME:-$HOME/.cache}/migace-field/t3}"
-NS="t3-$(date +%H%M%S)-$WAY${POOLER:+-pooler}${EVENT:+-$EVENT}"; OUT="$T3/runs/$NS-$VARIANT-$RATE"; mkdir -p "$OUT/bin"
+NS="t3-$(date +%H%M%S)-$WAY${POOLER:+-pooler}${TIGHT:+-tight}${ASK:+-ask}${EVENT:+-$EVENT}"; OUT="$T3/runs/$NS-$VARIANT-$RATE"; mkdir -p "$OUT/bin"
 case "$VARIANT" in
     small) IDS=books=500,customers=1000,orders=2500,order-items=10000,reviews=2000 ;;
     grown) IDS=books=50000,customers=100000,orders=250000,order-items=1000000,reviews=200000 ;;
@@ -60,6 +65,8 @@ deploy() { # release, more arguments of helm
     helm -n "$NS" upgrade --install bookshop "$OUT/chart" $([ "$WAY" = manual ] && echo "--values $OUT/chart/values-manual.yaml") --set "migace.start=$WAY" \
         --set "image=migace-field-bookshop:$release" --set "migace.image=migace-field-bookshop:$release" \
         ${POOLER:+--set database.url=jdbc:postgresql://pgbouncer:6432/bookshop?autosave=conservative} \
+        ${TIGHT:+--set database.user=bookshop_app --set database.passwordSecret.name=bookshop-app --post-renderer "$OUT/bin/foreign-user"} \
+        $([ -z "${TIGHT:-}" ] || [ -n "${ASK:-}" ] || echo "--set migace.clusterCheck=false") \
         --set-string "migace.fingerprint=$(fingerprint "$release")" --set-json "migace.command=$LAUNCHER" "$@" >> "$OUT/helm.log" 2>&1
 }
 runner() { # name, release, arguments: the runner by hand, as a pod
@@ -188,6 +195,31 @@ spec:
 Y
     k rollout status deployment/pgbouncer --timeout=90s >/dev/null
 fi
+if [ -n "${TIGHT:-}" ]; then
+    printf '#!/usr/bin/env bash\nexec sed -E "s/^( *)runAsNonRoot: true/&\\n\\1runAsUser: 54321/"\n' > "$OUT/bin/foreign-user"; chmod +x "$OUT/bin/foreign-user"
+    k apply -f - >/dev/null <<Y
+apiVersion: v1
+kind: LimitRange
+metadata: { name: limits }
+spec: { limits: [ { type: Container, default: { memory: 512Mi, cpu: "2" }, defaultRequest: { memory: 64Mi, cpu: 10m } } ] }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: only-this-namespace }
+spec:
+  podSelector: { matchExpressions: [ { key: app, operator: NotIn, values: [postgresql] } ] }
+  policyTypes: [Egress]
+  egress:
+    - to: [ { podSelector: {} } ]
+    - to: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } } } ]
+      ports: [ { port: 53, protocol: UDP }, { port: 53, protocol: TCP } ]
+Y
+    if [ "$WAY" != manual ]; then # that way makes its users itself, below
+        db -qc "create role bookshop_app login password 'a-password-of-the-tests'; alter default privileges for role bookshop in schema public grant select, insert, update, delete on tables to bookshop_app;
+            alter default privileges for role bookshop in schema public grant usage, select on sequences to bookshop_app"
+        k create secret generic bookshop-app --from-literal=password=a-password-of-the-tests >/dev/null
+    fi
+fi
 if [ "$WAY" = manual ]; then
     # Nobody in the cluster migrates: the pods wait until a host has run start. The application and the pods that wait
     # have users of their own, as values-manual.yaml says; their password is that of the throwaway database.
@@ -269,7 +301,10 @@ if [ "${EVENT:-}" = finish-killed ]; then
 elif [ "${EVENT:-}" = finish-twice ]; then
     k create job finish-1 --from=cronjob/bookshop-migace-finish >/dev/null & k create job finish-2 --from=cronjob/bookshop-migace-finish >/dev/null; wait $!
     ended job finish-1; ended job finish-2; tail -n 2 "$OUT/finish-1.log" "$OUT/finish-2.log"
-elif [ "$WAY" = manual ]; then runner finish-by-hand 1.4.0 --phase finish
+elif [ "$WAY" = manual ]; then runner finish-by-hand 1.4.0 --phase finish $([ -z "${TIGHT:-}" ] || [ -n "${ASK:-}" ] || echo --no-cluster-check)
+elif [ -n "${TIGHT:-}" ]; then
+    # The network of kind takes up to a second until a policy holds for a new pod, and a run could ask the cluster before.
+    k create job finish-1 --from=cronjob/bookshop-migace-finish --dry-run=client -o json | jq '.spec.template.spec.containers[0].command |= ["sh", "-c", "sleep 5; exec \"$@\"", "--"] + .' | k apply -f - >/dev/null; ended job finish-1
 else k create job finish-1 --from=cronjob/bookshop-migace-finish >/dev/null; ended job finish-1; fi
 mark finished
 if [ "${EVENT:-}" = rollback-late ]; then
