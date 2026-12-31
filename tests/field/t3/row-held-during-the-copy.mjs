@@ -2,6 +2,7 @@
 //
 //   RELEASES=<tree>/releases node row-held-during-the-copy.mjs [seconds]      default 8; the limits of the run are the default ones
 //
+// The transaction begins when the first rows are changed, so it is not open yet when the part begins.
 // Once at the copy of a renamed column (book.author, 2.0.0) and once at a data part with batch (customer.notes, 2.2.0).
 import pg from 'pg';
 import { Server, ledger, migrate } from '../search/play.mjs';
@@ -9,7 +10,7 @@ import { config, said } from '../tree/checks.mjs';
 
 const seconds = Number(process.argv[2] ?? 8), wait = ms => new Promise(resolve => setTimeout(resolve, ms)), ROWS = 400_000;
 const CASES = [
-    { name: 'the copy of a rename', from: '1.1.0', to: '2.0.0', table: 'book', begun: "select exists (select 1 from pg_trigger where tgname = 'mig_sync_book_author') as yes",
+    { name: 'the copy of a rename', from: '1.1.0', to: '2.0.0', table: 'book', begun: "select exists (select 1 from pg_attribute where attrelid = 'book'::regclass and attname = 'written_by') and (select (xpath('/row/n/text()', query_to_xml('select count(*) as n from (select 1 from book where written_by is not null limit 1) x', false, true, '')))[1]::text = '1') as yes",
         fill: `insert into book (id, title, author, price_cents, stock) select i, 'book ' || i, 'author ' || i, 100, 5 from generate_series(1, ${ROWS}) i` },
     { name: 'a data part with batch', from: '2.1.0', to: '2.2.0', table: 'customer', begun: "select exists (select 1 from mig_part_run where part = 'fill' and state = 'started') as yes",
         fill: `insert into customer (id, name, created_at, loyalty_level) select i, 'customer ' || i, now(), 'GOLD' from generate_series(1, ${ROWS}) i` },
@@ -26,7 +27,7 @@ try {
         await shop.connect(); await watcher.connect();
         let over = false;
         const begun = Date.now(), start = migrate(server, database, { upgrade: one.to, phase: 'start' }).then(run => { over = true; return run; });
-        while (!over && !(await watcher.query(one.begun)).rows[0].yes) { await wait(5); }
+        while (!over && !(await watcher.query(one.begun).catch(() => ({ rows: [{}] }))).rows[0].yes) { await wait(5); }
         await shop.query('begin'); await shop.query(`select 1 from ${one.table} where id = ${ROWS} for update`);
         const held = Date.now();
         await Promise.race([wait(seconds * 1000), start]);
