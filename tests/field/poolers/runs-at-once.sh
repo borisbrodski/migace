@@ -18,7 +18,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; X="$HERE/scaled.sh"
 RUNS="$1"; ENTRY="$2"; LOAD="$3"; TRIES="$4"; RUNNER="$5"; SCRIPT="$6"; BASELINE="$7"; NAME="${NAME:-scaled}"; export NAME
-BOX="migace-$NAME-primary"; LIMIT="${LIMIT:-6}"; RETRY="${RETRY:-3}"; SECONDS_MAX="${SECONDS_MAX:-900}"
+BOX="migace-$NAME-primary"; LIMIT="${LIMIT:-6}"; RETRY="${RETRY:-3}"; read -r H P D < <("$X" at "$ENTRY"); SECONDS_MAX="${SECONDS_MAX:-900}"
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 export MIGACE_PASSWORD JAVA_TOOL_OPTIONS="-Xmx128m"; MIGACE_PASSWORD="$("$X" password)"
 U="$("$X" url "$ENTRY")"; DIRECT="$("$X" url primary)"
@@ -60,7 +60,7 @@ for try in $(seq 1 "$TRIES"); do
     [ $((SECONDS - begun)) -lt "$SECONDS_MAX" ] || break
     reset
     if [ "$LOAD" = load ]; then
-        podman exec -i -e "PGPASSWORD=$MIGACE_PASSWORD" "$BOX" bash -c "cat > /tmp/l.sql; exec timeout $((LIMIT + 3)) pgbench -n -c 8 -j 2 -R 400 -T $((LIMIT + 2)) -f /tmp/l.sql -h migace-$NAME-pgbouncer -p 6432 -U bookshop $ENTRY" \
+        podman exec -i -e "PGPASSWORD=$MIGACE_PASSWORD" "$BOX" bash -c "cat > /tmp/l.sql; exec timeout $((LIMIT + 3)) pgbench -n -c 8 -j 2 -R 400 -T $((LIMIT + 2)) -f /tmp/l.sql -h $H -p $P -U bookshop $D" \
             > "$W/load" 2>&1 <<< $'\\set id random(1, 100)\nbegin;\nupdate watch.load set n = n + 1 where id = :id;\nselect n from watch.load where id = :id;\ncommit;' &
         sleep 0.6
     fi
