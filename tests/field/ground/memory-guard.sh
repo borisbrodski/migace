@@ -14,7 +14,7 @@
 set -uo pipefail
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 FLOOR_MB="${FLOOR_MB:-3000}"; START_MB="${START_MB:-5500}"; STALL="${STALL:-20}"; RUN_MB="${RUN_MB:-2500}"
-NAMES="${NAMES:-^migace-}"; UNIT=migace-memory-guard; SLICE="${SLICE:-migacefield.slice}"
+NAMES="${NAMES:-^migace-}"; UNIT=migace-memory-guard; SLICE="${SLICE:-migacefield.slice}"   # another one must be a child, such as migacefield-search.slice: the guard ends migacefield.slice with all below it
 LOG="${XDG_CACHE_HOME:-$HOME/.cache}/migace-field/memory-guard.log"; mkdir -p "$(dirname "$LOG")"
 
 available() { awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo; }

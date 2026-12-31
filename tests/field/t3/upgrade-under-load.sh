@@ -9,13 +9,20 @@
 # load before the upgrade and after finish (default 40 and 40); KEEP=1 leaves the namespace.
 # POOLER=transaction (or session) puts PgBouncer between the application and the database; the migration keeps the
 # address of the database itself, as values-pooler.yaml of the example does.
+# EVENT is what happens around the upgrade (EVENT_S: for how many seconds, default 45):
+#   report       a transaction has read the table book and stays open, from before start on
+#   open-write   a transaction has changed a row of book and stays open, from before start on
+#   database     the process of PostgreSQL is killed two seconds after start began, and comes back
+#   old-pod      a pod of the old version is deleted two seconds after start began
+#   scale-up     the deployment is scaled to five two seconds after start began
+#   early-finish finish is called while old pods run
 # Exit code 0: the play went through; the numbers are to be read, not judged here.
 set -euo pipefail
 WAY="${1:?way}"; VARIANT="${2:?small or grown}"; RATE="${3:?rate}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../../.." && pwd)"
 eval "$("$HERE/../ground/cluster.sh" env)"
 T3="${T3:-${XDG_CACHE_HOME:-$HOME/.cache}/migace-field/t3}"
-NS="t3-$(date +%H%M%S)-$WAY${POOLER:+-pooler}"; OUT="$T3/runs/$NS-$VARIANT-$RATE"; mkdir -p "$OUT/bin"
+NS="t3-$(date +%H%M%S)-$WAY${POOLER:+-pooler}${EVENT:+-$EVENT}"; OUT="$T3/runs/$NS-$VARIANT-$RATE"; mkdir -p "$OUT/bin"
 case "$VARIANT" in
     small) IDS=books=500,customers=1000,orders=2500,order-items=10000,reviews=2000 ;;
     grown) IDS=books=50000,customers=100000,orders=250000,order-items=1000000,reviews=200000 ;;
@@ -78,6 +85,35 @@ ended() { # pod or job, name: waits for its end, keeps its log, fails when it fa
         sleep 0.5
     done
     echo "$name did not end"; return 1
+}
+
+event_before() { # what is there before start begins
+    local do
+    case "${EVENT:-}" in
+        report) do='select count(*) from book' ;;
+        open-write) do='update book set title = title where id = 1' ;;
+        *) return 0 ;;
+    esac
+    db -c '\timing on' -c "begin" -c "$do" -c "select pg_sleep(${EVENT_S:-45})" -c commit > "$OUT/event.log" 2>&1 &
+    sleep 2; mark event
+}
+event_during() {
+    case "${EVENT:-}" in database|old-pod|scale-up|early-finish) ;; *) return 0 ;; esac
+    (   sleep 2; mark event
+        case "$EVENT" in
+            database) k exec deploy/postgresql -- sh -c 'kill -QUIT 1' ;;
+            old-pod) k delete pod --wait=false "$(k get pods -l app.kubernetes.io/name=bookshop -o json | jq -r '[.items[] | select(.spec.containers[0].image | endswith(":1.3.0"))][0].metadata.name')" ;;
+            scale-up) k scale deployment/bookshop --replicas=5 ;;
+            early-finish) k create job finish-early --from=cronjob/bookshop-migace-finish; ended job finish-early ;;
+        esac ) > "$OUT/event.log" 2>&1 &
+}
+# Every second: who waits for a lock, and for how long. The first column is the time.
+watch_locks() {
+    db -At > "$OUT/locks.txt" 2>&1 <<'Q' &
+select 1 \g /dev/null
+select clock_timestamp()::time(0), application_name, state, wait_event_type, round(extract(epoch from now() - query_start)::numeric, 1), left(regexp_replace(query, '\s+', ' ', 'g'), 90) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' \watch 1
+Q
+    WATCHER=$!
 }
 
 echo "== $NS: $WAY, $VARIANT, $RATE/s; everything it writes is in $OUT"
@@ -172,7 +208,8 @@ db -Atc "select client_addr, application_name, count(*) from pg_stat_activity wh
 k get pods -l app=pgbouncer -o 'jsonpath={.items[*].status.podIP}' > "$OUT/pooler-ip.txt"
 mark before; sleep "${BEFORE:-40}"
 
-mark upgrade
+event_before; watch_locks
+mark upgrade; event_during
 if [ "$WAY" = manual ]; then
     deploy 1.4.0; runner start-by-hand 1.4.0 --phase start; mark started
     k rollout status deployment/bookshop --timeout=600s >/dev/null
@@ -182,7 +219,7 @@ mark rolled_out
 for _ in $(seq 1 120); do
     [ "$(k get pods -l app.kubernetes.io/name=bookshop --no-headers | wc -l)" = 3 ] && break; sleep 1
 done
-mark old_gone
+mark old_gone; kill "$WATCHER" 2>/dev/null || true
 k logs -l app.kubernetes.io/name=bookshop --all-containers --prefix --tail=-1 > "$OUT/pods.log" 2>&1 || true
 k logs -l app.kubernetes.io/name=migace --all-containers --prefix --tail=-1 > "$OUT/jobs.log" 2>&1 || true
 sleep 15; mark finish
@@ -207,7 +244,7 @@ k exec load -- cat /tmp/record > "$OUT/record.jsonl"; k exec load -- cat /tmp/sa
 db -qc 'create database fresh'
 ACCOUNT=default   # nothing here asks the cluster, and with "job" the account of the chart is there for its Jobs alone
 TO="$URL"; TO="${TO%/*}/fresh" runner install-fresh 1.4.0 --install
-for each in bookshop fresh; do k exec deploy/postgresql -- pg_dump -U bookshop --schema-only --no-owner "$each" | grep -v '^\\\(un\)\?restrict' > "$OUT/$each.schema.sql"; done
+for each in bookshop fresh; do k exec deploy/postgresql -- pg_dump -U bookshop --schema-only --no-owner --no-privileges "$each" | grep -v '^\\\(un\)\?restrict' > "$OUT/$each.schema.sql"; done
 # A column added later stands last in its table: only the order of the lines may differ, and that is said.
 sorted() { sed 's/,$//' "$1" | sort; }
 if diff "$OUT/fresh.schema.sql" "$OUT/bookshop.schema.sql" > "$OUT/schema.diff"; then echo "schema: the same as a fresh install"

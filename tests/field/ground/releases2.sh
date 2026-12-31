@@ -44,8 +44,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-SCRATCH_DIR="/workspace/scratch/bookshop-line2"
-RELEASES_DIR="/workspace/releases/bookshop2"
+SCRATCH_DIR="${WORK:-/workspace}/scratch/bookshop-line2"
+RELEASES_DIR="${WORK:-/workspace}/releases/bookshop2"
 MIG="node ${REPO_ROOT}/cli/bin/mig.mjs"
 VERSIONS=(1.3.0 1.4.0 1.5.0)
 
