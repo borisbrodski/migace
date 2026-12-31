@@ -347,7 +347,7 @@
     {
       "name": "walk: no comparison after a part",
       "file": "cli/src/ha-proof.ts",
-      "text": "        const findings = stillWorks(kept, now).filter(finding => !known.has(JSON.stringify(finding)));",
+      "text": "        const findings = stillWorks(kept, now, 'older', { holdWhenEmpty }).filter(finding => !known.has(JSON.stringify(finding)));",
       "replacement": "        const findings: Incompatibility[] = [];",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts"
     },

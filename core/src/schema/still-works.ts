@@ -57,7 +57,7 @@ const WORDS: Record<Side, Words> = {
  * sequences. A new table and a new index are allowed, and a constraint may be gone. Views, functions and triggers
  * have a rule of their own and are not compared here. The findings stand in the order of the old schema.
  */
-export function stillWorks(old: SchemaModel, written: SchemaModel, side: Side = 'older'): Incompatibility[] {
+export function stillWorks(old: SchemaModel, written: SchemaModel, side: Side = 'older', options: StillWorksOptions = {}): Incompatibility[] {
     const words = WORDS[side];
     const now = withOneOfEachPair(old, written);
     const tables = new Map(now.tables.map(table => [table.name, table]));
@@ -66,7 +66,7 @@ export function stillWorks(old: SchemaModel, written: SchemaModel, side: Side = 
     return [
         ...old.tables.flatMap(table => {
             const other = tables.get(table.name);
-            return other ? ofTable(table, other, words) : [{ rule: 'table-gone', object: `table ${table.name}`, message: words.gone(`The table ${table.name}`) }];
+            return other ? ofTable(table, other, words, side, options) : [{ rule: 'table-gone', object: `table ${table.name}`, message: words.gone(`The table ${table.name}`) }];
         }),
         ...old.enums.flatMap(each => {
             const other = enums.get(each.name);
@@ -112,7 +112,7 @@ function withoutColumn(table: Table, hidden: string, known: string): Table {
             .map(column => (column.name === known && column.default === undefined && other?.default !== undefined ? { ...column, default: other.default } : column)),
         uniques: table.uniques.map(each => ({ ...each, columns: each.columns.map(renamed) })),
         foreignKeys: table.foreignKeys.map(each => ({ ...each, columns: each.columns.map(renamed) })),
-        checks: table.checks.map(each => ({ ...each, expression: inText(each.expression) })),
+        checks: table.checks.map(each => ({ ...each, expression: inText(each.expression), ...(each.columns ? { columns: each.columns.map(renamed) } : {}) })),
         indexes: table.indexes.map(each => ({ ...each, columns: each.columns.map(inText), ...(each.condition === undefined ? {} : { condition: inText(each.condition) }) })),
     };
 }
@@ -120,7 +120,7 @@ function withoutColumn(table: Table, hidden: string, known: string): Table {
 /** A name as the database writes it in an expression: plain, or in quotes where it needs them. */
 const identifier = (name: string) => (/^[a-z_][a-z0-9_$]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`);
 
-function ofTable(old: Table, now: Table, words: Words): Incompatibility[] {
+function ofTable(old: Table, now: Table, words: Words, side: Side, options: StillWorksOptions): Incompatibility[] {
     const columns = new Map(now.columns.map(column => [column.name, column]));
     const known = new Set(old.columns.map(column => column.name));
     const finding = (rule: string, column: Column, message: string) => ({ rule, object: `column ${old.name}.${column.name}`, message });
@@ -139,11 +139,80 @@ function ofTable(old: Table, now: Table, words: Words): Incompatibility[] {
         }),
         ...now.columns.filter(column => !known.has(column.name) && needsValue(column))
             .map(column => finding('new-mandatory-column', column, words.mandatory(`${old.name}.${column.name}`))),
-        ...newConstraints(old, now).map(([kind, name]) => ({
-            rule: 'new-constraint', object: `constraint ${old.name}.${name}`,
-            message: words.constraint(old.name, kind, name),
-        })),
+        ...newConstraints(old, now).flatMap(([kind, name]): Incompatibility[] => {
+            // The older release writes none of the columns of such a constraint, so its rows have them empty.
+            const breaks = side === 'older' ? breaksIt(old, now, kind, name, options) : '';
+            return breaks === undefined ? [] : [{
+                rule: 'new-constraint', object: `constraint ${old.name}.${name}`,
+                message: `${words.constraint(old.name, kind, name)}${breaks === '' ? '' : `${breaks}`}`.replace(/\.(: )/, '$1'),
+            }];
+        }),
     ];
+}
+
+/** What the caller of the comparison found out by asking its database. */
+export interface StillWorksOptions {
+    /**
+     * The check constraints, as `table.name`, that hold for a row in which the columns of the constraint are empty.
+     * Only the database knows the value of an expression. Without the set no check is taken as one that holds.
+     */
+    holdWhenEmpty?: ReadonlySet<string>;
+}
+
+/** A check constraint about which the comparison needs the answer of the database: whether it holds for a row in which its columns are empty. */
+export interface CheckToAsk {
+    table: string;
+    check: string;
+    expression: string;
+}
+
+/** The new check constraints whose columns the older release does not have and cannot write: each may be empty and has no default. */
+export function checksToAsk(old: SchemaModel, written: SchemaModel): CheckToAsk[] {
+    const now = withOneOfEachPair(old, written);
+    return old.tables.flatMap(table => {
+        const other = now.tables.find(each => each.name === table.name);
+        return other === undefined ? [] : newConstraints(table, other).filter(([kind]) => kind === 'check constraint')
+            .map(([, name]) => other.checks.find(each => each.name === name)!)
+            .filter(check => check.columns !== undefined && check.columns.length > 0 && neverWritten(table, other, check.columns))
+            .map(check => ({ table: table.name, check: check.name, expression: check.expression }));
+    });
+}
+
+/** Whether the older release writes none of these columns: it does not have them, and each may be empty and gets no value from the database. */
+function neverWritten(old: Table, now: Table, columns: string[]): boolean {
+    const known = new Set(old.columns.map(column => column.name));
+    return columns.length > 0 && columns.every(name => {
+        const column = now.columns.find(each => each.name === name);
+        return column !== undefined && !known.has(name) && column.nullable && !hasValue(column);
+    });
+}
+
+/**
+ * Whether a write of the older release can break a new constraint: nothing where it cannot, an empty text where it
+ * may, and the reason where the comparison knows one.
+ */
+function breaksIt(old: Table, now: Table, kind: string, name: string, options: StillWorksOptions): string | undefined {
+    const list = (columns: string[]) => columns.join(', ');
+    if (kind === 'foreign key') {
+        return neverWritten(old, now, now.foreignKeys.find(each => each.name === name)!.columns) ? undefined : '';
+    }
+    if (kind === 'unique constraint' || kind === 'unique index') {
+        const unique = kind === 'unique constraint' ? now.uniques.find(each => each.name === name)! : now.indexes.find(each => each.name === name)!;
+        // A column of an index can be an expression, of which only the database knows what it computes from.
+        if (!neverWritten(old, now, unique.columns) || ('condition' in unique && unique.condition !== undefined)) {
+            return '';
+        }
+        return unique.nullsNotDistinct ? `: it treats empty values as equal, and every row of the application has ${list(unique.columns)} empty.` : undefined;
+    }
+    if (kind === 'check constraint') {
+        const check = now.checks.find(each => each.name === name)!;
+        if (check.columns === undefined || !neverWritten(old, now, check.columns) || options.holdWhenEmpty === undefined) {
+            return '';
+        }
+        return options.holdWhenEmpty.has(`${old.name}.${name}`) ? undefined
+            : `: it does not hold for a row in which ${list(check.columns)} ${check.columns.length === 1 ? 'is' : 'are'} empty, and every row of the application has it so.`;
+    }
+    return '';
 }
 
 const typeOf = (column: Column) => `${column.type}${column.typeDetails === undefined ? '' : `(${column.typeDetails})`}`;

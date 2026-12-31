@@ -11,8 +11,8 @@
     {
       "name": "pair: not looked at",
       "file": "core/src/schema/still-works.ts",
-      "text": "    const now = withOneOfEachPair(old, written);",
-      "replacement": "    const now = written;",
+      "text": "    const words = WORDS[side];\n    const now = withOneOfEachPair(old, written);",
+      "replacement": "    const words = WORDS[side];\n    const now = written;",
       "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
     },
     {
@@ -60,7 +60,7 @@
     {
       "name": "pair: a check constraint keeps the name of the other column",
       "file": "core/src/schema/still-works.ts",
-      "text": "        checks: table.checks.map(each => ({ ...each, expression: inText(each.expression) })),",
+      "text": "        checks: table.checks.map(each => ({ ...each, expression: inText(each.expression), ...(each.columns ? { columns: each.columns.map(renamed) } : {}) })),",
       "replacement": "        checks: table.checks,",
       "command": "cd core && npx vitest run test/still-works.test.ts test/renamed-column-cases.test.ts"
     },

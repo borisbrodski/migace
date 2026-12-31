@@ -93,7 +93,8 @@ export class PostgresqlSchemaReader implements SchemaReader {
         return {
             tables: tableRows.map((row): Table => {
                 const own = of(constraints, row.name);
-                const keys = (kind: string) => own.filter(each => each.kind === kind).map(each => ({ name: text(each.name), columns: list(each.columns) }));
+                const keys = (kind: string) => own.filter(each => each.kind === kind)
+                    .map(each => ({ name: text(each.name), columns: list(each.columns), ...(each.nulls_equal === true ? { nullsNotDistinct: true as const } : {}) }));
                 return {
                     name: text(row.name),
                     ...optional('comment', textOrNothing(row.comment)),
@@ -101,7 +102,7 @@ export class PostgresqlSchemaReader implements SchemaReader {
                     ...(keys('p').length > 0 ? { primaryKey: keys('p')[0] } : {}),
                     uniques: keys('u'),
                     foreignKeys: own.filter(each => each.kind === 'f').map(foreignKey),
-                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), expression: text(each.expression) })),
+                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), expression: text(each.expression), columns: list(each.columns) })),
                     indexes: of(indexes, row.name).map(index),
                     triggers: of(triggers, row.name).map(trigger),
                 };
@@ -163,6 +164,7 @@ function index(row: Row): Index {
         method: text(row.method),
         columns: indexColumns(text(row.definition)),
         ...optional('condition', textOrNothing(row.condition)),
+        ...(row.nulls_equal === true ? { nullsNotDistinct: true as const } : {}),
     };
 }
 

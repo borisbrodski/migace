@@ -183,12 +183,29 @@ describe('Reading constraints', () => {
         const model = await modelOf(`
             create table review (stars integer constraint ck_review_stars check (stars between 1 and 5))`);
 
-        expect(model.tables[0].checks).toEqual([{ name: 'ck_review_stars', expression: '((stars >= 1) AND (stars <= 5))' }]);
+        expect(model.tables[0].checks).toEqual([{ name: 'ck_review_stars', expression: '((stars >= 1) AND (stars <= 5))', columns: ['stars'] }]);
     });
 });
 
 // M2-AC-17, M2-AC-18
 describe('Reading indexes', () => {
+    // M7.32-AC-19: what the proof of a rolling upgrade needs to know of a new constraint.
+    test('a check constraint names the columns of its expression, and a unique constraint or index says when it treats empty values as equal', async () => {
+        const model = await modelOf(`
+            create table book (
+              id bigint primary key, isbn varchar(20), shelf integer, stock integer,
+              constraint ck_book_stock check (stock >= 0 and shelf > 0),
+              constraint uq_book_isbn unique nulls not distinct (isbn),
+              constraint uq_book_shelf unique (shelf, id)
+            )`, 'create unique index ux_book_stock on book (stock) nulls not distinct', 'create unique index ux_book_shelf on book (shelf)');
+        const [book] = model.tables;
+
+        expect(book.checks).toEqual([{ name: 'ck_book_stock', expression: '((stock >= 0) AND (shelf > 0))', columns: ['stock', 'shelf'] }]);
+        expect(book.uniques).toEqual([{ name: 'uq_book_isbn', columns: ['isbn'], nullsNotDistinct: true }, { name: 'uq_book_shelf', columns: ['shelf', 'id'] }]);
+        expect(book.indexes.map(each => ({ name: each.name, nullsNotDistinct: each.nullsNotDistinct })))
+            .toEqual([{ name: 'ux_book_shelf', nullsNotDistinct: undefined }, { name: 'ux_book_stock', nullsNotDistinct: true }]);
+    });
+
     test('an index with its columns, uniqueness and method', async () => {
         const model = await modelOf(
             'create table orders (id bigint, customer_id bigint, created_at timestamp)',

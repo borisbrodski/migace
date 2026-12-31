@@ -63,6 +63,8 @@ export interface Column {
 export interface KeyConstraint {
     name: string;
     columns: string[];
+    /** Set for a unique constraint that treats two empty values as equal: one row with an empty value, and no second. */
+    nullsNotDistinct?: true;
 }
 
 export interface ForeignKey {
@@ -79,6 +81,8 @@ export interface ForeignKey {
 export interface CheckConstraint {
     name: string;
     expression: string;
+    /** The columns that the expression names, where the reader of the database says them. */
+    columns?: string[];
 }
 
 export interface Index {
@@ -90,6 +94,8 @@ export interface Index {
     columns: string[];
     /** The condition of a partial index. */
     condition?: string;
+    /** Set for a unique index that treats two empty values as equal. */
+    nullsNotDistinct?: true;
 }
 
 export interface Trigger {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Database, Plan, PlanPart } from '@openbrod/migace-core';
 import { PGLITE } from '../src/pglite-database.js';
-import { applied, takenAway, buildSchema, copyLine, dryRunBefore, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
+import { applied, takenAway, buildSchema, checksThatHoldWhenEmpty, copyLine, dryRunBefore, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
 import { writeScript } from '../src/script.js';
 
 const opened: Database[] = [];
@@ -189,6 +189,27 @@ describe('A second run', () => {
         const second = await secondRun(target, script([part('note', 'alter table orders add column note text'), part('more', 'alter table orders add column more text')]), 'public', 'mig_');
 
         expect(second.steps).toEqual(['20260302-0900-a, part more: done']);
+    });
+});
+
+// M7.32-AC-19: only the database knows the value of an expression.
+describe('The check constraints that hold for a row in which their columns are empty', () => {
+    test('are those whose expression is not false then: an expression without a value lets a row in, as PostgreSQL has it', async () => {
+        const target = await baseline('Shop One');
+
+        const hold = await checksThatHoldWhenEmpty(target, 'Shop One', [
+            { table: 'orders', check: 'ck_positive', expression: '(total > 0)' },
+            { table: 'orders', check: 'ck_given', expression: '(COALESCE(total, 0) > 0)' },
+            { table: 'orders', check: 'ck_either', expression: '((total IS NULL) OR (total > 5))' },
+        ]);
+
+        expect([...hold].sort()).toEqual(['orders.ck_either', 'orders.ck_positive']);
+    });
+
+    test('asks nothing where there is no check to ask about', async () => {
+        const target = await database();
+
+        expect(await checksThatHoldWhenEmpty(target, 'a schema that is not there', [])).toEqual(new Set());
     });
 });
 

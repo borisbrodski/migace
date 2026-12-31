@@ -248,6 +248,22 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
             expect(findings(stdout)).toEqual(['new-mandatory-column: The new column book.language takes no empty value and has no default. An insert of the application does not know the column.']);
         });
 
+        // M7.32-AC-19: the finding stays where the check does not hold for the rows of the release before, with that reason.
+        test('adds a check on a new column that does not hold while the column is empty', async () => {
+            const { stdout } = await mig(['test'], {
+                cwd: withCase({
+                    parts: ['alter table book add column supplier_id bigint', 'alter table book add constraint ck_book_supplier check (coalesce(supplier_id, 0) > 0) not valid'],
+                    native: true,
+                    schema: [TABLES, /create table book \([^;]*;\n/, ['create table book (', '  id bigint not null,', '  title varchar(200) not null,', '  author varchar(200) not null,',
+                        '  price_cents integer not null,', '  stock integer not null,', '  supplier_id bigint,', '  primary key (id),',
+                        '  constraint ck_book_price check (price_cents >= 0),', '  constraint ck_book_supplier check (coalesce(supplier_id, 0) > 0)', ');', ''].join('\n')],
+                }),
+            });
+
+            expect(findings(stdout)).toEqual(['new-constraint: The table book has the new check constraint ck_book_supplier. A write of the application may break it: '
+                + 'it does not hold for a row in which supplier_id is empty, and every row of the application has it so.']);
+        });
+
         test('adds a constraint to a table of the release', async () => {
             const { stdout } = await mig(['test'], {
                 cwd: withCase({ parts: ['alter table book add constraint ck_book_stock check (stock >= 0)'], schema: [TABLES, '  constraint ck_book_price check (price_cents >= 0)\n', '  constraint ck_book_price check (price_cents >= 0),\n  constraint ck_book_stock check (stock >= 0)\n'] }),
@@ -259,6 +275,39 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
     });
 
     describe('passes when a part of the phase start', () => {
+        // M7.32-AC-19: the most ordinary change of a Hibernate project, a new optional reference.
+        const BOOK = /create table book \([^;]*;\n/;
+        const book = (...more: string[]) => ['create table book (', '  id          bigint        not null,', '  title       varchar(200)  not null,', '  author      varchar(200)  not null,',
+            '  price_cents integer       not null,', '  stock       integer       not null,', '  supplier_id bigint,', '  primary key (id),',
+            ['  constraint ck_book_price check (price_cents >= 0)', ...more].join(',\n'), ');', ''].join('\n');
+
+        test('adds a new table, a column of an old table that may be empty, and a foreign key from the one to the other: the release before writes none of it', async () => {
+            const { stdout, code } = await mig(['test'], {
+                cwd: withCase({
+                    parts: ['create table supplier (id bigint not null, name varchar(100) not null, primary key (id))', 'alter table book add column supplier_id bigint',
+                        'alter table book add constraint fk_book_supplier foreign key (supplier_id) references supplier (id)', 'create index ix_book_supplier on book (supplier_id)'],
+                    schema: [TABLES, BOOK, `create table supplier (\n  id   bigint       not null,\n  name varchar(100) not null,\n  primary key (id)\n);\n\n${book('  constraint fk_book_supplier foreign key (supplier_id) references supplier (id)')}\ncreate index ix_book_supplier on book (supplier_id);\n`],
+                    testdata: ['supplier', 'book'],
+                }),
+            });
+
+            expect(findings(stdout)).toEqual([]);
+            expect(walk(stdout).filter(line => line.includes('still works'))).toEqual([`ha 1.2.1   start: 2 snippets, 5 parts; 1.2.1 still works: ok`]);
+            expect(code, stdout).toBe(0);
+        });
+
+        test('adds a check on such a column that holds while the column is empty, which the proof asks its database', async () => {
+            const { stdout } = await mig(['test'], {
+                cwd: withCase({
+                    parts: ['alter table book add column supplier_id bigint', 'alter table book add constraint ck_book_supplier check (supplier_id > 0)'],
+                    schema: [TABLES, BOOK, book('  constraint ck_book_supplier check (supplier_id > 0)')],
+                }),
+            });
+
+            expect(findings(stdout)).toEqual([]);
+            expect(walk(stdout).filter(line => line.includes('still works'))).toHaveLength(1);
+        });
+
         test('creates a table', async () => {
             const { code, stdout } = await mig(['test'], {
                 cwd: withCase({

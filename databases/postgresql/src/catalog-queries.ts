@@ -42,7 +42,10 @@ export const CONSTRAINTS = `
            target.relname as target,
            ${columnNames('con.confkey', 'con.confrelid')} as target_columns,
            con.confupdtype as on_update, con.confdeltype as on_delete, con.condeferrable as "deferrable", con.condeferred as deferred,
-           pg_get_expr(con.conbin, con.conrelid) as expression
+           pg_get_expr(con.conbin, con.conrelid) as expression,
+           -- Whether a unique constraint treats two empty values as equal. PostgreSQL knows that since version 15; read by
+           -- its name from the row, so that an older server, which has no such column, is asked the same question.
+           coalesce((select (to_jsonb(x) ->> 'indnullsnotdistinct')::boolean from pg_index x where x.indexrelid = con.conindid), false) as nulls_equal
     from pg_constraint con
     join pg_class c on c.oid = con.conrelid
     join pg_namespace n on n.oid = c.relnamespace
@@ -54,7 +57,8 @@ export const CONSTRAINTS = `
 export const INDEXES = `
     select t.relname as "table", i.relname as name, x.indisunique as "unique", am.amname as method,
            pg_get_indexdef(x.indexrelid) as definition,
-           pg_get_expr(x.indpred, x.indrelid) as condition
+           pg_get_expr(x.indpred, x.indrelid) as condition,
+           coalesce((to_jsonb(x) ->> 'indnullsnotdistinct')::boolean, false) as nulls_equal
     from pg_index x
     join pg_class i on i.oid = x.indexrelid
     join pg_class t on t.oid = x.indrelid

@@ -1,0 +1,95 @@
+{
+    "command": "cd core && npx vitest run test/still-works.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts test/proof.test.ts && cd ../../cli && npx vitest run --config vitest.slow.config.ts test/ha-bookshop.slow.test.ts",
+    "breaks": [
+        {
+            "name": "cannot break: a new foreign key is always a finding",
+            "file": "core/src/schema/still-works.ts",
+            "text": "        return neverWritten(old, now, now.foreignKeys.find(each => each.name === name)!.columns) ? undefined : '';",
+            "replacement": "        return '';"
+        },
+        {
+            "name": "cannot break: a column with a default counts as never written",
+            "file": "core/src/schema/still-works.ts",
+            "text": "return column !== undefined && !known.has(name) && column.nullable && !hasValue(column);",
+            "replacement": "return column !== undefined && !known.has(name) && column.nullable;"
+        },
+        {
+            "name": "cannot break: a column that the older release has counts as never written",
+            "file": "core/src/schema/still-works.ts",
+            "text": "return column !== undefined && !known.has(name) && column.nullable && !hasValue(column);",
+            "replacement": "return column !== undefined && column.nullable && !hasValue(column);"
+        },
+        {
+            "name": "cannot break: a mandatory column counts as never written",
+            "file": "core/src/schema/still-works.ts",
+            "text": "return column !== undefined && !known.has(name) && column.nullable && !hasValue(column);",
+            "replacement": "return column !== undefined && !known.has(name) && !hasValue(column);"
+        },
+        {
+            "name": "cannot break: a unique constraint that treats empty values as equal passes",
+            "file": "core/src/schema/still-works.ts",
+            "text": "        return unique.nullsNotDistinct ? `: it treats empty values as equal, and every row of the application has ${list(unique.columns)} empty.` : undefined;",
+            "replacement": "        return undefined;"
+        },
+        {
+            "name": "cannot break: a check passes without the word of the database",
+            "file": "core/src/schema/still-works.ts",
+            "text": "        if (check.columns === undefined || !neverWritten(old, now, check.columns) || options.holdWhenEmpty === undefined) {\n            return '';\n        }",
+            "replacement": "        if (check.columns === undefined || !neverWritten(old, now, check.columns)) {\n            return '';\n        }\n        if (options.holdWhenEmpty === undefined) {\n            return undefined;\n        }"
+        },
+        {
+            "name": "cannot break: a check that does not hold passes",
+            "file": "core/src/schema/still-works.ts",
+            "text": "        return options.holdWhenEmpty.has(`${old.name}.${name}`) ? undefined",
+            "replacement": "        return true ? undefined"
+        },
+        {
+            "name": "cannot break: the new version is excused too",
+            "file": "core/src/schema/still-works.ts",
+            "text": "            const breaks = side === 'older' ? breaksIt(old, now, kind, name, options) : '';",
+            "replacement": "            const breaks = breaksIt(old, now, kind, name, options);"
+        },
+        {
+            "name": "to ask: every new check is asked about",
+            "file": "core/src/schema/still-works.ts",
+            "text": ".filter(check => check.columns !== undefined && check.columns.length > 0 && neverWritten(table, other, check.columns))",
+            "replacement": ".filter(check => check.columns !== undefined)"
+        },
+        {
+            "name": "reader: a check names no columns",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "expression: text(each.expression), columns: list(each.columns) })),",
+            "replacement": "expression: text(each.expression) })),"
+        },
+        {
+            "name": "reader: no unique constraint treats empty values as equal",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "columns: list(each.columns), ...(each.nulls_equal === true ? { nullsNotDistinct: true as const } : {}) }));",
+            "replacement": "columns: list(each.columns) }));"
+        },
+        {
+            "name": "reader: no unique index treats empty values as equal",
+            "file": "databases/postgresql/src/catalog-queries.ts",
+            "text": "           coalesce((to_jsonb(x) ->> 'indnullsnotdistinct')::boolean, false) as nulls_equal\n    from pg_index x",
+            "replacement": "           false as nulls_equal\n    from pg_index x"
+        },
+        {
+            "name": "ask: an expression without a value counts as one that does not hold",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "is distinct from false as holds from",
+            "replacement": "is true as holds from"
+        },
+        {
+            "name": "ask: every check holds",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "        if (holds === true) {\n            hold.add(`${each.table}.${each.check}`);",
+            "replacement": "        if (holds !== undefined) {\n            hold.add(`${each.table}.${each.check}`);"
+        },
+        {
+            "name": "proof: the database is not asked about a new check",
+            "file": "cli/src/ha-proof.ts",
+            "text": "stillWorks(kept, now, 'older', { holdWhenEmpty })",
+            "replacement": "stillWorks(kept, now, 'older')"
+        }
+    ]
+}

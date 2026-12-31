@@ -1,4 +1,4 @@
-import type { Database, SchemaModel } from '@openbrod/migace-core';
+import type { CheckToAsk, Database, SchemaModel } from '@openbrod/migace-core';
 import { runScript, ScriptFailed } from './runner.js';
 import { DECIDE_AGAIN_PARAMETER, DRY_RUN_PARAMETER } from './script.js';
 import { PostgresqlSchemaReader, type NotCompared } from './schema-reader.js';
@@ -160,6 +160,22 @@ export async function failureOf(database: Database, schema: string, prefix: stri
         }
     }
     return { label: 'the script', message: error.message };
+}
+
+/**
+ * The check constraints, as `table.name`, that hold for a row in which every column is empty: what the proof of a
+ * rolling upgrade asks about a new check whose columns the release before does not write. PostgreSQL lets a row in
+ * unless the expression is false, so an expression without a value holds.
+ */
+export async function checksThatHoldWhenEmpty(database: Database, schema: string, checks: CheckToAsk[]): Promise<Set<string>> {
+    const hold = new Set<string>();
+    for (const each of checks) {
+        const [{ holds }] = await database.query(`select (${each.expression}) is distinct from false as holds from (select (null::${quoted(schema)}.${quoted(each.table)}).*) as empty_row`);
+        if (holds === true) {
+            hold.add(`${each.table}.${each.check}`);
+        }
+    }
+    return hold;
 }
 
 /** What the dry run of a script said before a run of the proof, to hold against that run. */

@@ -34,7 +34,7 @@
     {
       "name": "changes 6: checks: table.checks.map(check => ({ ...check, expression: inText(chec",
       "file": "cli/src/make/changes.ts",
-      "text": "                checks: table.checks.map(check => ({ ...check, expression: inText(check.expression) })),",
+      "text": "                checks: table.checks.map(check => ({ ...check, expression: inText(check.expression), ...(check.columns ? { columns: check.columns.map(name) } : {}) })),",
       "replacement": "                checks: table.checks,"
     },
     {

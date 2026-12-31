@@ -1,7 +1,7 @@
 import { descriptionFor, type MissingDescription } from './rename-description.js';
-import { compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type PlanPart, type SchemaModel, stillWorks } from '@openbrod/migace-core';
+import { checksToAsk, compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type PlanPart, type SchemaModel, stillWorks } from '@openbrod/migace-core';
 import { definitionsOf, type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
-import { applied, insertTestRows, readModel, runPhase, runWithTestData, takenAway, writeScript } from '@openbrod/migace-postgresql';
+import { applied, checksThatHoldWhenEmpty, insertTestRows, readModel, runPhase, runWithTestData, takenAway, writeScript } from '@openbrod/migace-postgresql';
 import { count } from './compile-command.js';
 import type { Ha } from './ha.js';
 import type { Project } from './project.js';
@@ -159,7 +159,9 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
         if (missing) {
             lost.push({ part, missing });
         }
-        const findings = stillWorks(kept, now).filter(finding => !known.has(JSON.stringify(finding)));
+        // A new check on columns that the release before does not write: whether it holds for its rows, the database says.
+        const holdWhenEmpty = await checksThatHoldWhenEmpty(database, schema, checksToAsk(kept, now));
+        const findings = stillWorks(kept, now, 'older', { holdWhenEmpty }).filter(finding => !known.has(JSON.stringify(finding)));
         findings.forEach(finding => known.add(JSON.stringify(finding)));
         if (findings.length > 0) {
             broken.push({ part, findings });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { type SchemaModel, stillWorks } from '../src/index.js';
+import { checksToAsk, type SchemaModel, stillWorks } from '../src/index.js';
 import { bookshop, table } from './bookshop-model.js';
 
 /** What an application of the bookshop would miss after a change of its schema: the rule and the message of every finding. */
@@ -81,6 +81,77 @@ describe('An application written for a schema still works on a later one', () =>
         test('an old table has a new unique index', () => {
             expect(after(model => { orders(model).indexes.push({ name: 'ux_orders_customer', unique: true, method: 'btree', columns: ['customer_id'] }); }))
                 .toEqual(['new-constraint: The table orders has the new unique index ux_orders_customer. A write of the application may break it.']);
+        });
+
+        // M7.32-AC-19: the most ordinary change of a Hibernate project, a new optional reference, was refused.
+        describe('a constraint that the older release cannot break is no finding', () => {
+            const SUPPLIER = { name: 'supplier_id', type: 'bigint', nullable: true };
+            const KEY = { name: 'fk_orders_supplier', columns: ['supplier_id'], target: 'supplier', targetColumns: ['id'], onUpdate: 'no action', onDelete: 'no action' };
+            const withSupplier = (more: (model: SchemaModel) => void = () => undefined, column: Record<string, unknown> = {}) => after(model => {
+                orders(model).columns.push({ ...SUPPLIER, ...column } as typeof SUPPLIER);
+                more(model);
+            });
+
+            test('a new foreign key on a new column that may be empty and has no default: the older release writes none of it, so its rows have it empty', () => {
+                expect(withSupplier(model => { orders(model).foreignKeys.push(KEY); })).toEqual([]);
+            });
+
+            test('with a default the finding stays, because the older release writes the default with every insert; and with a column that the older release has', () => {
+                const FINDING = ['new-constraint: The table orders has the new foreign key fk_orders_supplier. A write of the application may break it.'];
+                expect(withSupplier(model => { orders(model).foreignKeys.push(KEY); }, { default: '1' })).toEqual(FINDING);
+                expect(withSupplier(model => { orders(model).foreignKeys.push({ ...KEY, columns: ['supplier_id', 'customer_id'], targetColumns: ['id', 'customer_id'] }); })).toEqual(FINDING);
+            });
+
+            test('a column that the older release has is one that it writes, also where it may be empty and has no default: the finding stays', () => {
+                const [old, changed] = [bookshop(), bookshop()];
+                for (const model of [old, changed]) {
+                    orders(model).columns.push(SUPPLIER);
+                }
+                orders(changed).foreignKeys.push(KEY);
+
+                expect(stillWorks(old, changed).map(each => each.message)).toEqual(['The table orders has the new foreign key fk_orders_supplier. A write of the application may break it.']);
+            });
+
+            test('a new unique constraint or unique index on such columns, unless it treats empty values as equal', () => {
+                expect(withSupplier(model => { orders(model).uniques.push({ name: 'uq_orders_supplier', columns: ['supplier_id'] }); })).toEqual([]);
+                expect(withSupplier(model => { orders(model).indexes.push({ name: 'ux_orders_supplier', unique: true, method: 'btree', columns: ['supplier_id'] }); })).toEqual([]);
+                expect(withSupplier(model => { orders(model).uniques.push({ name: 'uq_orders_supplier', columns: ['supplier_id'], nullsNotDistinct: true }); }))
+                    .toEqual(['new-constraint: The table orders has the new unique constraint uq_orders_supplier. A write of the application may break it: it treats empty values as equal, and every row of the application has supplier_id empty.']);
+                expect(withSupplier(model => { orders(model).indexes.push({ name: 'ux_orders_supplier', unique: true, method: 'btree', columns: ['supplier_id'], nullsNotDistinct: true }); }))
+                    .toHaveLength(1);
+                // An index on an expression: what it computes from is not known here.
+                expect(withSupplier(model => { orders(model).indexes.push({ name: 'ux_orders_supplier', unique: true, method: 'btree', columns: ['(supplier_id + 1)'] }); })).toHaveLength(1);
+            });
+
+            test('a new check on such columns that holds for a row in which they are empty, which the proof finds out by asking its database', () => {
+                const check = (model: SchemaModel) => { orders(model).checks.push({ name: 'ck_orders_supplier', expression: '(supplier_id > 0)', columns: ['supplier_id'] }); };
+                const changed = bookshop();
+                orders(changed).columns.push(SUPPLIER);
+                check(changed);
+
+                expect(stillWorks(bookshop(), changed, 'older', { holdWhenEmpty: new Set(['orders.ck_orders_supplier']) })).toEqual([]);
+                // Nobody asked, or the database said that it does not hold.
+                expect(stillWorks(bookshop(), changed, 'older', { holdWhenEmpty: new Set() }).map(each => each.message))
+                    .toEqual(['The table orders has the new check constraint ck_orders_supplier. A write of the application may break it: it does not hold for a row in which supplier_id is empty, and every row of the application has it so.']);
+                expect(stillWorks(bookshop(), changed).map(each => each.message)).toEqual(['The table orders has the new check constraint ck_orders_supplier. A write of the application may break it.']);
+            });
+
+            test('the checks that the proof has to ask its database about are those on new columns that may be empty', () => {
+                const changed = bookshop();
+                orders(changed).columns.push(SUPPLIER);
+                orders(changed).checks.push({ name: 'ck_orders_supplier', expression: '(supplier_id > 0)', columns: ['supplier_id'] },
+                    { name: 'ck_orders_both', expression: '(supplier_id <> customer_id)', columns: ['supplier_id', 'customer_id'] });
+
+                expect(checksToAsk(bookshop(), changed)).toEqual([{ table: 'orders', check: 'ck_orders_supplier', expression: '(supplier_id > 0)' }]);
+            });
+
+            test('the new version is held as before: a constraint that the database still has and schema/ does not is a finding', () => {
+                const changed = bookshop();
+                orders(changed).columns.push(SUPPLIER);
+                orders(changed).foreignKeys.push(KEY);
+
+                expect(stillWorks(bookshop(), changed, 'newer').map(each => each.rule)).toContain('new-constraint');
+            });
         });
 
         test('a value of an enum is gone, or the enum', () => {

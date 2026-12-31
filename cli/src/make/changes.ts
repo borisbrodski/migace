@@ -214,7 +214,7 @@ export function withRenamedColumn<Model extends Pick<SchemaModel, 'tables'>>(mod
                 ...(table.primaryKey ? { primaryKey: { ...table.primaryKey, columns: table.primaryKey.columns.map(name) } } : {}),
                 uniques: table.uniques.map(unique => ({ ...unique, columns: unique.columns.map(name) })),
                 foreignKeys,
-                checks: table.checks.map(check => ({ ...check, expression: inText(check.expression) })),
+                checks: table.checks.map(check => ({ ...check, expression: inText(check.expression), ...(check.columns ? { columns: check.columns.map(name) } : {}) })),
                 indexes: table.indexes.map(index => ({
                     ...index, columns: index.columns.map(column => (column === from ? to : inText(column))),
                     ...(index.condition !== undefined ? { condition: inText(index.condition) } : {}),
