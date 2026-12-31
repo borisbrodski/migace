@@ -41,3 +41,13 @@ All seven ended with the schema of a fresh install except for the order of colum
 
 - **Ten minutes of load after `finish`:** these windows are shorter than a minute.
 - **The grown variant, other rates, two releases in one go, the heavy changes, the other things that die (the pod that migrates, all new pods, the node, the network), a rollback of the deployment, tight rules, the long load:** next.
+
+# Rows in portions and transactions with several rows, 31 December 2026
+
+Rootless Podman, PostgreSQL 15 to 18, product as of 0c224df, no cluster: `migace-runner` and an application of Node with `pg`.
+
+| Play | Result |
+|---|---|
+| `start` changes a table in portions, and the application changes three rows of it in each transaction; 48 plays with four loads, 14 with 800,000 rows | **A finding:** [both sides end in deadlocks](2026-12-31-start-and-the-application-end-in-deadlocks.md). At the highest load `start` fails ten times in a row |
+| Somebody holds one row for 14 s during the copy of a rename, on four versions of PostgreSQL | **A finding:** [the copy gives up for good after 5 s](2026-12-31-copy-of-a-rename-fails-at-a-row-that-is-held.md) |
+| The same at a data part with `batch` | **Passed:** it waits, names the session, and goes on |

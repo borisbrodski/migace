@@ -2,6 +2,7 @@
 //
 //   RELEASES=<tree>/releases node deadlocks.mjs <from> <to> <table> <ascending|cart> [rows] [sessions]
 //   PAUSE_MS=<n>   each session rests so long after a transaction; default 0
+//   LOCK_TIMEOUT=<limit>   the parameter lock_timeout of the script, such as 300ms
 //
 // First a control of the same length without a migration, then start and finish under the same load. "ascending" changes
 // the rows of a transaction in the order of their ids, "cart" in the order in which somebody put them into a cart.
@@ -55,7 +56,7 @@ try {
         result[phase] = [];
         // A host does what the page says after a failure: the same command again.
         for (let i = 0; i < 10; i++) {
-            const run = await migrate(server, database, { upgrade: to, phase });
+            const run = await migrate(server, database, { upgrade: to, phase, params: process.env.LOCK_TIMEOUT ? { lock_timeout: process.env.LOCK_TIMEOUT } : {} });
             result[phase].push({ code: run.code, ms: run.ms, ...(run.code === 0 ? {} : { said: said(run.out).slice(-600) }) });
             if (run.code === 0) { break; }
         }
