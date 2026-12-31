@@ -1,4 +1,4 @@
-// same-ledger.mjs — P3 and P9 of T8: what a dry run says would run is what runs, and the runner and psql leave the same.
+// same-ledger.mjs — P3 and P9 of T8: what a dry run says would run is what runs, and the runner, psql and the library leave the same.
 //
 //   RELEASES=<tree>/releases RUNNER=<migace-runner> node same-ledger.mjs [the later release]
 //
@@ -40,12 +40,13 @@ try {
     for (const [from, to] of pairs) {
         for (const phases of [['start', 'finish'], ['all']]) {
             const left = {}, wrong = [];
-            for (const by of ['runner', 'psql']) {
+            for (const by of ['runner', 'psql', 'library']) {
                 const database = `l${number++}`;
                 await server.sql('postgres', `create database ${database} template base_${from.replace(/\W/g, '')}`);
                 for (const phase of phases) {
                     const last = Number(await server.sql(database, 'select coalesce(max(id), 0) from mig_part_run'));
-                    const dry = await migrate(server, database, { upgrade: to, phase, by, dry: true });
+                    // The library has no dry run of its own: the one of the runner speaks for it.
+                    const dry = await migrate(server, database, { upgrade: to, phase, by: by === 'library' ? 'runner' : by, dry: true });
                     const run = await migrate(server, database, { upgrade: to, phase, by });
                     // 2026-12-31-no-dry-run-and-no-status-after-an-archive.md: such a run is compared without its dry run.
                     const known = !process.env.KNOWN_TOO && dry.code !== 0 && /cannot execute CREATE FUNCTION in a read-only transaction/.test(dry.out);
@@ -60,7 +61,7 @@ try {
                 left[by] = { ledger: await kept(database), schema: await catalog(server, database), rows: Object.entries(await checksums(server, database)).map(each => JSON.stringify(each)) };
                 await server.sql('postgres', `drop database ${database} with (force)`);
             }
-            for (const what of ['ledger', 'schema', 'rows']) { wrong.push(...difference(left.psql[what], left.runner[what]).map(line => `${what}, psql against the runner: ${line}`)); }
+            for (const what of ['ledger', 'schema', 'rows']) { for (const by of ['psql', 'library']) { wrong.push(...difference(left[by][what], left.runner[what]).map(line => `${what}, ${by} against the runner: ${line}`)); } }
             if (wrong.length > 0) { bad++; }
             console.log(`${wrong.length === 0 ? 'ok    ' : 'BROKEN'} ${from} > ${to} ${phases.join(', ')}: ${left.runner.ledger.length} lines of the ledger`);
             wrong.slice(0, 6).forEach(line => console.log(`       ${line}`));

@@ -144,13 +144,18 @@ export async function leftovers(server, database) {
 const state = async (server, database) => hash(JSON.stringify([await catalog(server, database), await checksums(server, database), await ledger(server, database)]));
 
 /** Starts the script of a release: by the runner or by psql, whole or one phase. */
-export function migrate(server, database, { upgrade: release, by = 'runner', phase = 'all', install = false, dry = false, limit, params = {}, name = `migace-${by}` }, started) {
+export function migrate(server, database, { upgrade: release, by = 'runner', phase = 'all', install = false, dry = false, limit, params = {}, options = [], name = `migace-${by}` }, started) {
     if (by === 'psql') {
         const given = { ...(install ? { install: 'yes' } : {}), ...(phase === 'all' ? {} : { phase }), ...(dry ? { dry_run: 'yes' } : {}), ...params };
         const names = Object.keys(given);
         const options = names.length === 0 ? '' : `-c migace.parameters=${names.join(',')} ${names.map(name => `-c migace.${name}=${given[name]}`).join(' ')}`;
         return run(ENGINE, ['exec', '-i', '-e', `PGOPTIONS=${options}`, '-e', `PGAPPNAME=${name}`, server.box, 'psql', '-X', '-q', '-o', '/dev/null', '-U', 'postgres', '-d', database, '-f', '-'],
             { input: fs.readFileSync(scriptOf(release)), limit, started });
+    }
+    // An application that calls the library; `options` are the words that Library.java takes behind the phase.
+    if (by === 'library') {
+        return run(path.join(process.env.JAVA_HOME ?? '', 'bin/java'), ['-Xmx128m', '-cp', path.join(path.dirname(RUNNER), '../lib/*'), path.join(HERE, 'Library.java'), `${server.url(database)}?ApplicationName=${name}`, 'postgres', scriptOf(release), phase, ...(install ? ['install'] : []), ...options],
+            { env: { MIGACE_PASSWORD: server.password }, limit, started });
     }
     const command = phase === 'all' ? 'migrate' : phase;
     return run(RUNNER, [command, ...(install ? ['--install'] : []), ...(dry ? ['--dry-run'] : ['--yes']), ...Object.entries(params).flatMap(([name, value]) => ['--param', `${name}=${value}`]),
