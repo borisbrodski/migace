@@ -1,0 +1,84 @@
+{
+  "NamedEnum": [
+    [
+      "postgresql: \\|\\n *\\?",
+      "postgresql: alter type cover add value 'LEATHER' before 'SOFT'"
+    ]
+  ],
+  "Versioned": [
+    [
+      "set version = \\?",
+      "set version = 0"
+    ],
+    [
+      "set changed = \\?",
+      "set changed = current_timestamp"
+    ]
+  ],
+  "Audited": [
+    [
+      "= \\? where created_?at",
+      "= current_timestamp where createdat"
+    ],
+    [
+      "= \\? where created_?by",
+      "= 'unknown' where createdby"
+    ]
+  ],
+  "TableGen": [
+    [
+      "set done = \\?",
+      "set done = false"
+    ]
+  ],
+  "Types": [
+    [
+      "set open = \\?",
+      "set open = false"
+    ],
+    [
+      "set weight = \\?",
+      "set weight = 0"
+    ],
+    [
+      "set ratio = \\?",
+      "set ratio = 0"
+    ],
+    [
+      "set few = \\?",
+      "set few = 0"
+    ],
+    [
+      "set letter = \\?",
+      "set letter = 'x'"
+    ]
+  ],
+  "Quoted": [
+    [
+      "= \\? where",
+      "= '-' where"
+    ]
+  ],
+  "SecondTable": [
+    [
+      "set deleted = \\?",
+      "set deleted = false"
+    ]
+  ],
+  "Lob": [
+    [
+      "fill: all$",
+      "fill: all\n    row: { image: 1, description: 2 }"
+    ],
+    [
+      "fill: required$",
+      "fill: required\n    row: { image: 1 }"
+    ]
+  ],
+  "Elements": [
+    [
+      "(  - table: book_authors\n    fill: all)$",
+      "$1\n    row: { authors_order: 0 }"
+    ]
+  ]
+}
