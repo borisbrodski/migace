@@ -32,6 +32,15 @@ With the same file, `status` and `migrate --dry-run` say the truth and name the 
 
 No run changed anything. But a host who takes the old file for `finish` reads success and the code 0. The upgrade stays open: the contracting half has not run, old instances can still start, and the next upgrade is refused some weeks later. A script of automation sees nothing at all.
 
+**The same after a `start` that failed, and there for scripts with phases too.** A database at 1.2.0; `start` of 2.3.0 stops halfway, at a part that a row cannot take. Then the script of 1.2.0:
+
+| Command with the script of 1.2.0 | Runner | `psql` |
+|---|---|---|
+| `start` | code 0: "The phase start of this script has run on this database" | refused: "This database has run the snippet 20260216-0900-written-by, which this script does not have" |
+| `finish`, `migrate` | code 0: "The database is up to date" | refused, the same |
+
+Nothing is lost here either: the failure stays recorded, `status` names it, and after a repair `start` of 2.3.0 goes on. The random walks of T8 found this one (`tests/field/tree/walks.mjs`).
+
 ## How often
 
 Every time: with 1.1.0 and with 1.3.0 as the started release, on PostgreSQL 18. It concerns each project once, at the first upgrade after `mig ha enable`.
