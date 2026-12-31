@@ -74,8 +74,8 @@ The second would find more than this case. Every part of `start` that reads a co
 
 It is right only while the new version does not change the day of an order that was there before: the second copy would write the old day over it. So the two releases of the page are the rule.
 
-**Two releases need the second copy too.** What the version before the first of them writes between its phases stands in the old column alone. It must be copied in the `finish` of the first release or before the drop of the second. This holds for the way that M7.34-AC-11 is to print for a changed type, "a column of the new type, filled, and the old one dropped in a later release": filled in `start` alone, it loses the same values. I reason this from the play above and did not play it.
+**Two releases need the second copy too.** What the version before the first of them writes between its phases stands in the old column alone. This holds for the way that M7.34-AC-11 is to print for a changed type, "a column of the new type, filled, and the old one dropped in a later release". I played it with `orders.ship_by` as a new column `ship_at` of the type `timestamp`: 9.2.0 adds and fills it, 9.3.0 drops the old one. Both releases are proven, with three and four walks, and of 350 orders 100 have the day of before and 50 have none. With the fill once more in `finish` of 9.2.0 all 350 are right.
 
 ## The scenario as data
 
-`tests/field/make/split-in-phases.sh <folder of tests/field/conditions/build.sh>`; with `AGAIN=yes` the way that works.
+`tests/field/make/split-in-phases.sh <folder of tests/field/conditions/build.sh>`; with `AGAIN=yes` the way that works. The changed type: `tests/field/make/type-in-two-releases.sh`, with the same arguments.
