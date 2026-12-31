@@ -4,7 +4,8 @@
 #
 #   [AGAIN=yes] RUNNER=<migace-runner> split-in-phases.sh <folder of conditions/build.sh> [version of PostgreSQL]
 #
-# AGAIN=yes is the way that works: the copy once more in finish, and the drop behind it.
+# AGAIN=yes is the copy once more in finish, and the drop behind it. It is right only while the new version writes the old column too:
+# see split-second-copy-both-write in ../values/cases.mjs.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../../.." && pwd)"; FROM="$(cd "$1" && pwd)"; P="$HERE/../ground/pg.sh"; NAME="split-$$"; ENGINE="${ENGINE:-podman}"
 work="$(mktemp -d)"; cp -r "$FROM/project-ha" "$work/p"; "$P" up "$NAME" "${2:-18}" >/dev/null || exit 1; trap '"$P" down "$NAME" >/dev/null; rm -r "$work"' EXIT
