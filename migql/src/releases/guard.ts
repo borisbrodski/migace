@@ -99,7 +99,22 @@ export class ReleaseSet {
      * records of the releases it builds on. Two release lines can disagree; then there are two.
      */
     current(uid: string): ReleasedRecord[] {
-        const found = new Map<string, ReleasedRecord>();
+        return this.newest(file => this.own(file, uid)[0]);
+    }
+
+    /**
+     * Why a released snippet was edited, as the newest release says that recorded such an edit. `mig release` moves the
+     * reason from the snippet into its file, and a script needs it for as long as it can meet an installation that ran
+     * a part in the version before. Two release lines that give two reasons: the one that is met first on the way
+     * down from the releases that nothing builds on.
+     */
+    reasonOf(uid: string): string | undefined {
+        return this.newest(file => file.changed.get(uid)?.reason)[0];
+    }
+
+    /** What the newest release files have of something: from every release that nothing builds on, down to the first file on each way that has it. */
+    private newest<T>(of: (file: ReleaseFile) => T | undefined): T[] {
+        const found: T[] = [];
         const seen = new Set<string>();
         const look = (name: string) => {
             const file = this.byName.get(name);
@@ -107,15 +122,15 @@ export class ReleaseSet {
                 return;
             }
             seen.add(name);
-            const own = this.own(file, uid);
-            if (own.length > 0) {
-                found.set(name, own[0]);
+            const own = of(file);
+            if (own !== undefined) {
+                found.push(own);
             } else {
                 file.basedOn.forEach(look);
             }
         };
         this.heads().forEach(look);
-        return [...found.values()];
+        return found;
     }
 
     /**

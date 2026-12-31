@@ -219,7 +219,9 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         problems.push(at(placeOf(source, nameEntry(snippet)!, source.file), SNIPPET_WITHOUT_UID));
     }
     const retired = snippet.entries.find(isRetiredEntry)?.reason;
-    const changed = snippet.entries.find(isChangedEntry)?.reason?.trim();
+    // The reason of an edit that no release has yet stands in the snippet; a release takes it into its file, and the
+    // script takes it from there, so that the script of a release is the same before and after `mig release`.
+    const changed = snippet.entries.find(isChangedEntry)?.reason?.trim() || phases.releases?.reasonOf(uid ?? '');
     const doc = snippet.entries.find(isDocEntry)?.text.trimEnd();
     const testRows = testRowsOf(snippet, source.file);
     const partPlace = (part: Part) => placeOf(source, part, `${source.file}, part "${part.name}"`);

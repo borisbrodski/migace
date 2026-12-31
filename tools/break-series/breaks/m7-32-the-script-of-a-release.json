@@ -1,0 +1,23 @@
+{
+    "command": "cd cli && npx vitest run test/release-command.test.ts",
+    "breaks": [
+        {
+            "name": "reason: the script forgets the reason that a release has taken into its file",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": " || phases.releases?.reasonOf(uid ?? '');",
+            "replacement": ";"
+        },
+        {
+            "name": "reason: the reason of the release wins over the one of the snippet",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "const changed = snippet.entries.find(isChangedEntry)?.reason?.trim() || phases.releases?.reasonOf(uid ?? '');",
+            "replacement": "const changed = phases.releases?.reasonOf(uid ?? '') || snippet.entries.find(isChangedEntry)?.reason?.trim();"
+        },
+        {
+            "name": "reason: the reason of another snippet is taken",
+            "file": "migql/src/releases/guard.ts",
+            "text": "return this.newest(file => file.changed.get(uid)?.reason)[0];",
+            "replacement": "return this.newest(file => [...file.changed.values()][0]?.reason)[0];"
+        }
+    ]
+}

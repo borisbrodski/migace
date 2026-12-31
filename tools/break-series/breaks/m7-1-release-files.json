@@ -16,8 +16,8 @@
     {
       "name": "current: the own record does not win",
       "file": "migql/src/releases/guard.ts",
-      "text": "            if (own.length > 0) {\n                found.set(name, own[0]);\n            } else {\n                file.basedOn.forEach(look);\n            }",
-      "replacement": "            if (own.length > 0) {\n                found.set(name, own[0]);\n            }\n            file.basedOn.forEach(look);"
+      "text": "            if (own !== undefined) {\n                found.push(own);\n            } else {\n                file.basedOn.forEach(look);\n            }",
+      "replacement": "            if (own !== undefined) {\n                found.push(own);\n            }\n            file.basedOn.forEach(look);"
     },
     {
       "name": "current: a ring is followed for ever",

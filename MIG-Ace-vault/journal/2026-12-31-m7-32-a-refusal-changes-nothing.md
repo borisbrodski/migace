@@ -57,3 +57,16 @@ Three more deliberate breaks, for the list, are in the file of AC-01; all notice
 - *A part that cannot be placed* still ends as a failed run. The test of M9.2-AC-02 holds exactly that, so it is question 178, with the recommendation to make it a refusal where no part ran before it.
 
 These six are what is left of AC-02.
+
+## AC-03 The script of a release is the script of its commit
+
+**Built.** The finding of the review is a test now and was seen: a released snippet is edited with `changed: <reason>`, `mig release` moves the reason into the release file, and `mig compile` a moment later gave a script with another fingerprint, because the snippet no longer has the reason and the script has it in its text.
+
+- **A script takes the reason from the release files** where the snippet does not give one: `ReleaseSet.reasonOf` in `migql/src/releases/guard.ts`, the newest release that recorded an edit of the snippet, found on the same walk as the newest record of a snippet (`newest`, which `current` uses too now). A reason in the snippet, for an edit that no release has yet, wins.
+- **`mig compile` right after `mig release` gives the script of the release:** the fingerprint of the release file, and the line `-- @migace release <version>`, which the command already writes for a script whose fingerprint a release file has.
+- **The bookshop shows it.** Its release 1.2.1 records an edited snippet, `order-status`, with a reason. The script that the commands build for the bookshop has that reason in its text now, and another fingerprint: `tools/fingerprint/bookshop-migration-script-pg.json` and the expected script of the acceptance tests are written again. The release files of the bookshop did not change: each was made with the reason still in the snippet, so its fingerprint was the right one all along.
+
+Tests: two in `cli/test/release-command.test.ts`. Deliberate breaks: `tools/break-series/breaks/m7-32-the-script-of-a-release.json`, three, all noticed. One entry of `m7-1-release-files.json` followed the shared walk.
+
+**Not built yet:** AC-04, the proof by `mig release` before it ends and the word of `mig compile` about a project that is at its newest release; AC-05, the four cases with the fingerprint before and after, and the sentence on the page of the commands.
+

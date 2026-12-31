@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:48b0e21200414f3bc4612dae22aff490d76e246bf5961a3d96218beb5885b659
+-- @migace fingerprint s1:a9e6d4ec266d1b6f86bb9d582650ea5745ad145b79e8c58ffdb5284e81fa2cc0
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -663,7 +663,7 @@ begin
     if found then
         if p_step = p_steps and v_done <> p_checksum then
             raise notice '%, part %: already done, in another version than this script has (ran %, now %)%', p_snippet, p_part, v_done, p_checksum,
-                '';
+                (coalesce(', and not run again. Changed: ' || ('{"01JG1D5R8Y3B6F9J2L4N7Q0T3W":"Status values were matched exactly; now case and spaces are ignored"}'::jsonb ->> p_uid), '')) || '';
         elsif p_step = p_steps then
             raise notice '%, part %: already done%', p_snippet, p_part, '';
         end if;

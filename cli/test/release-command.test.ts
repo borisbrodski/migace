@@ -616,6 +616,39 @@ describe('mig release and an intended change', () => {
         ].join('\n'));
     });
 
+    // M7.32-AC-03: mig release moves the reason from the snippet into the release file. The script of the commit of the
+    // release, built a second later without the line in the snippet, was another script than the one of the release.
+    test('the script that mig compile writes right after the release is the script of the release: the same fingerprint, the reason in its text, and its name', async () => {
+        const folder = await released();
+        write(folder, STATUS, changedStatus());
+        await run(['release', '1.0.1'], folder);
+        const ofTheRelease = /^fingerprint: (s1:[0-9a-f]{64})$/m.exec(read(folder, 'releases/1.0.1.yaml'))![1];
+        expect(read(folder, STATUS)).not.toContain('changed:');
+
+        const compiled = await run(['compile', '--output', 'out/script.sql'], folder);
+
+        expect(compiled).toMatchObject({ code: 0, stderr: '' });
+        expect((JSON.parse(read(folder, 'out/script.json')) as { fingerprint: string }).fingerprint).toBe(ofTheRelease);
+        const script = read(folder, 'out/script.sql');
+        expect(script).toContain(REASON);
+        expect(script).toMatch(/^-- @migace release 1\.0\.1$/m);
+    });
+
+    // M7.32-AC-03
+    test('a reason that the snippet gives for a change which no release has yet wins over the reason of the release before', async () => {
+        const folder = await released();
+        write(folder, STATUS, changedStatus());
+        await run(['release', '1.0.1'], folder);
+        // Edited once more, with another reason.
+        write(folder, STATUS, read(folder, STATUS).replace(`uid: ${STATUS_UID}\n`, `uid: ${STATUS_UID}\nchanged: A second correction\n`).replace('where id < 0   ', 'where id < -1'));
+
+        expect(await run(['compile', '--output', 'out/script.sql'], folder)).toMatchObject({ code: 0, stderr: '' });
+
+        const script = read(folder, 'out/script.sql');
+        expect(script).toContain('A second correction');
+        expect(script).not.toContain(REASON);
+    });
+
     // M7.1-AC-19
     test('keeps a reason of several lines, in the file and in what it prints', async () => {
         const folder = await released();
