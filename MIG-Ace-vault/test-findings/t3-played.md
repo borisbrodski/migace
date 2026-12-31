@@ -124,9 +124,20 @@ What this does not show: the long user ids of OpenShift, which a cluster without
 - **Not in these plays:** an application that changes several rows in one transaction. That one [runs into deadlocks](2026-12-31-start-and-the-application-end-in-deadlocks.md).
 - The view `v_top_customers` needs more than 100 ms on such tables and was left out of the load. One play of each way.
 
+### Seven minutes in each state
+
+The same way 1.0.0 → 1.1.0 → 2.0.0 → 2.2.0 → 2.3.0 → 3.2.0 → 3.3.0 on PostgreSQL 18, 100,000 rows in each table, 60 requests a second from each release, and seven minutes instead of ten seconds before `start`, between the phases and after `finish` (`LONG=420`): two hours and ten minutes. **605,998 requests, 0 failed, the longest 230 ms.** Rows, written values, schema and leftovers were right after each of the six upgrades.
+
+What could grow was looked at 18 times, at the end of each window:
+
+- **Sessions:** 2 to 4 while one release runs, 6 to 8 while two do, and back again each time. No idle session held a lock.
+- **The ledger:** 368 kB after the install, 448 kB after six upgrades. It grows with an upgrade and not with time.
+- **Memory of the server:** 11 to 16 MB with one release, 20 to 25 MB with two, the same at the end as at the start.
+- **No transaction stayed open:** the oldest snapshot was at most 5 transactions old.
+- **The 99th hundredth** stayed at 63 to 69 ms in the long windows, before, between and after.
+
 ## What was left out, and why
 
-- **Ten minutes of load after `finish`:** these windows are shorter than a minute.
 - **In the cluster: a node that dies while others go on (this cluster has one), and the heavy changes of the tree of T7.**
 
 # Rows in portions and transactions with several rows, 31 December 2026

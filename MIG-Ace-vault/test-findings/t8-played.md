@@ -6,8 +6,9 @@
 
 ## For the owner
 
-- **1,060 walks with 12,726 steps found one new way to a defect and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
-- **The defect:** the old script without phases says "up to date" also after a `start` that failed. It is part of [this finding](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md). The walks now know it and go around it.
+- **1,325 walks with 16,299 steps found two defects and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
+- **The first defect:** the old script without phases says "up to date" also after a `start` that failed. It is part of [this finding](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md). The walks now know it and go around it.
+- **The second defect** came with the second tree: after a full run that is refused as "too old", [the version that serves cannot start any more](2026-12-31-too-old-locks-out-the-version-that-serves.md). The walks leave such a run out now.
 - **After the first `mig archive` no dry run can be made, and `status` says that the upgrade would stop**: [the finding](2026-12-31-no-dry-run-and-no-status-after-an-archive.md). It came out of the comparison below. The walks had met it and only noted the code; now they ask for it.
 - The search was tried against itself: told to forget that defect, it met it and made the walk smaller, down to two steps.
 - **The four walks from seed 6118 on also kill the program with `kill -9` and crash the server** in the middle of a run: 112 runs were ended by the server, 160 programs killed, 153 crashes. My model had to learn one thing: after a `finish` that was cut, `start` of the same release ends well and changes nothing, and the release before still cannot start. That is right.
@@ -32,8 +33,17 @@
 | 15 | 6115 | 60 | 981 | the same | all hold; 117 |
 | 17 | 6117 | 60 | 738 | the same | all hold; 99 |
 | 16 | 6116 | 60 | 845 | the same | all hold; 107 |
+| 18 | 7118 | 60 | 762 | the same, [the second tree](t7-played.md) | all hold; 100 |
+| 16 | 7116 | 60 | 784 | the same, the second tree | all hold; 83 |
+| 17 | 7117 | 60 | 887 | the same, the second tree | all hold; 117 |
+| 15 | 7115 | 60 | 843 | the same, the second tree | all hold; 99 |
+| 18 | 8118 | 25 | 297 | the same, with a primary that is replaced | all hold; 22 |
 
 Seed 2116 broke at its first try, with 0c224df: that was the new way to the defect above. The numbers are from after the model learned it.
+
+Seed 7118 broke at first as well: my model took a release for the newer one that names the same fingerprint in its list. Seed 7116 broke at the second defect. The numbers are from after both.
+
+**A primary that is replaced** (`--replica yes`, `tests/field/tree/two-servers.mjs`): the server has a streaming replica, and a run can end because the primary dies and the replica takes over behind the same address, as Patroni does it. The replica is asynchronous. In a third of the cases it has everything, in a third it gets nothing more once the run has begun, and in a third nothing of the run at all, also when the run had already said that it was done. What the walk asks afterwards is the same as after a crash: the releases that may run do run, no value from before the run is lost, and the same command brings the upgrade to its end. In the first 25 walks the primary was replaced 19 times, and 385 kB of its log were lost with it.
 
 ## The properties
 
@@ -42,7 +52,7 @@ Seed 2116 broke at its first try, with 0c224df: that was the new way to the defe
 | P1, P10 | after the upgrades of the walks and of T7 | hold |
 | P2 | [the repaired parts](rounds/2026-12-31-1.md), after each of 56 | holds there; not asked in T7 |
 | P3 | walks: a dry run and a start check change neither the schema nor the state in the meta table; the comparison below: a dry run names just what then runs | holds, but for scripts with archived snippets; the rows were not compared |
-| P5 | walks (a session that ended, a program killed, a server that crashed), T6 (killed runs) | holds in what was played |
+| P5 | walks (a session that ended, a program killed, a server that crashed, a primary that was replaced), T6 (killed runs) | holds in what was played |
 | P6 | T7, check 4 | holds |
 | P7 | T7, small tables | holds there; T3 has the findings on locks and deadlocks |
 | P8 | T7, check 3 | holds |

@@ -72,6 +72,31 @@ What the developer met:
 - **The first text of the split was wrong, and the proof found it:** it took the number of the order for the number of the shipment, and the rows of the new release have such numbers too.
 - **The archive on the lower line** needed the HA baseline moved first, as the message says, and came through the merge without a hand.
 
+## Five installations in the cluster, with the chart
+
+`tests/field/tree/cluster/in-cluster.mjs`, kind with Kubernetes 1.34 in rootless Podman, one node with 4 GB, product as of e4461cf. The mock application of each release is an image with the runner and the script of that release. The example chart of MIG-Ace brings it, with nothing changed but its values. The application makes the start check of MIG-Ace before it opens its port, and each of its three pods makes its own load, 30 requests a second, until the cluster takes it away. Pods run under the level "restricted"; the way `manual` has the three users of `values-manual.yaml`. `finish` is the CronJob of the chart, or the runner by hand with `manual`. All the other installations on this page were moved by a host.
+
+| Installation | PostgreSQL | `migace.start` | Move | Requests | Failed | Longest request | Values compared | Pods replaced in |
+|---|---|---|---|---|---|---|---|---|
+| pods | 18 | `init-container` | 1.0.0 → 1.1.0 | 6,420 | 0 | 26 ms | 9,215 | 30 s |
+| | | | 1.1.0 → 2.0.0 | 4,955 | 0 | 71 ms | 16,591 | 19 s |
+| | | | 2.0.0 → 2.3.0 | 5,287 | 0 | 8 ms | 24,564 | 21 s |
+| job | 17 | `job` | 1.2.0 → 2.1.0 | 5,179 | 0 | 50 ms | 7,967 | 20 s |
+| | | | 2.1.0 → 3.1.0 | 4,922 | 0 | 11 ms | 16,181 | 18 s |
+| by-hand | 16 | `manual` | 2.0.0 → 2.3.0 | 5,257 | 0 | 48 ms | 8,043 | 21 s |
+| | | | 2.3.0 → 3.2.0 | 6,571 | 0 | 44 ms | 18,580 | 32 s |
+| to-the-end | 15 | `init-container` | 3.0.0 → 3.3.0 | 5,383 | 0 | 25 ms | 8,562 | 22 s |
+| | | | 3.3.0 → 3.4.0 | 5,431 | 0 | 197 ms | 19,232 | 22 s |
+| refused | 18 | `job` | 1.3.0 → 3.4.0, refused | 5,373 | 0 | | | |
+| | | | 1.3.0 → 2.2.0 | 6,272 | 0 | 53 ms | 17,238 | 28 s |
+| | | | 2.2.0 → 3.2.0 | 6,278 | 0 | 95 ms | 26,891 | 29 s |
+
+**67,328 requests, 0 failed.** After each of the 11 moves every value that a pod of any release had written last was there (values of earlier moves are compared again), the schema was that of a fresh install, nothing was left behind, and no pod had been restarted. The first release has no phases yet and was installed with `migace.rolling=false`; the first rolling upgrade from it goes through like the others.
+
+**The refusal:** the Job of `start` fails, `helm upgrade` ends with an error, and the three pods of 1.3.0 go on without a lost request. Then I followed the message and ran 3.4.0 in full, which is refused as "too old", and replaced a pod of 1.3.0: it [does not come up again](2026-12-31-too-old-locks-out-the-version-that-serves.md).
+
+The driver was tried against itself (`SPOIL=1`): it reports a changed value, a failed request and a foreign index. One play each. The rows of the shop are few here; the million is in [T3](t3-played.md).
+
 ## The findings of this round
 
 | Finding | Where |
