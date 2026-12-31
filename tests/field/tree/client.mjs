@@ -146,6 +146,14 @@ export class Client {
         if (failed.length > 0) { throw new Error(`the rows do not fit ${this.release}: ${failed[0].what} ${failed[0].result}`); }
     }
 
+    /** One visit of the shop: a row into every table, a change, and every table and view read. Gives what failed. */
+    async visit() {
+        const from = this.record.length;
+        for (const table of this.model.order) { await this.insert(table); await this.update(table); await this.read(table, false); }
+        for (const view of Object.keys(this.model.views)) { await this.read(view, true); }
+        return this.record.slice(from).filter(each => each.result !== 'ok').map(each => `${this.release}: ${each.kind} ${each.what}: ${each.result}`);
+    }
+
     act(planned) {
         const table = this.model.order[this.random(this.model.order.length)], views = Object.keys(this.model.views), dice = this.random(100);
         if (dice < 25) { return this.insert(table, planned); }

@@ -1,0 +1,212 @@
+// walks.mjs — random walks through the tree of releases, against a small model of an installation (T8, section 3, point 5).
+//
+//   RELEASES=<tree>/releases node walks.mjs [--seed <n>] [--walks <n>] [--steps <n>] [--postgresql 15|16|17|18] [--path <fast-check path>]
+//
+// A walk is a list of steps: start, finish and whole runs of any release, by the runner or by psql, some of them cut in
+// the middle; dry runs and start checks; indexes and tables of an administrator; a row that a part cannot take; visits of
+// the applications that may run. The model says what the manual promises for each step. fast-check makes a walk that
+// breaks a promise smaller and prints it with the seed and the path that play it again. Needs what play.mjs needs.
+import fc from 'fast-check';
+import * as fs from 'node:fs';
+import { parseArgs } from 'node:util';
+import { Server, catalog, leftovers, migrate, scriptOf } from '../search/play.mjs';
+import { SPAN, compatible, difference, lostValues, modelFor, said, startCheck, config } from './checks.mjs';
+import { Client } from './client.mjs';
+
+const { values: given } = parseArgs({ options: { seed: { type: 'string' }, walks: { type: 'string' }, steps: { type: 'string' }, postgresql: { type: 'string' }, path: { type: 'string' } } });
+const RELEASES = fs.readdirSync(process.env.RELEASES).sort();
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+/** The snippets that a release has: its script names every one. */
+const snippets = new Map(RELEASES.map(release => [release, new Set(fs.readFileSync(scriptOf(release), 'utf8').match(/\b2026\d{4}-\d{4}-[a-z-]+/g))]));
+const holds = (all, some) => [...snippets.get(some)].every(each => snippets.get(all).has(each));
+const OWN = /own_/;
+
+const must = (right, words) => { if (!right) { throw new Error(words); } };
+
+/** The database of one walk, and the applications that visit it. */
+class Shop {
+    constructor(server, database) { this.server = server; this.database = database; this.clients = []; this.story = []; this.dead = false; }
+    async truth() {
+        const rows = Object.fromEntries((await this.server.json(this.database, 'select * from mig_meta')).map(row => Object.values(row)));
+        const [, word, fingerprint] = /^(\w+)\W+(s1:\w+)/.exec(rows.phase ?? '') ?? [];
+        return { release: rows.release, word, phase: RELEASES.find(each => fs.readFileSync(scriptOf(each).replace(/\.sql$/, '.json'), 'utf8').includes(`"fingerprint": "${fingerprint}",\n  "release"`)) };
+    }
+    async visit(release) {
+        const client = new Client({ config: config(this.server, this.database), model: await modelFor(this.server, release), release, tag: `v${this.clients.length}`, base: SPAN * (this.clients.length + 1), seed: this.clients.length + 7 });
+        this.clients.push(client);
+        try { const failed = await client.visit(); must(failed.length === 0, `the application ${release} fails: ${failed.slice(0, 3).join(' | ')}`); } finally { await client.stop(); }
+    }
+    /** Every value of every application is there, read through the columns of a release. */
+    async values(release) {
+        const reader = await modelFor(this.server, release);
+        for (const client of this.clients) {
+            const { wrong } = await lostValues(this.server, this.database, client, reader);
+            must(wrong.length === 0, `values are lost for ${release}: ${wrong.slice(0, 3).join(' | ')}`);
+        }
+    }
+    async schema(release) {
+        const wrong = difference(await catalog(this.server, this.database), await this.server.reference(release)).filter(each => !OWN.test(each));
+        must(wrong.length === 0, `the schema is not that of ${release}: ${wrong.slice(0, 4).join(' | ')}`);
+    }
+    /** What a refusal and a question must leave as it is. */
+    async state() {
+        const meta = await this.server.sql(this.database, "select key, value from mig_meta where key in ('phase', 'release', 'fingerprint') order by key");
+        return JSON.stringify([await catalog(this.server, this.database), meta]);
+    }
+}
+
+/** The model: at, the release that is finished; started, one that has started; doubt, the run that was cut or that failed. */
+const serving = model => model.doubt?.phase === 'all' ? [] : model.doubt?.phase === 'start' ? [model.at] : model.doubt?.phase === 'finish' ? [model.started] : model.started ? [model.at, model.started] : [model.at];
+
+/** What the manual promises for a run: 'ok', 'refused', or undefined where it does not say. */
+function promise(model, release, phase) {
+    if (model.poisoned) { return undefined; }
+    if (model.doubt) { return model.doubt.release === release && model.doubt.phase === phase ? 'ok' : undefined; }
+    if (phase === 'start') {
+        if (model.started) { return model.started === release ? 'ok' : 'refused'; }
+        return release === model.at || compatible(release).includes(model.at) ? 'ok' : 'refused';
+    }
+    if (phase === 'finish') { return release === (model.started ?? model.at) ? 'ok' : 'refused'; }
+    if (model.started) { return model.started === release ? 'ok' : holds(release, model.started) ? undefined : 'refused'; }
+    return holds(release, model.at) ? 'ok' : 'refused';
+}
+
+class Run {
+    constructor(release, phase, by, cut) { Object.assign(this, { release, phase, by, cut }); }
+    check() { return true; }
+    toString() { return `${this.phase} ${this.release} by ${this.by}${this.cut === undefined ? '' : `, cut after ${this.cut} ms`}`; }
+    async run(model, shop) {
+        const { server, database } = shop, promised = promise(model, this.release, this.phase), before = await shop.state();
+        let over = false;
+        const going = migrate(server, database, { upgrade: this.release, phase: this.phase, by: this.by }).then(answer => { over = true; return answer; });
+        let met = 0;
+        if (this.cut !== undefined) {
+            // From the moment when the session is there.
+            for (let i = 0; i < 200 && !over; i++) { if (await server.sql(database, "select count(*) from pg_stat_activity where application_name like 'migace-%' and datname = current_database()") !== '0') { break; } }
+            await wait(this.cut);
+            if (!over) { met = Number(await server.sql(database, "select count(pg_terminate_backend(pid)) from pg_stat_activity where application_name like 'migace-%' and datname = current_database()")); }
+        }
+        const answer = await going, words = said(answer.out).split('\n').slice(-3).join(' / ').slice(0, 700);
+        shop.story.push(`${this} -> ${answer.code}${met > 0 ? ' (cut)' : ''}`);
+        if (answer.code !== 0 && met > 0) {
+            const truth = await shop.truth();
+            // It can have been refused before the cut, and it can have come to its end.
+            const refused = promised === 'refused' && before === await shop.state();
+            if (!refused) {
+                must(promised !== 'refused', `${this} has to be refused, and changed the database before the cut`);
+                model.doubt = { release: this.release, phase: this.phase };
+                if (truth.word === 'finished' && truth.phase === this.release && this.phase !== 'start') { model.at = this.release; model.started = undefined; model.doubt = undefined; }
+                else if (this.phase === 'finish') { model.started = this.release; }
+            }
+            return this.after(model, shop);
+        }
+        if (promised === 'ok') { must(answer.code === 0, `${this} has to go through: ${words}`); }
+        if (promised === 'refused') { must(answer.code !== 0, `${this} has to be refused, and went through: ${words}`); }
+        if (answer.code !== 0) {
+            if (before !== await shop.state()) {
+                must(promised !== 'refused', `${this} was refused and changed the database`);
+                must(model.poisoned || model.doubt, `${this} failed and changed the database: ${words}`);
+            }
+            if (model.poisoned && /own_block/.test(answer.out)) {
+                model.doubt = { release: this.release, phase: this.phase };
+                if (this.phase === 'finish') { model.started = this.release; }
+            } else { must(/release|compatible|script/.test(answer.out), `${this} is refused without a reason: ${words}`); }
+        } else {
+            const nothing = this.phase === 'start' && !model.started && this.release === model.at;
+            model.doubt = undefined;
+            if (this.phase === 'start') { if (!nothing) { model.started = this.release; } } else { model.at = this.release; model.started = undefined; }
+        }
+        return this.after(model, shop);
+    }
+    async after(model, shop) {
+        if (!model.started && !model.doubt) {
+            await shop.schema(model.at);
+            const left = (await leftovers(shop.server, shop.database)).filter(each => each.kind !== 'session');
+            must(left.length === 0, `left behind: ${left.map(each => `${each.kind} ${each.name}`).join(', ')}`);
+        }
+        for (const release of serving(model)) { await shop.visit(release); await shop.values(release); }
+    }
+}
+
+/** A run that goes on in the way of the manual: which one that is, the moment decides. */
+class Next extends Run {
+    constructor(aim, by, cut) { super(undefined, undefined, by, cut); this.aim = aim; }
+    toString() { return this.release ? super.toString() : `next (${this.aim}) by ${this.by}${this.cut === undefined ? '' : `, cut after ${this.cut} ms`}`; }
+    async run(model, shop) {
+        if (model.doubt) { Object.assign(this, model.doubt); }
+        else if (model.started) { Object.assign(this, { release: model.started, phase: 'finish' }); }
+        else {
+            const whole = this.aim % 5 === 0, able = RELEASES.filter(each => each !== model.at && (whole ? holds(each, model.at) : compatible(each).includes(model.at)));
+            Object.assign(this, { release: able[this.aim % Math.max(able.length, 1)] ?? model.at, phase: whole ? 'all' : 'start' });
+        }
+        await super.run(model, shop);
+    }
+}
+
+/** A question changes nothing, and the start check answers what the manual says for this moment. */
+class Ask {
+    constructor(release) { this.release = release; }
+    check() { return true; }
+    toString() { return `check and dry run of ${this.release}`; }
+    async run(model, shop) {
+        const before = await shop.state();
+        const answer = await startCheck(shop.server, shop.database, this.release);
+        const dry = await migrate(shop.server, shop.database, { upgrade: this.release, dry: true });
+        shop.story.push(`${this} -> ${answer.ok}, ${dry.code}`);
+        must(before === await shop.state(), 'a question changed the database');
+        if (!model.doubt) { must(answer.ok === serving(model).includes(this.release), `the start check of ${this.release} says ${answer.ok}: ${answer.words}`); }
+        else if (serving(model).includes(this.release) && model.doubt.phase === 'start') { must(answer.ok, `after a ${model.doubt.phase} that did not end, ${this.release} cannot start: ${answer.words}`); }
+    }
+}
+
+/** What an administrator does by hand. */
+class Hand {
+    constructor(kind) { this.kind = kind; }
+    check(model) { return this.kind === 'block' ? !model.poisoned && !model.doubt && ![model.at, model.started].some(each => each === '1.0.0' || each === '3.2.0') : this.kind === 'unblock' ? Boolean(model.poisoned) : !model.hands.includes(this.kind); }
+    toString() { return `by hand: ${this.kind}`; }
+    async run(model, shop) {
+        shop.story.push(`${this}`);
+        await shop.server.sql(shop.database, {
+            index: 'create index own_index on orders (created_at, id)', table: 'create table own_table (id bigint primary key references customer)',
+            block: "alter table customer add constraint own_block check (notes not like 'level %') not valid", unblock: 'alter table customer drop constraint if exists own_block',
+        }[this.kind]);
+        if (this.kind === 'block') { model.poisoned = true; } else if (this.kind === 'unblock') { model.poisoned = false; } else { model.hands.push(this.kind); }
+    }
+}
+
+const release = fc.constantFrom(...RELEASES), by = fc.constantFrom('runner', 'psql'), phase = fc.constantFrom('start', 'finish', 'start', 'finish', 'all');
+const steps = [
+    fc.tuple(release, phase, by).map(([one, which, who]) => new Run(one, which, who)),
+    fc.tuple(fc.nat(59), by).map(([aim, who]) => new Next(aim, who)),
+    fc.tuple(fc.nat(59), by).map(([aim, who]) => new Next(aim, who)),
+    fc.tuple(fc.nat(59), by, fc.integer({ min: 0, max: 250 })).map(([aim, who, cut]) => new Next(aim, who, cut)),
+    release.map(one => new Ask(one)),
+    fc.constantFrom('index', 'table', 'block', 'unblock').map(kind => new Hand(kind)),
+];
+
+const seed = Number(given.seed ?? Date.now() % 1e9), version = Number(given.postgresql ?? 18);
+const server = new Server(version, `walks-${process.pid}`);
+let number = 0, taken = 0;
+await server.up();
+try {
+    const result = await fc.check(fc.asyncProperty(release, fc.commands(steps, { maxCommands: Number(given.steps ?? 20), size: 'max' }), async (first, commands) => {
+        const database = `w${number++}`;
+        await server.sql('postgres', `create database ${database}`);
+        const shop = new Shop(server, database);
+        try {
+            const install = await migrate(server, database, { upgrade: first, install: true });
+            must(install.code === 0, `the install of ${first} failed: ${install.out}`);
+            await fc.asyncModelRun(() => ({ model: { at: first, started: undefined, doubt: undefined, poisoned: false, hands: [] }, real: shop }), commands);
+        } catch (error) {
+            console.log(`${new Date().toISOString().slice(11, 19)} broken: installed ${first}; ${shop.story.join('; ')}\n    ${String(error.message).slice(0, 900)}`);
+            throw error;
+        } finally {
+            taken += shop.story.length;
+            for (const client of shop.clients) { await client.stop(); }
+            await server.psql('postgres', `drop database if exists ${database} with (force)`);
+        }
+    }), { seed, numRuns: Number(given.walks ?? 10), ...(given.path ? { path: given.path } : {}), maxSkipsPerRun: 1000, interruptAfterTimeLimit: Number(process.env.LIMIT_S ?? 3600) * 1000, markInterruptAsFailure: false });
+    console.log(result.failed ? `BROKEN, PostgreSQL ${version}, seed ${seed}, path ${result.counterexamplePath}\n${fc.stringify(result.counterexample)}\n${String(result.errorInstance?.message ?? result.error).slice(0, 1500)}` : `ok: PostgreSQL ${version}, seed ${seed}, ${result.numRuns} walks`);
+    console.log(`${number} walks and ${taken} steps played`);
+    process.exitCode = result.failed ? 1 : 0;
+} finally { await server.down(); }
