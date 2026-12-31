@@ -4,7 +4,7 @@ date: 2026-12-30
 commit: ad36b5a
 spec: T2
 severity: misleads
-status: in a spec
+status: corrected
 ---
 
 # The runner and psql disagree on a `when`-skipped part that has since become runnable

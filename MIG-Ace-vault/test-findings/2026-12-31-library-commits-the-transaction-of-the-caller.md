@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 5209543 (product as of e4461cf)
 spec: T8
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # The library commits an open transaction of the caller, also when there is nothing to migrate

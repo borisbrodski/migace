@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 3de5f84 (product as of 0c224df)
 spec: T3
 severity: breaks an upgrade
-status: new
+status: corrected
 ---
 
 # The copy of a renamed column gives up for good at a row that somebody holds for five seconds

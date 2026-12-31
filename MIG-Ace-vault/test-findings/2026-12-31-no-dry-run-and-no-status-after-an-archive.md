@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: ea94bb0 (product as of c0b5d4a, with part one of M7.28)
 spec: T8
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # After the first `mig archive`, `status` says that the upgrade would stop, and every dry run ends with an error

@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 85223e8 (product as of 0c224df)
 spec: T7
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # The refusal of the phase `start` names a wrong cause: for an upgrade that is not finished, and for a release that is too old

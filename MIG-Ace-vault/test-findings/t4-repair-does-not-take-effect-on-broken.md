@@ -4,7 +4,7 @@ date: 2026-12-30
 commit: 4322a1d
 spec: t4-mistakes-and-repairs
 severity: breaks an upgrade
-status: in a spec
+status: corrected
 ---
 
 # A repair that changes a part's text never takes effect on a broken install

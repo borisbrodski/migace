@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: b2cf7cb (built from c53057b; no file of the product differs)
 spec: T6
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # After a run failed behind a pooler, "start the same run again" can wait for a session that nobody uses

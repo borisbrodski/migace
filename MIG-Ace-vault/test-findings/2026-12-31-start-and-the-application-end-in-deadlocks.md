@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 3de5f84 (product as of 0c224df)
 spec: T3
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # While `start` changes rows in portions, an application that changes several rows in a transaction runs into deadlocks

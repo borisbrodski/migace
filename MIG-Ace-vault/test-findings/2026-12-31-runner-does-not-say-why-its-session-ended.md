@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 4025104 (product as of c53057b)
 spec: T8
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # When the server ends the session of a run, the runner says only "This connection has been closed."

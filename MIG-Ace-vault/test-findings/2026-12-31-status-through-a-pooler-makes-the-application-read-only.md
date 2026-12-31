@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 7a54276 (product as of e4461cf)
 spec: T6
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # `status` and a dry run through the pool of the application leave it with sessions that cannot write

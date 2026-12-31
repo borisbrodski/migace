@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 3e3b4e4
 spec: T6
 severity: misleads
-status: in a spec
+status: corrected
 ---
 
 # The check's message on a replica that is behind does not name the replica as the cause

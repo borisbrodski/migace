@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 404907f (product as of e4461cf)
 spec: T8
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # PostgreSQL names the row at which a part failed, and the output leaves it out

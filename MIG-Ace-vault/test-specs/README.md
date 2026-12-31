@@ -43,7 +43,7 @@ One file for each finding, `test-findings/<date>-<short-name>.md`, from `test-fi
 - what you did, as commands that can be run again, and the commit;
 - what you expected and why (a page of the manual, a decision, common sense);
 - what you saw, with the output as it was, shortened only where it repeats;
-- how bad it is, in your judgement: **loses or damages data**, **breaks an upgrade**, **disturbs a running application**, **misleads**, or **rough**;
+- how bad it is, in your judgement: **loses or damages data**, **breaks an upgrade**, **disturbs a running application**, **stops a developer** (nothing is wrong in a database, and a developer does not get past this place by what the tool and the manual say), **misleads**, or **rough**;
 - how often it happens: every time, or how many of how many tries;
 - where the form fits, the scenario as data under `tests/field/`, so that it can become a test.
 

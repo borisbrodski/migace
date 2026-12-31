@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 877475d (product as of e4461cf)
 spec: T7
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # A release with a `changed` line: the script built from its commit has another fingerprint, and the next rolling upgrade refuses the database

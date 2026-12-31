@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 2c6ae52 (product as of e4461cf, with part two of M7.28)
 spec: T2
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # The log of a view that was taken away does not bring back all of it: triggers, rules, `with grant option`

@@ -4,7 +4,7 @@ type: guide
 
 # The next session
 
-Written by the review on 31 December 2026, for the tester that takes over. The first tester left twenty-one findings that hold, scripts under `tests/field/` and tables of what it played under `test-findings/`; read its tables for T2, T4 and T6 before you play anything, and use its ground (`tests/field/ground/`) and its load program as they are or make them better. You have what it lacked: a pooler, a scaled PostgreSQL and a cluster.
+Written by the review on 31 December 2026, for the tester that took over, and added to at noon after its first round. The first tester left twenty-one findings that hold, scripts under `tests/field/` and tables of what it played under `test-findings/`; read its tables for T2, T4 and T6 before you play anything, and use its ground (`tests/field/ground/`) and its load program as they are or make them better. You have what it lacked: a pooler, a scaled PostgreSQL and a cluster.
 
 The coder works at the same time, on another computer. It ignores your folders; you change nothing of the product. Pull often: what it corrects, you try again.
 
@@ -21,11 +21,22 @@ Work through these in order. Each is a spec; this note only says where to begin 
 
 T2, T4 and T5 are not finished either; their open scenarios are dimensions and values for T8, and the editor part of T5 comes back when the coder has built the plugins for IntelliJ IDEA, Eclipse and Neovim and the rules for a switched branch and for several projects (M8.3, M8.4, M8.6, M8.7). Then: every editor on the tree of T7, with a branch switched while snippets are open.
 
+## After your first round
+
+Written by the review at noon of 31 December; the [journal](../journal/2026-12-31-the-third-test-round.md) says where each of your twenty-eight findings went. Every one that the review could check holds as written, and the two it played again gave your numbers. Go on as you did. Five things:
+
+- **A sixth word for the weight:** *stops a developer*, for a finding like the first baseline at an enum.
+- **The first baseline at an enum is the model of a kind to look for:** the first hour of a new user with a real Hibernate project. Play it with entities as people write them: enums, `@Embedded`, `@ElementCollection`, inheritance in its three forms, `@Version`, `@Lob`, a composite key, `@ManyToMany`, sequences and identity columns, names that need quotes, a schema that is not `public`. From `generateSchema` to the first release and the first upgrade, by the pages alone.
+- **T7 in the cluster is still open,** and so is the mock application of a release that is generated from its `schema/`: until now the tree was played with hosts and the load of T3. The clients of the old and of the new release on the very columns that change, at the same time, are the heart of T7.
+- **Where a decision of the vault stands behind what you see,** say so in the finding, as you did; the longer `varchar` is such a case (question 113), and it went back to the owner with your argument.
+- **What the review cannot check is yours alone:** everything behind a pooler and in the cluster. For those findings the smallest scenario and the numbers matter most, because the coder builds its test from them.
+
 ## What is with the coder, and what is corrected
 
-- **Corrected, try again once:** a large schema's baseline, `npx migace`, the kinds of `todo` on the page, the dead session that is now named.
-- **With the coder, do not test yet** (the specs M7.28 and M7.31): a repaired part of several steps that goes on at a step of its old text; an index build that gives up at a lock after five seconds; `status` that says nothing is left on an unfinished database; an administrator's view that a part takes away without a word before; test rows for a primary key that is a foreign key; the order of snippets in a split; a part left out by its `when` (the owner decided: a script decides once for a database, and an option decides again); an older script that takes a newer database back; the check on a replica that is behind; partitioned tables; the rows of a failed check; "Getting started".
-- **Coming, and yours to break when it is there:** a check of the schema itself before and after every migration, against a description as JSON, with an ignore list and `migace-runner verify` (M7.29). It will be property P1 of T8 from MIG-Ace's own mouth; until then your comparison of the catalog is P1.
+- **Corrected, try again once, from the scenario of the finding:** an older script on a newer database, and the check on a replica (M7.31); a repaired part of several steps, an index build at a lock, `status` on an unfinished database (M7.28, part one, which you tried already); an administrator's view that a part takes away, test rows for a key that is a foreign key, a split and a join with `mig make`, and a part left out by its `when` (M7.28, parts two to four). The last two are new since your round.
+- **With the coder, do not test again until the status says `corrected`:** every finding of your round (the specs M7.32, M7.33 and M7.34), and of before: partitioned tables, the rows of a failed check, "Getting started", the dropped index, the trigger of the bookshop, the interruptions through the relay.
+- **With the owner:** whether the runner refuses a pooler by the sign (question 173; your numbers on `status` are the argument for it), how long a try for a table and its pause last (175; your cluster play is the measurement), and a longer `varchar` in place (176).
+- **Coming, and yours to break when it is there:** a check of the schema itself before and after every migration, against a description as JSON, with an ignore list and `migace-runner verify` (M7.29). It will be property P1 of T8 from MIG-Ace's own mouth; until then your comparison of the catalog is P1. And the plugins for IntelliJ IDEA, Eclipse and Neovim with the rules for a switched branch and several projects (M8.3, M8.4, M8.6, M8.7): then every editor on the tree of T7.
 
 ## Three things about findings
 

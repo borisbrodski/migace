@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: b2cf7cb (built from c53057b; no file of the product differs)
 spec: T6
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Behind a pooler in transaction mode, some runs end with an error that neither names the pooler nor stands in the manual

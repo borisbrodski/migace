@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: d3cff79 (product as of c53057b)
 spec: T7
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # A longer `varchar` in a rolling upgrade: `start` sends the part to `finish`, `finish` sends it back to `start`

@@ -4,7 +4,7 @@ date: 2026-12-30
 commit: a8e6217
 spec: T2
 severity: rough
-status: in a spec
+status: corrected
 ---
 
 # mig make writes testdata that cannot prove a new table whose primary key is a foreign key

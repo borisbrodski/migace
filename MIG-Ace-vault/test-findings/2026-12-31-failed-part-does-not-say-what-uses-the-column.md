@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: feb0f8b (product as of c0b5d4a, with part one of M7.28)
 spec: T2
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # A part fails because something uses the column, and the run does not say what

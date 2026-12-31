@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: da76377 (product as of e4461cf, with AC-05 of M7.28)
 spec: T5
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # `mig make` writes the same value into both test rows where a check gives the value and the column is unique

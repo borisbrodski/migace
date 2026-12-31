@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: a15e481 (product as of c53057b)
 spec: T8
 severity: rough
-status: new
+status: in a spec
 ---
 
 # A killed run with nothing to do stays `running` in the ledger until the next release

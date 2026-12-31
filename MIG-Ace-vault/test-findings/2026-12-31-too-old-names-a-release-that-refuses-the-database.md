@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 0f7ddac (product as of 0c224df)
 spec: T7
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # "Install an older version first, the release 2.0.0": and 2.0.0 refuses the database

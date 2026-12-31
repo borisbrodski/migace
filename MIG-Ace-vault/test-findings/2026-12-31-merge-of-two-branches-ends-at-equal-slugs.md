@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: d3cff79 (product as of c53057b)
 spec: T7
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Two branches that both ran `mig make` for one table cannot be built after a clean merge, and no page prepares for it

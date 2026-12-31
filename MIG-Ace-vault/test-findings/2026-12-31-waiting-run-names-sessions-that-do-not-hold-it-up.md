@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: ea58ef8 (product as of c53057b)
 spec: T3
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # A run that waits for a table names every session with a lock on any table of the schema as the holder

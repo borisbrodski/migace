@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: c06d3fe (product as of c53057b)
 spec: T7
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # `mig make` never writes `phase: finish`, and the page on rolling upgrades says that it does

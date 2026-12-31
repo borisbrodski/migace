@@ -4,7 +4,7 @@ date: 2026-12-29
 commit: 19732ad
 spec: T2
 severity: breaks an upgrade
-status: in a spec
+status: corrected
 ---
 
 # A lock timeout of a concurrent index build neither waits nor names the blocker

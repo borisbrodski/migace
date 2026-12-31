@@ -4,7 +4,7 @@ date: 2026-12-29
 commit: 687f0ad
 spec: T2
 severity: misleads
-status: in a spec
+status: corrected
 ---
 
 # A type-change part drops an administrator's view, but status and dry run do not say so
