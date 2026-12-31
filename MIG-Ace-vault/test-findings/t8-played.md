@@ -63,4 +63,12 @@ Again on PostgreSQL 17 with the product as of e4461cf: the same 110 of 110, and 
 
 `tests/field/search/all-at-once.mjs 40 5`: five programs, runner and `psql` mixed, run the same phase on one database at the same moment. 40 plays with 62 phases, on PostgreSQL 18; 4 times one program was killed with `kill -9`, 2 times the server ended the session that worked. **Every other program ended well, no step of a part was done twice, and the schema and the rows were those of one quiet run: 40 of 40.** Thirteen more interruptions came when the program had ended already. Forty more on PostgreSQL 16, with `40 9` and interruptions that wait until a part runs: 69 phases, 10 programs killed and 9 sessions ended, and the same result, 40 of 40. Forty more on PostgreSQL 17 with the product as of e4461cf, `40 77`: 25 phases with an interruption, 40 of 40. The bookshop had only the rows of its install here.
 
+## The connection comes back as it was
+
+The page "Running migrations" promises: "The connection goes back to your pool as it came: with its own search path and settings, and without a lock. This holds after a failed run too." `tests/field/search/the-connection.mjs` calls the library as an application does (`Library.java`) and compares before and after every setting of the session, its locks, its temporary objects, and autocommit, isolation and read-only of JDBC. Product as of e4461cf, PostgreSQL 18.
+
+**It holds in 30 of 30 plays.** Fifteen cases: installed; refused on an empty database; a full run, also over several releases and over an archive; `start`; `finish`; `finish` with a veto; nothing to do; an older script, refused and still allowed; a part that fails in a full run and in `start`; a lock that is not given; a run of somebody else that does not end in time. Each with a plain connection and with one that has 17 unusual settings, such as a search path that begins with another schema with a table of the same name, `standard_conforming_strings = off`, the isolation `serializable` and a `lock_timeout` of its own. The schema, the rows and the ledger were the same with both.
+
+**One thing it does not do:** [an open transaction of the caller is committed](2026-12-31-library-commits-the-transaction-of-the-caller.md).
+
 To play the walks again: `RELEASES=<tree>/releases RUNNER=<the staged runner> node tests/field/tree/walks.mjs --seed 2116 --walks 60 --steps 25 --postgresql 16`.
