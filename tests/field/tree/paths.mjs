@@ -7,6 +7,7 @@
 export const RENAMED = [
     { table: 'book', from: 'author', to: 'written_by' },
     { table: 'review', from: 'customer_id', to: 'reviewer_id' },
+    { table: 'review', from: 'headline', to: 'title' },
 ];
 
 /** Columns whose rows a data part of the tree changes on purpose: notes and e-mail addresses that were empty. */
@@ -43,6 +44,16 @@ const ways = [
     ['long-way', '1.0.0 1.1.0 2.0.0 2.1.0 3.0.0 3.1.0 3.2.0'],
     ['long-way-2', '1.0.0 1.1.0 1.2.0 1.3.0 2.2.0 2.3.0 3.2.0'],
     ['skip', '1.1.0 1.3.0 2.3.0 3.2.0'],
+    // to the releases with an archive
+    ['end-of-3', '3.2.0 3.3.0 3.4.0'],
+    ['jump-end', '2.0.0 3.4.0'],
+    ['2.3-to-end', '2.3.0 3.4.0'],
+    ['3.0-to-end', '3.0.0 3.3.0 3.4.0'],
+    ['whole-tree', '1.0.0 1.1.0 2.0.0 2.1.0 2.2.0 2.3.0 3.2.0 3.3.0 3.4.0'],
+    // older than the archive: 2026-12-31-too-old-names-a-release-that-refuses-the-database.md
+    ['too-old-1.1', '1.1.0 3.4.0 2.0.0 3.4.0'],
+    ['too-old-1.2', '1.2.0 3.4.0 2.0.0 2.1.0 3.4.0'],
+    ['too-old-1.3', '1.3.0 3.4.0 2.0.0 2.2.0 3.4.0'],
 ];
 
 const VERSIONS = [18, 17, 16, 15];

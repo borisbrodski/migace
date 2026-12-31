@@ -1,6 +1,7 @@
 // walks.mjs — random walks through the tree of releases, against a small model of an installation (T8, section 3, point 5).
 //
 //   RELEASES=<tree>/releases node walks.mjs [--seed <n>] [--walks <n>] [--steps <n>] [--postgresql 15|16|17|18] [--path <fast-check path>]
+//   KNOWN_TOO=yes judges the known finding about 1.0.0 as well: a play of the tool against itself, which has to find it.
 //
 // A walk is a list of steps: start, finish and whole runs of any release, by the runner or by psql, some of them cut in
 // the middle; dry runs and start checks; indexes and tables of an administrator; a row that a part cannot take; visits of
@@ -20,6 +21,9 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** The snippets that a release has: its script names every one. */
 const snippets = new Map(RELEASES.map(release => [release, new Set(fs.readFileSync(scriptOf(release), 'utf8').match(/\b2026\d{4}-\d{4}-[a-z-]+/g))]));
 const holds = (all, some) => [...snippets.get(some)].every(each => snippets.get(all).has(each));
+/** What left the script with "mig archive": a database has to have run it before. */
+const ARCHIVED = new Map([['3.4.0', '2.0.0']]);
+const able = (release, at) => holds(release, at) && (!ARCHIVED.has(release) || holds(at, ARCHIVED.get(release)));
 const OWN = /own_/;
 
 const must = (right, words) => { if (!right) { throw new Error(words); } };
@@ -79,7 +83,7 @@ const oldWithoutPhases = (model, release) => release === '1.0.0' && model.at ===
 function promise(model, release, phase, by) {
     if (model.poisoned) { return undefined; }
     // 2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md
-    if (oldWithoutPhases(model, release)) { return undefined; }
+    if (oldWithoutPhases(model, release) && !process.env.KNOWN_TOO) { return undefined; }
     // psql gives the parameter "phase" to a script that has none, and gets an error; the runner knows better.
     if (release === '1.0.0' && by === 'psql' && phase !== 'all') { return 'refused'; }
     if (model.doubt) { return model.doubt.release === release && model.doubt.phase === phase ? 'ok' : undefined; }
@@ -88,8 +92,8 @@ function promise(model, release, phase, by) {
         return release === model.at || compatible(release).includes(model.at) ? 'ok' : 'refused';
     }
     if (phase === 'finish') { return release === (model.started ?? model.at) ? 'ok' : 'refused'; }
-    if (model.started) { return model.started === release ? 'ok' : holds(release, model.started) ? undefined : 'refused'; }
-    return holds(release, model.at) ? 'ok' : 'refused';
+    if (model.started) { return model.started === release ? 'ok' : able(release, model.started) ? undefined : 'refused'; }
+    return able(release, model.at) ? 'ok' : 'refused';
 }
 
 class Run {
@@ -159,11 +163,18 @@ class Next extends Run {
         if (model.doubt) { Object.assign(this, model.doubt); }
         else if (model.started) { Object.assign(this, { release: model.started, phase: 'finish' }); }
         else {
-            const whole = this.aim % 5 === 0, able = RELEASES.filter(each => each !== model.at && (whole ? holds(each, model.at) : compatible(each).includes(model.at)));
-            Object.assign(this, { release: able[this.aim % Math.max(able.length, 1)] ?? model.at, phase: whole ? 'all' : 'start' });
+            const whole = this.aim % 5 === 0, ways = RELEASES.filter(each => each !== model.at && (whole ? able(each, model.at) : compatible(each).includes(model.at)));
+            Object.assign(this, { release: ways[this.aim % Math.max(ways.length, 1)] ?? model.at, phase: whole ? 'all' : 'start' });
         }
         await super.run(model, shop);
     }
+}
+
+/** The script of the release that the database is at: once more, or as the old one after the start of the next. */
+class Same extends Run {
+    constructor(phase, by) { super(undefined, phase, by); }
+    toString() { return this.release ? super.toString() : `${this.phase} of the release before by ${this.by}`; }
+    async run(model, shop) { this.release = model.at; await super.run(model, shop); }
 }
 
 /** A question changes nothing, and the start check answers what the manual says for this moment. */
@@ -185,7 +196,7 @@ class Ask {
 /** What an administrator does by hand. */
 class Hand {
     constructor(kind) { this.kind = kind; }
-    check(model) { return this.kind === 'block' ? !model.poisoned && !model.doubt && ![model.at, model.started].some(each => each === '1.0.0' || each === '3.2.0') : this.kind === 'unblock' ? Boolean(model.poisoned) : !model.hands.includes(this.kind); }
+    check(model) { return this.kind === 'block' ? !model.poisoned && !model.doubt && ![model.at, model.started].some(each => ['1.0.0', '3.2.0', '3.3.0', '3.4.0'].includes(each)) : this.kind === 'unblock' ? Boolean(model.poisoned) : !model.hands.includes(this.kind); }
     toString() { return `by hand: ${this.kind}`; }
     async run(model, shop) {
         shop.story.push(`${this}`);
@@ -203,6 +214,7 @@ const steps = [
     fc.tuple(fc.nat(59), by).map(([aim, who]) => new Next(aim, who)),
     fc.tuple(fc.nat(59), by).map(([aim, who]) => new Next(aim, who)),
     fc.tuple(fc.nat(59), by, fc.integer({ min: 0, max: 250 })).map(([aim, who, cut]) => new Next(aim, who, cut)),
+    fc.tuple(phase, by).map(([which, who]) => new Same(which, who)),
     release.map(one => new Ask(one)),
     fc.constantFrom('index', 'table', 'block', 'unblock').map(kind => new Hand(kind)),
 ];
@@ -212,7 +224,7 @@ const server = new Server(version, `walks-${process.pid}`);
 let number = 0, taken = 0;
 await server.up();
 try {
-    const result = await fc.check(fc.asyncProperty(release, fc.commands(steps, { maxCommands: Number(given.steps ?? 20), size: 'max' }), async (first, commands) => {
+    const result = await fc.check(fc.asyncProperty(fc.oneof(release, fc.constantFrom(RELEASES[0], RELEASES[1])), fc.commands(steps, { maxCommands: Number(given.steps ?? 20), size: 'max' }), async (first, commands) => {
         const database = `w${number++}`;
         await server.sql('postgres', `create database ${database}`);
         const shop = new Shop(server, database);

@@ -4,7 +4,7 @@
 //                   │         └──────────┐ └─────────┐        1.3.0 has the correction "discount", which 2.1.0 lacks
 //   2.x             └── 2.0.0 ─── 2.1.0 (has 1.2.0) ── 2.2.0 (has 1.3.0) ── 2.3.0
 //                                   │                    └──────┐             └──┐
-//   3.x                             └── 3.0.0 ────────────── 3.1.0 (has 2.2.0) ─ 3.2.0 (has 2.3.0)
+//   3.x                             └── 3.0.0 ────────────── 3.1.0 (has 2.2.0) ─ 3.2.0 (has 2.3.0) ── 3.3.0 ── 3.4.0 (archived up to 2.0.0)
 export async function LINES({ commit, merge, release, mig, git, read, write, said, TABLES, INDEXES, VIEWS, FUNCTIONS }) {
     // --- 1.x ---------------------------------------------------------------------------
     mig(['baseline', '1.0.0']); git('add', '-A'); git('commit', '-q', '-m', 'The bookshop'); release('1.0.0');
@@ -133,4 +133,23 @@ testdata:
     commit({ id: 'no-label-default', at: '20260601-0900', title: 'customer.notes goes again, with its index', edits: [
         [TABLES, '\n  notes         varchar(500),', ''], [INDEXES, 'create index ix_customer_notes on customer (notes);\n', '']] });
     release('3.2.0');
+
+    // A view does not change in a rolling upgrade: the new one gets a name of its own, the old one goes a release later.
+    commit({ id: 'order-summary', at: '20260608-0900', title: 'a view with the average order under a new name', edits: [
+        [VIEWS, '', '\ncreate view v_order_summary as\n  select o.customer_id, count(*) as orders, sum(o.total_cents) as total_cents, min(o.created_at) as first_order_at\n  from orders o\n  group by o.customer_id;']] });
+    commit({ id: 'no-reminder', at: '20260609-0900', title: 'the table reminder goes', edits: [
+        [TABLES, /\ncreate table reminder \([\s\S]*?\n\);\n?/, '']] });
+    commit({ id: 'discount-code', at: '20260610-0900', title: 'the column orders.discount_code with an index and a check', edits: [
+        [TABLES, "  currency    varchar(3)    not null default 'EUR',", "  currency    varchar(3)    not null default 'EUR',\n  discount_code varchar(12),"],
+        [INDEXES, '', 'create index ix_orders_discount_code on orders (discount_code);'],
+        [INDEXES, '', "alter table orders add constraint ck_orders_discount_code check (discount_code <> '');"]] });
+    release('3.3.0');
+
+    commit({ id: 'no-currency-totals', at: '20260622-0900', title: 'the view v_currency_totals goes; the column review.headline is renamed to title', edits: [
+        [VIEWS, /\ncreate view v_currency_totals as[\s\S]*?;\n?/, ''],
+        [TABLES, '  headline    varchar(200)', '  title       varchar(200)']] });
+    // Nobody is on 1.x any more: the baseline moves, and the snippets that it has run leave the script.
+    mig(['baseline', '2.0.0', '--release', '2.0.0']); mig(['archive']);
+    git('add', '-A'); git('commit', '-q', '-m', 'The baseline is 2.0.0; old snippets archived'); said.push('archive  3.x  the baseline is 2.0.0 now, its snippets are archived');
+    release('3.4.0');
 }

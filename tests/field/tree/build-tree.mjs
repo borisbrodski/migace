@@ -86,6 +86,15 @@ function proven() {
         // 2026-12-31-new-reference-column-has-no-way-through-the-proof.md.
         const key = /✗ (\d{8}-\d{4}-[\w-]+), part [\w-]+ failed in the walk[^\n]*\n[^\n]*\n\s+ERROR: insert or update on table "(\w+)" violates foreign key/.exec(text);
         if (key && nameRows() > 0) { continue; }
+        // "Inside a snippet the start parts come first": the parts of the phase finish go to the end.
+        const order = /^(migrations\/\S+?):\d+:\d+: error: The part "[\w-]+" is in the phase start and stands after the part "([\w-]+)" of the phase finish/m.exec(text);
+        if (order && round <= 5) {
+            const [head, rest] = read(order[1]).split(/(?<=^parts:\n)/m), end = rest.search(/^\S/m), body = end < 0 ? rest : rest.slice(0, end);
+            const parts = body.trimEnd().split(/\n*(?=^ {2}- )/m).filter(Boolean), waits = part => /^ {6}phase: finish$/m.test(part);
+            write(order[1], `${head}${[...parts.filter(each => !waits(each)), ...parts.filter(waits)].join('\n\n')}\n\n${end < 0 ? '' : rest.slice(end)}`);
+            notes.push(`the parts of the phase finish moved to the end in ${order[1]}`);
+            continue;
+        }
         const asked = [...text.matchAll(/✗ (\d{8}-\d{4}-[\w-]+), part ([\w-]+): an application of the release \S+ no longer works/g)].map(each => [each[1], each[2]]);
         const open = asked.filter(([snippet, part]) => !new RegExp(`- ${part}:\n {6}phase: finish`).test(read(`migrations/${snippet}.migql.yaml`)));
         if (open.length === 0 || round > 5) { console.error(text.slice(-5000)); throw new Error(`mig test fails on ${git('branch', '--show-current')} and names no part that could wait for finish`); }
