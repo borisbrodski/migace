@@ -1,0 +1,250 @@
+check | book.ck_book_price | definition | CHECK ((price_cents >= 0))
+check | book.ck_book_price | expression | (price_cents >= 0)
+check | odd.ck_odd_case | definition | CHECK (
+CASE
+    WHEN (small > 5) THEN (weight < (0)::double precision)
+    ELSE true
+END)
+check | odd.ck_odd_case | expression | 
+CASE
+    WHEN (small > 5) THEN (weight < (0)::double precision)
+    ELSE true
+END
+check | odd.ck_odd_day | definition | CHECK ((day_of <= CURRENT_DATE))
+check | odd.ck_odd_day | expression | (day_of <= CURRENT_DATE)
+check | odd.ck_odd_lang | definition | CHECK ((lang = ANY (ARRAY['en'::bpchar, 'de'::bpchar, 'fr'::bpchar])))
+check | odd.ck_odd_lang | expression | (lang = ANY (ARRAY['en'::bpchar, 'de'::bpchar, 'fr'::bpchar]))
+check | odd.ck_odd_like | definition | CHECK (((body ~~ 'a%'::text) OR (body ~ '^b'::text) OR (body = ''::text)))
+check | odd.ck_odd_like | expression | ((body ~~ 'a%'::text) OR (body ~ '^b'::text) OR (body = ''::text))
+check | odd.ck_odd_note | definition | CHECK ((((char_length((note)::text) > 0) AND ((note)::text <> 'x'::text)) OR (note IS NULL)))
+check | odd.ck_odd_note | expression | (((char_length((note)::text) > 0) AND ((note)::text <> 'x'::text)) OR (note IS NULL))
+check | odd.ck_odd_rating | definition | CHECK (((rating >= (0)::numeric) AND (rating <= (5)::numeric)))
+check | odd.ck_odd_rating | expression | ((rating >= (0)::numeric) AND (rating <= (5)::numeric))
+check | review.review_stars_check | definition | CHECK (((stars >= 1) AND (stars <= 5)))
+check | review.review_stars_check | expression | ((stars >= 1) AND (stars <= 5))
+column | book.author | mandatory | true
+column | book.author | type | character varying(200)
+column | book.id | mandatory | true
+column | book.id | type | bigint
+column | book.price_cents | mandatory | true
+column | book.price_cents | type | integer
+column | book.stock | mandatory | true
+column | book.stock | type | integer
+column | book.title | mandatory | true
+column | book.title | type | character varying(200)
+column | customer.created_at | mandatory | true
+column | customer.created_at | type | timestamp without time zone
+column | customer.email | mandatory | false
+column | customer.email | type | character varying(255)
+column | customer.id | mandatory | true
+column | customer.id | type | bigint
+column | customer.loyalty_level | mandatory | true
+column | customer.loyalty_level | type | character varying(10)
+column | customer.name | mandatory | true
+column | customer.name | type | character varying(100)
+column | odd.alt_id | identity | d 1 1 1 2147483647 1 false
+column | odd.alt_id | mandatory | true
+column | odd.alt_id | type | integer
+column | odd.amount | mandatory | false
+column | odd.amount | type | numeric
+column | odd.at_time | mandatory | false
+column | odd.at_time | type | time(2) without time zone
+column | odd.body | default | ''::text
+column | odd.body | mandatory | false
+column | odd.body | type | text
+column | odd.code | mandatory | false
+column | odd.code | type | short_code
+column | odd.day_of | default | CURRENT_DATE
+column | odd.day_of | mandatory | false
+column | odd.day_of | type | date
+column | odd.facts | default | '{}'::jsonb
+column | odd.facts | mandatory | false
+column | odd.facts | type | jsonb
+column | odd.id | identity | a 100 10 1 9223372036854775807 1 false
+column | odd.id | mandatory | true
+column | odd.id | type | bigint
+column | odd.kind | default | 'private'::customer_kind
+column | odd.kind | mandatory | false
+column | odd.kind | type | customer_kind
+column | odd.label | generated | ((upper((lang)::text) || '-'::text) || (COALESCE(note, ''::character varying))::text)
+column | odd.label | mandatory | false
+column | odd.label | type | text
+column | odd.lang | default | 'en'::bpchar
+column | odd.lang | mandatory | false
+column | odd.lang | type | character(2)
+column | odd.listed_at | default | now()
+column | odd.listed_at | mandatory | true
+column | odd.listed_at | type | timestamp without time zone
+column | odd.next_one | default | nextval('odd_seq'::regclass)
+column | odd.next_one | mandatory | false
+column | odd.next_one | type | integer
+column | odd.note | default | 'it''s'::character varying
+column | odd.note | mandatory | false
+column | odd.note | type | character varying(100)
+column | odd.numbers | default | ARRAY[1, 2]
+column | odd.numbers | mandatory | false
+column | odd.numbers | type | integer[]
+column | odd.parent_id | mandatory | false
+column | odd.parent_id | type | bigint
+column | odd.price | mandatory | false
+column | odd.price | type | money_cents
+column | odd.rating | default | 0.0
+column | odd.rating | mandatory | false
+column | odd.rating | type | numeric(3,1)
+column | odd.raw | mandatory | false
+column | odd.raw | type | bytea
+column | odd.real_one | mandatory | false
+column | odd.real_one | type | real
+column | odd.seen | mandatory | false
+column | odd.seen | type | timestamp(3) with time zone
+column | odd.short_name | default | substr('unknown'::text, 1, 3)
+column | odd.short_name | mandatory | false
+column | odd.short_name | type | text
+column | odd.small | default | 7
+column | odd.small | mandatory | false
+column | odd.small | type | smallint
+column | odd.span | mandatory | false
+column | odd.span | type | interval day to second
+column | odd.tags | default | '{}'::text[]
+column | odd.tags | mandatory | false
+column | odd.tags | type | text[]
+column | odd.token | default | gen_random_uuid()
+column | odd.token | mandatory | false
+column | odd.token | type | uuid
+column | odd.total | generated | ((alt_id * 2) + 1)
+column | odd.total | mandatory | false
+column | odd.total | type | bigint
+column | odd.visible | default | true
+column | odd.visible | mandatory | true
+column | odd.visible | type | boolean
+column | odd.weight | default | '-1.5'::numeric
+column | odd.weight | mandatory | false
+column | odd.weight | type | double precision
+column | odd_child.odd_id | mandatory | true
+column | odd_child.odd_id | type | bigint
+column | odd_child.other | mandatory | false
+column | odd_child.other | type | bigint
+column | order_item.book_id | mandatory | true
+column | order_item.book_id | type | bigint
+column | order_item.id | mandatory | true
+column | order_item.id | type | bigint
+column | order_item.order_id | mandatory | true
+column | order_item.order_id | type | bigint
+column | order_item.price_cents | mandatory | true
+column | order_item.price_cents | type | integer
+column | order_item.quantity | mandatory | true
+column | order_item.quantity | type | integer
+column | order_status.code | mandatory | true
+column | order_status.code | type | character varying(20)
+column | order_status.id | mandatory | true
+column | order_status.id | type | bigint
+column | order_status.label | mandatory | true
+column | order_status.label | type | character varying(50)
+column | orders.created_at | mandatory | true
+column | orders.created_at | type | timestamp without time zone
+column | orders.customer_id | mandatory | true
+column | orders.customer_id | type | bigint
+column | orders.id | mandatory | true
+column | orders.id | type | bigint
+column | orders.ship_by | mandatory | false
+column | orders.ship_by | type | date
+column | orders.status | mandatory | true
+column | orders.status | type | character varying(20)
+column | orders.status_id | mandatory | true
+column | orders.status_id | type | bigint
+column | orders.total_cents | mandatory | true
+column | orders.total_cents | type | bigint
+column | review.book_id | mandatory | true
+column | review.book_id | type | bigint
+column | review.created_at | mandatory | true
+column | review.created_at | type | timestamp without time zone
+column | review.customer_id | mandatory | true
+column | review.customer_id | type | bigint
+column | review.id | mandatory | true
+column | review.id | type | bigint
+column | review.review_text | mandatory | false
+column | review.review_text | type | character varying(2000)
+column | review.stars | mandatory | true
+column | review.stars | type | integer
+domain | money_cents | type | bigint / mandatory false / default 0
+domain | money_cents.ck_money_cents | check | CHECK ((VALUE >= 0))
+domain | short_code | type | character varying(8) / mandatory true / default -
+enum | customer_kind | labels | private, company
+foreign key | odd.fk_odd_parent | definition | FOREIGN KEY (parent_id) REFERENCES odd(id) ON UPDATE CASCADE ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED
+foreign key | odd.fk_odd_parent | rules | c n true true s
+foreign key | odd_child.odd_child_odd_id_fkey | definition | FOREIGN KEY (odd_id) REFERENCES odd(id) ON DELETE CASCADE
+foreign key | odd_child.odd_child_odd_id_fkey | rules | a c false false s
+foreign key | odd_child.odd_child_other_fkey | definition | FOREIGN KEY (other) REFERENCES odd(id) ON UPDATE RESTRICT
+foreign key | odd_child.odd_child_other_fkey | rules | r a false false s
+foreign key | order_item.order_item_book_id_fkey | definition | FOREIGN KEY (book_id) REFERENCES book(id)
+foreign key | order_item.order_item_book_id_fkey | rules | a a false false s
+foreign key | order_item.order_item_order_id_fkey | definition | FOREIGN KEY (order_id) REFERENCES orders(id)
+foreign key | order_item.order_item_order_id_fkey | rules | a a false false s
+foreign key | orders.fk_orders_status | definition | FOREIGN KEY (status_id) REFERENCES order_status(id)
+foreign key | orders.fk_orders_status | rules | a a false false s
+foreign key | orders.orders_customer_id_fkey | definition | FOREIGN KEY (customer_id) REFERENCES customer(id)
+foreign key | orders.orders_customer_id_fkey | rules | a a false false s
+foreign key | review.fk_review_book | definition | FOREIGN KEY (book_id) REFERENCES book(id)
+foreign key | review.fk_review_book | rules | a a false false s
+foreign key | review.fk_review_customer | definition | FOREIGN KEY (customer_id) REFERENCES customer(id)
+foreign key | review.fk_review_customer | rules | a a false false s
+index | ix_book_title_lower | column 1 | lower(title::text) / option 0
+index | ix_book_title_lower | definition | CREATE INDEX ix_book_title_lower ON public.book USING btree (lower((title)::text))
+index | ix_book_title_lower | method unique included | btree false 0
+index | ix_odd_expr | column 1 | (rating * 2::numeric) / option 0
+index | ix_odd_expr | column 2 | (COALESCE(body, ''::text) || lang::text) / option 0
+index | ix_odd_expr | definition | CREATE INDEX ix_odd_expr ON public.odd USING btree (((rating * (2)::numeric)), ((COALESCE(body, ''::text) || (lang)::text)))
+index | ix_odd_expr | method unique included | btree false 0
+index | ix_odd_gin | column 1 | tags / option 0
+index | ix_odd_gin | definition | CREATE INDEX ix_odd_gin ON public.odd USING gin (tags)
+index | ix_odd_gin | method unique included | gin false 0
+index | ix_odd_hash | column 1 | token / option 0
+index | ix_odd_hash | definition | CREATE INDEX ix_odd_hash ON public.odd USING hash (token)
+index | ix_odd_hash | method unique included | hash false 0
+index | ix_odd_include | column 1 | code / option 0
+index | ix_odd_include | definition | CREATE INDEX ix_odd_include ON public.odd USING btree (code) INCLUDE (lang, note)
+index | ix_odd_include | method unique included | btree false 2
+index | ix_odd_partial | column 1 | listed_at / option 0
+index | ix_odd_partial | condition | (visible AND (rating > 2.5) AND (kind = 'company'::customer_kind))
+index | ix_odd_partial | definition | CREATE INDEX ix_odd_partial ON public.odd USING btree (listed_at) WHERE (visible AND (rating > 2.5) AND (kind = 'company'::customer_kind))
+index | ix_odd_partial | method unique included | btree false 0
+index | ix_odd_pattern | column 1 | note / varchar_pattern_ops / option 0
+index | ix_odd_pattern | definition | CREATE INDEX ix_odd_pattern ON public.odd USING btree (note varchar_pattern_ops)
+index | ix_odd_pattern | method unique included | btree false 0
+index | ix_odd_plain | column 1 | note / option 0
+index | ix_odd_plain | column 2 | lang / option 1
+index | ix_odd_plain | definition | CREATE INDEX ix_odd_plain ON public.odd USING btree (note, lang DESC NULLS LAST)
+index | ix_odd_plain | method unique included | btree false 0
+index | ix_orders_customer | column 1 | customer_id / option 0
+index | ix_orders_customer | definition | CREATE INDEX ix_orders_customer ON public.orders USING btree (customer_id)
+index | ix_orders_customer | method unique included | btree false 0
+index | ix_review_book | column 1 | book_id / option 0
+index | ix_review_book | definition | CREATE INDEX ix_review_book ON public.review USING btree (book_id)
+index | ix_review_book | method unique included | btree false 0
+index | ux_odd_lower | column 1 | lower(note::text) / option 0
+index | ux_odd_lower | condition | ((note)::text <> 'none'::text)
+index | ux_odd_lower | definition | CREATE UNIQUE INDEX ux_odd_lower ON public.odd USING btree (lower((note)::text)) WHERE ((note)::text <> 'none'::text)
+index | ux_odd_lower | method unique included | btree true 0
+key | book.book_pkey | definition | PRIMARY KEY (id)
+key | customer.customer_pkey | definition | PRIMARY KEY (id)
+key | odd.odd_pkey | definition | PRIMARY KEY (id)
+key | odd.uq_odd_code | definition | UNIQUE (code, lang)
+key | odd_child.odd_child_pkey | definition | PRIMARY KEY (odd_id)
+key | order_item.order_item_pkey | definition | PRIMARY KEY (id)
+key | order_status.order_status_pkey | definition | PRIMARY KEY (id)
+key | order_status.uq_order_status_code | definition | UNIQUE (code)
+key | orders.orders_pkey | definition | PRIMARY KEY (id)
+key | review.review_pkey | definition | PRIMARY KEY (id)
+routine | cancel_open_orders | signature | 
+routine | refresh_order_total | signature |  returns trigger
+sequence | bookshop_seq | values | bigint 1 50 1 9223372036854775807 1 false
+sequence | odd_seq | values | integer 10 5 5 1000 3 true
+view | v_order_totals | text |  SELECT customer_id, count(*) AS orders, sum(total_cents) AS total_cents, max(created_at) AS last_order_at FROM orders o GROUP BY customer_id;
+view | v_order_totals.customer_id | column type | bigint
+view | v_order_totals.last_order_at | column type | timestamp without time zone
+view | v_order_totals.orders | column type | bigint
+view | v_order_totals.total_cents | column type | numeric
+view | v_top_customers | text |  SELECT t.customer_id, c.name, t.total_cents FROM (v_order_totals t JOIN customer c ON ((c.id = t.customer_id))) WHERE (t.total_cents >= (100000)::numeric);
+view | v_top_customers.customer_id | column type | bigint
+view | v_top_customers.name | column type | character varying(100)
+view | v_top_customers.total_cents | column type | numeric

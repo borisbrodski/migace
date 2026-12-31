@@ -1,0 +1,198 @@
+check | hard.ck_h_any | definition | CHECK (((a = ANY (ARRAY[1, 2, 3])) OR ((name)::text <> ALL (ARRAY['x'::text, 'y'::text]))))
+check | hard.ck_h_any | expression | ((a = ANY (ARRAY[1, 2, 3])) OR ((name)::text <> ALL (ARRAY['x'::text, 'y'::text])))
+check | hard.ck_h_array | definition | CHECK (((array_length(tags, 1) < 5) AND ((tags[1])::text <> 'no'::text) AND (cardinality(tags) >= 0)))
+check | hard.ck_h_array | expression | ((array_length(tags, 1) < 5) AND ((tags[1])::text <> 'no'::text) AND (cardinality(tags) >= 0))
+check | hard.ck_h_between | definition | CHECK (((((a >= 10) AND (a <= 1)) OR ((a >= 1) AND (a <= 10))) OR ((a < 100) OR (a > 200))))
+check | hard.ck_h_between | expression | ((((a >= 10) AND (a <= 1)) OR ((a >= 1) AND (a <= 10))) OR ((a < 100) OR (a > 200)))
+check | hard.ck_h_bool | definition | CHECK (((flag IS TRUE) OR (flag IS NOT FALSE) OR (flag IS UNKNOWN)))
+check | hard.ck_h_bool | expression | ((flag IS TRUE) OR (flag IS NOT FALSE) OR (flag IS UNKNOWN))
+check | hard.ck_h_case | definition | CHECK (
+CASE a
+    WHEN 1 THEN true
+    WHEN 2 THEN (b > 0)
+    ELSE false
+END)
+check | hard.ck_h_case | expression | 
+CASE a
+    WHEN 1 THEN true
+    WHEN 2 THEN (b > 0)
+    ELSE false
+END
+check | hard.ck_h_cast | definition | CHECK ((((amount)::integer < 1000000) AND ((a)::bigint < 5) AND ((name)::text <> ''::text)))
+check | hard.ck_h_cast | expression | (((amount)::integer < 1000000) AND ((a)::bigint < 5) AND ((name)::text <> ''::text))
+check | hard.ck_h_collate | definition | CHECK (((note COLLATE "C") < 'z'::text))
+check | hard.ck_h_collate | expression | ((note COLLATE "C") < 'z'::text)
+check | hard.ck_h_concat | definition | CHECK ((((((name)::text || (a)::text) || 'x'::text) <> ''::text) AND ((COALESCE(name, (note)::character varying, ''::character varying))::text <> 'n'::text)))
+check | hard.ck_h_concat | expression | (((((name)::text || (a)::text) || 'x'::text) <> ''::text) AND ((COALESCE(name, (note)::character varying, ''::character varying))::text <> 'n'::text))
+check | hard.ck_h_date | definition | CHECK (((born < (CURRENT_DATE - 7)) AND (seen > (now() - '1 day'::interval)) AND (seen_plain >= '2020-01-01 00:00:00'::timestamp without time zone)))
+check | hard.ck_h_date | expression | ((born < (CURRENT_DATE - 7)) AND (seen > (now() - '1 day'::interval)) AND (seen_plain >= '2020-01-01 00:00:00'::timestamp without time zone))
+check | hard.ck_h_distinct | definition | CHECK ((a IS DISTINCT FROM b))
+check | hard.ck_h_distinct | expression | (a IS DISTINCT FROM b)
+check | hard.ck_h_extract | definition | CHECK ((EXTRACT(year FROM born) >= (1900)::numeric))
+check | hard.ck_h_extract | expression | (EXTRACT(year FROM born) >= (1900)::numeric)
+check | hard.ck_h_fn | definition | CHECK (((char_length((name)::text) > 0) AND (length((name)::text) < 60) AND (round(amount, 1) >= (0)::numeric) AND (abs(a) < 10) AND (mod(a, 2) = 0) AND (upper((name)::text) = (name)::text)))
+check | hard.ck_h_fn | expression | ((char_length((name)::text) > 0) AND (length((name)::text) < 60) AND (round(amount, 1) >= (0)::numeric) AND (abs(a) < 10) AND (mod(a, 2) = 0) AND (upper((name)::text) = (name)::text))
+check | hard.ck_h_greatest | definition | CHECK ((GREATEST(a, b, 0) >= LEAST(a, b)))
+check | hard.ck_h_greatest | expression | (GREATEST(a, b, 0) >= LEAST(a, b))
+check | hard.ck_h_in | definition | CHECK (((a = ANY (ARRAY[1, 2, 3])) AND ((name)::text <> ALL ((ARRAY['p'::character varying, 'q'::character varying])::text[]))))
+check | hard.ck_h_in | expression | ((a = ANY (ARRAY[1, 2, 3])) AND ((name)::text <> ALL ((ARRAY['p'::character varying, 'q'::character varying])::text[])))
+check | hard.ck_h_json | definition | CHECK (((((doc ->> 'kind'::text) IS NOT NULL) AND (((doc -> 'a'::text) ->> 'b'::text) <> ''::text) AND (doc ? 'k'::text)) OR (doc IS NULL)))
+check | hard.ck_h_json | expression | ((((doc ->> 'kind'::text) IS NOT NULL) AND (((doc -> 'a'::text) ->> 'b'::text) <> ''::text) AND (doc ? 'k'::text)) OR (doc IS NULL))
+check | hard.ck_h_like | definition | CHECK ((((name)::text ~~ like_escape('a\_%'::text, '\'::text)) OR ((name)::text ~~* 'B%'::text) OR ((name)::text !~~ '%z'::text)))
+check | hard.ck_h_like | expression | (((name)::text ~~ like_escape('a\_%'::text, '\'::text)) OR ((name)::text ~~* 'B%'::text) OR ((name)::text !~~ '%z'::text))
+check | hard.ck_h_not | definition | CHECK (((NOT ((a > 1) AND (b > 1))) OR ((((a + b) * 2) - ((a / 3) % 2)) > '-5'::integer)))
+check | hard.ck_h_not | expression | ((NOT ((a > 1) AND (b > 1))) OR ((((a + b) * 2) - ((a / 3) % 2)) > '-5'::integer))
+check | hard.ck_h_nullif | definition | CHECK (((NULLIF(a, 0) IS NOT NULL) OR (a IS NULL)))
+check | hard.ck_h_nullif | expression | ((NULLIF(a, 0) IS NOT NULL) OR (a IS NULL))
+check | hard.ck_h_overlay | definition | CHECK ((OVERLAY(name PLACING 'x'::text FROM 1 FOR 1) IS NOT NULL))
+check | hard.ck_h_overlay | expression | (OVERLAY(name PLACING 'x'::text FROM 1 FOR 1) IS NOT NULL)
+check | hard.ck_h_position | definition | CHECK ((POSITION(('x'::text) IN (name)) = 0))
+check | hard.ck_h_position | expression | (POSITION(('x'::text) IN (name)) = 0)
+check | hard.ck_h_row | definition | CHECK (((a <> 0) OR (b <> 0)))
+check | hard.ck_h_row | expression | ((a <> 0) OR (b <> 0))
+check | hard.ck_h_similar | definition | CHECK ((((name)::text ~ similar_to_escape('[a-z]+'::text)) OR (name IS NULL)))
+check | hard.ck_h_similar | expression | (((name)::text ~ similar_to_escape('[a-z]+'::text)) OR (name IS NULL))
+check | hard.ck_h_substring | definition | CHECK ((SUBSTRING(name FROM 1 FOR 3) <> 'bad'::text))
+check | hard.ck_h_substring | expression | (SUBSTRING(name FROM 1 FOR 3) <> 'bad'::text)
+check | hard.ck_h_tochar | definition | CHECK (((to_char((born)::timestamp with time zone, 'YYYY'::text) <> '1999'::text) AND (date_trunc('day'::text, seen) IS NOT NULL)))
+check | hard.ck_h_tochar | expression | ((to_char((born)::timestamp with time zone, 'YYYY'::text) <> '1999'::text) AND (date_trunc('day'::text, seen) IS NOT NULL))
+check | hard.ck_h_trim | definition | CHECK ((TRIM(BOTH ' '::text FROM name) = (name)::text))
+check | hard.ck_h_trim | expression | (TRIM(BOTH ' '::text FROM name) = (name)::text)
+check | hard.ck_h_tz | definition | CHECK (((seen AT TIME ZONE 'UTC'::text) > '2000-01-01 00:00:00'::timestamp without time zone))
+check | hard.ck_h_tz | expression | ((seen AT TIME ZONE 'UTC'::text) > '2000-01-01 00:00:00'::timestamp without time zone)
+column | hard.a | mandatory | false
+column | hard.a | type | integer
+column | hard.addr | mandatory | false
+column | hard.addr | type | inet
+column | hard.amount | mandatory | false
+column | hard.amount | type | numeric(10,2)
+column | hard.b | mandatory | false
+column | hard.b | type | integer
+column | hard.bits | mandatory | false
+column | hard.bits | type | bit(3)
+column | hard.born | mandatory | false
+column | hard.born | type | date
+column | hard.d_arr | default | '{1,2}'::integer[]
+column | hard.d_arr | mandatory | false
+column | hard.d_arr | type | integer[]
+column | hard.d_big | default | '3000000000'::bigint
+column | hard.d_big | mandatory | false
+column | hard.d_big | type | bigint
+column | hard.d_bool | default | false
+column | hard.d_bool | mandatory | false
+column | hard.d_bool | type | boolean
+column | hard.d_cast | default | 0
+column | hard.d_cast | mandatory | false
+column | hard.d_cast | type | numeric(10,2)
+column | hard.d_expr | default | (CURRENT_DATE + 7)
+column | hard.d_expr | mandatory | false
+column | hard.d_expr | type | date
+column | hard.d_float | default | '10000000000'::numeric
+column | hard.d_float | mandatory | false
+column | hard.d_float | type | double precision
+column | hard.d_int | default | '1 day'::interval
+column | hard.d_int | mandatory | false
+column | hard.d_int | type | interval
+column | hard.d_local | default | LOCALTIMESTAMP
+column | hard.d_local | mandatory | false
+column | hard.d_local | type | timestamp without time zone
+column | hard.d_neg | default | '-1'::integer
+column | hard.d_neg | mandatory | false
+column | hard.d_neg | type | integer
+column | hard.d_now | default | CURRENT_TIMESTAMP
+column | hard.d_now | mandatory | false
+column | hard.d_now | type | timestamp with time zone
+column | hard.d_text | default | ('a'::text || 'b'::text)
+column | hard.d_text | mandatory | false
+column | hard.d_text | type | text
+column | hard.d_ts | default | '2026-01-01 00:00:00'::timestamp without time zone
+column | hard.d_ts | mandatory | false
+column | hard.d_ts | type | timestamp without time zone
+column | hard.d_tstz | default | '2026-01-01 00:00:00+00'::timestamp with time zone
+column | hard.d_tstz | mandatory | false
+column | hard.d_tstz | type | timestamp with time zone
+column | hard.d_user | default | CURRENT_USER
+column | hard.d_user | mandatory | false
+column | hard.d_user | type | text
+column | hard.doc | mandatory | false
+column | hard.doc | type | jsonb
+column | hard.flag | mandatory | false
+column | hard.flag | type | boolean
+column | hard.g_name | generated | lower(TRIM(BOTH FROM name))
+column | hard.g_name | mandatory | false
+column | hard.g_name | type | text
+column | hard.g_year | generated | (EXTRACT(year FROM born))::integer
+column | hard.g_year | mandatory | false
+column | hard.g_year | type | integer
+column | hard.id | mandatory | true
+column | hard.id | type | bigint
+column | hard.name | mandatory | false
+column | hard.name | type | character varying(50)
+column | hard.note | mandatory | false
+column | hard.note | type | text
+column | hard.one_char | mandatory | false
+column | hard.one_char | type | character(1)
+column | hard.search | mandatory | false
+column | hard.search | type | tsvector
+column | hard.seen | mandatory | false
+column | hard.seen | type | timestamp with time zone
+column | hard.seen_plain | mandatory | false
+column | hard.seen_plain | type | timestamp without time zone
+column | hard.span3 | mandatory | false
+column | hard.span3 | type | interval(3)
+column | hard.tags | mandatory | false
+column | hard.tags | type | character varying(10)[]
+column | hard.tz0 | mandatory | false
+column | hard.tz0 | type | timestamp(0) with time zone
+column | hard.tz_time | mandatory | false
+column | hard.tz_time | type | time with time zone
+column | hard.vbits | mandatory | false
+column | hard.vbits | type | bit varying(5)
+column | hard.ym | mandatory | false
+column | hard.ym | type | interval year to month
+column | hard_child.a | mandatory | false
+column | hard_child.a | type | integer
+column | hard_child.b | mandatory | false
+column | hard_child.b | type | integer
+column | hard_child.c | mandatory | false
+column | hard_child.c | type | integer
+foreign key | hard_child.fk_hc_full | definition | FOREIGN KEY (a, b) REFERENCES hard(a, b) MATCH FULL ON UPDATE CASCADE ON DELETE SET DEFAULT
+foreign key | hard_child.fk_hc_full | rules | c d false false f
+foreign key | hard_child.fk_hc_setnull | definition | FOREIGN KEY (c) REFERENCES hard(id) ON DELETE SET NULL (c)
+foreign key | hard_child.fk_hc_setnull | rules | a n false false s
+index | ix_h_cast | column 1 | (amount::integer) / option 0
+index | ix_h_cast | column 2 | (a::text || name::text) / option 0
+index | ix_h_cast | definition | CREATE INDEX ix_h_cast ON public.hard USING btree (((amount)::integer), (((a)::text || (name)::text)))
+index | ix_h_cast | method unique included | btree false 0
+index | ix_h_collate | column 1 | note / option 0
+index | ix_h_collate | column 2 | name / text_pattern_ops / option 3
+index | ix_h_collate | definition | CREATE INDEX ix_h_collate ON public.hard USING btree (note COLLATE "POSIX", name text_pattern_ops DESC)
+index | ix_h_collate | method unique included | btree false 0
+index | ix_h_extract | column 1 | EXTRACT(year FROM born) / option 0
+index | ix_h_extract | definition | CREATE INDEX ix_h_extract ON public.hard USING btree (EXTRACT(year FROM born))
+index | ix_h_extract | method unique included | btree false 0
+index | ix_h_fts | column 1 | to_tsvector('english'::regconfig, (COALESCE(name, ''::character varying)::text || ' '::text) || COALESCE(note, ''::text)) / option 0
+index | ix_h_fts | definition | CREATE INDEX ix_h_fts ON public.hard USING gin (to_tsvector('english'::regconfig, (((COALESCE(name, ''::character varying))::text || ' '::text) || COALESCE(note, ''::text))))
+index | ix_h_fts | method unique included | gin false 0
+index | ix_h_json | column 1 | (doc ->> 'kind'::text) / option 0
+index | ix_h_json | condition | ((doc IS NOT NULL) AND ((doc ->> 'kind'::text) <> 'x'::text))
+index | ix_h_json | definition | CREATE INDEX ix_h_json ON public.hard USING btree (((doc ->> 'kind'::text))) WHERE ((doc IS NOT NULL) AND ((doc ->> 'kind'::text) <> 'x'::text))
+index | ix_h_json | method unique included | btree false 0
+index | ix_h_tz | column 1 | ((seen AT TIME ZONE 'UTC'::text)) / option 0
+index | ix_h_tz | definition | CREATE INDEX ix_h_tz ON public.hard USING btree (((seen AT TIME ZONE 'UTC'::text)))
+index | ix_h_tz | method unique included | btree false 0
+index | ix_h_when | column 1 | born / option 0
+index | ix_h_when | condition | ((born >= '2020-01-01'::date) AND (flag IS NOT TRUE) AND (a = ANY (ARRAY[1, 2])))
+index | ix_h_when | definition | CREATE INDEX ix_h_when ON public.hard USING btree (born) WHERE ((born >= '2020-01-01'::date) AND (flag IS NOT TRUE) AND (a = ANY (ARRAY[1, 2])))
+index | ix_h_when | method unique included | btree false 0
+index | ux_h_nnd | column 1 | name / option 0
+index | ux_h_nnd | definition | CREATE UNIQUE INDEX ux_h_nnd ON public.hard USING btree (name) NULLS NOT DISTINCT
+index | ux_h_nnd | method unique included | btree true 0
+key | hard.hard_pkey | definition | PRIMARY KEY (id)
+key | hard.uq_h_ab | definition | UNIQUE NULLS NOT DISTINCT (a, b)
+view | v_hard | text |  SELECT h.id, h.name, EXTRACT(year FROM h.born) AS y, (h.seen AT TIME ZONE 'UTC'::text) AS utc, count(*) OVER (PARTITION BY h.a) AS n FROM (hard h JOIN hard_child c ON ((c.c = h.id))) WHERE h.flag;
+view | v_hard.id | column type | bigint
+view | v_hard.n | column type | bigint
+view | v_hard.name | column type | character varying(50)
+view | v_hard.utc | column type | timestamp without time zone
+view | v_hard.y | column type | numeric

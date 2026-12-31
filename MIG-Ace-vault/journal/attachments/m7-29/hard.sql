@@ -1,0 +1,80 @@
+create table hard (
+  id        bigint primary key,
+  a         integer,
+  b         integer,
+  name      varchar(50),
+  note      text collate "C",
+  born      date,
+  seen      timestamp with time zone,
+  seen_plain timestamp,
+  amount    numeric(10, 2),
+  flag      boolean,
+  doc       jsonb,
+  tags      varchar(10)[],
+  bits      bit(3),
+  vbits     bit varying(5),
+  one_char  character(1),
+  tz_time   time with time zone,
+  tz0       timestamp(0) with time zone,
+  span3     interval(3),
+  ym        interval year to month,
+  addr      inet,
+  search    tsvector,
+  d_ts      timestamp default '2026-01-01 00:00:00',
+  d_tstz    timestamptz default '2026-01-01 00:00:00+00',
+  d_int     interval default '1 day',
+  d_neg     integer default -1,
+  d_user    text default current_user,
+  d_now     timestamptz default current_timestamp,
+  d_local   timestamp default localtimestamp,
+  d_cast    numeric(10, 2) default 0,
+  d_expr    date default (current_date + 7),
+  d_arr     integer[] default '{1,2}',
+  d_text    text default 'a' || 'b',
+  d_bool    boolean default false,
+  d_big     bigint default 3000000000,
+  d_float   double precision default 1e10,
+  g_year    integer generated always as (extract(year from born)::integer) stored,
+  g_name    text generated always as (lower(trim(both from name))) stored,
+  constraint ck_h_extract check (extract(year from born) >= 1900),
+  constraint ck_h_substring check (substring(name from 1 for 3) <> 'bad'),
+  constraint ck_h_position check (position('x' in name) = 0),
+  constraint ck_h_trim check (trim(both ' ' from name) = name),
+  constraint ck_h_overlay check (overlay(name placing 'x' from 1 for 1) is not null),
+  constraint ck_h_tz check ((seen at time zone 'UTC') > '2000-01-01'),
+  constraint ck_h_distinct check (a is distinct from b),
+  constraint ck_h_nullif check (nullif(a, 0) is not null or a is null),
+  constraint ck_h_greatest check (greatest(a, b, 0) >= least(a, b)),
+  constraint ck_h_cast check (cast(amount as integer) < 1000000 and a::bigint < 5 and name::text <> ''),
+  constraint ck_h_like check (name like 'a\_%' escape '\' or name ilike 'B%' or name not like '%z'),
+  constraint ck_h_similar check (name similar to '[a-z]+' or name is null),
+  constraint ck_h_between check (a between symmetric 10 and 1 or a not between 100 and 200),
+  constraint ck_h_json check (doc ->> 'kind' is not null and doc -> 'a' ->> 'b' <> '' and doc ? 'k' or doc is null),
+  constraint ck_h_any check (a = any (array[1, 2, 3]) or name <> all (array['x', 'y'])),
+  constraint ck_h_in check (a in (1, 2, 3) and name not in ('p', 'q')),
+  constraint ck_h_bool check (flag is true or flag is not false or flag is unknown),
+  constraint ck_h_not check (not (a > 1 and b > 1) or (a + b) * 2 - a / 3 % 2 > -5),
+  constraint ck_h_date check (born < current_date - 7 and seen > now() - interval '1 day' and seen_plain >= timestamp '2020-01-01 00:00:00'),
+  constraint ck_h_fn check (char_length(name) > 0 and length(name) < 60 and round(amount, 1) >= 0 and abs(a) < 10 and mod(a, 2) = 0 and upper(name) = name),
+  constraint ck_h_tochar check (to_char(born, 'YYYY') <> '1999' and date_trunc('day', seen) is not null),
+  constraint ck_h_concat check (name || a::text || 'x' <> '' and coalesce(name, note, '') <> 'n'),
+  constraint ck_h_collate check (note collate "C" < 'z'),
+  constraint ck_h_row check ((a, b) <> (0, 0)),
+  constraint ck_h_case check (case a when 1 then true when 2 then b > 0 else false end),
+  constraint ck_h_array check (array_length(tags, 1) < 5 and tags[1] <> 'no' and cardinality(tags) >= 0),
+  constraint uq_h_ab unique nulls not distinct (a, b)
+);
+create table hard_child (
+  a integer, b integer, c integer,
+  constraint fk_hc_full foreign key (a, b) references hard (a, b) match full on update cascade on delete set default,
+  constraint fk_hc_setnull foreign key (c) references hard (id) on delete set null (c)
+);
+create index ix_h_tz on hard ((seen at time zone 'UTC'));
+create index ix_h_extract on hard ((extract(year from born)));
+create index ix_h_collate on hard (note collate "POSIX", name text_pattern_ops desc);
+create index ix_h_json on hard ((doc ->> 'kind')) where doc is not null and (doc ->> 'kind') <> 'x';
+create index ix_h_fts on hard using gin (to_tsvector('english', coalesce(name, '') || ' ' || coalesce(note, '')));
+create index ix_h_cast on hard ((amount::integer), (a::text || name));
+create index ix_h_when on hard (born) where born >= date '2020-01-01' and flag is not true and a in (1, 2);
+create unique index ux_h_nnd on hard (name) nulls not distinct;
+create view v_hard as select h.id, h.name, extract(year from h.born) as y, h.seen at time zone 'UTC' as utc, count(*) over (partition by h.a) as n from hard h join hard_child c on c.c = h.id where h.flag;
