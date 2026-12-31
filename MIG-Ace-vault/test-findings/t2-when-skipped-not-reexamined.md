@@ -115,3 +115,7 @@ psql:  NOTICE: 20261230-0005-test-when-false, part add-when-false-column: done
 ```
 
 Log: `/workspace/logs/replay-f1.log`.
+
+## Tried again on 31 December 2026
+
+Commit `bd93ee9`, product as of `5874435`, Node 22.22.2, PostgreSQL 18 in Podman. **Corrected.** `status`, both dry runs, the runner, `psql` and the library say the same, and the word `--decide-again` runs the part: `tests/field/conditions/decided-once.mjs`, [the table](t9-played.md). One case is left, a run with that word that fails in a project with phases: [a finding of its own](2026-12-31-runner-sends-nothing-after-a-failed-run-with-phases.md).

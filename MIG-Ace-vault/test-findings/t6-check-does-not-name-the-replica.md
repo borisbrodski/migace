@@ -49,3 +49,7 @@ A thought for the coder, not a finding: the check may make only one select (M7.2
 - Logs: `/workspace/logs/rep-2f-verify.log` (the lag verified twice), `/workspace/logs/rep-2f.log`.
 - Script: `tests/field/poolers/rep-play-2f.sh`.
 - Databases: `rep_g` (play 2f), `rep_e` (the same state replayed for the migrate --yes variant, log `/workspace/logs/rep-2f-extra2.log`).
+
+## Tried again on 31 December 2026
+
+Commit `bd93ee9`, product as of `5874435`, Node 22.22.2, PostgreSQL 18 in Podman. **Corrected.** `tests/field/t2/corrected-again.mjs`: the replay on the replica is paused, the primary upgraded, and the check of the new release on the replica says first: "This server is a replica: it only reads, and it may be behind its primary. The migration script cannot run here. Wait until the replica has caught up, or look at the primary." When the replica has caught up the check passes. The same on PostgreSQL 15.

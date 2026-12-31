@@ -108,3 +108,7 @@ EVERY index that is invalid (pg_index.indisvalid = f):
 
 Log: `/workspace/logs/play6c-corrected.log` (all three tries reach the index part and leave
 `ix_customer_notes` invalid; the script is `tests/field/t2/play6c-longquery-snapshot.sh`).
+
+## Tried again on 31 December 2026
+
+Commit `bd93ee9`, product as of `5874435`, Node 22.22.2, PostgreSQL 18 in Podman. **Corrected.** `tests/field/t2/corrected-again.mjs`: a report has a transaction open for 20 s while `create index concurrently` runs. The run says at once whom it waits for, by the name of the application, waits 19 s, and goes through; the index is valid.

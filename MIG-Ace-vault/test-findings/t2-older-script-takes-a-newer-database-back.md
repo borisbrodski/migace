@@ -56,3 +56,6 @@ The view is gone after the start (the log's own list of views shows `v_order_tot
 ## The way out
 
 Run the newer script again. Played in both databases after the above: the 1.5.0 script re-ran on back1 (the fingerprint and the release go back to 1.5.0, a third row in mig_run); the newer build's script on back2 rebuilt the views (`v_new_in_this_release: created`, `v_top_customers: replaced`) and the check with the newer build then passed. The database is whole again, though the runs of the older instance stay in the ledger as runs of its own release.
+## Tried again on 31 December 2026
+
+Commit `bd93ee9`, product as of `5874435`, Node 22.22.2, PostgreSQL 18 in Podman. **Corrected.** `tests/field/t2/corrected-again.mjs`: the script of 9.0.0 on a database at 9.1.0 is refused by the runner, in a dry run, by `psql` and by `status`, with the words "This database is at release 9.1.0 […]. This script is release 9.0.0, which is older […] This run changed nothing." Schema, rows and the state in the meta table are the same as before, and the newer application starts. The random walks ask the same of every older release of two trees, 1,375 walks: no older script changed a newer database.

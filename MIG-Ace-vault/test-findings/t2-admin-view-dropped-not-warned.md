@@ -142,3 +142,7 @@ after:    view count: 0     log: view dropped | create view public.v_admin_email
 ```
 
 Log: `/workspace/logs/av-retest2.log`.
+
+## Tried again on 31 December 2026
+
+Commit `bd93ee9`, product as of `5874435`, Node 22.22.2, PostgreSQL 18 in Podman. **Corrected.** `tests/field/t2/corrected-again.mjs`, on the baseline 1.0.0 with a view of an administrator on `orders.total_cents`: `status` names the view, the part that takes it away and why, before the run; the dry run and the end of the run name it too.

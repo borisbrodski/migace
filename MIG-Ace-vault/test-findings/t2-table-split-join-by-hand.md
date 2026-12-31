@@ -101,3 +101,7 @@ MATCH: the join preserved the data — full round trip
 ```
 
 Logs: `/workspace/logs/sj-run5.log`, `/workspace/logs/sj-join2-out.log`.
+
+## Tried again on 31 December 2026
+
+Commit `bd93ee9`, product as of `5874435`, Node 22.22.2, PostgreSQL 18 in Podman. **Corrected.** The part that creates stands before the part that drops, both tables come in one snippet, and a `todo` proposes the copy; the values arrive: `tests/field/make/moves.mjs`, [ten shapes](t9-played.md). What the proposal leaves out is [a finding of its own](2026-12-31-proposed-copy-leaves-out-the-key-of-the-new-table.md).
