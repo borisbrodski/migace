@@ -45,6 +45,25 @@ A label such as `install, schema/101-generated.sql:5` can stand before the first
 
 17 of 260 runs. Which error comes depends on the moment.
 
+**The long series of the same day** (two and five runs at once, 1,127 tries, 3,835 runs, 3,170 of them with an error): **634 with an error that the page does not name**, one failed run in five.
+
+| Times | Error |
+|---|---|
+| 316 | `zero-length delimited identifier at or near """"` |
+| 133 | `invalid input syntax for type bigint: ""` |
+| 88 | `schema "pg_temp" does not exist` |
+| 84 | `schema "" does not exist` |
+| 11 | `null value in column "value" of relation "mig_meta" violates not-null constraint` |
+| 2 | `invalid input syntax for type integer: ""` |
+
+The fifth is a try to write an empty state into the ledger; only the rule of the column stopped it.
+
+**After a killed run** (`killed-run.sh transaction random 20`): in 2 of 20 tries the next run, which had done nothing wrong, met the settings of the killed one in the pooled session and ended with a message that sends the host to the parameters:
+
+```text
+ERROR: The setting migace.phase has a value, and migace.parameters does not name it. A run takes the parameters that migace.parameters names, separated by commas: add phase there, or take the value away. […]
+```
+
 ## What I think the cause is
 
 The same as for the errors that the page names: a statement lands in a session without the settings and the functions of the run. `schema "pg_temp" does not exist` is what PostgreSQL says when that session has no temporary object at all. An empty setting gives the empty names. M7.30 would refuse most of these runs at their start; a run with `psql` still ends this way.
