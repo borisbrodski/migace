@@ -240,3 +240,78 @@ class DefaultBetween1 {
     @Entity(name = "Ticket") @Table(name = "ticket") public static class Ticket { @Id @GeneratedValue Long id; String text; } }
 class DefaultBetween2 {
     @Entity(name = "Ticket") @Table(name = "ticket") public static class Ticket { @Id @GeneratedValue Long id; String text; @Column(nullable = false) boolean done; } }
+
+// The changes of an ordinary week that the kinds above leave out.
+class LongerKey1 {
+    @Entity(name = "Author") @Table(name = "author") public static class Author { @Id @GeneratedValue Integer id; @Column(nullable = false) String name; }
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue Integer id; @Column(nullable = false) String title; @ManyToOne(optional = false) Author author; } }
+class LongerKey2 {
+    @Entity(name = "Author") @Table(name = "author") public static class Author { @Id @GeneratedValue Long id; @Column(nullable = false) String name; }
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue Long id; @Column(nullable = false) String title; @ManyToOne(optional = false) Author author; } }
+
+class TableRenamed1 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false, unique = true) String email; }
+    @Entity(name = "Purchase") @Table(name = "purchase") public static class Purchase { @Id @GeneratedValue Long id; @ManyToOne(optional = false) Customer customer; } }
+class TableRenamed2 {
+    @Entity(name = "Customer") @Table(name = "client") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false, unique = true) String email; }
+    @Entity(name = "Purchase") @Table(name = "purchase") public static class Purchase { @Id @GeneratedValue Long id; @ManyToOne(optional = false) Customer customer; } }
+
+class Zoned1 {
+    @Entity(name = "Visit") @Table(name = "visit") public static class Visit { @Id @GeneratedValue Long id; @Column(nullable = false) LocalDateTime at; } }
+class Zoned2 {
+    @Entity(name = "Visit") @Table(name = "visit") public static class Visit { @Id @GeneratedValue Long id; @Column(nullable = false) OffsetDateTime at; } }
+
+class Shorter1 {
+    @Entity(name = "Country") @Table(name = "country") public static class Country { @Id @GeneratedValue Long id; @Column(nullable = false) String code; } }
+class Shorter2 {
+    @Entity(name = "Country") @Table(name = "country") public static class Country { @Id @GeneratedValue Long id; @Column(nullable = false, length = 40) String code; } }
+
+class OrdinalToString1 { enum State { OPEN, PAID }
+    @Entity(name = "Bill") @Table(name = "bill") public static class Bill { @Id @GeneratedValue Long id; @Column(nullable = false) State state = State.OPEN; } }
+class OrdinalToString2 { enum State { OPEN, PAID }
+    @Entity(name = "Bill") @Table(name = "bill") public static class Bill { @Id @GeneratedValue Long id; @Enumerated(EnumType.STRING) @Column(nullable = false) State state = State.OPEN; } }
+
+class OneToManyJoin1 {
+    @Entity(name = "Chapter") @Table(name = "chapter") public static class Chapter { @Id @GeneratedValue Long id; @Column(nullable = false) String title; }
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue Long id; @OneToMany(cascade = jakarta.persistence.CascadeType.ALL) List<Chapter> chapters = new ArrayList<>(); } }
+class OneToManyJoin2 {
+    @Entity(name = "Chapter") @Table(name = "chapter") public static class Chapter { @Id @GeneratedValue Long id; @Column(nullable = false) String title; }
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue Long id; @OneToMany(cascade = jakarta.persistence.CascadeType.ALL) @JoinColumn(name = "book_id") List<Chapter> chapters = new ArrayList<>(); } }
+
+class TextGrows1 {
+    @Entity(name = "Note") @Table(name = "note") public static class Note { @Id @GeneratedValue Long id; String body; } }
+class TextGrows2 {
+    @Entity(name = "Note") @Table(name = "note") public static class Note { @Id @GeneratedValue Long id; @Column(columnDefinition = "text") String body; } }
+
+class SoftDelete1 {
+    @Entity(name = "Coupon") @Table(name = "coupon") public static class Coupon { @Id @GeneratedValue Long id; @Column(nullable = false) String code; } }
+class SoftDelete2 {
+    @Entity(name = "Coupon") @Table(name = "coupon") @org.hibernate.annotations.SoftDelete public static class Coupon { @Id @GeneratedValue Long id; @Column(nullable = false) String code; } }
+
+class UniqueTogether1 {
+    @Entity(name = "Seat") @Table(name = "seat") public static class Seat { @Id @GeneratedValue Long id; @Column(nullable = false) String room; int number; } }
+class UniqueTogether2 {
+    @Entity(name = "Seat") @Table(name = "seat", uniqueConstraints = @UniqueConstraint(columnNames = {"room", "number"}), indexes = @Index(columnList = "number desc")) public static class Seat { @Id @GeneratedValue Long id; @Column(nullable = false) String room; int number; } }
+
+// Hibernate 5 gave every entity its number from hibernate_sequence; Hibernate 6 has a sequence for each.
+class HibernateSix1 {
+    @Entity(name = "Author") @Table(name = "author") public static class Author { @Id @GeneratedValue(generator = "g") @SequenceGenerator(name = "g", sequenceName = "hibernate_sequence", allocationSize = 1) Long id; @Column(nullable = false) String name; }
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue(generator = "h") @SequenceGenerator(name = "h", sequenceName = "hibernate_sequence", allocationSize = 1) Long id; @Column(nullable = false) String title; } }
+class HibernateSix2 {
+    @Entity(name = "Author") @Table(name = "author") public static class Author { @Id @GeneratedValue Long id; @Column(nullable = false) String name; }
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue Long id; @Column(nullable = false) String title; } }
+
+class IdentityToSequence1 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id; @Column(nullable = false) String email; } }
+class IdentityToSequence2 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue(strategy = GenerationType.SEQUENCE) Long id; @Column(nullable = false) String email; } }
+
+class SequenceToIdentity1 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue(strategy = GenerationType.SEQUENCE) Long id; @Column(nullable = false) String email; } }
+class SequenceToIdentity2 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id; @Column(nullable = false) String email; } }
+
+class SequenceRenamed1 {
+    @Entity(name = "Invoice") @Table(name = "invoice") public static class Invoice { @Id @GeneratedValue(generator = "i") @SequenceGenerator(name = "i", sequenceName = "inv") Long id; String text; } }
+class SequenceRenamed2 {
+    @Entity(name = "Invoice") @Table(name = "invoice") public static class Invoice { @Id @GeneratedValue(generator = "i") @SequenceGenerator(name = "i", sequenceName = "invoice_number") Long id; String text; } }

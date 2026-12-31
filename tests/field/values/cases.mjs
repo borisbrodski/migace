@@ -60,6 +60,14 @@ const AGAIN = `  - copy-ship-by-again:
           on conflict (order_id) do update set ship_by = excluded.ship_by where shipment.ship_by is distinct from excluded.ship_by
 `;
 
+/** A data part in portions, by a key of this type: five rows, two in a portion. */
+const batchBy = (name, type, keys) => ({
+    name: `batch-by-${name}`, before: table('email varchar(100)').replace('id bigint', `id ${type}`), after: table('email varchar(100)').replace('id bigint', `id ${type}`), testdata: '',
+    parts: '  - lower-email:\n      do: update customer set email = lower(email) where email <> lower(email)\n      batch: 2 by id\n',
+    seed: `insert into customer (id, email) values ${keys.map((key, i) => `(${key}, 'X${i}')`).join(', ')};`, old: [], young: [],
+    ask: 'select email from customer order by email', expect: keys.map((_, i) => `x${i}`),
+});
+
 export const CASES = [
     // The play against itself: the ordinary rename has to hold.
     rename('rename', 'varchar(100) not null', { values: ["'a'", "'b'"], expect: ['1 b', '2 b', '3 a', '11 b', '12 b'] }),
@@ -163,4 +171,11 @@ create trigger carry_ship_by_update after update of ship_by on orders for each r
       then: { after: orders('note varchar(20)'), testdata: '  - table: orders\n    fill: all\n', parts: '  - drop-ship-by:\n      do: alter table orders drop column ship_by\n' },
       seed: "insert into orders (id, due) values (1, '2027-01-01');", old: ["update orders set due = '2027-02-02' where id = 1", "insert into orders (id, due) values (11, '2027-02-02')"], young: ['insert into orders (id) values (12)'],
       reads: [['old', "select string_agg(due::text, ' ' order by id) from orders where id in (1, 11)", '2027-02-02 2027-02-02']], ask: 'select id::text from orders order by id', expect: ['1', '11', '12'] },
+    batchBy('bigint', 'bigint', [1, 2, 3, 4, 5]),
+    batchBy('uuid', 'uuid', [1, 2, 3, 4, 5].map(n => `'0000000${n}-0000-4000-8000-000000000000'`)),
+    batchBy('varchar', 'varchar(20)', ["'b'", "'B'", "'a-1'", "'a 1'", "'\u00e4'"]),
+    batchBy('numeric', 'numeric(19,2)', [1.5, 2, 3, 4, 5]),
+    batchBy('timestamp', 'timestamp(6)', [1, 2, 3, 4, 5].map(n => `'2027-01-01 00:00:00.00000${n}'`)),
+    batchBy('timestamptz', 'timestamp(6) with time zone', [1, 2, 3, 4, 5].map(n => `'2027-01-01 00:00:00.00000${n}+00'`)),
+    batchBy('date', 'date', [1, 2, 3, 4, 5].map(n => `'2027-01-0${n}'`)),
 ];

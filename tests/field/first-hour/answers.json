@@ -126,5 +126,23 @@
       "^  - ticket-fill-done:[\\s\\S]*?(?=^testdata)",
       "  - ticket-drop-default-done:\n      phase: finish\n      doc: The version before is gone, and the default with it.\n      do: alter table ticket alter column done drop default\n\n"
     ]
+  ],
+  "SoftDelete": [
+    [
+      "set deleted = \\?",
+      "set deleted = false"
+    ]
+  ],
+  "Shorter": [
+    [
+      "do: alter table country alter column code type varchar\\(40\\)",
+      "native:\n        postgresql: alter table country alter column code type varchar(40) using substring(code from 1 for 40)"
+    ]
+  ],
+  "OrdinalToString": [
+    [
+      "do: alter table bill alter column state type varchar(\\(255\\))?",
+      "native:\n        postgresql: alter table bill alter column state type varchar(255) using case state when 0 then 'OPEN' else 'PAID' end"
+    ]
   ]
 }
