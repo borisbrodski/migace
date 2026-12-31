@@ -21,6 +21,21 @@ In all four: no pod restarted, a further run found nothing to do, and the schema
 
 One play each. The first plays of `manual` and `job` ended in mistakes of my script (roles that `manual` expects, an account that `job` takes away); they say nothing about MIG-Ace and are not counted.
 
+### A million rows, and more requests, product as of e4461cf
+
+The same upgrade in the same cluster, `upgrade-under-load.sh <way> <variant> <rate>`. The grown variant has 1,000,000 order items, 250,000 orders and 200,000 reviews. Failed requests, 99th hundredth and longest stretch without a successful write:
+
+| Way, variant, requests a second | Requests | before | start and rollout | between | finish | after | Result |
+|---|---|---|---|---|---|---|---|
+| `init-container`, grown, 50 | 7,749 | 0 · 53 ms · 462 ms | 0 · 52 ms · 661 ms | 0 · 52 ms · 460 ms | 0 · 51 ms · 440 ms | 0 · 51 ms · 658 ms | **Passed** |
+| `job`, grown, 150 | 22,871 | 0 · 50 ms · 219 ms | 0 · 49 ms · 228 ms | 0 · 49 ms · 195 ms | 0 · 48 ms · 129 ms | 0 · 49 ms · 199 ms | **Passed** |
+| `manual`, grown, 150 | 23,094 | 0 · 48 ms · 223 ms | 0 · 48 ms · 226 ms | 0 · 49 ms · 170 ms | 0 · 52 ms · 151 ms | 0 · 49 ms · 202 ms | **Passed** |
+| `init-container`, small, 200 | 30,995 | 0 · 7 ms · 166 ms | 0 · 7 ms · 166 ms | 0 · 6 ms · 156 ms | 0 · 8 ms · 110 ms | 0 · 7 ms · 161 ms | **Passed** |
+
+No pod restarted, a further run found nothing to do, and the schema is that of a fresh install except for the order of columns. The upgrade cannot be seen in the numbers: the quiet windows have the same ones. With more requests the stretch without a write gets shorter, which confirms that it comes from the times at which the load writes. One play each. The change of this release is small, one additive part; the heavy changes on a million rows are below, without a cluster.
+
+The first of these plays and a part of the second ran on a node without its memory limit: Podman forgets a limit given with `podman update` when the node is restarted, and the play that restarts the node had done so. The tools set it again now.
+
 ## What happens around the upgrade
 
 `EVENT=<name> tests/field/t3/upgrade-under-load.sh <way> small 50`, everything else as above. The numbers are those of `start` and the rollout; in every other window of every play no request failed and the 99th hundredth was 25 ms or less.
@@ -112,7 +127,7 @@ What this does not show: the long user ids of OpenShift, which a cluster without
 ## What was left out, and why
 
 - **Ten minutes of load after `finish`:** these windows are shorter than a minute.
-- **In the cluster: the grown variant, other rates, a node that dies while others go on (this cluster has one):** next.
+- **In the cluster: a node that dies while others go on (this cluster has one), and the heavy changes of the tree of T7.**
 
 # Rows in portions and transactions with several rows, 31 December 2026
 

@@ -65,6 +65,8 @@ Again on PostgreSQL 17 with the product as of e4461cf: the same 110 of 110, and 
 
 **With the library as the third program** (`Library.java` calls `MigAce.forSchema(…)` as an application does), PostgreSQL 16, product as of e4461cf: runner, `psql` and library leave the same ledger, the same schema and the same rows, 110 of 110. So P9 holds.
 
+The second tree, PostgreSQL 17: 16 pairs, 32 ways, the three programs the same 32 of 32. The ways that end at or pass the archive in 2.2.0 have no dry run to compare with ([known](2026-12-31-no-dry-run-and-no-status-after-an-archive.md)); in all others the dry run named what ran, also a function that `schema/` no longer has.
+
 ## Five at once
 
 `tests/field/search/all-at-once.mjs 40 5`: five programs, runner and `psql` mixed, run the same phase on one database at the same moment. 40 plays with 62 phases, on PostgreSQL 18; 4 times one program was killed with `kill -9`, 2 times the server ended the session that worked. **Every other program ended well, no step of a part was done twice, and the schema and the rows were those of one quiet run: 40 of 40.** Thirteen more interruptions came when the program had ended already. Forty more on PostgreSQL 16, with `40 9` and interruptions that wait until a part runs: 69 phases, 10 programs killed and 9 sessions ended, and the same result, 40 of 40. Forty more on PostgreSQL 17 with the product as of e4461cf, `40 77`: 25 phases with an interruption, 40 of 40. The bookshop had only the rows of its install here.
@@ -79,6 +81,17 @@ The page says: "The ledger travels with the database. A backup that you restore 
 - the dry run said the same, word for word;
 - the upgrade went on where it stood, and ended with the schema of a fresh install and the rows of the database at home that went on in the same way;
 - the runs from before were in the ledger, everything belonged to the new owner, and nothing was left behind.
+
+## After a refusal
+
+`tests/field/tree/after-a-refusal.sh`: a run is refused before its first part. After it an application of the installed release starts (`MigAceCheck` in a program of its own), and `start` of the next allowed release is run. Eleven refusals in both trees, PostgreSQL 18, product as of e4461cf.
+
+- **Nine passed:** `start` and `finish` of a release that is too far, and full runs of older releases and of releases that lack a snippet. The state in the meta table is the same as before, the application starts, the upgrade goes through.
+- **Two are a finding,** the full run that is refused as "too old": [the version that serves cannot start any more](2026-12-31-too-old-locks-out-the-version-that-serves.md).
+
+## The proof of a path against the server
+
+`tests/field/tree/proof-paths.sh`: `mig test --path` along 18 ways through both trees, each once with the names of releases and once with the tags of git. 11 ways that installations took on a server have to be proven, and 7 that the server refuses must not be. **36 of 36 as on the server,** and each refusal names the snippet that the release lacks.
 
 ## Rows that break a part
 
