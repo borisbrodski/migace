@@ -1914,6 +1914,10 @@ begin
         end if;
         return;
     end if;
+    -- A run that was refused tried nothing: it records no snippet of its script, and leaves those of the ledger as they are.
+    if current_setting('migace.refused') <> '' then
+        return;
+    end if;
     v_state := case
         -- An install records every snippet as included: the schema that it would produce came with the install.
         when current_setting('migace.mode') = 'install' then 'included'

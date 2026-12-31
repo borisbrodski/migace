@@ -57,6 +57,9 @@ describe('A script of a project with archived snippets', () => {
         const meta = () => rows("select key, value from mig_meta where key not in ('migrated-at') order by key");
         const was = await meta();
         expect(was).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'run', value: 'done' })]));
+        // Found by the test on a server: the refused run recorded the snippets of its script, the new one as pending.
+        const snippets = () => rows('select uid, name, state, updated_at from mig_snippet order by uid');
+        const recorded = await snippets();
 
         // A later release, which has archived a snippet that this database never ran.
         const plan = await planOf(projectWith({ ...OLD, ...NEW }));
@@ -64,6 +67,7 @@ describe('A script of a project with archived snippets', () => {
 
         expect(error).toContain('This database is older than the oldest version');
         expect(await meta()).toEqual(was);
+        expect(await snippets()).toEqual(recorded);
         expect(await rows('select outcome from mig_run order by id desc limit 1')).toEqual([{ outcome: 'refused' }]);
         expect(await rows("select message from mig_log where event = 'run ended' order by id desc limit 1")).toEqual([{ message: 'refused' }]);
         expect(await rows("select count(*)::integer as failed from mig_run where outcome = 'failed'")).toEqual([{ failed: 0 }]);

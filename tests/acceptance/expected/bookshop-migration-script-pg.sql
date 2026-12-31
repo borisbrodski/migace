@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:54efd8d641cab8248191638d188dd2d7f613065228ad437ea486960b55f02846
+-- @migace fingerprint s1:48b0e21200414f3bc4612dae22aff490d76e246bf5961a3d96218beb5885b659
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -1169,6 +1169,10 @@ begin
         if current_setting('migace.dry') = 'yes' and p_retired is not null and current_setting('migace.failed') = '' then
             raise notice '%: retired, never runs: %', p_name, p_retired;
         end if;
+        return;
+    end if;
+    -- A run that was refused tried nothing: it records no snippet of its script, and leaves those of the ledger as they are.
+    if current_setting('migace.refused') <> '' then
         return;
     end if;
     v_state := case

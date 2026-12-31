@@ -55,6 +55,12 @@
             "file": "databases/postgresql/src/script.ts",
             "text": "    'a replica': 'The server only reads.',\n",
             "replacement": "    'a replica': 'The server only reads.',\n    'a server that is asleep': 'Nothing of the script.',\n"
+        },
+        {
+            "name": "refusal: a refused run records the snippets of its script",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if current_setting('migace.refused') <> '' then\n        return;\n    end if;\n",
+            "replacement": ""
         }
     ]
 }

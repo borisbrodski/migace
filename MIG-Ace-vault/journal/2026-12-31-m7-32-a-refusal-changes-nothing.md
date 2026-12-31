@@ -5,7 +5,7 @@ date: 2026-12-31
 
 # M7.32 A refusal changes nothing
 
-By the coder. Spec: [M7.32](../specs/m7-32-the-third-test-round-what-breaks-and-what-disturbs.md). **AC-01 is built, and of AC-02 the list.** The test on a server that plays every refusal of the list is the next step. This note grows with the spec.
+By the coder. Spec: [M7.32](../specs/m7-32-the-third-test-round-what-breaks-and-what-disturbs.md). **AC-01 is built, and of AC-02 the list and the plays of nine refusals on a server.** Twelve refusals still wait for their play. This note grows with the spec.
 
 ## AC-01 A run that is refused because the database is too old
 
@@ -39,5 +39,22 @@ What the list found by being written:
 
 Three more deliberate breaks, for the list, are in the file of AC-01; all noticed. The lines with the names split seven older break entries in two, which are repaired.
 
-**Not built yet:** the test on a server that plays each refusal by the runner and by `psql`, on a database at a release with and without phases, and holds the dump, the meta table, the start check and the next allowed step.
+## AC-02, the second half: the plays on a server
+
+`migql/test/server/refusals-on-server.test.ts`. A database at release 1.4.0, in a project without phases and in one with, and the script of 1.5.0. Each play makes a refusal by the reference runner and by `psql` and holds four things: the columns, the views and every table of the ledger but the runs and the log are what they were, row for row; no run is `failed`; the start check of the installed version passes, asked with the Java runner and `--check`; and the next step goes through, the phase `start` of 1.5.0 or its full run.
+
+**Nine of the twenty-one refusals are played so, in 31 tests:** a parameter that is not known; a value that a parameter does not take; a setting that `migace.parameters` does not name, and a parameter without a value (both with `psql` alone: a runner names every parameter that it sets); a session that holds the lock of a run already; an older script; an extension that the database does not have; a database that is too old; a phase that is not allowed (with phases alone).
+
+**The test found a second change that a refusal made.** A run that was refused behind its start still recorded the snippets of its script in the ledger: the new snippet as `pending`, and a new time at every snippet that was there. The rows of a script that was refused have no business in the ledger of a database. A refused run records no snippet now (`migace_snippet`); a test of the script holds it, and one more deliberate break.
+
+**Twelve wait,** and the last test of the file names each with its reason, so that none is forgotten: the list of the script and the two lists of the file must together be the same.
+
+- *Another session* and *a replica* are played by older tests on a server, not with the four checks of this file.
+- *The four ends of a dry run.*
+- *A ledger of a newer format* and *a script without phases in the middle of a rolling upgrade* need a state that is no database at a release.
+- *A schema with objects and no ledger* and *an empty schema without install* are no database at a release either: they need checks of their own.
+- *An upgrade that failed and was not repaired:* the run before failed for real, so the start check fails before and after.
+- *A part that cannot be placed* still ends as a failed run; to decide.
+
+These twelve are what is left of AC-02.
 

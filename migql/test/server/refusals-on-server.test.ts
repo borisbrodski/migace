@@ -1,0 +1,220 @@
+import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { describeScript, fingerprintOf, REFUSALS, runScript, type ScriptAbout, writeScript } from '@openbrod/migace-postgresql';
+import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
+import type { CompileOptions } from '../../generators/postgresql/plan.js';
+import { folderWith, projectWith } from '../plan/project-folder.js';
+import { planOf, scriptWith } from '../script/support.js';
+import { hasJdk, programArguments } from './java-program.js';
+import { executeOn, useServer } from './support.js';
+
+/**
+ * M7.32-AC-02: every refusal of a script, played on a server. A refusal changes nothing: the schema and the ledger are
+ * what they were, but for the table of runs and the log; the start check of the installed version passes; and the
+ * next allowed step goes through. Each play is made on a database at a release, with and without phases, by the
+ * reference runner and by psql, unless the play says why not.
+ */
+
+const { connect, rows, server } = useServer();
+let databases = 0;
+
+const TABLES = 'create table customer (id bigint primary key, name varchar(100), seen integer);\n';
+const VIEWS = 'create view v_customers as select id, name from customer;\n';
+const FIRST = { '20260301-0900-first': ['uid: UIDA', 'parts:', '  - p:', '      do: alter table customer add column seen integer'] };
+const SECOND = { '20260302-0900-second': ['uid: UIDB', 'parts:', '  - q:', '      do: alter table customer add column seen_again integer'] };
+const TABLES_OF_THE_NEXT = TABLES.replace('seen integer', 'seen integer, seen_again integer');
+
+type Kind = 'with phases' | 'without phases';
+type Way = 'the runner' | 'psql';
+const KINDS: Kind[] = ['without phases', 'with phases'];
+const WAYS: Way[] = ['the runner', 'psql'];
+
+interface Packed { file: string, script: string, fingerprint: string }
+
+async function packed(snippets: Record<string, string[]>, tables: string, about: ScriptAbout, options: CompileOptions = {}, views = VIEWS): Promise<Packed> {
+    const script = describeScript(await scriptWith(snippets, { ...options, schemaFolder: folderWith({ '10-tables.sql': tables, '20-views.sql': views }) }), about);
+    const folder = temporaryFolder('migace-refusal-');
+    const fingerprint = fingerprintOf(script)!;
+    fs.writeFileSync(path.join(folder, 'migration-script-pg.sql'), script);
+    fs.writeFileSync(path.join(folder, 'migration-script-pg.json'), `${JSON.stringify({
+        fingerprint, ...(about.release ? { release: about.release } : {}), script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', ...(options.ha ? { rolling: true } : {}), format: 3,
+    }, undefined, 2)}\n`);
+    return { file: path.join(folder, 'migration-script-pg.sql'), script, fingerprint };
+}
+
+interface Ended { failed: boolean, said: string }
+
+/** The reference runner on a connection of its own, with these parameters and nothing else. `first` is sent in the same session before the script. */
+async function runner(database: string, script: string, parameters: Record<string, string>, first: string[] = []): Promise<Ended> {
+    const client = await connect(database);
+    const notices: string[] = [];
+    try {
+        for (const sql of first) {
+            await client.query(sql);
+        }
+        await runScript(script, executeOn(client), { parameters, onNotice: notice => notices.push(notice) });
+        return { failed: false, said: notices.join('\n') };
+    } catch (error) {
+        return { failed: true, said: `${notices.join('\n')}\n${(error as Error).message}` };
+    } finally {
+        await client.end();
+    }
+}
+
+/** psql, as the page for hosts says. `settings` are given as they are, so that a play can leave the list of the parameters out; `first` is sent in the same session before the file. */
+function psql(database: string, file: string, settings: string[], first: string[] = []): Ended {
+    const { host, port, user } = server().connection(database);
+    const program = path.join(server().installation.bin, process.platform === 'win32' ? 'psql.exe' : 'psql');
+    const result = spawnSync(program, ['-X', '-q', '-o', os.devNull, '-h', host, '-p', String(port), '-U', user, '-d', database, ...first.flatMap(sql => ['-c', sql]), '-f', file],
+        { encoding: 'utf8', env: { ...process.env, PGOPTIONS: settings.map(setting => `-c ${setting}`).join(' ') } });
+    return { failed: /ERROR:/.test(result.stderr), said: result.stdout + result.stderr };
+}
+
+/** A run by one of the two ways, with the parameters of the run. */
+function by(way: Way, database: string, script: Packed, parameters: Record<string, string>, first: string[] = []): Promise<Ended> {
+    const all = { schema: 'public', ...parameters };
+    return way === 'the runner' ? runner(database, script.script, all, first)
+        : Promise.resolve(psql(database, script.file, [`migace.parameters=${Object.keys(all).join(',')}`, ...Object.entries(all).map(([name, value]) => `migace.${name}=${value}`)], first));
+}
+
+const LEDGER = ['mig_meta', 'mig_snippet', 'mig_part_run', 'mig_object', 'mig_batch'];
+/** Everything that a run could change, but for the table of runs and the log: the other tables of the ledger row by row, the columns, and the views. */
+const everything = async (database: string) => ({
+    ledger: Object.fromEntries(await Promise.all(LEDGER.map(async table => [table, await rows(database, `select * from ${table} order by 1, 2`).catch(() => 'no such table')]))),
+    columns: await rows(database, "select table_name, column_name from information_schema.columns where table_schema = 'public' and table_name not like 'mig\\_%' order by 1, ordinal_position"),
+    views: await rows(database, "select c.relname as view, pg_get_viewdef(c.oid) as definition from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'v' order by 1"),
+});
+
+interface Release { database: string, installed: Packed, next: Packed, kind: Kind }
+
+/** A database at the release 1.4.0, and the script of the next release, 1.5.0, which the installed one can be upgraded to. */
+async function atARelease(kind: Kind): Promise<Release> {
+    const ha = kind === 'with phases';
+    const installed = await packed(FIRST, TABLES, { release: '1.4.0' }, ha ? { ha: true } : {});
+    const known = [{ release: '1.4.0', fingerprint: installed.fingerprint }];
+    const next = await packed({ ...FIRST, ...SECOND }, TABLES_OF_THE_NEXT, { release: '1.5.0', releases: known }, ha ? { ha: true, compatible: [installed.fingerprint] } : {});
+    const database = `refusal_${++databases}`;
+    await server().createDatabase(database);
+    expect(await runner(database, installed.script, { schema: 'public', install: 'yes' })).toMatchObject({ failed: false });
+    return { database, installed, next, kind };
+}
+
+/** The start check of the installed version, as its application makes it: the Java runner with --check. Without a JDK nothing is asked. */
+function startCheckPasses({ database, installed }: Release): void {
+    if (!hasJdk) {
+        return;
+    }
+    const check = spawnSync('java', programArguments(server().connection(database), database, ['--check', installed.file]), { encoding: 'utf8' });
+    expect(check.status, check.stdout + check.stderr).toBe(0);
+}
+
+/** The next allowed step: the phase start of the next release, or its full run in a project without phases. */
+async function theNextStepGoesThrough({ database, next, kind }: Release): Promise<void> {
+    const step = await runner(database, next.script, { schema: 'public', ...(kind === 'with phases' ? { phase: 'start' } : {}) });
+    expect(step.said).toContain('20260302-0900-second, part q: done');
+    expect(step.failed).toBe(false);
+}
+
+/** Plays a refusal on a database at a release and holds what the criterion says. */
+async function changesNothing(release: Release, refused: () => Promise<Ended>, says: string | RegExp): Promise<void> {
+    const before = await everything(release.database);
+    const ended = await refused();
+    expect(ended.said).toMatch(says);
+    expect(ended.failed).toBe(true);
+    expect(await everything(release.database)).toEqual(before);
+    expect(await rows(release.database, "select count(*)::integer as failed from mig_run where outcome = 'failed'")).toEqual([{ failed: 0 }]);
+    startCheckPasses(release);
+    await theNextStepGoesThrough(release);
+}
+
+/** The refusals that this file plays on a database at a release, each by both ways and for both kinds of project unless it says otherwise. */
+const PLAYS: Partial<Record<keyof typeof REFUSALS, { kinds?: Kind[], ways?: Way[], play(release: Release, way: Way): Promise<void> }>> = {
+    'a parameter that is not known': {
+        play: (release, way) => changesNothing(release, () => by(way, release.database, release.next, { lock_timout: '1s' }), 'The parameter "lock_timout" is unknown.'),
+    },
+    'a value that a parameter does not take': {
+        play: (release, way) => changesNothing(release, () => by(way, release.database, release.next, { dry_run: 'perhaps' }), 'The parameter dry_run is "perhaps". It takes yes or no.'),
+    },
+    // A runner names every parameter that it sets: only a person with psql can forget the list.
+    'a setting that migace.parameters does not name': {
+        ways: ['psql'],
+        play: release => changesNothing(release, async () => psql(release.database, release.next.file, ['migace.parameters=schema', 'migace.schema=public', 'migace.lock_timeout=1s']), 'The setting migace.lock_timeout has a value, and migace.parameters does not name it.'),
+    },
+    'a parameter without a value': {
+        ways: ['psql'],
+        play: release => changesNothing(release, async () => psql(release.database, release.next.file, ['migace.parameters=schema,lock_timeout', 'migace.schema=public']), 'The parameter lock_timeout is named in migace.parameters, and the setting migace.lock_timeout has no value.'),
+    },
+    // The session holds the lock of a run already, as a session does that a pooler gave to two runs.
+    'a session that a pooler shares': {
+        play: (release, way) => changesNothing(release, () => by(way, release.database, release.next, {},
+            ["select pg_advisory_lock((1296648001::bigint << 32) | 'public'::regnamespace::oid::bigint)"]), 'Another run of a migration script works in this same session of the database'),
+    },
+    'an older script': {
+        play: async (release, way) => {
+            const older = await packed({}, TABLES.replace(', seen integer', ''), { release: '1.3.0' }, release.kind === 'with phases' ? { ha: true } : {});
+            // The installed release names 1.3.0 among the releases before it only when it was built so: here the ledger decides, which has a snippet that 1.3.0 never had.
+            await changesNothing(release, () => by(way, release.database, older, {}), 'This database has run the snippet 20260301-0900-first, which this script does not have.');
+        },
+    },
+    'an extension that the database does not have': {
+        play: async (release, way) => {
+            const needs = await packed({ ...FIRST, ...SECOND }, `create extension if not exists no_such_extension_of_the_tests;\n${TABLES_OF_THE_NEXT}`, { release: '1.5.1' },
+                release.kind === 'with phases' ? { ha: true, compatible: [release.installed.fingerprint] } : {});
+            await changesNothing(release, () => by(way, release.database, needs, release.kind === 'with phases' ? { phase: 'start' } : {}), 'The schema needs the extension no_such_extension_of_the_tests, which this database does not have.');
+        },
+    },
+    'a database that is too old': {
+        play: async (release, way) => {
+            // A later release that has archived a snippet which this database never ran.
+            const ha = release.kind === 'with phases';
+            const plan = await planOf(projectWith({ ...FIRST, ...SECOND }), { ...(ha ? { ha: true, compatible: [release.installed.fingerprint] } : {}), schemaFolder: folderWith({ '10-tables.sql': TABLES_OF_THE_NEXT, '20-views.sql': VIEWS }) });
+            const script = writeScript({ ...plan, archived: [{ uid: 'UID0', name: '20250101-0900-archived-long-ago' }] });
+            const folder = temporaryFolder('migace-refusal-');
+            fs.writeFileSync(path.join(folder, 'migration-script-pg.sql'), script);
+            const tooNew: Packed = { file: path.join(folder, 'migration-script-pg.sql'), script, fingerprint: fingerprintOf(script)! };
+            await changesNothing(release, () => by(way, release.database, tooNew, ha ? { phase: 'start' } : {}), 'This database is older than the oldest version that this version of the application can upgrade');
+            expect(await rows(release.database, "select outcome from mig_run where outcome = 'refused'")).toEqual([{ outcome: 'refused' }]);
+        },
+    },
+    'a phase that is not allowed': {
+        kinds: ['with phases'],
+        play: async (release, way) => {
+            await changesNothing(release, () => by(way, release.database, release.next, { phase: 'finish' }), 'runs after its phase start, and start has not run here');
+            expect(await rows(release.database, "select outcome from mig_run where outcome = 'refused'")).toEqual([{ outcome: 'refused' }]);
+        },
+    },
+};
+
+describe.each(KINDS)('A refusal of a script on a database at a release, in a project %s', kind => {
+    const plays = Object.entries(PLAYS).filter(([, play]) => (play.kinds ?? KINDS).includes(kind));
+
+    test.each(plays.flatMap(([name, play]) => (play.ways ?? WAYS).map(way => [name, way, play] as const)))('%s, by %s: the schema and the ledger are what they were, the start check of the installed version passes, and the next step goes through',
+        async (_, way, play) => {
+            await play.play(await atARelease(kind), way);
+        });
+});
+
+describe('The list of the refusals', () => {
+    /** The refusals that are not played above, each with where it is played or why it waits. */
+    const ELSEWHERE: Partial<Record<keyof typeof REFUSALS, string>> = {
+        'another session': 'needs a pooler between the run and the server: played by the tests of M7.22 in hard-cases.test.ts, not yet with the four checks of this file',
+        'a replica': 'played on a replica in check-on-a-replica.test.ts and older-script-on-server.test.ts, not yet with the four checks of this file',
+        'a dry run without the right for temporary objects': 'a dry run: to play with a user without that right',
+        'a dry run while a run goes on': 'a dry run: to play with a second session that holds the lock of a run',
+        'a dry run on a ledger of an older format': 'a dry run: needs a ledger of an older format on a server',
+        'a dry run of an install': 'a dry run on an empty schema, which is no database at a release',
+        'a ledger of a newer format': 'needs a ledger that a newer version wrote',
+        'a script without phases in the middle of a rolling upgrade': 'the database is between two phases, which is no database at a release: to play with its own next step, the phase finish',
+        'a schema with objects and no ledger': 'no database at a release: to play with its own checks',
+        'an empty schema without install': 'no database at a release: to play with its own checks',
+        'an upgrade that failed and was not repaired': 'the run before failed for real, so the start check of the installed version fails before and after: to play with its own checks',
+        'a part that cannot be placed': 'still ends as a failed run: to decide with a play, see the journal',
+    };
+
+    test('has every refusal either played in this file or named with the reason why it waits', () => {
+        expect([...Object.keys(PLAYS), ...Object.keys(ELSEWHERE)].sort()).toEqual(Object.keys(REFUSALS).sort());
+    });
+});
