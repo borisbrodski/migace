@@ -74,3 +74,7 @@ The review asked for it in [the note for the next session](../test-specs/next-se
 Without rolling upgrades all of these pass.
 
 A dump of a real database as the first baseline works, apart from the lists of a `varchar`.
+
+## M7.28-AC-07: the trigger of the bookshop, product as of d8131a7
+
+A database of 1.2.1 and an item of 3 pieces at 2,147,483,647: refused before, by `refresh_order_total()`. After the upgrade to the bookshop of today the order has 6,442,451,931; a change of the item gives 8,589,935,578, and when the item goes the total is the sum of the others. The upgrade replaces the trigger and leaves the function of before in place, as its comment says. PostgreSQL 18, Podman.
