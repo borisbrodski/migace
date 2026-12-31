@@ -49,6 +49,13 @@ describe('A condition of a released part that asks for something which a later p
             + 'A database that has never decided this part and lacks the column book.stock gets the error of PostgreSQL.');
     });
 
+    test('is found for a name that needs quotes, by the name as it is', () => {
+        const noted = part('tidy', [step('delete from "Order Note"')], 'exists (select 1 from "Order Note" where "Is Old" = 1)');
+        const gone = snippet('20260309-0900-goes', [part('gone', [step('alter table "Order Note" drop column "Is Old"', { columns: ['Order Note.Is Old'] })])]);
+
+        expect(conditionsOnWhatGoes([snippet('20260302-0900-note', [noted]), gone], all).map(each => each.what)).toEqual(['the column Order Note.Is Old']);
+    });
+
     test('names the first part that takes it away, once', () => {
         const again = snippet('20260316-0900-again', [part('drop-table', [step('drop table book', { tables: ['book'] })])]);
 

@@ -4,7 +4,7 @@
     {
       "name": "lock: a waiting step says so with every try",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    if current_setting('migace.lock_said') = '' then\n        if v_waited >= interval '1 second' then",
+      "text": "    if current_setting('migace.lock_said') = '' then\n        if p_within is null or v_waited >= interval '1 second' then",
       "replacement": "    if true then\n        if true then"
     },
     {

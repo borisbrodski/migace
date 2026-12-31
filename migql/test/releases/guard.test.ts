@@ -358,6 +358,25 @@ describe('The message of a finding of the guard', () => {
             + 'Put the part back, or if the change is intended add "changed: <reason>" to the snippet. A part that got another name keeps the old one in "former-names".');
     });
 
+    // M7.32-AC-26: a run takes a part that the ledger does not know by its name or its former names as a new part.
+    test('where a snippet lacks a part and has a new one, both messages say that an installation which ran the one runs the other as a new part, and that former-names says that the two are one', () => {
+        const [added, missing] = guard([snippet('A', { link: 'a1' })], new ReleaseSet([release('1.0.0', [], { A: { lnik: 'a1' } })]));
+
+        expect([added.kind, missing.kind]).toEqual(['added', 'missing']);
+        expect(messageOf(added, a)).toBe('The part "link" was added to the released snippet 20260302-0900-a (A): release 1.0.0 shipped the snippet without it. '
+            + 'Remove the part, or if the change is intended add "changed: <reason>" to the snippet. '
+            + 'An installation that ran the part "lnik" runs this part as a new one: a run finds a part by its name or by its former names. If this is that part under another name, say so at the part: former-names: lnik');
+        expect(messageOf(missing, a)).toBe('The part "lnik" is missing from the released snippet 20260302-0900-a (A): release 1.0.0 shipped it. '
+            + 'Put the part back, or if the change is intended add "changed: <reason>" to the snippet. '
+            + 'An installation that ran this part runs the part "link" as a new one: a run finds a part by its name or by its former names. If that is this part under another name, say so at that part: former-names: lnik');
+    });
+
+    test('a part that is only missing, or only added, keeps its message', () => {
+        const [missing] = guard([snippet('A', { one: 'a1' })], new ReleaseSet([release('1.0.0', [], { A: { one: 'a1', two: 'a2' } })]));
+
+        expect(messageOf(missing, a)).toMatch(/A part that got another name keeps the old one in "former-names"\.$/);
+    });
+
     // M7.1-AC-17
     test('says that the reason is missing when "changed" has no text', () => {
         expect(messageOf({ ...edited, reasonMissing: true }, a)).toBe('The part "one" of the released snippet 20260302-0900-a (A) differs from what release 1.0.0 shipped. '

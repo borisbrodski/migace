@@ -96,7 +96,7 @@ On Windows the separator of the class path is `;`. The JDBC driver is not part o
 
 ### A heavy migration by hand
 
-The defaults suit a migration at the start of the application: one wait for a lock takes at most 5 seconds, a step is tried 90 times with a pause of 5 seconds, which gives fifteen minutes, and a statement has no time limit. A migration that rebuilds a large table is better run by hand, at a quiet time, with limits of its own:
+The defaults suit a migration while the application runs: one wait for a lock takes at most half a second, so a statement of the application waits no longer than that behind a step; the step pauses for 5 seconds and asks again, without a limit of tries; and a statement has no time limit. A migration that rebuilds a large table is better run by hand, at a quiet time, with limits of its own:
 
 ```sh
 export MIGACE_PASSWORD=…
@@ -112,8 +112,8 @@ java -cp migace-runner.jar:postgresql-42.7.5.jar org.openbrod.migace.Main \
 |---|---|---|
 | `schema` | The schema of the migration. | the schema of the session |
 | `extra_schemas` | Further schemas that the run sees, separated by commas, for example the schema of an extension. | none |
-| `lock_timeout` | How long one wait for a lock may take. | `5s` |
-| `lock_attempts` | How often a step is tried when it got no lock. | `90` |
+| `lock_timeout` | How long one wait for a lock may take. | `500ms` |
+| `lock_attempts` | How often a step is tried when it got no lock; `0` is without a limit. | `0` |
 | `lock_pause` | The pause between two attempts. | `5s` |
 | `statement_timeout` | How long one statement of the script may take, its waits for locks included. | `0` |
 

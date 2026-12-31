@@ -56,12 +56,6 @@
             "replacement": "            return 'asks for something that is gone: ' || p_texts[v_index];"
         },
         {
-            "name": "gone: a condition behind one that is not true is asked",
-            "file": "databases/postgresql/src/script.ts",
-            "text": "        if v_true is not true then\n            return null;\n        end if;\n    end loop;\n    return null;",
-            "replacement": "    end loop;\n    return null;"
-        },
-        {
             "name": "note: a snippet that no release has counts",
             "file": "migql/generators/postgresql/condition-on-what-goes.ts",
             "text": "if (part.when === undefined || !released(snippet.uid)) {",

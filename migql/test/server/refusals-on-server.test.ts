@@ -349,7 +349,6 @@ describe('The list of the refusals', () => {
         'a replica': 'played on a replica in check-on-a-replica.test.ts and older-script-on-server.test.ts, not yet with the four checks of this file',
         'a dry run without the right for temporary objects': 'needs a user of its own: played in dry-run-on-server.test.ts, where nothing is changed and the dry run goes through once the right is given',
         'an upgrade that failed and was not repaired': 'the run before failed for real, so the start check of the installed version fails before and after: to play with its own checks',
-        'a part that cannot be placed': 'still ends as a failed run: to decide with a play, see the journal',
     };
 
     test('has every refusal either played in this file or named with the reason why it waits', () => {

@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:6f4395724eb9034215d2e7ece8fcf197e93fcc6662a21a4dd53967d857b35592
+-- @migace fingerprint s1:1a4953ef50190886893d787293c4f1958ce4a332081840bfd1aaf1ef8d8cabc7
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -215,7 +215,7 @@ where coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid
         and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database()))
 ;
 select set_config('lock_timeout', lock_limit, false), set_config('statement_timeout', statement_limit, false)
-from (select coalesce(nullif(current_setting('migace.lock_timeout', true), ''), '5s') as lock_limit,
+from (select coalesce(nullif(current_setting('migace.lock_timeout', true), ''), '500ms') as lock_limit,
     coalesce(nullif(current_setting('migace.statement_timeout', true), ''), '0') as statement_limit) as limits
 where coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
         and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database()))
@@ -510,9 +510,6 @@ begin
             get stacked diagnostics v_message = message_text;
             return 'asks for something that is gone (' || v_message || '): ' || p_texts[v_index];
         end;
-        if v_true is not true then
-            return null;
-        end if;
     end loop;
     return null;
 end
@@ -844,7 +841,7 @@ $migace_in_schema$
 create or replace function pg_temp.migace_outside_begin(p_snippet text, p_part text, p_step integer, p_cleanup text) returns void language plpgsql as $migace$
 declare
     v_attempts integer := pg_temp.migace_setting('lock_attempts', '0')::integer;
-    v_patience interval := v_attempts * pg_temp.migace_setting('lock_timeout', '5s')::interval
+    v_patience interval := v_attempts * pg_temp.migace_setting('lock_timeout', '500ms')::interval
         + greatest(v_attempts - 1, 0) * pg_temp.migace_setting('lock_pause', '5s')::interval;
     v_older text := pg_temp.migace_older();
 begin
@@ -1032,9 +1029,10 @@ begin
         perform set_config('migace.lock_since', (clock_timestamp() - v_within::interval)::text, false), set_config('migace.lock_said', '', false);
     end if;
     v_waited := clock_timestamp() - current_setting('migace.lock_since')::timestamptz;
-    -- Said after the first second, and then as often as lock_report says: a portion gives way many times in a second.
+    -- Said with the first try of a step, whose pause is long, and then as often as lock_report says. A portion gives way
+    -- many times in a second, and says so once it has waited for a second.
     if current_setting('migace.lock_said') = '' then
-        if v_waited >= interval '1 second' then
+        if p_within is null or v_waited >= interval '1 second' then
             perform set_config('migace.lock_said', clock_timestamp()::text, false);
             raise notice '%: waiting for a lock. Held by another session: %. Each try takes at most %; tries: %.', p_label, coalesce(o_detail, 'unknown'),
                 v_within, case when p_attempts = 0 then 'without a limit' else p_attempts::text end;
@@ -1176,7 +1174,7 @@ begin
         return;
     end if;
     -- The statement has ended: the limit of one wait holds again for what follows.
-    perform set_config('lock_timeout', pg_temp.migace_setting('lock_timeout', '5s'), false), set_config('migace.cleanup', '', false);
+    perform set_config('lock_timeout', pg_temp.migace_setting('lock_timeout', '500ms'), false), set_config('migace.cleanup', '', false);
     perform set_config('migace.executed', (current_setting('migace.executed')::integer + 1)::text, false);
     if p_step = p_steps then
         v_untrue := pg_temp.migace_first_untrue(p_after);
@@ -1216,38 +1214,20 @@ $migace_in_schema$
 ;
 do $migace_in_schema$
 begin
-    execute replace($migace_body$create or replace function pg_temp.migace_known(p_uid text, p_snippet text, p_known text[], p_parts text[]) returns void language plpgsql as $migace$
+    execute replace($migace_body$create or replace function pg_temp.migace_known(p_uid text, p_snippet text, p_known text[]) returns void language plpgsql as $migace$
 declare
     v_unknown text[];
-    v_pending text[];
-    v_message text;
 begin
     if current_setting('migace.failed') <> '' or current_setting('migace.mode') = 'install' then
         return;
     end if;
     select array_agg(distinct r.part order by r.part) into v_unknown from @migace_schema@.mig_part_run r
     where r.snippet_uid = p_uid and r.state = 'done' and r.part <> all(coalesce(p_known, array[]::text[]));
-    if v_unknown is null then
-        return;
-    end if;
-    select array_agg(split_part(part, ' ', 1) order by position) into v_pending from unnest(p_parts) with ordinality as parts (part, position)
-    where not pg_temp.migace_ran(p_uid, string_to_array(part, ' '));
-    if v_pending is null then
+    if v_unknown is not null then
         raise notice '%: the ledger has %, which this script does not know. % removed, or renamed without former-names.', p_snippet,
             case when cardinality(v_unknown) = 1 then 'the part "' || v_unknown[1] || '"' else 'the parts "' || array_to_string(v_unknown, '", "') || '"' end,
             case when cardinality(v_unknown) = 1 then 'It was' else 'They were' end;
-        return;
     end if;
-    -- A part that cannot be placed: if it was renamed, the part that did not run may be the same one and would run twice.
-    v_message := format('%s: the ledger has %s, which this script does not know, and %s did not run. If a part was renamed, give it its old name: former-names: [%s]',
-        p_snippet,
-        case when cardinality(v_unknown) = 1 then 'the part "' || v_unknown[1] || '"' else 'the parts "' || array_to_string(v_unknown, '", "') || '"' end,
-        case when cardinality(v_pending) = 1 then 'the part ' || v_pending[1] else 'the parts ' || array_to_string(v_pending, ', ') end,
-        array_to_string(v_unknown, ', '));
-    -- refusal: a part that cannot be placed
-    perform set_config('migace.failed', v_message, false);
-    perform pg_temp.migace_log('failed', p_snippet, null, null, v_message);
-    raise notice '%: FAILED: %', p_snippet, v_message;
 end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
@@ -2200,7 +2180,7 @@ insert into order_status (id, code, label) values
 ;
 -- snippet 20260302-0900-customer-loyalty
 --   Every customer gets a loyalty level
-select pg_temp.migace_known('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', array['add-column', 'fill-existing', 'make-mandatory']::text[], array['add-column', 'fill-existing', 'make-mandatory']::text[])
+select pg_temp.migace_known('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', array['add-column', 'fill-existing', 'make-mandatory']::text[])
 ;
 -- @migace label="20260302-0900-customer-loyalty, part add-column"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -2347,7 +2327,7 @@ select pg_temp.migace_snippet('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custo
 ;
 -- snippet 20260309-1400-review-table
 --   Customers can review books
-select pg_temp.migace_known('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[], array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[])
+select pg_temp.migace_known('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-table', array['create-table', 'fk-book', 'fk-customer', 'index-book']::text[])
 ;
 -- @migace label="20260309-1400-review-table, part create-table"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -2505,7 +2485,7 @@ select pg_temp.migace_snippet('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-revie
 ;
 -- snippet 20260401-0830-orders-customer-index
 --   The order list of a customer loads quickly
-select pg_temp.migace_known('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-orders-customer-index', array['index']::text[], array['index']::text[])
+select pg_temp.migace_known('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-orders-customer-index', array['index']::text[])
 ;
 -- @migace label="20260401-0830-orders-customer-index, part index"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -2547,7 +2527,7 @@ select pg_temp.migace_snippet('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-order
 ;
 -- snippet 20260518-1000-order-status
 --   The order status moves from free text into the table order_status
-select pg_temp.migace_known('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[], array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[])
+select pg_temp.migace_known('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', array['create-status-table', 'add-statuses', 'add-status-id', 'link-status', 'default-unknown', 'status-fk', 'status-mandatory']::text[])
 ;
 -- @migace label="20260518-1000-order-status, part create-status-table"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -2865,7 +2845,7 @@ select pg_temp.migace_snippet('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order
 ;
 -- snippet 20260525-1100-orders-ship-by
 --   Every order gets a ship-by date, three days after its creation
-select pg_temp.migace_known('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', array['add-column', 'fill-ship-by']::text[], array['add-column', 'fill-ship-by']::text[])
+select pg_temp.migace_known('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-orders-ship-by', array['add-column', 'fill-ship-by']::text[])
 ;
 -- @migace label="20260525-1100-orders-ship-by, part add-column"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -2940,7 +2920,7 @@ select pg_temp.migace_snippet('01JG2K8T5W1Z4C7F0H3M6P9S2V', '20260525-1100-order
 ;
 -- snippet 20260601-0900-book-price-check
 --   Book prices can no longer be negative
-select pg_temp.migace_known('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', array['price-not-negative']::text[], array['price-not-negative']::text[])
+select pg_temp.migace_known('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', array['price-not-negative']::text[])
 ;
 -- @migace label="20260601-0900-book-price-check, part price-not-negative"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -2993,7 +2973,7 @@ select pg_temp.migace_snippet('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-
 ;
 -- snippet 20260608-1500-book-title-search
 --   Find a book by its title, whatever the case of its letters
-select pg_temp.migace_known('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['title-lower-index']::text[], array['title-lower-index']::text[])
+select pg_temp.migace_known('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-title-search', array['title-lower-index']::text[])
 ;
 -- @migace label="20260608-1500-book-title-search, part title-lower-index"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -3032,7 +3012,7 @@ select pg_temp.migace_snippet('01JG3N7V4C8Q1S6W9Y2A5E0H3K', '20260608-1500-book-
 ;
 -- snippet 20260615-0900-order-total-bigint
 --   The order total gets a bigger number type
-select pg_temp.migace_known('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', array['widen-total']::text[], array['widen-total']::text[])
+select pg_temp.migace_known('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order-total-bigint', array['widen-total']::text[])
 ;
 -- @migace label="20260615-0900-order-total-bigint, part widen-total"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -3072,7 +3052,7 @@ select pg_temp.migace_snippet('01JG5R2T8V3X6Z9B1D4F7H0K2M', '20260615-0900-order
 ;
 -- snippet 20260622-0900-repair-order-status
 --   Orders wrongly set to UNKNOWN by release 1.2.0 get their real status
-select pg_temp.migace_known('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', array['relink']::text[], array['relink']::text[])
+select pg_temp.migace_known('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repair-order-status', array['relink']::text[])
 ;
 -- @migace label="20260622-0900-repair-order-status, part relink"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -3112,7 +3092,7 @@ select pg_temp.migace_snippet('01JG8T3B6X9D2F5H7K1M4Q0W8Z', '20260622-0900-repai
 ;
 -- snippet 20260907-1000-customer-email
 --   The e-mail column is renamed from mail to email
-select pg_temp.migace_known('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', array['rename-mail']::text[], array['rename-mail']::text[])
+select pg_temp.migace_known('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', array['rename-mail']::text[])
 ;
 -- @migace label="20260907-1000-customer-email, part rename-mail"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -3398,7 +3378,7 @@ begin
     v_gave_up := v_try.id is not null and v_code = '55P03';
     if v_try.id is not null and v_code is not null then
         -- What the statement left goes with the limit of one wait.
-        perform set_config('lock_timeout', coalesce(nullif(current_setting('migace.lock_timeout', true), ''), '5s'), true);
+        perform set_config('lock_timeout', coalesce(nullif(current_setting('migace.lock_timeout', true), ''), '500ms'), true);
         if v_cleanup is not null then
             begin
                 execute v_cleanup;

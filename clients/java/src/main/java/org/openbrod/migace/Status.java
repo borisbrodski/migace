@@ -184,7 +184,7 @@ final class Status {
                         wouldStop = wouldStopOf(said);
                         wouldLose = wouldLoseOf(said);
                     } catch (MigrationFailedException e) {
-                        // A run would stop there too: a run that goes on, a ledger of a newer version, a part that cannot be placed.
+                        // A run would stop there too: a run that goes on, a ledger of a newer version.
                         parts = null;
                         stops = e.getMessage();
                         further = e.databaseHasBeenFurther();

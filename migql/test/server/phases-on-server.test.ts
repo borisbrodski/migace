@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { fingerprintOf, LIMITS } from '@openbrod/migace-postgresql';
+import { fingerprintOf } from '@openbrod/migace-postgresql';
 import { folderWith } from '../plan/project-folder.js';
 import { scriptWith } from '../script/support.js';
 import { hasJdk, programArguments, programStarted } from './java-program.js';
@@ -65,7 +65,8 @@ describe('While the phase start runs', () => {
         const database = await bookshop();
         await run(database, before);
         const application = await connect(database);
-        const limit = Number(/^(\d+)s$/.exec(LIMITS.lock_timeout)![1]) * 1000;
+        // Five seconds, which was the limit of one try until question 175: a write waits here behind the work of a step, not behind a try that waits.
+        const limit = 5000;
         let running = true;
         let rounds = 0;
         let longest = 0;

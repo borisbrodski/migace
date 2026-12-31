@@ -41,6 +41,12 @@ interface AtPart {
     reasonMissing?: true;
     /** Set when released parts of so many snippets differ at once: the number of the snippets. */
     many?: number;
+    /**
+     * For a part that was added: the parts that the same snippet lacks; for one that is missing: the parts that it got.
+     * A run finds a part by its name or its former names, so an installation that ran the missing one runs the added
+     * one as a new part. Perhaps the two are one part under another name.
+     */
+    counterparts?: string[];
 }
 
 export type GuardFinding =
@@ -218,11 +224,11 @@ export function guard(snippets: GuardSnippet[], releases: ReleaseSet): GuardFind
     ];
 }
 
-function partFindings(snippet: GuardSnippet, releases: ReleaseSet): Array<{ kind: 'edited' | 'added' | 'missing', uid: string, part: string, releases: string[] }> {
+function partFindings(snippet: GuardSnippet, releases: ReleaseSet): Array<{ kind: 'edited' | 'added' | 'missing', uid: string, part: string, releases: string[], counterparts?: string[] }> {
     const records = releases.records(snippet.uid);
     const current = releases.current(snippet.uid);
     const all = current.map(each => each.release);
-    const findings = [];
+    const findings: Array<{ kind: 'edited' | 'added' | 'missing', uid: string, part: string, releases: string[] }> = [];
     for (const part of snippet.parts) {
         const names = [part.name, ...part.formerNames];
         const recorded = records.flatMap(record => names.flatMap(name => record.parts.get(name) ?? []));
@@ -240,7 +246,10 @@ function partFindings(snippet: GuardSnippet, releases: ReleaseSet): Array<{ kind
             findings.push({ kind: 'missing' as const, uid: snippet.uid, part: name, releases: all });
         }
     }
-    return findings;
+    const partsOfKind = (kind: 'added' | 'missing') => findings.filter(each => each.kind === kind).map(each => each.part);
+    const [added, missing] = [partsOfKind('added'), partsOfKind('missing')];
+    return added.length === 0 || missing.length === 0 ? findings
+        : findings.map(each => (each.kind === 'added' ? { ...each, counterparts: missing } : each.kind === 'missing' ? { ...each, counterparts: added } : each));
 }
 
 /** A snippet in a message: by its name and its `uid` together, so that it is found whichever of the two has changed. */
@@ -270,13 +279,20 @@ export function messageOf(finding: GuardFinding, snippet?: GuardSnippet): string
             : finding.kind === 'added'
                 ? [`The part "${finding.part}" was added to the released snippet ${name}: ${shipped(finding.releases)} shipped the snippet without it.`, 'Remove the part', '']
                 : [`The part "${finding.part}" is missing from the released snippet ${name}: ${shipped(finding.releases)} shipped it.`, 'Put the part back',
-                    ' A part that got another name keeps the old one in "former-names".'];
+                    finding.counterparts ? '' : ' A part that got another name keeps the old one in "former-names".'];
+    const quoted = (parts: string[]) => `the part${parts.length === 1 ? '' : 's'} ${list(parts.map(part => `"${part}"`))}`;
+    const found = 'a run finds a part by its name or by its former names.';
+    const asNew = !('counterparts' in finding) || finding.counterparts === undefined ? ''
+        : finding.kind === 'added'
+            ? ` An installation that ran ${quoted(finding.counterparts)} runs this part as a new one: ${found} If this is that part under another name, say so at the part: former-names: ${finding.counterparts.join(', ')}`
+            : ` An installation that ran this part runs ${quoted(finding.counterparts)} as ${finding.counterparts.length === 1 ? 'a new one' : 'new ones'}: ${found} `
+                + `If that is this part under another name, say so at that part: former-names: ${finding.part}`;
     const wayOut = finding.reasonMissing
         ? `The reason is missing: write it behind "changed:", or ${undo.charAt(0).toLowerCase()}${undo.slice(1)}.`
         : `${undo}, ${intended}${more}`;
     const many = finding.kind !== 'edited' || finding.many === undefined ? ''
         : ` Released parts of ${finding.many} snippets differ at once. If nobody edited them, this may be a defect of MIG-Ace in the rule v1 of the checksums: please report it.`;
-    return `${what} ${wayOut}${many}`;
+    return `${what} ${wayOut}${many}${asNew}`;
 }
 
 /** The number of lines that the comparison of a part shows at most. */

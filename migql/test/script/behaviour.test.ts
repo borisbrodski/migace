@@ -282,11 +282,11 @@ describe('Limits', () => {
 
     // M4.4-AC-16, M4.4-AC-17
     // M7.19-AC-09: waiting for a lock is no failure, so the number of attempts has no limit by default.
-    test('every limit has a default: one wait for a lock takes seconds, the attempts have no limit, a waiting step says so once a minute, a statement has no limit', () => {
-        const seconds = (value: string) => Number(value.replace(/s$/, ''));
-
+    // M7.32-AC-25: the answer to question 175.
+    test('every limit has a default: one wait for a lock takes half a second, the pause after it five seconds, the attempts have no limit, a waiting step says so once a minute, a statement has no limit', () => {
         expect(Object.keys(LIMITS)).toEqual(['lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout']);
-        expect(seconds(LIMITS.lock_timeout)).toBeLessThanOrEqual(10);
+        expect(LIMITS.lock_timeout).toBe('500ms');
+        expect(LIMITS.lock_pause).toBe('5s');
         expect(LIMITS.lock_attempts).toBe('0');
         expect(LIMITS.lock_report).toBe('1min');
         expect(LIMITS.statement_timeout).toBe('0');
@@ -827,6 +827,19 @@ describe('Conditions', () => {
                 '20260309-0900-b, part drop: already done', '20260316-0900-c, part more: would run', 'Dry run: 1 part would run. Nothing was changed.']);
         });
 
+        test('a part of several steps stays left out with all its steps', async () => {
+            await bookshop(CUSTOMERS);
+            await exec('alter table customer add column points integer default 0');
+            const mandatory = { '20260302-0900-a': ['parts:', '  - mandatory:', `      when: ${WHEN}`, '      column-set-not-null: { table: customer, column: name }'] };
+            await run(await scriptWith(mandatory));
+            await exec('alter table customer drop column points');
+
+            const said = await run(await scriptWith({ ...mandatory, '20260316-0900-c': MORE }));
+
+            expect(said).toEqual([GONE.replace('part repair', 'part mandatory'), '20260316-0900-c, part more: done', 'Done: 1 step ran.']);
+            expect(await states()).toEqual(['mandatory 1/4 skipped', 'mandatory 1/4 skipped', 'more 1/1 done']);
+        });
+
         test('for a part that no script has decided yet the error stays an error, so that a typing mistake is seen', async () => {
             await bookshop(CUSTOMERS);
 
@@ -1243,7 +1256,7 @@ describe('A statement outside a transaction and the limit of a lock', () => {
         const index = main.findIndex(text => text.startsWith('create index concurrently'));
         await session(main[index]);
         await session(main[index + 1]);
-        expect(await lockTimeout()).toBe('5s');
+        expect(await lockTimeout()).toBe(LIMITS.lock_timeout);
         await finish(last);
     });
 
@@ -1449,27 +1462,42 @@ describe('Former names in the ledger', () => {
         expect(await run(await scriptWith(renamed))).toEqual(['20260302-0900-b, part link-staus: already done', 'Nothing to do.']);
     });
 
-    // M4.5-AC-13, M4.5-AC-14
-    test('a part that the script does not know, in a snippet with a part that did not run, stops the run before that snippet', async () => {
-        await bookshop();
-        await run(await scriptWith(OLD));
-        const forgotten = { '20260302-0900-a': ['parts:', '  - link-status:', '      do: alter table customer add column a integer',
-            '  - more:', '      do: alter table customer add column b integer'] };
+    // M4.5-AC-13, M4.5-AC-14, as question 178 decided them (M7.32-AC-26): there is no stop.
+    describe('a part that the script does not know, in a snippet with a part that did not run', () => {
+        const NEW_NAME = ['  - link-status:', '      do: alter table customer add column linked integer'];
+        const MORE = ['  - more:', '      do: alter table customer add column b integer'];
         const later = { '20260303-0900-b': ['parts:', '  - other:', '      do: alter table customer add column c integer'] };
+        const UNKNOWN = '20260302-0900-a: the ledger has the part "link-staus", which this script does not know. It was removed, or renamed without former-names.';
 
-        const { error, notices } = await runFailing(await scriptWith({ ...forgotten, ...later }));
+        test('is named in one line, and nothing stops: a part that the ledger does not have under its name is a new part and runs', async () => {
+            await bookshop();
+            await run(await scriptWith(OLD));
 
-        expect(error).toBe('20260302-0900-a: the ledger has the part "link-staus", which this script does not know, and the parts link-status, more did not run. ' +
-            'If a part was renamed, give it its old name: former-names: [link-staus]');
-        expect(notices).toEqual([expect.stringMatching(/^20260302-0900-a: FAILED: /), 'Stopped. No part was run.']);
-        expect(await states()).toEqual(['link-staus 1/1 done']);
-        expect(await rows("select outcome from mig_run order by id")).toEqual([{ outcome: 'done' }, { outcome: 'failed' }]);
+            expect(await run(await scriptWith({ '20260302-0900-a': ['parts:', ...NEW_NAME, ...MORE], ...later }))).toEqual([
+                UNKNOWN, '20260302-0900-a, part link-status: done', '20260302-0900-a, part more: done', '20260303-0900-b, part other: done', 'Done: 3 steps ran.',
+            ]);
+            expect(await states()).toEqual(['link-staus 1/1 done', 'link-status 1/1 done', 'more 1/1 done', 'other 1/1 done']);
+            expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'done' }, { outcome: 'done' }]);
+        });
 
-        const remembered = { '20260302-0900-a': ['parts:', '  - link-status:', '      former-names: link-staus', '      do: alter table customer add column a integer',
-            '  - more:', '      do: alter table customer add column b integer'] };
-        expect(await run(await scriptWith({ ...remembered, ...later }))).toEqual([
-            '20260302-0900-a, part link-status: already done', '20260302-0900-a, part more: done', '20260303-0900-b, part other: done', 'Done: 2 steps ran.',
-        ]);
+        test('with former-names it is that part: it does not run again, and no line names it', async () => {
+            await bookshop();
+            await run(await scriptWith(OLD));
+            const remembered = { '20260302-0900-a': ['parts:', NEW_NAME[0], '      former-names: link-staus', OLD['20260302-0900-a'][2], ...MORE] };
+
+            expect(await run(await scriptWith({ ...remembered, ...later }))).toEqual([
+                '20260302-0900-a, part link-status: already done', '20260302-0900-a, part more: done', '20260303-0900-b, part other: done', 'Done: 2 steps ran.',
+            ]);
+        });
+
+        test('a dry run says the same: the line, and that the part would run', async () => {
+            await bookshop();
+            await run(await scriptWith(OLD));
+
+            const said = await run(await scriptWith({ '20260302-0900-a': ['parts:', ...NEW_NAME, ...MORE] }), { schema: schema(), dry_run: 'yes' });
+
+            expect(said.slice(1)).toEqual([UNKNOWN, '20260302-0900-a, part link-status: would run', '20260302-0900-a, part more: would run', 'Dry run: 2 parts would run. Nothing was changed.']);
+        });
     });
 
     // M4.5-AC-15

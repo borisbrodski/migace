@@ -190,7 +190,11 @@ uid: 01JG0V7C9E1G3J5L7N9Q1S3U5W
 former-names: [order-state]
 ```
 
-If you forget, MIG-Ace notices. A database that has a record of a part the script does not know, in a snippet with a part that has not run, stops before that snippet and tells you to add `former-names`. The build makes the same check against your releases.
+If you forget, the build notices, where the snippet is in a release: it finds a part that is missing and a part that was added, and says that an installation which ran the one will run the other as a new part. A run does not stop for it. A database finds a part by its name or by one of its `former-names`; a part that it does not find is a new part and runs, and a record of a part that the script does not know is named in one line:
+
+```text
+20260518-1000-order-status: the ledger has the part "link-staus", which this script does not know. It was removed, or renamed without former-names.
+```
 
 ## Moving a snippet
 

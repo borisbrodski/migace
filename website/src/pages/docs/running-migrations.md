@@ -217,15 +217,15 @@ A migration sometimes has to wait: another session holds a lock on the table it 
 
 | Parameter | Meaning | Default |
 |---|---|---|
-| `lock_timeout` | How long one wait for a lock may take | a few seconds |
+| `lock_timeout` | How long one wait for a lock may take | half a second (`500ms`) |
 | `lock_attempts` | How often a statement is tried again before the run gives up | no limit: waiting for a lock is no failure |
-| `lock_pause` | The pause between two attempts | a few seconds |
+| `lock_pause` | The pause between two attempts | five seconds (`5s`) |
 | `lock_report` | How often a step that waits for a lock says so | once a minute |
 | `statement_timeout` | How long one statement may run | no limit |
 
 The value `0` means no limit.
 
-One wait is short on purpose. While a migration waits for a table, every statement of your application on that table waits behind it. Many short waits disturb the application far less than one long wait.
+One wait is short on purpose. While a migration waits for a table, every statement of your application on that table waits behind it. Many short waits disturb the application far less than one long wait: with the defaults, a statement of the application waits half a second at most behind a step that waits, once in five and a half seconds. A run does not give up by itself. All three are yours to set.
 
 When all attempts fail, the run stops. The ledger then says which tables were locked and by which sessions: the process number, the user, the name of the application and since when.
 

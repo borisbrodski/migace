@@ -92,7 +92,8 @@ describe('A step that PostgreSQL ends in a deadlock', () => {
         const whole = await scriptWith({ '20260302-0900-a': ['parts:', '  - touch:', '      do: update orders set touched = touched + 1'] });
         const application: pg.Client = await connect(database);
         await application.query("begin; update orders set note = 'A' where id = 10");
-        const running = run(database, whole, { lock_pause: '100ms' }).then(notices => ({ notices, failure: undefined as unknown }), failure => ({ notices: [] as string[], failure }));
+        // A try that lasts longer than the second after which PostgreSQL looks for a deadlock: with the half second of a run that nobody sets, the try ends first, as one that got no lock.
+        const running = run(database, whole, { lock_timeout: '5s', lock_pause: '100ms' }).then(notices => ({ notices, failure: undefined as unknown }), failure => ({ notices: [] as string[], failure }));
         await somebodyWaits(database);
 
         // The step waits for row A since a moment, so it is the one that looks for the deadlock first, and is ended.
@@ -116,7 +117,7 @@ describe('A step that PostgreSQL ends in a deadlock', () => {
         const whole = await scriptWith({ '20260302-0900-a': ['parts:', '  - touch:', '      do: update orders set touched = touched + 1'] });
         const application: pg.Client = await connect(database);
         await application.query("begin; update orders set note = 'A' where id = 10");
-        const running = run(database, whole, { lock_attempts: '1' }).then(() => undefined, (failure: Error) => failure);
+        const running = run(database, whole, { lock_timeout: '5s', lock_attempts: '1' }).then(() => undefined, (failure: Error) => failure);
         await somebodyWaits(database);
 
         await sleep(300);

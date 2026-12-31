@@ -85,7 +85,7 @@ A step that got no lock writes a ledger row with the state `no lock` for every a
 
 - The rows of a part keep the name they were written with. A part is found in the ledger by its present name and by every name under `former-names`: a step done under an old name is done, a step that failed continues under the new name, and `ran` is true. A snippet is found by its `uid`; its former slugs matter only for conditions.
 - The first run that meets rows under a former name writes one line into the log, event `renamed`: the part is the new name, the message the old one.
-- Before the first part of a snippet, the script looks for done rows of a part that it does not know by any name. If the snippet has a part that did not run, the run stops there with a message that names the unknown part, the parts that did not run, and proposes `former-names`; it is a failure like any other. If every part ran, a notice reports the unknown part, and the run goes on: a part that was removed stops nothing.
+- Before the first part of a snippet, the script looks for done rows of a part that it does not know by any name. A notice reports the unknown part, and the run goes on, whether the snippet has a part that did not run or not: a part is found in the ledger by its name or by one of its `former-names`, and one that is not found is a new part and runs (question 178, M7.32-AC-26). Nothing stops. Where the question belongs, at the build, the guard of released snippets says for a snippet that lacks a part and has a new one that an installation which ran the one runs the other as a new part.
 
 States of a row of the part-run table: `started`, `done`, `failed`, `skipped`, `no lock`, `abandoned`.
 

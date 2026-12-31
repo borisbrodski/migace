@@ -30,7 +30,7 @@ const VETO = 'migace_veto';
  */
 export const LIMITS = {
     /** How long one wait for a lock may take. */
-    lock_timeout: '5s',
+    lock_timeout: '500ms',
     /** How often a step is tried when it got no lock, before the run gives up. Without a limit by default. */
     lock_attempts: '0',
     /** The pause between two attempts. */
@@ -366,8 +366,9 @@ function snippetStatements(snippet: PlanSnippet, ha: boolean): Section[] {
         return [statement(`select pg_temp.migace_snippet(${literal(snippet.uid)}, ${literal(snippet.name)}, ${activeParts(snippet)}, ${literal(snippet.retired)})`)];
     }
     return [
-        // A ledger row of a part that the script does not know, while another part has not run: perhaps a part was renamed.
-        statement(`select pg_temp.migace_known(${literal(snippet.uid)}, ${literal(snippet.name)}, ${list(snippet.parts.flatMap(namesOf))}, ${activeParts(snippet)})`),
+        // A ledger row of a part that the script does not know is named in one line. Nothing stops: a part that the ledger
+        // does not have under its name or one of its former names is a new part and runs.
+        statement(`select pg_temp.migace_known(${literal(snippet.uid)}, ${literal(snippet.name)}, ${list(snippet.parts.flatMap(namesOf))})`),
         ...snippet.parts.flatMap((part, index) => [
             ...(ha && part.phase === 'finish' && snippet.parts[index - 1]?.phase !== 'finish' ? [partsOfPhase('finish')] : []),
             // Before every part that can run: is this still the session in which the run began?
@@ -738,7 +739,6 @@ export const REFUSALS = {
     'a database that is too old': 'The ledger lacks a snippet that the script has archived.',
     'a phase that is not allowed': 'The phase start or finish does not fit the state of the upgrade.',
     'an upgrade that failed and was not repaired': 'No rolling upgrade starts from what a failed run left.',
-    'a part that cannot be placed': 'The ledger has a part of a snippet that the script does not know, and a part of it has not run.',
 } as const;
 
 /** A number of seconds in words, as an expression of SQL: whole seconds below a minute, whole minutes from there on. */
@@ -1322,8 +1322,8 @@ begin
 end
 $migace$`,
         // A condition of a part that an earlier script left out can ask for a column or a table that a later release took
-        // away. It cannot be asked any more, and what it asked for is gone: the first such condition with the words of
-        // PostgreSQL, where no condition before it is untrue. Every other error of a condition stays an error.
+        // away. It cannot be asked any more, and what it asked for is gone: the first such condition, with the words of
+        // PostgreSQL. Every other error of a condition stays an error.
         `create or replace function pg_temp.migace_gone(p_conditions text[], p_texts text[]) returns text language plpgsql as $migace$
 declare
     v_true boolean;
@@ -1336,9 +1336,6 @@ begin
             get stacked diagnostics v_message = message_text;
             return 'asks for something that is gone (' || v_message || '): ' || p_texts[v_index];
         end;
-        if v_true is not true then
-            return null;
-        end if;
     end loop;
     return null;
 end
@@ -1838,9 +1835,10 @@ begin
         perform set_config('migace.lock_since', (clock_timestamp() - v_within::interval)::text, false), set_config('migace.lock_said', '', false);
     end if;
     v_waited := clock_timestamp() - current_setting('migace.lock_since')::timestamptz;
-    -- Said after the first second, and then as often as lock_report says: a portion gives way many times in a second.
+    -- Said with the first try of a step, whose pause is long, and then as often as lock_report says. A portion gives way
+    -- many times in a second, and says so once it has waited for a second.
     if current_setting('migace.lock_said') = '' then
-        if v_waited >= interval '1 second' then
+        if p_within is null or v_waited >= interval '1 second' then
             perform set_config('migace.lock_said', clock_timestamp()::text, false);
             raise notice '%: waiting for a lock. Held by another session: %. Each try takes at most %; tries: %.', p_label, coalesce(o_detail, 'unknown'),
                 v_within, case when p_attempts = 0 then 'without a limit' else p_attempts::text end;
@@ -2008,38 +2006,20 @@ begin
     raise notice '%, part %: retired, never runs: %', p_snippet, p_part, p_reason || ${inPhaseOfADryRun(ha !== undefined)};
 end
 $migace$`,
-        `create or replace function pg_temp.migace_known(p_uid text, p_snippet text, p_known text[], p_parts text[]) returns void language plpgsql as $migace$
+        `create or replace function pg_temp.migace_known(p_uid text, p_snippet text, p_known text[]) returns void language plpgsql as $migace$
 declare
     v_unknown text[];
-    v_pending text[];
-    v_message text;
 begin
     if current_setting('migace.failed') <> '' or current_setting('migace.mode') = 'install' then
         return;
     end if;
     select array_agg(distinct r.part order by r.part) into v_unknown from ${t('part_run')} r
     where r.snippet_uid = p_uid and r.state = 'done' and r.part <> all(coalesce(p_known, array[]::text[]));
-    if v_unknown is null then
-        return;
-    end if;
-    select array_agg(split_part(part, ' ', 1) order by position) into v_pending from unnest(p_parts) with ordinality as parts (part, position)
-    where not pg_temp.migace_ran(p_uid, string_to_array(part, ' '));
-    if v_pending is null then
+    if v_unknown is not null then
         raise notice '%: the ledger has %, which this script does not know. % removed, or renamed without former-names.', p_snippet,
             case when cardinality(v_unknown) = 1 then 'the part "' || v_unknown[1] || '"' else 'the parts "' || array_to_string(v_unknown, '", "') || '"' end,
             case when cardinality(v_unknown) = 1 then 'It was' else 'They were' end;
-        return;
     end if;
-    -- A part that cannot be placed: if it was renamed, the part that did not run may be the same one and would run twice.
-    v_message := format('%s: the ledger has %s, which this script does not know, and %s did not run. If a part was renamed, give it its old name: former-names: [%s]',
-        p_snippet,
-        case when cardinality(v_unknown) = 1 then 'the part "' || v_unknown[1] || '"' else 'the parts "' || array_to_string(v_unknown, '", "') || '"' end,
-        case when cardinality(v_pending) = 1 then 'the part ' || v_pending[1] else 'the parts ' || array_to_string(v_pending, ', ') end,
-        array_to_string(v_unknown, ', '));
-    -- refusal: a part that cannot be placed
-    perform set_config('migace.failed', v_message, false);
-    perform pg_temp.migace_log('failed', p_snippet, null, null, v_message);
-    raise notice '%: FAILED: %', p_snippet, v_message;
 end
 $migace$`,
         `create or replace function pg_temp.migace_snippet(p_uid text, p_name text, p_parts text[], p_retired text) returns void language plpgsql as $migace$

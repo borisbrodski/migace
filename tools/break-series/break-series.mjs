@@ -39,7 +39,6 @@ export const BREAKS = [
     // M4.5
     ['a part is looked up by its present name only', "and r.part = any(p_names) and r.state = 'done' and r.step = r.steps);", "and r.part = p_names[1] and r.state = 'done' and r.step = r.steps);"],
     ['a done step is looked up by its present name only', "r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)", "r.part = p_part and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)"],
-    ['a part that cannot be placed never stops the run', '    if v_pending is null then', '    if true then'],
     // M4.6
     ['a schema with objects and no ledger is installed over', "        if v_objects is not null then\n            -- refusal: a schema with objects and no ledger\n            perform set_config('migace.failed', format('This schema has objects", "        if false then\n            -- refusal: a schema with objects and no ledger\n            perform set_config('migace.failed', format('This schema has objects"],
     ['a missing extension does not stop the run', '    if v_missing is not null then', '    if false then'],

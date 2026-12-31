@@ -1,0 +1,59 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts test/script/last-run-outside-a-part.test.ts test/releases/guard.test.ts && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/a-short-try-on-server test/server/a-part-under-another-name-on-server",
+    "breaks": [
+        {
+            "name": "limits: a try takes five seconds",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    lock_timeout: '500ms',",
+            "replacement": "    lock_timeout: '5s',"
+        },
+        {
+            "name": "limits: a step says that it waits after its first pause",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if p_within is null or v_waited >= interval '1 second' then",
+            "replacement": "        if v_waited >= interval '1 second' then"
+        },
+        {
+            "name": "known: a part that the script does not know is not named",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_unknown is not null then\n        raise notice '%: the ledger has %, which this script does not know.",
+            "replacement": "    if false then\n        raise notice '%: the ledger has %, which this script does not know."
+        },
+        {
+            "name": "known: a part of another state counts as unknown",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where r.snippet_uid = p_uid and r.state = 'done' and r.part <> all(coalesce(p_known, array[]::text[]));",
+            "replacement": "where r.snippet_uid = p_uid and r.part <> all(coalesce(p_known, array[]::text[]));"
+        },
+        {
+            "name": "guard: a part that is added never names the missing one",
+            "file": "migql/src/releases/guard.ts",
+            "text": "findings.map(each => (each.kind === 'added' ? { ...each, counterparts: missing } : each.kind === 'missing' ? { ...each, counterparts: added } : each));",
+            "replacement": "findings.map(each => (each.kind === 'missing' ? { ...each, counterparts: added } : each));"
+        },
+        {
+            "name": "guard: a part that is missing never names the added one",
+            "file": "migql/src/releases/guard.ts",
+            "text": "findings.map(each => (each.kind === 'added' ? { ...each, counterparts: missing } : each.kind === 'missing' ? { ...each, counterparts: added } : each));",
+            "replacement": "findings.map(each => (each.kind === 'added' ? { ...each, counterparts: missing } : each));"
+        },
+        {
+            "name": "guard: a part that is only missing names parts too",
+            "file": "migql/src/releases/guard.ts",
+            "text": "    return added.length === 0 || missing.length === 0 ? findings\n",
+            "replacement": "    return false ? findings\n"
+        },
+        {
+            "name": "guard: the sentence about a new part is not said",
+            "file": "migql/src/releases/guard.ts",
+            "text": "    return `${what} ${wayOut}${many}${asNew}`;",
+            "replacement": "    return `${what} ${wayOut}${many}`;"
+        },
+        {
+            "name": "guard: the hint of former-names stays beside the new sentence",
+            "file": "migql/src/releases/guard.ts",
+            "text": "finding.counterparts ? '' : ' A part that got another name keeps the old one in \"former-names\".'",
+            "replacement": "' A part that got another name keeps the old one in \"former-names\".'"
+        }
+    ]
+}

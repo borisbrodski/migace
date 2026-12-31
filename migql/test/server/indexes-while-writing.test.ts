@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { fingerprintOf, LIMITS } from '@openbrod/migace-postgresql';
+import { fingerprintOf } from '@openbrod/migace-postgresql';
 import { emptyLedgerScript, scriptWith } from '../script/support.js';
 import { useServer } from './support.js';
 import { happensWithin } from '../../../tools/testing/time.js';
@@ -34,8 +34,12 @@ const WITHOUT_A_KEY = ['create unique index ux_shop_book_id on shop_book (id)', 
 /** M7.21-AC-19: an index in the SQL of the database, written without "concurrently": it is sent as written. */
 const NATIVE_INDEX = { ...BEFORE, '20260302-0900-a': ['parts:', '  - index:', '      native:', '        postgresql: create index ix_shop_book_native on shop_book (lower(note))'] };
 
-/** In seconds: `5s` as a number of milliseconds. */
-const LOCK_LIMIT = Number.parseFloat(LIMITS.lock_timeout) * 1000;
+/**
+ * What a write of the application may wait for a lock while these steps work, in milliseconds. It was the limit of one
+ * try of a run until question 175 made a try half a second. A write waits here behind the work of a step, a catalog
+ * change or a portion of a copy, and not behind a try that waits: the bound of these tests stays what it was.
+ */
+const LOCK_LIMIT = 5000;
 
 /** A database with the table, finished at the release before the upgrade, and the script of the upgrade. */
 async function shopWith(rows: number, snippets: Record<string, string[]> = RENAME, more: string[] = []): Promise<{ database: string, upgrade: string }> {
