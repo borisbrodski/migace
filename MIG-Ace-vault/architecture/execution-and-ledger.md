@@ -67,7 +67,7 @@ Parameters of a run. Their names are provisional. **[direction]**
 |---|---|---|
 | `migace.schema` | The schema of the migration. | the current schema of the session |
 | `migace.extra_schemas` | Further schemas that the run sees, separated by commas, for example the schema of an extension. They come after the schema of the migration in the search path. | none |
-| `migace.lock_timeout` | How long one wait for a lock may take. | `5s` |
+| `migace.lock_timeout` | How long one wait for a lock may take. | `500ms` (decided on 31 December 2026, question 175; `5s` before) |
 | `migace.lock_attempts` | How often a step is tried when it got no lock, before the run gives up. | `0`, no limit (since M7.19) |
 | `migace.lock_pause` | The pause between two attempts. | `5s` |
 | `migace.lock_report` | How often a step that waits for a lock says so. | `1min` |
