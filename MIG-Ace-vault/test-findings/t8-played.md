@@ -41,7 +41,7 @@
 
 Seed 2116 broke at its first try, with 0c224df: that was the new way to the defect above. The numbers are from after the model learned it.
 
-Seed 7118 broke at first as well: my model took a release for the newer one that names the same fingerprint in its list. Seed 7116 broke at the second defect. The numbers are from after both.
+Seed 7118 broke at first as well: my model did not know the script of 2.1.0 again, whose JSON file names no release, because in this tree it is the one from before `mig release`. Seed 7116 broke at the second defect. The numbers are from after both.
 
 **A primary that is replaced** (`--replica yes`, `tests/field/tree/two-servers.mjs`): the server has a streaming replica, and a run can end because the primary dies and the replica takes over behind the same address, as Patroni does it. The replica is asynchronous. In a third of the cases it has everything, in a third it gets nothing more once the run has begun, and in a third nothing of the run at all, also when the run had already said that it was done. What the walk asks afterwards is the same as after a crash: the releases that may run do run, no value from before the run is lost, and the same command brings the upgrade to its end. In the first 25 walks the primary was replaced 19 times, and 385 kB of its log were lost with it.
 
