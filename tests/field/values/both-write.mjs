@@ -47,7 +47,7 @@ function project(each, folder) {
         write(`migrations/2027010${day}-0900-change-${day}.migql.yaml`, `migration: 2027010${day}-0900-change-${day}\nuid: 01KE200000000000000000000${day}\ndoc: The change of this case\n\nparts:\n${step.parts.replace(/^\n+|\s+$/g, '')}\n${step.testdata ? `\ntestdata:\n${step.testdata.replace(/^\n+|\s+$/g, '')}\n` : ''}`);
     };
     change(each, 1);
-    if (each.then) { must('test'); must('release', '1.1.0', '--ha-relevant'); change(each.then, 2); }
+    if (each.then) { must('release', '1.1.0', '--ha-relevant'); change(each.then, 2); }
     const test = mig('test');
     const compiled = mig('compile', '--output', path.join(folder, 'new.sql'));
     return { proven: /^Proven/m.test(test.out), test: test.out, warnings: test.out.split('\n').filter(line => /warning/i.test(line)), compiled };
@@ -63,7 +63,7 @@ function play(each) {
         if (built.compiled.code !== 0) { record.why = firstError(built.compiled.out); return record; }
         const database = each.name.replaceAll('-', '_');
         shell(ENGINE, ['exec', `migace-pg-${NAME}`, 'createdb', '-U', 'postgres', database]);
-        const run = (command, script, ...more) => shell(process.env.RUNNER, [command, '--yes', ...more, '--url', pg('url', NAME, database), '--user', 'postgres', path.join(folder, script)]);
+        const run = (command, script, ...more) => shell(process.env.RUNNER, [command, ...(command === 'check' ? [] : ['--yes']), ...more, '--url', pg('url', NAME, database), '--user', 'postgres', path.join(folder, script)]);
         const installed = run('migrate', 'old.sql', '--install');
         if (installed.code !== 0) { throw new Error(`install: ${firstError(installed.out)}`); }
         const seeded = sql(database, each.seed); if (seeded.code !== 0) { throw new Error(`seed: ${firstError(seeded.out)}`); }
@@ -80,7 +80,13 @@ function play(each) {
             if (got !== want) { record.wrong.push(`between the phases the ${who} version reads "${got}", and "${want}" was written`); }
         }
         const finish = run('finish', 'new.sql');
-        if (finish.code !== 0) { record.finish = firstError(finish.out); return record; }
+        if (finish.code !== 0) {
+            // What the host has then: does the new release start, and does finish go through once the rows are repaired?
+            record.finish = firstError(finish.out);
+            record.after = `check of the new release: ${firstError(run('check', 'new.sql').out)}`;
+            if (each.repair) { sql(database, each.repair); const again = run('finish', 'new.sql'); record.after += `; after a repair by hand finish ends with ${again.code}`; }
+            return record;
+        }
         const answer = sql(database, each.ask);
         if (answer.code !== 0) { throw new Error(`ask: ${firstError(answer.out)}`); }
         const got = answer.out.trim().split('\n'); const want = each.expect;
@@ -97,7 +103,7 @@ try {
         const r = play(each);
         const bad = r.broken ? 'TOOL  ' : r.proven && (r.start || r.finish || r.refused.length || r.wrong.length) ? 'FOUND ' : r.proven ? 'ok    ' : 'not proven';
         console.log(`${bad} ${r.name}: PostgreSQL ${VERSION}, ${r.proven ? 'Proven' : 'Not proven'}${r.counted ? `, ${r.right} of ${r.counted} rows right` : ''}`);
-        for (const [key, value] of Object.entries({ broken: r.broken, why: r.why, start: r.start, finish: r.finish })) { if (value) { console.log(`         ${key}: ${value}`); } }
+        for (const [key, value] of Object.entries({ broken: r.broken, why: r.why, start: r.start, finish: r.finish, after: r.after })) { if (value) { console.log(`         ${key}: ${value}`); } }
         for (const line of [...r.refused.map(each => `refused, ${each}`), ...r.wrong.map(each => `value: ${each}`), ...(r.warnings ?? [])]) { console.log(`         ${line}`); }
         if (process.env.RESULTS) { fs.appendFileSync(process.env.RESULTS, `${JSON.stringify({ postgresql: VERSION, ...r })}\n`); }
     }

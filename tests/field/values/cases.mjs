@@ -129,4 +129,38 @@ create trigger carry_ship_by_update after update of ship_by on orders for each r
       parts: "  - fill-level:\n      do: update customer set level = 'BRONZE' where level is null\n  - level-mandatory:\n      phase: finish\n      column-set-not-null: { table: customer, column: level }\n",
       seed: "insert into customer (id, level) values (1, 'GOLD'), (2, null);", old: ['insert into customer (id, level) values (11, null)'], young: [],
       ask: "select id || ' ' || coalesce(level, 'null') from customer order by id", expect: ['1 GOLD', '2 BRONZE', '11 BRONZE'] },
+    // A table goes, and its column comes back into the other one: the join of "Moving columns".
+    { name: 'join', before: orders('note varchar(20)') + shipment, after: orders('note varchar(20)', 'ship_by date'),
+      testdata: '  - table: orders\n    fill: all\n  - table: orders\n    fill: required\n',
+      parts: '  - add-ship-by:\n      do: alter table orders add column ship_by date\n  - copy-ship-by:\n      do: update orders set ship_by = (select o.ship_by from shipment o where o.order_id = orders.id)\n  - drop-shipment:\n      phase: finish\n      do: drop table shipment\n',
+      seed: "insert into orders (id) values (1), (2), (3), (4); insert into shipment (order_id, ship_by) values (1, '2027-01-01'), (2, '2027-01-01'), (3, '2027-01-01');",
+      old: ["update shipment set ship_by = '2027-02-02' where order_id = 1", "insert into shipment (order_id, ship_by) values (4, '2027-02-02')", 'delete from shipment where order_id = 3'], young: ["update orders set ship_by = '2027-03-03' where id = 2"],
+      ask: "select id || ' ' || coalesce(ship_by::text, 'null') from orders order by id", expect: ['1 2027-02-02', '2 2027-03-03', '3 null', '4 2027-02-02'] },
+    // The type changes in place: wider, and to another kind.
+    { name: 'type-wider-in-place', before: table('email varchar(20)'), after: table('email varchar(100)'), testdata: rows, parts: '  - widen:\n      do: alter table customer alter column email type varchar(100)\n',
+      seed: "insert into customer (id, email) values (1, 'a'), (2, 'a');", old: ["update customer set email = 'b' where id = 1"], young: ["update customer set email = repeat('x', 60) where id = 2"],
+      ask: "select id || ' ' || email from customer order by id", expect: ['1 b', `2 ${'x'.repeat(60)}`] },
+    { name: 'type-integer-to-bigint-in-place', before: table('email integer'), after: table('email bigint'), testdata: rows, parts: '  - widen:\n      do: alter table customer alter column email type bigint\n',
+      seed: 'insert into customer (id, email) values (1, 1), (2, 1);', old: ['update customer set email = 2 where id = 1'], young: ['update customer set email = 5000000000 where id = 2'], ask, expect: ['1 2', '2 5000000000'] },
+    // A constant of an enum gets another name: the rows are changed in start, the check goes from one list to the other.
+    { name: 'enum-constant-renamed', repair: "update customer set email = 'PREMIUM' where email = 'GOLD'", before: table("email varchar(20) constraint customer_email_check check (email <> 'PREMIUM')"), after: table("email varchar(20) constraint customer_email_check check (email <> 'GOLD')"), testdata: rows,
+      parts: "  - drop-check:\n      do: alter table customer drop constraint customer_email_check\n  - convert:\n      do: update customer set email = 'PREMIUM' where email = 'GOLD'\n  - new-check:\n      phase: finish\n      constraint-add-check:\n        name: customer_email_check\n        table: customer\n        check: email <> 'GOLD'\n",
+      seed: "insert into customer (id, email) values (1, 'GOLD'), (2, 'SILVER');", old: ["update customer set email = 'GOLD' where id = 2", "insert into customer (id, email) values (11, 'GOLD')"], young: ["insert into customer (id, email) values (12, 'PREMIUM')"], ask, expect: ['1 PREMIUM', '2 PREMIUM', '11 PREMIUM', '12 PREMIUM'] },
+    { name: 'enum-constant-renamed-converted-again', before: table("email varchar(20) constraint customer_email_check check (email <> 'PREMIUM')"), after: table("email varchar(20) constraint customer_email_check check (email <> 'GOLD')"), testdata: rows,
+      parts: "  - drop-check:\n      do: alter table customer drop constraint customer_email_check\n  - convert:\n      do: update customer set email = 'PREMIUM' where email = 'GOLD'\n  - convert-again:\n      phase: finish\n      do: update customer set email = 'PREMIUM' where email = 'GOLD'\n  - new-check:\n      phase: finish\n      constraint-add-check:\n        name: customer_email_check\n        table: customer\n        check: email <> 'GOLD'\n",
+      seed: "insert into customer (id, email) values (1, 'GOLD'), (2, 'SILVER');", old: ["update customer set email = 'GOLD' where id = 2", "insert into customer (id, email) values (11, 'GOLD')"], young: ["insert into customer (id, email) values (12, 'PREMIUM')"], ask, expect: ['1 PREMIUM', '2 PREMIUM', '11 PREMIUM', '12 PREMIUM'] },
+    // A repair of the values in portions, in start. The old version goes on writing them the old way.
+    { name: 'values-made-uniform-in-batches', before: table('email varchar(100)'), after: table('email varchar(100)'), testdata: '',
+      parts: "  - lower-email:\n      batch: 20000 by id\n      do: update customer set email = lower(email) where email <> lower(email)\n",
+      seed: "insert into customer (id, email) values (1, 'Anna'), (2, 'Bert');", old: ["update customer set email = 'Bert' where id = 2", "insert into customer (id, email) values (11, 'Carl')"], young: [], ask, expect: ['1 anna', '2 bert', '11 carl'] },
+    // A rename, and the next release changes something about the new column. The database takes both at once.
+    { name: 'rename-then-mandatory', before: table('mail varchar(100)'), after: table('email varchar(100)'), testdata: rows,
+      parts: '  - rename-mail:\n      column-rename: { table: customer, from: mail, to: email }\n      new-column:\n        - alter table customer add column email varchar(100)\n',
+      then: { after: table('email varchar(100) not null'), testdata: rows, parts: "  - fill:\n      do: update customer set email = 'none' where email is null\n  - mandatory:\n      phase: finish\n      column-set-not-null: { table: customer, column: email }\n" },
+      seed: "insert into customer (id, mail) values (1, 'a'), (2, null);", old: ["update customer set mail = 'b' where id = 1", "insert into customer (id, mail) values (11, 'b')"], young: ["insert into customer (id, email) values (12, 'b')"], ask, expect: ['1 b', '2 none', '11 b', '12 b'] },
+    { name: 'rename-then-drop', before: orders('note varchar(20)', 'due date'), after: orders('note varchar(20)', 'ship_by date'), testdata: '  - table: orders\n    fill: all\n  - table: orders\n    fill: required\n',
+      parts: '  - rename-due:\n      column-rename: { table: orders, from: due, to: ship_by }\n      new-column:\n        - alter table orders add column ship_by date\n',
+      then: { after: orders('note varchar(20)'), testdata: '  - table: orders\n    fill: all\n', parts: '  - drop-ship-by:\n      do: alter table orders drop column ship_by\n' },
+      seed: "insert into orders (id, due) values (1, '2027-01-01');", old: ["update orders set due = '2027-02-02' where id = 1", "insert into orders (id, due) values (11, '2027-02-02')"], young: ['insert into orders (id) values (12)'],
+      reads: [['old', "select string_agg(due::text, ' ' order by id) from orders where id in (1, 11)", '2027-02-02 2027-02-02']], ask: 'select id::text from orders order by id', expect: ['1', '11', '12'] },
 ];

@@ -209,6 +209,11 @@ To play it again: `node tests/field/tree/build-tree.mjs <folder>`, then `RELEASE
 | [a rename, and a value that is equal and not the same](2026-12-31-rename-does-not-carry-a-value-that-is-equal.md) | Proven | **lost** |
 | [the split](2026-12-31-split-in-one-rolling-upgrade-loses-values.md) | Proven | **lost**; with a second copy, those of the new version |
 | the split, and the new version writes both places | Proven | all right |
+| the join, copied in `start` | Proven | **lost**, and a deleted value comes back; the cause is that of the split |
+| [a new check in `finish`, the rows converted in `start`](2026-12-31-finish-stops-at-a-check-that-old-rows-break.md) | Proven | **`finish` stops**; converted once more in `finish`: all right |
+| values made uniform in `start` with `batch` | Proven | what the old version writes afterwards is not uniform; the page on `batch` says so |
+| a rename, and the next release drops the column; both taken at once | Proven | all right |
+| a type that gets wider in place | **refused** (question 176) | all right in the play |
 | [a new table that refers to an old one](2026-12-31-new-table-stops-the-deletes-of-the-old-version.md) | Proven | the old version cannot delete |
 
-Not played: a type that changes in place, a join, `batch`, enums, and writes that arrive while `start` still runs.
+Not played here: writes that arrive while `start` still runs. The plays of T3 have them for the rename, and not for the copies of an author.
