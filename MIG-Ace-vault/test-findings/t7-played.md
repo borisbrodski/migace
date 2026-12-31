@@ -12,6 +12,7 @@
 - **M7.31 does what this spec asks.** 1.3.0 to 3.0.0, which lacks the correction: "This database has run the snippet 20260302-0900-discount, which this script does not have", with both releases by name. An older release: "which is older", and no way back. With the product before M7.31, the same moves were refused with a list of fingerprints and no snippet.
 - **What cost work was the tree, not the upgrades.** Twelve times the proof or a `todo` needed a hand; four findings came out of it (below).
 - **Again with part one of M7.28** (product as of c0b5d4a, the tree built anew with it, up to 3.4.0): 45 installations, 107 upgrades and 15 refusals; 49,480 requests, 0 failed; 63,710 values read by the other release; the longest start 395 ms, the longest finish 405 ms. The same one check of `stays-between` does not hold. Two moves on PostgreSQL 16 were slow, with 99 of 100 requests of one release within 120 and 78 ms where 5 to 8 are usual; other plays of mine used the computer then. Played again, three and two times, they were as fast as the rest.
+- **Again with M7.30 and part two of M7.28** (product as of e4461cf, the tree built anew): the same 45 installations, 107 upgrades and 15 refusals; 49,597 requests, 0 failed; 63,756 values read by the other release. Only the known check of `stays-between` does not hold.
 
 What this does not show: the tables are small (60 to 1,500 rows each, plus what the clients write), and the load is 40 to 80 requests a second for each release. A part that takes minutes on a large table is the business of T3.
 

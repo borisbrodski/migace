@@ -24,6 +24,10 @@
 | 18 | 2218 | 60 | 661 | c0b5d4a | all hold |
 | 15 | 2115 | 60 | 698 | c0b5d4a | all hold |
 | 15 | 2215 | 60 | 719 | c0b5d4a | all hold |
+| 15 | 3115 | 60 | 786 | e4461cf | all hold |
+| 16 | 3116 | 60 | 627 | e4461cf | all hold |
+| 17 | 3117 | 60 | 695 | e4461cf | all hold |
+| 18 | 3118 | 60 | 664 | e4461cf | all hold |
 
 Seed 2116 broke at its first try, with 0c224df: that was the new way to the defect above. The numbers are from after the model learned it.
 
@@ -53,8 +57,10 @@ Seed 2116 broke at its first try, with 0c224df: that was the new way to the defe
 
 One changed row in the ledger of `psql` was noticed.
 
+Again on PostgreSQL 17 with the product as of e4461cf: the same 110 of 110, and the same 16 ways to 3.4.0 without a dry run.
+
 ## Five at once
 
-`tests/field/search/all-at-once.mjs 40 5`: five programs, runner and `psql` mixed, run the same phase on one database at the same moment. 40 plays with 62 phases, on PostgreSQL 18; 4 times one program was killed with `kill -9`, 2 times the server ended the session that worked. **Every other program ended well, no step of a part was done twice, and the schema and the rows were those of one quiet run: 40 of 40.** Thirteen more interruptions came when the program had ended already. Forty more on PostgreSQL 16, with `40 9` and interruptions that wait until a part runs: 69 phases, 10 programs killed and 9 sessions ended, and the same result, 40 of 40. The bookshop had only the rows of its install here.
+`tests/field/search/all-at-once.mjs 40 5`: five programs, runner and `psql` mixed, run the same phase on one database at the same moment. 40 plays with 62 phases, on PostgreSQL 18; 4 times one program was killed with `kill -9`, 2 times the server ended the session that worked. **Every other program ended well, no step of a part was done twice, and the schema and the rows were those of one quiet run: 40 of 40.** Thirteen more interruptions came when the program had ended already. Forty more on PostgreSQL 16, with `40 9` and interruptions that wait until a part runs: 69 phases, 10 programs killed and 9 sessions ended, and the same result, 40 of 40. Forty more on PostgreSQL 17 with the product as of e4461cf, `40 77`: 25 phases with an interruption, 40 of 40. The bookshop had only the rows of its install here.
 
 To play the walks again: `RELEASES=<tree>/releases RUNNER=<the staged runner> node tests/field/tree/walks.mjs --seed 2116 --walks 60 --steps 25 --postgresql 16`.
