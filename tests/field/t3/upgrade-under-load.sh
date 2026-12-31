@@ -17,6 +17,10 @@
 #   scale-up     the deployment is scaled to five two seconds after start began
 #   early-finish finish is called while old pods run
 #   migrator     a report holds "book" for 25 s, so that start waits; the pod whose run waits there is killed
+#   network      a report holds "book" for 20 s, so that start waits; four seconds after start began, the database is cut
+#                off from everybody for 30 s (CUT_S): nothing is closed, the packets are lost
+#   node         a report holds "book" for 20 s; the node, the only one, is restarted while start waits. helm loses the
+#                cluster and is called again. The requests of that time are lost with the node
 #   finish-killed  the pod of finish is killed as soon as it is there
 #   finish-twice   two Jobs of finish at the same moment
 #   rollback       after start the deployment goes back to 1.3.0, and then again to 1.4.0
@@ -33,6 +37,7 @@ case "$VARIANT" in
     grown) IDS=books=50000,customers=100000,orders=250000,order-items=1000000,reviews=200000 ;;
     *) echo "small or grown, not $VARIANT" >&2; exit 2 ;;
 esac
+CLUSTER_NODE="${CLUSTER:-migace}-control-plane"
 LAUNCHER='["java","-cp","/app/bookshop.jar","-Dloader.main=org.openbrod.migace.Main","org.springframework.boot.loader.launch.PropertiesLauncher"]'
 URL='jdbc:postgresql://postgresql:5432/bookshop'
 
@@ -95,16 +100,16 @@ ended() { # pod or job, name: waits for its end, keeps its log, fails when it fa
 event_before() { # what is there before start begins
     local do
     case "${EVENT:-}" in
-        report|migrator) do='select count(*) from book' ;;
+        report|migrator|network|node) do='select count(*) from book' ;;
         open-write) do='update book set title = title where id = 1' ;;
         *) return 0 ;;
     esac
-    [ "$EVENT" = migrator ] && EVENT_S="${EVENT_S:-25}"
+    case "$EVENT" in migrator) EVENT_S="${EVENT_S:-25}" ;; network|node) EVENT_S="${EVENT_S:-20}" ;; esac
     db -c '\timing on' -c "begin" -c "$do" -c "select pg_sleep(${EVENT_S:-45})" -c commit > "$OUT/event.log" 2>&1 &
     sleep 2; mark event
 }
 event_during() {
-    case "${EVENT:-}" in database|old-pod|scale-up|early-finish|migrator) ;; *) return 0 ;; esac
+    case "${EVENT:-}" in database|old-pod|scale-up|early-finish|migrator|network|node) ;; *) return 0 ;; esac
     (   sleep 2; mark event
         case "$EVENT" in
             database) k exec deploy/postgresql -- sh -c 'kill -QUIT 1' ;;
@@ -118,6 +123,14 @@ event_during() {
                 echo "$(date +%T) the run that waits for the table has the address ${ip:-none}"
                 k get pods -o json | jq -r '.items[] | select(.status.podIP == $ip) | .metadata.name' --arg ip "${ip:-none}" | while read -r pod; do
                     echo "killed: $pod"; k logs "$pod" --all-containers --tail=5 </dev/null 2>&1 | cut -c1-400 || true; k delete pod "$pod" --force --grace-period=0 </dev/null; done ;;
+            network|node)
+                for _ in $(seq 1 100); do [ "$(db -Atc "select count(*) from pg_locks l join pg_stat_activity a using (pid) where l.locktype = 'advisory' and l.granted and a.wait_event_type = 'Lock'")" = 1 ] && break; sleep 0.1; done
+                echo "$(date +%T.%N) start waits for the table; what it did: $(db -Atc "select string_agg(part || ' ' || state, ', ') from mig_part_run where run_id = (select max(id) from mig_run)")"
+                if [ "$EVENT" = network ]; then
+                    link="$(podman exec "$CLUSTER_NODE" ip route get "$(k get pod -l app=postgresql -o 'jsonpath={.items[0].status.podIP}')" | grep -oE 'dev [^ ]+' | cut -d' ' -f2)"
+                    podman exec "$CLUSTER_NODE" tc qdisc add dev "$link" root netem loss 100% && echo "$(date +%T.%N) cut: $link"; mark cut
+                    sleep "${CUT_S:-30}"; podman exec "$CLUSTER_NODE" tc qdisc del dev "$link" root && echo "$(date +%T.%N) back"; mark cut_over
+                else mark cut; podman restart -t 1 "$CLUSTER_NODE"; echo "$(date +%T.%N) the node runs again"; mark cut_over; fi ;;
             scale-up) k scale deployment/bookshop --replicas=5 ;;
             early-finish) k create job finish-early --from=cronjob/bookshop-migace-finish; ended job finish-early ;;
         esac ) > "$OUT/event-during.log" 2>&1 &
@@ -199,7 +212,7 @@ apiVersion: v1
 kind: Pod
 metadata: { name: load }
 spec:
-  restartPolicy: Never
+  restartPolicy: OnFailure
   securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
   containers:
     - name: load
@@ -209,7 +222,7 @@ spec:
       command: ["sh", "-c"]
       args:
         - |
-          node /load/load.mjs --url http://bookshop --rate $RATE --seconds 7200 --record /tmp/record --seed 200 --ids $IDS > /tmp/said 2>&1 &
+          node /load/load.mjs --url http://bookshop --rate $RATE --seconds 7200 --record /tmp/record-\$(date +%s) --seed 200 --ids $IDS > /tmp/said 2>&1 &
           p=\$!
           while [ ! -f /tmp/stop ] && kill -0 \$p; do sleep 0.5; done
           kill -TERM \$p; wait \$p; touch /tmp/done; sleep 900
@@ -231,6 +244,10 @@ if [ "$WAY" = manual ]; then
 elif [ "$WAY-${EVENT:-}" = job-migrator ]; then
     # The Job is not started again by itself: the page says to run helm upgrade again.
     if deploy 1.4.0 --wait --timeout 10m; then echo "helm upgrade went through at once"; else echo "helm: $(tail -3 "$OUT/helm.log" | tr '\n' ' ')"; deploy 1.4.0 --wait --timeout 10m; echo "the second helm upgrade went through"; fi
+elif [ "${EVENT:-}" = node ]; then
+    deploy 1.4.0 --wait --timeout 10m && echo "helm upgrade went through at once" || echo "helm: $(tail -2 "$OUT/helm.log" | tr '\n' ' ' | cut -c1-300)"
+    for _ in $(seq 1 240); do kubectl get --raw /readyz >/dev/null 2>&1 && k get pods >/dev/null 2>&1 && break; sleep 1; done; mark node_back
+    for n in 1 2 3 4 5 6; do deploy 1.4.0 --wait --timeout 3m && echo "helm upgrade number $((n + 1)) went through" && break || { echo "helm again: $(tail -1 "$OUT/helm.log" | cut -c1-300)"; sleep 10; }; done
 else deploy 1.4.0 --wait --timeout 10m; fi
 mark rolled_out
 # helm says done when the new pods are ready; an old one still waits in its preStop.
@@ -264,7 +281,7 @@ sleep "${AFTER:-40}"; mark end
 
 k exec load -- touch /tmp/stop
 for _ in $(seq 1 80); do k exec load -- test -f /tmp/done 2>/dev/null && break; sleep 0.5; done
-k exec load -- cat /tmp/record > "$OUT/record.jsonl"; k exec load -- cat /tmp/said > "$OUT/load.log"
+k exec load -- sh -c 'cat /tmp/record-*' > "$OUT/record.jsonl"; k exec load -- cat /tmp/said > "$OUT/load.log"
 
 {
     echo "restarts: $(k get pods -l app.kubernetes.io/name=bookshop -o 'jsonpath={.items[*].status.containerStatuses[0].restartCount}')"
@@ -272,7 +289,7 @@ k exec load -- cat /tmp/record > "$OUT/record.jsonl"; k exec load -- cat /tmp/sa
         read -r name from to <<< "$window"
         echo "-- $name"; node "$REPO/tests/field/ground/measure.mjs" "$OUT/record.jsonl" --from "$(of "$from")" --to "$(of "$to")" || true
     done
-    for window in "rolled-back back back_done" "forward-again back_done forth_done" "late-rollback late late_done"; do
+    for window in "cut cut cut_over" "after-the-cut cut_over old_gone" "rolled-back back back_done" "forward-again back_done forth_done" "late-rollback late late_done"; do
         read -r name from to <<< "$window"; [ -n "$(of "$from")" ] || continue
         echo "-- $name"; node "$REPO/tests/field/ground/measure.mjs" "$OUT/record.jsonl" --from "$(of "$from")" --to "$(of "$to")" || true
     done

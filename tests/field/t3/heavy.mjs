@@ -9,6 +9,8 @@
 // hundredth, the longest request and the longest stretch without a write that ended well. ">" marks what is beyond a limit
 // of T3: a failed request, a request or a stretch above five seconds. At the end of each upgrade the checks of T7: the
 // values that the applications wrote, the sums of the rows that nobody touched, the schema, and nothing left behind.
+// LONG=<seconds> makes each of the three quiet windows that long, and after each window one line says what could grow: the
+// sessions, the locks, the size of the tables of MIG-Ace, of the database, and the memory of the server.
 // Views and procedures that need more than 100 ms on such tables in quiet are left out of the load, and named.
 import { Server, catalog, leftovers, migrate, run } from '../search/play.mjs';
 import { SPAN, config, difference, lostValues, modelFor, nameIn, said } from '../tree/checks.mjs';
@@ -16,6 +18,7 @@ import { Client } from '../tree/client.mjs';
 import { WRITTEN_BY_PARTS } from '../tree/paths.mjs';
 
 const ROWS = Number(process.argv[2]), path = process.argv.slice(3), RATE = Number(process.env.RATE ?? 60), LONGEST = 5000;
+const LONG = Number(process.env.LONG ?? 0) * 1000;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const server = new Server(Number(process.env.POSTGRESQL ?? 18), `heavy-${process.pid}`), database = 'shop';
 const up = await run(new URL('../ground/pg.sh', import.meta.url).pathname, ['up', server.name, String(server.version)], { env: { PG_MEMORY: '1500m', PG_ARGS: '-c max_connections=100 -c shared_buffers=256MB -c max_wal_size=2GB' } });
@@ -62,6 +65,13 @@ async function quick(model) {
     for (const name of model.procedures.filter(each => each.includes('interval'))) { if (await time(`call ${name.split('(')[0]}(interval '100 years')`) > 100) { slow.push(name.split('(')[0]); } else { procedures.push(name); } }
     return { model: { ...model, views, procedures }, slow };
 }
+async function sizes(when) {
+    if (!LONG) { return; }
+    const [row] = await server.json(database, `select (select count(*) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()) as sessions, (select count(*) from pg_locks l join pg_stat_activity a using (pid) where l.pid <> pg_backend_pid() and a.state <> 'active') as "locks of idle sessions",
+        (select coalesce(sum(pg_total_relation_size(oid)), 0) / 1024 from pg_class where relname ~ '^mig_' and relkind = 'r') as "ledger kB", pg_database_size(current_database()) / 1048576 as "database MB", (select sum(n_live_tup) from pg_stat_user_tables) as rows, (select sum(n_dead_tup) from pg_stat_user_tables) as dead, (select max(age(backend_xmin)) from pg_stat_activity) as "oldest snapshot"`);
+    const memory = (await run('podman', ['stats', '--no-stream', '--format', '{{.MemUsage}}', server.box])).out.trim();
+    console.log(`   ${new Date().toISOString().slice(11, 19)} ${when.padEnd(9)} ${Object.entries(row).map(([key, value]) => `${key} ${value}`).join(', ')}, server ${memory}`);
+}
 const windows = (records, marks) => marks.slice(0, -1).map(([name, from], i) => {
     const to = marks[i + 1][1], mine = records.filter(each => each.start >= from && each.start < to), times = mine.map(each => each.duration).sort((a, b) => a - b);
     const writes = [from, ...records.filter(each => each.kind !== 'read' && each.result === 'ok').map(each => each.start + each.duration).filter(at => at >= from && at < to).sort((a, b) => a - b), to];
@@ -83,17 +93,17 @@ try {
         const old = client(known.model, from, 0); await old.prepare(); old.record = [];
         const last = Number(await server.sql(database, 'select coalesce(max(id), 0) from mig_part_run'));
         const mark = name => marks.push([name, Date.now()]);
-        mark('before'); old.start(); await wait(10_000);
+        mark('before'); old.start(); await wait(LONG || 10_000); await sizes(`${from}`);
         mark('start'); const start = await migrate(server, database, { upgrade: to, phase: 'start', limit: 1_800_000 });
         if (start.code !== 0) { wrong.push(`start ended with ${start.code}: ${said(start.out).slice(-600)}`); }
         let young;
         if (start.code === 0) {
             mark('both'); young = client({ ...newModel, views: Object.fromEntries(Object.entries(newModel.views).filter(([name]) => !known.slow.includes(name))), procedures: known.model.procedures }, to, 1);
-            await young.prepare(); young.record = []; young.start(); await wait(8000); await old.stop();
+            await young.prepare(); young.record = []; young.start(); await wait(LONG || 8000); await sizes('both'); await old.stop();
             wrong.push(...(await lostValues(server, database, old, newModel)).wrong.slice(0, 5));
             mark('finish'); const finish = await migrate(server, database, { upgrade: to, phase: 'finish', limit: 1_800_000 });
             if (finish.code !== 0) { wrong.push(`finish ended with ${finish.code}: ${said(finish.out).slice(-600)}`); }
-            mark('after'); await wait(10_000); await young.stop();
+            mark('after'); await wait(LONG || 10_000); await sizes(`${to}`); await young.stop();
         }
         await old.stop(); mark('');
         console.log(`\n${from} > ${to}${known.slow.length > 0 ? `   (too slow for the load: ${known.slow.join(', ')})` : ''}`);
