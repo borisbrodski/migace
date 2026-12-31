@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # column-gone.sh — a part was left out by a condition on a column, and a later release drops that column. What does the release after it do?
 #
-#   RUNNER=<migace-runner> column-gone.sh [version of PostgreSQL]
+#   [HA=yes] RUNNER=<migace-runner> column-gone.sh [version of PostgreSQL]     HA=yes: rolling upgrades, each release by start and finish
 #
 # 1.1.0 has the part, 1.2.0 drops the column, 1.3.0 adds another. One database takes every release, another goes from 1.0.0 to 1.3.0.
 # Then the part is retired, which is the way out.
@@ -12,14 +12,19 @@ export MIGACE_PASSWORD; MIGACE_PASSWORD="$("$P" password "$NAME")"; mkdir -p "$w
 mig() { node "$MIG" "$@" 2>&1; }
 table() { echo "create table book (id bigint not null, title varchar(200) not null, $1 primary key (id));" > schema/101.sql; }
 snippet() { printf 'migration: %s\nuid: %s\n%sdoc: %s\n\nparts:\n%s\n' "$1" "$2" "${5:-}" "$3" "$4" > "migrations/$1.migql.yaml"; }
-release() { echo "$1: $(mig test | grep -E 'roven|: failed|does not exist' | tail -2 | tr '\n' ' ')"; mig release "$1" >/dev/null; mig compile --output "$work/$1.sql" >/dev/null; }
-run() { echo "  $1, ${2}: $("$RUNNER" migrate --yes "${@:3}" --url "$("$P" url "$NAME" "$1")" --user postgres "$work/$2.sql" 2>&1 | grep -E '^(ERROR|Done|Nothing)' | tail -1 | cut -c1-150)"; }
+release() { echo "$1: $(mig test | grep -E 'roven|: failed|does not exist' | tail -2 | tr '\n' ' ')"; mig release "$1" ${HA:+--ha-relevant} >/dev/null; mig compile --output "$work/$1.sql" >/dev/null; }
+full() { echo "  $1, ${2}: $("$RUNNER" migrate --yes "${@:3}" --url "$("$P" url "$NAME" "$1")" --user postgres "$work/$2.sql" 2>&1 | grep -E '^(ERROR|Done|Nothing)' | tail -1 | cut -c1-150)"; }
+run() {
+    if [ -z "${HA:-}" ] || [ "${3:-}" = --install ]; then full "$@"; return; fi
+    for phase in start finish; do echo "  $1, $2, $phase: $("$RUNNER" $phase --yes --url "$("$P" url "$NAME" "$1")" --user postgres "$work/$2.sql" 2>&1 | grep -E '^(ERROR|Done|Nothing|The database is marked)' | tail -1 | cut -c1-110)"; done
+}
 repair() { snippet 20270101-0900-repair 01KE2000000000000000000001 'Some installations have books with a stock below zero' "  - repair:
       doc: Sets a stock below zero to zero.
 ${1:-}      when: exists (select 1 from book where stock < 0)
       do: update book set stock = 0 where stock < 0"; }
 
-echo 'dialects: [postgresql]' > migace.yaml; table 'stock integer,'; mig baseline 1.0.0 --no-llm >/dev/null; release 1.0.0
+echo 'dialects: [postgresql]' > migace.yaml; table 'stock integer,'; mig baseline 1.0.0 --no-llm >/dev/null
+if [ -n "${HA:-}" ]; then printf 'dialects: [postgresql]\nname: bookshop\nha:\n  enabled: true\n' > migace.yaml; mig release 1.0.0 --ha-relevant >/dev/null; mig ha-baseline 1.0.0 >/dev/null; mig compile --output "$work/1.0.0.sql" >/dev/null; else release 1.0.0; fi
 repair; release 1.1.0
 table ''; snippet 20270102-0900-stock-goes 01KE2000000000000000000002 'Books have no stock any more' '  - drop-stock:
       doc: Drops the column.

@@ -30,7 +30,9 @@ Both end at 1.3.0. The condition has the form of the example on the page *Condit
 | takes every release | part left out | done | **`ERROR: 20270101-0900-repair, part repair: column "stock" does not exist`** |
 | goes from 1.0.0 to 1.3.0 | | | done |
 
-**The customer who follows every release is stopped, and by each release from then on.** Nothing is damaged: the run fails before it changes anything. For `start` in a rolling upgrade the same question is asked.
+**The customer who follows every release is stopped, and by each release from then on.** Nothing is damaged: the part stands before those of the new release, so the run stops before it changes anything.
+
+**With rolling upgrades it costs a downtime.** `start` of 1.3.0 stops with the same error. A repaired release cannot go on by phases then: its `start` is refused with "The upgrade of this database to another release failed and was not repaired", which is as designed, and it takes a full run with the application stopped.
 
 The page says why: "**The next release decides again.** […] it asks every condition of a part that has not run." At 1.2.0 the question comes before the drop and has an answer. At 1.3.0 the column is gone, and the question is an error of PostgreSQL. The database that jumps asks once, before the drop.
 
@@ -54,7 +56,7 @@ So who proves is warned. The words point at another mistake, though: nothing "di
 
 ## How often
 
-Every time: PostgreSQL 15 and 18, twice each.
+Every time: PostgreSQL 15 and 18, twice each, and once with phases on 18.
 
 ## What I think the cause is
 
@@ -64,4 +66,4 @@ Until then, the message of the proof could name the part, the release that dropp
 
 ## The scenario as data
 
-`tests/field/conditions/column-gone.sh [version of PostgreSQL]`
+`tests/field/conditions/column-gone.sh [version of PostgreSQL]`; with `HA=yes` by `start` and `finish`.
