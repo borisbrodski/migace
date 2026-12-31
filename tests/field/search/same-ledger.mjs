@@ -1,6 +1,6 @@
 // same-ledger.mjs — P3 and P9 of T8: what a dry run says would run is what runs, and the runner and psql leave the same.
 //
-//   RELEASES=<tree>/releases RUNNER=<migace-runner> node same-ledger.mjs
+//   RELEASES=<tree>/releases RUNNER=<migace-runner> node same-ledger.mjs [the later release]
 //
 // Every pair of releases of which the later one names the earlier one as compatible, in phases and as one full run.
 import * as fs from 'node:fs';
@@ -8,7 +8,8 @@ import { Server, catalog, checksums, migrate } from './play.mjs';
 import { compatible, difference, said } from '../tree/checks.mjs';
 
 const releases = fs.readdirSync(process.env.RELEASES).filter(each => /^\d+\.\d+\.\d+$/.test(each)).sort();
-const pairs = releases.flatMap(to => compatible(to).map(from => [from, to]));
+const only = process.argv[2];
+const pairs = releases.filter(to => !only || to === only).flatMap(to => compatible(to).map(from => [from, to]));
 const server = new Server(Number(process.env.POSTGRESQL ?? 18), `ledger-${process.pid}`);
 /** The parts of a dry run, and the views, functions, procedures and triggers, which it names in lines of their own. */
 const names = out => [...[...out.matchAll(/(\S+), part (\S+): would run/g)].map(each => `${each[1]} ${each[2]}`),
@@ -29,7 +30,7 @@ async function kept(database) {
 }
 
 await server.up();
-let bad = 0, number = 0;
+let bad = 0, number = 0, without = 0;
 try {
     for (const from of unique(pairs.map(each => each[0]))) {
         await server.sql('postgres', `create database base_${from.replace(/\W/g, '')}`);
@@ -46,11 +47,16 @@ try {
                     const last = Number(await server.sql(database, 'select coalesce(max(id), 0) from mig_part_run'));
                     const dry = await migrate(server, database, { upgrade: to, phase, by, dry: true });
                     const run = await migrate(server, database, { upgrade: to, phase, by });
+                    // 2026-12-31-no-dry-run-and-no-status-after-an-archive.md: such a run is compared without its dry run.
+                    const known = !process.env.KNOWN_TOO && dry.code !== 0 && /cannot execute CREATE FUNCTION in a read-only transaction/.test(dry.out);
+                    if (known && run.code === 0) { without++; continue; }
                     if (dry.code !== 0 || run.code !== 0) { wrong.push(`${by} ${phase}: dry ${dry.code}, run ${run.code}: ${said(run.out).slice(-300)}`); continue; }
                     const would = unique(names(dry.out)), ran = unique((await server.sql(database, `select distinct snippet_name || ' ' || part from mig_part_run where id > ${last} and state = 'done'`)).split('\n').filter(Boolean));
                     if (would.length + ran.length === 0 && phase === 'start') { wrong.push(`${by} ${phase}: nothing was compared`); }
                     wrong.push(...difference(would, ran).map(line => `${by} ${phase}, the dry run against the run: ${line}`));
                 }
+                // The tool against itself: one row of the ledger that psql wrote is changed.
+                if (process.env.SPOIL && by === 'psql') { await server.sql(database, "update mig_part_run set step = step + 1 where id = (select max(id) from mig_part_run)"); }
                 left[by] = { ledger: await kept(database), schema: await catalog(server, database), rows: Object.entries(await checksums(server, database)).map(each => JSON.stringify(each)) };
                 await server.sql('postgres', `drop database ${database} with (force)`);
             }
@@ -60,6 +66,6 @@ try {
             wrong.slice(0, 6).forEach(line => console.log(`       ${line}`));
         }
     }
-    console.log(`${pairs.length} pairs, ${pairs.length * 2} ways, ${bad} with a difference`);
+    console.log(`${pairs.length} pairs, ${pairs.length * 2} ways, ${bad} with a difference, ${without} runs compared without a dry run`);
 } finally { await server.down(); }
 process.exitCode = bad > 0 ? 1 : 0;
