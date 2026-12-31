@@ -37,10 +37,25 @@ One play each. The first plays of `manual` and `job` ended in mistakes of my scr
 
 All seven ended with the schema of a fresh install except for the order of columns, and with nothing left to do. One play each where nothing else is said.
 
+### Again with the product as of c0b5d4a: things that die, and the way back
+
+The same script and load, the images built anew, windows of 12 s before and after. One play each. **In all six no request failed.** At the end of each the schema was that of a fresh install, except for the order of columns, no pod of the application had restarted, and a further run found nothing to do.
+
+| Play | Requests | failed | p99 in the window of the event | Result |
+|---|---|---|---|---|
+| `init-container`: the run waits for a table that a report holds, and its pod is killed | 7,097 | 0 | 3208 ms, by the report | **Passed.** The next pod says that the run before it ended without a word, goes on and ends the phase. |
+| `job`: the same | 7,023 | 0 | 3644 ms, by the report | **Passed.** The Job is not started again by itself, and Helm ends with `BackoffLimitExceeded`; `helm upgrade` again goes on, as `host/kubernetes.md` says. |
+| The pod of `finish` is killed as soon as it runs | 7,022 | 0 | 7 ms | **Passed.** The Job counts as failed, a second one ends the phase. Whether the first had begun its work was not looked at. |
+| Two Jobs of `finish` at the same moment | 5,946 | 0 | 6 ms | **Passed.** One marks the database, the other says "Nothing to do." |
+| Rollback of the deployment after `start`, 10 s of the old release alone, and forward again | 10,803 | 0 | 8 ms | **Passed** |
+| Rollback of the deployment after `finish` | 7,552 | 0 | 7 ms | **Passed.** The old pod does not start; its log names both releases and says that there is no way back. The three new pods go on serving. |
+
+The 99th hundredth of the first two is [the known finding](2026-12-31-start-behind-a-report-stops-the-application.md): the application stands still while `start` waits behind a report.
+
 ## What was left out, and why
 
 - **Ten minutes of load after `finish`:** these windows are shorter than a minute.
-- **The grown variant, other rates, two releases in one go, the heavy changes, the other things that die (the pod that migrates, all new pods, the node, the network), a rollback of the deployment, tight rules, the long load:** next.
+- **The grown variant, other rates, two releases in one go, the heavy changes, the other things that die (the node, the network), tight rules, the long load:** next.
 
 # Rows in portions and transactions with several rows, 31 December 2026
 

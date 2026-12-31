@@ -6,7 +6,7 @@
 
 ## For the owner
 
-- **340 walks with 3,894 steps found one new way to a defect and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
+- **580 walks with 6,602 steps found one new way to a defect and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
 - **The defect:** the old script without phases says "up to date" also after a `start` that failed. It is part of [this finding](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md). The walks now know it and go around it.
 - **After the first `mig archive` no dry run can be made, and `status` says that the upgrade would stop**: [the finding](2026-12-31-no-dry-run-and-no-status-after-an-archive.md). It came out of the comparison below. The walks had met it and only noted the code; now they ask for it.
 - The search was tried against itself: told to forget that defect, it met it and made the walk smaller, down to two steps.
@@ -20,6 +20,10 @@
 | 16 | 2216 | 60 | 728 | c0b5d4a | all hold |
 | 17 | 2117 | 60 | 718 | c0b5d4a | all hold |
 | 17 | 2217 | 60 | 666 | c0b5d4a | all hold |
+| 18 | 2118 | 60 | 630 | c0b5d4a | all hold |
+| 18 | 2218 | 60 | 661 | c0b5d4a | all hold |
+| 15 | 2115 | 60 | 698 | c0b5d4a | all hold |
+| 15 | 2215 | 60 | 719 | c0b5d4a | all hold |
 
 Seed 2116 broke at its first try, with 0c224df: that was the new way to the defect above. The numbers are from after the model learned it.
 
