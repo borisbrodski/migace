@@ -1,6 +1,6 @@
 ---
 type: spec
-status: in work
+status: done
 ---
 
 # M7.30 A migration does not go through a pooler

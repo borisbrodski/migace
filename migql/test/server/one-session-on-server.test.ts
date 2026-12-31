@@ -12,6 +12,7 @@ const SNIPPET = { '20260302-0900-a': ['parts:', '  - first:', '      do: alter t
 const columns = async (database: string) => (await rows(database, "select column_name from information_schema.columns where table_name = 'customer' and column_name like 'seen%' order by 1")).map(row => row.column_name);
 
 // M7.22-AC-03, with two real sessions: what a pooler in transaction mode does to a run, done by the test.
+// M7.30-AC-01: such a run stays `running` in the ledger until its session ends, and the next run records it as `interrupted`.
 describe('A run whose statements go to another session of the server from one part on', () => {
     test('ends before that part with a message in words; the session of the run keeps its lock until it ends, and the next run says that the run before ended without a word and goes on', async () => {
         const database = await bookshop();

@@ -81,3 +81,7 @@ The two sentences stand on four pages, word for word, and a test holds them ther
 
 The first run on the cluster failed at three expectations of the test, none of the product: `psql` ends its answer with a line break, and after the phase `start` of a rolling upgrade the key `fingerprint` still holds the old release; the key `phase` says `started`.
 
+## Done
+
+Question 173 was decided on 31 December: (a), the refusal as it stands, with Pgpool-II counted as direct. AC-03 is built with M7.32-AC-15, see [A question through the pool of the application](2026-12-31-m7-32-a-question-through-the-pool.md); the page *Which address a migration takes* says what `psql` cannot check (AC-04); the `todo` of the cluster test is a test. Run 53017741678 of `b7063b8` is green on Linux, Windows and macOS. The tests on a cluster are no part of the workflow; they passed in the Kubernetes in Docker of this computer on 31 December, six of six.
+

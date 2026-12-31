@@ -85,6 +85,7 @@ export const NOT_BY_A_TEST = {
     'M7.22-AC-06': 'a trial by hand with PgBouncer on a real PostgreSQL: the journal note of M7.22 has the script, the numbers for each mode and size of the pool, and why nothing of it is built',
     'M7.22-AC-10': 'the website page Which address a migration takes, of the path of a host; its blocks of messages are held against the code by tools/website/messages.test.ts',
     'M7.27-AC-04': 'the last section of the journal note of M7.25, which names the file of the finding behind each criterion that is built',
+    'M7.30-AC-02': 'a trial by hand with PgBouncer, PgCat, Odyssey and Pgpool-II: the journal note of M7.30 has the numbers for each, and question 173 the decision that followed',
 };
 
 /** A criterion: `M4.6-AC-24`. A correction that a later spec makes to an earlier milestone has a C before its number: `M7.9-AC-C1`. */

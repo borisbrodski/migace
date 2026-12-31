@@ -27,6 +27,14 @@ describe('A migration does not go through a pooler', () => {
         expect(text).toContain('(/docs/host/which-address/');
     });
 
+    // M7.30-AC-04
+    test('the page of the addresses says what psql cannot check: it does not give a script the number it was told, so a run with psql has the questions of the script and no more', () => {
+        const text = textOf('/docs/host/which-address/');
+
+        expect(text).toContain('`psql` does not look either: it does not give a script the number it was told. A run with `psql` has the questions below and no more.');
+        expect(text).toContain('Pgpool-II is not: it passes the number of the server on.');
+    });
+
     test('the page of the addresses has the reason, what a run checks, and what the chart checks before a pod exists', () => {
         const text = textOf('/docs/host/which-address/');
 
