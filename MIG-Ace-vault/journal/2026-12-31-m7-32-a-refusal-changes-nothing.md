@@ -68,5 +68,13 @@ These six are what is left of AC-02.
 
 Tests: two in `cli/test/release-command.test.ts`. Deliberate breaks: `tools/break-series/breaks/m7-32-the-script-of-a-release.json`, three, all noticed. One entry of `m7-1-release-files.json` followed the shared walk.
 
-**Not built yet:** AC-04, the proof by `mig release` before it ends and the word of `mig compile` about a project that is at its newest release; AC-05, the four cases with the fingerprint before and after, and the sentence on the page of the commands.
+## AC-04 `mig release` proves it before it ends
+
+**The first half is built.** After it has written the release file and taken the reasons out of the snippets, `mig release` builds the script once more from the files as they are now (`fingerprintOfTheProject` in `cli/src/release-command.ts`). Another fingerprint than the one of the release: the release file is removed, the snippets get their text of before, and the command ends with the code 3 and both fingerprints, as a defect of MIG-Ace. A dry run writes nothing and proves nothing. A project that does not build after the release for a reason which the release itself names (rolling upgrades, the first relevant release, and no HA baseline yet) is not stopped: the next command says it.
+
+**The proof found a defect on its first day.** In a project with rolling upgrades, a release without a change has the script of the release before it (M7.17-AC-01). Where such a release is *not* relevant, the build afterwards did not see that the working tree is at its release, because it looked only at the releases of the range, and it wrote a script with another fingerprint, which named the release before as one from which a rolling upgrade may start. `atItsRelease` in `cli/src/ha.ts` looks at every newest release now. A first repair went the wrong way, gave such a release a script of its own, and two tests of M7.17 said so.
+
+Tests: three more in `cli/test/release-command.test.ts`. Deliberate breaks: the same file of breaks, nine in all, all noticed. Two older entries followed the changed lines.
+
+**Not built yet:** the second half of AC-04, the word of `mig compile` about a project in which nothing differs from its newest release file, and the error where snippets and `schema/` are those of the release and the fingerprint is not; AC-05, the four cases with the fingerprint before and after, and the sentence on the page of the commands.
 

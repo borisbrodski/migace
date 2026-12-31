@@ -15,9 +15,28 @@ import { type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 import { ensureSchemas, schemaReference, yamlSchemaLine } from './schemas.js';
 import { version as toolVersion } from './version.js';
 
-/** What a release takes from outside: the day. A test gives its own. */
+/** What a release takes from outside: the day, and the build of the project as it is after the release. A test gives its own. */
 export interface ReleaseSources {
     now(): Date;
+    /** The fingerprint of the script of the project, built from its files as they are now; nothing when it does not build. */
+    scriptAfter?(project: Project, invocation: Invocation): Promise<string | undefined>;
+}
+
+/**
+ * The fingerprint of the script that the project gives as its files are, with the guard of released snippets as the
+ * release has it. Nothing where the project does not build after the release for a reason of its own, which the
+ * release names: a project with rolling upgrades whose first relevant release has no HA baseline yet.
+ */
+export async function fingerprintOfTheProject(project: Project, invocation: Invocation): Promise<string | undefined> {
+    try {
+        const compiled = await compiledOf(project, { ...invocation, environment: { ...invocation.environment, stderr: { write: () => true } as unknown as NodeJS.WriteStream } }, painter(project.color), false, 'error');
+        return compiled ? fingerprintOf(writeScript(compiled.plan)) : undefined;
+    } catch (error) {
+        if (!(error instanceof UsageError)) {
+            throw error;
+        }
+        return undefined;
+    }
 }
 
 /**
@@ -100,14 +119,26 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
                 .map(each => path.join(migrations, each.file));
             const dry = options.has('dry-run');
             if (!dry) {
+                const before = new Map(changed.map(each => [each, fs.readFileSync(each, 'utf8')]));
                 // The release file first: a run that stops after it leaves a project that the guard still passes.
                 writeFile(file, releaseText(project, file, release));
                 for (const each of compiled.loaded.snippets) {
                     const snippetFile = path.join(migrations, each.file);
                     if (changed.includes(snippetFile)) {
-                        const text = fs.readFileSync(snippetFile, 'utf8');
-                        fs.writeFileSync(snippetFile, withoutChanged(text, each.snippet));
+                        fs.writeFileSync(snippetFile, withoutChanged(before.get(snippetFile)!, each.snippet));
                     }
+                }
+                // The script of a release is the script of its commit: what the project builds from the files as they are
+                // now must be the script whose fingerprint the release has. A team that builds what it ships from the tag
+                // would install another script otherwise, which the next release does not know.
+                const after = await (sources.scriptAfter ?? fingerprintOfTheProject)(project, invocation);
+                // A project that does not build now says why at its next command: only another script is a defect of the release.
+                if (after !== undefined && after !== fingerprint) {
+                    fs.rmSync(file);
+                    before.forEach((text, each) => fs.writeFileSync(each, text));
+                    environment.stderr.write(`mig release: the files of the release ${version} give another script than the release recorded: the release has ${fingerprint}, `
+                        + `and the project builds ${after} now. Every file is as it was before. This is a defect of MIG-Ace. Please report it.\n`);
+                    return EXIT.tool;
                 }
             }
             const line = (entry: ReleasedSnippet) => `    ${entry.name}, ${count(entry.parts.size, 'part')}`;

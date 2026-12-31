@@ -634,6 +634,49 @@ describe('mig release and an intended change', () => {
         expect(script).toMatch(/^-- @migace release 1\.0\.1$/m);
     });
 
+    // M7.32-AC-04: mig release builds the script once more from the files that it has just written.
+    test('a release whose files give another script than it recorded stops with every file as before, and names both fingerprints', async () => {
+        const folder = await released();
+        write(folder, STATUS, changedStatus());
+        const files = () => Object.fromEntries(['releases', 'migrations'].flatMap(each => fs.readdirSync(path.join(folder, each)).map(name => [`${each}/${name}`, read(folder, `${each}/${name}`)])));
+        const before = files();
+        const other = `s1:${'0'.repeat(64)}`;
+        // The build after the release gives another script: what a defect of MIG-Ace would look like.
+        const broken = [releaseCommand(PGLITE, { now: () => DAY, scriptAfter: async () => other }), ...COMMANDS.filter(each => each.name !== 'release')];
+
+        const { code, stdout, stderr } = await mig(['release', '1.0.1'], { cwd: folder, commands: broken });
+
+        expect(code).toBe(3);
+        expect(stdout).toBe('');
+        expect(stderr).toMatch(new RegExp(`^mig release: the files of the release 1\\.0\\.1 give another script than the release recorded: the release has s1:[0-9a-f]{64}, and the project builds ${other} now\\. `
+            + 'Every file is as it was before\\. This is a defect of MIG-Ace\\. Please report it\\.\n$'));
+        expect(files()).toEqual(before);
+    });
+
+    // M7.32-AC-04
+    test('a release proves its script with the build of the project as it is after the release, and says nothing when the two agree', async () => {
+        const folder = await released();
+        write(folder, STATUS, changedStatus());
+        const built: string[] = [];
+        const { fingerprintOfTheProject } = await import('../src/release-command.js');
+        const watching = [releaseCommand(PGLITE, { now: () => DAY, scriptAfter: async (project, invocation) => {
+            // The files are written when the proof is made: the snippet has lost its reason, and the release file is there.
+            built.push(read(folder, STATUS).includes('changed:') ? 'the reason is still in the snippet' : 'the reason is gone', fs.existsSync(path.join(folder, 'releases/1.0.1.yaml')) ? 'the file is there' : 'no file');
+            return fingerprintOfTheProject(project, invocation);
+        } }), ...COMMANDS.filter(each => each.name !== 'release')];
+
+        const { code, stderr } = await mig(['release', '1.0.1'], { cwd: folder, commands: watching });
+
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
+        expect(built).toEqual(['the reason is gone', 'the file is there']);
+        // A dry run writes nothing, so it has nothing to prove.
+        built.length = 0;
+        write(folder, STATUS, read(folder, STATUS).replace(`uid: ${STATUS_UID}\n`, `uid: ${STATUS_UID}\nchanged: Once more\n`).replace('where id < 0   ', 'where id < -2'));
+        expect((await mig(['release', '1.0.2', '--dry-run'], { cwd: folder, commands: watching })).code).toBe(0);
+        expect(built).toEqual([]);
+    });
+
     // M7.32-AC-03
     test('a reason that the snippet gives for a change which no release has yet wins over the reason of the release before', async () => {
         const folder = await released();
@@ -801,6 +844,21 @@ describe('mig release in a project with rolling upgrades', () => {
         expect(read(folder, 'releases/1.0.0.yaml')).toContain('\nha-relevant: true\n');
         expect(no.code).toBe(0);
         expect(read(folder, 'releases/1.0.1.yaml')).toContain('\nha-relevant: false\n');
+    });
+
+    // M7.32-AC-04: found by the proof of mig release. A release without a change has the script of the release before
+    // (M7.17-AC-01); behind one that is not relevant, the build did not see that the working tree is at its release.
+    test('a release without a change that is not relevant has the script of the release before, and mig compile gives that script afterwards, with its name', async () => {
+        const folder = ha();
+        await run(['release', '1.0.0', '--ha-relevant'], folder);
+        fs.writeFileSync(path.join(folder, 'migace.yaml'), `${HA}  baseline: 1.0.0\n`);
+        const fingerprintOf = (release: string) => /^fingerprint: (s1:[0-9a-f]{64})$/m.exec(read(folder, `releases/${release}.yaml`))![1];
+
+        expect(await run(['release', '1.0.1', '--not-ha-relevant'], folder)).toMatchObject({ code: 0, stderr: '' });
+
+        expect(fingerprintOf('1.0.1')).toBe(fingerprintOf('1.0.0'));
+        expect(await run(['compile', '--output', 'out/script.sql'], folder)).toMatchObject({ code: 0 });
+        expect(JSON.parse(read(folder, 'out/script.json'))).toMatchObject({ fingerprint: fingerprintOf('1.0.1'), release: '1.0.1' });
     });
 
     // M7.9-AC-01

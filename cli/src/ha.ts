@@ -80,7 +80,8 @@ export function compatibleOf(ha: Ha): string[] {
  */
 export function atItsRelease(plan: Plan, ha: Ha): Plan {
     const built = new Set(ha.files.flatMap(file => file.basedOn));
-    for (const head of ha.range.filter(file => !built.has(file.release))) {
+    // Every newest release, also one that is not relevant: it is outside the range and can still be where the working tree is.
+    for (const head of ha.files.filter(file => !built.has(file.release) && file.fingerprint !== undefined)) {
         const trial = { ...plan, ha: { ...plan.ha!, compatible: plan.ha!.compatible.filter(each => each !== head.fingerprint) } };
         if (fingerprintOf(writeScript(trial)) === head.fingerprint) {
             return trial;

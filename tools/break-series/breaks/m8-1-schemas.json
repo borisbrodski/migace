@@ -310,8 +310,8 @@
     {
       "name": "release: --dry-run writes the schemas",
       "file": "cli/src/release-command.ts",
-      "text": "            if (!dry) {\n                // The release file first:",
-      "replacement": "            releaseText(project, file, release);\n            if (!dry) {\n                // The release file first:",
+      "text": "            if (!dry) {\n                const before = new Map(",
+      "replacement": "            releaseText(project, file, release);\n            if (!dry) {\n                const before = new Map(",
       "command": "cd cli && npx vitest run test/release-command.test.ts"
     },
     {

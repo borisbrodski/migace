@@ -18,6 +18,42 @@
             "file": "migql/src/releases/guard.ts",
             "text": "return this.newest(file => file.changed.get(uid)?.reason)[0];",
             "replacement": "return this.newest(file => [...file.changed.values()][0]?.reason)[0];"
+        },
+        {
+            "name": "proof: mig release does not build the script again",
+            "file": "cli/src/release-command.ts",
+            "text": "if (after !== undefined && after !== fingerprint) {",
+            "replacement": "if (false) {"
+        },
+        {
+            "name": "proof: the release file stays after a failed proof",
+            "file": "cli/src/release-command.ts",
+            "text": "                    fs.rmSync(file);\n",
+            "replacement": ""
+        },
+        {
+            "name": "proof: the snippets stay without their reason after a failed proof",
+            "file": "cli/src/release-command.ts",
+            "text": "                    before.forEach((text, each) => fs.writeFileSync(each, text));\n",
+            "replacement": ""
+        },
+        {
+            "name": "proof: a failed proof ends like a finding of the author",
+            "file": "cli/src/release-command.ts",
+            "text": "Please report it.\\n`);\n                    return EXIT.tool;",
+            "replacement": "Please report it.\\n`);\n                    return EXIT.problem;"
+        },
+        {
+            "name": "proof: a dry run writes and proves",
+            "file": "cli/src/release-command.ts",
+            "text": "            if (!dry) {\n                const before",
+            "replacement": "            if (true) {\n                const before"
+        },
+        {
+            "name": "at its release: a newest release that is not relevant is not looked at",
+            "file": "cli/src/ha.ts",
+            "text": "for (const head of ha.files.filter(file => !built.has(file.release) && file.fingerprint !== undefined)) {",
+            "replacement": "for (const head of ha.range.filter(file => !built.has(file.release))) {"
         }
     ]
 }
