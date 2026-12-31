@@ -39,6 +39,10 @@ Write the table of T6 as you go. Pgpool-II, HAProxy and the others come in a lat
 
 The cluster in Docker, the sample with three replicas, the load of step B, one upgrade between two of your releases, in the way `init-container` only. The numbers of the measure before, during and after.
 
+## A word on your computer (31 December)
+
+Podman is fine wherever a spec says Docker; say in your table which one ran. With PgBouncer at hand, the third point of step C is the one that matters most: two runs through a pooler in transaction mode, many tries, and for every try what the ledger and `pg_locks` of the server itself show. The owner asked whether two migrations can ever run at once; your numbers are the answer.
+
 ## Still waiting
 
 - The nine findings of the last round are with the coder as a spec. Do not test them again until this note says so.
