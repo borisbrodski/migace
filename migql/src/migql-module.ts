@@ -9,6 +9,7 @@ import { MigqlDocumentValidator, ProjectFindings } from './validation/project-fi
 import { MigqlCodeActionProvider } from './lsp/migql-code-action-provider.js';
 import { MigqlCompletionProvider } from './lsp/migql-completion-provider.js';
 import { MigqlDocumentUpdateHandler } from './lsp/migql-document-update-handler.js';
+import { MigqlWorkspaceManager } from './lsp/migql-workspace-manager.js';
 import { MigqlHoverProvider } from './lsp/migql-hover-provider.js';
 import { MigqlLexer } from './lexer/migql-lexer.js';
 import { MigqlValidator, registerValidationChecks } from './validation/migql-validator.js';
@@ -79,6 +80,7 @@ export const MigqlSharedModule: Module<LangiumSharedServices, DeepPartial<Langiu
     },
     workspace: {
         IndexManager: services => new MigqlIndexManager(services),
+        WorkspaceManager: services => new MigqlWorkspaceManager(services),
     },
 };
 

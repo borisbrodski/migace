@@ -2,6 +2,7 @@ import { DocumentState, isOperationCancelled, URI } from 'langium';
 import { startLanguageServer } from 'langium/lsp';
 import { NodeFileSystem } from 'langium/node';
 import { createConnection, type Diagnostic, ProposedFeatures } from 'vscode-languageserver/node';
+import { ofAProjectInside } from './own-files.js';
 import { createMigqlServices } from '../migql-module.js';
 
 /** What a language server that is started gives to the one who started it: the services, to hook into them. */
@@ -28,6 +29,8 @@ interface Seen {
     editedFiles: Set<string>;
     /** Whether the editor asks for the colours of a file again when the server says that they changed. */
     refreshesColours: boolean;
+    /** The folders that the editor started the server for. */
+    folders: string[];
 }
 const SEEN = new WeakMap<StartedServer, Seen>();
 
@@ -36,13 +39,14 @@ const SEEN = new WeakMap<StartedServer, Seen>();
  * standard input and output of this process. The process ends when the editor says so, or when it closes the input.
  */
 export function startServer(input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stdout): StartedServer {
-    const seen: Seen = { asked: [], edited: [], editedFiles: new Set(), refreshesColours: false };
+    const seen: Seen = { asked: [], edited: [], editedFiles: new Set(), refreshesColours: false, folders: [] };
     const connection = createConnection(ProposedFeatures.all, input, output, {
         messageStrategy: {
             handleMessage(message, next) {
                 // This server is for snippets. What an editor sends about another file, such as migace.yaml, is not
                 // taken in: a question gets the answer "nothing", and a notice that the file was opened or changed is dropped.
-                const other = otherFileOf(message);
+                seen.folders = foldersOf(message) ?? seen.folders;
+                const other = otherFileOf(message, seen.folders);
                 if (other === 'asked') {
                     return next({ ...message, method: NOTHING } as typeof message);
                 }
@@ -73,14 +77,30 @@ export function startServer(input: NodeJS.ReadableStream = process.stdin, output
 /** The method under which a question about a file that is no snippet is answered: with nothing. */
 const NOTHING = 'migace/nothing';
 
+/** The folders that an editor starts the server for, from the message with which it starts it. */
+function foldersOf(message: object): string[] | undefined {
+    const { method, params } = message as { method?: unknown, params?: { workspaceFolders?: Array<{ uri: string }> | null, rootUri?: string | null } };
+    if (method !== 'initialize') {
+        return undefined;
+    }
+    const uris = params?.workspaceFolders?.map(folder => folder.uri) ?? (params?.rootUri ? [params.rootUri] : []);
+    return uris.flatMap(uri => fileOfUri(uri) ?? []);
+}
+
 /**
- * Whether a message is about one document that is no snippet: a question (`asked`) or a notice (`told`). A message
- * about files on the disk, such as a saved migace.yaml, names no document and is none of the two.
+ * Whether a message is about one document that is not for this server: a question (`asked`) or a notice (`told`).
+ * That is a document that is no snippet, and a snippet of a project inside one of the folders of the server, which
+ * the server of that project serves. A message about files on the disk, such as a saved migace.yaml, names no
+ * document and is none of the two.
  */
-function otherFileOf(message: object): 'asked' | 'told' | undefined {
+function otherFileOf(message: object, folders: readonly string[]): 'asked' | 'told' | undefined {
     const { id, method, params } = message as { id?: unknown, method?: unknown, params?: { textDocument?: { uri?: unknown } } };
     const uri = params?.textDocument?.uri;
-    if (typeof method !== 'string' || typeof uri !== 'string' || uri.toLowerCase().endsWith('.migql.yaml')) {
+    if (typeof method !== 'string' || typeof uri !== 'string') {
+        return undefined;
+    }
+    const file = fileOfUri(uri);
+    if (uri.toLowerCase().endsWith('.migql.yaml') && !(file !== undefined && ofAProjectInside(file, folders))) {
         return undefined;
     }
     return id !== undefined ? 'asked' : 'told';

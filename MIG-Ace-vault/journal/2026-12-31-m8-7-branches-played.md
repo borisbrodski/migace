@@ -5,7 +5,7 @@ date: 2026-12-31
 
 # M8.7 Branches in an editor: the first plays
 
-By the coder. Spec: [M8.7](../specs/m8-7-branches-and-several-projects.md), AC-01. **Played: a branch that is switched, with the language server alone and in VS Code, and several projects in one window of VS Code.** Not played: two versions of the npm package, and the limits of memory and processes. Nothing of the product is built; two plays are tests of the editor now.
+By the coder. Spec: [M8.7](../specs/m8-7-branches-and-several-projects.md), AC-01. **Played: a branch that is switched, with the language server alone and in VS Code, and several projects in one window of VS Code.** Not played: two versions of the npm package, and the limits of memory and processes. Two plays are tests of the editor now, and the first correction is built: a project inside the folder of another.
 
 ## How it was played
 
@@ -71,6 +71,12 @@ One folder is open, with `shop-a` and `shop-b`, two copies of the bookshop of wh
 
 The first play is a test now, the suite `several` of the tests of the editor; the second runs with it and holds only that the inner project has its own rules.
 
+## The first correction: a project inside the folder of another (AC-09)
+
+**Built.** The findings came twice because an editor starts a language server for each project and tells the server of the outer project about everything in its folder: the snippets of the project inside were read by both servers, and both looked for the nearest `migace.yaml` and reported the inner project. Now a server leaves alone what belongs to a project inside one of its own folders (`ofAProjectInside` in `migql/src/lsp/own-files.ts`), in the three places where a file reaches it: the folders that it reads at its start (`MigqlWorkspaceManager`), the files that an editor reports as changed (`MigqlDocumentUpdateHandler`), and the documents that an editor opens, changes or asks about (`otherFileOf` in `migql/src/lsp/server.ts`). Only a folder that is a project itself is looked at so: a server that an editor starts for a folder above several projects still serves all of them.
+
+It is in the language server, so every editor gets it. Tests, written first: `migql/test/lsp/changed-files.test.ts`, three new ones, and `migql/test/lsp/own-files.test.ts` for the rule alone. Deliberate breaks: `tools/break-series/breaks/m8-7-a-project-inside-another.json`, seven, all noticed; two were not at first, and the tests of the rule alone and a check of who hears of a saved file came from them. Two entries of `m8-1-editor.json` had lost their text and are repaired. In VS Code the suite `several` holds that each finding of the inner project is there once. The VS Code of the tests runs the language server of the packed npm package: `npm run test:vscode` builds that package, `npm run test:e2e` in `editors/vscode/` does not.
+
 ## Next
 
-The language server: the status during a new check, the note of a snippet that is gone and of a folder that is no project, the findings that come twice, and the storm.
+The language server: the status during a new check, the note of a snippet that is gone and of a folder that is no project, and the storm.

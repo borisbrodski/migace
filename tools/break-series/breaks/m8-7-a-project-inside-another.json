@@ -1,0 +1,47 @@
+{
+    "command": "cd migql && npx vitest run test/lsp/changed-files.test.ts test/lsp/own-files.test.ts",
+    "breaks": [
+        {
+            "name": "inside: no project lies inside another",
+            "file": "migql/src/lsp/own-files.ts",
+            "text": "            if (isProject(at)) {\n                return true;\n            }",
+            "replacement": "            if (isProject(at) && at === folder) {\n                return true;\n            }"
+        },
+        {
+            "name": "inside: a folder that is no project counts as one",
+            "file": "migql/src/lsp/own-files.ts",
+            "text": "path.isAbsolute(below) || !isProject(folder)) {",
+            "replacement": "path.isAbsolute(below)) {"
+        },
+        {
+            "name": "inside: a file outside the folders of the server is asked too",
+            "file": "migql/src/lsp/own-files.ts",
+            "text": "if (below === '' || below.startsWith('..') || path.isAbsolute(below)",
+            "replacement": "if (below === '' || path.isAbsolute(below)"
+        },
+        {
+            "name": "start: the server reads the snippets of the project inside",
+            "file": "migql/src/lsp/migql-workspace-manager.ts",
+            "text": "return super.shouldIncludeEntry(entry) && !(entry.uri.scheme === 'file' && ofAProjectInside(entry.uri.fsPath, folders));",
+            "replacement": "return super.shouldIncludeEntry(entry);"
+        },
+        {
+            "name": "changed: the server takes in a changed snippet of the project inside",
+            "file": "migql/src/lsp/migql-document-update-handler.ts",
+            "text": " && !ofAProjectInside(URI.parse(uri).fsPath, paths));",
+            "replacement": ");"
+        },
+        {
+            "name": "opened: the server takes a document of the project inside",
+            "file": "migql/src/lsp/server.ts",
+            "text": "if (uri.toLowerCase().endsWith('.migql.yaml') && !(file !== undefined && ofAProjectInside(file, folders))) {",
+            "replacement": "if (uri.toLowerCase().endsWith('.migql.yaml')) {"
+        },
+        {
+            "name": "opened: the server does not know its folders",
+            "file": "migql/src/lsp/server.ts",
+            "text": "                seen.folders = foldersOf(message) ?? seen.folders;\n",
+            "replacement": ""
+        }
+    ]
+}

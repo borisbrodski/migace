@@ -644,7 +644,10 @@ const IN_SEVERAL_PROJECTS: Test[] = [
         console.log('MEASURED in VS Code, a snippet in a folder without migace.yaml: language ' + second.document.languageId + '; findings '
             + JSON.stringify(vscode.languages.getDiagnostics(second.document.uri).map(each => each.message.split('\n')[0].slice(0, 110))) + '; status: ' + api().status().text + '; server: ' + JSON.stringify(api().serverFor(loose)?.source));
         // The snippet of the inner project drops a table in the phase start: only a project with rolling upgrades warns, and shop-a has none.
-        assert.equal(vscode.languages.getDiagnostics(first.document.uri).some(each => /phase|rolling|finish/.test(each.message)), true, 'The inner project has its own rules.');
+        const ofTheInnerProject = vscode.languages.getDiagnostics(first.document.uri).map(each => each.message);
+        assert.equal(ofTheInnerProject.some(each => /phase|rolling|finish/.test(each)), true, 'The inner project has its own rules.');
+        // M8.7-AC-09: the server of shop-a, in whose folder the inner project lies, says nothing about it. Each finding is there once.
+        assert.deepEqual(ofTheInnerProject, [...new Set(ofTheInnerProject)]);
     }],
 ];
 

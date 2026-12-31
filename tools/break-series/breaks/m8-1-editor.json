@@ -242,15 +242,15 @@
     {
       "name": "server: it takes in the snippets of other projects",
       "file": "migql/src/lsp/migql-document-update-handler.ts",
-      "text": "const own = (uri: string) => folders.length === 0 || folders.some(folder => UriUtils.contains(folder, URI.parse(uri)));",
-      "replacement": "const own = (_uri: string) => true;",
+      "text": "        const own = (uri: string) => folders.length === 0\n            || (folders.some(folder => UriUtils.contains(folder, URI.parse(uri))) && !ofAProjectInside(URI.parse(uri).fsPath, paths));",
+      "replacement": "        const own = (_uri: string) => true || paths.length < 0;",
       "command": "cd migql && npx vitest run test/lsp/changed-files.test.ts"
     },
     {
       "name": "server: without a folder it takes nothing",
       "file": "migql/src/lsp/migql-document-update-handler.ts",
-      "text": "const own = (uri: string) => folders.length === 0 || folders.some(",
-      "replacement": "const own = (uri: string) => folders.some(",
+      "text": "        const own = (uri: string) => folders.length === 0\n            || (folders.some(",
+      "replacement": "        const own = (uri: string) => (folders.some(",
       "command": "cd migql && npx vitest run test/lsp/changed-files.test.ts"
     },
     {
