@@ -3,8 +3,8 @@
 //   RELEASES=<tree>/releases node walks.mjs [--seed <n>] [--walks <n>] [--steps <n>] [--postgresql 15|16|17|18] [--path <fast-check path>]
 //   KNOWN_TOO=yes judges the known finding about 1.0.0 as well: a play of the tool against itself, which has to find it.
 //
-// A walk is a list of steps: start, finish and whole runs of any release, by the runner or by psql, some of them cut in
-// the middle; dry runs and start checks; indexes and tables of an administrator; a row that a part cannot take; visits of
+// A walk is a list of steps: start, finish and whole runs of any release, by the runner or by psql, some of them ended in
+// the middle by the server, by kill -9 or by a crash of the server; dry runs and start checks; indexes and tables of an administrator; a row that a part cannot take; visits of
 // the applications that may run. The model says what the manual promises for each step. fast-check makes a walk that
 // breaks a promise smaller and prints it with the seed and the path that play it again. Needs what play.mjs needs.
 import fc from 'fast-check';
@@ -22,7 +22,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const snippets = new Map(RELEASES.map(release => [release, new Set(fs.readFileSync(scriptOf(release), 'utf8').match(/\b2026\d{4}-\d{4}-[a-z-]+/g))]));
 const holds = (all, some) => [...snippets.get(some)].every(each => snippets.get(all).has(each));
 /** What left the script with "mig archive": a database has to have run it before. */
-const ARCHIVED = new Map([['3.4.0', '2.0.0']]);
+const { ARCHIVED = new Map([['3.4.0', '2.0.0']]), WITHOUT_NOTES = ['1.0.0', '3.2.0', '3.3.0', '3.4.0'] } = await import(process.env.PATHS ?? './paths.mjs');
 const able = (release, at) => holds(release, at) && (!ARCHIVED.has(release) || holds(at, ARCHIVED.get(release)));
 const OWN = /own_/;
 
@@ -41,6 +41,11 @@ class Shop {
         for (const client of this.clients.values()) { await client.stop(); }
         await this.pool.end();
         await this.server.psql('postgres', `drop database if exists ${this.database} with (force)`);
+    }
+    /** How many sessions of a run there are; with a function of the server, which it is called for each. */
+    async running(what = 'pid') {
+        const { rows } = await this.pool.query(`select count(${what})::int as n from pg_stat_activity where application_name like 'migace-%' and datname = current_database()`);
+        return rows[0].n;
     }
     async truth() {
         const rows = Object.fromEntries((await this.server.json(this.database, 'select * from mig_meta')).map(row => Object.values(row)));
@@ -74,6 +79,12 @@ class Shop {
     }
 }
 
+/** The server notices within a second or two that the program is gone; psql in its container may even come to its end. */
+async function gone(server, database) {
+    for (let i = 0; i < 300; i++) { if (await server.sql(database, "select count(*) from pg_stat_activity where application_name like 'migace-%' and datname = current_database()") === '0') { return; } await wait(100); }
+    throw new Error('the session of a killed run is still there after 30 seconds');
+}
+
 /** The model: at, the release that is finished; started, one that has started; doubt, the run that was cut or that failed. */
 const serving = model => model.doubt?.phase === 'all' ? [] : model.doubt?.phase === 'start' ? [model.at] : model.doubt?.phase === 'finish' ? [model.started] : model.started ? [model.at, model.started] : [model.at];
 
@@ -96,23 +107,30 @@ function promise(model, release, phase, by) {
     return able(release, model.at) ? 'ok' : 'refused';
 }
 
+/** The ways in which a run ends in the middle: the server ends its session, its program is killed, the server crashes and comes back. */
+const HOW = { cut: 'cut', kill: 'killed', crash: 'server crashed' };
+
 class Run {
-    constructor(release, phase, by, cut) { Object.assign(this, { release, phase, by, cut }); }
+    constructor(release, phase, by, cut, how = 'cut') { Object.assign(this, { release, phase, by, cut, how }); }
     check() { return true; }
-    toString() { return `${this.phase} ${this.release} by ${this.by}${this.cut === undefined ? '' : `, cut after ${this.cut} ms`}`; }
+    toString() { return `${this.phase} ${this.release} by ${this.by}${this.cut === undefined ? '' : `, ${HOW[this.how]} after ${this.cut} ms`}`; }
     async run(model, shop) {
         const { server, database } = shop, promised = promise(model, this.release, this.phase, this.by), before = await shop.state();
         let over = false;
-        const going = migrate(server, database, { upgrade: this.release, phase: this.phase, by: this.by }).then(answer => { over = true; return answer; });
+        let child;
+        const going = migrate(server, database, { upgrade: this.release, phase: this.phase, by: this.by }, one => { child = one; }).then(answer => { over = true; return answer; });
         let met = 0;
         if (this.cut !== undefined) {
             // From the moment when the session is there.
-            for (let i = 0; i < 200 && !over; i++) { if (await server.sql(database, "select count(*) from pg_stat_activity where application_name like 'migace-%' and datname = current_database()") !== '0') { break; } }
+            // (asked by the open connection: a psql in the container is slower than many a run)
+            for (let i = 0; i < 2000 && !over; i++) { if (await shop.running() > 0) { break; } await wait(5); }
             await wait(this.cut);
-            if (!over) { met = Number(await server.sql(database, "select count(pg_terminate_backend(pid)) from pg_stat_activity where application_name like 'migace-%' and datname = current_database()")); }
+            if (!over && this.how === 'crash') { met = 1; await server.crash(); }
+            else if (!over && this.how === 'kill') { met = 1; child.kill('SIGKILL'); await gone(server, database); }
+            else if (!over) { met = await shop.running('pg_terminate_backend(pid)'); }
         }
         const answer = await going, words = said(answer.out).split('\n').slice(-3).join(' / ').slice(0, 700);
-        shop.story.push(`${this} -> ${answer.code}${met > 0 ? ' (cut)' : ''}`);
+        shop.story.push(`${this} -> ${answer.code}${met > 0 ? ` (${HOW[this.how]})` : ''}`);
         if (answer.code !== 0 && met > 0) {
             const truth = await shop.truth();
             // It can have been refused before the cut, and it can have come to its end.
@@ -139,6 +157,10 @@ class Run {
         } else if (oldWithoutPhases(model, this.release) || (model.doubt && this.release === model.at && this.release !== model.doubt.release)) {
             // The script of the release before says that all is well, and changes nothing: the started or broken upgrade is still there.
             must(before === await shop.state(), `${this} changed the database`);
+        } else if (this.phase === 'start' && model.doubt?.phase === 'finish' && this.release === model.doubt.release && (await shop.truth()).word === 'finishing') {
+            // Its start has run, and says so; the finish that was cut is still to be ended, and the release before stays out.
+            must(before === await shop.state(), `${this} changed a database whose finish was cut`);
+            must(!(await startCheck(server, database, model.at)).ok, `after a cut finish and ${this}, ${model.at} may start again`);
         } else {
             const nothing = this.phase === 'start' && !model.started && this.release === model.at;
             model.doubt = undefined;
@@ -158,8 +180,8 @@ class Run {
 
 /** A run that goes on in the way of the manual: which one that is, the moment decides. */
 class Next extends Run {
-    constructor(aim, by, cut) { super(undefined, undefined, by, cut); this.aim = aim; }
-    toString() { return this.release ? super.toString() : `next (${this.aim}) by ${this.by}${this.cut === undefined ? '' : `, cut after ${this.cut} ms`}`; }
+    constructor(aim, by, cut, how) { super(undefined, undefined, by, cut, how); this.aim = aim; }
+    toString() { return this.release ? super.toString() : `next (${this.aim}) by ${this.by}${this.cut === undefined ? '' : `, ${HOW[this.how]} after ${this.cut} ms`}`; }
     async run(model, shop) {
         if (model.doubt) { Object.assign(this, model.doubt); }
         else if (model.started) { Object.assign(this, { release: model.started, phase: 'finish' }); }
@@ -190,7 +212,7 @@ class Ask {
         shop.story.push(`${this} -> ${answer.ok}, ${dry.code}`);
         must(before === await shop.state(), 'a question changed the database');
         // 2026-12-31-no-dry-run-and-no-status-after-an-archive.md
-        must(!/read-only transaction/.test(dry.out) || (this.release === '3.4.0' && !process.env.KNOWN_TOO), `the dry run of ${this.release} cannot be made: ${said(dry.out).slice(0, 300)}`);
+        must(!/read-only transaction/.test(dry.out) || (ARCHIVED.has(this.release) && !process.env.KNOWN_TOO), `the dry run of ${this.release} cannot be made: ${said(dry.out).slice(0, 300)}`);
         if (!model.doubt) { must(answer.ok === serving(model).includes(this.release), `the start check of ${this.release} says ${answer.ok}: ${answer.words}`); }
         else if (serving(model).includes(this.release) && model.doubt.phase === 'start') { must(answer.ok, `after a ${model.doubt.phase} that did not end, ${this.release} cannot start: ${answer.words}`); }
     }
@@ -199,7 +221,7 @@ class Ask {
 /** What an administrator does by hand. */
 class Hand {
     constructor(kind) { this.kind = kind; }
-    check(model) { return this.kind === 'block' ? !model.poisoned && !model.doubt && ![model.at, model.started].some(each => ['1.0.0', '3.2.0', '3.3.0', '3.4.0'].includes(each)) : this.kind === 'unblock' ? Boolean(model.poisoned) : !model.hands.includes(this.kind); }
+    check(model) { return this.kind === 'block' ? !model.poisoned && !model.doubt && ![model.at, model.started].some(each => WITHOUT_NOTES.includes(each)) : this.kind === 'unblock' ? Boolean(model.poisoned) : !model.hands.includes(this.kind); }
     toString() { return `by hand: ${this.kind}`; }
     async run(model, shop) {
         shop.story.push(`${this}`);
@@ -216,7 +238,7 @@ const steps = [
     fc.tuple(release, phase, by).map(([one, which, who]) => new Run(one, which, who)),
     fc.tuple(fc.nat(59), by).map(([aim, who]) => new Next(aim, who)),
     fc.tuple(fc.nat(59), by).map(([aim, who]) => new Next(aim, who)),
-    fc.tuple(fc.nat(59), by, fc.integer({ min: 0, max: 250 })).map(([aim, who, cut]) => new Next(aim, who, cut)),
+    fc.tuple(fc.nat(59), by, fc.integer({ min: 0, max: 90 }), fc.constantFrom('cut', 'kill', 'crash')).map(([aim, who, cut, how]) => new Next(aim, who, cut, how)),
     fc.tuple(phase, by).map(([which, who]) => new Same(which, who)),
     release.map(one => new Ask(one)),
     fc.constantFrom('index', 'table', 'block', 'unblock').map(kind => new Hand(kind)),
@@ -225,6 +247,7 @@ const steps = [
 const seed = Number(given.seed ?? Date.now() % 1e9), version = Number(given.postgresql ?? 18);
 const server = new Server(version, `walks-${process.pid}`);
 let number = 0, taken = 0;
+const ended = { cut: 0, killed: 0, 'server crashed': 0 };
 await server.up();
 try {
     const result = await fc.check(fc.asyncProperty(fc.oneof(release, fc.constantFrom(RELEASES[0], RELEASES[1])), fc.commands(steps, { maxCommands: Number(given.steps ?? 20), size: 'max' }), async (first, commands) => {
@@ -241,10 +264,11 @@ try {
             throw error;
         } finally {
             taken += shop.story.length;
+            for (const word of Object.keys(ended)) { ended[word] += shop.story.filter(line => line.endsWith(`(${word})`)).length; }
             await shop.end();
         }
     }), { seed, numRuns: Number(given.walks ?? 10), ...(given.path ? { path: given.path } : {}), maxSkipsPerRun: 1000, interruptAfterTimeLimit: Number(process.env.LIMIT_S ?? 3600) * 1000, markInterruptAsFailure: false });
     console.log(result.failed ? `BROKEN, PostgreSQL ${version}, seed ${seed}, path ${result.counterexamplePath}\n${fc.stringify(result.counterexample)}\n${String(result.errorInstance?.message ?? result.error).slice(0, 1500)}` : `ok: PostgreSQL ${version}, seed ${seed}, ${result.numRuns} walks`);
-    console.log(`${number} walks and ${taken} steps played`);
+    console.log(`${number} walks and ${taken} steps played; runs ended in the middle: ${Object.entries(ended).map(([word, n]) => `${word} ${n}`).join(', ')}`);
     process.exitCode = result.failed ? 1 : 0;
 } finally { await server.down(); }

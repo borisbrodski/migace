@@ -6,10 +6,11 @@
 // both releases and the checks 1 to 7 of the spec, each with what broke it. Needs what play.mjs needs.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Server, catalog, ledger, leftovers, migrate, run } from '../search/play.mjs';
+import { Server, catalog, ledger, leftovers, migrate, run, scriptOf } from '../search/play.mjs';
 import { SPAN, compatible, config, difference, lostValues, modelFor, nameIn, said, startCheck } from './checks.mjs';
 import { Client } from './client.mjs';
-import { INSTALLATIONS, WRITTEN_BY_PARTS } from './paths.mjs';
+
+const { INSTALLATIONS, WRITTEN_BY_PARTS, moved = () => [] } = await import(process.env.PATHS ?? './paths.mjs');
 
 const [resultFile, ...only] = process.argv.slice(2);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -21,6 +22,8 @@ const SPOILERS = {
     between: "update book set title = title || '!' where id > 10000000",
     after: "update customer set name = 'nobody' where id = (select min(id) from customer); create index spoiled on book (title); alter table orders alter column total_cents drop not null; update mig_run set outcome = 'failed' where id = (select max(id) from mig_run)",
 };
+// SPOIL_SQL is the damage itself, for the moment SPOIL: for a check of one tree alone, as the one for a table that was split.
+if (process.env.SPOIL_SQL) { SPOILERS[process.env.SPOIL] = process.env.SPOIL_SQL; }
 const STILL = 1;
 
 /** The rows that no client touches, column by column: a digest for each. */
@@ -174,12 +177,12 @@ async function move(server, database, from, to, number, installation) {
         check('2 clients of the new release', clients(record.young));
         const after = await stillRows(server, database, newModel), kept = [await lostValues(server, database, old, newModel), await lostValues(server, database, young, newModel)];
         if (back) { kept.push(await lostValues(server, database, back, newModel)); }
-        check('4 rows', [...changedRows(before, after, newModel).filter(each => !(event.changes ?? []).includes(each)), ...kept.flatMap(each => each.wrong)]);
+        check('4 rows', [...changedRows(before, after, newModel).filter(each => !(event.changes ?? []).includes(each)), ...kept.flatMap(each => each.wrong), ...await moved({ server, database, from, to, old })]);
         check('5 schema', [...(finish.code === 0 ? [] : ['finish failed']), ...difference(await catalog(server, database), await server.reference(to)).filter(each => !event.own?.test(each) && !installation.own?.test(each))]);
         const { runs, meta } = await ledger(server, database), mine = runs.slice(runsBefore);
         check('6 ledger', [
             ...(event.failsAtStart || event.failsAtFinish || event.early || event.throughThePooler ? [] : mine.length === 2 && mine.every(each => each.outcome === 'done' || each.outcome === 'nothing to do') ? [] : [`runs: ${mine.map(each => `${each.release} ${each.outcome}`).join(', ')}`]),
-            ...(meta.release === to ? [] : [`the meta table says ${meta.release}`]),
+            ...(meta.release === /^-- @migace release (.*)$/m.exec(fs.readFileSync(scriptOf(to), 'utf8'))?.[1] ? [] : [`the meta table says ${meta.release}`]),
             ...(await leftovers(server, database)).filter(each => each.kind !== 'session').map(each => `left: ${each.kind} ${each.name}`),
         ]);
         return record;

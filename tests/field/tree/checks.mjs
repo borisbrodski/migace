@@ -2,7 +2,9 @@
 import * as fs from 'node:fs';
 import { run, scriptOf } from '../search/play.mjs';
 import { modelOf } from './client.mjs';
-import { RENAMED, WRITTEN_BY_PARTS } from './paths.mjs';
+
+// The second tree has paths of its own: PATHS=./paths-2.mjs.
+const { RENAMED, WRITTEN_BY_PARTS, OVERWRITTEN = [] } = await import(process.env.PATHS ?? './paths.mjs');
 
 /** The ids that one client may use. */
 export const SPAN = 10_000_000;
@@ -44,7 +46,7 @@ export async function lostValues(server, database, client, reader) {
             for (const [column, value] of Object.entries(values)) {
                 const name = nameIn(reader, table, column);
                 // The total of an order is the work of a trigger.
-                if (!name || `${table}.${name}` === 'orders.total_cents' || (value === null && WRITTEN_BY_PARTS.includes(`${table}.${name}`))) { continue; }
+                if (!name || `${table}.${name}` === 'orders.total_cents' || OVERWRITTEN.includes(`${table}.${name}`) || (value === null && WRITTEN_BY_PARTS.includes(`${table}.${name}`))) { continue; }
                 compared++;
                 const wanted = value === null ? null : String(value);
                 if (row[name] !== wanted) { wrong.push(`${table}.${column} of ${id}: wrote ${wanted}, ${name} has ${row[name]}`); }
