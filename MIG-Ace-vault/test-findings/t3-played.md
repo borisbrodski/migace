@@ -52,10 +52,33 @@ The same script and load, the images built anew, windows of 12 s before and afte
 
 The 99th hundredth of the first two is [the known finding](2026-12-31-start-behind-a-report-stops-the-application.md): the application stands still while `start` waits behind a report.
 
+## The heavy changes on tables of a million rows
+
+`tests/field/t3/heavy.mjs`, no cluster: rootless Podman, the server writing to the disk as in production, product as of e4461cf. Every table of the tree of T7 with a million rows (577 MB), and the mock application of the old and of the new release, each with its rate. For each upgrade 10 s of the old one, `start`, 8 s of both, `finish`, 10 s of the new one. **141,688 requests, 0 failed, and no stretch without a write above 0.8 s.** After each of the 16 upgrades the untouched rows, every written value and the schema were right, and nothing was left behind.
+
+| PostgreSQL | Way | Requests a second, each | Longest `start` | Longest request | Longest stretch without a write |
+|---|---|---|---|---|---|
+| 18 | 1.0.0 → 1.1.0 → 2.0.0 → 2.2.0 → 2.3.0 → 3.2.0 → 3.3.0 | 60 | 13 s | 704 ms | 231 ms |
+| 15 | the same | 300 | 14 s | 1085 ms | 92 ms |
+| 17 | several releases in one go: 1.0.0 → 2.3.0 → 3.3.0 | 150 | 22 s | 981 ms | 238 ms |
+| 16 | the same | 300 | 22 s | 1004 ms | 801 ms |
+
+| Change | Time of the part |
+|---|---|
+| A column renamed, in 11 steps with the copy | 6 to 18 s |
+| A data part over the whole table, in portions of 5000 | 5 to 6 s |
+| Empty rows filled by one statement, 250,000 rows | 1.3 to 3.3 s |
+| An index, a reference, a check, NOT NULL, a column with a default, a column or a table dropped | at most 1.7 s |
+
+- **In quiet and in `start` the 99th hundredth is the same** (43 to 56 and 45 to 57 ms), but for three jumps over several releases: 72 ms in one from 1.0.0, 191 and 701 ms in the two from 2.3.0.
+- **The longest requests have one cause that the script names itself:** `mig make` wrote the filling of `customer.email` as one `update` without `batch`. It holds every changed row until it commits. On a table ten times as large that would be ten times as long; the comment in the script and the page on data migrations say what to do.
+- **Not in these plays:** an application that changes several rows in one transaction. That one [runs into deadlocks](2026-12-31-start-and-the-application-end-in-deadlocks.md).
+- The view `v_top_customers` needs more than 100 ms on such tables and was left out of the load. One play of each way.
+
 ## What was left out, and why
 
 - **Ten minutes of load after `finish`:** these windows are shorter than a minute.
-- **The grown variant, other rates, two releases in one go, the heavy changes, the other things that die (the node, the network), tight rules, the long load:** next.
+- **In the cluster: the grown variant, other rates, the other things that die (the node, the network), tight rules, the long load:** next.
 
 # Rows in portions and transactions with several rows, 31 December 2026
 
