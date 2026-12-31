@@ -21,7 +21,23 @@ In all four: no pod restarted, a further run found nothing to do, and the schema
 
 One play each. The first plays of `manual` and `job` ended in mistakes of my script (roles that `manual` expects, an account that `job` takes away); they say nothing about MIG-Ace and are not counted.
 
+## What happens around the upgrade
+
+`EVENT=<name> tests/field/t3/upgrade-under-load.sh <way> small 50`, everything else as above. The numbers are those of `start` and the rollout; in every other window of every play no request failed and the 99th hundredth was 20 ms or less.
+
+| Play | failed | p99 | longest stretch without a write | Result |
+|---|---|---|---|---|
+| A report has read the table that `start` needs and stays open for 45 s; `init-container`, 2 plays | 0 | 4099 and 3973 ms | 3654 ms in the first | **A finding:** [the application stands still every other five seconds](2026-12-31-start-behind-a-report-stops-the-application.md). The upgrade goes on by itself afterwards. |
+| The same with `job` | 0 | 4044 ms | 3695 ms | The same finding |
+| A transaction has changed a row of that table and stays open for 45 s; `init-container` | 0 | 4129 ms | 3500 ms | The same finding |
+| A pod of the old version is deleted two seconds after `start` began | 0 | 15 ms | 661 ms | **Passed** |
+| The deployment is scaled from 3 to 5 two seconds after `start` began | 0 | 11 ms | 660 ms | **Passed**, five pods, no restart |
+| `finish` is called while old pods run | 0 | 13 ms | 660 ms | **Passed.** The job fails and names the deployment, each old pod with its release, and says that its mark is taken back. The real `finish` later goes through. |
+| PostgreSQL is killed two seconds after `start` began and comes back | 6 of 3699 | 14383 ms | 15493 ms | **Passed** for MIG-Ace: the requests failed and waited while there was no database, for about 13 s. `start` had ended just before; the pods did not restart, and the rollout, `finish` and the comparison went through. |
+
+All seven ended with the schema of a fresh install except for the order of columns, and with nothing left to do. One play each where nothing else is said.
+
 ## What was left out, and why
 
 - **Ten minutes of load after `finish`:** these windows are shorter than a minute.
-- **The grown variant, other rates, two releases in one go, the heavy changes, held locks, things that die, wrong orders, tight rules, the long load:** next.
+- **The grown variant, other rates, two releases in one go, the heavy changes, the other things that die (the pod that migrates, all new pods, the node, the network), a rollback of the deployment, tight rules, the long load:** next. The kill of PostgreSQL did not meet `start` itself, which takes a fraction of a second on the small variant.
