@@ -19,7 +19,9 @@
  *   - number of requests
  *   - share failed (%)
  *   - p50, p95, p99 of the duration (successful requests only)
- *   - the longest stretch without a successful write (ms and when it happened)
+ *   - the longest stretch without a successful write, measured by the time
+ *     when a write was answered (start + duration), not by the time when it
+ *     started; a standstill of the application therefore shows up here
  */
 
 import fs from 'node:fs';
@@ -99,10 +101,16 @@ const p50 = percentile(durations, 50);
 const p95 = percentile(durations, 95);
 const p99 = percentile(durations, 99);
 
-// Longest stretch without a successful write
+// Longest stretch without a successful write.
+// The gap goes by the time when a write was answered (start + duration), not by
+// the time when it started: a request that is planned during a standstill of the
+// application carries a planned start inside the standstill, but its answer comes
+// only after it. The stretch from the beginning of the window to the first answer
+// and from the last answer to the end of the window counts too.
 const successfulWrites = windowed
-  .filter(r => r.kind === 'write' && !isFailed(r))
-  .map(r => r.startMs);
+  .filter(r => r.kind === 'write' && !isFailed(r) && r.duration != null)
+  .map(r => r.startMs + r.duration)
+  .sort((a, b) => a - b);
 
 let longestGap = 0;
 let gapStart = windowStart;

@@ -372,6 +372,17 @@ async function main() {
                     from (select order_id, sum(quantity::bigint * price_cents) t
                           from order_item group by order_id) s
                     where s.order_id = o.id`);
+
+        // The ids above were written by hand, so the sequence that gives the shop its next key
+        // still stands at 1: the application's first insert would take a key a seed row holds
+        // and fail with a duplicate key. Set it past the largest key of every table that takes
+        // one from it (order_status keeps its own five keys).
+        await psql(`select setval('bookshop_seq',
+                    (select greatest((select max(id) from customer),
+                                   (select max(id) from orders),
+                                   (select max(id) from order_item),
+                                   (select max(id) from review),
+                                   (select max(id) from book))))`);
     } finally {
         if (trigger.trim() === '1') {
             await psql(`alter table order_item enable trigger trg_order_item_total`);
