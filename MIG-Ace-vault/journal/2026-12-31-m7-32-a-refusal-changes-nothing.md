@@ -54,6 +54,6 @@ Three more deliberate breaks, for the list, are in the file of AC-01; all notice
 - *Another session* and *a replica* are played by older tests on a server, not with the checks of this file.
 - *A dry run without the right for temporary objects* and *a dry run on a ledger of an older format.*
 - *An upgrade that failed and was not repaired:* the run before failed for real, so the start check fails before and after.
-- *A part that cannot be placed* still ends as a failed run; to decide.
+- *A part that cannot be placed* still ends as a failed run. The test of M9.2-AC-02 holds exactly that, so it is question 178, with the recommendation to make it a refusal where no part ran before it.
 
 These six are what is left of AC-02.
