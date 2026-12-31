@@ -590,7 +590,65 @@ const IN_A_REPOSITORY: Test[] = [
     }],
 ];
 
-const SUITES: Record<string, Test[]> = { bookshop: IN_THE_BOOKSHOP, other: IN_ANOTHER_PROJECT, sample: IN_A_SAMPLE, branches: IN_A_REPOSITORY };
+/**
+ * M8.7: the workspace is one folder with several projects: shop-a and shop-b, two copies of the bookshop, of which
+ * shop-b alone has the table shelf; a project with rolling upgrades inside the folder of shop-a; and a folder with a
+ * snippet and no migace.yaml.
+ */
+const FLOOR_TEXT = ['migration: 20261207-0900-shelf-floor', 'uid: 01JG0000000000000000000010', 'parts:', '  - part-1:', '      do: alter table shelf add column floor integer', ''].join('\n');
+
+const IN_SEVERAL_PROJECTS: Test[] = [
+    // M8.7-AC-01, M8.7-AC-12: a play that became a test. It holds what holds today, and prints what it saw.
+    ['two projects in one window: each has a language server of its own, and the same snippet has the findings and the names of its own project', async () => {
+        const inA = file('shop-a/' + SHELF_FLOOR);
+        const inB = file('shop-b/' + SHELF_FLOOR);
+        fs.writeFileSync(inA, FLOOR_TEXT);
+        fs.writeFileSync(inB, FLOOR_TEXT);
+        const wrong = (uri: vscode.Uri) => vscode.languages.getDiagnostics(uri).some(each => each.message.includes(NO_SHELF));
+        const tables = async (uri: vscode.Uri) => ((await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', uri, new vscode.Position(4, 22))).items
+            .map(item => (typeof item.label === 'string' ? item.label : item.label.label)));
+
+        const a = await open(inA);
+        await api().started(inA);
+        const first = await millisecondsUntil(() => wrong(a.document.uri), 60);
+        console.log('MEASURED in VS Code, several projects: in shop-a the finding about shelf ' + (first === undefined ? 'did not come within 60 s' : 'came after ' + first + ' ms') + '; status: ' + api().status().text);
+        const b = await open(inB);
+        await api().started(inB);
+        // The names of shop-b need their five seconds and their build; then the file must still be without the finding.
+        await sleep(12_000);
+        console.log('MEASURED in VS Code, several projects: in shop-b, 12 s after it was opened: findings ' + JSON.stringify(vscode.languages.getDiagnostics(b.document.uri).map(each => each.message.split('\n')[0]))
+            + '; status: ' + api().status().text);
+
+        assert.notEqual(first, undefined);
+        assert.equal(wrong(b.document.uri), false, 'The table of shop-b is known in shop-b.');
+        assert.equal(wrong(a.document.uri), true, 'The finding of shop-a stays while shop-b is looked at.');
+        assert.equal((await tables(b.document.uri)).includes('shelf'), true);
+        assert.equal((await tables(a.document.uri)).includes('shelf'), false, 'A table of shop-b is not offered in shop-a.');
+        const [serverA, serverB] = [api().serverFor(inA), api().serverFor(inB)];
+        console.log('MEASURED in VS Code, several projects: the servers of shop-a and shop-b: ' + JSON.stringify([serverA?.source, serverB?.source]) + '; the same object: ' + (serverA === serverB));
+        assert.notEqual(serverA, undefined);
+        assert.notEqual(serverB, undefined);
+    }],
+    // M8.7-AC-01
+    ['a project inside the folder of another, and a folder that is no project: what each file gets', async () => {
+        const inner = file('shop-a/tools/inner/migrations/20261206-0900-drop-old.migql.yaml');
+        const loose = file('loose/migrations/20261206-0900-alone.migql.yaml');
+
+        const first = await open(inner);
+        await api().started(inner).catch(() => undefined);
+        await sleep(8_000);
+        console.log('MEASURED in VS Code, a project inside shop-a, with rolling upgrades: findings ' + JSON.stringify(vscode.languages.getDiagnostics(first.document.uri).map(each => each.message.split('\n')[0].slice(0, 110)))
+            + '; status: ' + api().status().text + '; server: ' + JSON.stringify(api().serverFor(inner)?.source));
+        const second = await open(loose);
+        await sleep(8_000);
+        console.log('MEASURED in VS Code, a snippet in a folder without migace.yaml: language ' + second.document.languageId + '; findings '
+            + JSON.stringify(vscode.languages.getDiagnostics(second.document.uri).map(each => each.message.split('\n')[0].slice(0, 110))) + '; status: ' + api().status().text + '; server: ' + JSON.stringify(api().serverFor(loose)?.source));
+        // The snippet of the inner project drops a table in the phase start: only a project with rolling upgrades warns, and shop-a has none.
+        assert.equal(vscode.languages.getDiagnostics(first.document.uri).some(each => /phase|rolling|finish/.test(each.message)), true, 'The inner project has its own rules.');
+    }],
+];
+
+const SUITES: Record<string, Test[]> = { bookshop: IN_THE_BOOKSHOP, other: IN_ANOTHER_PROJECT, sample: IN_A_SAMPLE, branches: IN_A_REPOSITORY, several: IN_SEVERAL_PROJECTS };
 
 /** VS Code calls this in its extension host. A failure ends the run of the tests with an error. */
 export async function run(): Promise<void> {

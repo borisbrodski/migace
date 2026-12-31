@@ -5,7 +5,7 @@ date: 2026-12-31
 
 # M8.7 Branches in an editor: the first plays
 
-By the coder. Spec: [M8.7](../specs/m8-7-branches-and-several-projects.md), AC-01. **Played so far: a branch that is switched, with the language server alone and in VS Code.** Not played yet: several projects in one window. Nothing of the product is built; one play is a test of the editor now.
+By the coder. Spec: [M8.7](../specs/m8-7-branches-and-several-projects.md), AC-01. **Played: a branch that is switched, with the language server alone and in VS Code, and several projects in one window of VS Code.** Not played: two versions of the npm package, and the limits of memory and processes. Nothing of the product is built; two plays are tests of the editor now.
 
 ## How it was played
 
@@ -53,6 +53,24 @@ A real VS Code 1.151.1 with the extension, its workspace the same repository, an
 
 The first of these plays is a test now, the suite `branches` of `editors/vscode/test/e2e/`: it holds that the finding goes and comes back with the branch and that completion follows, each within a minute, and prints the times. `MIGACE_E2E_ONLY=branches npm run test:e2e` in `editors/vscode/` runs it alone.
 
+## Several projects in one window of VS Code
+
+One folder is open, with `shop-a` and `shop-b`, two copies of the bookshop of which `shop-b` alone has the table `shelf`; a project with rolling upgrades inside the folder of `shop-a`, at `shop-a/tools/inner/`; and `loose/`, a folder with a snippet and no `migace.yaml`. The same snippet, which adds a column to `shelf`, is in both shops. One run.
+
+| Play | What VS Code shows |
+|---|---|
+| The snippet in `shop-a`, then the same snippet in `shop-b` | In `shop-a` the error about the table, after 8.8 s. In `shop-b` no finding. The error of `shop-a` stays while `shop-b` is looked at. Completion offers `shelf` in `shop-b` and not in `shop-a`. Two language servers, one for each project. |
+| The snippet of the project inside `shop-a`, which drops a table | The warning of a project with rolling upgrades, which `shop-a` does not have: the inner project has its own rules and its own server. **Every finding is there twice.** |
+| The snippet in `loose/` | It is read as MigQL, has no finding and **no note**. The status bar shows the version of MIG-Ace as for a project. |
+
+- **AC-07 holds as far as it was played:** nothing of one shop showed in the other.
+- **AC-09, a project inside another.** The file belongs to the nearest `migace.yaml`, as asked. But its findings come twice, which looks like the server of the outer project reporting the file too, with the rules of the inner one. To find in the code before it is corrected.
+- **AC-09, a folder that is no project.** Basic support is there. The note is not.
+- **The status bar names no project.** With two projects open it shows the same text for both.
+- **Not played:** two versions of the npm package, a version that is too old, five projects at once, and the count of processes and memory of AC-10. They need a second version of the package to exist.
+
+The first play is a test now, the suite `several` of the tests of the editor; the second runs with it and holds only that the inner project has its own rules.
+
 ## Next
 
-Several projects in one window, in VS Code. Then the language server: the status during a new check, the note of a snippet that is gone, and the storm.
+The language server: the status during a new check, the note of a snippet that is gone and of a folder that is no project, the findings that come twice, and the storm.

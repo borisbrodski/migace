@@ -36,6 +36,25 @@ for (const [file, text] of Object.entries({
 // A copy of the bookshop that its suite makes a git repository with two branches.
 const branches = path.join(temporary, 'branches');
 fs.cpSync(path.join(root, 'examples/bookshop'), branches, { recursive: true });
+// One folder with several projects, as a window of an editor has them: two copies of the bookshop, of which the
+// second has a table that the first does not have; a project inside the folder of the first; and snippets in a
+// folder that is no project.
+const several = path.join(temporary, 'several');
+for (const shop of ['shop-a', 'shop-b']) {
+    fs.cpSync(path.join(root, 'examples/bookshop'), path.join(several, shop), { recursive: true });
+}
+fs.appendFileSync(path.join(several, 'shop-b/schema/101-generated.sql'), '\ncreate table shelf (\n  id bigint not null,\n  floor integer,\n  primary key (id)\n);\n');
+fs.writeFileSync(path.join(several, 'shop-b/migrations/20261206-0900-shelf.migql.yaml'),
+    'migration: 20261206-0900-shelf\nuid: 01JG0000000000000000000011\nparts:\n  - part-1:\n      do: create table shelf (id bigint not null, constraint shelf_pkey primary key (id))\n');
+for (const [file, text] of Object.entries({
+    'shop-a/tools/inner/migace.yaml': 'ha:\n  enabled: true\n',
+    'shop-a/tools/inner/schema/10-tables.sql': 'create table parcel (id bigint primary key);\n',
+    'shop-a/tools/inner/migrations/20261206-0900-drop-old.migql.yaml': 'migration: 20261206-0900-drop-old\nuid: 01JG0000000000000000000021\nparts:\n  - drop-old:\n      do: drop table parcel_old\n',
+    'loose/migrations/20261206-0900-alone.migql.yaml': 'migration: 20261206-0900-alone\nuid: 01JG0000000000000000000031\nparts:\n  - part-1:\n      do: alter table orders add column note varchar(10)\n',
+})) {
+    fs.mkdirSync(path.dirname(path.join(several, file)), { recursive: true });
+    fs.writeFileSync(path.join(several, file), text);
+}
 const other = path.join(temporary, 'other');
 fs.mkdirSync(path.join(other, 'deploy'), { recursive: true });
 fs.writeFileSync(path.join(other, 'deploy/values.yaml'), 'replicas: 3\nimage: registry.example.org/bookshop:1.3.0\n');
@@ -82,7 +101,7 @@ async function sampleWithThePackedExtension() {
 }
 
 // MIGACE_E2E_ONLY names one suite, for a developer who works on it.
-const SUITES = (vsix ? [['sample', await sampleWithThePackedExtension()]] : [['bookshop', bookshop], ['other', other], ['branches', branches]])
+const SUITES = (vsix ? [['sample', await sampleWithThePackedExtension()]] : [['bookshop', bookshop], ['other', other], ['branches', branches], ['several', several]])
     .filter(([suite]) => !process.env.MIGACE_E2E_ONLY || suite === process.env.MIGACE_E2E_ONLY);
 const version = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version;
 let code = 0;
