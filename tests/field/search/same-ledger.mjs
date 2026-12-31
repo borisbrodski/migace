@@ -44,7 +44,7 @@ try {
                 const database = `l${number++}`;
                 await server.sql('postgres', `create database ${database} template base_${from.replace(/\W/g, '')}`);
                 for (const phase of phases) {
-                    const last = Number(await server.sql(database, 'select coalesce(max(id), 0) from mig_part_run'));
+                    const [last, lastLine] = (await server.sql(database, 'select (select coalesce(max(id), 0) from mig_part_run), (select coalesce(max(id), 0) from mig_log)')).split('|').map(Number);
                     // The library has no dry run of its own: the one of the runner speaks for it.
                     const dry = await migrate(server, database, { upgrade: to, phase, by: by === 'library' ? 'runner' : by, dry: true });
                     const run = await migrate(server, database, { upgrade: to, phase, by });
@@ -52,9 +52,11 @@ try {
                     const known = !process.env.KNOWN_TOO && dry.code !== 0 && /cannot execute CREATE FUNCTION in a read-only transaction/.test(dry.out);
                     if (known && run.code === 0) { without++; continue; }
                     if (dry.code !== 0 || run.code !== 0) { wrong.push(`${by} ${phase}: dry ${dry.code}, run ${run.code}: ${said(run.out).slice(-300)}`); continue; }
-                    const would = unique(names(dry.out)), ran = unique((await server.sql(database, `select distinct snippet_name || ' ' || part from mig_part_run where id > ${last} and state = 'done'`)).split('\n').filter(Boolean));
+                    const would = unique(names(dry.out)), ran = unique((await server.sql(database, `select snippet_name || ' ' || part from mig_part_run where id > ${last} and state = 'done' union select snippet_name || ' ' || part from mig_log where id > ${lastLine} and event = 'object dropped'`)).split('\n').filter(Boolean));
                     if (would.length + ran.length === 0 && phase === 'start') { wrong.push(`${by} ${phase}: nothing was compared`); }
-                    wrong.push(...difference(would, ran).map(line => `${by} ${phase}, the dry run against the run: ${line}`));
+                    // A part whose condition waits for a part before it "would be tried": it may run, and it may be left out.
+                    const tried = [...dry.out.matchAll(/(\S+), part (\S+): would be tried/g)].map(each => `${each[1]} ${each[2]}`);
+                    wrong.push(...difference(would, ran.filter(each => !tried.includes(each))).map(line => `${by} ${phase}, the dry run against the run: ${line}`));
                 }
                 // The tool against itself: one row of the ledger that psql wrote is changed.
                 if (process.env.SPOIL && by === 'psql') { await server.sql(database, "update mig_part_run set step = step + 1 where id = (select max(id) from mig_part_run)"); }

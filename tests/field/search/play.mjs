@@ -144,7 +144,7 @@ export async function leftovers(server, database) {
 const state = async (server, database) => hash(JSON.stringify([await catalog(server, database), await checksums(server, database), await ledger(server, database)]));
 
 /** Starts the script of a release: by the runner or by psql, whole or one phase. */
-export function migrate(server, database, { upgrade: release, by = 'runner', phase = 'all', install = false, dry = false, limit, params = {}, options = [], name = `migace-${by}` }, started) {
+export function migrate(server, database, { upgrade: release, by = 'runner', phase = 'all', install = false, dry = false, limit, params = {}, options = [], name = `migace-${by}`, user = 'postgres' }, started) {
     if (by === 'psql') {
         const given = { ...(install ? { install: 'yes' } : {}), ...(phase === 'all' ? {} : { phase }), ...(dry ? { dry_run: 'yes' } : {}), ...params };
         const names = Object.keys(given);
@@ -159,7 +159,7 @@ export function migrate(server, database, { upgrade: release, by = 'runner', pha
     }
     const command = phase === 'all' ? 'migrate' : phase;
     return run(RUNNER, [command, ...(install ? ['--install'] : []), ...(dry ? ['--dry-run'] : ['--yes']), ...Object.entries(params).flatMap(([name, value]) => ['--param', `${name}=${value}`]),
-        '--url', `${server.url(database)}?ApplicationName=${name}`, '--user', 'postgres', scriptOf(release)], { env: { MIGACE_PASSWORD: server.password, JAVA_TOOL_OPTIONS: '-Xmx128m' }, limit, started });
+        '--url', `${server.url(database)}?ApplicationName=${name}`, '--user', user, scriptOf(release)], { env: { MIGACE_PASSWORD: server.password, JAVA_TOOL_OPTIONS: '-Xmx128m' }, limit, started });
 }
 
 /** What disturbs a run: at a time, or when the ledger shows a given part as running. */
