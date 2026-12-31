@@ -65,6 +65,27 @@ The images built anew. A report holds the table `book` for 20 s, so that `start`
 
 In all four `finish` went through, the schema was that of a fresh install except for the order of columns, and a further run found nothing to do. After the restart with `init-container`, Helm itself refused every further `helm upgrade` with "another operation (install/upgrade/rollback) is in progress". That is the state of Helm and not of MIG-Ace; the pages do not mention it.
 
+## The rules are tight
+
+`TIGHT=1 tests/field/t3/upgrade-under-load.sh`, kind on rootless Podman, Kubernetes 1.34.11, three replicas, product as of e4461cf, 20 requests a second. All of this at once:
+
+- the namespace enforces the level `restricted`;
+- every pod runs with a user id that no image names, 54321, and has limits of memory and processor;
+- the application is `bookshop_app`, which may only read and write rows, made with the statements of the page of the rights;
+- a network policy lets the pods reach their namespace and the names, and not the API of the cluster; so `migace.clusterCheck` is `false`, as the page of OpenShift says.
+
+| Way | Requests | Failed | Longest request | Result |
+|---|---|---|---|---|
+| `init-container` | 2,659 | 0 | 178 ms | **Passed** |
+| `manual` | 2,659 | 0 | 186 ms | **Passed** |
+| `job` | 2,739 | 0 | 154 ms | **Passed** |
+
+Each time the schema was that of a fresh install except for the order of columns, and a further run found nothing to do. The statements of the page were enough: the application of the new release worked at once.
+
+**The same policy with the question to the cluster left on:** `finish` was refused after about 15 seconds, took its mark back and said "The API of the cluster cannot be reached: HTTP connect timed out." The old release could go on. As the page says: no information means no finish.
+
+What this does not show: the long user ids of OpenShift, which a cluster without root cannot give; for `job`, the Job of `start` with the foreign user id, because the hooks of Helm do not pass the filter that writes it in; and OpenShift itself. The network of kind lets a new pod reach everything for up to a second before the policy holds. In the first of these plays `finish` asked in that second and got its answer, so `finish` now waits five seconds there.
+
 ## The heavy changes on tables of a million rows
 
 `tests/field/t3/heavy.mjs`, no cluster: rootless Podman, the server writing to the disk as in production, product as of e4461cf. Every table of the tree of T7 with a million rows (577 MB), and the mock application of the old and of the new release, each with its rate. For each upgrade 10 s of the old one, `start`, 8 s of both, `finish`, 10 s of the new one. **141,688 requests, 0 failed, and no stretch without a write above 0.8 s.** After each of the 16 upgrades the untouched rows, every written value and the schema were right, and nothing was left behind.
@@ -91,7 +112,7 @@ In all four `finish` went through, the schema was that of a fresh install except
 ## What was left out, and why
 
 - **Ten minutes of load after `finish`:** these windows are shorter than a minute.
-- **In the cluster: the grown variant, other rates, tight rules, a node that dies while others go on (this cluster has one):** next.
+- **In the cluster: the grown variant, other rates, a node that dies while others go on (this cluster has one):** next.
 
 # Rows in portions and transactions with several rows, 31 December 2026
 

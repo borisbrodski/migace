@@ -89,6 +89,16 @@ What the 3,835 runs through transaction mode said: 191 done, 78 nothing to do, 3
 
 In the six, the session with the lock was ended once, as the page says, and the retry waited again: behind PgCat [a dead run inherits the lock](2026-12-31-retry-waits-for-a-lock-left-in-the-pooler.md).
 
+**PgBouncer 1.26.2 with `server_reset_query_always = 1`,** which clears a session after every transaction; pool of 5, PostgreSQL 18, product as of e4461cf:
+
+| Play | Tries | Result |
+|---|---|---|
+| Ten steps in the modes transaction and statement, quiet and under load (`every-command.sh`) | 200 | `status`, `check` and a run with nothing to do work, 60 of 60; everything else is refused with the words about a pooler, 140 of 140, and ends well on the primary right afterwards, 140 of 140 |
+| What stays in the sessions of the application (`what-stays.mjs`) | 200 | **nothing**, and no write of the application failed. Without the setting [`status` leaves sessions that only read](2026-12-31-status-through-a-pooler-makes-the-application-read-only.md) |
+| Two and five runs at once under load (`runs-at-once.sh`) | 100 | 350 of 350 runs refused; nothing changed, no lock left, the retry on the primary went through at once, 100 of 100 |
+
+So this setting takes away both findings about what a run leaves in a pool. `status` ends with 0 there and says that a run would stop, and why.
+
 **The sign of M7.30-AC-02, tried again** on other versions (`tests/field/poolers/number-of-the-session.mjs`, 100 connections for each entry): the server itself, a replica and HAProxy show the same number in 500 of 500; PgBouncer 1.8.1, 1.24.1 and 1.26.2, PgCat and Odyssey in every mode another one in 1,400 of 1,400. That is the coder's result. One thing to add for question 173: **through Pgpool-II the number is not always the same.** It was in 181 of 200 connections when the question reached the primary; the first connection of each process of Pgpool-II showed another one. With AC-03 as it stands, a run through Pgpool-II would be refused now and then, and not by a rule that a host could see.
 
 ## For the owner: what can be called supported
@@ -102,5 +112,5 @@ In the six, the session with the lock was ended once, as the page says, and the 
 
 - **Setups 1, 2 (PostgreSQL alone as the comparison, PgBouncer)**, played in the round of 31 December above: point 4 of step C was the only part of this session's task; PgBouncer is not in the sandbox and cannot be installed from the mirror. The comparison runs (one run, two at once, a killed run) were played in T2 (plays 6, 8, Rl) and are not repeated.
 - **The cluster parts of T3, T1 and T4**: no Docker and no Kubernetes here.
-- **PgBouncer with `server_reset_query_always`, the load of T1 through the pool:** next. Setup 7, the cluster with a pooler, is in `t3-played.md`.
+- Setup 7, the cluster with a pooler and the load of T1 through it, is in `t3-played.md`.
 - **AC-04 in the middle of a run** (a statement that a replica refuses after the run began): not played. It needs a proxy that spreads statements to several servers, or a run that starts on the primary and is sent to a replica mid-run; with one replica and no proxy there is no way to make a statement of a run land on the replica after the first check. The guard exists in the script (the error 25006 handler in databases/postgresql/src/script.ts) but was not exercised.
