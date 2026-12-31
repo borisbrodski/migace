@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { playRenamedColumnCase, RENAMED_COLUMN_CASES, type RenamedColumnStage, type RenamedColumnWrite } from '../src/index.js';
+import { playRenamedColumnCase, RENAMED_COLUMN_CASES, RENAMED_COLUMN_HANGINGS, type RenamedColumnHanging, type RenamedColumnStage, type RenamedColumnWrite } from '../src/index.js';
 
 /**
  * A table with the two columns of a rename, as a model in memory: a write of one version sets its column, and the
@@ -11,6 +11,7 @@ function modelStage(): RenamedColumnStage & { log: string[] } {
     const log: string[] = [];
     const held = new Map<number, Promise<void>>();
     let mandatory = false;
+    let hangs: RenamedColumnHanging[] = [];
     let names: string[] = [];
     let wanted: string[] = [];
     const apply = (write: RenamedColumnWrite) => {
@@ -40,8 +41,9 @@ function modelStage(): RenamedColumnStage & { log: string[] } {
     };
     return {
         log,
-        async prepare(isMandatory, given, indexes = []) {
+        async prepare(isMandatory, given, indexes = [], hanging = []) {
             mandatory = isMandatory;
+            hangs = hanging;
             given.forEach(row => rows.set(row.id, { older: row.value, newer: null }));
             // Between the phases the old column has its indexes under their names, and the new one under names of the model.
             names = [...indexes.map(index => index.before), ...indexes.map((_, at) => `model_n_${at}`)].sort();
@@ -53,6 +55,8 @@ function modelStage(): RenamedColumnStage & { log: string[] } {
             log.push('finish');
         },
         indexNames: async () => names,
+        // The model has what hangs on a column as a word: the new column has it when the old one was given it.
+        hanging: async what => what.map(hanging => ({ what: hanging, older: hangs.includes(hanging) ? hanging : null, newer: hangs.includes(hanging) ? hanging : null })),
         async copy() {
             log.push('copy starts');
             for (const row of rows.values()) {
@@ -103,9 +107,11 @@ function modelStage(): RenamedColumnStage & { log: string[] } {
 
 // M7.12-AC-09
 describe('The cases of a renamed column, which every database must pass', () => {
-    test('are the seven of the specification about the values, and four about the names of an index, each with a name of its own', () => {
-        expect(new Set(RENAMED_COLUMN_CASES.map(each => each.name)).size).toBe(11);
-        expect(RENAMED_COLUMN_CASES.filter(each => each.indexes === undefined).map(each => each.name)).toEqual([
+    test('are the seven of the specification about the values, six about what hangs on the column, and four about the names of an index, each with a name of its own', () => {
+        expect(new Set(RENAMED_COLUMN_CASES.map(each => each.name)).size).toBe(17);
+        // M7.32-AC-17: one case for each thing that hangs on a column, so that a failure names what was lost.
+        expect(RENAMED_COLUMN_CASES.filter(each => each.hangs !== undefined).map(each => each.hangs)).toEqual(RENAMED_COLUMN_HANGINGS.map(hanging => [hanging]));
+        expect(RENAMED_COLUMN_CASES.filter(each => each.indexes === undefined && each.hangs === undefined).map(each => each.name)).toEqual([
             'the older version inserts with the old column only',
             'the new version inserts with the new column only',
             'each version updates its own column',

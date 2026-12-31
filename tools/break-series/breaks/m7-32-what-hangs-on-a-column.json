@@ -1,0 +1,47 @@
+{
+    "command": "cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/renamed-column-postgresql",
+    "breaks": [
+        {
+            "name": "hangs: the rights on the old column are not read",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "from aclexplode(v_old.rights) g group by g.grantee, g.is_grantable loop',",
+            "replacement": "from aclexplode(null::aclitem[]) g group by g.grantee, g.is_grantable loop',"
+        },
+        {
+            "name": "hangs: a right that may be passed on comes without that",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "case when v_each.is_grantable then ' with grant option' else '' end);`,",
+            "replacement": "'');`,"
+        },
+        {
+            "name": "hangs: the statistics target stays behind",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "'        if v_old.target >= 0 then',",
+            "replacement": "'        if false then',"
+        },
+        {
+            "name": "hangs: the options of the column stay behind",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "'        if cardinality(v_old.options) > 0 then',",
+            "replacement": "'        if false then',"
+        },
+        {
+            "name": "hangs: the way to store the values stays behind",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "'        if v_old.storage <> v_old.storage_of_the_type then',",
+            "replacement": "'        if false then',"
+        },
+        {
+            "name": "hangs: the way to compress the values stays behind",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "`        if v_old.compression in ('p', 'l') then`,",
+            "replacement": "`        if false then`,"
+        },
+        {
+            "name": "hangs: every way to store is called extended",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "case v_old.storage when 'p' then 'plain' when 'e' then 'external' when 'm' then 'main' else 'extended' end);`,",
+            "replacement": "'extended');`,"
+        }
+    ]
+}

@@ -7,5 +7,5 @@ export { canBeEmpty, connected, insertOrder, referringTables, ringsOf, ringText,
 export type { Plan, PlanBatch, PlanCondition, PlanHa, PlanObject, PlanPart, PlanSnippet, PlanStatement, PlanStep, PlanTestRow, PlanTestValue } from './plan/plan.js';
 export type { Database, DatabaseProvider, DatabaseRow } from './database/database.js';
 export {
-    playRenamedColumnCase, RENAMED_COLUMN_CASES, type RenamedColumnCase, type RenamedColumnSession, type RenamedColumnStage, type RenamedColumnStep, type RenamedColumnWrite,
+    playRenamedColumnCase, RENAMED_COLUMN_CASES, RENAMED_COLUMN_HANGINGS, type RenamedColumnCase, type RenamedColumnHanging, type RenamedColumnSession, type RenamedColumnStage, type RenamedColumnStep, type RenamedColumnWrite,
 } from './database/renamed-column-cases.js';

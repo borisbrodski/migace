@@ -19,8 +19,21 @@ export type RenamedColumnWrite =
 /** A write, or two writes of two sessions to the same row: the first holds its transaction open while the second arrives. */
 export type RenamedColumnStep = RenamedColumnWrite | { together: [RenamedColumnWrite, RenamedColumnWrite] };
 
+/**
+ * What can hang on a column besides its values, its indexes and its constraints, and what the description of the new
+ * column does not say. The database's own rename keeps all of it, so the rename by way of a second column must too.
+ * A database that does not have one of them leaves it out.
+ */
+export type RenamedColumnHanging = 'the rights of a role on the column' | 'a comment' | 'a statistics target' | 'an option of the column' | 'a way to store its values'
+    | 'a way to compress its values';
+
+export const RENAMED_COLUMN_HANGINGS: RenamedColumnHanging[] = ['the rights of a role on the column', 'a comment', 'a statistics target', 'an option of the column',
+    'a way to store its values', 'a way to compress its values'];
+
 export interface RenamedColumnCase {
     name: string;
+    /** What the old column has before the rename besides its values. The new column has the same from the phase `start` on. */
+    hangs?: RenamedColumnHanging[];
     /** Whether the old column is mandatory. Then the new one is too, and each version still inserts with its own column only. */
     mandatory: boolean;
     /** The rows that the table has before the rename starts, each with the value of the old column. */
@@ -54,7 +67,12 @@ export interface RenamedColumnStage {
      * A table with a key and the old column, mandatory or not, with these rows and these indexes; then the rename,
      * whose part wants the indexes under their wanted names, up to the point where both columns are kept the same.
      */
-    prepare(mandatory: boolean, rows: RenamedColumnCase['rows'], indexes?: RenamedColumnCase['indexes']): Promise<void>;
+    prepare(mandatory: boolean, rows: RenamedColumnCase['rows'], indexes?: RenamedColumnCase['indexes'], hangs?: RenamedColumnHanging[]): Promise<void>;
+    /**
+     * What hangs on each of the two columns, as the database says it, for each of these: a text for the old column and
+     * one for the new one, which are the same where the new column got what the old one has. Nothing for a column that is gone.
+     */
+    hanging(what: RenamedColumnHanging[]): Promise<Array<{ what: RenamedColumnHanging, older: string | null, newer: string | null }>>;
     /** The phase `finish` of the rename. */
     finish(): Promise<void>;
     /** The names of the indexes of the table, without the one of its key, sorted. */
@@ -128,6 +146,13 @@ export const RENAMED_COLUMN_CASES: RenamedColumnCase[] = [
             { id: 3001, value: 'older 3001' }, { id: 3002, value: 'newer 3002' },
         ],
     },
+    // What hangs on the column besides its values: one case for each, so that a failure names what was lost.
+    ...RENAMED_COLUMN_HANGINGS.map((hanging): RenamedColumnCase => ({
+        name: `the new column gets ${hanging} that the old one has`, hangs: [hanging], mandatory: false, copy: 'before',
+        rows: [{ id: 1, value: 'a' }],
+        steps: [{ by: 'older', insert: { id: 2, value: 'b' } }, { by: 'newer', insert: { id: 3, value: 'c' } }],
+        expected: [{ id: 1, value: 'a' }, { id: 2, value: 'b' }, { id: 3, value: 'c' }],
+    })),
     // The names of what a renamed column has. Most often an index keeps its name when the column gets another one.
     ...[
         { name: 'an index of the column keeps its name', indexes: [{ before: 'ix_renamed_case_value', wanted: 'ix_renamed_case_value' }] },
@@ -153,7 +178,7 @@ const ARRIVAL = 150;
  * The caller compares: both columns of every row must hold the expected value.
  */
 export async function playRenamedColumnCase(given: RenamedColumnCase, stage: RenamedColumnStage): Promise<Awaited<ReturnType<RenamedColumnStage['rows']>>> {
-    await stage.prepare(given.mandatory, given.rows, given.indexes);
+    await stage.prepare(given.mandatory, given.rows, given.indexes, given.hangs);
     if (given.copy === 'before') {
         await stage.copy();
     }

@@ -1,7 +1,7 @@
 import { loadModule } from 'libpg-query';
 import type pg from 'pg';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { playRenamedColumnCase, RENAMED_COLUMN_CASES, type RenamedColumnCase, type RenamedColumnStage, type RenamedColumnWrite } from '@openbrod/migace-core';
+import { playRenamedColumnCase, RENAMED_COLUMN_CASES, type RenamedColumnCase, type RenamedColumnHanging, type RenamedColumnStage, type RenamedColumnWrite } from '@openbrod/migace-core';
 import { compileProject } from '../../generators/postgresql/plan.js';
 import { loadProject } from '../../src/project.js';
 import { projectWith } from '../plan/project-folder.js';
@@ -32,6 +32,22 @@ beforeAll(async () => {
     await loadModule();
 });
 
+/** What gives the old column each thing that can hang on a column of PostgreSQL, and how the catalog says what a column has of it. */
+const HANGINGS: Record<RenamedColumnHanging, { give: string[], read: string }> = {
+    'the rights of a role on the column': {
+        give: ["do $$ begin create role renamed_reader; exception when duplicate_object then null; end $$",
+            'grant select (id, old_name) on renamed_case to renamed_reader', 'grant update (old_name) on renamed_case to renamed_reader with grant option',
+            'grant select (old_name) on renamed_case to public'],
+        read: "(select string_agg(case when g.grantee = 0 then 'public' else pg_get_userbyid(g.grantee) end || ' ' || g.privilege_type || case when g.is_grantable then ' with grant option' else '' end, ', ' "
+            + "order by g.grantee, g.privilege_type) from aclexplode(a.attacl) g)",
+    },
+    'a comment': { give: ["comment on column renamed_case.old_name is 'The name as the first version wrote it'"], read: 'col_description(a.attrelid, a.attnum)' },
+    'a statistics target': { give: ['alter table renamed_case alter column old_name set statistics 250'], read: 'nullif(a.attstattarget, -1)::text' },
+    'an option of the column': { give: ['alter table renamed_case alter column old_name set (n_distinct = 5, n_distinct_inherited = 7)'], read: "nullif(array(select o from unnest(a.attoptions) as o where o like 'n\\_distinct%')::text, '{}')" },
+    'a way to store its values': { give: ['alter table renamed_case alter column old_name set storage external'], read: "nullif(a.attstorage::text, 'x')" },
+    'a way to compress its values': { give: ['alter table renamed_case alter column old_name set compression pglz'], read: "nullif(a.attcompression::text, '')" },
+};
+
 /** The first statements of the rename: the new column, and the trigger with its function. After them both columns are kept the same. */
 const UNTIL_BOTH_ARE_KEPT = 3;
 
@@ -61,10 +77,11 @@ async function stage(): Promise<RenamedColumnStage & { database: string, steps: 
     return {
         database,
         steps: () => steps,
-        async prepare(mandatory, given, indexes = []) {
+        async prepare(mandatory, given, indexes = [], hangs = []) {
             steps = await compiled(mandatory, indexes);
             await run([`create table renamed_case (id bigint primary key, old_name text${mandatory ? ' not null' : ''})`,
-                ...indexes.map((index, at) => `create index ${index.before} on renamed_case (${columnsOf('old_name', at)})`)]);
+                ...indexes.map((index, at) => `create index ${index.before} on renamed_case (${columnsOf('old_name', at)})`),
+                ...hangs.flatMap(hanging => HANGINGS[hanging].give)]);
             const client = await connect(database);
             await client.query('insert into renamed_case (id, old_name) select * from unnest($1::bigint[], $2::text[])', [given.map(row => row.id), given.map(row => row.value)]);
             await client.end();
@@ -81,6 +98,13 @@ async function stage(): Promise<RenamedColumnStage & { database: string, steps: 
             };
         },
         finish: () => run(steps.filter(step => step.phase === 'finish').map(step => step.sql)),
+        async hanging(what) {
+            const of = async (column: string, hanging: RenamedColumnHanging) => {
+                const found = await rows(database, `select ${HANGINGS[hanging].read} as has from pg_attribute a where a.attrelid = 'renamed_case'::regclass and a.attname = '${column}' and not a.attisdropped`);
+                return found.length === 0 ? null : found[0].has as string | null;
+            };
+            return Promise.all(what.map(async hanging => ({ what: hanging, older: await of('old_name', hanging), newer: await of('new_name', hanging) })));
+        },
         indexNames: async () => (await rows(database, "select indexname from pg_indexes where tablename = 'renamed_case' and indexname <> 'renamed_case_pkey' order by indexname")).map(row => String(row.indexname)),
         rows: async () => (await rows(database, 'select id, old_name as older, new_name as newer from renamed_case order by id'))
             .map(row => ({ id: Number(row.id), older: row.older as string | null, newer: row.newer as string | null })),
@@ -125,6 +149,47 @@ describe('The rename of a column in a rolling upgrade, on PostgreSQL', () => {
             expect(await rows(on.database, "select indexdef from pg_indexes where tablename = 'renamed_case' and indexname <> 'renamed_case_pkey' order by indexname"))
                 .toEqual(wanted.map((_name, at) => ({ indexdef: expect.stringContaining(`(${at === 0 ? 'new_name' : 'new_name, id'})`) })));
         });
+
+    // M7.32-AC-17
+    test.each(RENAMED_COLUMN_CASES.filter(each => each.hangs !== undefined).map(each => [each.name, each] as const))(
+        '%s: from the phase start on, and it keeps it behind the phase finish', async (_, given) => {
+            const on = await stage();
+
+            await playRenamedColumnCase(given, on);
+            const between = await on.hanging(given.hangs!);
+            await on.finish();
+            const after = await on.hanging(given.hangs!);
+
+            for (const each of between) {
+                // The old column has it, so the case is about something; and the new column has the same.
+                expect(each.older, each.what).not.toBeNull();
+                expect(each.newer, each.what).toBe(each.older);
+            }
+            expect(after).toEqual(between.map(each => ({ what: each.what, older: null, newer: each.older })));
+        });
+
+    // M7.32-AC-17: the rename without phases is the rename of PostgreSQL itself, which keeps what hangs on the column. Held
+    // here so that a plain rename which builds the column again, should one come, does not lose it without a word.
+    test('the plain rename of a project without rolling upgrades keeps everything that hangs on the column', async () => {
+        const on = await stage();
+        const all = Object.keys(HANGINGS) as RenamedColumnHanging[];
+        const project = await loadProject(projectWith({ '20260302-0900-rename': ['parts:', '  - rename:', '      column-rename: { table: renamed_case, from: old_name, to: new_name }',
+            '      new-column:', '        - alter table renamed_case add column new_name text'] }));
+        const plain = (await compileProject(project, {})).plan.snippets[0].parts[0].steps;
+        const client = await connect(on.database);
+        for (const sql of ['create table renamed_case (id bigint primary key, old_name text)', ...all.flatMap(hanging => HANGINGS[hanging].give)]) {
+            await client.query(sql);
+        }
+        const before = (await on.hanging(all)).map(each => each.older);
+        expect(before).not.toContain(null);
+
+        for (const step of plain) {
+            await client.query(step.sql);
+        }
+        await client.end();
+
+        expect((await on.hanging(all)).map(each => ({ older: each.older, newer: each.newer }))).toEqual(before.map(had => ({ older: null, newer: had })));
+    });
 
     test('ends with the phase finish: the old column, the trigger and its function are gone, and every row has its value under the new name', async () => {
         const given = RENAMED_COLUMN_CASES.find(each => each.mandatory)!;
