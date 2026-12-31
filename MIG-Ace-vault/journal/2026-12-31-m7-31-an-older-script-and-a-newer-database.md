@@ -5,7 +5,7 @@ date: 2026-12-31
 
 # M7.31 An older script and a newer database
 
-By the coder. Spec: [M7.31](../specs/m7-31-an-older-script-and-a-newer-database.md). **Built: AC-01 to AC-06.** One case is not reached, and it is the second play of the tester as the tester played it: two builds that no release has and that differ in a view alone. Question 172.
+By the coder. Spec: [M7.31](../specs/m7-31-an-older-script-and-a-newer-database.md). **Done: AC-01 to AC-06.** Run 52883789672 of `0c224df` is green on Linux, Windows and macOS, with every job; the tests on a cluster passed in Docker (k3s v1.34.1, 36 tests, among them "A rollback before finish" for each of the three ways). One case is not reached, and it is the second play of the tester as the tester played it: two builds that no release has and that differ in a view alone. Question 172.
 
 ## What a run asks first
 
@@ -79,7 +79,7 @@ The question to the catalog has a second column, `pg_is_in_recovery()`. So it is
 - **In memory:** 21 new tests in `migql/test/script/archive.test.ts`, which holds both stops before the first part now: a database that is too old, and one that has been further. A file of its own would have been one more test file of the fast stage that starts a database, and the limit is reached.
 - **On a server:** `older-script-on-server.test.ts`, the two plays of the tester and a database of another line, each with the runner, with `psql` and with the library; the rolling upgrade before and after `finish`; `status` and a dry run. `check-on-a-replica.test.ts`. One test of the replica in the tests of the temporary server.
 - **The scenarios of a mistake:** every installation of every scenario ends with a rollback of the application: the script of the release before the mistake on the database of the repair. It is refused, the schema is still that of the repair, and the check of the repair passes.
-- **On a cluster:** the scenario "A rollback before finish" in `tests/cluster/ways.test.ts`, for each of the three ways.
+- **On a cluster:** the scenario "A rollback before finish" in `tests/cluster/ways.test.ts`, for each of the three ways: `helm upgrade` back to the release before, while a client reads and writes. The pods of that release become ready, the client sees no error, the database stays started at the new release with no run more, and the way forward works after it.
 - **Java:** `StartMigrationTest`, `MigAceTest`, `MigAceCheckTest`, `MainCommandsTest`.
 - **The sample:** the rolling upgrade of the Spring Boot sample on a real PostgreSQL (`tests/samples/rolling.test.ts`) starts an instance of the first release that migrates at its start, which is the third play of the tester: before `finish` it starts and says that its script did not run, and the phase `finish` of the second release runs after it, which it only does on a database that is still started; after `finish` it does not start, with the message of the script.
 - **Two tests of before ran an older script on a newer database** and were corrected: the test of the notice about a backslash sent a script with one snippet to a database that had run two; and the test of two runs at the same time on a server sent a script with a second snippet alone to a schema that had run the first. The small set of tests saw the first, the tests on a server the second.
