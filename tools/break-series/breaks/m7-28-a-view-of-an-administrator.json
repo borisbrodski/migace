@@ -1,0 +1,231 @@
+{
+    "command": "cd migql && npx vitest run test/script/objects.test.ts test/script/dry-run.test.ts",
+    "breaks": [
+        {
+            "name": "log: the options of a view are not kept",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "coalesce(' with (' || array_to_string(c.reloptions, ', ') || ')', ''),",
+            "replacement": "'',"
+        },
+        {
+            "name": "log: the owner of a view is not kept",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        || format(E'\\\\nalter view %s owner to %s;', pg_temp.migace_qualified(c.relname), quote_ident(pg_get_userbyid(c.relowner)))\n",
+            "replacement": ""
+        },
+        {
+            "name": "log: the comment of a view is not kept",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        || coalesce(format(E'\\\\ncomment on view %s is ', pg_temp.migace_qualified(c.relname)) || quote_literal(obj_description(c.oid, 'pg_class')) || ';', '')\n",
+            "replacement": ""
+        },
+        {
+            "name": "log: the permissions of a view are not kept",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        || coalesce(E'\\\\n' || replace(pg_temp.migace_grants(c.oid), E'\\\\n', E';\\\\n') || ';', '')\n    from pg_class c where c.oid = p_view",
+            "replacement": "    from pg_class c where c.oid = p_view"
+        },
+        {
+            "name": "log: the statement of a view does not end, and the next one cannot be run",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "format('create view %s%s as %s;',",
+            "replacement": "format('create view %s%s as %s',"
+        },
+        {
+            "name": "log: the owner of a routine is not kept",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        || format(E'\\\\nalter %s owner to %s;', pg_temp.migace_routine_label(p.oid, true), quote_ident(pg_get_userbyid(p.proowner)))\n",
+            "replacement": ""
+        },
+        {
+            "name": "log: the comment of a routine is not kept",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        || coalesce(format(E'\\\\ncomment on %s is ', pg_temp.migace_routine_label(p.oid, true)) || quote_literal(obj_description(p.oid, 'pg_proc')) || ';', '')\n",
+            "replacement": ""
+        },
+        {
+            "name": "log: the permissions of a routine are not kept",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        || coalesce(E'\\\\n' || replace(pg_temp.migace_routine_grants(p.oid), E'\\\\n', E';\\\\n') || ';', '')\n    from pg_proc p where p.oid = p_routine",
+            "replacement": "    from pg_proc p where p.oid = p_routine"
+        },
+        {
+            "name": "table: the step does not say which table it drops",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "${list([...(step?.columns ?? []), ...(step?.tables ?? [])])}",
+            "replacement": "${list(step?.columns ?? [])}"
+        },
+        {
+            "name": "table: the plan does not name the table of a drop",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "    return isDropTable(statement) ? [statement.name] : [];",
+            "replacement": "    return [];",
+            "command": "cd migql && npx vitest run test/plan/plan.test.ts test/script/objects.test.ts"
+        },
+        {
+            "name": "table: only a column counts",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "if v_column = '' or v_attnum is not null then",
+            "replacement": "if v_attnum is not null then"
+        },
+        {
+            "name": "table: the words are those of a column",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "select case when p_columns[1] like '%.%' then",
+            "replacement": "select case when true then"
+        },
+        {
+            "name": "count: the run does not count a view that it took away",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            perform set_config('migace.taken_away', concat_ws(', ', nullif(current_setting('migace.taken_away'), ''), 'view ' || v_view.relname), false);\n",
+            "replacement": ""
+        },
+        {
+            "name": "count: the run does not count a routine that it took away",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            perform set_config('migace.taken_away', concat_ws(', ', nullif(current_setting('migace.taken_away'), ''), v_routine.kind || ' ' || v_routine.identity), false);\n",
+            "replacement": ""
+        },
+        {
+            "name": "count: the run says the count also when it took nothing away",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if current_setting('migace.taken_away') <> '' then",
+            "replacement": "    if true then"
+        },
+        {
+            "name": "count: the count of one run stays for the next",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "set_config('migace.dry_taken', '0', false), set_config('migace.taken_away', '', false)`),",
+            "replacement": "set_config('migace.dry_taken', '0', false)`),"
+        },
+        {
+            "name": "dry: a step says nothing of what it would take away",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if ${DRY} and p_columns is not null then\n        perform pg_temp.migace_would_take_away(p_uid, p_snippet, p_part, p_columns);\n    end if;\n",
+            "replacement": ""
+        },
+        {
+            "name": "dry: a part that is done is asked too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if current_setting('migace.dry_said') <> p_uid || '/' || p_part || '/' || v_phase or current_setting('migace.skip') = p_uid || '/' || p_part then\n        return;\n    end if;\n    perform pg_temp.migace_would_go(",
+            "replacement": "    perform pg_temp.migace_would_go("
+        },
+        {
+            "name": "dry: a part that its condition leaves out is asked too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "v_phase or current_setting('migace.skip') = p_uid || '/' || p_part then\n        return;\n    end if;\n    perform pg_temp.migace_would_go(",
+            "replacement": "v_phase then\n        return;\n    end if;\n    perform pg_temp.migace_would_go("
+        },
+        {
+            "name": "dry: a view of schema/ is named too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "'view ' || c.relname as listed from pg_class c where c.oid = any(p_views) and not v_known ? c.relname",
+            "replacement": "'view ' || c.relname as listed from pg_class c where c.oid = any(p_views)"
+        },
+        {
+            "name": "dry: a routine of schema/ is named too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            where p.oid = any(p_routines) and not v_script ? pg_temp.migace_routine_label(p.oid, false)\n",
+            "replacement": "            where p.oid = any(p_routines)\n"
+        },
+        {
+            "name": "dry: the routines are not named",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            where p.oid = any(p_routines) and not v_script ? pg_temp.migace_routine_label(p.oid, false)\n",
+            "replacement": "            where false\n"
+        },
+        {
+            "name": "dry: a materialized view is named as one that would go",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_name is not null then\n        raise notice '%: would stop: the materialized view",
+            "replacement": "    if false then\n        raise notice '%: would stop: the materialized view"
+        },
+        {
+            "name": "dry: behind a materialized view the other objects are named too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "p_who, v_name, p_uses;\n        return;\n    end if;\n    for v_name in",
+            "replacement": "p_who, v_name, p_uses;\n    end if;\n    for v_name in"
+        },
+        {
+            "name": "dry: what would go is not counted",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        perform set_config('migace.dry_taken', (current_setting('migace.dry_taken')::integer + 1)::text, false);\n",
+            "replacement": ""
+        },
+        {
+            "name": "dry: the count is said also when nothing would go",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if ${DRY} and not v_failed and current_setting('migace.dry_taken') <> '0' then",
+            "replacement": "    if ${DRY} and not v_failed then"
+        },
+        {
+            "name": "dry: what is built on a view that would be replaced is not named",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if v_exists and p_kind = 'view' then\n            perform pg_temp.migace_would_go(v_label,",
+            "replacement": "        if false then\n            perform pg_temp.migace_would_go(v_label,"
+        },
+        {
+            "name": "status: what a run would take away is not shown",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                sayTakenAway(taken, wouldStop, host.out);\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: what a run would take away is not read from the dry run",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                        taken = takenAwayOf(said);\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: where a run would stop is not read",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                        wouldStop = wouldStopOf(said);\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: where a run would stop is not shown",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "        for (String stop : wouldStop) {\n            out.println(\"A run would stop: \" + stop);\n        }\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: one object is named in the plural",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "taken.size() == 1 ? \" view, function or procedure that is not of schema/, and would not bring it back:\"",
+            "replacement": "taken.isEmpty() ? \" view, function or procedure that is not of schema/, and would not bring it back:\"",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: the reason is left out",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "out.println(\"  \" + object[0] + \" \" + object[1] + \" (\" + object[2] + \": \" + object[3] + \")\");",
+            "replacement": "out.println(\"  \" + object[0] + \" \" + object[1] + \" (\" + object[2] + \")\");",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: the JSON does not have what would be taken away",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                    result.put(\"taken-away\", takenAsList(taken));\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: the JSON does not say where a run would stop",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                    result.put(\"would-stop\", new ArrayList<Object>(wouldStop));\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: the JSON leaves the part out",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "            each.put(\"by\", object[2]);\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.MainCommandsTest\""
+        }
+    ]
+}

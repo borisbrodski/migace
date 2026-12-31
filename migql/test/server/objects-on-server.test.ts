@@ -332,3 +332,64 @@ describe('A view of schema/ that changed, with a function and a view that are bu
     });
 });
 
+// M7.28-AC-04: the three kinds of part that take a view away, each with a view as an administrator makes one.
+describe('Views of an administrator that stand in the way of a part, on a real server', () => {
+    const SCHEMA = { tables: 'create table orders (id bigint primary key, total integer not null, handled boolean);\ncreate table order_item (id bigint primary key, price integer);\n', objects: '' };
+    const PARTS = {
+        '20260309-0900-b': ['parts:',
+            '  - widen:', '      do: alter table orders alter column total type bigint',
+            '  - drop-column:', '      do: alter table orders drop column handled',
+            '  - drop-table:', '      do: drop table order_item'],
+    };
+    const VIEWS = [['v_by_type', 'total', 'orders'], ['v_by_column', 'handled', 'orders'], ['v_by_table', 'price', 'order_item']] as const;
+    const scriptOf = (snippets: Record<string, string[]>) => scriptWith(snippets, { schemaFolder: folderWith({ '10-tables.sql': SCHEMA.tables, '20-objects.sql': SCHEMA.objects }) });
+    const asTheyAre = (database: string) => rows(database, `
+        select c.relname::text as view, c.reloptions::text as options, pg_get_userbyid(c.relowner) as owner, obj_description(c.oid, 'pg_class') as comment,
+            has_table_privilege('report_reader', c.oid, 'select') as granted
+        from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'v' order by 1`);
+
+    test('a dry run names each with its part, the run takes them away and counts them, and the log keeps what brings a view back with its option, its owner, its comment and its permission', async () => {
+        const database = await emptyDatabase();
+        await run(database, await scriptOf({}));
+        const admin = await connect(database);
+        for (const role of ['report_owner', 'report_reader']) {
+            await admin.query(`do $$ begin create role ${role}; exception when duplicate_object then null; end $$`);
+        }
+        await admin.query('grant select on orders, order_item to report_owner');
+        for (const [view, column, table] of VIEWS) {
+            await admin.query(`create view ${view} with (security_barrier) as select ${column} from ${table}`);
+            await admin.query(`comment on view ${view} is 'A report of an administrator''s'`);
+            await admin.query(`alter view ${view} owner to report_owner`);
+            await admin.query(`grant select on ${view} to report_reader`);
+        }
+        const were = await asTheyAre(database);
+        expect(were).toHaveLength(3);
+        const wouldGo = (view: string, part: string, uses: string) => `20260309-0900-b, part ${part}: would take away the view ${view}, which uses ${uses}. `
+            + 'It is not in schema/ and would not come back; a run keeps in the log what brings it back.';
+
+        const said = await run(database, await scriptOf(PARTS), { dry_run: 'yes' });
+
+        expect(said.filter(line => /would take away|Would be taken/.test(line))).toEqual([
+            wouldGo('v_by_type', 'widen', 'a column that this part changes'),
+            wouldGo('v_by_column', 'drop-column', 'a column that this part changes'),
+            wouldGo('v_by_table', 'drop-table', 'a table that this part drops'),
+            'Would be taken away, not of schema/: 3. This is as the database is now: a view that is made before the run is not in this list.',
+        ]);
+        expect(await asTheyAre(database)).toEqual(were);
+
+        const notices = await run(database, await scriptOf(PARTS));
+
+        expect(notices).toContain('Taken away, not of schema/: 3 (view v_by_column, view v_by_table, view v_by_type). They do not come back; the log keeps what brings each back.');
+        expect(await asTheyAre(database)).toEqual([]);
+        const logged = await rows(database, "select part, message from mig_log where event = 'view dropped' order by id");
+        expect(logged.map(each => each.part)).toEqual(['widen', 'drop-column', 'drop-table']);
+        // PostgreSQL before 16 writes the column of a view with its table before it.
+        expect(logged[1].message).toMatch(new RegExp(['^create view public\\.v_by_column with \\(security_barrier=true\\) as  ?SELECT (orders\\.)?handled\\s+FROM orders;', 'alter view public\\.v_by_column owner to report_owner;',
+            "comment on view public\\.v_by_column is 'A report of an administrator''s';", 'grant SELECT on public\\.v_by_column to report_reader;$'].join('\n')));
+        // The view on the column that only got another type can come back as it was: its statements run as they stand.
+        await admin.query(String(logged[0].message));
+        await admin.end();
+        expect(await asTheyAre(database)).toEqual([were[2]]);
+    });
+});
+

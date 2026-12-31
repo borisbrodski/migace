@@ -946,6 +946,81 @@ class MainCommandsTest {
             + "It would also change 1 view, function, procedure or trigger:" + NL + "  view v_book_stock: would be replaced" + NL), printed());
     }
 
+    private static final String WOULD_NOT_COME_BACK = " It is not in schema/ and would not come back; a run keeps in the log what brings it back.";
+
+    // M7.28-AC-04
+    @Test
+    void statusNamesWhatARunWouldTakeAwayAndNotBringBackWithThePartThatWouldDoIt() throws Exception {
+        builtFiles();
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done"));
+        ScriptedDatabase.Answer taken = said("all|20261201-0900-book-copies|add-copies|to run");
+        taken.notices.addAll(taken.notices.size() - 1, Arrays.asList(
+            "20261201-0900-book-copies, part add-copies: would take away the view v_report, which uses a column that this part changes." + WOULD_NOT_COME_BACK,
+            "20261201-0900-book-copies, part add-copies: would take away the function report_total(), which uses a column that this part changes." + WOULD_NOT_COME_BACK,
+            "view v_book_stock: would be replaced",
+            "view v_book_stock: would take away the view v_stock_of_a_report, which is built on the view v_book_stock, which would change." + WOULD_NOT_COME_BACK,
+            "Would be taken away, not of schema/: 3. This is as the database is now: a view that is made before the run is not in this list."));
+        driver.database.answersTo.put(OF_THE_SCRIPT, taken);
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("It would also change 1 view, function, procedure or trigger:" + NL + "  view v_book_stock: would be replaced" + NL
+            + "A run would take away 3 views, functions or procedures that are not of schema/, and would not bring them back:" + NL
+            + "  view v_report (20261201-0900-book-copies, part add-copies: uses a column that this part changes)" + NL
+            + "  function report_total() (20261201-0900-book-copies, part add-copies: uses a column that this part changes)" + NL
+            + "  view v_stock_of_a_report (view v_book_stock: is built on the view v_book_stock, which would change)" + NL
+            + "This is as the database is now. The run keeps in its log what brings each back." + NL), printed());
+
+        out.reset();
+        assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
+        assertEquals("[{\"kind\": \"view\", \"name\": \"v_report\", \"by\": \"20261201-0900-book-copies, part add-copies\", \"because\": \"uses a column that this part changes\"}, "
+            + "{\"kind\": \"function\", \"name\": \"report_total()\", \"by\": \"20261201-0900-book-copies, part add-copies\", \"because\": \"uses a column that this part changes\"}, "
+            + "{\"kind\": \"view\", \"name\": \"v_stock_of_a_report\", \"by\": \"view v_book_stock\", \"because\": \"is built on the view v_book_stock, which would change\"}]",
+            Status.json(Json.at(Json.read(printed()), "taken-away")));
+        assertEquals("[]", Status.json(Json.at(Json.read(printed()), "would-stop")));
+    }
+
+    // M7.28-AC-04
+    @Test
+    void statusSaysWhereARunWouldStopAtAMaterializedViewAndNamesOneViewInTheSingular() throws Exception {
+        builtFiles();
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done"));
+        String stop = "20261201-0900-book-copies, part add-copies: would stop: the materialized view m_stock uses a table that this part drops. "
+            + "It holds data and is not dropped by a run; change it with a snippet first.";
+        ScriptedDatabase.Answer taken = said("all|20261201-0900-book-copies|add-copies|to run", "all|20261201-0900-book-copies|drop-old|to run");
+        taken.notices.addAll(taken.notices.size() - 1, Arrays.asList(stop,
+            "20261201-0900-book-copies, part drop-old: would take away the view v_report, which uses a table that this part drops." + WOULD_NOT_COME_BACK));
+        driver.database.answersTo.put(OF_THE_SCRIPT, taken);
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("  20261201-0900-book-copies, part drop-old" + NL
+            + "A run would stop: " + stop + NL
+            + "A run would take away 1 view, function or procedure that is not of schema/, and would not bring it back:" + NL
+            + "  view v_report (20261201-0900-book-copies, part drop-old: uses a table that this part drops)" + NL
+            + "This is as the database is now. The run keeps in its log what brings each back." + NL), printed());
+
+        out.reset();
+        assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
+        assertEquals("[\"" + stop + "\"]", Status.json(Json.at(Json.read(printed()), "would-stop")));
+    }
+
+    // M7.28-AC-04
+    @Test
+    void statusOfADatabaseOnWhichOnlyAViewIsLeftNamesWhatItsReplacementWouldTakeAway() throws Exception {
+        builtFiles();
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, saidOfObjects("view v_book_stock: would be replaced",
+            "view v_book_stock: would take away the view v_stock_of_a_report, which is built on the view v_book_stock, which would change." + WOULD_NOT_COME_BACK));
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("  view v_book_stock: would be replaced" + NL
+            + "A run would take away 1 view, function or procedure that is not of schema/, and would not bring it back:" + NL
+            + "  view v_stock_of_a_report (view v_book_stock: is built on the view v_book_stock, which would change)" + NL
+            + "This is as the database is now. The run keeps in its log what brings each back." + NL), printed());
+    }
+
     // M7.31-AC-02
     @Test
     void statusOfADatabaseThatHasBeenFurtherThanTheScriptSaysSoInItsFirstLinesAndEndsWithoutTheParts() throws Exception {

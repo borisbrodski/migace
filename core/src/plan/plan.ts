@@ -184,6 +184,8 @@ export interface PlanStep {
     undo?: string;
     /** The columns, as `table.column`, that the step drops or gives another type. Views that use them are dropped before it. */
     columns?: string[];
+    /** The tables that the step drops. Views that read them are dropped before it, as for a column. */
+    tables?: string[];
     /**
      * Set for a step of the phase `finish` in a part of the phase `start`: an action that carries both phases, such as
      * the drop or the rename of a column in a project with rolling upgrades. A run of the phase `start` ends the part

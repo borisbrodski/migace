@@ -142,7 +142,9 @@ In this one case the view is missing for a short time. `mig compile` warns about
 
 The same holds for a function or a procedure whose body PostgreSQL knows: one written with `begin atomic`, or with `return`. PostgreSQL records which columns such a body uses, and refuses the change of the column as it does for a view. The bookshop has one, `cancel_open_orders`. MIG-Ace drops it before the part and creates it again at the end of the run, with the permissions it had, together with the views and functions that are built on it. A function whose body is a text between `$$` is nothing to PostgreSQL until it is called, and stays.
 
-An object that is not in your schema folder, such as a view of an administrator, does not come back. The run says so, and writes its definition into the log of the ledger.
+An object that is not in your schema folder, such as a view of an administrator, does not come back. The run says so, counts it at its end, and writes into the log of the ledger what brings it back as it was: the object, its options, its owner, its comment and its permissions, each as a statement that can be run. A dry run and `status` name it before the run, with the part that would take it away, from what the catalog of PostgreSQL knows at that moment. The page of the host says what the administrator sees: [A view of your own that a run takes away](/docs/host/command-line/#a-view-of-your-own-that-a-run-takes-away).
+
+A part that drops a table does the same for the views and routines that read the table. A materialized view is never dropped by a run: a part that changes what it reads stops, and the dry run says `would stop`.
 
 The same way is taken when a view itself changes and something is built on it: another view, or a function or procedure whose body PostgreSQL knows. What is built on the view goes just before the view is replaced, and what your schema folder has is created again right behind it, with the permissions it had. Nothing is dropped with `cascade`, so nothing goes that the run does not name.
 

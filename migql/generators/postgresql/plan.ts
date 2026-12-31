@@ -3,7 +3,7 @@ import { loadModule, parseSync } from 'libpg-query';
 import { type AstNode, AstUtils, GrammarUtils } from 'langium';
 import type { BatchEntry, ExpectRowsEntry, Part } from '../../src/generated/ast.js';
 import {
-    isActionEntry, isAlterColumn, isAlterTable, isBatchEntry, isDelete, isDoEntry, isDropColumn, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
+    isActionEntry, isAlterColumn, isAlterTable, isBatchEntry, isDelete, isDoEntry, isDropColumn, isDropTable, isExpectRowsEntry, isFormerNamesEntry, isInsert, isInsertEntry, isSetType,
     isChangedEntry, isDocEntry, isNativeEntry, isRetiredEntry, isSnippet, isStopEntry, isTodoEntry, isUidEntry, isUpdate, isUpsertEntry,
 } from '../../src/generated/ast.js';
 import { ADMINISTRATOR_TEXTS, ADMINISTRATOR_TEXTS_IN_PHASES } from '../../src/constructs/administrator-texts.js';
@@ -523,12 +523,14 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
         checkIsOneStatement(steps[0].sql, phases.oldStrings ?? false);
     }
     const columns = [...columnsChangedBy(part), ...(inPhases ? columnsRenamedBy(part) : [])];
+    const tables = tablesDroppedBy(part);
     return steps.map(step => ({
         sql: step.sql, outsideTransaction: step.outsideTransaction ?? false,
         ...(step.cleanup ? { cleanup: step.cleanup } : {}),
         ...(step.undo ? { undo: step.undo } : {}),
         // The views that use a column go right before the step that takes it away, which is the last one of an action in two phases.
         ...(columns.length > 0 && (!inPhases || step.phase === 'finish') ? { columns } : {}),
+        ...(tables.length > 0 ? { tables } : {}),
         ...(step.phase ? { phase: step.phase } : {}),
         ...(native && phases.oldStrings ? { strings: 'off' as const } : {}),
     }));
@@ -543,6 +545,12 @@ function columnsChangedBy(part: Part): string[] {
     const action = statement.action;
     const changed = isDropColumn(action) || (isAlterColumn(action) && isSetType(action.change));
     return changed ? [`${statement.table}.${action.column}`] : [];
+}
+
+/** The table that a statement under do drops. PostgreSQL refuses that while a view reads the table. */
+function tablesDroppedBy(part: Part): string[] {
+    const statement = part.entries.find(isDoEntry)?.statement;
+    return isDropTable(statement) ? [statement.name] : [];
 }
 
 /** The column that a rename in two phases drops at its end, as `table.column`: a view that still uses it goes before that step. */

@@ -202,6 +202,33 @@ The second step of an upgrade without downtime has begun. From that moment the r
 
 Two more stops have pages of their own: [A database that is too old for a release](/docs/host/database-too-old/), and the refusal of an upgrade without downtime after an upgrade that failed, on [An upgrade failed](/docs/host/upgrade-failed/).
 
+## A run takes away a view of yours
+
+A view, a function or a procedure that you made yourself in the schema of the application, and that reads a column or a table which a step changes or drops, is taken away by that step and does not come back. A dry run and `status` say so before, for each:
+
+<!-- a message of MIG-Ace -->
+```text
+… would take away the … It is not in schema/ and would not come back; a run keeps in the log what brings it back.
+```
+
+**What to do:** nothing, if you can do without it. Otherwise run the upgrade, read the statements from the log, and run those that still fit: [A view of your own that a run takes away](/docs/host/command-line/#a-view-of-your-own-that-a-run-takes-away) shows the query.
+
+The run says it again when it happens, and counts at its end:
+
+<!-- a message of MIG-Ace -->
+```text
+Taken away, not of schema/: … (…). They do not come back; the log keeps what brings each back.
+```
+
+A materialized view holds data, and no run drops one. A dry run names the step that would stop at it:
+
+<!-- a message of MIG-Ace -->
+```text
+… would stop: the materialized view … It holds data and is not dropped by a run; change it with a snippet first.
+```
+
+**What to do:** drop the materialized view yourself before the run, and build it again behind it. If it belongs to the application, tell the people who build it: the release has to change it.
+
 ## Where to read them
 
 - **An application** writes the message as one error line into its log, and ends.

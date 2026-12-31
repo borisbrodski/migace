@@ -385,7 +385,7 @@ describe('Replacing objects', () => {
             expect(notices).toContain('view v_total: the view v_admin is built on the view v_total, which changed. It is not in schema/ and does not come back; its definition is in the log.');
             expect(notices).toContain('view v_total: the function admin_total() is built on the view v_total, which changed. It is not in schema/ and does not come back; its definition is in the log.');
             expect(await rows("select event, snippet_name, part, message from mig_log where event in ('view dropped', 'routine dropped') order by id")).toEqual([
-                { event: 'view dropped', snippet_name: 'objects', part: 'view v_total', message: expect.stringMatching(/^create view "?shop_\d+"?\.v_admin as  ?SELECT total\s+FROM v_total;\ngrant select on .*v_admin to public$/i) },
+                { event: 'view dropped', snippet_name: 'objects', part: 'view v_total', message: expect.stringMatching(/^create view "?shop_\d+"?\.v_admin as  ?SELECT total\s+FROM v_total;\nalter view .*v_admin owner to \S+;\ngrant select on .*v_admin to public;$/i) },
                 { event: 'routine dropped', snippet_name: 'objects', part: 'view v_total', message: expect.stringMatching(/^CREATE OR REPLACE FUNCTION .*admin_total\(\)/) },
             ]);
             expect(Object.keys(await identifiers()).filter(name => name.includes('admin'))).toEqual([]);
@@ -677,7 +677,7 @@ describe('Functions and procedures with a body that PostgreSQL knows, which bloc
         expect(notices).toContain('20260302-0900-a, part widen: the function admin_total() uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.');
         expect(notices).toContain('20260302-0900-a, part widen: the functions and procedures admin_total(), has_total(), seen(), zero_totals() go for a time. Those of schema/ are created again at the end of the run.');
         const [{ message }] = await rows("select message from mig_log where event = 'routine dropped'");
-        expect(message).toMatch(/^CREATE OR REPLACE FUNCTION "?shop_\d+"?\.admin_total\(\)[^]*BEGIN ATOMIC[^]*;\nrevoke execute on function "?shop_\d+"?\.admin_total\(\) from public$/);
+        expect(message).toMatch(/^CREATE OR REPLACE FUNCTION "?shop_\d+"?\.admin_total\(\)[^]*BEGIN ATOMIC[^]*;\nalter function "?shop_\d+"?\.admin_total\(\) owner to \S+;\nrevoke execute on function "?shop_\d+"?\.admin_total\(\) from public;$/);
         expect(await routines()).toEqual(ALL);
     });
 
@@ -735,3 +735,146 @@ describe('Functions and procedures with a body that PostgreSQL knows, which bloc
         expect(await identifiers()).toEqual(before);
     });
 });
+
+// M7.28-AC-04
+describe('A view or a function of an administrator that stands in the way of a part', () => {
+    const KINDS = [
+        ['changes the type of a column', 'alter table orders alter column total type bigint', 'total', 'orders', 'uses a column that this part changes'],
+        ['drops a column', 'alter table orders drop column total', 'total', 'orders', 'uses a column that this part changes'],
+        ['drops a table', 'drop table order_item', 'price', 'order_item', 'uses a table that this part drops'],
+    ] as const;
+    const partThat = (statement: string) => ({ '20260302-0900-a': ['parts:', '  - change:', `      do: ${statement}`] });
+    /** A view as an administrator makes one: with an option, a comment, an owner of its own and a permission. */
+    const viewOfAnAdministrator = async (column: string, table: string) => {
+        await exec("do $$ begin create role report_owner; exception when duplicate_object then null; end $$");
+        await exec("do $$ begin create role report_reader; exception when duplicate_object then null; end $$");
+        await exec(`grant usage on schema ${schema()} to report_owner`);
+        await exec(`grant select on ${table} to report_owner`);
+        await exec(`create view v_admin with (security_barrier) as select ${column} from ${table}`);
+        await exec("comment on view v_admin is 'The report of an administrator''s'");
+        await exec('alter view v_admin owner to report_owner');
+        await exec('grant select on v_admin to report_reader');
+    };
+    const asItWas = () => rows(`
+        select c.reloptions::text as options, pg_get_userbyid(c.relowner) as owner, obj_description(c.oid, 'pg_class') as comment,
+            has_table_privilege('report_reader', c.oid, 'select') as granted
+        from pg_class c where c.relnamespace = current_schema()::regnamespace and c.relname = 'v_admin'`);
+
+    test.each(KINDS)('a part that %s takes the view away, names it, and the log keeps every statement that brings it back as it was', async (_, statement, column, table, uses) => {
+        await bare();
+        await run(await scriptWithObjects('', {}));
+        await viewOfAnAdministrator(column, table);
+
+        const notices = await run(await scriptWithObjects('', partThat(statement)));
+
+        expect(notices).toContain(`20260302-0900-a, part change: the view v_admin ${uses}. It is not in schema/ and does not come back; its definition is in the log.`);
+        expect(notices).toContain('20260302-0900-a, part change: done');
+        expect(await asItWas()).toEqual([]);
+        const [{ message }] = await rows("select message from mig_log where event = 'view dropped'");
+        const view = `"?${schema()}"?\\.v_admin`;
+        expect(message).toMatch(new RegExp(`^create view ${view} with \\(security_barrier=true\\) as  ?SELECT ${column}\\s+FROM ${table};\n`
+            + `alter view ${view} owner to report_owner;\ncomment on view ${view} is 'The report of an administrator''s';\ngrant SELECT on ${view} to report_reader;$`));
+    });
+
+    test('what the log keeps is run as it stands, and the view is there again with its option, its owner, its comment and its permission', async () => {
+        await bare();
+        await run(await scriptWithObjects('', {}));
+        await viewOfAnAdministrator('total', 'orders');
+        const was = await asItWas();
+        expect(was).toEqual([{ options: '{security_barrier=true}', owner: 'report_owner', comment: "The report of an administrator's", granted: true }]);
+
+        await run(await scriptWithObjects('', partThat('alter table orders alter column total type bigint')));
+        const [{ message }] = await rows("select message from mig_log where event = 'view dropped'");
+        await exec(message as string);
+
+        expect(await asItWas()).toEqual(was);
+    });
+
+    test('a view without an option and without a comment is logged without them, with its owner', async () => {
+        await bare();
+        await run(await scriptWithObjects('', {}));
+        await exec('create view v_admin as select total from orders');
+
+        await run(await scriptWithObjects('', partThat('alter table orders alter column total type bigint')));
+
+        const [{ message }] = await rows("select message from mig_log where event = 'view dropped'");
+        expect(message).toMatch(new RegExp(`^create view "?${schema()}"?\\.v_admin as  ?SELECT total\\s+FROM orders;\nalter view "?${schema()}"?\\.v_admin owner to \\S+;$`));
+    });
+
+    test('a function of an administrator is logged with its owner, its comment and its permissions, and what the log keeps brings it back', async () => {
+        await bare();
+        await run(await scriptWithObjects('', {}));
+        await exec("do $$ begin create role report_owner; exception when duplicate_object then null; end $$");
+        await exec(`grant usage, create on schema ${schema()} to report_owner`);
+        await exec('grant select on order_item to report_owner');
+        await exec('create function admin_items() returns bigint begin atomic select sum(price) from order_item; end');
+        await exec("comment on function admin_items() is 'Counted for a report'");
+        await exec('alter function admin_items() owner to report_owner');
+        await exec('revoke execute on function admin_items() from public');
+        const asItWas = () => rows(`select pg_get_userbyid(p.proowner) as owner, obj_description(p.oid, 'pg_proc') as comment, has_function_privilege('public', p.oid, 'execute') as open
+            from pg_proc p where p.pronamespace = current_schema()::regnamespace and p.proname = 'admin_items'`);
+        const was = await asItWas();
+
+        const notices = await run(await scriptWithObjects('', partThat('alter table order_item alter column price type bigint')));
+
+        expect(notices).toContain('20260302-0900-a, part change: the function admin_items() uses a column that this part changes. It is not in schema/ and does not come back; its definition is in the log.');
+        expect(await asItWas()).toEqual([]);
+        const [{ message }] = await rows("select message from mig_log where event = 'routine dropped'");
+        const routine = `function "?${schema()}"?\\.admin_items\\(\\)`;
+        expect(message).toMatch(new RegExp(`BEGIN ATOMIC[^]*;\nalter ${routine} owner to report_owner;\ncomment on ${routine} is 'Counted for a report';\nrevoke execute on ${routine} from public;$`));
+        await exec(message as string);
+        expect(await asItWas()).toEqual(was);
+        expect(was).toEqual([{ owner: 'report_owner', comment: 'Counted for a report', open: false }]);
+    });
+
+    test('a part that drops a table takes a view of schema/ away for a time, and a view built on a view of an administrator with it', async () => {
+        await bare();
+        const items = 'create view v_items as select count(*) as items from order_item;';
+        await run(await scriptWithObjects(items, {}));
+        await exec('create view v_admin as select price from order_item');
+        await exec('create view v_admin_sum as select sum(price) as total from v_admin');
+
+        const notices = await run(await scriptWithObjects('create view v_items as select count(*) as items from orders;', partThat('drop table order_item')));
+
+        expect(notices).toContain('20260302-0900-a, part change: the views v_items, v_admin, v_admin_sum go for a time. Those of schema/ are created again at the end of the run.');
+        expect(await rows("select message from mig_log where event = 'view dropped' order by id")).toEqual([
+            { message: expect.stringContaining('.v_admin as') }, { message: expect.stringContaining('.v_admin_sum as') }]);
+        expect(await rows(`select viewname from pg_views where schemaname = '${schema()}'`)).toEqual([{ viewname: 'v_items' }]);
+        expect(await rows(`select count(*)::integer as tables from pg_tables where schemaname = '${schema()}' and tablename = 'order_item'`)).toEqual([{ tables: 0 }]);
+    });
+
+    test('a part that drops a table which a materialized view reads stops, as one that changes a column does, and nothing goes', async () => {
+        await bare();
+        await run(await scriptWithObjects('', {}));
+        await exec('create materialized view m_items as select price from order_item');
+
+        const { error } = await runFailing(await scriptWithObjects('', partThat('drop table order_item')));
+
+        expect(error).toBe('20260302-0900-a, part change: The materialized view m_items uses a table that this part drops. It holds data and is not dropped by a run; change it with a snippet first.');
+        expect(await rows(`select count(*)::integer as tables from pg_tables where schemaname = '${schema()}' and tablename = 'order_item'`)).toEqual([{ tables: 1 }]);
+    });
+
+    test('a part that drops a table which is not there fails with the words of PostgreSQL, as before', async () => {
+        await bare();
+        await run(await scriptWithObjects('', {}));
+
+        const { error } = await runFailing(await scriptWithObjects('', partThat('drop table no_such_table')));
+
+        expect(error).toBe('20260302-0900-a, part change: table "no_such_table" does not exist');
+    });
+
+    test('the run counts at its end what it took away and did not bring back, and says nothing of it when there is none', async () => {
+        await bare();
+        const views = 'create view v_a as select sum(total) as total from orders;';
+        await run(await scriptWithObjects(views, {}));
+        await exec('create view v_admin as select total from orders');
+        await exec('create function admin_total() returns bigint begin atomic select sum(total) from orders; end');
+
+        const notices = await run(await scriptWithObjects(views, partThat('alter table orders alter column total type bigint')));
+
+        expect(notices).toContain('Taken away, not of schema/: 2 (function admin_total(), view v_admin). They do not come back; the log keeps what brings each back.');
+        expect((await run(await scriptWithObjects(views, { ...partThat('alter table orders alter column total type bigint'), '20260303-0900-b': ['parts:', '  - more:', '      do: alter table orders add column note varchar(10)'] })))
+            .filter(notice => notice.startsWith('Taken away'))).toEqual([]);
+    });
+});
+

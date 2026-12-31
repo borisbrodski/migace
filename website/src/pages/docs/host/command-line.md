@@ -160,6 +160,32 @@ Dry run of the phase start: 1 part would run. Nothing was changed.
 
 A dry run needs what a run needs to prepare: the right for temporary objects in the database, and a server that takes writes. On a replica that only reads it says so and ends.
 
+## A view of your own that a run takes away
+
+A release owns the views, functions and triggers that it brings. A view that you made yourself in the schema of the application, for a report for example, is yours: no upgrade carries it along. Most upgrades leave it alone. But PostgreSQL does not let a column change its type or go, and does not let a table go, while a view reads it. A step that does one of these takes such a view away first, and **it does not come back**. The same holds for a function or a procedure of yours whose body PostgreSQL knows, and for a view of yours that is built on a view of the release which changes.
+
+`status` and every dry run tell you before it happens:
+
+```text
+A full run has 1 part to run:
+  20261201-0900-order-total-as-bigint, part widen-total
+A run would take away 1 view, function or procedure that is not of schema/, and would not bring it back:
+  view v_report (20261201-0900-order-total-as-bigint, part widen-total: uses a column that this part changes)
+This is as the database is now. The run keeps in its log what brings each back.
+```
+
+- **The list is as good as the database at that moment.** It is read from what PostgreSQL knows about who uses what, when you ask. A view that somebody makes between the dry run and the run is not in it. And a step that comes behind another step is asked on the database as it is now, not as that step will leave it.
+- **A materialized view is not taken away,** because it holds data. The step stops there, and the dry run says `would stop` with the name. Drop it yourself before the run, and build it again behind it.
+- **The run counts** what it took away, at its end: `Taken away, not of schema/: 1 (view v_report).`
+
+The run keeps what brings each one back in its log: the view or the function itself, its options, its owner, its comment and its permissions, each as a statement that you can run. Read it with:
+
+```sql
+select at, message from mig_log where event in ('view dropped', 'routine dropped') order by id;
+```
+
+Whether the statements still fit is yours to judge. A view on a column that got another type usually comes back as it was. A view on a column or a table that is gone needs a new text.
+
 ## The first install
 
 On an empty database nothing is installed unless you say so:

@@ -46,8 +46,8 @@
     {
       "name": "clear: the permissions of a routine that does not come back are not in the log",
       "file": "databases/postgresql/src/script.ts",
-      "text": "rtrim(pg_get_functiondef(v_routine.oid), E'; \\\\n') || coalesce(E';\\\\n' || pg_temp.migace_routine_grants(v_routine.oid), ''));",
-      "replacement": "rtrim(pg_get_functiondef(v_routine.oid), E'; \\\\n'));"
+      "text": "        || coalesce(E'\\\\n' || replace(pg_temp.migace_routine_grants(p.oid), E'\\\\n', E';\\\\n') || ';', '')\n    from pg_proc p where p.oid = p_routine",
+      "replacement": "    from pg_proc p where p.oid = p_routine"
     },
     {
       "name": "clear: no word about a routine that does not come back",

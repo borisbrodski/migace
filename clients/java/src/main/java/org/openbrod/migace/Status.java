@@ -63,6 +63,33 @@ final class Status {
         return parts;
     }
 
+    /** A line of a dry run about a view, a function or a procedure that is not of schema/ and that a run would take away: who would do it, the object, and why. */
+    private static final java.util.regex.Pattern TAKEN = java.util.regex.Pattern.compile(
+        "^(.+?): would take away the (view|function|procedure) (.+?), which (.+?)\\. It is not in schema/ and would not come back; .*$");
+
+    /** What is not of schema/ and a run would take away, from the lines of its dry run: the kind, the name, who would do it, and why. */
+    static List<String[]> takenAwayOf(List<String> said) {
+        List<String[]> taken = new ArrayList<>();
+        for (String line : said) {
+            java.util.regex.Matcher object = TAKEN.matcher(line);
+            if (object.matches()) {
+                taken.add(new String[] {object.group(2), object.group(3), object.group(1), object.group(4)});
+            }
+        }
+        return taken;
+    }
+
+    /** The lines of a dry run that say where a run would stop: at a materialized view that stands in the way of a part. */
+    static List<String> wouldStopOf(List<String> said) {
+        List<String> stops = new ArrayList<>();
+        for (String line : said) {
+            if (line.contains(": would stop: ")) {
+                stops.add(line);
+            }
+        }
+        return stops;
+    }
+
     /** A line of a dry run about a view, a function, a procedure or a trigger of schema/ that a run would change. */
     private static final java.util.regex.Pattern OBJECT = java.util.regex.Pattern.compile("^(view|function|procedure|trigger) (.+): would (be created|be replaced|be dropped)$");
 
@@ -110,6 +137,8 @@ final class Status {
             MigAceCheck.Held held;
             List<Part> parts = null;
             List<String[]> objects = new ArrayList<>();
+            List<String[]> taken = new ArrayList<>();
+            List<String> wouldStop = new ArrayList<>();
             String stops = null;
             boolean further = false;
             try (Connection connection = Main.connect(call, secrets)) {
@@ -133,6 +162,8 @@ final class Status {
                             parts.add(new Part(part[0], part[1], part[2], part[3]));
                         }
                         objects = objectsOf(said);
+                        taken = takenAwayOf(said);
+                        wouldStop = wouldStopOf(said);
                     } catch (MigrationFailedException e) {
                         // A run would stop there too: a run that goes on, a ledger of a newer version, a part that cannot be placed.
                         parts = null;
@@ -148,6 +179,8 @@ final class Status {
                 }
                 if (parts != null) {
                     result.put("objects", asList(objects));
+                    result.put("taken-away", takenAsList(taken));
+                    result.put("would-stop", new ArrayList<Object>(wouldStop));
                     result.put("fingerprint-to-store", !holdsTheFingerprint(file, held));
                 }
                 host.out.println(json(result));
@@ -157,6 +190,7 @@ final class Status {
                 host.out.println(stops);
             } else {
                 say(call, settings, script, file, held, parts, objects, stops, host.out);
+                sayTakenAway(taken, wouldStop, host.out);
             }
             return 0;
         } catch (FingerprintFile.Unreadable e) {
@@ -317,6 +351,35 @@ final class Status {
             out.println("It would also change " + countedObjects(objects.size()) + ":");
             sayObjects(objects, out);
         }
+    }
+
+    private static List<Object> takenAsList(List<String[]> taken) {
+        List<Object> list = new ArrayList<>();
+        for (String[] object : taken) {
+            Map<String, Object> each = new LinkedHashMap<>();
+            each.put("kind", object[0]);
+            each.put("name", object[1]);
+            each.put("by", object[2]);
+            each.put("because", object[3]);
+            list.add(each);
+        }
+        return list;
+    }
+
+    /** What a host has to know before the run: where it would stop, and what of their own it would take away for good. */
+    private static void sayTakenAway(List<String[]> taken, List<String> wouldStop, PrintStream out) {
+        for (String stop : wouldStop) {
+            out.println("A run would stop: " + stop);
+        }
+        if (taken.isEmpty()) {
+            return;
+        }
+        out.println("A run would take away " + taken.size() + (taken.size() == 1 ? " view, function or procedure that is not of schema/, and would not bring it back:"
+            : " views, functions or procedures that are not of schema/, and would not bring them back:"));
+        for (String[] object : taken) {
+            out.println("  " + object[0] + " " + object[1] + " (" + object[2] + ": " + object[3] + ")");
+        }
+        out.println("This is as the database is now. The run keeps in its log what brings each back.");
     }
 
     private static void sayObjects(List<String[]> objects, PrintStream out) {

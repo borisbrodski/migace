@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:7014e6276b78c2679e99d3ea6397b248793ee198295a3cdc747affecf898cbe1
+-- @migace fingerprint s1:33b0553f17a747a37b128186ca280b805a11a3622491be66a7599b9ef0a5509d
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -111,7 +111,8 @@ select set_config('migace.failed', '', false), set_config('migace.failed_at', ''
     set_config('migace.error_code', '', false), set_config('migace.error_message', '', false),
     set_config('migace.dry_stop', '', false), set_config('migace.dry_changed', '', false), set_config('migace.dry_said', '', false),
     set_config('migace.dry_start', '0', false), set_config('migace.dry_finish', '0', false),
-    set_config('migace.dry_created', '0', false), set_config('migace.dry_replaced', '0', false), set_config('migace.dry_dropped', '0', false)
+    set_config('migace.dry_created', '0', false), set_config('migace.dry_replaced', '0', false), set_config('migace.dry_dropped', '0', false),
+    set_config('migace.dry_taken', '0', false), set_config('migace.taken_away', '', false)
 ;
 select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false), set_config('migace.routines', '["function refresh_order_total()","procedure cancel_open_orders(interval)"]', false)
 ;
@@ -956,6 +957,9 @@ declare
     v_detail text;
     v_context text;
 begin
+    if current_setting('migace.dry') = 'yes' and p_columns is not null then
+        perform pg_temp.migace_would_take_away(p_uid, p_snippet, p_part, p_columns);
+    end if;
     if current_setting('migace.try') = '' then
         return;
     end if;
@@ -1202,6 +1206,26 @@ create or replace function pg_temp.migace_routine_grants(p_routine oid) returns 
     ) as lines
 $migace$
 ;
+create or replace function pg_temp.migace_view_as_it_is(p_view oid) returns text language sql as $migace$
+    -- What brings a view back as it is: the view with its options, its owner, its comment and its permissions, each as
+    -- a statement that can be run. For a view that a run takes away and that is not of schema/.
+    select format('create view %s%s as %s;', pg_temp.migace_qualified(c.relname), coalesce(' with (' || array_to_string(c.reloptions, ', ') || ')', ''),
+            rtrim(pg_get_viewdef(c.oid), E'; \n'))
+        || format(E'\nalter view %s owner to %s;', pg_temp.migace_qualified(c.relname), quote_ident(pg_get_userbyid(c.relowner)))
+        || coalesce(format(E'\ncomment on view %s is ', pg_temp.migace_qualified(c.relname)) || quote_literal(obj_description(c.oid, 'pg_class')) || ';', '')
+        || coalesce(E'\n' || replace(pg_temp.migace_grants(c.oid), E'\n', E';\n') || ';', '')
+    from pg_class c where c.oid = p_view
+$migace$
+;
+create or replace function pg_temp.migace_routine_as_it_is(p_routine oid) returns text language sql as $migace$
+    -- The same for a function or a procedure.
+    select rtrim(pg_get_functiondef(p.oid), E'; \n') || ';'
+        || format(E'\nalter %s owner to %s;', pg_temp.migace_routine_label(p.oid, true), quote_ident(pg_get_userbyid(p.proowner)))
+        || coalesce(format(E'\ncomment on %s is ', pg_temp.migace_routine_label(p.oid, true)) || quote_literal(obj_description(p.oid, 'pg_proc')) || ';', '')
+        || coalesce(E'\n' || replace(pg_temp.migace_routine_grants(p.oid), E'\n', E';\n') || ';', '')
+    from pg_proc p where p.oid = p_routine
+$migace$
+;
 create or replace function pg_temp.migace_using(p_relation oid, p_attnum integer) returns table (class oid, object oid) language sql as $migace$
     -- What PostgreSQL ties to a column, or without a column to a whole relation, and a run can take away and bring back:
     -- the views that use it, the functions and procedures whose body PostgreSQL knows (begin atomic, or return), and the
@@ -1221,24 +1245,81 @@ create or replace function pg_temp.migace_using(p_relation oid, p_attnum integer
     select class, object from found where not top
 $migace$
 ;
-create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+create or replace function pg_temp.migace_in_the_way(p_columns text[]) returns table (class oid, object oid) language plpgsql as $migace$
 declare
-    v_column text;
+    -- What PostgreSQL ties to the columns of a step, each named "table.column", and to the tables that it drops, each
+    -- named alone: a table that is not there, or a column that it does not have, has nothing in its way.
+    v_entry text;
     v_table oid;
+    v_column text;
     v_attnum integer;
-    v_views oid[] := array[]::oid[];
-    v_routines oid[] := array[]::oid[];
 begin
-    foreach v_column in array p_columns loop
-        v_table := to_regclass(pg_temp.migace_qualified(split_part(v_column, '.', 1)));
+    foreach v_entry in array p_columns loop
+        v_table := to_regclass(pg_temp.migace_qualified(split_part(v_entry, '.', 1)));
+        v_column := substr(v_entry, length(split_part(v_entry, '.', 1)) + 2);
         select a.attnum into v_attnum from pg_attribute a
-        where a.attrelid = v_table and a.attname = substr(v_column, length(split_part(v_column, '.', 1)) + 2) and a.attnum > 0 and not a.attisdropped;
-        if v_attnum is not null then
-            v_views := v_views || array(select u.object from pg_temp.migace_using(v_table, v_attnum) u where u.class = 'pg_class'::regclass);
-            v_routines := v_routines || array(select u.object from pg_temp.migace_using(v_table, v_attnum) u where u.class = 'pg_proc'::regclass);
+        where a.attrelid = v_table and a.attname = v_column and a.attnum > 0 and not a.attisdropped;
+        -- A table has no number of a column, which asks for everything that is tied to the table.
+        if v_column = '' or v_attnum is not null then
+            return query select u.class, u.object from pg_temp.migace_using(v_table, v_attnum) u;
         end if;
     end loop;
-    perform pg_temp.migace_take_away(p_snippet, p_part, p_snippet || ', part ' || p_part, v_views, v_routines, 'uses a column that this part changes', 'a column that this part changes');
+end
+$migace$
+;
+create or replace function pg_temp.migace_uses(p_columns text[], p_what boolean) returns text language sql as $migace$
+    -- The words for what stands in the way of a step: of one that drops tables, and of one that changes columns.
+    select case when p_columns[1] like '%.%' then case when p_what then '' else 'uses ' end || 'a column that this part changes'
+        else case when p_what then '' else 'uses ' end || 'a table that this part drops' end
+$migace$
+;
+create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+begin
+    perform pg_temp.migace_take_away(p_snippet, p_part, p_snippet || ', part ' || p_part,
+        array(select distinct w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_class'::regclass),
+        array(select distinct w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_proc'::regclass),
+        pg_temp.migace_uses(p_columns, false), pg_temp.migace_uses(p_columns, true));
+end
+$migace$
+;
+create or replace function pg_temp.migace_would_take_away(p_uid text, p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+declare
+    -- A dry run, at a step of a part that would run or would be tried: what stands in the way of the step.
+    v_phase text := '';
+begin
+    if current_setting('migace.dry_said') <> p_uid || '/' || p_part || '/' || v_phase or current_setting('migace.skip') = p_uid || '/' || p_part then
+        return;
+    end if;
+    perform pg_temp.migace_would_go(p_snippet || ', part ' || p_part,
+        array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_class'::regclass),
+        array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_proc'::regclass), pg_temp.migace_uses(p_columns, false));
+end
+$migace$
+;
+create or replace function pg_temp.migace_would_go(p_who text, p_views oid[], p_routines oid[], p_uses text) returns void language plpgsql as $migace$
+declare
+    -- A dry run names what a run would take away and not bring back: the views, functions and procedures that are not
+    -- of schema/, as the catalog has them now. A materialized view among them would stop the run there.
+    v_known jsonb := current_setting('migace.views')::jsonb;
+    v_script jsonb := current_setting('migace.routines')::jsonb;
+    v_name text;
+begin
+    select string_agg(c.relname, ', ' order by c.oid) into v_name from pg_class c where c.relkind <> 'v' and c.oid = any(p_views);
+    if v_name is not null then
+        raise notice '%: would stop: the materialized view % %. It holds data and is not dropped by a run; change it with a snippet first.', p_who, v_name, p_uses;
+        return;
+    end if;
+    for v_name in
+        select listed from (
+            select 1 as position, c.oid, 'view ' || c.relname as listed from pg_class c where c.oid = any(p_views) and not v_known ? c.relname
+            union all
+            select 2, p.oid, pg_temp.migace_routine_label(p.oid, false) from pg_proc p
+            where p.oid = any(p_routines) and not v_script ? pg_temp.migace_routine_label(p.oid, false)
+        ) as found order by position, oid
+    loop
+        perform set_config('migace.dry_taken', (current_setting('migace.dry_taken')::integer + 1)::text, false);
+        raise notice '%: would take away the %, which %. It is not in schema/ and would not come back; a run keeps in the log what brings it back.', p_who, v_name, p_uses;
+    end loop;
 end
 $migace$
 ;
@@ -1273,9 +1354,8 @@ begin
             insert into @migace_schema@.mig_object (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, pg_temp.migace_grants(v_view.oid))
             on conflict (kind, identity) do update set saved_grants = excluded.saved_grants;
         else
-            perform pg_temp.migace_log('view dropped', p_snippet, p_part, null,
-                format('create view %s as %s', pg_temp.migace_qualified(v_view.relname), rtrim(pg_get_viewdef(v_view.oid), E'; \n')) ||
-                coalesce(E';\n' || pg_temp.migace_grants(v_view.oid), ''));
+            perform pg_temp.migace_log('view dropped', p_snippet, p_part, null, pg_temp.migace_view_as_it_is(v_view.oid));
+            perform set_config('migace.taken_away', concat_ws(', ', nullif(current_setting('migace.taken_away'), ''), 'view ' || v_view.relname), false);
             raise notice '%: the view % %. It is not in schema/ and does not come back; its definition is in the log.', p_who, v_view.relname, p_uses;
         end if;
     end loop;
@@ -1293,8 +1373,8 @@ begin
             insert into @migace_schema@.mig_object (kind, identity, checksum, saved_grants) values (v_routine.kind, v_routine.identity, null, pg_temp.migace_routine_grants(v_routine.oid))
             on conflict (kind, identity) do update set saved_grants = excluded.saved_grants;
         else
-            perform pg_temp.migace_log('routine dropped', p_snippet, p_part, null,
-                rtrim(pg_get_functiondef(v_routine.oid), E'; \n') || coalesce(E';\n' || pg_temp.migace_routine_grants(v_routine.oid), ''));
+            perform pg_temp.migace_log('routine dropped', p_snippet, p_part, null, pg_temp.migace_routine_as_it_is(v_routine.oid));
+            perform set_config('migace.taken_away', concat_ws(', ', nullif(current_setting('migace.taken_away'), ''), v_routine.kind || ' ' || v_routine.identity), false);
             raise notice '%: the % % %. It is not in schema/ and does not come back; its definition is in the log.', p_who, v_routine.kind, v_routine.identity, p_uses;
         end if;
     end loop;
@@ -1383,6 +1463,12 @@ begin
             perform set_config('migace.dry_created', (current_setting('migace.dry_created')::integer + 1)::text, false);
         end if;
         raise notice '%: would be %', v_label, v_action;
+        if v_exists and p_kind = 'view' then
+            perform pg_temp.migace_would_go(v_label,
+                array(select u.object from pg_temp.migace_using(to_regclass(pg_temp.migace_qualified(p_name)), null) u where u.class = 'pg_class'::regclass),
+                array(select u.object from pg_temp.migace_using(to_regclass(pg_temp.migace_qualified(p_name)), null) u where u.class = 'pg_proc'::regclass),
+                format('is built on the view %s, which would change', p_name));
+        end if;
         return;
     end if;
     perform pg_temp.migace_running('objects', v_label);
@@ -1583,6 +1669,9 @@ declare
     v_left integer := current_setting('migace.dry_start')::integer + current_setting('migace.dry_finish')::integer;
     v_rest text;
 begin
+    if current_setting('migace.dry') = 'yes' and not v_failed and current_setting('migace.dry_taken') <> '0' then
+        raise notice 'Would be taken away, not of schema/: %. This is as the database is now: a view that is made before the run is not in this list.', current_setting('migace.dry_taken');
+    end if;
     if current_setting('migace.dry') = 'yes' and not v_failed then
         -- What a run would still do where no part would run: the views, functions, procedures and triggers that would
         -- change, and the fingerprint that it would store. Nothing is left only on a database that holds the fingerprint of this script.
@@ -1596,6 +1685,11 @@ begin
     end if;
     if v_run is null then
         return;
+    end if;
+    if current_setting('migace.taken_away') <> '' then
+        raise notice 'Taken away, not of schema/: % (%). They do not come back; the log keeps what brings each back.',
+            cardinality(string_to_array(current_setting('migace.taken_away'), ', ')),
+            (select string_agg(taken, ', ' order by taken) from unnest(string_to_array(current_setting('migace.taken_away'), ', ')) as taken);
     end if;
     -- A run that gave up at a lock did not fail: nothing is wrong with the database, and the same run goes on later.
     -- Neither did a run whose statement reached another session or server than its own.
@@ -3000,5 +3094,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

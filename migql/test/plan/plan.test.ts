@@ -210,6 +210,20 @@ describe('The plan', () => {
         expect(plan.snippets[0].parts.map(part => part.steps[0].columns)).toEqual([['orders.note'], ['orders.total'], undefined]);
     });
 
+    // M7.28-AC-04
+    test('marks the step that drops a table with the table, and no other step', async () => {
+        const plan = await planOf({
+            '20260302-0900-a': [
+                'parts:',
+                '  - drop:', '      do: drop table order_item',
+                '  - column:', '      do: alter table orders drop column note',
+            ],
+        });
+
+        expect(plan.snippets[0].parts.map(part => part.steps[0].tables)).toEqual([['order_item'], undefined]);
+        expect(plan.snippets[0].parts.map(part => part.steps[0].columns)).toEqual([undefined, ['orders.note']]);
+    });
+
     // M4.7-AC-01, M4.7-AC-02, M4.8-AC-23
     test('takes expect-rows from a part that changes rows, as a range and the bounds as written', async () => {
         const plan = await planOf({

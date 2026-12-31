@@ -239,6 +239,101 @@ describe('A dry run of a script', () => {
     });
 });
 
+// M7.28-AC-04
+describe('A dry run before a part that takes away what is not of schema/', () => {
+    const TABLES = 'create table orders (id bigint primary key, total integer);\ncreate table order_item (id bigint primary key, price integer);\n';
+    const VIEW = 'create view v_totals as select sum(total) as total from orders;\ncreate function total_of_all() returns bigint begin atomic select sum(total) from orders; end;\n';
+    const withParts = (...parts: string[]) => scriptWith({ '20260302-0900-a': ['parts:', ...parts] }, { schemaFolder: folderWith({ '10-tables.sql': TABLES, '20-objects.sql': VIEW }) });
+    /** The schema is installed by a script without a snippet: the snippet of a test is new to the database. */
+    const installed = async () => {
+        await bare();
+        await run(await scriptWith({}, { schemaFolder: folderWith({ '10-tables.sql': TABLES, '20-objects.sql': VIEW }) }));
+    };
+    const WIDEN = ['  - widen:', '      do: alter table orders alter column total type bigint'];
+    const SUMMARY = 'Views, functions, procedures and triggers: 0 would be created, 0 replaced, 0 dropped, 2 left alone.';
+
+    test('names the view and the function of an administrator with the part that would take them away, counts them, and takes nothing away; a view and a function of schema/ are not named', async () => {
+        await installed();
+        await exec('create view v_admin as select total from orders');
+        await exec('create view v_admin_twice as select total * 2 as twice from v_admin');
+        await exec('create function admin_total() returns bigint begin atomic select sum(total) from orders; end');
+        const views = () => rows(`select viewname from pg_views where schemaname = '${schema()}' order by 1`);
+        const was = await views();
+
+        const said = await dry(await withParts(...WIDEN));
+
+        expect(said).toEqual([
+            FIRST_LINE,
+            '20260302-0900-a, part widen: would run',
+            '20260302-0900-a, part widen: would take away the view v_admin, which uses a column that this part changes. It is not in schema/ and would not come back; a run keeps in the log what brings it back.',
+            '20260302-0900-a, part widen: would take away the view v_admin_twice, which uses a column that this part changes. It is not in schema/ and would not come back; a run keeps in the log what brings it back.',
+            '20260302-0900-a, part widen: would take away the function admin_total(), which uses a column that this part changes. It is not in schema/ and would not come back; a run keeps in the log what brings it back.',
+            SUMMARY,
+            'Would be taken away, not of schema/: 3. This is as the database is now: a view that is made before the run is not in this list.',
+            'Dry run: 1 part would run. Nothing was changed.',
+        ]);
+        expect(await views()).toEqual(was);
+        expect(await rows("select count(*)::integer as logged from mig_log where event in ('view dropped', 'routine dropped')")).toEqual([{ logged: 0 }]);
+    });
+
+    test('names the view that reads a table which a part would drop, and says that a part would stop at a materialized view', async () => {
+        await installed();
+        await exec('create view v_admin_items as select price from order_item');
+        await exec('create materialized view m_totals as select total from orders');
+
+        const said = await dry(await withParts(...WIDEN, '  - drop-items:', '      do: drop table order_item'));
+
+        expect(said.filter(line => /would (take away|stop)|Would be taken/.test(line))).toEqual([
+            '20260302-0900-a, part widen: would stop: the materialized view m_totals uses a column that this part changes. It holds data and is not dropped by a run; change it with a snippet first.',
+            '20260302-0900-a, part drop-items: would take away the view v_admin_items, which uses a table that this part drops. It is not in schema/ and would not come back; a run keeps in the log what brings it back.',
+            'Would be taken away, not of schema/: 1. This is as the database is now: a view that is made before the run is not in this list.',
+        ]);
+    });
+
+    test('says nothing for a part that is done, for a part that its condition leaves out, and when nothing of an administrator is in the way', async () => {
+        await installed();
+        await run(await withParts(...WIDEN));
+        await exec('create view v_admin as select total from orders');
+
+        expect((await dry(await withParts(...WIDEN))).filter(line => /would take away|Would be taken/.test(line))).toEqual([]);
+        expect((await dry(await withParts(...WIDEN, '  - never:', '      when: column orders.no_such_column exists', '      do: alter table orders alter column total type numeric')))
+            .filter(line => /would take away|Would be taken/.test(line))).toEqual([]);
+        await exec('drop view v_admin');
+        expect((await dry(await withParts(...WIDEN, '  - again:', '      do: alter table orders alter column total type numeric'))).filter(line => /would take away|Would be taken/.test(line))).toEqual([]);
+    });
+
+    test('names what is built on a view of schema/ that would be replaced, as the run does when it replaces the view', async () => {
+        await installed();
+        await exec('create view v_admin as select total from v_totals');
+        const changed = await scriptWith({}, { schemaFolder: folderWith({ '10-tables.sql': TABLES, '20-objects.sql': VIEW.replace('sum(total) as total', 'sum(total) * 2 as total') }) });
+
+        expect(await dry(changed)).toEqual([
+            FIRST_LINE,
+            'view v_totals: would be replaced',
+            'view v_totals: would take away the view v_admin, which is built on the view v_totals, which would change. It is not in schema/ and would not come back; a run keeps in the log what brings it back.',
+            'Views, functions, procedures and triggers: 0 would be created, 1 replaced, 0 dropped, 1 left alone.',
+            'Would be taken away, not of schema/: 1. This is as the database is now: a view that is made before the run is not in this list.',
+            OBJECTS_LEFT,
+        ]);
+        const notices = await run(changed);
+        expect(notices).toContain('view v_totals: the view v_admin is built on the view v_totals, which changed. It is not in schema/ and does not come back; its definition is in the log.');
+        expect(notices).toContain('Taken away, not of schema/: 1 (view v_admin). They do not come back; the log keeps what brings each back.');
+    });
+
+    test('names it too for a part whose condition is asked only when it runs', async () => {
+        await installed();
+        await exec('create view v_admin as select total from orders');
+
+        const said = await dry(await withParts('  - first:', '      do: alter table orders add column more integer',
+            '  - widen:', '      when: column orders.more exists', '      do: alter table orders alter column total type bigint'));
+
+        expect(said.filter(line => line.includes('part widen'))).toEqual([
+            '20260302-0900-a, part widen: would be tried: a part before it has not run, so its condition is asked when it runs',
+            '20260302-0900-a, part widen: would take away the view v_admin, which uses a column that this part changes. It is not in schema/ and would not come back; a run keeps in the log what brings it back.',
+        ]);
+    });
+});
+
 // M7.28-AC-03: the play of the tester
 describe('A dry run after a run that was stopped behind its last part', () => {
     test('names the view of schema/ that the run did not get to, says that work is left, and the next run does it', async () => {
