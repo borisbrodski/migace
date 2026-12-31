@@ -33,7 +33,7 @@ So AC-08 and AC-09 hold in every play, and AC-10 but for a run that failed.
 | A table goes, with two references between the two | has `?` in it, as the page says | the build stops at it |
 | A table gets another name | no copy: `alter table … rename`, with a `todo` to decide | 300 of 300 |
 
-**In none of the shapes is a value lost without a word.** The build waits at every `todo`, and a proposal that does not fit stops the proof.
+**In none of the shapes is a value lost without a word, as long as the application is stopped.** With rolling upgrades [150 of 350 values are](2026-12-31-split-in-one-rolling-upgrade-loses-values.md). The build waits at every `todo`, and a proposal that does not fit stops the proof.
 
 ## The first hour of a Hibernate project, product as of 5874435
 

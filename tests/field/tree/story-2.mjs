@@ -36,9 +36,9 @@ testdata:
 
     // The function and its trigger change. In a rolling upgrade a function gets a new name, and the trigger is replaced.
     commit({ id: 'order-total', at: '20260202-0900', title: 'the function of the trigger changes: a new one that leaves a right total alone', edits: [
-        [FUNCTIONS, 'create function refresh_order_total() returns trigger', 'create function keep_order_total() returns trigger'],
-        [FUNCTIONS, '  where o.id = coalesce(new.order_id, old.order_id);', '  where o.id = coalesce(new.order_id, old.order_id)\n    and o.total_cents is distinct from (select coalesce(sum(i.quantity * i.price_cents), 0) from order_item i where i.order_id = o.id);'],
-        [FUNCTIONS, 'execute function refresh_order_total()', 'execute function keep_order_total()']] });
+        [FUNCTIONS, 'create function sum_order_total() returns trigger', 'create function keep_order_total() returns trigger'],
+        [FUNCTIONS, 'set total_cents = (select coalesce(sum(cast(i.quantity as bigint) * i.price_cents), 0)\n                     from order_item i\n                     where i.order_id = o.id)\n  where o.id = coalesce(new.order_id, old.order_id);', 'set total_cents = (select coalesce(sum(cast(i.quantity as bigint) * i.price_cents), 0)\n                     from order_item i\n                     where i.order_id = o.id)\n  where o.id = coalesce(new.order_id, old.order_id)\n    and o.total_cents is distinct from (select coalesce(sum(cast(i.quantity as bigint) * i.price_cents), 0) from order_item i where i.order_id = o.id);'],
+        [FUNCTIONS, 'execute function sum_order_total()', 'execute function keep_order_total()']] });
     commit({ id: 'email-index', at: '20260203-0900', title: 'a correction: an index on customer.email', edits: [[INDEXES, '', 'create index ix_customer_email on customer (email);']] });
     release('1.2.0');
 
