@@ -78,7 +78,11 @@ Tests: three more in `cli/test/release-command.test.ts`. Deliberate breaks: the 
 
 **The word of `mig compile` is built:** where the fingerprint of its script is that of a release file, the command ends with the line `This is the script of the release <version>.`; the page of switching rolling upgrades shows it. **The error is not built and is question 179:** a release file holds neither the tables of `schema/` nor the version of MIG-Ace, so the command cannot know that nothing differs, and every new version of MIG-Ace would make the error wrong at every tag.
 
-**Not built yet:** AC-05, the four cases with the fingerprint before and after, and the sentence on the page of the commands.
+## AC-05 The four cases, and the page
+
+**Built.** One test of `cli/test/release-command.test.ts` plays the four: a new snippet and nothing special; another `doc` in a released snippet; an edited part with `changed`; a renamed snippet with `changed`. Each holds three fingerprints as one: what `mig compile` gives before the release, what the release file has, and what `mig compile` gives afterwards, with the name of the release. The third case fails without AC-03. The page of the commands has the sentence about which script is the one of a release.
+
+**How the first sentence of AC-05 was read:** the committed fingerprint of `tools/fingerprint/` is that of the bookshop, and the bookshop has a release with a `changed` line, 1.2.1 with `order-status`. Since AC-03 the reason of that release is in the committed script, so a change of MIG-Ace that loses it fails the test of the fingerprint. No second file was added. If the review meant a fingerprint of the bookshop *at* its release 1.2.1, that is one more file and a small test.
 
 ## AC-24 The first query answers only for a database at rest
 

@@ -643,6 +643,36 @@ describe('mig release and an intended change', () => {
         expect(later.stdout.split('\n')).toHaveLength(4);
     });
 
+    // M7.32-AC-05: the fingerprint that mig compile gives before the release, the one of the release file, and the one
+    // that mig compile gives afterwards, at what is the commit of the release, are one.
+    test.each<[string, (folder: string) => void]>([
+        ['nothing special: a new snippet', folder => write(folder, 'migrations/20260601-0900-order-gift.migql.yaml',
+            snippet('20260601-0900-order-gift', '01JG2000000000000000000002', 'parts:', '  - add-gift:', '      do: alter table orders add column gift boolean'))],
+        ['another doc in a released snippet', folder => write(folder, STATUS, status('doc: The status of an order, as a number.', 'parts:', ...ADD_STATUS, ...LINK))],
+        ['an edited part with "changed"', folder => write(folder, STATUS, changedStatus())],
+        ['a renamed snippet with "changed"', folder => {
+            fs.rmSync(path.join(folder, STATUS));
+            write(folder, MOVED, status('changed: It must run before the note of an order', 'parts:', ...ADD_STATUS, ...LINK).replace('20260518-1000', '20260101-0900'));
+        }],
+    ])('the script of a release is one before the release, in its file and after it: %s', async (_, edit) => {
+        const folder = await released();
+        edit(folder);
+        const compiled = async () => {
+            expect(await run(['compile', '--output', 'out/script.sql'], folder)).toMatchObject({ code: 0, stderr: '' });
+            return JSON.parse(read(folder, 'out/script.json')) as { fingerprint: string, release?: string };
+        };
+        const before = await compiled();
+        const first = /^fingerprint: (s1:[0-9a-f]{64})$/m.exec(read(folder, 'releases/1.0.0.yaml'))![1];
+
+        expect(await run(['release', '1.0.1'], folder)).toMatchObject({ code: 0, stderr: '' });
+
+        const ofTheRelease = /^fingerprint: (s1:[0-9a-f]{64})$/m.exec(read(folder, 'releases/1.0.1.yaml'))![1];
+        expect(before.release).toBeUndefined();
+        expect(ofTheRelease).toBe(before.fingerprint);
+        expect(ofTheRelease).not.toBe(first);
+        expect(await compiled()).toMatchObject({ fingerprint: ofTheRelease, release: '1.0.1' });
+    });
+
     // M7.32-AC-04: mig release builds the script once more from the files that it has just written.
     test('a release whose files give another script than it recorded stops with every file as before, and names both fingerprints', async () => {
         const folder = await released();
