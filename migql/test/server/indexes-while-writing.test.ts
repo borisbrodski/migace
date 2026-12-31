@@ -281,7 +281,7 @@ describe('An index that is built while a report reads another table', () => {
         const reader = await report(database);
         // A session of the application that has no transaction open holds nothing up, and is not named.
         const idle = await connect(database);
-        await idle.query('select 1');
+        const [{ pid: idlePid }] = (await idle.query('select pg_backend_pid() as pid')).rows;
         const notices: string[] = [];
 
         // The limit of one wait is a second, and the report stays open for three: before, the build ended at that limit.
@@ -296,7 +296,9 @@ describe('An index that is built while a report reads another table', () => {
 
         expect(notices.filter(notice => notice.includes('waits for every transaction'))).toEqual([expect.stringMatching(new RegExp(
             '^20260302-0900-a, part index: this statement runs outside a transaction and waits for every transaction of this database that began before it, also for one that never touches the table\\. '
-            + `Open now: process ${reader.pid}, user \\S+, application the report, since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d UTC\\. It waits without a limit\\.$`))]);
+            // A question of this test about the tries can be open in the moment the statement looks: it is named too, and truly so.
+            + `Open now: process ${reader.pid}, user \\S+, application the report, since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d UTC(; process \\d+, user \\S+, application unknown, since [^;]* UTC)*\\. It waits without a limit\\.$`))]);
+        expect(notices.join('\n')).not.toContain(`process ${idlePid},`);
         expect((await tries(database)).map(row => row.state)).toEqual(['done']);
         expect(await validIndexes(database)).toEqual([true]);
         expect(await rows(database, "select message from mig_log where event = 'waits for'")).toEqual([{ message: expect.stringContaining(`process ${reader.pid}, `) }]);
