@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# upgrade-under-load.sh — one rolling upgrade 1.3.0 -> 1.4.0 with three replicas, while the load of T1 goes on.
+#
+#   upgrade-under-load.sh <init-container|manual|job> <small|grown> <requests per second>
+#
+# The load runs in the cluster and goes through the Service of the application. The times of the steps are written
+# down, and measure.mjs reads the record for each window. At the end the schema is compared with a fresh install,
+# and the same script runs once more. Needs cluster.sh up and build-releases.sh. BEFORE and AFTER are the seconds of
+# load before the upgrade and after finish (default 40 and 40); KEEP=1 leaves the namespace.
+# POOLER=transaction (or session) puts PgBouncer between the application and the database; the migration keeps the
+# address of the database itself, as values-pooler.yaml of the example does.
+# Exit code 0: the play went through; the numbers are to be read, not judged here.
+set -euo pipefail
+WAY="${1:?way}"; VARIANT="${2:?small or grown}"; RATE="${3:?rate}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../../.." && pwd)"
+eval "$("$HERE/../ground/cluster.sh" env)"
+T3="${T3:-${XDG_CACHE_HOME:-$HOME/.cache}/migace-field/t3}"
+NS="t3-$(date +%H%M%S)-$WAY${POOLER:+-pooler}"; OUT="$T3/runs/$NS-$VARIANT-$RATE"; mkdir -p "$OUT/bin"
+case "$VARIANT" in
+    small) IDS=books=500,customers=1000,orders=2500,order-items=10000,reviews=2000 ;;
+    grown) IDS=books=50000,customers=100000,orders=250000,order-items=1000000,reviews=200000 ;;
+    *) echo "small or grown, not $VARIANT" >&2; exit 2 ;;
+esac
+LAUNCHER='["java","-cp","/app/bookshop.jar","-Dloader.main=org.openbrod.migace.Main","org.springframework.boot.loader.launch.PropertiesLauncher"]'
+URL='jdbc:postgresql://postgresql:5432/bookshop'
+
+k() { kubectl -n "$NS" "$@"; }
+now() { date +%s%3N; }
+mark() { printf '%s=%s\n' "$1" "$(now)" >> "$OUT/marks"; echo "$(date +%T) $1"; }
+of() { sed -n "s/^$1=//p" "$OUT/marks"; }
+db() { k exec -i deploy/postgresql -- psql -U bookshop -d "${DB:-bookshop}" -v ON_ERROR_STOP=1 "$@"; }
+fingerprint() { jq -r .fingerprint "$T3/$1.json"; }
+cleanup() {
+    local code=$?
+    { k get pods -o wide; k get events --sort-by=.lastTimestamp; } > "$OUT/cluster.log" 2>&1 || true
+    [ "${KEEP:-}" = 1 ] || kubectl delete namespace "$NS" --wait=false >/dev/null 2>&1 || true
+    exit "$code"
+}
+trap cleanup EXIT
+
+deploy() { # release, more arguments of helm
+    local release="$1"; shift
+    helm -n "$NS" upgrade --install bookshop "$OUT/chart" $([ "$WAY" = manual ] && echo "--values $OUT/chart/values-manual.yaml") --set "migace.start=$WAY" \
+        --set "image=migace-field-bookshop:$release" --set "migace.image=migace-field-bookshop:$release" \
+        ${POOLER:+--set database.url=jdbc:postgresql://pgbouncer:6432/bookshop?autosave=conservative} \
+        --set-string "migace.fingerprint=$(fingerprint "$release")" --set-json "migace.command=$LAUNCHER" "$@" >> "$OUT/helm.log" 2>&1
+}
+runner() { # name, release, arguments: the runner by hand, as a pod
+    local name="$1" release="$2"; shift 2
+    local args; args="$(jq -cn '$ARGS.positional' --args -- --url "${TO:-$URL}" --user bookshop --schema public "$@" --packed)"
+    k apply -f - >/dev/null <<Y
+apiVersion: v1
+kind: Pod
+metadata: { name: $name, labels: { app: by-hand } }
+spec:
+  restartPolicy: Never
+  serviceAccountName: ${ACCOUNT:-bookshop-migace}
+  securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - name: migace
+      image: migace-field-bookshop:$release
+      imagePullPolicy: IfNotPresent
+      command: $LAUNCHER
+      args: $args
+      env: [ { name: MIGACE_PASSWORD, valueFrom: { secretKeyRef: { name: bookshop-database, key: password } } } ]
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+      volumeMounts: [ { name: tmp, mountPath: /tmp } ]
+  volumes: [ { name: tmp, emptyDir: {} } ]
+Y
+    ended pod "$name"
+}
+ended() { # pod or job, name: waits for its end, keeps its log, fails when it failed
+    local kind="$1" name="$2" state
+    for _ in $(seq 1 600); do
+        if [ "$kind" = pod ]; then state="$(k get pod "$name" -o 'jsonpath={.status.phase}')"
+        else state="$(k get job "$name" -o 'jsonpath={.status.succeeded}/{.status.failed}')"; fi
+        case "$state" in Succeeded|1/*) k logs "$kind/$name" > "$OUT/$name.log"; return 0 ;; Failed|*/1) k logs "$kind/$name" > "$OUT/$name.log"; echo "$name failed:"; tail -5 "$OUT/$name.log"; return 1 ;; esac
+        sleep 0.5
+    done
+    echo "$name did not end"; return 1
+}
+
+echo "== $NS: $WAY, $VARIANT, $RATE/s; everything it writes is in $OUT"
+kubectl create namespace "$NS" >/dev/null
+kubectl label namespace "$NS" pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=latest >/dev/null
+cp -r "$REPO/clients/kubernetes/example/bookshop" "$OUT/chart"; mkdir -p "$OUT/chart/charts"; cp -r "$REPO/clients/kubernetes/chart/migace" "$OUT/chart/charts/"
+k apply -f "$REPO/tests/cluster/postgresql.yaml" >/dev/null
+k rollout status deployment/postgresql --timeout=120s >/dev/null
+if [ -n "${POOLER:-}" ]; then
+    k apply -f - >/dev/null <<Y
+apiVersion: v1
+kind: Service
+metadata: { name: pgbouncer }
+spec: { selector: { app: pgbouncer }, ports: [ { port: 6432 } ] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: pgbouncer }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: pgbouncer } }
+  template:
+    metadata: { labels: { app: pgbouncer } }
+    spec:
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 70, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: pgbouncer
+          image: docker.io/edoburu/pgbouncer:v1.26.2-p0
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c"]
+          args:
+            - |
+              umask 077
+              printf '%s\n' '[databases]' "bookshop = host=postgresql dbname=bookshop pool_mode=$POOLER" '[pgbouncer]' 'listen_addr = 0.0.0.0' 'listen_port = 6432' \
+                'auth_type = scram-sha-256' 'auth_file = /tmp/users' 'max_client_conn = 200' 'default_pool_size = 10' 'ignore_startup_parameters = extra_float_digits' > /tmp/b.ini
+              printf '"bookshop" "%s"\n' "\$PASSWORD" > /tmp/users
+              exec pgbouncer /tmp/b.ini
+          env: [ { name: PASSWORD, valueFrom: { secretKeyRef: { name: bookshop-database, key: password } } } ]
+          readinessProbe: { tcpSocket: { port: 6432 } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          volumeMounts: [ { name: tmp, mountPath: /tmp } ]
+      volumes: [ { name: tmp, emptyDir: {} } ]
+Y
+    k rollout status deployment/pgbouncer --timeout=90s >/dev/null
+fi
+if [ "$WAY" = manual ]; then
+    # Nobody in the cluster migrates: the pods wait until a host has run start. The application and the pods that wait
+    # have users of their own, as values-manual.yaml says; their password is that of the throwaway database.
+    db -qc "create role bookshop_app login password 'a-password-of-the-tests'; create role bookshop_reader login password 'a-password-of-the-tests';
+        alter default privileges for role bookshop in schema public grant select, insert, update, delete on tables to bookshop_app;
+        alter default privileges for role bookshop in schema public grant usage, select on sequences to bookshop_app"
+    for each in bookshop-app bookshop-reader; do k create secret generic "$each" --from-literal=password=a-password-of-the-tests >/dev/null; done
+    deploy 1.3.0; runner install-by-hand 1.3.0 --install
+    db -qc "grant select on mig_meta to bookshop_reader"   # the step of the page after the first install
+    k rollout status deployment/bookshop --timeout=300s >/dev/null
+else deploy 1.3.0 --wait --timeout 5m; fi
+# The seed sets the sequence back, so no instance may hold a block of its keys: no pods while it runs.
+k scale deployment/bookshop --replicas=0 >/dev/null; k wait --for=delete pod -l app.kubernetes.io/name=bookshop --timeout=90s >/dev/null
+printf '#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do case "$1" in -h|-p|-U|-d) shift 2 ;; *) break ;; esac; done\nexec kubectl -n %q exec -i deploy/postgresql -- env PGOPTIONS="${PGOPTIONS:-}" psql -U bookshop -d bookshop "$@"\n' "$NS" > "$OUT/bin/psql"; chmod +x "$OUT/bin/psql"
+PATH="$OUT/bin:$PATH" node "$REPO/tests/field/ground/seed.mjs" bookshop "$VARIANT" 42 > "$OUT/seed.log" 2>&1 || { tail -5 "$OUT/seed.log"; exit 1; }
+db -qc 'vacuum analyze'
+k scale deployment/bookshop --replicas=3 >/dev/null; k rollout status deployment/bookshop --timeout=300s >/dev/null
+
+k create configmap load --from-file="$REPO/tests/field/ground/load.mjs" >/dev/null
+k apply -f - >/dev/null <<Y
+apiVersion: v1
+kind: Pod
+metadata: { name: load }
+spec:
+  restartPolicy: Never
+  securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - name: load
+      image: docker.io/library/node:22-alpine
+      imagePullPolicy: IfNotPresent
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+      command: ["sh", "-c"]
+      args:
+        - |
+          node /load/load.mjs --url http://bookshop --rate $RATE --seconds 7200 --record /tmp/record --seed 200 --ids $IDS > /tmp/said 2>&1 &
+          p=\$!
+          while [ ! -f /tmp/stop ] && kill -0 \$p; do sleep 0.5; done
+          kill -TERM \$p; wait \$p; touch /tmp/done; sleep 900
+      volumeMounts: [ { name: tmp, mountPath: /tmp }, { name: load, mountPath: /load } ]
+  volumes: [ { name: tmp, emptyDir: {} }, { name: load, configMap: { name: load } } ]
+Y
+k wait --for=condition=Ready pod/load --timeout=120s >/dev/null
+sleep 20   # the warm-up does not count
+# Who is connected to the database: with a pooler, its address and no pod of the application.
+db -Atc "select client_addr, application_name, count(*) from pg_stat_activity where client_addr is not null group by 1, 2" > "$OUT/clients.txt"
+k get pods -l app=pgbouncer -o 'jsonpath={.items[*].status.podIP}' > "$OUT/pooler-ip.txt"
+mark before; sleep "${BEFORE:-40}"
+
+mark upgrade
+if [ "$WAY" = manual ]; then
+    deploy 1.4.0; runner start-by-hand 1.4.0 --phase start; mark started
+    k rollout status deployment/bookshop --timeout=600s >/dev/null
+else deploy 1.4.0 --wait --timeout 10m; fi
+mark rolled_out
+# helm says done when the new pods are ready; an old one still waits in its preStop.
+for _ in $(seq 1 120); do
+    [ "$(k get pods -l app.kubernetes.io/name=bookshop --no-headers | wc -l)" = 3 ] && break; sleep 1
+done
+mark old_gone
+k logs -l app.kubernetes.io/name=bookshop --all-containers --prefix --tail=-1 > "$OUT/pods.log" 2>&1 || true
+k logs -l app.kubernetes.io/name=migace --all-containers --prefix --tail=-1 > "$OUT/jobs.log" 2>&1 || true
+sleep 15; mark finish
+if [ "$WAY" = manual ]; then runner finish-by-hand 1.4.0 --phase finish
+else k create job finish-1 --from=cronjob/bookshop-migace-finish >/dev/null; ended job finish-1; fi
+mark finished; sleep "${AFTER:-40}"; mark end
+
+k exec load -- touch /tmp/stop
+for _ in $(seq 1 80); do k exec load -- test -f /tmp/done 2>/dev/null && break; sleep 0.5; done
+k exec load -- cat /tmp/record > "$OUT/record.jsonl"; k exec load -- cat /tmp/said > "$OUT/load.log"
+
+{
+    echo "restarts: $(k get pods -l app.kubernetes.io/name=bookshop -o 'jsonpath={.items[*].status.containerStatuses[0].restartCount}')"
+    for window in "before before upgrade" "start+rollout upgrade old_gone" "between old_gone finish" "finish finish finished" "after finished end"; do
+        read -r name from to <<< "$window"
+        echo "-- $name"; node "$REPO/tests/field/ground/measure.mjs" "$OUT/record.jsonl" --from "$(of "$from")" --to "$(of "$to")" || true
+    done
+    echo "-- the load said"; cat "$OUT/load.log"
+} | tee "$OUT/numbers.txt"
+
+# The rule of T2: the same schema as a fresh install, and nothing left to do.
+db -qc 'create database fresh'
+ACCOUNT=default   # nothing here asks the cluster, and with "job" the account of the chart is there for its Jobs alone
+TO="$URL"; TO="${TO%/*}/fresh" runner install-fresh 1.4.0 --install
+for each in bookshop fresh; do k exec deploy/postgresql -- pg_dump -U bookshop --schema-only --no-owner "$each" | grep -v '^\\\(un\)\?restrict' > "$OUT/$each.schema.sql"; done
+# A column added later stands last in its table: only the order of the lines may differ, and that is said.
+sorted() { sed 's/,$//' "$1" | sort; }
+if diff "$OUT/fresh.schema.sql" "$OUT/bookshop.schema.sql" > "$OUT/schema.diff"; then echo "schema: the same as a fresh install"
+elif diff <(sorted "$OUT/fresh.schema.sql") <(sorted "$OUT/bookshop.schema.sql") >> "$OUT/schema.diff"; then echo "schema: the same as a fresh install, except for the order of columns"
+else echo "schema: DIFFERS from a fresh install:"; head -40 "$OUT/schema.diff"; fi
+runner again 1.4.0; echo "once more: $(tail -1 "$OUT/again.log")"

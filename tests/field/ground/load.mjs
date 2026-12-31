@@ -171,7 +171,7 @@ function schedule() {
         const when = begin + (next / rate) * 1000;
         const wait = when - Date.now();
         const go = () => {
-            if (stopping) return; // on a signal: no new request, the ones running finish
+            if (stopping) { schedule(); return; } // on a signal: no new request, the ones running finish
             sent++;
             const p = sendOne(plan, when);
             inflight.add(p);
