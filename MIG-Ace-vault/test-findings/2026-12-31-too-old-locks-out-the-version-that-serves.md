@@ -32,17 +32,7 @@ The last run of the migration script on the schema "public" failed. Repair what 
 
 There is nothing to repair. A process that is already running goes on; a restarted one stays down. In the cluster (1.3.0 with three pods, the full run of 3.4.0 by hand, then one pod deleted) the new pod of 1.3.0 is in `CrashLoopBackOff`. When all three were replaced, all three were, and nothing served any more.
 
-**2. "Run the migration script of this build" leads in a circle.** The runner and the library compare the fingerprint first, find that of 1.3.0, and send nothing; then the check refuses because of the mark, and says again to run the script:
-
-| Script of 1.3.0, run by | It says | 1.3.0 starts after it |
-|---|---|---|
-| `migace-runner migrate`, and the runner with options alone | "The database is up to date", exit code 0 | **no** |
-| the runner with `--packed`, as the chart calls it | "The database is up to date", then "The last run of the migration script […] failed. […] run the migration script of this build.", exit code 1 | **no** |
-| an application with `migrateIfRequired()` | `SchemaOutOfDateException` with the same words | **no** |
-| `psql` | "Nothing to do." | yes |
-| `migace-runner migrate` with the script in a folder without its JSON file | "Nothing to do." | yes |
-
-No message and no page names one of the last two.
+**2. Doing what the message says does not help.** In a project with phases the runner sends nothing to such a database, and so the script of 1.3.0 cannot take the mark away: [a finding of its own](2026-12-31-runner-sends-nothing-after-a-failed-run-with-phases.md). `psql` and `--always` can.
 
 **3. Where the installed release had no phases yet, the rolling upgrade to the release that the message names is refused:**
 
@@ -70,7 +60,7 @@ So the lock-out comes with every "too old". The refused `start` comes where the 
 
 ## What I think the cause is
 
-`migace_archived` in `databases/postgresql/src/script.ts` sets `migace.failed` and logs `failed`, as a part does that failed, and the end of the run records it as such. The refusal of an older script on a newer database and those of the phases leave the key `run` alone; this one does not. For the circle: the question behind `-- @migace stored-fingerprint` in the script. Without phases it gives the fingerprint only where the key `run` is `done`. With phases it takes the fingerprint from `finished s1:…` under the key `phase` first, and asks for `run` only where there is no such key. So the runner believes that nothing is to be done, and the check, which looks at `run`, says the opposite. For the refused `start`: without the key `phase`, `start` seems to take the state from the key `run`, and it says "does not hold its fingerprint" without having looked at the key `fingerprint`.
+`migace_archived` in `databases/postgresql/src/script.ts` sets `migace.failed` and logs `failed`, as a part does that failed, and the end of the run records it as such. The refusal of an older script on a newer database and those of the phases leave the key `run` alone; this one does not. For the refused `start`: without the key `phase`, `start` seems to take the state from the key `run`, and it says "does not hold its fingerprint" without having looked at the key `fingerprint`.
 
 ## The scenario as data
 
