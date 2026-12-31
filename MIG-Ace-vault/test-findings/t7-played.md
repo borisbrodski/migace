@@ -42,7 +42,35 @@ What this does not show: the tables are small (60 to 1,500 rows each, plus what 
 | 3.3.0 | the view `v_order_summary`; the table `reminder` dropped; `orders.discount_code` |
 | 3.4.0 | the view `v_currency_totals` dropped; `review.headline` renamed to `title`; the baseline moves to 2.0.0, and `mig archive` |
 
-Built by `tests/field/tree/build-tree.mjs` from `story.mjs`, with `mig make`, `mig test` and `mig release` for each. All four merges were clean for MIG-Ace. The picture shows the tree up to 3.2.0; 3.3.0 and 3.4.0 follow on the same line. Not in the tree yet: tables that are split or joined, a function or a trigger that changes, a rename in which both sides of a merge touch the same table, and `mig archive` on the lines 1.x and 2.x.
+Built by `tests/field/tree/build-tree.mjs` from `story.mjs`, with `mig make`, `mig test` and `mig release` for each. All four merges were clean for MIG-Ace. The picture shows the tree up to 3.2.0; 3.3.0 and 3.4.0 follow on the same line. What it lacks is in the second tree, below.
+
+## A second tree: a table split and joined, a changed function, an archive on the lower line
+
+`tests/field/tree/story-2.mjs` and `paths-2.mjs`, product as of e4461cf, for what the first tree lacks.
+
+```text
+1.x   1.0.0 ── 1.1.0 ── 1.2.0 ───────────── 1.3.0 (archived up to 1.1.0)
+                 │         ╲                   ╲
+2.x              └─ 2.0.0 ── 2.1.0 ───────────── 2.2.0
+```
+
+| Release | What its commits changed |
+|---|---|
+| 1.1.0 | split: `orders.ship_by` gets the table `shipment`; a data part in `start`, and a second one in `finish` for what the old release wrote meanwhile |
+| 1.2.0 | the function of the trigger under a new name, and the trigger that calls it; an index on `customer.email` |
+| 1.3.0 | the HA baseline and the baseline moved to 1.1.0, two snippets archived; `customer.phone` |
+| 2.0.0 | `customer.email` renamed to `mail` |
+| 2.1.0 | 1.2.0 merged: its index stands on a column that this line has renamed |
+| 2.2.0 | 1.3.0 merged with its archive and a conflict in `schema/`; joined: `shipment` goes back into `orders.ship_by`, and the table goes |
+
+**20 installations on PostgreSQL 15 to 18: 49 upgrades and 6 refusals; 24,351 requests, 0 failed, the longest 9 ms; 27,386 values read by the other release. All checks hold.** Two checks were added for this tree and tried against damage: after the split every order with a day has a shipment, also those that the old release wrote while `start` ran; after the join the day of the last shipment stands in the order.
+
+What the developer met:
+
+- **The merge that git calls clean and that is not:** `mig test` says first that `schema/` names a column that is not there, then that 2.0.0 cannot run the part of 1.2.0, each with file, line or part. The way out had to be found: `when: column customer.email exists` with a `changed` line on the snippet of 1.2.0, and the index under the new name as a snippet of its own. The page "Releases and branches" says that branches merge without ceremony and does not have this case.
+- **That `changed` line then broke the next upgrade:** [the script of a release with one is not the script of its commit](2026-12-31-release-with-a-changed-line-is-not-the-script-of-its-commit.md). The numbers above are from the script made before `mig release`.
+- **The first text of the split was wrong, and the proof found it:** it took the number of the order for the number of the shipment, and the rows of the new release have such numbers too.
+- **The archive on the lower line** needed the HA baseline moved first, as the message says, and came through the merge without a hand.
 
 ## The findings of this round
 

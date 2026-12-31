@@ -6,11 +6,11 @@
 
 ## For the owner
 
-- **580 walks with 6,602 steps found one new way to a defect and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
+- **1,060 walks with 12,726 steps found one new way to a defect and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
 - **The defect:** the old script without phases says "up to date" also after a `start` that failed. It is part of [this finding](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md). The walks now know it and go around it.
 - **After the first `mig archive` no dry run can be made, and `status` says that the upgrade would stop**: [the finding](2026-12-31-no-dry-run-and-no-status-after-an-archive.md). It came out of the comparison below. The walks had met it and only noted the code; now they ask for it.
 - The search was tried against itself: told to forget that defect, it met it and made the walk smaller, down to two steps.
-- **Next:** a program that is killed and a server that crashes inside a walk. Until now a walk only ends the session of a run; the rest is in the plays of T6.
+- **The four walks from seed 6118 on also kill the program with `kill -9` and crash the server** in the middle of a run: 112 runs were ended by the server, 160 programs killed, 153 crashes. My model had to learn one thing: after a `finish` that was cut, `start` of the same release ends well and changes nothing, and the release before still cannot start. That is right.
 
 | PostgreSQL | Seed | Walks | Steps | Product as of | Result |
 |---|---|---|---|---|---|
@@ -28,6 +28,10 @@
 | 16 | 3116 | 60 | 627 | e4461cf | all hold |
 | 17 | 3117 | 60 | 695 | e4461cf | all hold |
 | 18 | 3118 | 60 | 664 | e4461cf | all hold |
+| 18 | 6118 | 60 | 788 | e4461cf, with kills and crashes | all hold; 102 runs ended in the middle |
+| 15 | 6115 | 60 | 981 | the same | all hold; 117 |
+| 17 | 6117 | 60 | 738 | the same | all hold; 99 |
+| 16 | 6116 | 60 | 845 | the same | all hold; 107 |
 
 Seed 2116 broke at its first try, with 0c224df: that was the new way to the defect above. The numbers are from after the model learned it.
 
@@ -38,7 +42,7 @@ Seed 2116 broke at its first try, with 0c224df: that was the new way to the defe
 | P1, P10 | after the upgrades of the walks and of T7 | hold |
 | P2 | [the repaired parts](rounds/2026-12-31-1.md), after each of 56 | holds there; not asked in T7 |
 | P3 | walks: a dry run and a start check change neither the schema nor the state in the meta table; the comparison below: a dry run names just what then runs | holds, but for scripts with archived snippets; the rows were not compared |
-| P5 | walks (a session that ended), T6 (killed runs) | holds in what was played |
+| P5 | walks (a session that ended, a program killed, a server that crashed), T6 (killed runs) | holds in what was played |
 | P6 | T7, check 4 | holds |
 | P7 | T7, small tables | holds there; T3 has the findings on locks and deadlocks |
 | P8 | T7, check 3 | holds |

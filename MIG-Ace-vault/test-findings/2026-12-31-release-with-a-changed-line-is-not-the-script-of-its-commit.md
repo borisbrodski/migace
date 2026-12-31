@@ -33,6 +33,8 @@ The script of the tag names 2.1.0 as one of the releases before it. Its installa
 | before `mig release` | done, 2 steps |
 | after `mig release`, or from the tag | **refused** |
 
+The first one has a flaw too: it was made before the release had its name. A database on which it ran calls itself "after 2.0.0" in `mig_meta`, and not 2.1.0.
+
 ```text
 ERROR: The database is finished at s1:4075419d…. The phase start of this script, s1:e5c505bf…, runs on a database that is finished at a release which the script names as compatible, or that it has started itself. Compatible are the releases 1.1.0 (s1:44d733c4…), 1.2.0 (…), 1.3.0 (…), 2.0.0 (…) and 2.1.0 (s1:c286ac39…)
 ```
