@@ -1,0 +1,21 @@
+{
+  "rows": {
+    "size": "small",
+    "seed": 42
+  },
+  "changes": "^(order_item\\.price_cents|customer\\.notes|orders\\.total_cents|mig_)",
+  "steps": [
+    {
+      "install": "1.3.0"
+    },
+    {
+      "seed": true
+    },
+    {
+      "upgrade": "1.4.0"
+    },
+    {
+      "upgrade": "1.5.0"
+    }
+  ]
+}
