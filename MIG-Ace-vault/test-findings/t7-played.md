@@ -11,6 +11,7 @@
 - **One check did not hold:** `stays-between`, see [the old script without phases](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md). It misleads; it damages nothing.
 - **M7.31 does what this spec asks.** 1.3.0 to 3.0.0, which lacks the correction: "This database has run the snippet 20260302-0900-discount, which this script does not have", with both releases by name. An older release: "which is older", and no way back. With the product before M7.31, the same moves were refused with a list of fingerprints and no snippet.
 - **What cost work was the tree, not the upgrades.** Twelve times the proof or a `todo` needed a hand; four findings came out of it (below).
+- **Again with part one of M7.28** (product as of c0b5d4a, the tree built anew with it, up to 3.4.0): 45 installations, 107 upgrades and 15 refusals; 49,480 requests, 0 failed; 63,710 values read by the other release; the longest start 395 ms, the longest finish 405 ms. The same one check of `stays-between` does not hold. Two moves on PostgreSQL 16 were slow, with 99 of 100 requests of one release within 120 and 78 ms where 5 to 8 are usual; other plays of mine used the computer then. Played again, three and two times, they were as fast as the rest.
 
 What this does not show: the tables are small (60 to 1,500 rows each, plus what the clients write), and the load is 40 to 80 requests a second for each release. A part that takes minutes on a large table is the business of T3.
 
@@ -37,8 +38,10 @@ What this does not show: the tables are small (60 to 1,500 rows each, plus what 
 | 3.0.0 | `review.customer_id` renamed to `reviewer_id`, with its foreign key; `customer.email` becomes mandatory after a fill |
 | 3.1.0 | merge of 2.2.0; the table `publisher` and `book.publisher_id`; the HA baseline moves to 2.0.0 |
 | 3.2.0 | merge of 2.3.0; `customer.notes` dropped with its index |
+| 3.3.0 | the view `v_order_summary`; the table `reminder` dropped; `orders.discount_code` |
+| 3.4.0 | the view `v_currency_totals` dropped; `review.headline` renamed to `title`; the baseline moves to 2.0.0, and `mig archive` |
 
-Built by `tests/field/tree/build-tree.mjs` from `story.mjs`, with `mig make`, `mig test` and `mig release` for each. All four merges were clean for MIG-Ace. Not in the tree yet: tables that are dropped, split or joined, a view, a function or a trigger that changes, a rename in which both sides of a merge touch the same table, and `mig archive`.
+Built by `tests/field/tree/build-tree.mjs` from `story.mjs`, with `mig make`, `mig test` and `mig release` for each. All four merges were clean for MIG-Ace. The picture shows the tree up to 3.2.0; 3.3.0 and 3.4.0 follow on the same line. Not in the tree yet: tables that are split or joined, a function or a trigger that changes, a rename in which both sides of a merge touch the same table, and `mig archive` on the lines 1.x and 2.x.
 
 ## The findings of this round
 
@@ -118,5 +121,20 @@ The checks were tried against themselves: values changed between the phases, and
 | line-2-more-rows | 15 | 201 | 2.0.0 → 2.1.0 → 2.2.0 → 2.3.0 | 1140 / 1140 | 0 | 8 ms | all checks hold |
 | long-way-2-more-rows | 15 | 205 | 1.0.0 → 1.1.0 → 1.2.0 → 1.3.0 → 2.2.0 → 2.3.0 → 3.2.0 | 2276 / 2270 | 0 | 9 ms | all checks hold |
 
+
+### The installations that go to 3.4.0
+
+Played first with the product as of 0c224df, and again in the round with c0b5d4a, with the same result.
+
+| Installation | PostgreSQL | Way | Checks |
+|---|---|---|---|
+| whole-tree | 18 | 1.0.0 → 1.1.0 → 2.0.0 → 2.1.0 → 2.2.0 → 2.3.0 → 3.2.0 → 3.3.0 → 3.4.0 | all hold |
+| end-of-3 | 18 | 3.2.0 → 3.3.0 → 3.4.0 | all hold |
+| jump-end | 17 | 2.0.0 → 3.4.0 | all hold |
+| 2.3-to-end | 16 | 2.3.0 → 3.4.0 | all hold |
+| 3.0-to-end | 15 | 3.0.0 → 3.3.0 → 3.4.0 | all hold |
+| too-old-1.1 | 17 | 1.1.0 (not 3.4.0) → 2.0.0 → 3.4.0 | all hold |
+| too-old-1.2 | 16 | 1.2.0 (not 3.4.0) (not 2.0.0) → 2.1.0 → 3.4.0 | all hold |
+| too-old-1.3 | 15 | 1.3.0 (not 3.4.0) (not 2.0.0) → 2.2.0 → 3.4.0 | all hold |
 
 To play it again: `node tests/field/tree/build-tree.mjs <folder>`, then `RELEASES=<folder>/releases RUNNER=<the staged runner> node tests/field/tree/installations.mjs <results.jsonl>`.
