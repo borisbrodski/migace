@@ -3,7 +3,7 @@ type: finding
 date: 2026-12-31
 commit: d3cff79 (product as of c53057b)
 spec: T7
-severity: misleads
+severity: breaks an upgrade
 status: new
 ---
 
@@ -73,7 +73,26 @@ So there is one way, and no message leads to it.
     ERROR: insert or update on table "book" violates foreign key constraint "book_supplier_id_fkey"
 ```
 
-It has a price that the developer does not see: between `start` and `finish` the new version writes `supplier_id` without the protection of the key. A row with a wrong value then stops `finish` on a real database in the way it stopped the proof.
+**At the second reference there is no way left but to give up rolling upgrades.** Later `book` gets `publisher_id references publisher`, in the same way. The new snippet has its named rows, and the proof fails in every walk from a release before 2.0.0:
+
+```text
+ha 1.3.0   finish: stopped                                  FAILED
+  ✗ 20260525-0900-publisher, part book-add-book-publisher-id-fkey failed in the walk from the release 1.3.0
+    ERROR: insert or update on table "book" violates foreign key constraint "book_publisher_id_fkey"
+```
+
+The row comes from `20260216-0900-written-by`, released in 2.0.0. A walk writes the rows of all later snippets with the columns of `schema/`, so this row gets a made-up `publisher_id`. What I tried:
+
+| Way | Result |
+|---|---|
+| `publisher_id: null` in the row of the released snippet | fails: "The table book has no column publisher_id after the snippet ran" |
+| a named `publisher` row in the released snippet | fails: "The table publisher does not exist after the snippet ran" |
+| the full rows of `book` taken out of the released snippets | fails: "book has no row with a value in every column" |
+| `mig ha-baseline 2.0.0` | **proven**, and no installation on 1.x can take this release in a rolling upgrade any more |
+
+A database would have had no trouble: every real row has an empty `publisher_id`.
+
+Every way leads through a price that the developer does not see: between `start` and `finish` the new version writes `supplier_id` without the protection of the key. A row with a wrong value then stops `finish` on a real database in the way it stopped the proof.
 
 ## How often
 
