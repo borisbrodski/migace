@@ -34,26 +34,26 @@
     {
       "name": "query: the schema of the session always",
       "file": "databases/postgresql/src/script.ts",
-      "text": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run",
-      "replacement": "from (select current_schema() as run_schema) as run"
+      "text": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema,\n    ${phase} as phase) as run",
+      "replacement": "from (select current_schema() as run_schema,\n    ${phase} as phase) as run"
     },
     {
       "name": "query: never the schema of the session",
       "file": "databases/postgresql/src/script.ts",
-      "text": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run",
-      "replacement": "from (select current_setting('migace.schema', true) as run_schema) as run"
+      "text": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema,\n    ${phase} as phase) as run",
+      "replacement": "from (select current_setting('migace.schema', true) as run_schema,\n    ${phase} as phase) as run"
     },
     {
       "name": "query: another key of the meta table",
       "file": "databases/postgresql/src/script.ts",
-      "text": "run_schema, ${meta}, 'fingerprint', '${RUN_STATE}', 'done')",
-      "replacement": "run_schema, ${meta}, 'format', '${RUN_STATE}', 'done')"
+      "text": "else (select f.value from ${table} f where f.key = 'fingerprint') end as value`;",
+      "replacement": "else (select f.value from ${table} f where f.key = 'format') end as value`;"
     },
     {
       "name": "query: fails without a ledger",
       "file": "databases/postgresql/src/script.ts",
-      "text": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run\nwhere to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;",
-      "replacement": "from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run`;"
+      "text": "    ${phase} as phase) as run\nwhere to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;",
+      "replacement": "    ${phase} as phase) as run`;"
     },
     {
       "name": "runner: never asks",

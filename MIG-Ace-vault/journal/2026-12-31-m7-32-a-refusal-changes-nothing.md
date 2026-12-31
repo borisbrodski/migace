@@ -78,3 +78,14 @@ Tests: three more in `cli/test/release-command.test.ts`. Deliberate breaks: the 
 
 **Not built yet:** the second half of AC-04, the word of `mig compile` about a project in which nothing differs from its newest release file, and the error where snippets and `schema/` are those of the release and the fingerprint is not; AC-05, the four cases with the fingerprint before and after, and the sentence on the page of the commands.
 
+## AC-24 The first query answers only for a database at rest
+
+**The query is built, with M7.33-AC-09, which is the same query.** The query behind `-- @migace stored-fingerprint` is one for a script with phases and for one without (`storedFingerprint` in `databases/postgresql/src/script.ts`). It gives a fingerprint only where the last run that tried a part ended well, a whole run (key `run`) and a run of one phase (key `phase-run`) alike; in every other state a runner sends the script, and the script says what is to do. A script without phases reads the state of an upgrade too now: on a database on which a later release has started, it is sent, and gives the refusal of M7.31.
+
+- Seen failing first, seven tests in `migql/test/script/phases.test.ts`: a database finished at the script whose last whole run failed, is running or gave up at a lock; a failed run of one phase, asked as `start`, as `finish` and without a phase; the script of a release without phases after a later release has started.
+- The fingerprint of every script changed, because the line of the query is part of what the fingerprint is the digest of. The release files of the bookshop and of the Spring Boot sample, 1.1.0 to 1.2.1, have their new fingerprints, and nothing else changed in them.
+- Deliberate breaks: `tools/break-series/breaks/m7-32-at-rest.json`, five, all noticed after one more test; seven older entries followed the new text.
+- The whole server stage on the PostgreSQL of this computer: 205 pass. The scenarios of `tests/mistakes/` on a server: 68 pass. Slow stage and the tests of the Java runner pass.
+
+**Not built yet:** the test of AC-24 that holds `status`, the start check and the first query against each other in every state of the tester's table, by the runner, with `--packed`, by the library and by `psql`; and the same for M7.33-AC-09.
+

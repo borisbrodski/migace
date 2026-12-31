@@ -190,8 +190,8 @@
     {
       "name": "first check: the fingerprint counts although the database has a state of the phases",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        and not exists (select 1 from ${table} p where p.key = '${PHASE_STATE}')\n",
-      "replacement": ""
+      "text": "    when exists (select 1 from ${table} p where p.key = '${PHASE_STATE}') then\n",
+      "replacement": "    when false then\n"
     },
     {
       "name": "runner: a refusal of the caller is no error",

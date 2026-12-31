@@ -223,37 +223,31 @@ const RUN_STATE_KEY = `case when ${WHOLE_RUN} then '${RUN_STATE}' else '${PHASE_
  * The query with which a launcher asks, before it sends the script, which fingerprint the database holds: the one in
  * the meta table of the ledger, in the schema of the run. It is one plain query that only reads. A schema without a
  * ledger gives no row, and a ledger without a fingerprint gives a row without a value; neither is an error.
- * A ledger whose last run failed or did not end gives no value either: the fingerprint it holds is that of a run before.
  * The table is named at run time, because a statement that names a table which does not exist is refused as a whole.
+ *
+ * The answer is a fingerprint only for a database that is at rest: its last run that tried a part ended well, a whole
+ * run and a run of one phase alike, in whichever script it was. In every other state the launcher sends the script,
+ * and the script says what is to do. At rest, the fingerprint is the one at which nothing is left for the phase of
+ * the run: for \`start\` the one that the database is started, finishing or finished at; for \`finish\`, for a run
+ * without a phase and for a script without phases the one that it is finished at. A database without a state of the
+ * phases is one that a script without phases brought up to date: it is finished at the fingerprint it holds.
  */
 function storedFingerprint(prefix: string, ha: boolean): string {
     const meta = `'${prefix}meta'`;
-    if (ha) {
-        return storedFingerprintOfPhase(meta);
-    }
-    return `select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, ${meta}, 'fingerprint', '${RUN_STATE}', 'done'), false, false, '')))[1]::text as fingerprint
-from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run
-where to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;
-}
-
-/**
- * The same question for a script with phases. The answer is the fingerprint at which nothing is left for the phase
- * of the run: for \`start\` the one that the database is started, finishing or finished at; for \`finish\` and for a
- * run without a phase the one that it is finished at. A database without a state of the phases is one that a script
- * without phases brought up to date: it is finished at the fingerprint it holds, when its last run is done.
- */
-function storedFingerprintOfPhase(meta: string): string {
     const table = '%1$I.%2$I';
-    const inner = `select coalesce(
-    (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end
-        from ${table} p where p.key = '${PHASE_STATE}'),
-    (select f.value from ${table} f where f.key = 'fingerprint'
-        and not exists (select 1 from ${table} p where p.key = '${PHASE_STATE}')
-        and not exists (select 1 from ${table} r where r.key = '${RUN_STATE}' and r.value <> 'done'))) as value`;
+    const inner = `select case
+    when exists (select 1 from ${table} r where r.key in ('${RUN_STATE}', '${PHASE_RUN_STATE}') and r.value <> 'done') then null
+    when exists (select 1 from ${table} p where p.key = '${PHASE_STATE}') then
+        (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end
+            from ${table} p where p.key = '${PHASE_STATE}')
+    else (select f.value from ${table} f where f.key = 'fingerprint') end as value`;
+    const phase = ha
+        ? `case when '${PHASE_PARAMETER}' = any (string_to_array(replace(coalesce(current_setting('migace.parameters', true), ''), ' ', ''), ','))
+        then coalesce(nullif(current_setting('migace.${PHASE_PARAMETER}', true), ''), 'all') else 'all' end`
+        : "'all'";
     return `select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$${inner}$migace_question$, run_schema, ${meta}, phase), false, false, '')))[1]::text as fingerprint
 from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema,
-    case when '${PHASE_PARAMETER}' = any (string_to_array(replace(coalesce(current_setting('migace.parameters', true), ''), ' ', ''), ','))
-        then coalesce(nullif(current_setting('migace.${PHASE_PARAMETER}', true), ''), 'all') else 'all' end as phase) as run
+    ${phase} as phase) as run
 where to_regclass(format('%I.%I', run_schema, ${meta})) is not null`;
 }
 

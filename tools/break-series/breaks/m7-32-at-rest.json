@@ -1,0 +1,35 @@
+{
+    "command": "cd migql && npx vitest run test/script/phases.test.ts",
+    "breaks": [
+        {
+            "name": "at rest: the query does not look at the last whole run",
+            "text": "r.key in ('${RUN_STATE}', '${PHASE_RUN_STATE}') and r.value <> 'done'",
+            "replacement": "r.key in ('${PHASE_RUN_STATE}') and r.value <> 'done'",
+            "file": "databases/postgresql/src/script.ts"
+        },
+        {
+            "name": "at rest: the query does not look at the last run of one phase",
+            "text": "r.key in ('${RUN_STATE}', '${PHASE_RUN_STATE}') and r.value <> 'done'",
+            "replacement": "r.key in ('${RUN_STATE}') and r.value <> 'done'",
+            "file": "databases/postgresql/src/script.ts"
+        },
+        {
+            "name": "at rest: only a failed run is no rest",
+            "text": "r.key in ('${RUN_STATE}', '${PHASE_RUN_STATE}') and r.value <> 'done'",
+            "replacement": "r.key in ('${RUN_STATE}', '${PHASE_RUN_STATE}') and r.value like 'failed%%'",
+            "file": "databases/postgresql/src/script.ts"
+        },
+        {
+            "name": "at rest: a script without phases does not read the state of the phases",
+            "text": "    when exists (select 1 from ${table} p where p.key = '${PHASE_STATE}') then\n",
+            "replacement": "    when ${ha} and exists (select 1 from ${table} p where p.key = '${PHASE_STATE}') then\n",
+            "file": "databases/postgresql/src/script.ts"
+        },
+        {
+            "name": "at rest: a script without phases asks as the phase start",
+            "text": "        : \"'all'\";",
+            "replacement": "        : \"'start'\";",
+            "file": "databases/postgresql/src/script.ts"
+        }
+    ]
+}

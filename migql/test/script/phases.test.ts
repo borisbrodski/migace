@@ -41,7 +41,9 @@ describe('A project without ha.enabled', () => {
         // M7.13-AC-03: a project that switched rolling upgrades off asks the database once whether an upgrade is unfinished,
         // and keeps the state of the phases in step at its end.
         expect(script).not.toMatch(/migace\.phase|migace_phases|migace\.part_phase/);
-        expect(script.match(/key = 'phase'/g)).toHaveLength(2);
+        // And the first query of a launcher reads the key twice (M7.33-AC-09): a later release that has started is no rest.
+        expect(script.split('\n').filter(line => !line.startsWith('-- @migace stored-fingerprint')).join('\n').match(/key = 'phase'/g)).toHaveLength(2);
+        expect(script.match(/key = 'phase'/g)).toHaveLength(4);
         expect(script).toBe(await scriptWith(BEFORE, { ha: false }));
         const { error } = await runFailing(script, { schema: schema(), phase: 'start' });
         expect(error).toContain('phase');
@@ -557,6 +559,62 @@ describe('The first check of a launcher with phases', () => {
         await finishedBefore();
         await run(script, { schema: schema(), phase: 'start' });
         expect(await sent(script)).toBeGreaterThan(10);
+    });
+
+    // M7.32-AC-24: the query took the fingerprint from the key of the phases and did not look at the last run.
+    test.each(['failed: 20260518-1000-order-status, part link-status', 'running: 20260518-1000-order-status, part link-status', 'no lock: 20260518-1000-order-status, part link-status'])(
+        'it sends the script to a database that is finished at it and whose last whole run did not end well (%s)', async state => {
+            await finishedBefore();
+            const script = await upgrade();
+            await run(script, { schema: schema() });
+            expect(await sent(script)).toBe(0);
+            await exec(`insert into mig_meta (key, value) values ('run', '${state}') on conflict (key) do update set value = excluded.value`);
+
+            expect(await sent(script)).toBeGreaterThan(10);
+
+            await exec("update mig_meta set value = 'done' where key = 'run'");
+            expect(await sent(script)).toBe(0);
+        });
+
+    // M7.32-AC-24, M7.33-AC-09
+    test.each(['start', 'finish', undefined])('it sends the script after a run of one phase that did not end well, whatever the phase of this run is (%s)', async phase => {
+        await finishedBefore();
+        const script = await upgrade();
+        await run(script, { schema: schema() });
+        expect(await sent(script, phase)).toBe(0);
+        // The phase start of a later release failed: the key of the phases still names this script.
+        await exec("insert into mig_meta (key, value) values ('phase-run', 'failed: 20260601-0900-later, part p') on conflict (key) do update set value = excluded.value");
+
+        expect(await sent(script, phase)).toBeGreaterThan(0);
+
+        await exec("update mig_meta set value = 'done' where key = 'phase-run'");
+        expect(await sent(script, phase)).toBe(0);
+    });
+
+    // M7.33-AC-09
+    test('the script of a release without phases is sent to a database on which a later release has started a rolling upgrade', async () => {
+        await bookshop(...TABLES);
+        const plain = await scriptWith(BEFORE);
+        await run(plain);
+        expect((await launch(plain, { schema: schema() })).statements).toBe(0);
+        // A later release with phases has run its phase start: the key fingerprint still holds the one of the plain script.
+        await exec(`insert into mig_meta (key, value) values ('phase', 'started s1:${'0'.repeat(64)}')`);
+
+        const again = await launch(plain, { schema: schema() }).then(result => result.statements, () => 'sent');
+
+        expect(again).not.toBe(0);
+    });
+
+    test('the script of a release without phases is not sent to a database that a script with phases finished at its fingerprint', async () => {
+        await bookshop(...TABLES);
+        const plain = await scriptWith(BEFORE);
+        await run(plain);
+        await exec(`insert into mig_meta (key, value) values ('phase', 'finished ${fingerprintOf(plain)}')`);
+
+        expect((await launch(plain, { schema: schema() })).statements).toBe(0);
+        // Started at it and not finished is no rest for a script that knows no phase.
+        await exec("update mig_meta set value = replace(value, 'finished', 'started') where key = 'phase'");
+        expect(await launch(plain, { schema: schema() }).then(result => result.statements, () => 'sent')).not.toBe(0);
     });
 
     test('a database of a script without phases is asked as before, and one that is finished at another release gets the script', async () => {
