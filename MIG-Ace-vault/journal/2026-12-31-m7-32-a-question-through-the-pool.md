@@ -5,7 +5,7 @@ date: 2026-12-31
 
 # M7.32 A question through the pool of the application
 
-By the coder. Spec: [M7.32](../specs/m7-32-the-third-test-round-what-breaks-and-what-disturbs.md), AC-13 to AC-16, with [M7.30](../specs/m7-30-a-migration-does-not-go-through-a-pooler.md)-AC-03, which the answer to question 173 set free. The note before this one: [The dry run after an archive](2026-12-31-m7-32-the-dry-run-after-an-archive.md). **AC-15 and AC-13 are built. AC-14 is built with a limit that this note names. AC-16 is not built yet.** This note grows with it.
+By the coder. Spec: [M7.32](../specs/m7-32-the-third-test-round-what-breaks-and-what-disturbs.md), AC-13 to AC-16, with [M7.30](../specs/m7-30-a-migration-does-not-go-through-a-pooler.md)-AC-03, which the answer to question 173 set free. The note before this one: [The dry run after an archive](2026-12-31-m7-32-the-dry-run-after-an-archive.md). **AC-13, AC-15 and AC-16 are built. AC-14 is built with a limit that this note names.**
 
 ## AC-15 The runner and the library refuse a pooler
 
@@ -50,4 +50,16 @@ Seen first, in `migql/test/server/settings-of-a-run-on-server.test.ts`: a script
 Tests: the file above, eleven tests: three with a pool, and eight that send one chosen statement to another session, each statement that sets something, the statement of the lock, and the last statements, with a third session that is at work and must not be named. The older test of a run that strays (`behaviour.test.ts`) plays the last statements in the session of the run again and holds the new words. The page *Which address a migration takes* has the message and says what an administrator can look for.
 
 Deliberate breaks: `tools/break-series/breaks/m7-32-the-session-of-a-run.json`, fifteen, all noticed. Eleven were noticed by the tests with a pool; four needed the tests with one chosen statement, because chance seldom strays at the statement that matters. Two more were taken out as no breaks: in a session that is not the one of the run, the script does not know that it is a dry run, so the read-only statement sets nothing there with or without its condition; and the last statement restores by the lock, where a restore by the note gives the same in every case that can be played.
+
+## AC-16 Behind the PgBouncer of the trial
+
+`tests/cluster/pooler.test.ts`, in the Kubernetes in Docker of `npm run test:cluster:docker -- pooler`: PgBouncer in transaction mode with a pool of five, and a client that writes and reads through the application, which uses the same pool with the same user.
+
+- **A migration with the address of the pooler is refused by the runner,** called as the init container of a pod calls it: the test that waited for question 173 is written.
+- **Eighty questions through the pool,** forty dry runs of the whole script and forty of its phase `start`, each as a call of the runner in a pod of the application: each is refused with the message of the sign. Afterwards no session of the server holds the lock of a run, every session that the pooler hands out takes writes, and the client counted `old=287 new=0 errors=0`.
+- The upgrade behind the pooler, the test of before, still passes: `old=134 new=100 errors=0`.
+
+Six tests pass, in 228 seconds.
+
+**What the test does not play:** the command `status`, which reads the script and its fingerprint file from the folder of a host, and a pod has no such folder. `status` sends its script as a dry run through the same function, and the tests of the runner hold that it is refused (`MainCommandsTest`). And twenty questions through the pool reached one session of the five: PgBouncer gives a client the session that it used last. That the others are clean follows from the count of locks, not from asking each.
 
