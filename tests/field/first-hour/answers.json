@@ -80,5 +80,51 @@
       "(  - table: book_authors\n    fill: all)$",
       "$1\n    row: { authors_order: 0 }"
     ]
+  ],
+  "RenamedReference": [
+    [
+      "^(  - review-rename-fk\\w+:)$",
+      "$1\n      phase: finish"
+    ]
+  ],
+  "Mandatory": [
+    [
+      "set name = \\?",
+      "set name = '-'"
+    ],
+    [
+      "^(  - customer-set-not-null-name:)$",
+      "  - customer-fill-name-again:\n      phase: finish\n      doc: Fills the rows that the version before wrote.\n      do: update customer set name = '-' where name is null\n\n$1\n      phase: finish"
+    ]
+  ],
+  "NewMandatory": [
+    [
+      "set done = \\?",
+      "set done = false"
+    ],
+    [
+      "^(  - ticket-set-not-null-done:)$",
+      "  - ticket-fill-done-again:\n      phase: finish\n      doc: Fills the rows that the version before wrote.\n      do: update ticket set done = false where done is null\n\n$1\n      phase: finish"
+    ]
+  ],
+  "NewVersion": [
+    [
+      "set version = \\?",
+      "set version = 0"
+    ],
+    [
+      "^(  - cart-set-not-null-version:)$",
+      "  - cart-fill-version-again:\n      phase: finish\n      doc: Fills the rows that the version before wrote.\n      do: update cart set version = 0 where version is null\n\n$1\n      phase: finish"
+    ]
+  ],
+  "DefaultBetween": [
+    [
+      "add column done boolean$",
+      "add column done boolean default false not null"
+    ],
+    [
+      "^  - ticket-fill-done:[\\s\\S]*?(?=^testdata)",
+      "  - ticket-drop-default-done:\n      phase: finish\n      doc: The version before is gone, and the default with it.\n      do: alter table ticket alter column done drop default\n\n"
+    ]
   ]
 }

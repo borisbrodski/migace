@@ -37,7 +37,7 @@ So AC-08 and AC-09 hold in every play, and AC-10 but for a run that failed.
 
 ## The first hour of a Hibernate project, product as of 5874435
 
-The review asked for it in [the note for the next session](../test-specs/next-session.md). `tests/field/first-hour/first-hour.mjs`: 28 kinds of entities as people write them (`Kinds.java`), each in a project of its own and in two releases. Hibernate 7.4.18 writes the schema; the baseline, `mig make`, `mig test` and the releases go by the pages; then the runner upgrades a database on PostgreSQL 18 in Podman, and the application starts with `ddl-auto=validate`, writes a row of every entity and reads all. At the end the database is compared with a fresh install of the same release.
+The review asked for it in [the note for the next session](../test-specs/next-session.md). `tests/field/first-hour/first-hour.mjs`: 39 kinds of entities as people write them (`Kinds.java`), each in a project of its own and in two releases. Hibernate 7.4.18 writes the schema; the baseline, `mig make`, `mig test` and the releases go by the pages; then the runner upgrades a database on PostgreSQL 18 in Podman, and the application starts with `ddl-auto=validate`, writes a row of every entity and reads all. At the end the database is compared with a fresh install of the same release.
 
 | Kind, and the change of the second release | Plain | With rolling upgrades |
 |---|---|---|
@@ -57,5 +57,20 @@ The review asked for it in [the note for the next session](../test-specs/next-se
 **Without rolling upgrades MIG-Ace carries what Hibernate writes well.** Behind the first baseline, no upgrade failed, no application stopped at a table of its own schema, and `mig make` had nothing left to write after its first run.
 
 **With rolling upgrades every mandatory column costs several rounds.** The driver does what the message says, "add phase: finish to it", and comes to one of two next errors: the part stands before others of the phase `start`, or the part that makes the column mandatory fails in `finish`, because the old version has written rows behind the part that fills them. Both follow from what `mig make` writes ([known](2026-12-31-make-does-not-write-phase-finish.md), M7.34-AC-07). The second one is worth a case of its own there: the fill has to come once more in `finish`.
+
+**Two versions on the very columns that change.** An instance of 1.0.0 runs through `start` and writes 300 rows, one of 1.1.0 writes 150 beside it, both read all rows, and a new instance of 1.0.0 starts after them:
+
+| Change | Result |
+|---|---|
+| A mandatory, unique column gets another name | ok: 450 rows, each version with its own column |
+| A reference gets another name | ok, after one `phase: finish` that [no message names](2026-12-31-renamed-reference-stops-at-the-name-of-its-key.md) |
+| Mandatory columns with a unique constraint go; an entity goes; a mandatory column becomes optional | ok |
+| An optional column becomes mandatory | ok, with a second fill in `finish` |
+| New mandatory columns with a default in the entity, or with one between the phases | ok |
+| A new mandatory column without a default, `@Version` | proven, and [the new version fails at the rows of the old one](2026-12-31-new-version-reads-empty-values-between-the-phases.md) |
+| `int` becomes `long` | not proven, as decided: a new column (question 113) |
+| A new constant, another `allocationSize` | see the table above |
+
+Without rolling upgrades all of these pass.
 
 A dump of a real database as the first baseline works, apart from the lists of a `varchar`.

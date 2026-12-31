@@ -180,3 +180,63 @@ class SequenceDown1 {
     @Entity(name = "Invoice") @Table(name = "invoice") public static class Invoice { @Id @GeneratedValue(generator = "inv") @SequenceGenerator(name = "inv", sequenceName = "invoice_no", allocationSize = 50) Long id; @Column(nullable = false) long cents; } }
 class SequenceDown2 {
     @Entity(name = "Invoice") @Table(name = "invoice") public static class Invoice { @Id @GeneratedValue(generator = "inv") @SequenceGenerator(name = "inv", sequenceName = "invoice_no", allocationSize = 1) Long id; @Column(nullable = false) long cents; } }
+
+// Changes of the very columns that both versions of the application work on.
+class Renamed1 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false, length = 80, unique = true) String mail; String phone; } }
+class Renamed2 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false, length = 80, unique = true) String email; String phone; } }
+
+class RenamedReference1 {
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue Long id; String title; }
+    @Entity(name = "Review") @Table(name = "review") public static class Review { @Id @GeneratedValue Long id; @ManyToOne(optional = false) @JoinColumn(name = "book_id") Book book; } }
+class RenamedReference2 {
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue Long id; String title; }
+    @Entity(name = "Review") @Table(name = "review") public static class Review { @Id @GeneratedValue Long id; @ManyToOne(optional = false) @JoinColumn(name = "about_id") Book about; } }
+
+class Dropped1 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false) String name; @Column(nullable = false, unique = true) String fax; Integer age; } }
+class Dropped2 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false) String name; } }
+
+class Optional1 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false) String name; } }
+class Optional2 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; String name; } }
+
+class NewDefault1 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false) String name; } }
+class NewDefault2 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false) String name; @ColumnDefault("0") @Column(nullable = false) int points; @ColumnDefault("false") @Column(nullable = false) boolean vip; } }
+
+class DroppedEntity1 {
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue Long id; String title; }
+    @Entity(name = "Note") @Table(name = "note") public static class Note { @Id @GeneratedValue Long id; @ManyToOne(optional = false) Book book; String text; } }
+class DroppedEntity2 {
+    @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue Long id; String title; } }
+
+class Mandatory1 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; String name; } }
+class Mandatory2 {
+    @Entity(name = "Customer") @Table(name = "customer") public static class Customer { @Id @GeneratedValue Long id; @Column(nullable = false) String name; } }
+
+class Wider1 {
+    @Entity(name = "Invoice") @Table(name = "invoice") public static class Invoice { @Id @GeneratedValue Long id; @Column(nullable = false) int cents; } }
+class Wider2 {
+    @Entity(name = "Invoice") @Table(name = "invoice") public static class Invoice { @Id @GeneratedValue Long id; @Column(nullable = false) long cents; } }
+
+class NewMandatory1 {
+    @Entity(name = "Ticket") @Table(name = "ticket") public static class Ticket { @Id @GeneratedValue Long id; String text; } }
+class NewMandatory2 {
+    @Entity(name = "Ticket") @Table(name = "ticket") public static class Ticket { @Id @GeneratedValue Long id; String text; @Column(nullable = false) boolean done; } }
+
+class NewVersion1 {
+    @Entity(name = "Cart") @Table(name = "cart") public static class Cart { @Id @GeneratedValue Long id; @Column(nullable = false) String owner; } }
+class NewVersion2 {
+    @Entity(name = "Cart") @Table(name = "cart") public static class Cart { @Id @GeneratedValue Long id; @Column(nullable = false) String owner; @Version long version; } }
+
+// The same change as NewMandatory; the answer gives the column a default between the phases.
+class DefaultBetween1 {
+    @Entity(name = "Ticket") @Table(name = "ticket") public static class Ticket { @Id @GeneratedValue Long id; String text; } }
+class DefaultBetween2 {
+    @Entity(name = "Ticket") @Table(name = "ticket") public static class Ticket { @Id @GeneratedValue Long id; String text; @Column(nullable = false) boolean done; } }
