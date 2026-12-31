@@ -78,3 +78,27 @@ A dump of a real database as the first baseline works, apart from the lists of a
 ## M7.28-AC-07: the trigger of the bookshop, product as of d8131a7
 
 A database of 1.2.1 and an item of 3 pieces at 2,147,483,647: refused before, by `refresh_order_total()`. After the upgrade to the bookshop of today the order has 6,442,451,931; a change of the item gives 8,589,935,578, and when the item goes the total is the sum of the others. The upgrade replaces the trigger and leaves the function of before in place, as its comment says. PostgreSQL 18, Podman.
+
+## The changes of an ordinary week, product as of b7063b8
+
+Thirteen more kinds for `tests/field/first-hour`, PostgreSQL 18. "Refused" means that `mig test` stops the developer, so no customer meets it.
+
+| Kind, and the change of the second release | Plain | With rolling upgrades |
+|---|---|---|
+| `HibernateSix`: from `hibernate_sequence` to a sequence for each entity | **proven, and the application cannot write**: [finding](2026-12-31-new-sequence-starts-at-one-for-old-rows.md) | the same, from `start` on |
+| `SequenceRenamed`, `IdentityToSequence` | the same | the same |
+| `SequenceToIdentity` | the same | not played |
+| `TableRenamed`: another name for the table of an entity | the same | refused |
+| `Zoned`: `LocalDateTime` to `OffsetDateTime` | works, and [the values depend on who runs it](2026-12-31-converted-times-depend-on-who-runs-the-script.md) | not played |
+| `Shorter`, `OrdinalToString`: a conversion with `using` | works as native SQL alone: [finding](2026-12-31-using-is-asked-for-and-not-known.md) | not played |
+| `LongerKey`: `Integer` to `Long` for the keys | works | not played |
+| `OneToManyJoin`: a join table becomes a column | works | refused, by the cause of [the new reference](2026-12-31-new-reference-column-has-no-way-through-the-proof.md) |
+| `TextGrows`: `varchar(255)` to `text` | works | refused (question 176) |
+| `SoftDelete`: a new mandatory column | works | refused |
+| `UniqueTogether`: a unique constraint over two columns, and an index | works | works |
+
+**Windows line endings** in every file of a project: the same fingerprint and the same script but for the time of the build.
+
+**Rows that a new database needs:** [a finding](2026-12-31-rows-a-new-database-needs-are-missing-in-silence.md).
+
+**The 26 cases with both versions writing** ([T7](t7-played.md#both-versions-write-the-column-that-changes)) and eight more, again with this product: as before, which is right, since none of the findings is `corrected` yet.

@@ -80,6 +80,12 @@ async function play(kind) {
     for (let i = 0; i < 12 && proof.code !== 0; i++) {
         const part = /, part ([\w-]+): an application of the release/.exec(proof.out)?.[1]; if (part === undefined || late.includes(part)) { break; }
         late.push(part); for (const file of files) { fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(`  - ${part}:\n`, `  - ${part}:\n      phase: finish\n`)); }
+        // Inside a snippet the parts of start stand first: a developer moves them, as the next message asks.
+        for (const file of files) {
+            const [, head, body, tail] = /^([\s\S]*?\nparts:\n)([\s\S]*?)(\ntestdata:[\s\S]*|$)/.exec(fs.readFileSync(file, 'utf8')) ?? []; if (body === undefined) { continue; }
+            const parts = body.split(/\n(?=  - )/).map(one => one.trimEnd()), last = parts.filter(one => /^      phase: finish$/m.test(one));
+            fs.writeFileSync(file, `${head}${[...parts.filter(one => !last.includes(one)), ...last].join('\n\n')}\n${tail}`);
+        }
         proof = await mig('test');
     }
     if (late.length > 0) { told.push([`phase: finish added at ${late.length}`, true, '']); }
