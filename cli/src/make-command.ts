@@ -150,7 +150,7 @@ class Make {
         }
         const parts = await (this.sources.parts ?? partsOf)(generated, questions, expected.model, this.project.settings.get<'short' | 'full'>('make.doc'),
             // While all snippets are read, the spellings of the functions are counted: a generated part is written as the project writes.
-            chosenSpellings(compiled!.loaded.snippets));
+            chosenSpellings(compiled!.loaded.snippets), reached);
         const single = this.invocation.options.has('single-snippet');
         const options = { single, ...(name !== undefined ? { name } : {}) };
         const llm = configuredModel(this.project, this.invocation);

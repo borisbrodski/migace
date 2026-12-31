@@ -1,0 +1,181 @@
+{
+    "command": "cd cli && npx vitest run test/make/moves.test.ts test/make/order.test.ts test/make/parts.test.ts test/make/changes.test.ts",
+    "breaks": [
+        {
+            "name": "moves: a column of a primary key counts as data that moves",
+            "file": "cli/src/make/moves.ts",
+            "text": "(whole || gone.has(column.name)) && !before!.primaryKey?.columns.includes(column.name)",
+            "replacement": "(whole || gone.has(column.name))"
+        },
+        {
+            "name": "moves: the name alone makes a column the same",
+            "file": "cli/src/make/moves.ts",
+            "text": "one.name === other.name && one.type === other.type && one.typeDetails === other.typeDetails",
+            "replacement": "one.name === other.name"
+        },
+        {
+            "name": "moves: the length of a type is not looked at",
+            "file": "cli/src/make/moves.ts",
+            "text": "one.type === other.type && one.typeDetails === other.typeDetails",
+            "replacement": "one.type === other.type"
+        },
+        {
+            "name": "moves: a column that the same table gets counts",
+            "file": "cli/src/make/moves.ts",
+            "text": "[...gains].filter(([to]) => to !== table)",
+            "replacement": "[...gains]"
+        },
+        {
+            "name": "moves: a table that goes loses nothing",
+            "file": "cli/src/make/moves.ts",
+            "text": "(whole || gone.has(column.name))",
+            "replacement": "gone.has(column.name)"
+        },
+        {
+            "name": "moves: every column of a table that loses one counts",
+            "file": "cli/src/make/moves.ts",
+            "text": "(whole || gone.has(column.name))",
+            "replacement": "true"
+        },
+        {
+            "name": "moves: a new table is taken for one that exists",
+            "file": "cli/src/make/moves.ts",
+            "text": "            gain(change.table.name, change.table.columns, true);",
+            "replacement": "            gain(change.table.name, change.table.columns, false);"
+        },
+        {
+            "name": "moves: a column that is added is taken for a new table",
+            "file": "cli/src/make/moves.ts",
+            "text": "            gain(change.table, [change.column], false);",
+            "replacement": "            gain(change.table, [change.column], true);"
+        },
+        {
+            "name": "moves: a column that goes names the moves of its neighbours",
+            "file": "cli/src/make/moves.ts",
+            "text": ".filter(move => change.kind === 'drop-table' || move.columns.includes(change.column))",
+            "replacement": ""
+        },
+        {
+            "name": "moves: a removal without a twin gets an empty list",
+            "file": "cli/src/make/moves.ts",
+            "text": "return moved.length > 0 ? { ...change, moved } : change;",
+            "replacement": "return { ...change, moved };"
+        },
+        {
+            "name": "moves: a table without a twin column is named too",
+            "file": "cli/src/make/moves.ts",
+            "text": "return moved.length > 0 ? [{ to, columns: moved, created }] : [];",
+            "replacement": "return [{ to, columns: moved, created }];"
+        },
+        {
+            "name": "copy: two foreign keys are as good as one",
+            "file": "cli/src/make/moves.ts",
+            "text": "const only = (keys: ForeignKey[]) => (keys.length === 1 ? keys[0] : undefined);",
+            "replacement": "const only = (keys: ForeignKey[]) => keys[0];"
+        },
+        {
+            "name": "copy: the insert leaves the column of the foreign key out",
+            "file": "cli/src/make/moves.ts",
+            "text": "toFrom ? [[...toFrom.columns, ...move.columns], [...toFrom.targetColumns, ...move.columns]] : [move.columns, move.columns]",
+            "replacement": "[move.columns, move.columns]"
+        },
+        {
+            "name": "copy: the insert selects the column of the foreign key by its own name",
+            "file": "cli/src/make/moves.ts",
+            "text": "[[...toFrom.columns, ...move.columns], [...toFrom.targetColumns, ...move.columns]]",
+            "replacement": "[[...toFrom.columns, ...move.columns], [...toFrom.columns, ...move.columns]]"
+        },
+        {
+            "name": "copy: a table that exists gets an insert",
+            "file": "cli/src/make/moves.ts",
+            "text": "    if (move.created) {",
+            "replacement": "    if (true) {"
+        },
+        {
+            "name": "copy: the foreign key of the table that gets the columns is not used",
+            "file": "cli/src/make/moves.ts",
+            "text": "const joined = toFrom && !fromTo ?",
+            "replacement": "const joined = false ?"
+        },
+        {
+            "name": "copy: the foreign key of the table that goes is not used",
+            "file": "cli/src/make/moves.ts",
+            "text": ": fromTo && !toFrom ? fromTo.columns",
+            "replacement": "  : false ? fromTo!.columns"
+        },
+        {
+            "name": "copy: the foreign key that the schema before had is not looked at",
+            "file": "cli/src/make/moves.ts",
+            "text": "const fromTo = only(keysOf(before, from, move.to));",
+            "replacement": "const fromTo = only(keysOf(after, from, move.to));"
+        },
+        {
+            "name": "copy: the names are written without their quotes",
+            "file": "cli/src/make/moves.ts",
+            "text": "return `insert into ${name(move.to)} (${names(into)}) select ${names(select)} from ${name(from)}`;",
+            "replacement": "return `insert into ${move.to} (${into.join(', ')}) select ${select.join(', ')} from ${from}`;"
+        },
+        {
+            "name": "order: a removal goes as soon as it can",
+            "file": "cli/src/make/order.ts",
+            "text": "const keeping = waiting.findIndex(part => isReady(part) && !part.dropsData);",
+            "replacement": "const keeping = waiting.findIndex(part => isReady(part));"
+        },
+        {
+            "name": "order: a snippet with a removal keeps its place",
+            "file": "cli/src/make/order.ts",
+            "text": "inOrderOfNeeds([...joined.filter(group => !removes(group)), ...joined.filter(removes)])",
+            "replacement": "inOrderOfNeeds(joined)"
+        },
+        {
+            "name": "order: the tables of a move are a snippet each",
+            "file": "cli/src/make/order.ts",
+            "text": "withoutRings(groups, [...options.rings ?? [], ...moves], new Map(",
+            "replacement": "withoutRings(groups, [...options.rings ?? []], new Map("
+        },
+        {
+            "name": "todo: a removal whose columns move is written without a todo",
+            "file": "cli/src/make/parts.ts",
+            "text": "    return { ...draft, copiesTo: change.moved.map(move => move.to), todo: TODO.copyFirst.text(",
+            "replacement": "    return { ...draft, copiesTo: change.moved.map(move => move.to), todos: TODO.copyFirst.text("
+        },
+        {
+            "name": "todo: the tables that may get the rows are not named to the order",
+            "file": "cli/src/make/parts.ts",
+            "text": "    return { ...draft, copiesTo: change.moved.map(move => move.to), todo: TODO.copyFirst.text(",
+            "replacement": "    return { ...draft, todo: TODO.copyFirst.text("
+        },
+        {
+            "name": "todo: the todo of a removal that was refused is written over",
+            "file": "cli/src/make/parts.ts",
+            "text": "|| change.moved === undefined || draft.todo !== undefined) {",
+            "replacement": "|| change.moved === undefined) {"
+        },
+        {
+            "name": "todo: a table that goes is said to lose columns",
+            "file": "cli/src/make/parts.ts",
+            "text": "change.table, change.kind === 'drop-table', columns,",
+            "replacement": "change.table, false, columns,"
+        },
+        {
+            "name": "todo: the proposal is made without the schema before",
+            "file": "cli/src/make/parts.ts",
+            "text": "copyProposal(change.table, move, schema, reached)",
+            "replacement": "copyProposal(change.table, move, schema, schema)",
+            "command": "cd cli && npx vitest run --config vitest.both.config.ts test/make/round-trip.slow.test.ts -t \"columns that move\""
+        },
+        {
+            "name": "changes: the comparison does not look for moves",
+            "file": "cli/src/make/changes.ts",
+            "text": "    ], renamed);\n}",
+            "replacement": "    ], { ...renamed, tables: [] });\n}"
+        },
+        {
+            "name": "make: the command gives the parts no schema before",
+            "file": "cli/src/make-command.ts",
+            "text": "            chosenSpellings(compiled!.loaded.snippets), reached);",
+            "replacement": "            chosenSpellings(compiled!.loaded.snippets));",
+            "command": "cd cli && npx vitest run --config vitest.both.config.ts test/make-command.slow.test.ts -t \"while another table gets its column\""
+        }
+    ]
+}

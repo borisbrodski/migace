@@ -104,3 +104,7 @@ Found by the whole server stage, not by the small set: `hard-cases.test.ts` held
 
 The lint; the fast stage (4,260 tests of the packages, 438 of the tools, 14 of the editor, 22 acceptance tests); the slow stage (669 of the command package, 9 acceptance tests, 42 of the scenarios); `./gradlew check` of the Java runner; and, after the last change of the script, all 378 tests of the script, the whole server stage as a dry run on PostgreSQL 14 (147 tests of the language package) and the 68 tests of the scenarios on a server.
 
+## The workflow
+
+Run 52895440280 of `c0b5d4a`, the commit of part one, is green on Linux, Windows and macOS.
+

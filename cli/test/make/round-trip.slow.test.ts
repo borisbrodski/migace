@@ -58,7 +58,7 @@ const EMAIL = '  email varchar(255),\n';
 const STOCK = '  stock       integer      not null,\n';
 const NO: Questions = { ...YES, isRename: async () => false };
 
-interface Case { before?: string, after: string, questions?: Questions, testData?: boolean }
+interface Case { before?: string, after: string, questions?: Questions, testData?: boolean, nothingToCopy?: boolean }
 
 /** A customer whose column for the address has a default, a mandatory rule, a check, a unique constraint and three indexes. */
 const withMore = (column: string, names = { index: 'ix_customer_mail', check: 'ck_customer_mail' }, more = '') => shop(
@@ -102,7 +102,8 @@ const CASES: Record<string, Case> = {
         after: withMore('mail_address', { index: 'ix_customer_address', check: 'ck_customer_mail' }), testData: false },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
-    'a table that is not a rename: one created, one removed': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']), questions: NO },
+    // M7.28-AC-06: not a rename, so the rows may still move: the removal is a todo that proposes the copy. Here the author takes it away.
+    'a table that is not a rename: one created, one removed': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']), questions: NO, nothingToCopy: true },
     'a narrower type': { after: shop(['stock       integer', 'stock       smallint']) },
     'wider types': { after: shop(['review_text varchar(2000)', 'review_text text'], ['price_cents integer', 'price_cents bigint'], ['name  varchar(100)', 'name  varchar(150)']) },
     'a type with a conversion': { after: shop(['review_text varchar(2000)', 'review_text integer']), questions: { ...YES, conversion: async () => 'length(review_text)' } },
@@ -189,6 +190,14 @@ Object.assign(CASES, {
         before: shop(['', 'create table customer_profile (customer_id bigint not null, about varchar(100), primary key (customer_id), constraint fk_profile_customer foreign key (customer_id) references customer);']),
         after: shop(['', PROFILE.replace('about varchar(100)', 'about varchar(100), level varchar(10)')]),
     },
+} satisfies Record<string, Case>);
+
+// M7.28-AC-06: columns that move. The author decides about the rows; the schema is reached either way.
+const NOTE_OF_A_REVIEW = 'create table review_note (review_id bigint not null, review_text varchar(2000), primary key (review_id), constraint fk_note_review foreign key (review_id) references review);\n';
+Object.assign(CASES, {
+    'a split: a column leaves a table for a new one': { after: shop(['  review_text varchar(2000),\n', ''], ['', NOTE_OF_A_REVIEW]), nothingToCopy: true },
+    'a join: a table goes, and another table gets its column': { before: shop(['  review_text varchar(2000),\n', ''], ['', NOTE_OF_A_REVIEW]), after: SHOP, nothingToCopy: true },
+    'a column that moves to a table that exists': { after: shop([EMAIL, ''], [STOCK, `${STOCK}  email varchar(255),\n`]), nothingToCopy: true },
 } satisfies Record<string, Case>);
 
 // M6.4-AC-19, M6.4-AC-20: rings of foreign keys, each created, changed and dropped.
@@ -286,6 +295,24 @@ describe('The names of the indexes and constraints of a renamed column, in the l
         const [drop, rename] = [parts.findIndex(part => /customer-drop-ix-customer-address/.test(part)), parts.findIndex(part => /customer-rename-column-email/.test(part))];
         expect([drop, rename]).toEqual([0, 1]);
         expect(parts).toHaveLength(2);
+    });
+});
+
+// M7.28-AC-06
+describe('The snippets of mig make for columns that move', () => {
+    test.each([
+        ['a split: a column leaves a table for a new one', '- review-drop-column-review-text (todo)', 'insert into review_note (review_id, review_text) select id, review_text from review'],
+        ['a join: a table goes, and another table gets its column', '- review-note-drop-table (todo)', 'update review set review_text = (select o.review_text from review_note o where o.review_id = review.id)'],
+        ['a column that moves to a table that exists', '- customer-drop-column-email (todo)', 'update book set email = (select o.email from customer o where o.? = book.?)'],
+    ])('%s: one snippet, with the removal as its last part and as a todo that proposes the copy', async (name, removal, proposal) => {
+        const { before, after } = CASES[name];
+        const trip = await trips.run(before ?? SHOP, after);
+
+        expect(trip.snippets).toHaveLength(1);
+        expect(trip.parts.at(-1)).toBe(removal);
+        expect(trip.parts.filter(part => part.endsWith('(todo)'))).toEqual([removal]);
+        expect(trip.failure).toContain('a todo is left: Copy the rows first if their values move');
+        expect(trip.failure).toContain(`such as "${proposal}". Then take this todo away`);
     });
 });
 

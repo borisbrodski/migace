@@ -222,7 +222,8 @@ describe('A rename candidate', () => {
         expect(await changes(model([client]), model([CUSTOMER]), async () => undefined)).toEqual([{ kind: 'rename-table', from: 'customer', to: 'client', undecided: true }]);
         expect(await changes(model([client]), model([CUSTOMER]), async () => false)).toEqual([
             { kind: 'create-table', table: client },
-            { kind: 'drop-table', table: 'customer', references: [], frees: ['customer_pkey'] },
+            // M7.28-AC-06: not a rename, so perhaps a move: the table that goes names the table that gets columns of the same names and types.
+            { kind: 'drop-table', table: 'customer', references: [], frees: ['customer_pkey'], moved: [{ to: 'client', columns: ['name', 'mail'], created: true }] },
         ]);
     });
 });

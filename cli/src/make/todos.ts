@@ -36,6 +36,17 @@ export const TODO = {
         starts: 'Change the labels of',
         text: (owner: string, from: string[], to: string[]) => `Change the labels of ${owner} from ${from.join(', ')} to ${to.join(', ')}; PostgreSQL can only add labels, so the values need a conversion`,
     },
+    copyFirst: {
+        starts: 'Copy the rows first if their values move',
+        /**
+         * `whole`: the table itself goes. `to` are the tables that get columns of the same names and types, `proposals` a
+         * statement for each. The text has no colon with a space behind it, so that it stands on one line of YAML.
+         */
+        text: (from: string, whole: boolean, columns: string[], to: string[], proposals: string[]) =>
+            `Copy the rows first if their values move. ${from} ${whole ? 'goes with' : 'loses'} ${columns.join(', ')}, and ${to.join(' and ')} ${to.length === 1 ? 'gets' : 'get'} `
+            + `${columns.length === 1 && to.length === 1 ? 'a column of the same name and type' : 'columns of the same names and types'}. `
+            + `A part before this one can copy them, such as "${proposals.join('" and "')}". Then take this todo away; take it away too if nothing is to copy`,
+    },
     noParts: {
         starts: 'write the parts',
         text: () => 'write the parts',

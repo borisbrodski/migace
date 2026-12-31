@@ -307,6 +307,41 @@ describe('The parts of a removal', () => {
     });
 });
 
+// M7.28-AC-06
+describe('The part of a removal whose columns another table of the same mig make gets', () => {
+    const MOVED = [{ to: 'address', columns: ['street', 'city'], created: true }];
+    const before = model([table('customer', [ID, column('street', 'text'), column('city', 'text')], { primaryKey: { name: 'customer_pkey', columns: ['id'] } })]);
+    const TODO_TEXT = 'Copy the rows first if their values move. customer loses street, city, and address gets columns of the same names and types. '
+        + 'A part before this one can copy them, such as "insert into address (street, city) select street, city from customer". Then take this todo away; take it away too if nothing is to copy';
+
+    test('is a todo that names both tables and proposes the copy, also when the removal was confirmed', async () => {
+        const questions = answers({ removals: { 'column customer.street': true } });
+        const [part] = await partsOf([{ kind: 'drop-column', table: 'customer', column: 'street', moved: MOVED }], questions, SCHEMA, 'short', new Map(), before);
+
+        expect([part.body, part.todo, part.dropsData, part.copiesTo]).toEqual([{ do: 'alter table customer drop column street' }, TODO_TEXT, true, ['address']]);
+        expect(part.doc).toBe(`Removes the column customer.street and its values. Still to decide: ${TODO_TEXT}.`);
+    });
+
+    test('of a table says that the table goes; a removal that was refused keeps the todo of the removal', async () => {
+        const [part] = await partsOf([{ kind: 'drop-table', table: 'customer', references: [], frees: [], moved: [{ to: 'book', columns: ['street'], created: false }] }], answers(), SCHEMA, 'short', new Map(), before);
+        expect(part.todo).toBe('Copy the rows first if their values move. customer goes with street, and book gets a column of the same name and type. '
+            + 'A part before this one can copy them, such as "update book set street = (select o.street from customer o where o.? = book.?)". Then take this todo away; take it away too if nothing is to copy');
+        // The text stands on one line of a snippet file: YAML would read a colon with a space behind it as a key.
+        expect(part.todo).not.toMatch(/: |\s#/);
+
+        const refused = answers({ removals: { 'column customer.street': false } });
+        const [kept] = await partsOf([{ kind: 'drop-column', table: 'customer', column: 'street', moved: MOVED }], refused, SCHEMA, 'short', new Map(), before);
+        expect(kept.todo).toBe('Decide whether the column customer.street is removed; its data would be lost');
+    });
+
+    test('several tables that get the columns: a proposal for each', async () => {
+        const [part] = await partsOf([{ kind: 'drop-column', table: 'customer', column: 'street', moved: [MOVED[0], { to: 'book', columns: ['street'], created: false }] }], answers(), SCHEMA, 'short', new Map(), before);
+
+        expect(part.todo).toContain('and address and book get columns of the same names and types');
+        expect(part.todo).toContain('such as "insert into address (street, city) select street, city from customer" and "update book set street = (select o.street from customer o where o.? = book.?)". Then');
+    });
+});
+
 // M6.1-AC-19
 describe('The parts of a rename', () => {
     test('of a column: the action column-rename; undecided, a todo that names both', async () => {

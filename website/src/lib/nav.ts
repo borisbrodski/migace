@@ -46,6 +46,7 @@ export const docsNav: NavGroup[] = [
       { title: 'The proof loop', href: '/docs/proof-loop/' },
       { title: 'The desired schema', href: '/docs/desired-schema/' },
       { title: 'Generated snippets', href: '/docs/generated-snippets/' },
+      { title: 'Moving columns to another table', href: '/docs/moving-columns/' },
     ],
   },
   {

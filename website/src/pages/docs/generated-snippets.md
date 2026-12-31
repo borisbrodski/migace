@@ -125,6 +125,7 @@ A value for existing rows is one kind. `mig make` writes these, each when it cou
 | `PostgreSQL cannot change in place how …` | The expression of a computed column changed. | Write the statements in place of the `?`: remove the column and add it again with the new expression, and delete the `todo` line. |
 | `Change the type of the domain …` | A domain got another type while columns use it. | Write the native statements in place of the `?`: a new domain, the columns moved to it, the old one dropped; then delete the `todo` line. |
 | `Change the labels of …` | The labels of an enum changed in another way than by new labels at the end. | Write the native statements in place of the `?`: a new enum, the columns converted to it, the old one dropped; then delete the `todo` line. |
+| `Copy the rows first if their values move …` | A table loses columns, or goes, and another table of the same `mig make` gets columns of the same names and types: perhaps the values move. | If they move, write a part before this one that copies them; the `todo` proposes its statement. Then delete the `todo` line. If nothing moves, delete the line alone. See [Moving columns to another table](/docs/moving-columns/). |
 | `write the parts` | A snippet for which `mig make` found no part to write. | Write the parts of the snippet by hand, or delete the file if nothing is to do. |
 
 ## One snippet or several

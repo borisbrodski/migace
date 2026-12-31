@@ -172,8 +172,8 @@
     {
       "name": "make: the project is not counted",
       "file": "cli/src/make-command.ts",
-      "text": "chosenSpellings(compiled!.loaded.snippets));",
-      "replacement": "new Map());"
+      "text": "chosenSpellings(compiled!.loaded.snippets), reached);",
+      "replacement": "new Map(), reached);"
     },
     {
       "name": "settled: the reached releases are not asked",

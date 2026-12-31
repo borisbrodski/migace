@@ -1,6 +1,7 @@
 import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } from '@openbrod/migace-migql';
 import type { Change, DescribedColumn, RenameQuestion } from './changes.js';
+import { copyProposal } from './moves.js';
 import type { CheckQuestion } from './passing-rows.js';
 import { hasSqlValueWord, migqlDefault, migqlType, name, postgresqlType, slug } from './sql.js';
 import { TODO } from './todos.js';
@@ -43,6 +44,8 @@ export interface GeneratedPart {
     requires: string[];
     /** A table whose rows the test data has to cover: the part creates it or changes the shape of its columns. */
     testTable?: string;
+    /** For a removal whose columns other tables of the same `mig make` get: those tables. The author may copy rows to them first, so they are one snippet. */
+    copiesTo?: string[];
     /** For a new foreign key: the table that it points to, and whether a row can be inserted before the row it points to. For the order of the test rows. */
     pointsTo?: { table: string, waits: boolean };
 }
@@ -111,10 +114,11 @@ function inPhase(change: Change, draft: Draft): Draft {
  * changes lead to. A `short` doc is the sentence of the change; a `full` one has the text for administrators of the
  * construct too, which the script adds to a short one. `spellings` says how the project writes its functions.
  */
-export async function partsOf(changes: Change[], questions: Questions, schema: SchemaModel, doc: 'short' | 'full' = 'short', spellings: Spellings = new Map()): Promise<GeneratedPart[]> {
+export async function partsOf(changes: Change[], questions: Questions, schema: SchemaModel, doc: 'short' | 'full' = 'short', spellings: Spellings = new Map(),
+    reached: SchemaModel = schema): Promise<GeneratedPart[]> {
     const drafts: Draft[] = [];
     for (const change of changes) {
-        drafts.push(...(await draftsOf(change, questions, schema, spellings)).map(draft => behindItsRename(change, changes, inPhase(change, draft))));
+        drafts.push(...(await draftsOf(change, questions, schema, spellings)).map(draft => copiedFirst(change, behindItsRename(change, changes, inPhase(change, draft)), schema, reached)));
     }
     const used = new Map<string, number>();
     return drafts.map(({ sentence, provides, requires, ...draft }) => {
@@ -130,6 +134,19 @@ export async function partsOf(changes: Change[], questions: Questions, schema: S
             requires: requires ?? [],
         };
     });
+}
+
+/**
+ * M7.28-AC-06: a removal whose columns another table of the same `mig make` gets is a todo that proposes the copy.
+ * `mig make` copies nothing itself: whether the values move is the author's to say. A removal that the author has
+ * still to decide keeps that todo.
+ */
+function copiedFirst(change: Change, draft: Draft, schema: SchemaModel, reached: SchemaModel): Draft {
+    if ((change.kind !== 'drop-column' && change.kind !== 'drop-table') || change.moved === undefined || draft.todo !== undefined) {
+        return draft;
+    }
+    const columns = [...new Set(change.moved.flatMap(move => move.columns))];
+    return { ...draft, copiesTo: change.moved.map(move => move.to), todo: TODO.copyFirst.text(change.table, change.kind === 'drop-table', columns, change.moved.map(move => move.to), change.moved.map(move => copyProposal(change.table, move, schema, reached))) };
 }
 
 /**

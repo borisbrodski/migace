@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { makeCommand, otherLines } from '../src/make-command.js';
 import { partsOf } from '../src/make/parts.js';
 import { COMMANDS } from '../src/main.js';
-import { bookshopCopy, mig, type RunOptions } from './support.js';
+import { bookshopCopy, folderWith, mig, type RunOptions } from './support.js';
 
 /** mig make with a fixed clock and fixed uids, as M6.1-AC-32 asks. */
 const MAKE = makeCommand(PGLITE, { now: () => new Date(2026, 11, 6, 9, 5), uid: (() => { let count = 0; return () => `01TESTUID${String(++count).padStart(17, '0')}`; })() });
@@ -143,6 +143,30 @@ describe('mig make with a new table whose primary key is a foreign key', () => {
         const proof = await mig(['test'], { cwd: folder });
         expect(proof.stdout + proof.stderr).not.toContain('duplicate key');
         expect(proof.code).toBe(0);
+    }, 240_000);
+});
+
+// M7.28-AC-06
+describe('mig make with a table that goes while another table gets its column', () => {
+    test('writes one snippet: the column first, the removal last, as a todo that proposes the copy by the foreign key that the table had', async () => {
+        const customer = (more: string) => `create table customer (id bigint primary key, name varchar(100) not null${more});\n`;
+        const folder = folderWith({
+            'migace.yaml': '', 'migrations/x.txt': '',
+            'schema/10-tables.sql': `${customer('')}create table address (id bigint primary key, customer_id bigint not null references customer, street varchar(200));\n`,
+        });
+        expect((await mig(['baseline', 'b'], { cwd: folder })).code).toBe(0);
+        fs.writeFileSync(path.join(folder, 'schema/10-tables.sql'), customer(', street varchar(200)'));
+
+        const { stdout } = await make([], { cwd: folder });
+
+        expect(newFiles(folder)).toEqual(['20261206-0905-customer.migql.yaml']);
+        const text = fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer.migql.yaml'), 'utf8');
+        expect(text.match(/^ {2}- [\w-]+:$/gm)).toEqual(['  - customer-add-column-street:', '  - address-drop-table:']);
+        // The foreign key from address to customer is gone with the table: the schema before says which rows belong together.
+        expect(text).toContain('      todo: Copy the rows first if their values move. address goes with street, and customer gets a column of the same name and type. '
+            + 'A part before this one can copy them, such as "update customer set street = (select o.street from address o where o.customer_id = customer.id)". Then take this todo away; take it away too if nothing is to copy\n');
+        expect(stdout).toContain('    - address-drop-table (todo)\n');
+        expect(stdout).toContain('The migration script cannot be built until every todo is resolved.');
     }, 240_000);
 });
 

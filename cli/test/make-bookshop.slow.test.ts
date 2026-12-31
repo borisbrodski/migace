@@ -129,8 +129,9 @@ describe('mig make on the bookshop with a column that has a new name', () => {
     test('no, it is another column: the new one is added and the old one removed, after its own question', async () => {
         expect(await made(RENAMED, ['n', 'y'])).toEqual({ '20261206-0905-review.migql.yaml': snippet('20261206-0905-review', [
             "  - review-add-column-remark:\n      do: alter table review add column remark varchar(2000) default ''",
-            '  - review-drop-column-review-text:\n      do: alter table review drop column review_text',
             '  - review-add-ix-review-remark:\n      do: create index concurrently ix_review_remark on review (remark)',
+            // M7.28-AC-06: what removes data stands last.
+            '  - review-drop-column-review-text:\n      do: alter table review drop column review_text',
         ], ['review']) });
     }, 300_000);
 });

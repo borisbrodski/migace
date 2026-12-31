@@ -42,6 +42,48 @@ describe('The order of the parts', () => {
         expect(names(snippetsOf([part('a', 'a-0'), part('b', 'b-0'), ...parts], {}))).toEqual([['a', ['a-0', 'a-1', 'a-2', 'a-3']], ['b', ['b-0']]]);
     });
 
+    // M7.28-AC-06: a part that removes data stands behind every part that it does not have to come before.
+    test('puts a part that removes a column or a table behind the parts that create, so that rows can be copied between them', () => {
+        const drops = (owner: string, name: string, provides: string[] = [], requires: string[] = []): GeneratedPart => ({ ...part(owner, name, provides, requires), dropsData: true });
+        const parts = [
+            drops('customer', 'customer-drop-column-street'),
+            part('customer', 'customer-add-column-phone'),
+            drops('old_report', 'old-report-drop-table', ['free:report']),
+            part('report', 'report-create-table', [], ['free:report']),
+            part('address', 'address-create-table'),
+        ];
+
+        expect(names(snippetsOf(parts, { single: true }))[0][1]).toEqual([
+            'customer-add-column-phone', 'address-create-table', 'customer-drop-column-street', 'old-report-drop-table', 'report-create-table',
+        ]);
+    });
+
+    test('a snippet with a removal comes behind the snippets without one, and still behind what it needs', () => {
+        const drops = (owner: string, name: string, requires: string[] = []): GeneratedPart => ({ ...part(owner, name, [], requires), dropsData: true });
+        const parts = [
+            part('customer', 'customer-add-column-phone'),
+            drops('customer', 'customer-drop-column-street'),
+            drops('book', 'book-drop-column-shelf'),
+            part('address', 'address-create-table', ['table:address']),
+            part('review', 'review-add-column-note', [], ['gone:x']),
+            drops('old_note', 'old-note-drop-table'),
+        ];
+
+        expect(names(snippetsOf(parts, {})).map(([name]) => name)).toEqual(['address', 'review', 'customer', 'book', 'old-note']);
+    });
+
+    // M7.28-AC-06: the test rows of a snippet are inserted behind it. Between two snippets they would stand in the way of the copy.
+    test('a table that loses columns and the table that may get their values are one snippet, named after the first, with the removal last', () => {
+        const parts = [
+            { ...part('orders', 'orders-drop-column-ship-by'), dropsData: true, copiesTo: ['shipment'] },
+            part('shipment', 'shipment-create-table', ['table:shipment']),
+            part('book', 'book-add-column-shelf'),
+            part('shipment', 'shipment-add-fk', [], ['table:shipment']),
+        ];
+
+        expect(names(snippetsOf(parts, {}))).toEqual([['book', ['book-add-column-shelf']], ['shipment', ['shipment-create-table', 'shipment-add-fk', 'orders-drop-column-ship-by']]]);
+    });
+
     test('of no change is no snippet', () => {
         expect(snippetsOf([], { single: true })).toEqual([]);
         expect(snippetsOf([], { name: 'x' })).toEqual([]);

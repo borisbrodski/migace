@@ -16,7 +16,8 @@ export interface GeneratedSnippet {
 /**
  * The parts in an order where every part comes after the parts that provide what it needs. What no part provides
  * exists already; what several parts provide, such as the removal of the foreign keys to a table, needs all of them.
- * Otherwise the order of the changes stays.
+ * A part that removes a column or a table with its data waits until no other part can go: what creates comes before
+ * what drops, so that an author can copy rows between the two. Otherwise the order of the changes stays.
  */
 export function ordered(parts: GeneratedPart[]): GeneratedPart[] {
     const missing = new Map<string, number>();
@@ -24,7 +25,9 @@ export function ordered(parts: GeneratedPart[]): GeneratedPart[] {
     const waiting = [...parts];
     const result: GeneratedPart[] = [];
     while (waiting.length > 0) {
-        const ready = waiting.findIndex(part => part.requires.every(need => !missing.get(need)));
+        const isReady = (part: GeneratedPart) => part.requires.every(need => !missing.get(need));
+        const keeping = waiting.findIndex(part => isReady(part) && !part.dropsData);
+        const ready = keeping === -1 ? waiting.findIndex(isReady) : keeping;
         // A cycle that no part breaks: the rest stays in the order of the changes.
         const [next] = waiting.splice(ready === -1 ? 0 : ready, 1);
         next.provides.forEach(each => missing.set(each, missing.get(each)! - 1));
@@ -78,8 +81,9 @@ function withoutRings(groups: Array<{ owner: string, parts: GeneratedPart[] }>, 
 /**
  * The snippets of the parts. With a name or `single`, one snippet, named by the author or after the first table.
  * Otherwise one snippet per table, each after the snippets that give what its parts need. Tables that need each
- * other, and the tables of a ring of foreign keys in `rings`, are one snippet, named after the first of them: the test
- * rows of a table are inserted after its snippet, and only then can a row of each table point to a row of the other.
+ * other, the tables of a ring of foreign keys in `rings`, and the tables of a move of columns are one snippet, named
+ * after the first of them: the test rows of a table are inserted after its snippet, and only then can a row of each
+ * table point to a row of the other.
  *
  * A name that a snippet has already, in `taken` or among the new ones, gets a number: `orders-2`.
  */
@@ -108,6 +112,12 @@ export function snippetsOf(parts: GeneratedPart[], options: { single?: boolean, 
         const group = groups.find(each => each.owner === part.owner) ?? groups[groups.push({ owner: part.owner, parts: [] }) - 1];
         group.parts.push(part);
     }
-    const inOrder = inOrderOfNeeds(withoutRings(groups, options.rings ?? [], new Map(sorted.map((part, index) => [part, index])))) as { ordered: typeof groups };
+    // A snippet that removes data stands behind the snippets that remove none, where nothing needs it earlier.
+    const removes = (group: { parts: GeneratedPart[] }) => group.parts.some(part => part.dropsData);
+    // A table that loses columns and the tables that may get their values are one snippet, as the tables of a ring are:
+    // the test rows of a snippet are inserted behind it, and between two snippets they would stand in the way of the copy.
+    const moves = sorted.flatMap(part => (part.copiesTo ? [[part.owner, ...part.copiesTo]] : []));
+    const joined = withoutRings(groups, [...options.rings ?? [], ...moves], new Map(sorted.map((part, index) => [part, index])));
+    const inOrder = inOrderOfNeeds([...joined.filter(group => !removes(group)), ...joined.filter(removes)]) as { ordered: typeof groups };
     return inOrder.ordered.map(group => ({ name: free(slug(group.owner)), parts: group.parts }));
 }

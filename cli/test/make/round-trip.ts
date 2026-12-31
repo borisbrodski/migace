@@ -42,13 +42,15 @@ export interface RoundTripOptions {
     testData?: boolean;
     /** The snippets are compiled for a project with rolling upgrades, and the script runs both phases in one go. */
     ha?: boolean;
+    /** The author decided that no rows move: the todo that proposes a copy before a removal is taken away, as its text says. */
+    nothingToCopy?: boolean;
 }
 
 export async function roundTrips(): Promise<{ run(before: string, after: string, options?: RoundTripOptions): Promise<RoundTrip>, close(): Promise<void> }> {
     const database = await PGLITE.create();
     const shared: Shared = { database, folders: [], expected: new Map(), before: new Map() };
     return {
-        run: (before, after, options = {}) => roundTrip(shared, before, after, { questions: YES, single: false, testData: true, ha: false, ...options }),
+        run: (before, after, options = {}) => roundTrip(shared, before, after, { questions: YES, single: false, testData: true, ha: false, nothingToCopy: false, ...options }),
         async close() {
             await database.close();
             shared.folders.forEach(folder => rmSync(folder, { recursive: true, force: true }));
@@ -130,7 +132,7 @@ async function installed(database: Database, folders: string[], sql: string, row
  * rows of a baseline, as PostgreSQL has them; writes the snippets for the changes, compiles them, runs their script on
  * B with their test data, and compares the result with A.
  */
-async function roundTrip({ database, folders, expected: expectedModels, before: befores }: Shared, before: string, after: string, { questions, single, testData, ha }: Required<RoundTripOptions>): Promise<RoundTrip> {
+async function roundTrip({ database, folders, expected: expectedModels, before: befores }: Shared, before: string, after: string, { questions, single, testData, ha, nothingToCopy }: Required<RoundTripOptions>): Promise<RoundTrip> {
     const expected = await kept(expectedModels, after, async () => frozen(await installed(database, folders, after)));
     const start = await kept(befores, before, async () => {
         const model = frozen(await installed(database, folders, before, true));
@@ -142,7 +144,9 @@ async function roundTrip({ database, folders, expected: expectedModels, before: 
     // A loaded dump leaves its settings in the session, an empty search path among them.
     await database.send('reset all');
     const reached = start.model;
-    const snippets = snippetsOf(await partsOf(await changesBetween(expected, reached, questions.isRename), questions, expected), { single, rings: [expected, reached].flatMap(model => ringsOf(referringTables(model))) });
+    const written = await partsOf(await changesBetween(expected, reached, questions.isRename), questions, expected, 'short', new Map(), reached);
+    const decided = written.map(({ todo, ...part }) => (nothingToCopy && part.copiesTo !== undefined ? { ...part, doc: part.summary } : { ...part, ...(todo !== undefined ? { todo } : {}) }));
+    const snippets = snippetsOf(decided, { single, rings: [expected, reached].flatMap(model => ringsOf(referringTables(model))) });
     const shown = (part: GeneratedPart) => `${part.sign} ${part.name}${'native' in part.body ? ' (native)' : ''}${part.todo !== undefined ? ' (todo)' : ''}`;
     const result = { parts: snippets.flatMap(snippet => snippet.parts.map(shown)), snippets };
 

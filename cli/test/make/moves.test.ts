@@ -1,0 +1,97 @@
+import { describe, expect, test } from 'vitest';
+import type { ForeignKey, SchemaModel, Table } from '@openbrod/migace-core';
+import type { Change } from '../../src/make/changes.js';
+import { copyProposal, withMoves } from '../../src/make/moves.js';
+import { column, ID, model, table } from './models.js';
+
+const STREET = column('street', 'character varying', '200');
+const CITY = column('city', 'character varying', '100');
+const key = (columns: string[], target: string, targetColumns = ['id']): ForeignKey => ({ name: `fk_${columns.join('_')}`, columns, target, targetColumns, onUpdate: 'no action', onDelete: 'no action' });
+const keyed = (name: string, columns: ReturnType<typeof column>[], more: Partial<Table> = {}) => table(name, [ID, ...columns], { primaryKey: { name: `${name}_pkey`, columns: ['id'] }, ...more });
+const CUSTOMER_WITH_ADDRESS = keyed('customer', [column('name', 'character varying', '100'), STREET, CITY]);
+const CUSTOMER = keyed('customer', [column('name', 'character varying', '100')]);
+const ADDRESS = keyed('address', [column('customer_id', 'bigint', undefined, { nullable: false }), STREET, CITY], { foreignKeys: [key(['customer_id'], 'customer')] });
+const dropColumn = (tableName: string, name: string): Change => ({ kind: 'drop-column', table: tableName, column: name });
+const movesOf = (changes: Change[], reached: SchemaModel) => withMoves(changes, reached).map(change => ('moved' in change ? change.moved : undefined));
+
+// M7.28-AC-06
+describe('Columns that leave a table while another table gets columns of the same names and types', () => {
+    test('a split: each column that goes names the new table, with all the columns that go there', () => {
+        const changes: Change[] = [{ kind: 'create-table', table: ADDRESS }, dropColumn('customer', 'street'), dropColumn('customer', 'city')];
+        const move = [{ to: 'address', columns: ['street', 'city'], created: true }];
+
+        expect(movesOf(changes, model([CUSTOMER_WITH_ADDRESS]))).toEqual([undefined, move, move]);
+    });
+
+    test('a column that stays in its table does not move, also when the new table has a column of the same name and type', () => {
+        const withName = { ...ADDRESS, columns: [...ADDRESS.columns, column('name', 'character varying', '100')] };
+        const changes: Change[] = [{ kind: 'create-table', table: withName }, dropColumn('customer', 'street')];
+
+        expect(movesOf(changes, model([CUSTOMER_WITH_ADDRESS]))[1]).toEqual([{ to: 'address', columns: ['street'], created: true }]);
+    });
+
+    test('a split into a table that exists and gets the columns', () => {
+        const changes: Change[] = [{ kind: 'add-column', table: 'address', column: STREET }, dropColumn('customer', 'street'), dropColumn('customer', 'city')];
+
+        expect(movesOf(changes, model([CUSTOMER_WITH_ADDRESS, keyed('address', [CITY])]))).toEqual([undefined, [{ to: 'address', columns: ['street'], created: false }], undefined]);
+    });
+
+    test('a join: a table that goes names the table that gets its columns', () => {
+        const changes: Change[] = [{ kind: 'add-column', table: 'customer', column: STREET }, { kind: 'add-column', table: 'customer', column: CITY }, { kind: 'drop-table', table: 'address', references: ['customer'], frees: [] }];
+
+        expect(movesOf(changes, model([CUSTOMER, ADDRESS]))[2]).toEqual([{ to: 'customer', columns: ['street', 'city'], created: false }]);
+    });
+
+    test('a column counts only with the same name, the same type and the same length, in another table, and not as a column of a primary key', () => {
+        const others = keyed('shop', [column('street', 'text'), column('city', 'character varying', '50'), column('town', 'character varying', '100')]);
+        const changes: Change[] = [{ kind: 'create-table', table: others }, { kind: 'add-column', table: 'customer', column: CITY },
+            dropColumn('customer', 'street'), dropColumn('customer', 'city'), { kind: 'drop-table', table: 'address', references: [], frees: [] }];
+
+        // The table address goes with id, customer_id, street and city: only its key has a twin in shop, and a key is not data that moves.
+        expect(movesOf(changes, model([CUSTOMER_WITH_ADDRESS, { ...ADDRESS, columns: ADDRESS.columns.filter(each => each.name !== 'city') }]))).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    });
+
+    test('a change that is not a removal stays as it is, and so does a removal without a twin', () => {
+        const changes: Change[] = [{ kind: 'add-column', table: 'customer', column: STREET }, dropColumn('customer', 'name')];
+
+        expect(withMoves(changes, model([CUSTOMER]))).toEqual(changes);
+    });
+});
+
+describe('The copy that the todo of such a removal proposes', () => {
+    const after = model([CUSTOMER, ADDRESS]);
+
+    test('into a new table: an insert from the old table, with the column of the foreign key that points back to it', () => {
+        expect(copyProposal('customer', { to: 'address', columns: ['street', 'city'], created: true }, after, model([CUSTOMER_WITH_ADDRESS])))
+            .toBe('insert into address (customer_id, street, city) select id, street, city from customer');
+    });
+
+    test('into a new table without a foreign key to the old one: the columns alone', () => {
+        const alone = model([CUSTOMER, { ...ADDRESS, foreignKeys: [] }]);
+
+        expect(copyProposal('customer', { to: 'address', columns: ['street'], created: true }, alone, model([CUSTOMER_WITH_ADDRESS]))).toBe('insert into address (street) select street from customer');
+    });
+
+    test('into a table that exists: an update with the rows of the old table that the foreign key joins, in either direction', () => {
+        const move = { to: 'address', columns: ['street', 'city'], created: false };
+        expect(copyProposal('customer', move, after, model([CUSTOMER_WITH_ADDRESS, ADDRESS])))
+            .toBe('update address set street = (select o.street from customer o where o.id = address.customer_id), city = (select o.city from customer o where o.id = address.customer_id)');
+        // A join: the table that goes pointed to the table that stays.
+        expect(copyProposal('address', { to: 'customer', columns: ['street'], created: false }, model([CUSTOMER_WITH_ADDRESS]), model([CUSTOMER, ADDRESS])))
+            .toBe('update customer set street = (select o.street from address o where o.customer_id = customer.id)');
+    });
+
+    test('without a foreign key between the two, or with two of them, the columns that join the rows are left to the author', () => {
+        const twice = { ...ADDRESS, foreignKeys: [key(['customer_id'], 'customer'), key(['id'], 'customer')] };
+
+        expect(copyProposal('address', { to: 'customer', columns: ['street'], created: false }, model([CUSTOMER_WITH_ADDRESS]), model([CUSTOMER, { ...ADDRESS, foreignKeys: [] }])))
+            .toBe('update customer set street = (select o.street from address o where o.? = customer.?)');
+        expect(copyProposal('address', { to: 'customer', columns: ['street'], created: false }, model([CUSTOMER_WITH_ADDRESS]), model([CUSTOMER, twice]))).toContain('where o.? = customer.?');
+    });
+
+    test('names are written as MigQL reads them', () => {
+        const odd = model([keyed('Shop Owner', [column('Street', 'text')]), keyed('order', [column('Street', 'text')])]);
+
+        expect(copyProposal('order', { to: 'Shop Owner', columns: ['Street'], created: true }, odd, odd)).toBe('insert into "Shop Owner" ("Street") select "Street" from "order"');
+    });
+});

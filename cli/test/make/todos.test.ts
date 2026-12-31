@@ -13,6 +13,7 @@ describe('The texts of the todos that mig make writes', () => {
             computed: TODO.computed.text('book', 'price', 'price_cents / 100'),
             domain: TODO.domain.text('money', 'integer', 'bigint'),
             labels: TODO.labels.text('order_state', ['open', 'paid'], ['open', 'shipped']),
+            copyFirst: TODO.copyFirst.text('customer', false, ['street', 'city'], ['address'], ['insert into address (street, city) select street, city from customer']),
             noParts: TODO.noParts.text(),
         };
         const kindOf = (text: string) => (Object.keys(TODO) as Array<keyof typeof TODO>).filter(kind => text.startsWith(TODO[kind].starts))

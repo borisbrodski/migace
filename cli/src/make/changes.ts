@@ -1,4 +1,5 @@
 import { type CheckConstraint, type Column, type Domain, type EnumType, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, ringsOf, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
+import { type Move, withMoves } from './moves.js';
 
 /**
  * One difference between B, the database that the snippets of now reach, and A, the schema of `schema/`, with what
@@ -7,11 +8,11 @@ import { type CheckConstraint, type Column, type Domain, type EnumType, type For
 export type Change =
     | { kind: 'create-table', table: Table }
     /** `references` are the tables that its foreign keys point to; `frees` the names of its indexes and keys, which a new table may take. */
-    | { kind: 'drop-table', table: string, references: string[], frees: string[] }
+    | { kind: 'drop-table', table: string, references: string[], frees: string[], moved?: Move[] }
     /** `undecided`: nobody could say whether it is a rename. Every other change is written as if it were one. */
     | { kind: 'rename-table', from: string, to: string, undecided: boolean }
     | { kind: 'add-column', table: string, column: Column }
-    | { kind: 'drop-column', table: string, column: string }
+    | { kind: 'drop-column', table: string, column: string, moved?: Move[] }
     /** `described`: what the column has under its new name, which the rename says in its part. */
     | { kind: 'rename-column', table: string, from: string, to: string, undecided: boolean, described?: DescribedColumn }
     | { kind: 'change-type', table: string, column: string, from: Column, to: Column, wider: boolean }
@@ -112,7 +113,7 @@ export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: R
     const objects = objectChanges(a, renamed);
     const comesFirst = (change: Change) => change.kind !== 'create-materialized-view' && (change.kind.startsWith('create-') || change.kind.startsWith('change-'));
     const goesLast = (change: Change) => change.kind.startsWith('drop-') && change.kind !== 'drop-materialized-view';
-    return [
+    return withMoves([
         ...objects.filter(comesFirst),
         ...objects.filter(change => change.kind === 'drop-materialized-view'),
         ...renames,
@@ -120,7 +121,7 @@ export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: R
         ...objects.filter(change => change.kind === 'create-materialized-view'),
         ...objects.filter(goesLast),
         ...leftToSchema(a, renamed),
-    ];
+    ], renamed);
 }
 
 /**
