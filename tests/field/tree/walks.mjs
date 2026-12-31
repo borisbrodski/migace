@@ -8,6 +8,7 @@
 // breaks a promise smaller and prints it with the seed and the path that play it again. Needs what play.mjs needs.
 import fc from 'fast-check';
 import * as fs from 'node:fs';
+import pg from 'pg';
 import { parseArgs } from 'node:util';
 import { Server, catalog, leftovers, migrate, scriptOf } from '../search/play.mjs';
 import { SPAN, compatible, difference, lostValues, modelFor, said, startCheck, config } from './checks.mjs';
@@ -25,22 +26,36 @@ const must = (right, words) => { if (!right) { throw new Error(words); } };
 
 /** The database of one walk, and the applications that visit it. */
 class Shop {
-    constructor(server, database) { this.server = server; this.database = database; this.clients = []; this.story = []; this.dead = false; }
+    constructor(server, database) {
+        this.server = server; this.database = database; this.clients = new Map(); this.story = [];
+        this.pool = new pg.Pool({ ...config(server, database), max: 2, application_name: 'walk' });
+        this.pool.on('error', () => undefined);
+        // The checks ask by a connection of their own: a psql for each question takes most of the time of a walk.
+        this.direct = Object.create(server, { json: { value: async (_, sql) => (await this.pool.query(sql)).rows } });
+    }
+    async end() {
+        for (const client of this.clients.values()) { await client.stop(); }
+        await this.pool.end();
+        await this.server.psql('postgres', `drop database if exists ${this.database} with (force)`);
+    }
     async truth() {
         const rows = Object.fromEntries((await this.server.json(this.database, 'select * from mig_meta')).map(row => Object.values(row)));
         const [, word, fingerprint] = /^(\w+)\W+(s1:\w+)/.exec(rows.phase ?? '') ?? [];
         return { release: rows.release, word, phase: RELEASES.find(each => fs.readFileSync(scriptOf(each).replace(/\.sql$/, '.json'), 'utf8').includes(`"fingerprint": "${fingerprint}",\n  "release"`)) };
     }
     async visit(release) {
-        const client = new Client({ config: config(this.server, this.database), model: await modelFor(this.server, release), release, tag: `v${this.clients.length}`, base: SPAN * (this.clients.length + 1), seed: this.clients.length + 7 });
-        this.clients.push(client);
-        try { const failed = await client.visit(); must(failed.length === 0, `the application ${release} fails: ${failed.slice(0, 3).join(' | ')}`); } finally { await client.stop(); }
+        if (!this.clients.has(release)) {
+            const base = SPAN * (this.clients.size + 1);
+            this.clients.set(release, new Client({ config: config(this.server, this.database), model: await modelFor(this.server, release), release, tag: `v${this.clients.size}`, base, seed: base + 7, connections: 1 }));
+        }
+        const failed = await this.clients.get(release).visit();
+        must(failed.length === 0, `the application ${release} fails: ${failed.slice(0, 3).join(' | ')}`);
     }
     /** Every value of every application is there, read through the columns of a release. */
     async values(release) {
         const reader = await modelFor(this.server, release);
-        for (const client of this.clients) {
-            const { wrong } = await lostValues(this.server, this.database, client, reader);
+        for (const client of this.clients.values()) {
+            const { wrong } = await lostValues(this.direct, this.database, client, reader);
             must(wrong.length === 0, `values are lost for ${release}: ${wrong.slice(0, 3).join(' | ')}`);
         }
     }
@@ -58,9 +73,15 @@ class Shop {
 /** The model: at, the release that is finished; started, one that has started; doubt, the run that was cut or that failed. */
 const serving = model => model.doubt?.phase === 'all' ? [] : model.doubt?.phase === 'start' ? [model.at] : model.doubt?.phase === 'finish' ? [model.started] : model.started ? [model.at, model.started] : [model.at];
 
+const oldWithoutPhases = (model, release) => release === '1.0.0' && model.at === '1.0.0' && model.started !== undefined;
+
 /** What the manual promises for a run: 'ok', 'refused', or undefined where it does not say. */
-function promise(model, release, phase) {
+function promise(model, release, phase, by) {
     if (model.poisoned) { return undefined; }
+    // 2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md
+    if (oldWithoutPhases(model, release)) { return undefined; }
+    // psql gives the parameter "phase" to a script that has none, and gets an error; the runner knows better.
+    if (release === '1.0.0' && by === 'psql' && phase !== 'all') { return 'refused'; }
     if (model.doubt) { return model.doubt.release === release && model.doubt.phase === phase ? 'ok' : undefined; }
     if (phase === 'start') {
         if (model.started) { return model.started === release ? 'ok' : 'refused'; }
@@ -76,7 +97,7 @@ class Run {
     check() { return true; }
     toString() { return `${this.phase} ${this.release} by ${this.by}${this.cut === undefined ? '' : `, cut after ${this.cut} ms`}`; }
     async run(model, shop) {
-        const { server, database } = shop, promised = promise(model, this.release, this.phase), before = await shop.state();
+        const { server, database } = shop, promised = promise(model, this.release, this.phase, this.by), before = await shop.state();
         let over = false;
         const going = migrate(server, database, { upgrade: this.release, phase: this.phase, by: this.by }).then(answer => { over = true; return answer; });
         let met = 0;
@@ -111,6 +132,8 @@ class Run {
                 model.doubt = { release: this.release, phase: this.phase };
                 if (this.phase === 'finish') { model.started = this.release; }
             } else { must(/release|compatible|script/.test(answer.out), `${this} is refused without a reason: ${words}`); }
+        } else if (oldWithoutPhases(model, this.release)) {
+            must(before === await shop.state(), `${this} changed the database`);
         } else {
             const nothing = this.phase === 'start' && !model.started && this.release === model.at;
             model.doubt = undefined;
@@ -194,6 +217,7 @@ try {
         await server.sql('postgres', `create database ${database}`);
         const shop = new Shop(server, database);
         try {
+            number % 5 === 0 && console.log(`${new Date().toISOString().slice(11, 19)} ${number} walks, ${taken} steps`);
             const install = await migrate(server, database, { upgrade: first, install: true });
             must(install.code === 0, `the install of ${first} failed: ${install.out}`);
             await fc.asyncModelRun(() => ({ model: { at: first, started: undefined, doubt: undefined, poisoned: false, hands: [] }, real: shop }), commands);
@@ -202,8 +226,7 @@ try {
             throw error;
         } finally {
             taken += shop.story.length;
-            for (const client of shop.clients) { await client.stop(); }
-            await server.psql('postgres', `drop database if exists ${database} with (force)`);
+            await shop.end();
         }
     }), { seed, numRuns: Number(given.walks ?? 10), ...(given.path ? { path: given.path } : {}), maxSkipsPerRun: 1000, interruptAfterTimeLimit: Number(process.env.LIMIT_S ?? 3600) * 1000, markInterruptAsFailure: false });
     console.log(result.failed ? `BROKEN, PostgreSQL ${version}, seed ${seed}, path ${result.counterexamplePath}\n${fc.stringify(result.counterexample)}\n${String(result.errorInstance?.message ?? result.error).slice(0, 1500)}` : `ok: PostgreSQL ${version}, seed ${seed}, ${result.numRuns} walks`);
