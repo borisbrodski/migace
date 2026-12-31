@@ -109,6 +109,27 @@ describe('The rows of a baseline', () => {
         expect(dump.match(/^INSERT INTO public\.author VALUES .*$/gm)!.map(line => /, (\w+)\);$/.exec(line)![1]).sort()).toEqual([book, 'NULL']);
     });
 
+    // M7.28-AC-05: the two rows of such a table took the same row of the parent, and the second one was a duplicate key.
+    test('of a table whose primary key is a foreign key are two, each on a row of the parent of its own', async () => {
+        const folder = folderWith({
+            'migace.yaml': '', 'migrations/x.txt': '',
+            'schema/10-tables.sql': [
+                'create table customer (id bigint primary key, name text not null, mail text);',
+                'create table customer_profile (customer_id bigint primary key references customer, about text);',
+            ].join('\n'),
+        });
+
+        const { code, stderr } = await mig(['baseline', 'b'], { cwd: folder });
+
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
+        const dump = fs.readFileSync(path.join(folder, 'baselines/b/b.sql'), 'utf8');
+        const keysOf = (tableName: string) => dump.match(new RegExp(`^INSERT INTO public\\.${tableName} VALUES \\((\\d+),`, 'gm'))!.map(line => /\((\d+),/.exec(line)![1]);
+        expect(keysOf('customer')).toHaveLength(3);
+        expect(new Set(keysOf('customer_profile')).size).toBe(2);
+        expect(keysOf('customer')).toEqual(expect.arrayContaining(keysOf('customer_profile')));
+    });
+
     test('a row that a check constraint refuses ends the command with exit code 1 and the hint', async () => {
         const folder = folderWith({ 'migace.yaml': '', 'migrations/x.txt': '', 'schema/10-tables.sql': 'create table review (id bigint primary key, stars integer not null check (stars > 3));\n' });
 

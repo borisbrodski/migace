@@ -1,0 +1,200 @@
+{
+    "command": "cd cli && npx vitest run test/generated-rows.test.ts test/make/files.test.ts test/make/passing-rows.test.ts",
+    "breaks": [
+        {
+            "name": "key: a column that may be empty counts too",
+            "file": "cli/src/generated-rows.ts",
+            "text": "columns.every(column => mandatory.has(column) && keyOf(column) !== undefined)",
+            "replacement": "columns.every(column => keyOf(column) !== undefined)"
+        },
+        {
+            "name": "key: a column without a foreign key counts too",
+            "file": "cli/src/generated-rows.ts",
+            "text": "columns.every(column => mandatory.has(column) && keyOf(column) !== undefined)",
+            "replacement": "columns.every(column => mandatory.has(column))"
+        },
+        {
+            "name": "key: a table that points to itself counts",
+            "file": "cli/src/generated-rows.ts",
+            "text": "key.columns.includes(column) && key.target !== table.name",
+            "replacement": "key.columns.includes(column)"
+        },
+        {
+            "name": "key: the primary key is not looked at",
+            "file": "cli/src/generated-rows.ts",
+            "text": "        ...(table.primaryKey ? [table.primaryKey.columns] : []),\n        ...table.uniques",
+            "replacement": "        ...table.uniques"
+        },
+        {
+            "name": "key: a unique constraint is not looked at",
+            "file": "cli/src/generated-rows.ts",
+            "text": "        ...table.uniques.map(each => each.columns),\n",
+            "replacement": ""
+        },
+        {
+            "name": "key: a unique index is not looked at",
+            "file": "cli/src/generated-rows.ts",
+            "text": "        ...table.indexes.filter(index => index.unique && index.condition === undefined).map(index => index.columns),\n",
+            "replacement": ""
+        },
+        {
+            "name": "key: an index that is not unique counts",
+            "file": "cli/src/generated-rows.ts",
+            "text": "index.unique && index.condition === undefined",
+            "replacement": "index.condition === undefined"
+        },
+        {
+            "name": "key: an index of some rows counts",
+            "file": "cli/src/generated-rows.ts",
+            "text": "index.unique && index.condition === undefined",
+            "replacement": "index.unique"
+        },
+        {
+            "name": "key: the last column of a key gives the parent",
+            "file": "cli/src/generated-rows.ts",
+            "text": "keyOf(columns[0])!",
+            "replacement": "keyOf(columns[columns.length - 1])!"
+        },
+        {
+            "name": "parents: the search does not end in a ring",
+            "file": "cli/src/generated-rows.ts",
+            "text": "(table ? keysThatRepeat(table) : []).filter(key => !below.includes(key.target))",
+            "replacement": "(table ? keysThatRepeat(table) : [])"
+        },
+        {
+            "name": "parents: every row of a parent has the same name",
+            "file": "cli/src/generated-rows.ts",
+            "text": "rows.set(key.target, (rows.get(key.target) ?? 0) + 1);",
+            "replacement": "rows.set(key.target, 1);"
+        },
+        {
+            "name": "parents: the parent of a parent is left out",
+            "file": "cli/src/generated-rows.ts",
+            "text": "before.push(...above.before, parent(key.target, name, above.refers));",
+            "replacement": "before.push(parent(key.target, name, above.refers));"
+        },
+        {
+            "name": "parents: a parent does not point to its own parent",
+            "file": "cli/src/generated-rows.ts",
+            "text": "parent(key.target, name, above.refers)",
+            "replacement": "parent(key.target, name, [])"
+        },
+        {
+            "name": "parents: every column points to the first column of the key",
+            "file": "cli/src/generated-rows.ts",
+            "text": "[column, name, key.targetColumns[index]]",
+            "replacement": "[column, name, key.targetColumns[0]]"
+        },
+        {
+            "name": "parents: the name of a row keeps the letters of the table",
+            "file": "cli/src/generated-rows.ts",
+            "text": ".toLowerCase().replace(/[^a-z0-9_]+/g, '_')",
+            "replacement": ".replace(/[^a-z0-9_]+/g, '_')"
+        },
+        {
+            "name": "baseline: the second row takes the first row of the parent again",
+            "file": "cli/src/generated-rows.ts",
+            "text": "const parents = index === 0 ? { before: [], refers: [] } : parentsOf(",
+            "replacement": "const parents = index >= 0 ? { before: [], refers: [] } : parentsOf("
+        },
+        {
+            "name": "baseline: the first row gets a parent of its own too",
+            "file": "cli/src/generated-rows.ts",
+            "text": "const parents = index === 0 ? { before: [], refers: [] } : parentsOf(",
+            "replacement": "const parents = index < 0 ? { before: [], refers: [] } : parentsOf("
+        },
+        {
+            "name": "baseline: the row does not point to its parent",
+            "file": "cli/src/generated-rows.ts",
+            "text": "return [...parents.before, { table: table.name, fill, values: valuesOf(parents.refers) }];",
+            "replacement": "return [...parents.before, { table: table.name, fill, values: {} }];"
+        },
+        {
+            "name": "baseline: the command does not get the rows of the parents",
+            "file": "cli/src/generated-rows.ts",
+            "text": "return [...parents.before, { table: table.name, fill, values: valuesOf(parents.refers) }];",
+            "replacement": "return [{ table: table.name, fill, values: {} }];",
+            "command": "cd cli && npx vitest run --config vitest.both.config.ts test/baseline-command.slow.test.ts -t \"primary key is a foreign key\""
+        },
+        {
+            "name": "entries: the schema is not asked",
+            "file": "cli/src/make/files.ts",
+            "text": "    return model ? withARowOfTheParentEach(entries, model) : entries;",
+            "replacement": "    return entries;"
+        },
+        {
+            "name": "entries: the test row does not point to its parent",
+            "file": "cli/src/make/files.ts",
+            "text": "return [...parents.before, { ...entry, ...(parents.refers.length > 0 ? { refers: parents.refers } : {}) }];",
+            "replacement": "return [...parents.before, entry];"
+        },
+        {
+            "name": "entries: the rows of the parents are left out",
+            "file": "cli/src/make/files.ts",
+            "text": "return [...parents.before, { ...entry, ...(parents.refers.length > 0 ? { refers: parents.refers } : {}) }];",
+            "replacement": "return [{ ...entry, ...(parents.refers.length > 0 ? { refers: parents.refers } : {}) }];"
+        },
+        {
+            "name": "entries: a parent has the fill of a full row always",
+            "file": "cli/src/make/files.ts",
+            "text": "({ table, fill: entry.fill, as, ...(refers.length > 0 ? { refers } : {}) })",
+            "replacement": "({ table, fill: 'all', as, ...(refers.length > 0 ? { refers } : {}) })"
+        },
+        {
+            "name": "file: the name of a row is not written",
+            "file": "cli/src/make/files.ts",
+            "text": "        ...(testEntry.as ? [`    as: ${testEntry.as}`] : []),\n",
+            "replacement": ""
+        },
+        {
+            "name": "file: the reference is not written",
+            "file": "cli/src/make/files.ts",
+            "text": "[...(testEntry.refers ?? []).map(([column, from, of]): [string, string] => [column, `${from}.${name(of)}`]), ...(testEntry.row ?? [])]",
+            "replacement": "[...(testEntry.row ?? [])]"
+        },
+        {
+            "name": "file: the column of a reference is written without its quotes",
+            "file": "cli/src/make/files.ts",
+            "text": "[column, `${from}.${name(of)}`]",
+            "replacement": "[column, `${from}.${of}`]"
+        },
+        {
+            "name": "tried: a row is inserted without its name",
+            "file": "cli/src/make/passing-rows.ts",
+            "text": "{ table: entry.table, fill: entry.fill, ...(entry.as ? { name: entry.as } : {}) }, entry.row ?? [], fromRows,",
+            "replacement": "{ table: entry.table, fill: entry.fill }, entry.row ?? [], fromRows,"
+        },
+        {
+            "name": "tried: a row does not point to the row with a name",
+            "file": "cli/src/make/passing-rows.ts",
+            "text": "entry.row ?? [], fromRows, tableOf(entry.table)",
+            "replacement": "entry.row ?? [], {}, tableOf(entry.table)"
+        },
+        {
+            "name": "tried: the name is lost from the entry",
+            "file": "cli/src/make/passing-rows.ts",
+            "text": "table: entry.table, fill: entry.fill, ...(entry.as ? { as: entry.as } : {}), ...(passed.values.size > 0",
+            "replacement": "table: entry.table, fill: entry.fill, ...(passed.values.size > 0"
+        },
+        {
+            "name": "tried: the reference is lost from the entry",
+            "file": "cli/src/make/passing-rows.ts",
+            "text": "                ...(entry.refers ? { refers: entry.refers } : {}),\n",
+            "replacement": ""
+        },
+        {
+            "name": "make: the command writes the test rows without the schema",
+            "file": "cli/src/make-command.ts",
+            "text": "const entriesOf = (snippet: GeneratedSnippet) => snippet.entries ?? testEntries(snippet, expected);",
+            "replacement": "const entriesOf = (snippet: GeneratedSnippet) => snippet.entries ?? testEntries(snippet);",
+            "command": "cd cli && npx vitest run --config vitest.both.config.ts test/make-command.slow.test.ts -t \"primary key is a foreign key\""
+        },
+        {
+            "name": "make: the entries of the schema are not kept for the file",
+            "file": "cli/src/make-command.ts",
+            "text": "return { snippets: snippets.map(snippet => ({ ...snippet, entries: entriesOf(snippet) })), llm: { rows: 0, values: 0 } };",
+            "replacement": "return { snippets, llm: { rows: 0, values: 0 } };",
+            "command": "cd cli && npx vitest run --config vitest.both.config.ts test/make-command.slow.test.ts -t \"primary key is a foreign key\""
+        }
+    ]
+}

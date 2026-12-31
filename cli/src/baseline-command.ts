@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { type Database, type DatabaseProvider, insertOrder, referringTables, type Ring, ringText, type SchemaModel, type Table } from '@openbrod/migace-core';
+import { type Database, type DatabaseProvider, ringText, type Table } from '@openbrod/migace-core';
 import { computedColumns, readModel, rowWriter, RowRefused, type RowRequest, type RowWriter, runOn, writeScript } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
+import { generatedRows } from './generated-rows.js';
 import { count, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { notNewerThanHaBaseline } from './ha.js';
@@ -323,20 +324,7 @@ function quoted(name: string): string {
     return `"${name.replace(/"/g, '""')}"`;
 }
 
-/**
- * The rows that every table of a baseline gets, in the order in which they can be inserted: one with a value in every
- * column, and one with only the mandatory columns when a column may be empty. A ring of foreign keys in which no row
- * can be the first is returned instead. Call `complete()` of the row writer after the last row.
- */
-export function generatedRows(model: SchemaModel): { tables: Table[], rows: RowRequest[] } | { ring: Ring } {
-    const order = insertOrder(referringTables(model));
-    if ('ring' in order) {
-        return order;
-    }
-    const tables = order.tables.map(name => model.tables.find(table => table.name === name)!);
-    const fills = (table: Table): Array<'all' | 'required'> => (table.columns.some(column => column.nullable) ? ['all', 'required'] : ['all']);
-    return { tables, rows: tables.flatMap(table => fills(table).map(fill => ({ table: table.name, fill, values: {} }))) };
-}
+export { generatedRows };
 
 /** The LLM of the settings with the number of rows it writes per table, or none. */
 function languageModel(project: Project, invocation: Invocation): (LanguageModel & { rows: number }) | undefined {

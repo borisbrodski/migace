@@ -125,6 +125,27 @@ describe('The doc that mig make writes into a part', () => {
 });
 
 // M6.1-AC-08, M6.1-AC-15, M6.1-AC-21, M6.1-AC-23, M6.1-AC-24
+// M7.28-AC-05
+describe('mig make with a new table whose primary key is a foreign key', () => {
+    test('writes a row of the parent for each of its test rows, with a name, and the snippet passes mig test', async () => {
+        const folder = bookshopCopy();
+        fs.appendFileSync(path.join(folder, 'schema', '101-generated.sql'),
+            '\ncreate table customer_profile (\n  customer_id bigint not null,\n  about varchar(200),\n  primary key (customer_id),\n  constraint fk_profile_customer foreign key (customer_id) references customer\n);\n');
+
+        const { code, stderr } = await make([], { cwd: folder });
+
+        expect(stderr).not.toContain(': error: ');
+        const text = fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer-profile.migql.yaml'), 'utf8');
+        const entries = text.slice(text.indexOf('testdata:')).split('\n').filter(line => !line.trim().startsWith('row:') || line.includes('customer_id'));
+        expect(entries.join('\n')).toMatch(new RegExp(['^testdata:', '  - table: customer', '    as: customer_1', '    fill: all', '  - table: customer_profile', '    fill: all', '    row: \\{ customer_id: customer_1\\.id.*\\}',
+            '  - table: customer', '    as: customer_2', '    fill: required', '  - table: customer_profile', '    fill: required', '    row: \\{ customer_id: customer_2\\.id \\}', '$'].join('\n')));
+        expect(code).toBe(0);
+        const proof = await mig(['test'], { cwd: folder });
+        expect(proof.stdout + proof.stderr).not.toContain('duplicate key');
+        expect(proof.code).toBe(0);
+    }, 240_000);
+});
+
 describe('mig make asks in a terminal and writes a todo without one', () => {
     const MANDATORY = ['  loyalty_level varchar(10)   not null,\n', '  loyalty_level varchar(10)   not null,\n  points        integer       not null,\n'] as const;
 

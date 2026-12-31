@@ -184,3 +184,46 @@ describe('The rows that every table gets first', () => {
         expect(await database.query('select count(*)::int as rows from shop.shelf')).toEqual([{ rows: 0 }]);
     });
 });
+
+// M7.28-AC-05
+describe('Test rows that point to a row with a name', () => {
+    const TABLES = 'create table customer (id bigint primary key, name varchar(100) not null); '
+        + "create table customer_profile (customer_id bigint primary key references customer, level varchar(10) not null constraint ck_level check (level in ('NEW', 'GOLD')))";
+    const ENTRIES: TestEntry[] = [
+        { table: 'customer', fill: 'all', as: 'customer_1' },
+        { table: 'customer_profile', fill: 'all', refers: [['customer_id', 'customer_1', 'id']] },
+        { table: 'customer', fill: 'required', as: 'customer_2' },
+        { table: 'customer_profile', fill: 'required', refers: [['customer_id', 'customer_2', 'id']] },
+    ];
+
+    test('are inserted with it, each for its own row, and keep the name and the reference beside the value that a check needed', async () => {
+        const result = await passing(TABLES, ENTRIES);
+
+        expect(result.entries).toEqual([
+            ENTRIES[0], { ...ENTRIES[1], row: [['level', "'NEW'"]] }, ENTRIES[2], { ...ENTRIES[3], row: [['level', "'NEW'"]] },
+        ]);
+        expect(await database.query('select count(*)::integer as profiles, count(distinct p.customer_id)::integer as customers from shop.customer_profile p join shop.customer c on c.id = p.customer_id')).toEqual([{ profiles: 2, customers: 2 }]);
+    });
+
+    test('point to the row that they name, not to the row that happens to be first', async () => {
+        const tables = 'create table customer (id bigint primary key, name varchar(100) not null, mail varchar(100)); create table customer_profile (customer_id bigint primary key references customer, about varchar(100))';
+
+        await passing(tables, [
+            { table: 'customer', fill: 'all', as: 'with_mail' },
+            { table: 'customer', fill: 'required', as: 'without_mail' },
+            { table: 'customer_profile', fill: 'all', refers: [['customer_id', 'without_mail', 'id']] },
+            { table: 'customer_profile', fill: 'required', refers: [['customer_id', 'with_mail', 'id']] },
+        ]);
+
+        expect(await database.query('select p.about is not null as full_profile, c.mail is not null as with_mail from shop.customer_profile p join shop.customer c on c.id = p.customer_id order by 1 desc'))
+            .toEqual([{ full_profile: true, with_mail: false }, { full_profile: false, with_mail: true }]);
+    });
+
+    test('without them the second row of such a table is refused: both take the first row of the parent', async () => {
+        const rows: RowRequest[] = [{ table: 'customer', fill: 'all', values: {} }];
+        const result = await passing(TABLES, [{ table: 'customer_profile', fill: 'all', row: [['level', "'GOLD'"]] }, { table: 'customer_profile', fill: 'required', row: [['level', "'GOLD'"]] }], NOBODY, rows);
+
+        expect(result.warnings).toEqual([expect.stringContaining('duplicate key value violates unique constraint "customer_profile_pkey"')]);
+    });
+});
+

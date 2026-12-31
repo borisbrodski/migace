@@ -1,5 +1,6 @@
-import { insertOrder, type Reference } from '@openbrod/migace-core';
+import { insertOrder, type Reference, type SchemaModel } from '@openbrod/migace-core';
 import { newUid } from '@openbrod/migace-migql';
+import { ownParents } from '../generated-rows.js';
 import type { GeneratedSnippet } from './order.js';
 import type { GeneratedPart, PartBody } from './parts.js';
 import { name } from './sql.js';
@@ -96,17 +97,42 @@ function snippetDoc(parts: GeneratedPart[]): string {
 export interface TestEntry {
     table: string;
     fill: 'all' | 'required';
+    /** The name by which an entry behind this one points to the row. */
+    as?: string;
     /** The values that the entry gives: columns with a literal of MigQL each. */
     row?: Array<[column: string, literal: string]>;
+    /** The columns that take their value from a row with a name: the column, the name of the row, and the column of that row. */
+    refers?: Array<[column: string, row: string, from: string]>;
 }
 
 /**
  * The test data entries of a snippet: a full and a minimal row for every table whose shape a part changes, in an order
- * in which the proof can insert them. A table stands after the tables that its foreign keys point to. A table that
- * points to itself, or to a table of its ring that stands later, gets its minimal row first and its full row at the
- * end, when a row to point to is there.
+ * in which the proof can insert them. With the schema that the snippets reach, a row of a table whose key is a foreign
+ * key gets a row of the parent of its own.
  */
-export function testEntries(snippet: GeneratedSnippet): TestEntry[] {
+export function testEntries(snippet: GeneratedSnippet, model?: SchemaModel): TestEntry[] {
+    const entries = twoRowsOfEachTable(snippet);
+    return model ? withARowOfTheParentEach(entries, model) : entries;
+}
+
+/**
+ * M7.28-AC-05: before each test row of a table whose key is a foreign key stands a row of the parent of its own, with
+ * a name, and the test row points to it. A parent that is such a table itself gets its parent first.
+ */
+function withARowOfTheParentEach(entries: TestEntry[], model: SchemaModel): TestEntry[] {
+    const parentsOf = ownParents<TestEntry>(model);
+    return entries.flatMap(entry => {
+        const parents = parentsOf(entry.table, (table, as, refers) => ({ table, fill: entry.fill, as, ...(refers.length > 0 ? { refers } : {}) }));
+        return [...parents.before, { ...entry, ...(parents.refers.length > 0 ? { refers: parents.refers } : {}) }];
+    });
+}
+
+/**
+ * A full and a minimal row for every table whose shape a part changes. A table stands after the tables that its
+ * foreign keys point to. A table that points to itself, or to a table of its ring that stands later, gets its minimal
+ * row first and its full row at the end, when a row to point to is there.
+ */
+function twoRowsOfEachTable(snippet: GeneratedSnippet): TestEntry[] {
     const pointsTo = new Map<string, Reference[]>(snippet.parts.flatMap(part => (part.testTable !== undefined ? [[part.testTable, []]] : [])));
     for (const part of snippet.parts) {
         if (part.pointsTo) {
@@ -129,12 +155,13 @@ export function testEntries(snippet: GeneratedSnippet): TestEntry[] {
 
 /** An entry of `testdata`, with its values in a flow map on one line where YAML reads that as MigQL does. */
 function entryLines(testEntry: TestEntry): string[] {
-    const row = testEntry.row ?? [];
+    const row: Array<[string, string]> = [...(testEntry.refers ?? []).map(([column, from, of]): [string, string] => [column, `${from}.${name(of)}`]), ...(testEntry.row ?? [])];
     const flow = `    row: { ${row.map(([column, literal]) => `${name(column)}: ${literal}`).join(', ')} }`;
     // One line also when it is long: below each other, every text would need a block of its own. But YAML reads " #" as a comment also inside the quotes of a flow map.
     const inFlow = row.every(([, literal]) => !/\s#/.test(literal));
     return [
         `  - table: ${name(testEntry.table)}`,
+        ...(testEntry.as ? [`    as: ${testEntry.as}`] : []),
         `    fill: ${testEntry.fill}`,
         ...(row.length === 0 ? [] : inFlow ? [flow] : ['    row:', ...row.flatMap(([column, literal]) => entry('      ', name(column), literal))]),
     ];

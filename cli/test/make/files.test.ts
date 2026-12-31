@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { fileName, newUid, snippetText, stampsFor, testEntries } from '../../src/make/files.js';
 import type { GeneratedSnippet } from '../../src/make/order.js';
 import type { GeneratedPart } from '../../src/make/parts.js';
+import type { ForeignKey, Table } from '@openbrod/migace-core';
+import { column, CUSTOMER, ID, model, table } from './models.js';
 
 const at = (year: number, month: number, day: number, hour: number, minute: number) => new Date(year, month - 1, day, hour, minute, 42);
 
@@ -254,3 +256,122 @@ describe('The test data entries of a snippet', () => {
         expect(snippetText({ name: 's', parts: creates('Wish') }, 'm', 'U').split('\n').slice(-6)).toEqual(['testdata:', '  - table: "Wish"', '    fill: all', '  - table: "Wish"', '    fill: required', '']);
     });
 });
+
+// M7.28-AC-05: two test rows of such a table would take the same row of the parent, and the second one a key that is there.
+describe('The test rows of a table whose key is a foreign key', () => {
+    const creates = (tableName: string) => [part(`${tableName}-create-table`, 'Creates a table.', { do: 'create table t (id bigint)' }, { owner: tableName, testTable: tableName })];
+    const key = (columns: string[], target: string, targetColumns = ['id']): ForeignKey => ({ name: `fk_${columns.join('_')}`, columns, target, targetColumns, onUpdate: 'no action', onDelete: 'no action' });
+    const mandatory = (name: string) => column(name, 'bigint', undefined, { nullable: false });
+    const PROFILE = table('customer_profile', [mandatory('customer_id'), column('about', 'text')],
+        { primaryKey: { name: 'customer_profile_pkey', columns: ['customer_id'] }, foreignKeys: [key(['customer_id'], 'customer')] });
+    const entriesOf = (tables: Table[], ...names: string[]) => testEntries({ name: 's', parts: names.flatMap(creates) }, model([CUSTOMER, ...tables]));
+
+    test('get one row of the parent each, with a name, and point to it', () => {
+        expect(entriesOf([PROFILE], 'customer_profile')).toEqual([
+            { table: 'customer', fill: 'all', as: 'customer_1' },
+            { table: 'customer_profile', fill: 'all', refers: [['customer_id', 'customer_1', 'id']] },
+            { table: 'customer', fill: 'required', as: 'customer_2' },
+            { table: 'customer_profile', fill: 'required', refers: [['customer_id', 'customer_2', 'id']] },
+        ]);
+    });
+
+    test('the same where a mandatory column with a unique constraint, or with a unique index, is a foreign key', () => {
+        const card = table('loyalty_card', [ID, mandatory('customer_id')], { primaryKey: { name: 'loyalty_card_pkey', columns: ['id'] }, uniques: [{ name: 'uq_card_customer', columns: ['customer_id'] }], foreignKeys: [key(['customer_id'], 'customer')] });
+        const desk = table('desk', [ID, mandatory('customer_id')], { primaryKey: { name: 'desk_pkey', columns: ['id'] }, foreignKeys: [key(['customer_id'], 'customer')],
+            indexes: [{ name: 'ux_desk_customer', unique: true, method: 'btree', columns: ['customer_id'] }] });
+
+        expect(entriesOf([card], 'loyalty_card').map(entry => `${entry.table} ${entry.fill} ${entry.as ?? ''}`.trim())).toEqual(['customer all customer_1', 'loyalty_card all', 'customer required customer_2', 'loyalty_card required']);
+        expect(entriesOf([desk], 'desk').filter(entry => entry.as !== undefined)).toHaveLength(2);
+    });
+
+    test('a table needs none when the unique column may be empty, when a column of the key is no foreign key, when the index is not unique or holds only some rows, and when the key is not unique at all', () => {
+        const plain = [{ table: 't', fill: 'all' }, { table: 't', fill: 'required' }];
+        const references = { foreignKeys: [key(['customer_id'], 'customer')] };
+        const optional = table('t', [ID, column('customer_id', 'bigint')], { ...references, uniques: [{ name: 'uq', columns: ['customer_id'] }] });
+        const withNumber = table('t', [mandatory('customer_id'), mandatory('number')], { ...references, primaryKey: { name: 'pk', columns: ['customer_id', 'number'] } });
+        const index = (more: object) => table('t', [ID, mandatory('customer_id')], { ...references, indexes: [{ name: 'ix', unique: true, method: 'btree', columns: ['customer_id'], ...more }] });
+        const notUnique = table('t', [ID, mandatory('customer_id')], references);
+
+        for (const each of [optional, withNumber, index({ unique: false }), index({ condition: 'customer_id > 0' }), index({ columns: ['customer_id', 'lower(note)'] }), notUnique]) {
+            expect(entriesOf([each], 't')).toEqual(plain);
+        }
+    });
+
+    test('a key of several columns that are all foreign keys: the rows of the first parent are enough', () => {
+        const book = table('book', [ID], { primaryKey: { name: 'book_pkey', columns: ['id'] } });
+        const wish = table('wish', [mandatory('customer_id'), mandatory('book_id')], { primaryKey: { name: 'wish_pkey', columns: ['customer_id', 'book_id'] }, foreignKeys: [key(['book_id'], 'book'), key(['customer_id'], 'customer')] });
+
+        expect(entriesOf([book, wish], 'wish')).toEqual([
+            { table: 'customer', fill: 'all', as: 'customer_1' },
+            { table: 'wish', fill: 'all', refers: [['customer_id', 'customer_1', 'id']] },
+            { table: 'customer', fill: 'required', as: 'customer_2' },
+            { table: 'wish', fill: 'required', refers: [['customer_id', 'customer_2', 'id']] },
+        ]);
+    });
+
+    test('a foreign key of several columns points to the row with each of them', () => {
+        const edition = table('edition', [mandatory('book_id'), mandatory('number')], { primaryKey: { name: 'edition_pkey', columns: ['book_id', 'number'] } });
+        const cover = table('cover', [mandatory('book_id'), mandatory('edition_number')], { primaryKey: { name: 'cover_pkey', columns: ['book_id', 'edition_number'] },
+            foreignKeys: [key(['book_id', 'edition_number'], 'edition', ['book_id', 'number'])] });
+
+        expect(entriesOf([edition, cover], 'cover')[1]).toEqual({ table: 'cover', fill: 'all', refers: [['book_id', 'edition_1', 'book_id'], ['edition_number', 'edition_1', 'number']] });
+    });
+
+    test('a parent whose own key is a foreign key gets a row of its parent first, and two tables of one snippet count the rows of a parent on', () => {
+        const note = table('profile_note', [mandatory('profile_id')], { primaryKey: { name: 'profile_note_pkey', columns: ['profile_id'] }, foreignKeys: [key(['profile_id'], 'customer_profile', ['customer_id'])] });
+
+        expect(entriesOf([PROFILE, note], 'customer_profile', 'profile_note').map(entry => `${entry.table} ${entry.fill}${entry.as ? ` as ${entry.as}` : ''}${(entry.refers ?? []).map(([from, row, to]) => ` ${from}=${row}.${to}`).join('')}`)).toEqual([
+            'customer all as customer_1', 'customer_profile all customer_id=customer_1.id',
+            'customer required as customer_2', 'customer_profile required customer_id=customer_2.id',
+            'customer all as customer_3', 'customer_profile all as customer_profile_1 customer_id=customer_3.id', 'profile_note all profile_id=customer_profile_1.customer_id',
+            'customer required as customer_4', 'customer_profile required as customer_profile_2 customer_id=customer_4.id', 'profile_note required profile_id=customer_profile_2.customer_id',
+        ]);
+    });
+
+    test('a table that points to itself, a table that the model does not have, and a call without a model keep their two rows', () => {
+        const person = table('person', [mandatory('id')], { primaryKey: { name: 'person_pkey', columns: ['id'] }, foreignKeys: [key(['id'], 'person')] });
+        const plain = (name: string) => [{ table: name, fill: 'all' }, { table: name, fill: 'required' }];
+
+        expect(entriesOf([person], 'person')).toEqual(plain('person'));
+        expect(entriesOf([], 'customer_profile')).toEqual(plain('customer_profile'));
+        expect(testEntries({ name: 's', parts: creates('customer_profile') })).toEqual(plain('customer_profile'));
+    });
+
+    test('two tables whose keys point at each other: each row gets one row of the other table, and the search ends', () => {
+        const left = table('left_half', [mandatory('id')], { primaryKey: { name: 'left_pkey', columns: ['id'] }, foreignKeys: [key(['id'], 'right_half')] });
+        const right = table('right_half', [mandatory('id')], { primaryKey: { name: 'right_pkey', columns: ['id'] }, foreignKeys: [key(['id'], 'left_half')] });
+
+        expect(entriesOf([left, right], 'left_half').map(entry => `${entry.table}${entry.as ? ` as ${entry.as}` : ''}`)).toEqual(['right_half as right_half_1', 'left_half', 'right_half as right_half_2', 'left_half']);
+    });
+
+    test('the name of a row is a plain name also for a table with another kind of name', () => {
+        const owner = table('Shop Owner', [ID], { primaryKey: { name: 'owner_pkey', columns: ['id'] } });
+        const badge = table('badge', [mandatory('owner_id')], { primaryKey: { name: 'badge_pkey', columns: ['owner_id'] }, foreignKeys: [key(['owner_id'], 'Shop Owner')] });
+
+        expect(entriesOf([owner, badge], 'badge')[0]).toEqual({ table: 'Shop Owner', fill: 'all', as: 'shop_owner_1' });
+    });
+
+    test('are written with the name of the row before its fill, and the reference before the values', () => {
+        const text = snippetText({ name: 's', parts: creates('customer_profile'), entries: [
+            { table: 'customer', fill: 'all', as: 'customer_1', row: [['name', "'Maria Example'"]] },
+            { table: 'customer_profile', fill: 'all', refers: [['customer_id', 'customer_1', 'id']], row: [['about', "'Reads a lot'"]] },
+            { table: 'Wish', fill: 'required', refers: [['Customer', 'customer_1', 'Id']] },
+        ] }, 'm', 'U');
+
+        expect(text.slice(text.indexOf('testdata:'))).toBe([
+            'testdata:',
+            '  - table: customer',
+            '    as: customer_1',
+            '    fill: all',
+            "    row: { name: 'Maria Example' }",
+            '  - table: customer_profile',
+            '    fill: all',
+            "    row: { customer_id: customer_1.id, about: 'Reads a lot' }",
+            '  - table: "Wish"',
+            '    fill: required',
+            '    row: { "Customer": customer_1."Id" }',
+            '',
+        ].join('\n'));
+    });
+});
+

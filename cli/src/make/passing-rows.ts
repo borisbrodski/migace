@@ -60,7 +60,7 @@ async function completed(writer: RowWriter): Promise<void> {
  * Inserts the row, with other values for the columns of a check as long as a check refuses it. `given` are the values
  * of an LLM; `fixed` are values that stay, such as an empty foreign key.
  */
-async function passing(row: { table: string, fill: 'all' | 'required' }, given: Array<[string, string]>, fixed: RowRequest['values'], table: Table | undefined, writer: RowWriter, ask: CheckQuestion): Promise<Passed> {
+async function passing(row: { table: string, fill: 'all' | 'required', name?: string }, given: Array<[string, string]>, fixed: RowRequest['values'], table: Table | undefined, writer: RowWriter, ask: CheckQuestion): Promise<Passed> {
     const values = new Map(given);
     const fromLlm = new Set(values.keys());
     const read = new Set<string>();
@@ -135,13 +135,18 @@ export async function passingEntries(snippets: GeneratedSnippet[], entriesOf: (s
     for (const snippet of snippets) {
         const entries: TestEntry[] = [];
         for (const entry of entriesOf(snippet)) {
-            const passed = await passing({ table: entry.table, fill: entry.fill }, entry.row ?? [], {}, tableOf(entry.table), writer, ask);
+            // A row with a name is inserted with it, and a row that points to it takes its value from that row.
+            const fromRows = Object.fromEntries((entry.refers ?? []).map(([column, row, from]) => [column, { row, column: from }]));
+            const passed = await passing({ table: entry.table, fill: entry.fill, ...(entry.as ? { name: entry.as } : {}) }, entry.row ?? [], fromRows, tableOf(entry.table), writer, ask);
             if (passed.dropped !== undefined) {
                 warnings.push(`the values of the LLM for a row of ${entry.table} (fill: ${entry.fill}) in ${snippet.name} are not used: ${passed.dropped.replace(/\.$/, '')}`);
             }
             llm.rows += passed.kept > 0 ? 1 : 0;
             llm.values += passed.kept;
-            entries.push({ table: entry.table, fill: entry.fill, ...(passed.values.size > 0 ? { row: [...passed.values] } : {}) });
+            entries.push({
+                table: entry.table, fill: entry.fill, ...(entry.as ? { as: entry.as } : {}), ...(passed.values.size > 0 ? { row: [...passed.values] } : {}),
+                ...(entry.refers ? { refers: entry.refers } : {}),
+            });
         }
         await completed(writer);
         result.push({ ...snippet, entries });

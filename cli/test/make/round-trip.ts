@@ -5,7 +5,7 @@ import { compileProject, loadProject, PlanError } from '@openbrod/migace-migql';
 import { PGLITE, readModel, rowWriter, runOn, runWithTestData, writeScript } from '@openbrod/migace-postgresql';
 import { generatedRows } from '../../src/baseline-command.js';
 import { changesBetween } from '../../src/make/changes.js';
-import { fileName, snippetText, stampsFor } from '../../src/make/files.js';
+import { fileName, snippetText, stampsFor, testEntries } from '../../src/make/files.js';
 import { type GeneratedSnippet, snippetsOf } from '../../src/make/order.js';
 import { type GeneratedPart, partsOf, type Questions } from '../../src/make/parts.js';
 import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
@@ -148,7 +148,8 @@ async function roundTrip({ database, folders, expected: expectedModels, before: 
 
     const stamps = stampsFor(new Date(2026, 11, 6, 9, 0), [], snippets.length);
     const folder = projectFolder(folders, after, Object.fromEntries(snippets.map((snippet, index) =>
-        [fileName(stamps[index], snippet.name), snippetText(snippet, `${stamps[index]}-${snippet.name}`, `UID${index}`)])));
+        // The test rows as mig make writes them: with the schema that the snippets reach.
+        [fileName(stamps[index], snippet.name), snippetText({ ...snippet, entries: testEntries(snippet, expected) }, `${stamps[index]}-${snippet.name}`, `UID${index}`)])));
     let plan;
     try {
         plan = await compiled(folder, ha);

@@ -175,6 +175,22 @@ const CASES: Record<string, Case> = {
         ['  constraint fk_review_customer', '  shop_id bigint constraint fk_review_shop references shop,\n  constraint fk_review_customer']) },
 };
 
+// M7.28-AC-05: two test rows of such a table would point to the same row of the parent, and repeat its key.
+const PROFILE = 'create table customer_profile (customer_id bigint not null, about varchar(100), primary key (customer_id), constraint fk_profile_customer foreign key (customer_id) references customer);\n';
+Object.assign(CASES, {
+    'a new table whose primary key is a foreign key': { after: shop(['', PROFILE]) },
+    'a new table with a mandatory unique column that is a foreign key': { after: shop(['',
+        'create table loyalty_card (id bigint not null, customer_id bigint not null, primary key (id), constraint uq_card_customer unique (customer_id), constraint fk_card_customer foreign key (customer_id) references customer);']) },
+    'a new table whose primary key is two foreign keys': { after: shop(['',
+        'create table wish (customer_id bigint not null, book_id bigint not null, primary key (customer_id, book_id), constraint fk_wish_customer foreign key (customer_id) references customer, constraint fk_wish_book foreign key (book_id) references book);']) },
+    'two new tables, each with a primary key that is a foreign key, one on the other': { after: shop(['',
+        `${PROFILE}create table profile_note (profile_id bigint not null, note varchar(100) not null, primary key (profile_id), constraint fk_note_profile foreign key (profile_id) references customer_profile);`]) },
+    'a primary key that is a foreign key, on a table that exists': {
+        before: shop(['', 'create table customer_profile (customer_id bigint not null, about varchar(100), primary key (customer_id), constraint fk_profile_customer foreign key (customer_id) references customer);']),
+        after: shop(['', PROFILE.replace('about varchar(100)', 'about varchar(100), level varchar(10)')]),
+    },
+} satisfies Record<string, Case>);
+
 // M6.4-AC-19, M6.4-AC-20: rings of foreign keys, each created, changed and dropped.
 const RINGS: Record<string, { tables: string, change: [from: string, to: string] }> = {
     'two tables': { change: ['note varchar(10)', 'note varchar(20) not null'], tables: `

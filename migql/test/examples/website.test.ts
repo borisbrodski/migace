@@ -21,7 +21,7 @@ describe('Examples of the website', () => {
         const count = (kind: string) => examples.filter(example => example.kind === kind).length;
 
         expect({ snippet: count('snippet'), parts: count('parts'), keys: count('keys'), settings: count('settings'), runner: count('runner') })
-            .toEqual({ snippet: 22, parts: 49, keys: 18, settings: 16, runner: 2 });
+            .toEqual({ snippet: 22, parts: 49, keys: 19, settings: 16, runner: 2 });
     });
 
     for (const example of snippets) {

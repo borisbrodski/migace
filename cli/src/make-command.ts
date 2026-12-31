@@ -160,7 +160,7 @@ class Make {
         const asksValues = llm !== undefined && named !== 'unreachable' && !snippets.some(snippet => snippet.parts.some(part => part.todo !== undefined));
         const valued = asksValues ? await this.withValues(llm, snippets, expected.model, plan) : { snippets };
         const passed = await this.passing(valued.snippets, expected.model, questions);
-        const llmLine = valued.asked === undefined ? [] : [`Test data: values of the LLM in ${passed.llm.rows} of ${count(passed.snippets.reduce((sum, snippet) => sum + testEntries(snippet).length, 0), 'row')}, ` +
+        const llmLine = valued.asked === undefined ? [] : [`Test data: values of the LLM in ${passed.llm.rows} of ${count(passed.snippets.reduce((sum, snippet) => sum + (snippet.entries ?? testEntries(snippet, expected.model)).length, 0), 'row')}, ` +
             `${passed.llm.values} of ${count(valued.asked.wanted, 'value')}${valued.asked.leftOut > 0 ? `; ${count(valued.asked.leftOut, 'value')} of its answer left out` : ''}.`];
         const written = write(this.project, passed.snippets, this.sources);
         stdout.write(`\n${this.report(written, [...others, ...llmLine], typeof named !== 'object' && !single && name === undefined)}`);
@@ -224,7 +224,7 @@ class Make {
         let wanted = 0;
         const answered: GeneratedSnippet[] = [];
         for (const snippet of snippets) {
-            const asked = askedEntries(testEntries(snippet), expected);
+            const asked = askedEntries(testEntries(snippet, expected), expected);
             const tables = [...new Set(asked.filter(each => each.columns.length > 0).map(each => each.entry.table))];
             const question = testDataQuestion(asked, this.context(expected, tables, { writing, earlier: earlierDescriptions(plan.snippets, tables) }));
             if (question === undefined) {
@@ -261,11 +261,12 @@ class Make {
      * Nothing is tried when no entry has a value and no table of an entry has a check.
      */
     private async passing(snippets: GeneratedSnippet[], expected: SchemaModel, questions: Questions) {
-        const entriesOf = (snippet: GeneratedSnippet) => snippet.entries ?? testEntries(snippet);
+        const entriesOf = (snippet: GeneratedSnippet) => snippet.entries ?? testEntries(snippet, expected);
         const entries = snippets.flatMap(entriesOf);
         const checked = new Set(expected.tables.filter(table => table.checks.length > 0).map(table => table.name));
         if (!entries.some(entry => entry.row !== undefined || checked.has(entry.table))) {
-            return { snippets, llm: { rows: 0, values: 0 } };
+            // The entries are those that follow from the schema: the file is written with them.
+            return { snippets: snippets.map(snippet => ({ ...snippet, entries: entriesOf(snippet) })), llm: { rows: 0, values: 0 } };
         }
         const built = await expectedSchema(this.project, this.databases);
         try {

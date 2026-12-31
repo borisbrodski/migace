@@ -89,6 +89,39 @@ testdata:
     row: { order_id: first_order.id, quantity: 2 }
 ```
 
+### A table whose key is a foreign key
+
+Some tables have the key of another table as their own. A profile of a customer is one row for one customer:
+
+```sql
+create table customer_profile (
+  customer_id bigint not null,
+  about       varchar(200),
+  primary key (customer_id),
+  constraint fk_profile_customer foreign key (customer_id) references customer
+);
+```
+
+A test row that names no customer takes the first customer, and so does the next one: the second row is a duplicate key. Give each test row a customer of its own:
+
+```yaml
+testdata:
+  - table: customer
+    as: customer_1
+    fill: all
+  - table: customer_profile
+    fill: all
+    row: { customer_id: customer_1.id }
+  - table: customer
+    as: customer_2
+    fill: required
+  - table: customer_profile
+    fill: required
+    row: { customer_id: customer_2.id }
+```
+
+The same holds for a mandatory column with a unique constraint that is a foreign key, and for a key of several columns that are all foreign keys. [`mig make`](/docs/generated-snippets/) writes these entries itself for such a table, and `mig baseline` gives the second row of such a table a row of the parent of its own.
+
 ## Rows that must exist before the snippet runs
 
 A data part needs rows in the old shape. The release-1.2.0 snippet that turns the free-text status into a table wants to see the untidy values that exist in real databases.
