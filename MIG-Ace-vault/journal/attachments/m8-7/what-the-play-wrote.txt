@@ -1,0 +1,42 @@
+(setup) mig release 1.3.0 on feature: exit 0
+== Play 1: the snippet shelf-floor is open; main has no table shelf, feature has it
+on main, after the first edit: after 2165 ms: ["error: The table shelf does not exist when this part runs."]
+on main: states of the names: waiting, building, checked; coloured names: 0; completion offers shelf: false, orders: true
+checkout feature (4 files reported): the finding about shelf is gone after 524 ms: []
+on feature: states told since: none; coloured names: 2; completion offers shelf: true
+checkout main again: the finding about shelf is back after 431 ms: ["error: The table shelf does not exist when this part runs."]
+on main again: states told since: none; completion offers shelf: false
+== Play 1b: the same switch, and the editor reports nothing (a tool that the editor does not watch)
+checkout feature without a report: the finding about shelf is still there after 6 s
+then one edit of the author: the finding about shelf is gone after 865 ms: []
+(setup) mig release 1.3.0 on feature: exit 0
+== Play 2: unsaved changes in customer-email, which feature has released as 1.3.0
+on main, edited and not saved: names checked after 1574 ms; findings: []
+checkout feature, where the snippet is released: a finding about the release DOES NOT COME within 20 s: []
+checkout main again: the finding about the release is gone after 0 ms: []
+== Play 3: the open snippet shelf exists on feature only
+on feature: names of shelf checked after 911 ms; findings: ["hint: The row gives no value for id, which is mandatory and has no default. The proof fills it.","hint: The row gives no value for id, which is mandatory and has no default. The proof fills it."]; states: waiting, building, checked
+checkout main, where the file is gone and the editor still has it open: after 6 s the findings are []; states told since: building, unchecked
+then one edit in the file that is gone from the disk: after 6 s the findings are ["hint: The names of this snippet are not checked: the file is outside migrations/, the folder of the snippets of the project."]; states: building, unchecked
+(setup) mig release 1.3.0 on feature: exit 0
+== Play 6: feature has 200 more snippets; the snippet shelf-floor is open
+checkout feature (204 files in 5 reports): right after 10002 ms: []; states: waiting, building, checked
+checkout main again: the finding about shelf is back after 2593 ms
+== Play 2: unsaved changes in customer-email, which feature has released as 1.3.0
+on main, edited and not saved: names checked after 2369 ms; findings: ["error: This part fails in the database of the editor: column-rename customer.mail to email: \"new-column\" gives the column the type character varying(300), and mail has the type character varying(255). A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own."]
+checkout feature, where the snippet is released: a finding about the release comes after 104 ms: ["warning: The part \"rename-mail\" of the released snippet 20260907-1000-customer-email (01JH5P2R4T6V8X0Z2B4D6F8H0K) differs from what release 1.3.0 shipped. Undo the edit, or if the change is intended add \"changed: <reason>\" to the snippet.\n  release 1.3.0 (-) and the file (+):\n    -       - alter table customer add column email varchar(255)\n    +       - alter table customer add column email varchar(300)","error: This part fails in the database of the editor: column-rename customer.mail to email: \"new-column\" gives the column the type character varying(300), and mail has the type character varying(255). A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own."]
+checkout main again: the finding about the release is gone after 109 ms: ["error: This part fails in the database of the editor: column-rename customer.mail to email: \"new-column\" gives the column the type character varying(300), and mail has the type character varying(255). A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own."]
+== Play 3: the open snippet shelf exists on feature only
+on feature: names of shelf not checked within 20 s; findings: ["hint: The names of this snippet are not checked: 20260907-1000-customer-email, part rename-mail fails in the database of the editor: column-rename customer.mail to email: \"new-column\" gives the column the type character varying(300), and mail has the type character varying(255). A rename copies the values as they are. Give the new column the type of the old one, and change the type in a part of its own."]; states: waiting, building, unchecked
+checkout main, where the file is gone and the editor still has it open: after 6 s the findings are []; states told since: building, unchecked
+then one edit in the file that is gone from the disk: after 6 s the findings are ["hint: The names of this snippet are not checked: the file is outside migrations/, the folder of the snippets of the project."]; states: building, unchecked
+(setup) mig release 1.3.0 on feature: exit 0
+== Play 5: a stash and a stash pop of a change of schema/ that is not committed
+a table and its snippet written by hand on main: the finding about shelf is gone after 489 ms
+git stash: the finding about shelf is back after 411 ms: ["error: The table shelf does not exist when this part runs."]
+git stash pop: the finding about shelf is gone after 510 ms
+== Play 4: a merge with a conflict in the open snippet
+git merge feature on main: stopped: git merge -q feature -m merge failed: ; the file has conflict marks: true
+the snippet with conflict marks: findings after 105 ms: ["error: Expected a key followed by a colon.","error: Expected a key followed by a colon.","error: Expected a key followed by a colon.","warning: The part \"part-1\" of the released snippet 20261207-0900-shelf-floor (01JG0000000000000000000010) differs from what release 1.3.0 shipped. Undo the edit, or if the change is intended add \"changed: <reason>\" to the snippet.\n  release 1.3.0 (-) and the file (+):\n    -     do: alter table shelf add column floor integer"] and 2 more
+states of the names during the conflict: waiting, building, checked
+the conflict resolved by hand, the merge not committed yet: findings stay after 20 s: ["warning: The part \"part-1\" of the released snippet 20261207-0900-shelf-floor (01JG0000000000000000000010) differs from what release 1.3.0 shipped. Undo the edit, or if the change is intended add \"changed: <reason>\" to the snippet.\n  release 1.3.0 (-) and the file (+):\n    -     do: alter table shelf add column floor integer\n    +     do: alter table shelf add column floor bigint"]

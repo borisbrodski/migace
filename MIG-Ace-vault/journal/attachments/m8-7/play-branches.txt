@@ -1,0 +1,350 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { PassThrough } from 'node:stream';
+import { PGLITE } from '@openbrod/migace-postgresql';
+import { startServer, uriOfFile } from '@openbrod/migace-migql/server';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { createMessageConnection, type MessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
+import { ProjectsOfAnEditor, showProjectFindings } from '../src/ls-findings.js';
+import { NamesOfAnEditor, showNames } from '../src/ls-names.js';
+import { bookshopCopy, mig, temporaryFolder } from './support.js';
+import { gitEnvironment, runGit } from '../../tools/testing/git.js';
+import { temporaryFolder as newTemporaryFolder } from '../../tools/testing/temporary-folder.js';
+
+interface Published { uri: string, diagnostics: Array<{ message: string, severity: number, source?: string, tags?: number[], range: { start: { line: number, character: number }, end: { line: number, character: number } } }> }
+interface State { uri: string, state: string, reason?: string }
+
+const NEW = 'migrations/20261206-0900-order-note.migql.yaml';
+const snippet = (...statements: string[]) => ['migration: 20261206-0900-order-note', 'uid: 01JG0000000000000000000009', 'parts:',
+    ...statements.flatMap((statement, index) => [`  - part-${index + 1}:`, `      do: ${statement}`]), ''].join('\n');
+
+const started: NamesOfAnEditor[] = [];
+afterEach(async () => {
+    await Promise.all(started.splice(0).map(each => each.close()));
+});
+
+/** A language server in this process that shows the findings of mig compile and the names, with an editor at its other end. */
+async function editorWith(folder: string, wrapped: (names: NamesOfAnEditor) => NamesOfAnEditor = names => names, look = 60_000, pause = 20, pauseBehind = 100) {
+    const toServer = new PassThrough();
+    const fromServer = new PassThrough();
+    const server = startServer(toServer, fromServer);
+    const projects = new ProjectsOfAnEditor(PGLITE, { env: {}, home: temporaryFolder(), platform: 'linux', temporary: temporaryFolder() });
+    // The process of a test holds more than a language server: the limit for the memory is not for it.
+    const real = new NamesOfAnEditor(PGLITE, projects, { memory: () => 0 });
+    started.push(real);
+    const names = wrapped(real);
+    showProjectFindings(server, projects, 20);
+    showNames(server, names, pause, look, pauseBehind);
+    const editor: MessageConnection = createMessageConnection(new StreamMessageReader(fromServer), new StreamMessageWriter(toServer));
+    const published: Published[] = [];
+    const states: State[] = [];
+    const messages: string[] = [];
+    let waiting: (() => void) | undefined;
+    const wake = () => waiting?.();
+    editor.onNotification('textDocument/publishDiagnostics', (each: Published) => (published.push(each), wake()));
+    editor.onNotification('migace/names', (each: State) => (states.push(each), wake()));
+    editor.onNotification('window/showMessage', (each: { message: string }) => (messages.push(each.message), wake()));
+    const logged: string[] = [];
+    editor.onNotification('window/logMessage', (each: { message: string }) => (logged.push(each.message), wake()));
+    // An editor that shows progress and asks for the colours again when the server says so.
+    const progress: string[] = [];
+    let recoloured = 0;
+    editor.onRequest('window/workDoneProgress/create', () => null);
+    editor.onNotification('$/progress', (each: { value: { kind: string, title?: string } }) => (progress.push(`${each.value.kind}${each.value.title === undefined ? '' : `: ${each.value.title}`}`), wake()));
+    editor.onRequest('workspace/semanticTokens/refresh', () => (recoloured++, wake(), null));
+    editor.listen();
+    await editor.sendRequest('initialize', {
+        processId: process.pid, rootUri: uriOfFile(folder), workspaceFolders: [{ uri: uriOfFile(folder), name: 'project' }],
+        capabilities: { window: { workDoneProgress: true }, workspace: { semanticTokens: { refreshSupport: true } } },
+    });
+    await editor.sendNotification('initialized', {});
+    const versions = new Map<string, number>();
+    /** Waits for something that the server brings about. What does not come within half a minute does not come: the test fails then, and does not hang. */
+    const until = async <T>(found: () => T | undefined): Promise<T> => {
+        for (const began = performance.now(); performance.now() - began < 30_000;) {
+            const result = found();
+            if (result !== undefined) {
+                return result;
+            }
+            await new Promise<void>(resolve => { waiting = resolve; setTimeout(resolve, 50); });
+        }
+        throw new Error(`The editor waited half a minute, and it did not happen: ${String(found)}`);
+    };
+    /** The editor opens a file, as it does for a file that the author only wants to see. */
+    const open = (file: string, text: string) => {
+        versions.set(file, 1);
+        return editor.sendNotification('textDocument/didOpen', { textDocument: { uri: uriOfFile(file), languageId: 'migql', version: 1, text } });
+    };
+    /** The editor closes a file. */
+    const close = (file: string) => {
+        versions.delete(file);
+        return editor.sendNotification('textDocument/didClose', { textDocument: { uri: uriOfFile(file) } });
+    };
+    return {
+        editor, states, messages, logged, until, server, progress,
+        recoloured: () => recoloured,
+        /** The colours that the editor gets for a file: one entry for each name with a colour. */
+        colours: async (file: string) => (await editor.sendRequest<{ data: number[] }>('textDocument/semanticTokens/full', { textDocument: { uri: uriOfFile(file) } })).data.length / 5,
+        /** What is grey in a file: each as the lines it covers, counted from 1, and its message. */
+        grey: (file: string) => (published.filter(each => each.uri === uriOfFile(file)).at(-1)?.diagnostics ?? []).filter(each => each.severity === 4 && each.tags?.includes(1))
+            .map(each => `${each.range.start.line + 1}-${each.range.end.line + 1}: ${each.message}`),
+        /** The editor says that a file changed on the disk, as it does for a file that was saved. */
+        save: (file: string) => editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(file), type: 2 }] }),
+        open, close,
+        /** The editor asks a question about a file, as it does for a file that it shows. */
+        ask: (file: string) => editor.sendRequest('textDocument/foldingRange', { textDocument: { uri: uriOfFile(file) } }),
+        /** The author types: the editor opens the file if it is not open, and reports the text as changed. */
+        async type(file: string, text: string) {
+            if (!versions.has(file)) {
+                await open(file, text);
+            }
+            const version = versions.get(file)! + 1;
+            versions.set(file, version);
+            await editor.sendNotification('textDocument/didChange', { textDocument: { uri: uriOfFile(file), version }, contentChanges: [{ text }] });
+        },
+        /** The states of the names that the editor was told for a file, in their order. */
+        told: (file: string) => states.filter(each => each.uri === uriOfFile(file)).map(each => each.state),
+        /** The messages that the editor shows for a file, once what the server published last fits. */
+        shown: (file: string, fits: (messages: string[]) => boolean) => until(() => {
+            const last = published.filter(each => each.uri === uriOfFile(file)).at(-1)?.diagnostics.map(each => each.message);
+            return last && fits(last) ? last : undefined;
+        }),
+        last: (file: string) => published.filter(each => each.uri === uriOfFile(file)).at(-1)?.diagnostics ?? [],
+        state: (file: string, state: string) => until(() => states.find(each => each.uri === uriOfFile(file) && each.state === state)),
+    };
+}
+
+
+/* The play of M8.7-AC-01, with the language server alone. It asserts nothing: it writes down what happens. */
+const SHELF_FLOOR = 'migrations/20261207-0900-shelf-floor.migql.yaml';
+const SHELF = 'migrations/20261206-0900-shelf.migql.yaml';
+const EMAIL = 'migrations/20260907-1000-customer-email.migql.yaml';
+const said: string[] = [];
+const note = (line: string) => { said.push(line); };
+const snippetOf = (name: string, uid: string, ...statements: string[]) => [`migration: ${name}`, `uid: ${uid}`, 'parts:',
+    ...statements.flatMap((statement, index) => [`  - part-${index + 1}:`, `      do: ${statement}`]), ''].join('\n');
+const FLOOR_TEXT = snippetOf('20261207-0900-shelf-floor', '01JG0000000000000000000010', 'alter table shelf add column floor integer');
+
+interface Repository { folder: string, git: (...args: string[]) => string, changes: (from: string, to: string) => Array<{ uri: string, type: number }> }
+
+/** The bookshop in a git repository with the branches main and feature, which differ in schema/, the snippets, a release file and migace.yaml. */
+async function repository(more: number = 0): Promise<Repository> {
+    const folder = bookshopCopy();
+    const env = gitEnvironment(temporaryFolder());
+    const git = (...args: string[]) => runGit(folder, env, ...args);
+    const write = (file: string, text: string) => { fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true }); fs.writeFileSync(path.join(folder, file), text); };
+    git('init', '-q', '-b', 'main');
+    write(SHELF_FLOOR, FLOOR_TEXT);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'main');
+    git('checkout', '-q', '-b', 'feature');
+    fs.appendFileSync(path.join(folder, 'schema/101-generated.sql'), '\ncreate table shelf (\n  id bigint not null,\n  floor integer,\n  primary key (id)\n);\n');
+    write(SHELF, `${snippetOf('20261206-0900-shelf', '01JG0000000000000000000011', 'create table shelf (id bigint not null, constraint shelf_pkey primary key (id))')}testdata:\n  - table: shelf\n    fill: all\n  - table: shelf\n    fill: required\n`);
+    fs.appendFileSync(path.join(folder, 'migace.yaml'), 'name: bookshop\n');
+    for (let index = 0; index < more; index++) {
+        const name = `2026120${8 + Math.floor(index / 600)}-${String(1000 + index)}-more-${index}`;
+        write(`migrations/${name}.migql.yaml`, snippetOf(name, `01JG00000000000000000${String(10000 + index)}`, `alter table shelf add column c_${index} integer`));
+    }
+    const released = await mig(['release', '1.3.0'], { cwd: folder });
+    note(`(setup) mig release 1.3.0 on feature: exit ${released.code}${released.code === 0 ? '' : ` ${released.stderr.slice(0, 300)}`}`);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'feature');
+    git('checkout', '-q', 'main');
+    const changes = (from: string, to: string) => git('diff', '--name-status', from, to).split('\n').filter(line => line !== '').map(line => {
+        const [status, file] = line.split('\t');
+        return { uri: uriOfFile(path.join(folder, file)), type: status === 'A' ? 1 : status === 'D' ? 3 : 2 };
+    });
+    return { folder, git, changes };
+}
+
+/** A merge that may stop at a conflict: what git said in a few words. */
+function tryMerge(folder: string, git: (...args: string[]) => string): string {
+    try {
+        git('merge', '-q', 'feature', '-m', 'merge');
+        return 'merged without a conflict';
+    } catch (error) {
+        return `stopped: ${String((error as Error).message).replace(/\s+/g, ' ').slice(0, 120)}`;
+    }
+}
+
+/** Waits until what is shown fits, at most `limit` milliseconds. The milliseconds it took, or nothing. */
+async function within(limit: number, fits: () => boolean): Promise<number | undefined> {
+    const began = performance.now();
+    while (performance.now() - began < limit) {
+        if (fits()) {
+            return Math.round(performance.now() - began);
+        }
+        await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return undefined;
+}
+
+describe('The play of M8.7-AC-01 with the language server alone', () => {
+    afterAll(() => {
+        fs.writeFileSync(process.env.PLAY_REPORT ?? path.join(temporaryFolder(), 'play.txt'), `${said.join('\n')}\n`);
+    });
+
+    test('a branch is switched while a snippet is open, saved as it is on the disk', async () => {
+        const { folder, git, changes } = await repository();
+        const file = path.join(folder, SHELF_FLOOR);
+        const { editor, open, type, last, told, colours } = await editorWith(folder);
+        const messages = () => last(file).map(each => `${each.severity === 1 ? 'error' : each.severity === 2 ? 'warning' : each.severity === 3 ? 'information' : 'hint'}: ${each.message}`);
+        const completion = async () => (await editor.sendRequest<{ items: Array<{ label: string }> }>('textDocument/completion', { textDocument: { uri: uriOfFile(file) }, position: { line: 4, character: 22 } })).items.map(item => item.label);
+
+        note('== Play 1: the snippet shelf-floor is open; main has no table shelf, feature has it');
+        await open(file, FLOOR_TEXT);
+        // The names start with the first edit: the author types the text as it is.
+        await type(file, FLOOR_TEXT);
+        const first = await within(20_000, () => messages().some(message => message.includes('shelf')));
+        note(`on main, after the first edit: ${first === undefined ? 'no finding about shelf within 20 s' : `after ${first} ms`}: ${JSON.stringify(messages())}`);
+        note(`on main: states of the names: ${told(file).join(', ')}; coloured names: ${await colours(file)}; completion offers shelf: ${(await completion()).includes('shelf')}, orders: ${(await completion()).includes('orders')}`);
+
+        git('checkout', '-q', 'feature');
+        const toFeature = changes('main', 'feature');
+        const before = told(file).length;
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: toFeature });
+        const gone = await within(20_000, () => !messages().some(message => message.includes('shelf')));
+        note(`checkout feature (${toFeature.length} files reported): the finding about shelf is ${gone === undefined ? 'STILL THERE after 20 s' : `gone after ${gone} ms`}: ${JSON.stringify(messages())}`);
+        note(`on feature: states told since: ${told(file).slice(before).join(', ') || 'none'}; coloured names: ${await colours(file)}; completion offers shelf: ${(await completion()).includes('shelf')}`);
+
+        git('checkout', '-q', 'main');
+        const back = told(file).length;
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: changes('feature', 'main') });
+        const again = await within(20_000, () => messages().some(message => message.includes('shelf')));
+        note(`checkout main again: the finding about shelf is ${again === undefined ? 'NOT BACK after 20 s' : `back after ${again} ms`}: ${JSON.stringify(messages())}`);
+        note(`on main again: states told since: ${told(file).slice(back).join(', ') || 'none'}; completion offers shelf: ${(await completion()).includes('shelf')}`);
+
+        note('== Play 1b: the same switch, and the editor reports nothing (a tool that the editor does not watch)');
+        git('checkout', '-q', 'feature');
+        const silent = await within(6_000, () => !messages().some(message => message.includes('shelf')));
+        note(`checkout feature without a report: the finding about shelf is ${silent === undefined ? 'still there after 6 s' : `gone after ${silent} ms`}`);
+        await type(file, `${FLOOR_TEXT}\n`);
+        const typed = await within(20_000, () => !messages().some(message => message.includes('shelf')));
+        note(`then one edit of the author: the finding about shelf is ${typed === undefined ? 'STILL THERE after 20 s' : `gone after ${typed} ms`}: ${JSON.stringify(messages())}`);
+    }, 300_000);
+
+    test('a branch is switched with unsaved changes, and to a branch where the open snippet does not exist', async () => {
+        const { folder, git, changes } = await repository();
+        const { editor, open, type, last, told } = await editorWith(folder);
+        const messagesOf = (file: string) => last(file).map(each => `${each.severity === 1 ? 'error' : each.severity === 2 ? 'warning' : each.severity === 3 ? 'information' : 'hint'}: ${each.message}`);
+
+        note('== Play 2: unsaved changes in customer-email, which feature has released as 1.3.0');
+        const email = path.join(folder, EMAIL);
+        const onDisk = fs.readFileSync(email, 'utf8');
+        const edited = onDisk.replace('add column email varchar(255)', 'add column email varchar(300)');
+        expect(edited).not.toBe(onDisk);
+        await open(email, onDisk);
+        await type(email, edited);
+        const quiet = await within(8_000, () => told(email).includes('checked'));
+        note(`on main, edited and not saved: names ${quiet === undefined ? 'not checked within 8 s' : `checked after ${quiet} ms`}; findings: ${JSON.stringify(messagesOf(email))}`);
+        git('checkout', '-q', 'feature');
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: changes('main', 'feature') });
+        const guarded = await within(20_000, () => messagesOf(email).some(message => /release|1\.3\.0/.test(message)));
+        note(`checkout feature, where the snippet is released: a finding about the release ${guarded === undefined ? 'DOES NOT COME within 20 s' : `comes after ${guarded} ms`}: ${JSON.stringify(messagesOf(email))}`);
+        git('checkout', '-q', 'main');
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: changes('feature', 'main') });
+        const free = await within(20_000, () => !messagesOf(email).some(message => /release|1\.3\.0/.test(message)));
+        note(`checkout main again: the finding about the release is ${free === undefined ? 'STILL THERE after 20 s' : `gone after ${free} ms`}: ${JSON.stringify(messagesOf(email))}`);
+
+        note('== Play 3: the open snippet shelf exists on feature only');
+        git('checkout', '-q', 'feature');
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: changes('main', 'feature') });
+        const shelf = path.join(folder, SHELF);
+        const text = fs.readFileSync(shelf, 'utf8');
+        await open(shelf, text);
+        await type(shelf, text);
+        const checked = await within(20_000, () => told(shelf).includes('checked'));
+        note(`on feature: names of shelf ${checked === undefined ? 'not checked within 20 s' : `checked after ${checked} ms`}; findings: ${JSON.stringify(messagesOf(shelf))}; states: ${told(shelf).join(', ')}`);
+        git('checkout', '-q', 'main');
+        const beforeGone = told(shelf).length;
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: changes('feature', 'main') });
+        await new Promise(resolve => setTimeout(resolve, 6_000));
+        note(`checkout main, where the file is gone and the editor still has it open: after 6 s the findings are ${JSON.stringify(messagesOf(shelf))}; states told since: ${told(shelf).slice(beforeGone).join(', ') || 'none'}`);
+        await type(shelf, `${text}\n`);
+        await new Promise(resolve => setTimeout(resolve, 6_000));
+        note(`then one edit in the file that is gone from the disk: after 6 s the findings are ${JSON.stringify(messagesOf(shelf))}; states: ${told(shelf).slice(beforeGone).join(', ') || 'none'}`);
+    }, 300_000);
+
+    test('a merge with a conflict in a snippet, and a stash', async () => {
+        const { folder, git, changes } = await repository();
+        const file = path.join(folder, SHELF_FLOOR);
+        const { editor, open, type, last, told } = await editorWith(folder);
+        const messages = () => last(file).map(each => `${each.severity === 1 ? 'error' : each.severity === 2 ? 'warning' : each.severity === 3 ? 'information' : 'hint'}: ${each.message}`);
+        const report = (files: string[]) => editor.sendNotification('workspace/didChangeWatchedFiles', { changes: files.map(each => ({ uri: uriOfFile(path.join(folder, each)), type: 2 })) });
+
+        note('== Play 5: a stash and a stash pop of a change of schema/ that is not committed');
+        await open(file, FLOOR_TEXT);
+        await type(file, FLOOR_TEXT);
+        await within(20_000, () => messages().some(message => message.includes('shelf')));
+        fs.appendFileSync(path.join(folder, 'schema/101-generated.sql'), '\ncreate table shelf (\n  id bigint not null,\n  floor integer,\n  primary key (id)\n);\n');
+        fs.writeFileSync(path.join(folder, SHELF), `${snippetOf('20261206-0900-shelf', '01JG0000000000000000000011', 'create table shelf (id bigint not null, constraint shelf_pkey primary key (id))')}`);
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(path.join(folder, 'schema/101-generated.sql')), type: 2 }, { uri: uriOfFile(path.join(folder, SHELF)), type: 1 }] });
+        const written = await within(20_000, () => !messages().some(message => message.includes('shelf')));
+        note(`a table and its snippet written by hand on main: the finding about shelf is ${written === undefined ? 'STILL THERE after 20 s' : `gone after ${written} ms`}`);
+        git('stash', '-q', '--include-untracked');
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(path.join(folder, 'schema/101-generated.sql')), type: 2 }, { uri: uriOfFile(path.join(folder, SHELF)), type: 3 }] });
+        const stashed = await within(20_000, () => messages().some(message => message.includes('shelf')));
+        note(`git stash: the finding about shelf is ${stashed === undefined ? 'NOT BACK after 20 s' : `back after ${stashed} ms`}: ${JSON.stringify(messages())}`);
+        git('stash', 'pop', '-q');
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(path.join(folder, 'schema/101-generated.sql')), type: 2 }, { uri: uriOfFile(path.join(folder, SHELF)), type: 1 }] });
+        const popped = await within(20_000, () => !messages().some(message => message.includes('shelf')));
+        note(`git stash pop: the finding about shelf is ${popped === undefined ? 'STILL THERE after 20 s' : `gone after ${popped} ms`}`);
+        git('stash', '-q', '--include-untracked');
+        await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOfFile(path.join(folder, 'schema/101-generated.sql')), type: 2 }, { uri: uriOfFile(path.join(folder, SHELF)), type: 3 }] });
+        await within(20_000, () => messages().some(message => message.includes('shelf')));
+
+        note('== Play 4: a merge with a conflict in the open snippet');
+        fs.writeFileSync(file, FLOOR_TEXT.replace('floor integer', 'floor smallint'));
+        git('commit', '-q', '-am', 'main: a small floor');
+        git('checkout', '-q', 'feature');
+        fs.writeFileSync(file, FLOOR_TEXT.replace('floor integer', 'floor bigint'));
+        git('commit', '-q', '-am', 'feature: a big floor');
+        git('checkout', '-q', 'main');
+        const merged = tryMerge(folder, git);
+        const conflict = fs.readFileSync(file, 'utf8');
+        note(`git merge feature on main: ${merged}; the file has conflict marks: ${conflict.includes('<<<<<<<')}`);
+        // The editor has the file open without unsaved changes: it takes the text of the disk, and says that files changed.
+        await report([SHELF_FLOOR, 'schema/101-generated.sql', 'migace.yaml']);
+        await type(file, conflict);
+        const marked = await within(20_000, () => messages().length > 0 && !messages().every(message => message.includes('shelf')));
+        note(`the snippet with conflict marks: ${marked === undefined ? 'no other finding within 20 s' : `findings after ${marked} ms`}: ${JSON.stringify(messages().slice(0, 4))}${messages().length > 4 ? ` and ${messages().length - 4} more` : ''}`);
+        note(`states of the names during the conflict: ${told(file).slice(-3).join(', ')}`);
+        const resolved = FLOOR_TEXT.replace('floor integer', 'floor bigint');
+        fs.writeFileSync(file, resolved);
+        await report([SHELF_FLOOR]);
+        await type(file, resolved);
+        const clean = await within(20_000, () => messages().length === 0);
+        note(`the conflict resolved by hand, the merge not committed yet: ${clean === undefined ? `findings stay after 20 s: ${JSON.stringify(messages().slice(0, 3))}` : `no finding after ${clean} ms`}`);
+    }, 300_000);
+
+    test('a checkout changes two hundred files at once', async () => {
+        const { folder, git, changes } = await repository(200);
+        const file = path.join(folder, SHELF_FLOOR);
+        const { editor, open, type, last, told } = await editorWith(folder);
+        const messages = () => last(file).map(each => each.message);
+
+        note('== Play 6: feature has 200 more snippets; the snippet shelf-floor is open');
+        await open(file, FLOOR_TEXT);
+        await type(file, FLOOR_TEXT);
+        await within(20_000, () => messages().some(message => message.includes('shelf')));
+        git('checkout', '-q', 'feature');
+        const all = changes('main', 'feature');
+        const began = performance.now();
+        // An editor reports a storm of files in several notifications.
+        for (let index = 0; index < all.length; index += 50) {
+            await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: all.slice(index, index + 50) });
+            await new Promise(resolve => setTimeout(resolve, 30));
+        }
+        const right = await within(120_000, () => !messages().some(message => message.includes('shelf')) && told(file).at(-1) === 'checked');
+        note(`checkout feature (${all.length} files in ${Math.ceil(all.length / 50)} reports): right ${right === undefined ? 'NOT within 120 s' : `after ${Math.round(performance.now() - began)} ms`}: ${JSON.stringify(messages())}; states: ${told(file).join(', ')}`);
+        git('checkout', '-q', 'main');
+        const back = changes('feature', 'main');
+        const beganBack = performance.now();
+        for (let index = 0; index < back.length; index += 50) {
+            await editor.sendNotification('workspace/didChangeWatchedFiles', { changes: back.slice(index, index + 50) });
+            await new Promise(resolve => setTimeout(resolve, 30));
+        }
+        const wrongAgain = await within(120_000, () => messages().some(message => message.includes('shelf')));
+        note(`checkout main again: the finding about shelf is ${wrongAgain === undefined ? 'NOT BACK within 120 s' : `back after ${Math.round(performance.now() - beganBack)} ms`}`);
+    }, 600_000);
+});
