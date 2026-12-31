@@ -1,13 +1,14 @@
 import { descriptionFor, type MissingDescription } from './rename-description.js';
 import { checksToAsk, compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type PlanPart, type PlanSnippet, type SchemaModel, stillWorks } from '@openbrod/migace-core';
 import { definitionsOf, type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
-import { applied, checksThatHoldWhenEmpty, insertTestRows, readModel, runPhase, runWithTestData, takenAway, type WrittenRow, writeScript } from '@openbrod/migace-postgresql';
+import { applied, checksThatHoldWhenEmpty, insertTestRows, probeValues, readModel, runPhase, runWithTestData, takenAway, type WrittenRow, writeScript } from '@openbrod/migace-postgresql';
 import { count } from './compile-command.js';
 import type { Ha } from './ha.js';
 import type { Project } from './project.js';
 import { repairedParts } from './release-proof.js';
 import { releasedState, releasesOf } from './released.js';
 import { type Baseline, ledgerSnippets, type Proof } from './test-command.js';
+import { droppedColumns, lostValuesText, probeRowsBehind } from './values-between-the-phases.js';
 
 /** What the proof of the rolling upgrades of a project works on. */
 export interface RollingUpgrades {
@@ -139,6 +140,14 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     const there = new Set((await ledgerSnippets(database, schema, prefix)).map(each => each.uid));
 
     const kept = await readModel(database, schema, prefix);
+    // What the release writes into a column that the upgrade drops: a value before the phase start, and two between the phases.
+    const columnsOfTheRelease = new Set(kept.tables.flatMap(table => table.columns.map(column => `${table.name}.${column.name}`)));
+    const probes = await probeValues(database, schema, prefix, droppedColumns(kept, input.expected), (table, column) => columnsOfTheRelease.has(`${table}.${column}`));
+    const stopped = (phase: 'start' | 'finish', failure: Parameters<Proof['stopped']>[2], rows: WrittenRow[]) => {
+        const passed = proof.stopped(label, phase, failure, baseline.name, where, rows);
+        probeRowsBehind(failure, probes.tables).forEach(line => proof.note(line));
+        return passed;
+    };
     const broken: Array<{ part: string, findings: Incompatibility[] }> = [];
     const known = new Set<string>();
     // A rename that says nothing about its new column builds the column alone. What the old column has would be lost.
@@ -166,9 +175,10 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
         if (findings.length > 0) {
             broken.push({ part, findings });
         }
+        await probes.afterPart(part);
     });
     if (start.failure) {
-        return proof.stopped(label, 'start', start.failure, baseline.name, where, reached.written);
+        return stopped('start', start.failure, reached.written);
     }
     if (!await proof.agrees(label, dryStart, false)) {
         return false;
@@ -193,6 +203,7 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     }
     const first = await applied(database, schema, prefix);
     proof.step(label, `start: ${count(first.snippets, 'snippet')}, ${count(first.parts, 'part')}; ${name} still works`, true);
+    await probes.writeBetween();
     // The rows that this walk wrote: those of the way to the release, and those of the new version between the phases.
     const written = [...reached.written];
     if (!await newVersionWorks(input, database, input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label, written)) {
@@ -203,9 +214,9 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     }
 
     const dryFinish = await proof.dryRun(database, script, 'finish', input.project);
-    const finish = await runPhase(database, script, schema, prefix, 'finish');
+    const finish = await runPhase(database, script, schema, prefix, 'finish', part => probes.afterPart(part));
     if (finish.failure) {
-        return proof.stopped(label, 'finish', finish.failure, baseline.name, where, written);
+        return stopped('finish', finish.failure, written);
     }
     if (!await proof.agrees(label, dryFinish, false)) {
         return false;
@@ -221,6 +232,10 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
         ]);
     }
     proof.step(label, `finish: ${count(second.snippets, 'snippet')}, ${count(second.parts, 'part')}; A = finished`, true);
+    const lostValues = await probes.lost();
+    if (lostValues.length > 0) {
+        return proof.step(label, `finish: ${name} loses values that it writes`, false, lostValuesText(lostValues, name));
+    }
     // A missing test row on the way to the release fails the walk; its other steps were still reported.
     return covered && nothingMissedAtFinish && proof.step(label, `proven from ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`, true);
 }

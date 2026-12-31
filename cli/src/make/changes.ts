@@ -87,8 +87,9 @@ const missing = <T extends { name: string }>(from: T[], other: T[]) => from.filt
  *
  * A rename is decided first, and B is then read as if it had happened: its constraints, indexes and foreign keys follow
  * the new name, as they do in the database. What is left to compare is what a rename does not do.
+ * `phases`: the project has rolling upgrades, in which an older version runs while the changes are made.
  */
-export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: RenameQuestion = async () => undefined): Promise<Change[]> {
+export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: RenameQuestion = async () => undefined, phases = false): Promise<Change[]> {
     const renames: Change[] = [];
     let renamed = b;
     for (const pair of pairs(missing(b.tables, a.tables), missing(a.tables, b.tables), (from, to) => same(columnsOf(from), columnsOf(to)))) {
@@ -121,7 +122,7 @@ export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: R
         ...objects.filter(change => change.kind === 'create-materialized-view'),
         ...objects.filter(goesLast),
         ...leftToSchema(a, renamed),
-    ], renamed);
+    ], renamed, phases);
 }
 
 /**

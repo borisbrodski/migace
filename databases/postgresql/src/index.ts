@@ -10,3 +10,4 @@ export { applied, buildSchema, checksThatHoldWhenEmpty, copyLine, dryRunBefore, 
 export { startTemporaryServer, type Connection, type Replica, type TemporaryServer, type TemporaryServerOptions } from './temporary-server.js';
 export { computedColumns, RowRefused, rowWriter, type RowRequest, type RowWriter } from './test-rows.js';
 export { insertTestRows, type RefusedRow, runWithTestData, type TestDataResult, type WrittenRow } from './test-data-run.js';
+export { arrivedIn, probeValue, probeValues, type LostValues, type ProbedColumn, type ProbedType, type Probes, type ProbeValue } from './probe-values.js';

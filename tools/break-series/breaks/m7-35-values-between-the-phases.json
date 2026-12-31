@@ -1,0 +1,239 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/probe-values.test.ts && cd ../../cli && npx vitest run test/values-between-the-phases.test.ts test/make/moves.test.ts test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/probe-values.slow.test.ts test/values-between-the-phases.slow.test.ts",
+    "breaks": [
+        {
+            "name": "probe: a text of any length gets a word",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "type.length >= TOKEN_LENGTH",
+            "replacement": "type.length >= 1"
+        },
+        {
+            "name": "probe: a uuid gets no value",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "if (type.base === 'uuid') {",
+            "replacement": "if (type.base === 'no') {"
+        },
+        {
+            "name": "probe: a number of two digits gets a value",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": ": digits >= 3 ? 700 : undefined;",
+            "replacement": ": 700;"
+        },
+        {
+            "name": "probe: a small number has no end of values",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "start === undefined || count >= 100 && digits < 7 ? undefined",
+            "replacement": "start === undefined ? undefined"
+        },
+        {
+            "name": "probe: a whole number has no end of values",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "type.base in WHOLE_NUMBERS && count < 1000",
+            "replacement": "type.base in WHOLE_NUMBERS"
+        },
+        {
+            "name": "probe: a time stamp is written as a day",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "sql: type.base === 'date' ? `date '${day}'` : `timestamp '${day} 12:00:00'`",
+            "replacement": "sql: `date '${day}'`"
+        },
+        {
+            "name": "probe: a time of day counts as a day",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "type.base === 'date' || type.base === 'timestamp' || type.base === 'timestamptz'",
+            "replacement": "type.category === 'D'"
+        },
+        {
+            "name": "arrived: a text only as the whole text",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "case 'text': return text.includes(value.token);",
+            "replacement": "case 'text': return text === value.token;"
+        },
+        {
+            "name": "arrived: a number inside another number",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "/^-?\\d+(\\.\\d+)?$/.test(text) && Number(text) === value.number",
+            "replacement": "text.includes(String(value.number))"
+        },
+        {
+            "name": "arrived: a number without a look at its value",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "/^-?\\d+(\\.\\d+)?$/.test(text) && Number(text) === value.number",
+            "replacement": "/^-?\\d+(\\.\\d+)?$/.test(text)"
+        },
+        {
+            "name": "arrived: a day anywhere in a text",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "case 'day': return text.startsWith(value.day);",
+            "replacement": "case 'day': return text.includes(value.day);"
+        },
+        {
+            "name": "probes: the tables of the ledger are searched",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": " and left(c.relname, length($2)) <> $2 order by",
+            "replacement": " order by"
+        },
+        {
+            "name": "probes: a value that the database has is taken",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "        candidates = [];\n    }",
+            "replacement": "        break;\n    }"
+        },
+        {
+            "name": "probes: the second try takes the same values",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "let count = attempt * typed.length * VALUES_OF_A_COLUMN;",
+            "replacement": "let count = 0;"
+        },
+        {
+            "name": "probes: a row after the phase start has every column",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "rowWriter(database, schema, limited ? knows : undefined)",
+            "replacement": "rowWriter(database, schema)"
+        },
+        {
+            "name": "probes: one row before the phase start is enough",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "if (await insert(probe, probe.before, false) && await insert(probe, probe.untouched, false)) {",
+            "replacement": "if (await insert(probe, probe.before, false)) {"
+        },
+        {
+            "name": "probes: the part is the first one behind the rows",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "if (placesOf(probe.before, found).some(place => place !== own(probe))) {",
+            "replacement": "if (placesOf(probe.before, found).length > 0) {"
+        },
+        {
+            "name": "probes: the part is the last one that ran",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "const open = probes.filter(probe => probe.part === undefined);",
+            "replacement": "const open = probes;"
+        },
+        {
+            "name": "probes: no part is noted",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "                    probe.part = label;\n",
+            "replacement": ""
+        },
+        {
+            "name": "probes: no row is added after the phase start",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "                if (!await insert(probe, probe.added, true)) {\n                    continue;\n                }\n",
+            "replacement": ""
+        },
+        {
+            "name": "probes: no row is changed after the phase start",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "await database.query(`update ${quoted(schema)}.${quoted(probe.table)} set ${column} = ${probe.changed.sql} where ${column} = ${probe.untouched.sql}`);",
+            "replacement": ""
+        },
+        {
+            "name": "probes: a column that could not be written counts",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "const written = probes.filter(probe => probe.written);",
+            "replacement": "const written = probes;"
+        },
+        {
+            "name": "lost: a column whose values go nowhere is a finding",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "return arrived.length > 0 && missing.length > 0 ?",
+            "replacement": "return missing.length > 0 ?"
+        },
+        {
+            "name": "lost: a column whose values all arrive is a finding",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "return arrived.length > 0 && missing.length > 0 ?",
+            "replacement": "return arrived.length > 0 ?"
+        },
+        {
+            "name": "lost: only a new row is looked for",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "(['added', 'changed'] as const)",
+            "replacement": "(['added'] as const)"
+        },
+        {
+            "name": "lost: only a change is looked for",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "(['added', 'changed'] as const)",
+            "replacement": "(['changed'] as const)"
+        },
+        {
+            "name": "dropped: a table that goes has no column that goes",
+            "file": "cli/src/values-between-the-phases.ts",
+            "text": "!wanted.get(table.name)?.has(column.name)",
+            "replacement": "wanted.has(table.name) && !wanted.get(table.name)!.has(column.name)"
+        },
+        {
+            "name": "dropped: every column of the release",
+            "file": "cli/src/values-between-the-phases.ts",
+            "text": "table.columns.filter(column => !wanted.get(table.name)?.has(column.name))",
+            "replacement": "table.columns"
+        },
+        {
+            "name": "text: the part is not named",
+            "file": "cli/src/values-between-the-phases.ts",
+            "text": "${each.part !== undefined\n",
+            "replacement": "${false\n"
+        },
+        {
+            "name": "text: one thing is called these",
+            "file": "cli/src/values-between-the-phases.ts",
+            "text": "${each.missing.length === 1 ? 'this' : 'these'}",
+            "replacement": "these"
+        },
+        {
+            "name": "text: the pages are not named",
+            "file": "cli/src/values-between-the-phases.ts",
+            "text": "        `  The pages: ${DOCS}/moving-columns/ and ${DOCS}/zero-downtime/`,\n",
+            "replacement": ""
+        },
+        {
+            "name": "note: a table is named by a part of its name",
+            "file": "cli/src/values-between-the-phases.ts",
+            "text": "new RegExp(`(?<![\\\\w$])${table.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(?![\\\\w$])`).test(text)",
+            "replacement": "text.includes(table)"
+        },
+        {
+            "name": "note: said for every failure",
+            "file": "cli/src/values-between-the-phases.ts",
+            "text": "return named.length === 0 ? [] : [",
+            "replacement": "return false ? [] : ["
+        },
+        {
+            "name": "walk: no value is written",
+            "file": "cli/src/ha-proof.ts",
+            "text": "droppedColumns(kept, input.expected), (table, column)",
+            "replacement": "[], (table, column)"
+        },
+        {
+            "name": "walk: nothing is written between the phases",
+            "file": "cli/src/ha-proof.ts",
+            "text": "    await probes.writeBetween();\n",
+            "replacement": ""
+        },
+        {
+            "name": "walk: the parts of the phase start are not looked at",
+            "file": "cli/src/ha-proof.ts",
+            "text": "        await probes.afterPart(part);\n",
+            "replacement": ""
+        },
+        {
+            "name": "walk: the lost values are not reported",
+            "file": "cli/src/ha-proof.ts",
+            "text": "    if (lostValues.length > 0) {",
+            "replacement": "    if (false) {"
+        },
+        {
+            "name": "todo: a move never says what happens between the phases",
+            "file": "cli/src/make/parts.ts",
+            "text": "change.moved.some(move => move.betweenThePhases)) };",
+            "replacement": "false) };"
+        },
+        {
+            "name": "moves: no move is one of a project with phases",
+            "file": "cli/src/make/moves.ts",
+            "text": "...(phases ? { betweenThePhases: true as const } : {})",
+            "replacement": ""
+        }
+    ]
+}

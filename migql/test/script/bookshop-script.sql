@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:b261d63817f878904706c8b549d11b4160510d8e4bac93f13bc74346cb2dbb7b
+-- @migace fingerprint s1:6e2b598f7c8d08bf219070a82e9e9d954a70ce7071a314a2bddd186db99aeb1e
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -498,6 +498,26 @@ begin
 end
 $migace$
 ;
+create or replace function pg_temp.migace_gone(p_conditions text[], p_texts text[]) returns text language plpgsql as $migace$
+declare
+    v_true boolean;
+    v_message text;
+begin
+    for v_index in 1 .. coalesce(array_length(p_conditions, 1), 0) loop
+        begin
+            execute 'select (' || p_conditions[v_index] || ')' into v_true;
+        exception when undefined_column or undefined_table then
+            get stacked diagnostics v_message = message_text;
+            return 'asks for something that is gone (' || v_message || '): ' || p_texts[v_index];
+        end;
+        if v_true is not true then
+            return null;
+        end if;
+    end loop;
+    return null;
+end
+$migace$
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace function pg_temp.migace_log(p_event text, p_snippet text, p_part text, p_step integer, p_message text) returns void language plpgsql as $migace$
@@ -653,6 +673,7 @@ declare
     v_last text;
     v_decided timestamptz;
     v_by text;
+    v_gone text;
     v_portions boolean := false;
     v_undone integer;
     v_untrue integer;
@@ -714,13 +735,30 @@ begin
     -- stays left out, whatever the condition says today: a runner sends nothing to a database that holds the fingerprint
     -- of its script, and psql and the library must not come to another result than the runner. A script with another
     -- fingerprint decides again, and so does a run with the parameter decide_again, the word of a person.
-    if p_step = 1 and cardinality(p_when) > 0 and current_setting('migace.again') <> 'yes' then
+    if p_step = 1 and cardinality(p_when) > 0 then
         select r.state, coalesce(r.ended_at, r.started_at), u.fingerprint into v_last, v_decided, v_by from @migace_schema@.mig_part_run r
         left join @migace_schema@.mig_run u on u.id = r.run_id
         where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) order by r.id desc limit 1;
-        if v_last = 'skipped' and v_by = substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)') then
+        if v_last = 'skipped' and v_by = substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)') and current_setting('migace.again') <> 'yes' then
             perform set_config('migace.skip', p_uid || '/' || p_part, false);
             raise notice '%, part %: left out by its condition, decided on %', p_snippet, p_part, to_char(v_decided, 'YYYY-MM-DD') || '';
+            return false;
+        end if;
+        -- A part that an earlier script left out, and whose condition asks for a column or a table that is gone since:
+        -- the condition counts as not true, and the part stays left out. A part that no script has decided yet gets the
+        -- error of PostgreSQL, so that a typing mistake is seen. A dry run asks only as long as no part before it would run.
+        if v_last = 'skipped' and not (current_setting('migace.dry') = 'yes' and current_setting('migace.dry_changed') = 'yes') then
+            v_gone := pg_temp.migace_gone(p_when, p_when_text);
+        end if;
+        if v_gone is not null then
+            perform set_config('migace.skip', p_uid || '/' || p_part, false);
+            if current_setting('migace.dry') = 'yes' then
+                raise notice '%, part %: would be left out as before: its condition %', p_snippet, p_part, v_gone;
+                return false;
+            end if;
+            perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'skipped', null, v_started, null, 'when ' || v_gone, null, null);
+            perform pg_temp.migace_log('skipped', p_snippet, p_part, p_step, 'when ' || v_gone);
+            raise notice '%, part %: left out as before: its condition %', p_snippet, p_part, v_gone;
             return false;
         end if;
     end if;

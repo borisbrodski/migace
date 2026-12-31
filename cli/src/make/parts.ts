@@ -146,7 +146,7 @@ function copiedFirst(change: Change, draft: Draft, schema: SchemaModel, reached:
         return draft;
     }
     const columns = [...new Set(change.moved.flatMap(move => move.columns))];
-    return { ...draft, copiesTo: change.moved.map(move => move.to), todo: TODO.copyFirst.text(change.table, change.kind === 'drop-table', columns, change.moved.map(move => move.to), change.moved.map(move => copyProposal(change.table, move, schema, reached))) };
+    return { ...draft, copiesTo: change.moved.map(move => move.to), todo: TODO.copyFirst.text(change.table, change.kind === 'drop-table', columns, change.moved.map(move => move.to), change.moved.map(move => copyProposal(change.table, move, schema, reached)), change.moved.some(move => move.betweenThePhases)) };
 }
 
 /**

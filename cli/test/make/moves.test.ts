@@ -51,6 +51,15 @@ describe('Columns that leave a table while another table gets columns of the sam
         expect(movesOf(changes, model([CUSTOMER_WITH_ADDRESS, { ...ADDRESS, columns: ADDRESS.columns.filter(each => each.name !== 'city') }]))).toEqual([undefined, undefined, undefined, undefined, undefined]);
     });
 
+    // M7.35-AC-02
+    test('in a project with rolling upgrades a move says that the older version writes the columns between the phases', () => {
+        const changes: Change[] = [{ kind: 'create-table', table: ADDRESS }, dropColumn('customer', 'street')];
+
+        expect(withMoves(changes, model([CUSTOMER_WITH_ADDRESS]), true).map(change => ('moved' in change ? change.moved : undefined)))
+            .toEqual([undefined, [{ to: 'address', columns: ['street'], created: true, betweenThePhases: true }]]);
+        expect(movesOf(changes, model([CUSTOMER_WITH_ADDRESS]))[1]).toEqual([{ to: 'address', columns: ['street'], created: true }]);
+    });
+
     test('a change that is not a removal stays as it is, and so does a removal without a twin', () => {
         const changes: Change[] = [{ kind: 'add-column', table: 'customer', column: STREET }, dropColumn('customer', 'name')];
 

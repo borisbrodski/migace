@@ -774,6 +774,81 @@ describe('Conditions', () => {
         expect(error).toBe('The parameter decide_again is "perhaps". It takes yes or no.');
     });
 
+    // M7.35-AC-05: a repair that nearly every installation leaves out, a release that drops its column, and a third release.
+    describe('that ask for a column or a table which is gone', () => {
+        const WHEN = 'exists (select 1 from customer where points < 0)';
+        const REPAIR = ['parts:', '  - repair:', `      when: ${WHEN}`, '      do: update customer set points = 0 where points < 0'];
+        const DROP = ['parts:', '  - drop:', '      do: alter table customer drop column points'];
+        const MORE = ['parts:', '  - more:', '      do: alter table customer add column b integer'];
+        const first = () => scriptWith({ '20260302-0900-a': REPAIR });
+        const second = () => scriptWith({ '20260302-0900-a': REPAIR, '20260309-0900-b': DROP });
+        const third = () => scriptWith({ '20260302-0900-a': REPAIR, '20260309-0900-b': DROP, '20260316-0900-c': MORE });
+        const GONE = `20260302-0900-a, part repair: left out as before: its condition asks for something that is gone (column "points" does not exist): ${WHEN}`;
+        /** A database that took the first release, which left the repair out, and the second, which dropped the column. */
+        const afterTwoReleases = async () => {
+            await bookshop(CUSTOMERS);
+            await exec('alter table customer add column points integer default 0');
+            expect((await run(await first()))[0]).toBe(`20260302-0900-a, part repair: skipped, because this is not true: ${WHEN}`);
+            expect((await run(await second()))[0]).toBe(`20260302-0900-a, part repair: skipped, because this is not true: ${WHEN}`);
+        };
+
+        test('a part that an earlier script left out stays left out, and the run says so in one line with the name that is gone', async () => {
+            await afterTwoReleases();
+
+            expect(await run(await third())).toEqual([GONE, '20260309-0900-b, part drop: already done', '20260316-0900-c, part more: done', 'Done: 1 step ran.']);
+
+            expect((await rows("select state, error_message from mig_part_run where part = 'repair' order by id")).at(-1)).toEqual(
+                { state: 'skipped', error_message: `when asks for something that is gone (column "points" does not exist): ${WHEN}` });
+            // The script has decided now: its next run does not ask.
+            expect((await run(await third()))[0]).toBe(`20260302-0900-a, part repair: left out by its condition, decided on ${await today()}`);
+        });
+
+        test('the same for a table that is gone, and for a run that decides again', async () => {
+            await bookshop(CUSTOMERS);
+            await exec('create table complaint (id bigint primary key)');
+            const when = 'exists (select 1 from complaint)';
+            const tidy = { '20260302-0900-a': ['parts:', '  - tidy:', `      when: ${when}`, '      do: delete from complaint'] };
+            await run(await scriptWith(tidy));
+            await exec('drop table complaint');
+            const later = await scriptWith({ ...tidy, '20260316-0900-c': MORE });
+            const gone = `20260302-0900-a, part tidy: left out as before: its condition asks for something that is gone (relation "complaint" does not exist): ${when}`;
+
+            expect((await run(later))[0]).toBe(gone);
+            expect((await run(later, { schema: schema(), decide_again: 'yes' }))[0]).toBe(gone);
+        });
+
+        test('a dry run says the same as the run, and counts no part that would run', async () => {
+            await afterTwoReleases();
+
+            const said = await run(await third(), { schema: schema(), dry_run: 'yes' });
+
+            expect(said.slice(1)).toEqual([
+                `20260302-0900-a, part repair: would be left out as before: its condition asks for something that is gone (column "points" does not exist): ${WHEN}`,
+                '20260309-0900-b, part drop: already done', '20260316-0900-c, part more: would run', 'Dry run: 1 part would run. Nothing was changed.']);
+        });
+
+        test('for a part that no script has decided yet the error stays an error, so that a typing mistake is seen', async () => {
+            await bookshop(CUSTOMERS);
+
+            const { error } = await runFailing(await first());
+
+            expect(error).toContain('20260302-0900-a, part repair: column "points" does not exist');
+            expect(await states()).toEqual(['repair 1/1 failed']);
+        });
+
+        test('another error of a condition stays an error for a part that was left out before', async () => {
+            await bookshop(CUSTOMERS);
+            const divided = { '20260302-0900-a': ['parts:', '  - repair:', '      when: exists (select 1 from customer where 10 / (id - 1) < 0)', '      do: delete from customer'] };
+            await exec('delete from customer');
+            await run(await scriptWith(divided));
+            await exec(CUSTOMERS);
+
+            const { error } = await runFailing(await scriptWith({ ...divided, '20260316-0900-c': MORE }));
+
+            expect(error).toContain('division by zero');
+        });
+    });
+
     // M7.28-AC-08
     test('a part that failed, or whose try did not end, behind the decision is not left out by it: its last try counts', async () => {
         await bookshop(CUSTOMERS);

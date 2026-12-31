@@ -1,3 +1,4 @@
+import { conditionOnWhatGoesText, conditionsOnWhatGoes } from './condition-on-what-goes.js';
 import type { Plan, PlanBatch, PlanPart, PlanSnippet } from '@openbrod/migace-core';
 import { loadModule, parseSync } from 'libpg-query';
 import { type AstNode, AstUtils, GrammarUtils } from 'langium';
@@ -163,13 +164,17 @@ export async function compileProject(project: Project, options: CompileOptions =
         return uid ? [{ uid, name: nameEntry(each.snippet)!.name }] : [];
     });
     const phases: Phases = {
-        ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, releases: options.releases, unused: [], notes: [],
+        ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, releases: options.releases, unused: [], notes: [], places: new Map(),
         install: schema.install, stopped: options.stopped ?? false, oldStrings: options.nativeStrings === 'off',
     };
     const active = project.snippets.filter(each => !each.archived).sort(byName);
     const snippets = active
         .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, phases));
     const notes = phases.notes;
+    // A condition of a released part that asks for what a later part takes away: it can never be asked again where that part ran.
+    const releases = options.releases;
+    notes.push(...(releases === undefined ? [] : conditionsOnWhatGoes(snippets.filter(snippet => snippet !== undefined), uid => releases.oldestWith([uid]).length > 0))
+        .map(found => at(phases.places!.get(`${found.uid}/${found.part}`)!, conditionOnWhatGoesText(found))));
     // A project that switched rolling upgrades off keeps its snippets as they are. One finding for all their phases.
     if (phases.unused.length > 0) {
         const [first] = phases.unused;
@@ -232,6 +237,7 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
             return;
         }
         const place = partPlace(part);
+        phases.places?.set(`${uid}/${part.name}`, place);
         if (!phases.ha && phaseOf(part) === 'finish') {
             phases.unused.push({ place, part: part.name });
         }
@@ -418,6 +424,8 @@ interface Phases {
     oldStrings?: boolean;
     /** Collected while the parts are compiled: where a part is generated in another form than it says. */
     notes: Message[];
+    /** Collected while the parts are compiled: where each part stands, by the uid of its snippet and its name. */
+    places?: Map<string, Place>;
 }
 
 /** The compiled part with its phase. Only a project that upgrades while the application runs has a phase `finish`. */

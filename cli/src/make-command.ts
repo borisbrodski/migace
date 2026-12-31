@@ -136,7 +136,7 @@ class Make {
         }
         const asked = !this.invocation.options.has('batch') && stdin?.isTTY === true && stdout.isTTY;
         const questions = asked ? terminalQuestions({ ask: question => stdin.ask(question), print: line => stdout.write(`${line}\n`) }) : BATCH;
-        const changes = await changesBetween(expected.model, reached, questions.isRename);
+        const changes = await changesBetween(expected.model, reached, questions.isRename, this.project.settings.get<boolean>('ha.enabled'));
         const generated = changes.filter(change => change.kind !== 'left-to-schema' && change.kind !== 'extension');
         const others = otherLines(changes);
         if (generated.length === 0) {

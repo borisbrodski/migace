@@ -168,6 +168,24 @@ describe('mig make with a table that goes while another table gets its column', 
         expect(stdout).toContain('    - address-drop-table (todo)\n');
         expect(stdout).toContain('The migration script cannot be built until every todo is resolved.');
     }, 240_000);
+
+    // M7.35-AC-02
+    test('in a project with rolling upgrades the todo says what the older version writes between the phases', async () => {
+        const customer = (more: string) => `create table customer (id bigint primary key, name varchar(100) not null${more});\n`;
+        const folder = folderWith({
+            'migace.yaml': '', 'migrations/x.txt': '',
+            'schema/10-tables.sql': `${customer('')}create table address (id bigint primary key, customer_id bigint not null references customer, street varchar(200));\n`,
+        });
+        expect((await mig(['baseline', 'b'], { cwd: folder })).code).toBe(0);
+        fs.writeFileSync(path.join(folder, 'migace.yaml'), 'ha:\n  enabled: true\n');
+        fs.writeFileSync(path.join(folder, 'schema/10-tables.sql'), customer(', street varchar(200)'));
+
+        const made = await make([], { cwd: folder });
+
+        expect(made.stdout + made.stderr).toContain('    - address-drop-table (todo)\n');
+        const text = fs.readFileSync(path.join(folder, 'migrations', '20261206-0905-customer.migql.yaml'), 'utf8');
+        expect(text).toContain('This project has rolling upgrades, and between the two phases the older version still writes address, so a copy in the phase start alone loses what it writes then. ');
+    }, 240_000);
 });
 
 describe('mig make asks in a terminal and writes a todo without one', () => {

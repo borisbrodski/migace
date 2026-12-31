@@ -9,6 +9,8 @@ export interface Move {
     columns: string[];
     /** The table is new: its rows would be inserted. A table that exists would get the values into its rows. */
     created: boolean;
+    /** The project has rolling upgrades: between the two phases the older version still writes the columns, and a copy in the phase `start` alone loses that. */
+    betweenThePhases?: true;
 }
 
 const sameColumn = (one: Column, other: Column) => one.name === other.name && one.type === other.type && one.typeDetails === other.typeDetails;
@@ -17,9 +19,10 @@ const sameColumn = (one: Column, other: Column) => one.name === other.name && on
  * M7.28-AC-06: the removals with the tables to which their columns may move. A split takes columns out of a table
  * into another one; a join takes a table apart into another one. `mig make` cannot know whether the values move, so
  * it only says where they could go. A column of a primary key is not data that moves: nearly every table has an `id`.
- * `reached` is the schema that the snippets reach, in which the columns that go still are.
+ * `reached` is the schema that the snippets reach, in which the columns that go still are. `phases` says that the
+ * project has rolling upgrades (M7.35-AC-02).
  */
-export function withMoves(changes: Change[], reached: SchemaModel): Change[] {
+export function withMoves(changes: Change[], reached: SchemaModel, phases = false): Change[] {
     const gains = new Map<string, { columns: Column[], created: boolean }>();
     const gain = (table: string, columns: Column[], created: boolean) => gains.set(table, { columns: [...gains.get(table)?.columns ?? [], ...columns], created: created || (gains.get(table)?.created ?? false) });
     for (const change of changes) {
@@ -38,7 +41,7 @@ export function withMoves(changes: Change[], reached: SchemaModel): Change[] {
     };
     const movesOf = (table: string): Move[] => [...gains].filter(([to]) => to !== table).flatMap(([to, { columns, created }]) => {
         const moved = lost(table).filter(column => columns.some(gained => sameColumn(gained, column))).map(column => column.name);
-        return moved.length > 0 ? [{ to, columns: moved, created }] : [];
+        return moved.length > 0 ? [{ to, columns: moved, created, ...(phases ? { betweenThePhases: true as const } : {}) }] : [];
     });
     return changes.map(change => {
         if (change.kind !== 'drop-column' && change.kind !== 'drop-table') {

@@ -64,8 +64,8 @@
         {
             "name": "moves: a table without a twin column is named too",
             "file": "cli/src/make/moves.ts",
-            "text": "return moved.length > 0 ? [{ to, columns: moved, created }] : [];",
-            "replacement": "return [{ to, columns: moved, created }];"
+            "text": "return moved.length > 0 ? [{ to, columns: moved, created, ...(phases ? { betweenThePhases: true as const } : {}) }] : [];",
+            "replacement": "return [{ to, columns: moved, created, ...(phases ? { betweenThePhases: true as const } : {}) }];"
         },
         {
             "name": "copy: two foreign keys are as good as one",
@@ -167,8 +167,8 @@
         {
             "name": "changes: the comparison does not look for moves",
             "file": "cli/src/make/changes.ts",
-            "text": "    ], renamed);\n}",
-            "replacement": "    ], { ...renamed, tables: [] });\n}"
+            "text": "    ], renamed, phases);\n}",
+            "replacement": "    ], { ...renamed, tables: [] }, phases);\n}"
         },
         {
             "name": "make: the command gives the parts no schema before",

@@ -322,6 +322,19 @@ describe('The part of a removal whose columns another table of the same mig make
         expect(part.doc).toBe(`Removes the column customer.street and its values. Still to decide: ${TODO_TEXT}.`);
     });
 
+    // M7.35-AC-02: the proof would find it; the todo says it before.
+    test('in a project with rolling upgrades says that a copy in the phase start alone loses what the older version writes between the phases, and the two ways', async () => {
+        const moved = [{ to: 'address', columns: ['street'], created: true, betweenThePhases: true }];
+        const [part] = await partsOf([{ kind: 'drop-column', table: 'customer', column: 'street', moved }], answers(), SCHEMA, 'short', new Map(), before);
+
+        expect(part.todo).toBe('Copy the rows first if their values move. customer loses street, and address gets a column of the same name and type. '
+            + 'A part before this one can copy them, such as "insert into address (street) select street from customer". '
+            + 'This project has rolling upgrades, and between the two phases the older version still writes customer, so a copy in the phase start alone loses what it writes then. '
+            + 'Copy once more in a part of the phase finish before this one, where the new version does not change what was copied, or keep both places the same with a trigger of schema/ between the phases. '
+            + 'Then take this todo away; take it away too if nothing is to copy');
+        expect(part.todo).not.toMatch(/: |\s#/);
+    });
+
     test('of a table says that the table goes; a removal that was refused keeps the todo of the removal', async () => {
         const [part] = await partsOf([{ kind: 'drop-table', table: 'customer', references: [], frees: [], moved: [{ to: 'book', columns: ['street'], created: false }] }], answers(), SCHEMA, 'short', new Map(), before);
         expect(part.todo).toBe('Copy the rows first if their values move. customer goes with street, and book gets a column of the same name and type. '

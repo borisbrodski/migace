@@ -1,0 +1,23 @@
+{
+    "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make-command.slow.test.ts -t 'table that goes while another table gets its column'",
+    "breaks": [
+        {
+            "name": "make: the project is never one with phases",
+            "file": "cli/src/make-command.ts",
+            "text": "questions.isRename, this.project.settings.get<boolean>('ha.enabled'))",
+            "replacement": "questions.isRename, false)"
+        },
+        {
+            "name": "make: every project is one with phases",
+            "file": "cli/src/make-command.ts",
+            "text": "questions.isRename, this.project.settings.get<boolean>('ha.enabled'))",
+            "replacement": "questions.isRename, true)"
+        },
+        {
+            "name": "changes: the comparison forgets the phases",
+            "file": "cli/src/make/changes.ts",
+            "text": "    ], renamed, phases);\n}",
+            "replacement": "    ], renamed);\n}"
+        }
+    ]
+}

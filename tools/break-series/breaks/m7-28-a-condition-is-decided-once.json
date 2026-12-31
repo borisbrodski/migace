@@ -4,14 +4,14 @@
         {
             "name": "decided: every run asks the condition again",
             "file": "databases/postgresql/src/script.ts",
-            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then\n            perform set_config('migace.skip'",
+            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} and current_setting('migace.again') <> 'yes' then\n            perform set_config('migace.skip'",
             "replacement": "        if false then\n            perform set_config('migace.skip'"
         },
         {
             "name": "decided: the decision of another script counts too",
             "file": "databases/postgresql/src/script.ts",
-            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then",
-            "replacement": "        if v_last = 'skipped' then"
+            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} and current_setting('migace.again') <> 'yes' then",
+            "replacement": "        if v_last = 'skipped' and current_setting('migace.again') <> 'yes' then"
         },
         {
             "name": "decided: a part that failed behind a decision is left out",
@@ -22,8 +22,8 @@
         {
             "name": "decided: the steps behind the first one are not left out",
             "file": "databases/postgresql/src/script.ts",
-            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then\n            perform set_config('migace.skip', p_uid || '/' || p_part, false);\n",
-            "replacement": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then\n"
+            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} and current_setting('migace.again') <> 'yes' then\n            perform set_config('migace.skip', p_uid || '/' || p_part, false);\n",
+            "replacement": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} and current_setting('migace.again') <> 'yes' then\n"
         },
         {
             "name": "decided: the day of the decision is the day of the run that asks",
@@ -40,8 +40,8 @@
         {
             "name": "again: the parameter is not heard",
             "file": "databases/postgresql/src/script.ts",
-            "text": "    if p_step = 1 and cardinality(p_when) > 0 and current_setting('migace.again') <> 'yes' then",
-            "replacement": "    if p_step = 1 and cardinality(p_when) > 0 then"
+            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} and current_setting('migace.again') <> 'yes' then",
+            "replacement": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then"
         },
         {
             "name": "again: every run decides again",

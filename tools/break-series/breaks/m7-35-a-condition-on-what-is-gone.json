@@ -1,0 +1,119 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts test/plan/condition-on-what-goes.test.ts && cd ../cli && npx vitest run --config vitest.slow.config.ts test/condition-on-what-goes.slow.test.ts",
+    "breaks": [
+        {
+            "name": "gone: a part that no script has decided is left out too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if v_last = 'skipped' and not (${DRY} and current_setting('migace.dry_changed') = 'yes') then",
+            "replacement": "        if not (${DRY} and current_setting('migace.dry_changed') = 'yes') then"
+        },
+        {
+            "name": "gone: the rule is never used",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if v_gone is not null then",
+            "replacement": "        if false then"
+        },
+        {
+            "name": "gone: every error of a condition counts",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        exception when undefined_column or undefined_table then",
+            "replacement": "        exception when others then"
+        },
+        {
+            "name": "gone: a table that is gone does not count",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        exception when undefined_column or undefined_table then",
+            "replacement": "        exception when undefined_column then"
+        },
+        {
+            "name": "gone: a column that is gone does not count",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        exception when undefined_column or undefined_table then",
+            "replacement": "        exception when undefined_table then"
+        },
+        {
+            "name": "gone: the part is not recorded as left out",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'skipped', null, v_started, null, 'when ' || v_gone, null, null);\n",
+            "replacement": ""
+        },
+        {
+            "name": "gone: a dry run records and says what a run says",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            if ${DRY} then\n                raise notice '%, part %: would be left out as before: its condition %', p_snippet, p_part, v_gone;\n                return false;\n            end if;\n",
+            "replacement": ""
+        },
+        {
+            "name": "gone: the steps behind the first one run",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if v_gone is not null then\n            perform set_config('migace.skip', p_uid || '/' || p_part, false);\n",
+            "replacement": "        if v_gone is not null then\n"
+        },
+        {
+            "name": "gone: the words of PostgreSQL are left out",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            return 'asks for something that is gone (' || v_message || '): ' || p_texts[v_index];",
+            "replacement": "            return 'asks for something that is gone: ' || p_texts[v_index];"
+        },
+        {
+            "name": "gone: a condition behind one that is not true is asked",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if v_true is not true then\n            return null;\n        end if;\n    end loop;\n    return null;",
+            "replacement": "    end loop;\n    return null;"
+        },
+        {
+            "name": "note: a snippet that no release has counts",
+            "file": "migql/generators/postgresql/condition-on-what-goes.ts",
+            "text": "if (part.when === undefined || !released(snippet.uid)) {",
+            "replacement": "if (part.when === undefined) {"
+        },
+        {
+            "name": "note: a part before the condition counts",
+            "file": "migql/generators/postgresql/condition-on-what-goes.ts",
+            "text": "for (const later of parts.slice(index + 1)) {",
+            "replacement": "for (const later of parts) {"
+        },
+        {
+            "name": "note: a name inside a text counts",
+            "file": "migql/generators/postgresql/condition-on-what-goes.ts",
+            "text": "const withoutTexts = sql.replace(/'(?:[^']|'')*'/g, ' ');",
+            "replacement": "const withoutTexts = sql;"
+        },
+        {
+            "name": "note: a column that gets another type counts",
+            "file": "migql/generators/postgresql/condition-on-what-goes.ts",
+            "text": "/\\bdrop\\s+column\\b/i.test(step.sql) ? ",
+            "replacement": "true ? "
+        },
+        {
+            "name": "note: the table of the column is not looked at",
+            "file": "migql/generators/postgresql/condition-on-what-goes.ts",
+            "text": "names.has(each.slice(0, each.indexOf('.'))) && names.has(each.slice(each.indexOf('.') + 1))",
+            "replacement": "names.has(each.slice(each.indexOf('.') + 1))"
+        },
+        {
+            "name": "note: the column is not looked at",
+            "file": "migql/generators/postgresql/condition-on-what-goes.ts",
+            "text": "names.has(each.slice(0, each.indexOf('.'))) && names.has(each.slice(each.indexOf('.') + 1))",
+            "replacement": "names.has(each.slice(0, each.indexOf('.')))"
+        },
+        {
+            "name": "note: a table that goes is not found",
+            "file": "migql/generators/postgresql/condition-on-what-goes.ts",
+            "text": "const table = (step.tables ?? []).find(each => names.has(each));",
+            "replacement": "const table = undefined as string | undefined;"
+        },
+        {
+            "name": "note: a name in quotes is not read",
+            "file": "migql/generators/postgresql/condition-on-what-goes.ts",
+            "text": "/\"((?:[^\"]|\"\")+)\"|[A-Za-z_][\\w$]*/g",
+            "replacement": "/(\\0)|[A-Za-z_][\\w$]*/g"
+        },
+        {
+            "name": "note: the build says nothing",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "    notes.push(...(releases === undefined ? [] : conditionsOnWhatGoes(",
+            "replacement": "    notes.push(...(true ? [] : conditionsOnWhatGoes("
+        }
+    ]
+}

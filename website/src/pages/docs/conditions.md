@@ -158,6 +158,20 @@ A skipped part is not unfinished work. It is a part that had nothing to do on th
 
 **A person can ask again,** for the same script: `migace-runner migrate --decide-again`, the parameter `decide_again=yes` with `psql`, and `migrateDecidingAgain()` in Java. The run asks the conditions of the parts that were left out once more and runs those that have become true. It is a word at a command line, for the day on which you repaired the data by hand and want the part after all. No application does it at its start, and the Helm chart has no value for it.
 
+### When a later release takes the column away
+
+A condition on the data names a column. Releases later, the column may be gone, while the part with the condition is still in the script. Say release 1.1.0 has a repair with `when: exists (select 1 from book where stock < 0)`, which nearly every installation leaves out, and release 1.2.0 drops `book.stock`. The script of 1.3.0 has another fingerprint and asks again, and PostgreSQL cannot answer: `column "stock" does not exist`.
+
+A script judges this itself. **A part that an earlier script left out by its condition, and whose condition now asks for a column or a table that does not exist, stays left out.** What the condition asked for is gone, so there is nothing to repair. The run says it in one line, and a dry run and `status` say the same:
+
+```text
+20260302-0900-repair, part repair: left out as before: its condition asks for something that is gone (column "stock" does not exist): exists (select 1 from book where stock < 0)
+```
+
+Only these two errors count, a column and a table that do not exist, and only for a part that was left out before. For a part that no script has decided yet on this database, the error stays an error and stops the run: there a name that does not exist is most likely a typing mistake, and you should see it.
+
+`mig compile` tells you when a condition of a released part gets into this state, as a note at the part, with the snippet that takes the column away. Nothing is to do. You may archive the snippet with [`mig archive`](/docs/releases-and-branches/#archiving-old-snippets) when the baseline has it.
+
 ## Do not repeat the statement
 
 A condition should not say what the statement already says.

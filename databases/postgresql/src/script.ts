@@ -1321,6 +1321,28 @@ begin
     return 0;
 end
 $migace$`,
+        // A condition of a part that an earlier script left out can ask for a column or a table that a later release took
+        // away. It cannot be asked any more, and what it asked for is gone: the first such condition with the words of
+        // PostgreSQL, where no condition before it is untrue. Every other error of a condition stays an error.
+        `create or replace function pg_temp.migace_gone(p_conditions text[], p_texts text[]) returns text language plpgsql as $migace$
+declare
+    v_true boolean;
+    v_message text;
+begin
+    for v_index in 1 .. coalesce(array_length(p_conditions, 1), 0) loop
+        begin
+            execute 'select (' || p_conditions[v_index] || ')' into v_true;
+        exception when undefined_column or undefined_table then
+            get stacked diagnostics v_message = message_text;
+            return 'asks for something that is gone (' || v_message || '): ' || p_texts[v_index];
+        end;
+        if v_true is not true then
+            return null;
+        end if;
+    end loop;
+    return null;
+end
+$migace$`,
         `create or replace function pg_temp.migace_log(p_event text, p_snippet text, p_part text, p_step integer, p_message text) returns void language plpgsql as $migace$
 begin
     if ${DRY} then
@@ -1452,6 +1474,7 @@ declare
     v_last text;
     v_decided timestamptz;
     v_by text;
+    v_gone text;
     v_portions boolean := false;
     v_undone integer;
     v_untrue integer;
@@ -1517,13 +1540,30 @@ ${ha ? `    -- A run of one phase leaves the parts of the other out.
     -- stays left out, whatever the condition says today: a runner sends nothing to a database that holds the fingerprint
     -- of its script, and psql and the library must not come to another result than the runner. A script with another
     -- fingerprint decides again, and so does a run with the parameter ${DECIDE_AGAIN_PARAMETER}, the word of a person.
-    if p_step = 1 and cardinality(p_when) > 0 and current_setting('migace.again') <> 'yes' then
+    if p_step = 1 and cardinality(p_when) > 0 then
         select r.state, coalesce(r.ended_at, r.started_at), u.fingerprint into v_last, v_decided, v_by from ${t('part_run')} r
         left join ${t('run')} u on u.id = r.run_id
         where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) order by r.id desc limit 1;
-        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then
+        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} and current_setting('migace.again') <> 'yes' then
             perform set_config('migace.skip', p_uid || '/' || p_part, false);
             raise notice '%, part %: left out by its condition, decided on %', p_snippet, p_part, to_char(v_decided, 'YYYY-MM-DD') || ${inPhaseOfADryRun(ha !== undefined)};
+            return false;
+        end if;
+        -- A part that an earlier script left out, and whose condition asks for a column or a table that is gone since:
+        -- the condition counts as not true, and the part stays left out. A part that no script has decided yet gets the
+        -- error of PostgreSQL, so that a typing mistake is seen. A dry run asks only as long as no part before it would run.
+        if v_last = 'skipped' and not (${DRY} and current_setting('migace.dry_changed') = 'yes') then
+            v_gone := pg_temp.migace_gone(p_when, p_when_text);
+        end if;
+        if v_gone is not null then
+            perform set_config('migace.skip', p_uid || '/' || p_part, false);
+            if ${DRY} then
+                raise notice '%, part %: would be left out as before: its condition %', p_snippet, p_part, v_gone;
+                return false;
+            end if;
+            perform pg_temp.migace_record(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, 'skipped', null, v_started, null, 'when ' || v_gone, null, null);
+            perform pg_temp.migace_log('skipped', p_snippet, p_part, p_step, 'when ' || v_gone);
+            raise notice '%, part %: left out as before: its condition %', p_snippet, p_part, v_gone;
             return false;
         end if;
     end if;

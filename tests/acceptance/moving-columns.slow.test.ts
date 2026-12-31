@@ -178,6 +178,44 @@ describe('The page Moving columns to another table', () => {
         }
     }, 900_000);
 
+    // M7.35-AC-03: the page said "take it in two releases", and two releases lose the same rows.
+    test('shows for a project with rolling upgrades the parts with which no day is lost between the phases: the proof writes days as the older version does and finds them all; without the second copy it fails as the page shows', () => {
+        const page = fs.readFileSync(PAGE, 'utf8').replace(/\r\n/g, '\n');
+        const env = cleanEnvironment({ NO_COLOR: '1' });
+        const parts = new RegExp(`<!-- with rolling upgrades, the parts that copy and drop -->${BLOCK}`).exec(page)![1];
+        const shown = /```text\n(ha 1\.2\.1 +finish: [\s\S]*?)\n```/.exec(page)![1].split('\n');
+        const table = stepsOf(page).find(step => step.kind === 'appended')! as Step & { kind: 'appended' };
+        const rolling = (copyAndDrop: string) => {
+            const folder = bookshopCopy();
+            fs.appendFileSync(path.join(folder, 'migace.yaml'), 'ha:\n  enabled: true\n  baseline: 1.2.1\n');
+            for (const release of ['1.1.0', '1.1.1', '1.2.0', '1.2.1']) {
+                const file = path.join(folder, 'releases', `${release}.yaml`);
+                fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^based-on:/m, 'ha-relevant: true\nbased-on:'));
+            }
+            const schema = path.join(folder, table.file);
+            const before = fs.readFileSync(schema, 'utf8').replace(/\r\n/g, '\n');
+            expect(before).toContain('  ship_by     date,\n');
+            fs.writeFileSync(schema, `${before.replace('  ship_by     date,\n', '')}\n${table.text}`);
+            fs.writeFileSync(path.join(folder, 'migrations/20270111-0900-shipment.migql.yaml'), ['migration: 20270111-0900-shipment', 'uid: 01MOVEWHILEITRUNS000000001', 'parts:',
+                '  - shipment-create:',
+                '      do: create table shipment (order_id bigint not null, ship_by date, carrier varchar(50), primary key (order_id), constraint fk_shipment_order foreign key (order_id) references orders)',
+                '', copyAndDrop.trimEnd(), '',
+                'testdata:', '  - table: orders', '    as: order_1', '    fill: all', '  - table: shipment', '    fill: all', '    row: { order_id: order_1.id }',
+                '  - table: orders', '    as: order_2', '    fill: required', '  - table: shipment', '    fill: required', '    row: { order_id: order_2.id }', ''].join('\n'));
+            return mig(['test'], folder, env);
+        };
+
+        const proven = rolling(parts);
+        expect(proven.stdout + proven.stderr).toMatch(/^ha 1\.2\.1 +proven from 1\.2\.1 in \S+ s +ok$/m);
+        expect(proven.code).toBe(0);
+
+        const { start, end } = partIn(parts, 'shipment-copy-what-came-later');
+        const lossy = rolling(parts.slice(0, start) + parts.slice(end));
+        expect(lossy.code).toBe(1);
+        const said = lossy.stdout.split('\n').map(even);
+        expect(said.slice(said.findIndex(line => line.startsWith('ha 1.2.1') && line.includes('finish: 1.2.1 loses'))).slice(0, shown.length)).toEqual(shown.map(even));
+    }, 600_000);
+
     test('goes from mig make to a release twice, and every command of it is one of the page', () => {
         const commands = stepsOf(fs.readFileSync(PAGE, 'utf8').replace(/\r\n/g, '\n')).flatMap(step => (step.kind === 'commands' ? step.commands.map(command => command.args.join(' ')) : []));
 

@@ -126,7 +126,38 @@ Sometimes a column of the same name in another table is a coincidence, and the v
 
 ### While the application runs
 
-This page upgrades with the application stopped. In a project with [rolling upgrades](/docs/zero-downtime/) a move is more than a copy: between the two phases the older version still writes the old column, and the newer one reads the new table. Take it in two releases: the first adds the table and writes both places, the second drops the column.
+This page upgrades with the application stopped. In a project with [rolling upgrades](/docs/zero-downtime/) a move is more than one copy. Between the two phases the older version still runs, and it still writes the old column: it changes the day of an order, and it takes new orders. A copy in the phase `start` has run by then and sees none of it. When the phase `finish` drops the column, those values are gone, and no command of a host says so. Two releases do not help: the same rows are lost between the phases of the first one.
+
+`mig make` says this in its `todo` when the project has rolling upgrades, and `mig test` finds it. In every walk it writes a value of its own into each column that the upgrade drops: once before the phase `start`, and twice after it, as the older version does, in a new row and in a row that was there. After the phase `finish` it looks for the three values in every table. Where the first arrived and one of the others did not, the walk fails:
+
+```text
+ha 1.2.1   finish: 1.2.1 loses values that it writes        FAILED
+  ✗ orders.ship_by: 20270111-0900-shipment, part shipment-copy-ship-by carries the values of this column to shipment.ship_by, and the upgrade drops the column.
+```
+
+What is right is the copy once more in the phase `finish`, before the column goes. The second copy takes every day again, so that a day that the older version changed arrives too:
+
+<!-- with rolling upgrades, the parts that copy and drop -->
+```yaml
+  - shipment-copy-ship-by:
+      doc: Copies the day by which an order ships into shipment, one row for each order that has such a day.
+      do: insert into shipment (order_id, ship_by) select id, ship_by from orders where ship_by is not null
+
+  - shipment-copy-what-came-later:
+      doc: Takes the days once more, with what the older version wrote between the phases.
+      phase: finish
+      native:
+        postgresql: insert into shipment (order_id, ship_by) select id, ship_by from orders where ship_by is not null on conflict (order_id) do update set ship_by = excluded.ship_by
+
+  - orders-drop-column-ship-by:
+      doc: Removes the column orders.ship_by and its values.
+      phase: finish
+      do: alter table orders drop column ship_by
+```
+
+The drop says `phase: finish` itself here, so that it stands behind the second copy.
+
+This is right as long as the new version does not change a value that was copied. If it does, here the day in `shipment`, the second copy would put the older day over it. Then both places have to be kept the same for the time between the phases, by a trigger of `schema/` on the old table that writes each change into the new one, which a later release takes away again. [A rename of a column](/docs/zero-downtime/) is the one move for which MIG-Ace builds such a trigger itself.
 
 ## A join
 
@@ -224,4 +255,5 @@ wrote releases/1.4.0.yaml
 - **`mig make` never copies.** It proposes, at the part that would lose the values, and the build waits for you.
 - **It sees a move by names and types.** A column that leaves a table, and a column of the same name and type that another table gets in the same `mig make`. A column of a primary key does not count: nearly every table has an `id`. A move that also renames the column, or changes its type, gets no `todo`: write the copy before the drop all the same.
 - **The copy belongs before the drop, in the same snippet.** Both are in the file that `mig make` wrote, in that order.
+- **A condition that asks for the column you drop.** An older snippet may have a part with a condition on this column, such as `when: exists (select 1 from orders where ship_by is null)`. After the drop that condition cannot be asked any more. A script leaves such a part out where an earlier script left it out, and `mig compile` names it as a note; see [Conditions](/docs/conditions/#when-a-later-release-takes-the-column-away).
 - **Prove what arrived.** `mig test` shows that the snippet runs and reaches the schema. That the right values arrived is a claim about data: [`verify-after`](/docs/data-migrations/) on the copy says it, and [`testdata-before`](/docs/test-data/#rows-that-must-exist-before-the-snippet-runs) gives it the rows to check.

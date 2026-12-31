@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: in work
 ---
 
 # M7.35 Two versions of a Hibernate application, and the first hour of a project
