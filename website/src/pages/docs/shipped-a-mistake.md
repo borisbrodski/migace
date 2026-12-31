@@ -96,7 +96,7 @@ broken     run again: nothing left to do                    ok
 How that database is made:
 
 1. The baseline is loaded, and the snippets run as release 1.5.0 shipped them. The release files keep them.
-2. The part fails at its first statement, whatever the rows are. The parts before it have run, and the ledger holds the failed try.
+2. The part fails at its first statement, whatever the rows are. The parts before it have run, and the ledger holds the failed try. A part of several steps gets one such database for each step: see [A part of several steps](#a-part-of-several-steps).
 3. The script of the working tree runs in full. The result is compared with `schema/`, and the script runs a second time.
 
 A repair that works on a new database and not on a broken one fails here. The usual case: the repair also edits a part **before** the one that failed. On a broken database that part ran with its old text and does not run again, so the corrected part behind it finds something else than it expects.
@@ -119,6 +119,55 @@ On the broken installation, a run with the application stopped goes on where the
 20261201-0900-book-copies, part add-copies: already done
 20261201-0900-book-copies, part fill-copies: done
 ```
+
+## A part of several steps
+
+Some parts are more than one statement in the database, so that no statement holds a strong lock for long. A foreign key and a check are added without a look at the rows and validated in a second step. `column-set-not-null` has four steps. In a project with rolling upgrades, a unique constraint, a primary key and the rename of a column have several.
+
+Such a part rarely fails at its first step. It fails where it looks at the rows, and its first step is done then: the constraint stands, not validated.
+
+**When you change the text of such a part, a run starts it again at its first step.** What a step of the old text did counts for nothing, because the same step of the new text may do another thing. First the run takes away what the steps of the old text left, the last one first, and says so in one line:
+
+<!-- scenario foreign-key-wrong-table: broken -->
+```text
+20261201-0900-book-last-review, part last-review-fk: starts again at its first step: it stopped before its end in another version than this script has (ran v1:…, now v1:…)
+20261201-0900-book-last-review, part last-review-fk: done
+```
+
+In that scenario the foreign key named the table of the books in place of the table of the reviews. Its first step added the constraint, and its validation failed on a book with a review. The repair names the right table. The run drops the constraint that was never validated, adds the one of the repair, and validates it.
+
+What a repair of such a part has to look like:
+
+- **Keep the names.** The run takes away what the old text left by the names that the part has now: the constraint, the index, the new column of a rename. A thing that the old text made under another name stays where it is. If you must change a name, take the old thing away yourself, in a part before, with a `when` that asks whether it is there.
+- **A part with the same text goes on where it stopped,** as ever. Only another text starts again.
+- **A lucky installation is not reached.** There the part ran to its end with the old text and is done. If what it built is wrong, a new part makes it right there, behind the edited one, and does nothing where the edited part did the work.
+- **A native part is yours.** A part of your own SQL is one statement, and nothing of it is left when it fails. Where you spread a change over several native parts, each of them is a part of its own and goes on as every part does.
+
+The proof plays the installation that is broken at each step. For the second step, the first one ran with the text of the release:
+
+<!-- scenario foreign-key-wrong-table: the proof of the repair -->
+```text
+broken     broken at 20261201-0900-book-last-review, part … ok
+  broken at 20261201-0900-book-last-review, part last-review-fk, step 2 of 2: the release 1.5.0 on baseline 1.0.0
+broken     migrated: 1 snippet, 2 parts                     ok
+broken     test data: no rows                               ok
+broken     compared: A = B                                  ok
+broken     run again: nothing left to do                    ok
+```
+
+A repair that leaves something of the old text behind fails there, and the comparison names it, such as `unexpected  check constraint orders.ck_orders_total` for a constraint that the repair gave another name.
+
+What a run undoes when a part starts again:
+
+| The part | What goes, where the old text had made it |
+|---|---|
+| `constraint-add-foreign-key`, `constraint-add-check` | the constraint of that name |
+| `column-set-not-null` | the check constraint that stands for the rule on the way |
+| In a project with rolling upgrades: `alter table … add constraint … unique`, `add column … unique` | the constraint, its index, and the new column |
+| In a project with rolling upgrades: a primary key | the key, its index, and the check constraint that stands for it on the way |
+| In a project with rolling upgrades: `column-rename` | the trigger and its function, and the new column with everything that was built on it. The values are those of the old column |
+| `column-rename` with `new-column`, without rolling upgrades | the column gets its old name again |
+| A part with `batch` | nothing: it starts at the first row again |
 
 ## Kinds of repair
 

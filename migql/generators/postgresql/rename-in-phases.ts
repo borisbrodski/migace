@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { name, text } from './names.js';
 import type { NewColumn } from './new-column.js';
-import { indexWhileWriting, names, type Step } from './statements.js';
+import { dropConstraint, indexWhileWriting, names, type Step } from './statements.js';
 
 /**
  * The rename of a column in a rolling upgrade. Between the two phases the older version of the application reads and
@@ -59,7 +59,9 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
         + `from unnest(${keys}) with ordinality as k (attnum, position) join pg_attribute a on a.attrelid = ${relation} and a.attnum = k.attnum)`;
 
     return [
-        block([
+        // A rename that starts again takes its new column away first, with everything that was built on it. Its values
+        // are those of the old column, which every version of the application that can run has written to.
+        withUndo(`${alter} drop column if exists ${b}`, block([
             'declare',
             '    v_old record;',
             '    v_new record;',
@@ -103,8 +105,9 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
             `        raise exception ${text(`${what}: the table has the column ${to.replace(/%/g, '%%')} already, and it holds values. The rename takes a column that is there only while it is empty.`)};`,
             '    end if;',
             'end',
-        ]),
+        ])),
         {
+            undo: `drop function if exists ${name(sync)}()`,
             sql: [
                 `create function ${name(sync)}() returns trigger language plpgsql as $migace_sync$`,
                 'begin',
@@ -125,7 +128,10 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                 '$migace_sync$',
             ].join('\n'),
         },
-        { sql: `create trigger ${name(sync)} before insert or update on ${name(table)} for each row execute function ${name(sync)}(${text(from)}, ${text(to)})` },
+        {
+            sql: `create trigger ${name(sync)} before insert or update on ${name(table)} for each row execute function ${name(sync)}(${text(from)}, ${text(to)})`,
+            undo: `drop trigger if exists ${name(sync)} on ${name(table)}`,
+        },
         // Which names of the description the table has now, on the old column: the phase finish has to know. A part of a
         // later release may drop one of them between the phases, and then the new column does not get it either. The
         // function of the trigger lives exactly that long, so its comment keeps the list.
@@ -142,7 +148,7 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                 case 'index': return [indexWhileWriting(meanwhile(each.name), each.unique, 'if not exists ', each.definition)];
                 case 'unique': return [
                     indexWhileWriting(meanwhile(each.name), true, 'if not exists ', `on ${name(table)} (${names(each.columns)})`),
-                    { sql: `${alter} add constraint ${meanwhile(each.name)} unique using index ${meanwhile(each.name)}` },
+                    { sql: `${alter} add constraint ${meanwhile(each.name)} unique using index ${meanwhile(each.name)}`, undo: dropConstraint(table, meanwhile(each.name)) },
                 ];
                 case 'check': return [{ sql: `${alter} add constraint ${meanwhile(each.name)} check (${each.condition}) not valid` }];
             }
@@ -341,7 +347,18 @@ export function renameColumnAsDescribed(table: string, from: string, to: string,
     const ofTheColumn = `(v_old.number = any(i.indkey) or ${computesWith('v_old.number')})`;
     const ownIndex = 'not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)';
     return [
-        { sql: `${alter} rename column ${name(from)} to ${name(to)}` },
+        {
+            sql: `${alter} rename column ${name(from)} to ${name(to)}`,
+            // The column gets its old name again, where the rename was made and the old name is free.
+            undo: block([
+                'begin',
+                `    if exists (select 1 from pg_attribute a where a.attrelid = ${relation} and a.attname = ${text(to)} and a.attnum > 0 and not a.attisdropped)`,
+                `            and not exists (select 1 from pg_attribute a where a.attrelid = ${relation} and a.attname = ${text(from)} and a.attnum > 0 and not a.attisdropped) then`,
+                `        ${alter} rename column ${name(to)} to ${name(from)};`,
+                '    end if;',
+                'end',
+            ]).sql,
+        },
         block([
             'declare',
             '    v_old record;',
@@ -457,6 +474,11 @@ function digest(written: string): string {
 }
 
 /** A block of code as one statement. Its delimiter is one that the code does not contain. */
+/** A step with what takes it away again, for a part that starts again. */
+function withUndo(undo: string, step: Step): Step {
+    return { ...step, undo };
+}
+
 function block(lines: string[]): Step {
     const body = lines.join('\n');
     let quote = '$migace$';

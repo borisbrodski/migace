@@ -16,6 +16,12 @@ export interface Step {
     outsideTransaction?: boolean;
     /** For a statement outside a transaction: what removes the rest of a failed attempt, such as an invalid index. */
     cleanup?: string;
+    /**
+     * What takes away what this step has done, such as a constraint that was added and not validated yet. A part that
+     * stopped before its end and was repaired starts again at its first step, and its steps of before are undone
+     * first. A step that leaves nothing behind, or nothing that stands in the way of a second run, has none.
+     */
+    undo?: string;
     /** Set for a step that belongs in the phase `finish` of a rolling upgrade, in a part whose other steps are of the phase `start`. */
     phase?: 'finish';
 }
@@ -55,7 +61,13 @@ export function indexWhileWriting(index: string, unique: boolean, words: string,
         sql: `create ${unique ? 'unique ' : ''}index concurrently ${words}${index} ${definition}`,
         outsideTransaction: true,
         cleanup: `drop index if exists ${index}`,
+        undo: `drop index if exists ${index}`,
     };
+}
+
+/** What takes a constraint away again that a step has added, for a part that starts again. `constraint` is the name as a statement writes it. */
+export function dropConstraint(table: string, constraint: string): string {
+    return `alter table ${name(table)} drop constraint if exists ${constraint}`;
 }
 
 /**
@@ -66,7 +78,7 @@ export function uniqueInPhases(table: string, constraint: string | undefined, co
     const index = name(constraint ?? chosenName(table, columns, 'key'));
     return [
         indexWhileWriting(index, true, '', `on ${name(table)} (${names(columns)})`),
-        { sql: `alter table ${name(table)} add constraint ${index} unique using index ${index}` },
+        { sql: `alter table ${name(table)} add constraint ${index} unique using index ${index}`, undo: dropConstraint(table, index) },
     ];
 }
 
@@ -76,7 +88,11 @@ export function uniqueInPhases(table: string, constraint: string | undefined, co
  */
 export function addUniqueColumnInPhases(table: string, definition: ColumnDefinition, constraint: string | undefined): Step[] {
     const withoutUnique = { ...definition, constraints: definition.constraints.filter(each => each.$type !== 'ColumnUnique') };
-    return [{ sql: `alter table ${name(table)} add column ${column(withoutUnique)}` }, ...uniqueInPhases(table, constraint, [definition.name])];
+    // The column is new, and no version of the application has written to it before the part has ended: it can go again.
+    return [
+        { sql: `alter table ${name(table)} add column ${column(withoutUnique)}`, undo: `alter table ${name(table)} drop column if exists ${name(definition.name)}` },
+        ...uniqueInPhases(table, constraint, [definition.name]),
+    ];
 }
 
 /**
@@ -91,10 +107,10 @@ export function primaryKeyInPhases(table: string, constraint: string | undefined
     const proof = name(`${prefix}pk_${table}`);
     const alter = `alter table ${name(table)}`;
     return [
-        { sql: `${alter} add constraint ${proof} check (${columns.map(each => `${name(each)} is not null`).join(' and ')}) not valid` },
+        { sql: `${alter} add constraint ${proof} check (${columns.map(each => `${name(each)} is not null`).join(' and ')}) not valid`, undo: dropConstraint(table, proof) },
         { sql: `${alter} validate constraint ${proof}` },
         indexWhileWriting(key, true, '', `on ${name(table)} (${names(columns)})`),
-        { sql: `${alter} add constraint ${key} primary key using index ${key}` },
+        { sql: `${alter} add constraint ${key} primary key using index ${key}`, undo: dropConstraint(table, key) },
         { sql: `${alter} drop constraint ${proof}` },
     ];
 }

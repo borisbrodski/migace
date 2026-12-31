@@ -1,0 +1,30 @@
+{
+  "description": "The statement that tells the script the error may fail itself, as on a session that is lost. The statements after \"-- @migace finally\" are still sent, and the first error is the one that is reported.",
+  "script": "-- @migace script format=3\nselect 1 / 0\n;\n-- @migace finally\nselect 2\n;\n",
+  "answers": [
+    {
+      "error": {
+        "code": "22012",
+        "message": "division by zero"
+      }
+    },
+    {
+      "error": {
+        "code": "08006",
+        "message": "the connection is closed"
+      }
+    }
+  ],
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "select 1 / 0",
+      "select set_config('migace.error_code', '22012', false), set_config('migace.error_message', 'division by zero', false)",
+      "select 2"
+    ],
+    "error": {
+      "message": "division by zero",
+      "code": "22012"
+    }
+  }
+}

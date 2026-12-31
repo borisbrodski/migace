@@ -55,12 +55,17 @@ describe.concurrent.each(scenarios().map(scenario => [scenario.name, scenario] a
         const newest = scenario.between ? RELEASES.M : RELEASES.R;
 
         const lines = ofRepair.out.split('\n');
-        const start = lines.indexOf(`  broken at ${snippet}, part ${part}: the release ${newest} on baseline 1.0.0`);
-        expect(start, ofRepair.out).toBeGreaterThan(0);
-        expect(lines.slice(start + 1).filter(line => /^\S/.test(line)).slice(0, 4).map(line => line.replace(/ {2,}/g, '  '))).toEqual([
-            expect.stringMatching(/^broken {2}migrated: \d+ snippets?, \d+ parts? {2}ok$/), expect.stringMatching(/^broken {2}test data: .* {2}ok$/),
-            'broken  compared: A = B  ok', 'broken  run again: nothing left to do  ok',
-        ]);
+        // M7.28-AC-01: a part of several steps is played broken at each of its steps, and every one of them is repaired.
+        const starts = lines.flatMap((line, index) => (line.startsWith(`  broken at ${snippet}, part ${part}`) && line.endsWith(`: the release ${newest} on baseline 1.0.0`) ? [index] : []));
+        expect(starts.length, ofRepair.out).toBeGreaterThan(0);
+        const steps = starts.map(start => /, step (\d+) of (\d+): /.exec(lines[start])?.slice(1).join('/') ?? '1/1');
+        expect(steps).toEqual(steps.map((_, index) => `${index + 1}/${steps.length}`));
+        for (const start of starts) {
+            expect(lines.slice(start + 1).filter(line => /^\S/.test(line)).slice(0, 4).map(line => line.replace(/ {2,}/g, '  ')), lines[start]).toEqual([
+                expect.stringMatching(/^broken {2}migrated: \d+ snippets?, \d+ parts? {2}ok$/), expect.stringMatching(/^broken {2}test data: .* {2}ok$/),
+                'broken  compared: A = B  ok', 'broken  run again: nothing left to do  ok',
+            ]);
+        }
     });
 
     test.runIf(scenario.repairKind === 'next-release')('has no repair, so its proof makes no upgrade of a broken database', async () => {

@@ -1,0 +1,110 @@
+about: A foreign key that names the wrong table, added in two steps, and one installation has a row that the wrong table does not have. The repair edits the part.
+kind: foreign-key
+place: without-phases
+repair-kind: edited
+ha: false
+
+mistake:
+  write:
+    migrations/20261201-0900-book-last-review.migql.yaml: |
+      migration: 20261201-0900-book-last-review
+      uid: 01JM0000000000000000000080
+      doc: A book knows its newest review.
+
+      parts:
+        - add-last-review:
+            do: alter table book add column last_review bigint
+        - fill-last-review:
+            do: update book set last_review = (select max(r.id) from review r where r.book_id = book.id)
+        - last-review-fk:
+            constraint-add-foreign-key:
+              table: book
+              name: fk_book_last_review
+              columns: [last_review]
+              references: book
+
+      testdata:
+        - table: book
+          fill: all
+        - table: book
+          fill: required
+  change:
+    - file: schema/101-generated.sql
+      from: "  language    varchar(2),\n"
+      to: "  language    varchar(2),\n  last_review bigint,\n"
+    - file: schema/101-generated.sql
+      from: "  constraint fk_review_customer foreign key (customer_id) references customer\n);\n"
+      to: "  constraint fk_review_customer foreign key (customer_id) references customer\n);\n\nalter table book add constraint fk_book_last_review foreign key (last_review) references book;\n"
+  fails: { snippet: 20261201-0900-book-last-review, part: last-review-fk, message: violates foreign key constraint }
+
+rows:
+  - insert into customer (id, name, created_at, loyalty_level) values (900010, 'Rita Reader', current_timestamp, 'BRONZE')
+  - insert into book (id, title, author, price_cents, stock) values (900011, 'The reviewed book', 'Ann Author', 990, 3)
+  - insert into review (id, book_id, customer_id, stars, created_at) values (900012, 900011, 900010, 5, current_timestamp)
+
+by-hand:
+  - update book set last_review = null
+
+repair:
+  write:
+    migrations/20261201-0900-book-last-review.migql.yaml: |
+      migration: 20261201-0900-book-last-review
+      uid: 01JM0000000000000000000080
+      doc: A book knows its newest review.
+      changed: The foreign key named the table of the books, not that of the reviews. A book with a review stopped its validation.
+
+      parts:
+        - add-last-review:
+            do: alter table book add column last_review bigint
+        - fill-last-review:
+            do: update book set last_review = (select max(r.id) from review r where r.book_id = book.id)
+        - last-review-fk:
+            constraint-add-foreign-key:
+              table: book
+              name: fk_book_last_review
+              columns: [last_review]
+              references: review
+        - last-review-fk-where-it-was-wrong:
+            doc: Where the part before ran to its end with the wrong table, the foreign key is made again, and the column is filled again.
+            native:
+              postgresql: |
+                do $$
+                begin
+                  if exists (select 1 from pg_constraint c where c.conrelid = 'book'::regclass and c.conname = 'fk_book_last_review' and c.confrelid = 'book'::regclass) then
+                    alter table book drop constraint fk_book_last_review;
+                    update book set last_review = (select max(r.id) from review r where r.book_id = book.id);
+                    alter table book add constraint fk_book_last_review foreign key (last_review) references review;
+                  end if;
+                end
+                $$
+
+      testdata:
+        - table: book
+          fill: all
+        - table: book
+          fill: required
+  change:
+    - file: schema/101-generated.sql
+      from: "alter table book add constraint fk_book_last_review foreign key (last_review) references book;\n"
+      to: "alter table book add constraint fk_book_last_review foreign key (last_review) references review;\n"
+
+installations:
+  never-there:
+    rows:
+      - { query: "select confrelid::regclass::text from pg_constraint where conname = 'fk_book_last_review'", gives: [["review"]] }
+  lucky:
+    rows:
+      - { query: "select confrelid::regclass::text from pg_constraint where conname = 'fk_book_last_review'", gives: [["review"]] }
+  broken:
+    says:
+      - "last-review-fk: starts again at its first step"
+    rows:
+      - { query: "select last_review::text from book where id = 900011", gives: [["900012"]] }
+      - { query: "select confrelid::regclass::text || ' ' || convalidated::text from pg_constraint where conname = 'fk_book_last_review'", gives: [["review true"]] }
+  repaired-by-hand:
+    rows:
+      - { query: "select last_review::text from book where id = 900011", gives: [["900012"]] }
+      - { query: "select confrelid::regclass::text from pg_constraint where conname = 'fk_book_last_review'", gives: [["review"]] }
+  skips:
+    rows:
+      - { query: "select last_review::text from book where id = 900011", gives: [["900012"]] }

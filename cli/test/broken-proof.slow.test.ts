@@ -286,3 +286,62 @@ describe('mig test without a broken installation to prove', () => {
             + `as the release files have it. ${SHARE}, part halve failed: division by zero\n`);
     });
 });
+
+// M7.28-AC-01
+describe('mig test and a released part of several steps that the working tree changed', () => {
+    const RULE = '20260518-1000-order-total';
+    const RULE_UID = '01JG0000000000000000000003';
+    const withRule = (...more: string[]) => `create table orders (\n  id bigint primary key,\n  total integer not null,\n  note varchar(200)${more.map(each => `,\n  ${each}`).join('')}\n);\n`;
+    const constraint = (name: string, condition: string) => `constraint ${name} check (${condition})`;
+    /** A rule for the total of an order, added without a look at the rows and validated in a second step. */
+    const rule = (name: string, condition: string, ...more: string[]) => [`migration: ${RULE}`, `uid: ${RULE_UID}`, ...more, 'parts:', '  - rule:', '      constraint-add-check:', '        table: orders',
+        `        name: ${name}`, `        check: ${condition}`, ''].join('\n');
+
+    /** The release 1.1.0 shipped the rule as `released` has it; the working tree holds it as `repaired`, with the constraint that `schema/` has now. */
+    async function project(released: [string, string], repaired: [string, string]): Promise<string> {
+        // The folder of the snippets is there before the first snippet: a project without one has an empty folder.
+        const folder = folderWith({ 'migace.yaml': '', [TABLES]: withRule(), 'migrations/.keep': '' });
+        const done = async (...args: string[]) => expect(await run(args, folder), args.join(' ')).toMatchObject({ code: 0 });
+        await done('baseline', '1.0.0', '--no-llm');
+        await done('release', '1.0.0');
+        write(folder, TABLES, withRule(constraint(...released)));
+        write(folder, file(RULE), rule(...released));
+        await done('release', '1.1.0');
+        write(folder, TABLES, withRule(constraint(...repaired)));
+        write(folder, file(RULE), rule(...repaired, 'changed: An order may have the total 0'));
+        return folder;
+    }
+    const at = (step: number) => `broken at ${RULE}, part rule, step ${step} of 2: the release 1.1.0 on baseline 1.0.0`;
+
+    test('makes one more upgrade for each step: the steps before it done with the text of the release, and this one failed', async () => {
+        const folder = await project(['ck_orders_total', 'total > 0'], ['ck_orders_total', 'total >= 0']);
+
+        const { code, stdout, stderr } = await run(['test'], folder);
+
+        expect(stderr).toBe('');
+        expect(broken(stdout)).toEqual([
+            ok(at(1)), ok('migrated: 1 snippet, 1 part'), ok('test data: no rows'), ok('compared: A = B'), ok('run again: nothing left to do'),
+            // The first step of the release is done there: its constraint stands, not validated. The repair starts again over it.
+            ok(at(2)), ok('migrated: 1 snippet, 1 part'), ok('test data: no rows'), ok('compared: A = B'), ok('run again: nothing left to do'),
+        ]);
+        // An edit reaches no database on which the part ran to its end: there the rule of the release stays, and the proof
+        // says that too, in the upgrade from the release. That is another upgrade than those of a broken installation.
+        expect(steps(stdout)).toContain(`${'at 1.1.0'.padEnd(10)} ${'compared: 1 difference'.padEnd(48)} FAILED`);
+        expect(steps(stdout).at(-1)).toBe('Not proven: the upgrade from the release 1.1.0 failed.');
+        expect(code).toBe(1);
+    });
+
+    test('a repair that gives the thing of the first step another name leaves the old one behind: the upgrade of the installation that is broken at the second step fails, and names it', async () => {
+        const folder = await project(['ck_orders_total', 'total > 0'], ['ck_orders_total_not_negative', 'total >= 0']);
+
+        const { stdout } = await run(['test'], folder);
+
+        expect(broken(stdout)).toEqual([
+            ok(at(1)), ok('migrated: 1 snippet, 1 part'), ok('test data: no rows'), ok('compared: A = B'), ok('run again: nothing left to do'),
+            ok(at(2)), ok('migrated: 1 snippet, 1 part'), ok('test data: no rows'), failed('compared: 1 difference'),
+        ]);
+        // What the first step of the release left stands in the way, and the proof names it.
+        expect(stdout).toContain(`    expected: schema/; actual: a database that is broken at ${RULE}, part rule, step 2 of 2, after the migration\n    unexpected  check constraint orders.ck_orders_total\n`);
+        expect(steps(stdout).at(-1)).toBe(`Not proven: the upgrade from the release 1.1.0 failed, and the upgrade of a database that is broken at ${RULE}, part rule, step 2 of 2 failed.`);
+    });
+});

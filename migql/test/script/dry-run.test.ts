@@ -18,6 +18,8 @@ const scriptWith = async (snippets: Record<string, string[]>, options: CompileOp
 /** A dry run in the schema of the test. The helper checks that the session is afterwards as it was before, as after every run. */
 const dry = (script: string, more: Record<string, string> = {}) => run(script, { schema: schema(), ...more, dry_run: 'yes' });
 const FIRST_LINE = 'A dry run: it says what a run of this script would do here, and changes nothing.';
+const NOTHING_LEFT = 'Dry run: nothing is left to run. Nothing was changed.';
+const OBJECTS_LEFT = 'Dry run: no part would run. The views, functions, procedures and triggers above would change, and the fingerprint of this script would be stored. Nothing was changed.';
 
 /** Everything a run could change: the tables of the ledger, row for row, and what the catalog has of the schema. */
 const everything = async () => ({
@@ -174,12 +176,15 @@ describe('A dry run of a script', () => {
         expect(await rows("select state from mig_part_run where part = 'fill'")).toEqual([{ state: 'started' }]);
     });
 
-    test('finds a part that ran under a former name, and says when nothing is left', async () => {
+    // M7.28-AC-03: nothing is left only for the script whose fingerprint the database holds.
+    test('finds a part that ran under a former name; nothing is left to run for the script that ran, and for another script whose parts are all done the fingerprint is left to store', async () => {
         await bookshop(...TABLES);
         await run(await scriptWith(FIRST));
         const renamed = { '20260301-0900-r': ['parts:', '  - add-r:', '      former-names: [p]', '      do: alter table t_a add column r integer'] };
 
-        expect(await dry(await scriptWith(renamed))).toEqual([FIRST_LINE, '20260301-0900-r, part add-r: already done', 'Dry run: nothing is left to run. Nothing was changed.']);
+        expect(await dry(await scriptWith(FIRST))).toEqual([FIRST_LINE, '20260301-0900-r, part p: already done', NOTHING_LEFT]);
+        expect(await dry(await scriptWith(renamed))).toEqual([FIRST_LINE, '20260301-0900-r, part add-r: already done',
+            'Dry run: no part would run, and no view, function, procedure or trigger would change. A run would store the fingerprint of this script, which this database does not hold. Nothing was changed.']);
     });
 
     // M7.21-AC-28: what a dry run cannot know.
@@ -219,8 +224,9 @@ describe('A dry run of a script', () => {
 
         const said = await dry(await withViews('total * 2 as total'));
 
+        // M7.28-AC-03: a run whose only work is an object has work left.
         expect(said).toEqual([FIRST_LINE, 'view v_totals: would be replaced', 'Views, functions, procedures and triggers: 0 would be created, 1 replaced, 0 dropped, 1 left alone.',
-            'Dry run: nothing is left to run. Nothing was changed.']);
+            OBJECTS_LEFT]);
         expect(await definition()).toEqual(was);
         expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 1 }]);
 
@@ -228,8 +234,53 @@ describe('A dry run of a script', () => {
         const other = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: alter table orders add column note varchar(10)'] },
             { schemaFolder: folderWith({ '10-tables.sql': tables, '20-objects.sql': 'create view v_totals as select id, total from orders;\ncreate view v_new as select total from orders;\n' }) });
         expect(await dry(other)).toEqual([FIRST_LINE, 'view v_new: would be created', 'view v_ids: would be dropped',
-            'Views, functions, procedures and triggers: 1 would be created, 0 replaced, 1 dropped, 1 left alone.', 'Dry run: nothing is left to run. Nothing was changed.']);
+            'Views, functions, procedures and triggers: 1 would be created, 0 replaced, 1 dropped, 1 left alone.', OBJECTS_LEFT]);
         expect(await rows(`select viewname from pg_views where schemaname = '${schema()}' order by 1`)).toEqual([{ viewname: 'v_ids' }, { viewname: 'v_totals' }]);
+    });
+});
+
+// M7.28-AC-03: the play of the tester
+describe('A dry run after a run that was stopped behind its last part', () => {
+    test('names the view of schema/ that the run did not get to, says that work is left, and the next run does it', async () => {
+        await bare();
+        const tables = 'create table orders (id bigint primary key, total integer, note varchar(10));\n';
+        const part = { '20260302-0900-a': ['parts:', '  - p:', '      do: alter table orders add column note varchar(10)'] };
+        await run(await scriptWith(part, { schemaFolder: folderWith({ '10-tables.sql': tables, '20-objects.sql': 'create view v_totals as select id, total from orders;\n' }) }));
+        const next = await scriptWith({ ...part, '20260303-0900-b': ['parts:', '  - q:', '      do: alter table orders add column seen integer'] },
+            { schemaFolder: folderWith({ '10-tables.sql': tables.replace('note varchar(10)', 'note varchar(10), seen integer'),
+                '20-objects.sql': 'create view v_totals as select id, total from orders;\ncreate view v_seen as select id, seen from orders;\n' }) });
+        // The session of the run ends behind the last part, before the first object of schema/.
+        await interrupted(upTo(next, 'select pg_temp.migace_object('));
+        expect(await rows("select part, state from mig_part_run where part = 'q'")).toEqual([{ part: 'q', state: 'done' }]);
+
+        const said = await dry(next);
+
+        expect(said).toEqual([FIRST_LINE, '20260303-0900-b, part q: already done', 'view v_seen: would be created',
+            'Views, functions, procedures and triggers: 1 would be created, 0 replaced, 0 dropped, 1 left alone.', OBJECTS_LEFT]);
+        expect(await run(next, { schema: schema() })).toContain('view v_seen: created');
+        expect((await dry(next)).at(-1)).toBe(NOTHING_LEFT);
+
+        // A view that somebody dropped is work for the script that the database holds: the fingerprint is stored already.
+        await exec('drop view v_seen');
+        expect((await dry(next)).slice(-2)).toEqual(['Views, functions, procedures and triggers: 1 would be created, 0 replaced, 0 dropped, 1 left alone.',
+            'Dry run: no part would run. The views, functions, procedures and triggers above would change. Nothing was changed.']);
+    });
+});
+
+// M7.28-AC-03
+describe('A dry run of a script with phases whose parts are all done', () => {
+    const tables = 'create table orders (id bigint primary key, total integer);\n';
+    const withView = (total: string, options: CompileOptions = {}) => scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: alter table orders add column note varchar(10)'] },
+        { ha: true, ...options, schemaFolder: folderWith({ '10-tables.sql': tables, '20-objects.sql': `create view v_totals as select id, ${total} from orders;\n` }) });
+
+    test('says that nothing is left only on a database that is finished at the script; a view that would change, and the fingerprint, are work that is left', async () => {
+        await bare();
+        const first = await withView('total');
+        await run(first);
+
+        expect((await dry(first)).at(-1)).toBe(NOTHING_LEFT);
+        expect((await dry(await withView('total * 2 as total', { compatible: [fingerprintOf(first)!] }))).slice(-2)).toEqual([
+            'Views, functions, procedures and triggers: 0 would be created, 1 replaced, 0 dropped, 0 left alone.', OBJECTS_LEFT]);
     });
 });
 

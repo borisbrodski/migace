@@ -324,19 +324,20 @@ class StartMigrationTest {
     // M7.31-AC-03
     @Test
     void anOlderBuildOnADatabaseThatHasBeenFurtherThrowsWithTheMessageOfItsScriptAndTheApplicationDoesNotStart() {
-        ScriptedDatabase database = answering(ANY, ANY, row(MigAceCheckTest.OTHER), further(), ANY, rows("fingerprint", MigAceCheckTest.OTHER, "run", "done"));
+        // Behind the refusal: the statement that tells the script the error, the last statement of the script, and the check.
+        ScriptedDatabase database = answering(ANY, ANY, row(MigAceCheckTest.OTHER), further(), ANY, ANY, rows("fingerprint", MigAceCheckTest.OTHER, "run", "done"));
 
         MigrationFailedException failure = assertThrows(MigrationFailedException.class, () -> MigAce.forSchema(database.connection(), "shop").migrateIfRequired());
 
         assertEquals(FURTHER, failure.getMessage());
         assertTrue(failure.databaseHasBeenFurther());
-        assertEquals(Arrays.asList("select 1", "select 'cleaned up'", SELECT), database.sent.subList(3, database.sent.size()));
+        assertEquals(Arrays.asList("select 1", "select 'cleaned up'", SELECT), Arrays.asList(database.sent.get(3), database.sent.get(5), database.sent.get(6)));
     }
 
     // M7.31-AC-03, M7.31-AC-04: a rolling upgrade before finish, in which the older version is meant to run
     @Test
     void whereTheDatabaseHasBeenFurtherAndThisBuildStillWorksOnItTheStartChecksAndDoesNotMigrateAndSaysSo() {
-        ScriptedDatabase database = answering(ANY, ANY, row(MigAceCheckTest.OTHER), further(), ANY, rows("fingerprint", BUILT, "phase", "started " + MigAceCheckTest.OTHER));
+        ScriptedDatabase database = answering(ANY, ANY, row(MigAceCheckTest.OTHER), further(), ANY, ANY, rows("fingerprint", BUILT, "phase", "started " + MigAceCheckTest.OTHER));
         List<String> said = new ArrayList<>();
 
         MigAce.forSchema(database.connection(), "shop").onNotice(said::add).migrateIfRequired();

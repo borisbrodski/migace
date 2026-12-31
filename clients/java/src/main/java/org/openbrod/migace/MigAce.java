@@ -194,6 +194,7 @@ public final class MigAce {
                 } catch (MigrationFailedException e) {
                     first = e;
                 }
+                tellTheError(connection, first, !parts.always.isEmpty());
                 // The statements after "-- @migace finally" are sent in any case. An error among them never hides the first one.
                 MigrationFailedException later = act(connection, parts.always, variables, true);
                 if (first == null) {
@@ -210,6 +211,28 @@ public final class MigAce {
         } catch (SQLException e) {
             throw new MigrationFailedException(e.getMessage(), e.getSQLState(), false, e);
         }
+    }
+
+    /**
+     * Before the statements behind "-- @migace finally", the script learns what failed: the code of the database and
+     * its message, without the label. A statement outside a transaction fails where the script can record nothing,
+     * and its last statements record it then. An error that the runner made itself has no code and is not told. The
+     * statement may fail too, as on a session that is lost: the statements behind it say what is left to say.
+     */
+    private void tellTheError(Connection connection, MigrationFailedException error, boolean hasLastStatements) {
+        if (error == null || error.getSqlState() == null || !hasLastStatements) {
+            return;
+        }
+        String message = error.getCause() instanceof SQLException ? messageOfTheServer((SQLException) error.getCause()) : error.getMessage();
+        try {
+            send(connection, "select set_config('migace.error_code', " + text(error.getSqlState()) + ", false), set_config('migace.error_message', " + text(message) + ", false)", null);
+        } catch (MigrationFailedException nothingMoreCanBeTold) {
+            // The statements behind this one meet the same session.
+        }
+    }
+
+    private static String text(String value) {
+        return "'" + value.replace("'", "''") + "'";
     }
 
     /**

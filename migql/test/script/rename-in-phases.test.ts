@@ -655,3 +655,45 @@ describe('The plain rename of a column, where no older version runs, with a desc
         expect(await indexes()).toContain('ix_new: UNIQUE btree (email DESC, note)');
     });
 });
+
+// M7.28-AC-01
+describe('A rename that was repaired after it stopped half-way', () => {
+    /** The rename with a check of the new column that the description names. */
+    const withCheck = (condition: string) => ({ ...BEFORE, '20260302-0900-a': [...RENAME['20260302-0900-a'], '      new-column:',
+        "        - alter table shop_customer add column email varchar(100) not null default 'none'",
+        '        - alter table shop_customer add constraint uq_shop_customer_mail unique (email)',
+        `        - alter table shop_customer add constraint ck_mail check (${condition})`] });
+
+    test('in two phases: the column, the trigger and what the text of before built on the new column go, and the text of the script builds its own', async () => {
+        await finishedBefore();
+        // The check of the description does not hold for the rows: the rename stops at its copy, with the new column, the trigger and the check in place.
+        const { error } = await runFailing(await upgrade(withCheck("email like '%@example.com'")), phase('start'));
+        expect(error).toContain('check constraint');
+        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger mig_sync_shop_customer_mail']);
+
+        // The upgrade failed, so its repair runs with the application stopped: all of it in one run.
+        const notices = await run(await upgrade(withCheck("email like '%@example.org'")), { schema: schema() });
+
+        expect(notices.filter(notice => /starts again/.test(notice))).toEqual([expect.stringMatching(
+            /^20260302-0900-a, part rename: starts again at its first step: it stopped before its end in another version than this script has/)]);
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await rows('select count(*)::integer as customers, count(email)::integer as with_mail from shop_customer')).toEqual([{ customers: 300, with_mail: 300 }]);
+        expect(await columns()).toEqual(['id not null', 'note', 'r', "email not null default 'none'::character varying"]);
+        expect(await constraints()).toEqual(["ck_mail: CHECK (((email)::text ~~ '%@example.org'::text))", 'shop_customer_pkey: PRIMARY KEY (id)', 'uq_shop_customer_mail: UNIQUE (email)']);
+        expect(await ownObjects()).toEqual([]);
+    });
+
+    test('as the one statement of PostgreSQL: the column has its old name again before the text of the script renames it', async () => {
+        await empty(...TABLES);
+        await run(await scriptWith(BEFORE));
+        const { error } = await runFailing(await scriptWith(withCheck("email like '%@example.com'")));
+        expect(error).toContain('check constraint');
+        expect((await columns()).map(each => each.split(' ')[0])).toEqual(['id', 'email', 'note', 'r']);
+
+        const notices = await run(await scriptWith(withCheck("email like '%@example.org'")));
+
+        expect(notices.filter(notice => /starts again/.test(notice))).toEqual([expect.stringMatching(/^20260302-0900-a, part rename: starts again at its first step/)]);
+        expect((await columns()).map(each => each.split(' ')[0])).toEqual(['id', 'email', 'note', 'r']);
+        expect((await constraints()).filter(each => each.startsWith('ck_mail'))).toEqual(["ck_mail: CHECK (((email)::text ~~ '%@example.org'::text))"]);
+    });
+});

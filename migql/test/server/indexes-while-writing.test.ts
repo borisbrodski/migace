@@ -252,3 +252,73 @@ describe('An index of a rename whose build is broken in the middle', () => {
         expect(await rows(database, 'select count(*)::integer as differing from shop_book where name is distinct from title')).toEqual([{ differing: 0 }]);
     });
 });
+
+// M7.28-AC-02: the play of the tester. A report of twenty seconds on another table was enough to end the build at the limit of one wait.
+describe('An index that is built while a report reads another table', () => {
+    const sleep = (milliseconds: number) => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+    /** A report: a transaction that looks at the database as it was when it began, has read a table of its own, and stays open. */
+    async function report(database: string): Promise<{ pid: number, end: () => Promise<void> }> {
+        const client = await connect(database);
+        await client.query("set application_name = 'the report'");
+        await client.query('create table if not exists a_table_of_the_report (id integer)');
+        await client.query('begin transaction isolation level repeatable read');
+        await client.query('select count(*) from a_table_of_the_report');
+        const [{ pid }] = (await client.query('select pg_backend_pid() as pid')).rows;
+        return {
+            pid,
+            end: async () => {
+                await client.query('commit');
+                await client.end();
+            },
+        };
+    }
+    const tries = (database: string) => rows(database, "select state, error_code, error_message from mig_part_run where part = 'index' order by id");
+    const validIndexes = async (database: string) => (await rows(database, "select i.indisvalid from pg_index i join pg_class c on c.oid = i.indexrelid where c.relname = 'ix_shop_book_note'")).map(row => row.indisvalid);
+
+    test('waits for the report for as long as it takes, says before the wait whom it waits for, and is built when the report has ended', async () => {
+        const { database, upgrade } = await shopWith(1000, INDEX);
+        const reader = await report(database);
+        // A session of the application that has no transaction open holds nothing up, and is not named.
+        const idle = await connect(database);
+        await idle.query('select 1');
+        const notices: string[] = [];
+
+        // The limit of one wait is a second, and the report stays open for three: before, the build ended at that limit.
+        const running = run(database, upgrade, { phase: 'start', lock_timeout: '1s' }, notices);
+        while ((await tries(database)).length === 0) {
+            await sleep(100);
+        }
+        await sleep(3000);
+        expect((await tries(database)).map(row => row.state)).toEqual(['started']);
+        await reader.end();
+        await running;
+
+        expect(notices.filter(notice => notice.includes('waits for every transaction'))).toEqual([expect.stringMatching(new RegExp(
+            '^20260302-0900-a, part index: this statement runs outside a transaction and waits for every transaction of this database that began before it, also for one that never touches the table\\. '
+            + `Open now: process ${reader.pid}, user \\S+, application the report, since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d UTC\\. It waits without a limit\\.$`))]);
+        expect((await tries(database)).map(row => row.state)).toEqual(['done']);
+        expect(await validIndexes(database)).toEqual([true]);
+        expect(await rows(database, "select message from mig_log where event = 'waits for'")).toEqual([{ message: expect.stringContaining(`process ${reader.pid}, `) }]);
+    });
+
+    test('with a limit of tries it gives up after the time of all of them: the run is not failed, the try names the report, no index is left behind, and the next run builds it', async () => {
+        const { database, upgrade } = await shopWith(1000, INDEX);
+        const reader = await report(database);
+
+        const refused = await run(database, upgrade, { phase: 'start', lock_attempts: '2', lock_timeout: '1s', lock_pause: '0s' }).then(() => 'no failure', error => (error as Error).message);
+
+        expect(refused).toMatch(/^20260302-0900-a, part index: canceling statement due to lock timeout/);
+        expect(await tries(database)).toEqual([{ state: 'failed', error_code: '55P03', error_message: expect.stringMatching(new RegExp(
+            '^no lock within 2s\\. The statement waited for a lock, or for a transaction of this database that began before it\\. '
+            + `Open now: process ${reader.pid}, user \\S+, application the report, since .* UTC\\. Nothing is wrong with the database: start the same run again\\.$`)) }]);
+        expect(await rows(database, 'select outcome from mig_run order by id desc limit 1')).toEqual([{ outcome: 'gave up at a lock' }]);
+        expect(await rows(database, "select value from mig_meta where key = 'phase-run'")).toEqual([{ value: 'no lock: 20260302-0900-a, part index' }]);
+        expect(await validIndexes(database)).toEqual([]);
+
+        await reader.end();
+        await run(database, upgrade, { phase: 'start' });
+        expect(await validIndexes(database)).toEqual([true]);
+        expect((await tries(database)).map(row => row.state)).toEqual(['failed', 'done']);
+    });
+});

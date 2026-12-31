@@ -8,6 +8,7 @@
         "message": "division by zero"
       }
     },
+    {},
     {
       "error": {
         "code": "42883",
@@ -19,6 +20,7 @@
     "outcome": "failure",
     "sent": [
       "select 1 / 0",
+      "select set_config('migace.error_code', '22012', false), set_config('migace.error_message', 'division by zero', false)",
       "select broken()",
       "select 3"
     ],

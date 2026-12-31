@@ -174,13 +174,15 @@ class MigAceTest {
 
         MigrationFailedException failure = assertThrows(MigrationFailedException.class, () -> MigAce.script(withFinally).exec(pool));
         assertEquals("function broken() does not exist", failure.getMessage());
-        assertEquals(Arrays.asList("select broken()", "select 'clean up'"), database.sent);
+        // M7.28-AC-02: before the last statements the script is told what failed.
+        String told = "select set_config('migace.error_code', '42883', false), set_config('migace.error_message', 'function broken() does not exist', false)";
+        assertEquals(Arrays.asList("select broken()", told, "select 'clean up'"), database.sent);
         assertEquals("close", database.log.get(database.log.size() - 1));
 
         database.closed = false;
         MigAce.script(withFinally).exec(pool);
 
-        assertEquals(Arrays.asList("select broken()", "select 'clean up'", "select broken()", "select 2", "select 'clean up'"), database.sent);
+        assertEquals(Arrays.asList("select broken()", told, "select 'clean up'", "select broken()", "select 2", "select 'clean up'"), database.sent);
         assertTrue(database.closed);
     }
 
@@ -188,7 +190,8 @@ class MigAceTest {
     void anErrorAfterTheFirstOneIsKeptWithItAsSuppressed() {
         String script = "-- @migace script format=3\nselect 1 / 0\n;\n-- @migace finally\nselect broken()\n;\n";
         ScriptedDatabase database = new ScriptedDatabase();
-        for (String message : new String[] {"division by zero", "function broken() does not exist"}) {
+        for (String message : new String[] {"division by zero", null, "function broken() does not exist"}) {
+            // The second statement tells the script the first error, and is answered without one.
             ScriptedDatabase.Answer failing = new ScriptedDatabase.Answer();
             failing.errorMessage = message;
             failing.errorCode = "P0001";

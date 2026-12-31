@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:f1aba65047bd1aeb54e075fdacdc98f370efefb476df5122c2627ce84c14d5d4
+-- @migace fingerprint s1:7014e6276b78c2679e99d3ea6397b248793ee198295a3cdc747affecf898cbe1
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -107,7 +107,8 @@ select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', 
     where trim(name) <> ''), false)
 ;
 select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.further', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
-    set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
+    set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.cleanup', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
+    set_config('migace.error_code', '', false), set_config('migace.error_message', '', false),
     set_config('migace.dry_stop', '', false), set_config('migace.dry_changed', '', false), set_config('migace.dry_said', '', false),
     set_config('migace.dry_start', '0', false), set_config('migace.dry_finish', '0', false),
     set_config('migace.dry_created', '0', false), set_config('migace.dry_replaced', '0', false), set_config('migace.dry_dropped', '0', false)
@@ -579,9 +580,13 @@ $migace_in_schema$
 ;
 do $migace_in_schema$
 begin
-    execute replace($migace_body$create or replace function pg_temp.migace_begin(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_when text[], p_when_text text[], p_before text[], p_before_text text[], p_cleanup text, p_former text[], p_doc text) returns boolean language plpgsql as $migace$
+    execute replace($migace_body$create or replace function pg_temp.migace_begin(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_when text[], p_when_text text[], p_before text[], p_before_text text[], p_cleanup text, p_former text[], p_doc text, p_undo text[] default null,
+    p_outside boolean default false) returns boolean language plpgsql as $migace$
 declare
     v_done text;
+    v_other bigint;
+    v_portions boolean := false;
+    v_undone integer;
     v_untrue integer;
     v_abandoned integer;
     v_started timestamptz := clock_timestamp();
@@ -615,7 +620,7 @@ begin
     -- A part whose last step is done is done, whatever number that step had: a part that was edited after it ran, such
     -- as a rename that got the description of its new column later, may have more steps than it had, or fewer.
     select r.checksum into v_done from @migace_schema@.mig_part_run r
-    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and (r.step = p_step or r.step = r.steps) and r.state = 'done' order by r.id desc limit 1;
+    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = r.steps and r.state = 'done' order by r.id desc limit 1;
     if found then
         if p_step = p_steps and v_done <> p_checksum then
             raise notice '%, part %: already done, in another version than this script has (ran %, now %)%', p_snippet, p_part, v_done, p_checksum,
@@ -625,6 +630,15 @@ begin
         end if;
         return false;
     end if;
+    -- A part that stopped before its end, and whose text was changed since: what a step of the other text did counts
+    -- for nothing, because the same step of this text may do another thing. The part starts again at its first step,
+    -- behind the last try that the other text made. Not so an install: there a step is a statement of a file of
+    -- schema/, each with a checksum of its own, and an install goes on at the statement that failed.
+    select max(r.id) into v_other from @migace_schema@.mig_part_run r
+    where p_uid <> '@install' and r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.checksum <> p_checksum and r.state in ('done', 'failed', 'started', 'abandoned', 'no lock');
+    if exists (select 1 from @migace_schema@.mig_part_run r where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)) then
+        return false;
+    end if;
     if current_setting('migace.skip') = p_uid || '/' || p_part then
         return false;
     end if;
@@ -632,6 +646,12 @@ begin
     if current_setting('migace.dry') = 'yes' then
         perform pg_temp.migace_would_run(p_uid, p_snippet, p_part, p_step, p_former, p_when, p_when_text);
         return false;
+    end if;
+    -- The portions that another text of the part made: the text of the script starts at the first row.
+    if p_step = 1 and v_other is not null and not exists (select 1 from @migace_schema@.mig_part_run r
+            where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.id > v_other and r.state in ('done', 'failed', 'started', 'abandoned', 'no lock')) then
+        delete from @migace_schema@.mig_batch b where b.snippet_uid = p_uid and b.part = any(array[p_part] || p_former) and b.portions > 0;
+        v_portions := found;
     end if;
     -- The conditions are decided before the first step only. A part that has started has to end, and so has a batch:
     -- its portions have changed what the conditions look at.
@@ -662,16 +682,68 @@ begin
     get diagnostics v_abandoned = row_count;
     if v_abandoned > 0 then
         perform pg_temp.migace_log('abandoned', p_snippet, p_part, p_step, format('%s earlier try did not end', v_abandoned));
-        if p_cleanup is not null then
-            execute p_cleanup;
-        end if;
+    end if;
+    -- Before a statement outside a transaction is tried again, what the try before left goes: a try that did not end,
+    -- and one that failed, where what it left could not go at once, because another session held the table.
+    if p_cleanup is not null and exists (select 1 from @migace_schema@.mig_part_run r
+            where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state in ('abandoned', 'failed')) then
+        execute p_cleanup;
+    end if;
+    -- The part starts again with another text than it had. What the steps of the other text did is undone first, the
+    -- last step first: a constraint goes before the index that it took, a trigger before its function. A step is
+    -- undone by what the step of that number says in this script, which names the same things where a repair kept the names.
+    select max(r.step) into v_undone from @migace_schema@.mig_part_run r
+    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.state = 'done' and r.id <= v_other;
+    if p_step = 1 and (v_portions or v_undone is not null) then
+        select format('ran %s, now %s', r.checksum, p_checksum) into v_message from @migace_schema@.mig_part_run r where r.id = v_other;
+        perform pg_temp.migace_log('starts again', p_snippet, p_part, p_step, v_message);
+        raise notice '%, part %: starts again at its first step: it stopped before its end in another version than this script has (%)', p_snippet, p_part, v_message;
+        begin
+            for v_index in reverse least(coalesce(v_undone, 0), coalesce(cardinality(p_undo), 0)) .. 1 loop
+                if p_undo[v_index] is not null then
+                    execute p_undo[v_index];
+                end if;
+            end loop;
+        exception when others then
+            get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
+            perform pg_temp.migace_fail(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_code,
+                'what the text of before left cannot be taken away: ' || v_message, v_detail, v_context);
+            return false;
+        end;
     end if;
     perform pg_temp.migace_start_try(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql);
+    if p_outside then
+        perform pg_temp.migace_outside_begin(p_snippet, p_part, p_step, p_cleanup);
+    end if;
     return true;
 end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
+;
+create or replace function pg_temp.migace_outside_begin(p_snippet text, p_part text, p_step integer, p_cleanup text) returns void language plpgsql as $migace$
+declare
+    v_attempts integer := pg_temp.migace_setting('lock_attempts', '0')::integer;
+    v_patience interval := v_attempts * pg_temp.migace_setting('lock_timeout', '5s')::interval
+        + greatest(v_attempts - 1, 0) * pg_temp.migace_setting('lock_pause', '5s')::interval;
+    v_older text := pg_temp.migace_older();
+begin
+    perform set_config('migace.cleanup', coalesce(p_cleanup, ''), false),
+        set_config('lock_timeout', case when v_attempts = 0 then '0' else (extract(epoch from v_patience) * 1000)::bigint || 'ms' end, false);
+    if v_older is not null then
+        perform pg_temp.migace_log('waits for', p_snippet, p_part, p_step, v_older);
+        raise notice '%, part %: this statement runs outside a transaction and waits for every transaction of this database that began before it, also for one that never touches the table. Open now: %. It waits %.',
+            p_snippet, p_part, v_older, case when v_attempts = 0 then 'without a limit' else 'for at most ' || current_setting('lock_timeout') end;
+    end if;
+end
+$migace$
+;
+create or replace function pg_temp.migace_older() returns text language sql as $migace$
+    select string_agg(format('process %s, user %s, application %s, since %s', a.pid, coalesce(a.usename::text, 'unknown'), coalesce(nullif(a.application_name, ''), 'unknown'),
+        coalesce(to_char(a.xact_start at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS "UTC"'), 'unknown')), '; ' order by a.xact_start, a.pid)
+    from pg_stat_activity a
+    where a.datname = current_database() and a.pid <> pg_backend_pid() and (a.backend_xmin is not null or a.backend_xid is not null)
+$migace$
 ;
 create or replace function pg_temp.migace_setting(p_name text, p_default text) returns text language plpgsql as $migace$
 begin
@@ -952,6 +1024,8 @@ begin
     if current_setting('migace.failed') <> '' or current_setting('migace.try') = '' then
         return;
     end if;
+    -- The statement has ended: the limit of one wait holds again for what follows.
+    perform set_config('lock_timeout', pg_temp.migace_setting('lock_timeout', '5s'), false), set_config('migace.cleanup', '', false);
     perform set_config('migace.executed', (current_setting('migace.executed')::integer + 1)::text, false);
     if p_step = p_steps then
         v_untrue := pg_temp.migace_first_untrue(p_after);
@@ -1507,9 +1581,18 @@ declare
     v_outcome text;
     v_start integer := current_setting('migace.dry_start')::integer;
     v_left integer := current_setting('migace.dry_start')::integer + current_setting('migace.dry_finish')::integer;
+    v_rest text;
 begin
     if current_setting('migace.dry') = 'yes' and not v_failed then
-        raise notice 'Dry run: %. Nothing was changed.', case when v_left = 0 then 'nothing is left to run' else pg_temp.migace_count(v_left, 'part') || ' would run' end;
+        -- What a run would still do where no part would run: the views, functions, procedures and triggers that would
+        -- change, and the fingerprint that it would store. Nothing is left only on a database that holds the fingerprint of this script.
+        v_rest := case
+            when current_setting('migace.dry_created')::integer + current_setting('migace.dry_replaced')::integer + current_setting('migace.dry_dropped')::integer > 0
+                then 'no part would run. The views, functions, procedures and triggers above would change'
+                    || case when exists (select 1 from @migace_schema@.mig_meta m where m.key = 'fingerprint' and m.value = substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)')) then '' else ', and the fingerprint of this script would be stored' end
+            when exists (select 1 from @migace_schema@.mig_meta m where m.key = 'fingerprint' and m.value = substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)')) then 'nothing is left to run'
+            else 'no part would run, and no view, function, procedure or trigger would change. A run would store the fingerprint of this script, which this database does not hold' end;
+        raise notice 'Dry run: %. Nothing was changed.', case when v_left = 0 then v_rest else pg_temp.migace_count(v_left, 'part') || ' would run' end;
     end if;
     if v_run is null then
         return;
@@ -1882,7 +1965,7 @@ select pg_temp.migace_begin('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-custome
     'alter table customer add constraint customer_loyalty_level_not_null check (loyalty_level is not null) not valid',
     null::text[], null::text[],
     null::text[], null::text[],
-    null, null::text[], array_to_string(array['Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
+    null, null::text[], array_to_string(array['Makes loyalty_level mandatory. Fails if a customer has no level; then fill the rows and run again.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)), array['alter table customer drop constraint if exists customer_loyalty_level_not_null', null, null, null]::text[])
 ;
 -- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 select pg_temp.migace_step('01JF2A6QW3ZK8M4T7R9B5X0C1D', '20260302-0900-customer-loyalty', 'make-mandatory', 'v1:a57b154477dd9d09b8bc0ebc9976050b70e40df10041e64ec5acd570ccdaaf38', 1, 4,
@@ -2089,7 +2172,7 @@ select pg_temp.migace_begin('01JFM8W1Y3A5C7E9G1J3L5N7Q9', '20260401-0830-orders-
     'create index concurrently ix_orders_customer on orders (customer_id)',
     null::text[], null::text[],
     null::text[], null::text[],
-    'drop index if exists ix_orders_customer', null::text[], array_to_string(array['Builds the index of the orders of a customer while orders stays readable and writable.', 'Without `concurrently`, the index is built under a SHARE lock: the table can be read, but writes wait until the whole table is read and sorted. With `concurrently` writes go on; the table is read twice, and the statement runs outside a transaction. A failed concurrent build leaves an invalid index, which the next run drops before it tries again.']::text[], chr(10))) as migace_guard
+    'drop index if exists ix_orders_customer', null::text[], array_to_string(array['Builds the index of the orders of a customer while orders stays readable and writable.', 'Without `concurrently`, the index is built under a SHARE lock: the table can be read, but writes wait until the whole table is read and sorted. With `concurrently` writes go on; the table is read twice, and the statement runs outside a transaction. A failed concurrent build leaves an invalid index, which the next run drops before it tries again.']::text[], chr(10)), null, true) as migace_guard
 \gset
 \if :migace_guard
 -- @migace label="20260401-0830-orders-customer-index, part index"
@@ -2287,7 +2370,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     'alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid',
     null::text[], null::text[],
     null::text[], null::text[],
-    null, null::text[], array_to_string(array['Links every order to its status. Fails if an order points to no status.', 'Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.']::text[], chr(10)))
+    null, null::text[], array_to_string(array['Links every order to its status. Fails if an order points to no status.', 'Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.']::text[], chr(10)), array['alter table orders drop constraint if exists fk_orders_status', null]::text[])
 ;
 -- @migace label="20260518-1000-order-status, part status-fk"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 1, 2,
@@ -2328,7 +2411,7 @@ select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-s
     'alter table orders add constraint orders_status_id_not_null check (status_id is not null) not valid',
     null::text[], null::text[],
     null::text[], null::text[],
-    null, null::text[], array_to_string(array['Makes status_id mandatory.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)))
+    null, null::text[], array_to_string(array['Makes status_id mandatory.', 'Makes the column mandatory in four steps: three hold an ACCESS EXCLUSIVE lock on the table for a moment, and the step that reads every row holds only a SHARE UPDATE EXCLUSIVE lock, so the application keeps reading and writing. If a row has no value, the helper constraint `<table>_<column>_not_null` stays behind, not valid; fill the rows and run again. From PostgreSQL 18 a not-null constraint can itself be added as not valid, but this action uses the check constraint on every version.']::text[], chr(10)), array['alter table orders drop constraint if exists orders_status_id_not_null', null, null, null]::text[])
 ;
 -- @migace label="20260518-1000-order-status, part status-mandatory"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-mandatory', 'v1:6d47f209123e8a25bf676e5e8369b15930f7d7b107f5bbfdfadf51fb0c317d0a', 1, 4,
@@ -2464,7 +2547,7 @@ select pg_temp.migace_begin('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-pr
     'alter table book add constraint ck_book_price check (price_cents >= 0) not valid',
     null::text[], null::text[],
     array['not exists (select 1 from book where (book.price_cents < 0))']::text[], array['none: book.price_cents < 0']::text[],
-    null, null::text[], array_to_string(array['Refuses negative prices from now on. Fails, naming the books, if a price is negative already.', 'Adds the constraint as not valid under an ACCESS EXCLUSIVE lock held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row breaks the rule, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.']::text[], chr(10)))
+    null, null::text[], array_to_string(array['Refuses negative prices from now on. Fails, naming the books, if a price is negative already.', 'Adds the constraint as not valid under an ACCESS EXCLUSIVE lock held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row breaks the rule, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.']::text[], chr(10)), array['alter table book drop constraint if exists ck_book_price', null]::text[])
 ;
 -- @migace label="20260601-0900-book-price-check, part price-not-negative"
 select pg_temp.migace_step('01JG3A1D4G7K0N3R6U9X2B5E8H', '20260601-0900-book-price-check', 'price-not-negative', 'v1:472f264847473f421c772964df6ecac4b74b09a27dcfdefeb57513a2274b8d63', 1, 2,
@@ -2612,7 +2695,14 @@ select pg_temp.migace_begin('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-custome
     'alter table customer rename column mail to email',
     null::text[], null::text[],
     null::text[], null::text[],
-    null, null::text[], array_to_string(array['Renames the column mail of customer to email.', 'Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.']::text[], chr(10)))
+    null, null::text[], array_to_string(array['Renames the column mail of customer to email.', 'Changes only the catalog, under an ACCESS EXCLUSIVE lock on the table that is held for a moment. An application version that still uses the old name fails from then on, unless the rename runs with the phases start and finish. After a failure nothing is changed.']::text[], chr(10)), array['do $migace$
+begin
+    if exists (select 1 from pg_attribute a where a.attrelid = ''customer''::regclass and a.attname = ''email'' and a.attnum > 0 and not a.attisdropped)
+            and not exists (select 1 from pg_attribute a where a.attrelid = ''customer''::regclass and a.attname = ''mail'' and a.attnum > 0 and not a.attisdropped) then
+        alter table customer rename column email to mail;
+    end if;
+end
+$migace$', null]::text[])
 ;
 -- @migace label="20260907-1000-customer-email, part rename-mail"
 select pg_temp.migace_step('01JH5P2R4T6V8X0Z2B4D6F8H0K', '20260907-1000-customer-email', 'rename-mail', 'v1:f59d0d0b409b4c21d801a4a8abdfcd3753f973bccaa25c7ac551d5726bf9a024', 1, 2,
@@ -2812,16 +2902,46 @@ begin
     execute replace($migace_body$do $migace$
 declare
     v_run bigint := current_setting('migace.run')::bigint;
+    v_try record;
     v_at text;
+    v_code text := nullif(current_setting('migace.error_code', true), '');
+    v_message text := nullif(current_setting('migace.error_message', true), '');
+    v_cleanup text := nullif(current_setting('migace.cleanup', true), '');
+    v_gave_up boolean;
+    v_older text;
+    -- The limit of the wait of the statement, which is still that of the session.
+    v_waited text := current_setting('lock_timeout');
 begin
-    update @migace_schema@.mig_run set ended_at = clock_timestamp(), outcome = 'failed' where id = v_run and outcome = 'running';
-    if not found then
+    if not exists (select 1 from @migace_schema@.mig_run where id = v_run and outcome = 'running') then
         return;
     end if;
-    select format('%s, part %s', p.snippet_name, p.part) into v_at from @migace_schema@.mig_part_run p
+    select p.id, p.snippet_name, p.part, p.step into v_try from @migace_schema@.mig_part_run p
     where p.id = nullif(current_setting('migace.try', true), '')::bigint and p.state = 'started';
-    insert into @migace_schema@.mig_log (run_id, at, event, message) values (v_run, clock_timestamp(), 'run ended', 'failed');
-    insert into @migace_schema@.mig_meta (key, value) values ('run', 'failed' || coalesce(': ' || v_at, ''))
+    v_at := format('%s, part %s', v_try.snippet_name, v_try.part);
+    v_gave_up := v_try.id is not null and v_code = '55P03';
+    if v_try.id is not null and v_code is not null then
+        -- What the statement left goes with the limit of one wait.
+        perform set_config('lock_timeout', coalesce(nullif(current_setting('migace.lock_timeout', true), ''), '5s'), true);
+        if v_cleanup is not null then
+            begin
+                execute v_cleanup;
+            exception when others then
+                -- The next run takes it away, before it tries the statement again.
+                null;
+            end;
+        end if;
+        if v_gave_up then
+            v_older := pg_temp.migace_older();
+            v_message := format('no lock within %s. The statement waited for a lock, or for a transaction of this database that began before it%s. Nothing is wrong with the database: start the same run again.',
+                v_waited, coalesce('. Open now: ' || v_older, ''));
+        end if;
+        update @migace_schema@.mig_part_run set state = 'failed', ended_at = clock_timestamp(), error_code = v_code, error_message = v_message where id = v_try.id;
+        insert into @migace_schema@.mig_log (run_id, at, event, snippet_name, part, step, message)
+        values (v_run, clock_timestamp(), case when v_gave_up then 'gave up at a lock' else 'failed' end, v_try.snippet_name, v_try.part, v_try.step, v_message);
+    end if;
+    update @migace_schema@.mig_run set ended_at = clock_timestamp(), outcome = case when v_gave_up then 'gave up at a lock' else 'failed' end where id = v_run;
+    insert into @migace_schema@.mig_log (run_id, at, event, message) values (v_run, clock_timestamp(), 'run ended', case when v_gave_up then 'gave up at a lock' else 'failed' end);
+    insert into @migace_schema@.mig_meta (key, value) values ('run', case when v_gave_up then 'no lock' else 'failed' end || coalesce(': ' || v_at, ''))
     on conflict (key) do update set value = excluded.value;
 end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
@@ -2880,5 +3000,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

@@ -273,8 +273,9 @@ describe('A session that is used again', () => {
         expect(await failure(runScript(broken, executeOn(first), { parameters: RUN_PARAMETERS })))
             .toBe('20260302-0900-a, part index: column "no_such_column" does not exist');
         const started = performance.now();
-        // The try of the first session is abandoned; what it may have left is removed first.
         // The first session lives and sent the last statements of the script: its run is recorded as failed, not as one that ended without a word.
+        // M7.28-AC-02: the runner told the script what failed, so the try is failed. What it may have left is removed before the next try.
+        expect(await rows(database, 'select state, error_code from mig_part_run')).toEqual([{ state: 'failed', error_code: '42703' }]);
         expect(await notices(second, corrected)).toEqual(['index "ix_customer_x" does not exist, skipping', '20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         happensWithin('the second session goes on without waiting for the first', performance.now() - started, 3000);
         expect(await notices(first, corrected)).toEqual(['20260302-0900-a, part index: already done', 'Nothing to do.']);
@@ -286,8 +287,8 @@ describe('A session that is used again', () => {
 describe('A statement outside a transaction on a real server', () => {
     const INDEX = { '20260302-0900-a': ['parts:', '  - index:', '      do: create index concurrently ix_customer_name on customer (name)'] };
 
-    // M4.4-AC-18
-    test('obeys lock_timeout while it waits for an older transaction; the run stops without a further attempt, and the session gets its limit back', async () => {
+    // M4.4-AC-18, M7.28-AC-02: the statement waits once, with the patience of all the tries. Without a limit of tries it would wait for the writer without an end.
+    test('with one try it obeys lock_timeout while it waits for an older transaction; the run gives up there and is not failed, and the session gets its limit back', async () => {
         const database = await bookshop();
         const writer = await connect(database);
         await writer.query('begin; update customer set name = name where id = 1');
@@ -296,11 +297,12 @@ describe('A statement outside a transaction on a real server', () => {
         const script = await scriptWith(INDEX);
 
         const started = performance.now();
-        const message = await failure(runScript(script, executeOn(runner), { parameters: { ...RUN_PARAMETERS, lock_timeout: '500ms' } }));
+        const message = await failure(runScript(script, executeOn(runner), { parameters: { ...RUN_PARAMETERS, lock_timeout: '500ms', lock_attempts: '1' } }));
 
         expect(message).toBe('20260302-0900-a, part index: canceling statement due to lock timeout');
         happensWithin('a statement gives up at its lock timeout of half a second', performance.now() - started, 3000);
-        expect((await rows(database, 'select state from mig_part_run')).map(row => row.state)).toEqual(['started']);
+        expect(await rows(database, 'select state, error_code from mig_part_run')).toEqual([{ state: 'failed', error_code: '55P03' }]);
+        expect(await rows(database, 'select outcome from mig_run')).toEqual([{ outcome: 'gave up at a lock' }]);
         expect((await runner.query("select current_setting('lock_timeout') as limit")).rows).toEqual([{ limit: '1min' }]);
         await writer.query('commit');
         expect(await run(database, script)).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);

@@ -1,0 +1,245 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts",
+    "breaks": [
+        {
+            "name": "outside: the limit of one wait stays for the statement",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "case when v_attempts = 0 then '0' else (extract(epoch from v_patience) * 1000)::bigint || 'ms' end, false);",
+            "replacement": "current_setting('lock_timeout'), false);"
+        },
+        {
+            "name": "outside: with a limit of tries the wait has no end",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "case when v_attempts = 0 then '0' else (extract(epoch from v_patience) * 1000)::bigint || 'ms' end, false);",
+            "replacement": "'0', false);"
+        },
+        {
+            "name": "outside: the pauses between the tries do not count",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "\n        + greatest(v_attempts - 1, 0) * pg_temp.migace_setting('lock_pause', '${LIMITS.lock_pause}')::interval;",
+            "replacement": ";"
+        },
+        {
+            "name": "outside: behind the statement the patience of its wait stays",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    perform set_config('lock_timeout', pg_temp.migace_setting('lock_timeout', '${LIMITS.lock_timeout}'), false), set_config('migace.cleanup', '', false);",
+            "replacement": "    perform set_config('migace.cleanup', '', false);"
+        },
+        {
+            "name": "outside: what the runner told is not recorded",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_try.id is not null and v_code is not null then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "outside: a wait that reached its limit is a failed run",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    v_gave_up := v_try.id is not null and v_code = '55P03';",
+            "replacement": "    v_gave_up := false;"
+        },
+        {
+            "name": "outside: every failure of the statement gave up at a lock",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    v_gave_up := v_try.id is not null and v_code = '55P03';",
+            "replacement": "    v_gave_up := v_try.id is not null and v_code is not null;"
+        },
+        {
+            "name": "outside: what the statement left stays",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                execute v_cleanup;",
+            "replacement": "                null;"
+        },
+        {
+            "name": "outside: the log has no line of the failure of the statement",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        insert into ${t('log')} (run_id, at, event, snippet_name, part, step, message)\n        values (v_run, clock_timestamp(), case when v_gave_up then 'gave up at a lock' else 'failed' end, v_try.snippet_name, v_try.part, v_try.step, v_message);\n",
+            "replacement": ""
+        },
+        {
+            "name": "outside: the last statements do not know what clears the statement away",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    perform set_config('migace.cleanup', coalesce(p_cleanup, ''), false),",
+            "replacement": "    perform set_config('migace.cleanup', '', false),"
+        },
+        {
+            "name": "outside: the script does not know the statement as one outside a transaction",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "${undone === '' ? ', null' : undone}, true)` },",
+            "replacement": "${undone === '' ? ', null' : undone}, false)` },"
+        },
+        {
+            "name": "outside: what a failed try left stays for the next try",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and r.step = p_step and r.state in ('abandoned', 'failed')) then",
+            "replacement": "and r.step = p_step and r.state = 'abandoned') then"
+        },
+        {
+            "name": "outside: the run does not say whom the statement waits for",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_older is not null then\n        perform pg_temp.migace_log('waits for', p_snippet, p_part, p_step, v_older);",
+            "replacement": "    if false then\n        perform pg_temp.migace_log('waits for', p_snippet, p_part, p_step, v_older);",
+            "command": "node tools/java.mjs jar copyDriver && cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/indexes-while-writing.test.ts -t \"while a report reads\""
+        },
+        {
+            "name": "outside: the log does not keep whom the statement waits for",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        perform pg_temp.migace_log('waits for', p_snippet, p_part, p_step, v_older);\n",
+            "replacement": "",
+            "command": "node tools/java.mjs jar copyDriver && cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/indexes-while-writing.test.ts -t \"while a report reads\""
+        },
+        {
+            "name": "outside: the sessions with an open transaction are not found",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and a.pid <> pg_backend_pid() and (a.backend_xmin is not null or a.backend_xid is not null)",
+            "replacement": "and a.pid = pg_backend_pid()",
+            "command": "node tools/java.mjs jar copyDriver && cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/indexes-while-writing.test.ts -t \"while a report reads\""
+        },
+        {
+            "name": "outside: a session without a transaction is named too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and a.pid <> pg_backend_pid() and (a.backend_xmin is not null or a.backend_xid is not null)",
+            "replacement": "and a.pid <> pg_backend_pid()",
+            "command": "node tools/java.mjs jar copyDriver && cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/indexes-while-writing.test.ts -t \"while a report reads\""
+        },
+        {
+            "name": "outside: a wait that gave up names nobody",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "v_waited, coalesce('. Open now: ' || v_older, ''));",
+            "replacement": "v_waited, '');",
+            "command": "node tools/java.mjs jar copyDriver && cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/indexes-while-writing.test.ts -t \"while a report reads\""
+        },
+        {
+            "name": "contract: the reference runner does not tell the script the error",
+            "file": "databases/postgresql/src/runner.ts",
+            "text": "    if (!(error instanceof ScriptFailed) || error.code === undefined || !hasLastStatements) {",
+            "replacement": "    if (true as boolean) {",
+            "command": "cd databases/postgresql && npx vitest run test/contract.test.ts"
+        },
+        {
+            "name": "contract: the reference runner tells an error without last statements",
+            "file": "databases/postgresql/src/runner.ts",
+            "text": "    if (!(error instanceof ScriptFailed) || error.code === undefined || !hasLastStatements) {",
+            "replacement": "    if (!(error instanceof ScriptFailed) || error.code === undefined) {",
+            "command": "cd databases/postgresql && npx vitest run test/contract.test.ts"
+        },
+        {
+            "name": "contract: the reference runner tells the label with the message",
+            "file": "databases/postgresql/src/runner.ts",
+            "text": "    const message = error.cause instanceof Error ? error.cause.message : error.message;",
+            "replacement": "    const message = error.message;",
+            "command": "cd databases/postgresql && npx vitest run test/contract.test.ts"
+        },
+        {
+            "name": "contract: the reference runner stops when the telling fails",
+            "file": "databases/postgresql/src/runner.ts",
+            "text": "    } catch {\n        // Nothing more can be told.\n    }\n",
+            "replacement": "    } finally {\n        // Nothing more can be told.\n    }\n",
+            "command": "cd databases/postgresql && npx vitest run test/contract.test.ts"
+        },
+        {
+            "name": "contract: the Java runner does not tell the script the error",
+            "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+            "text": "        if (error == null || error.getSqlState() == null || !hasLastStatements) {",
+            "replacement": "        if (true) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "contract: the Java runner tells an error without last statements",
+            "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+            "text": "        if (error == null || error.getSqlState() == null || !hasLastStatements) {",
+            "replacement": "        if (error == null || error.getSqlState() == null) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "contract: the Java runner tells the label with the message",
+            "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+            "text": "        String message = error.getCause() instanceof SQLException ? messageOfTheServer((SQLException) error.getCause()) : error.getMessage();",
+            "replacement": "        String message = error.getMessage();",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "contract: the Java runner stops when the telling fails",
+            "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+            "text": "        } catch (MigrationFailedException nothingMoreCanBeTold) {\n            // The statements behind this one meet the same session.\n        }",
+            "replacement": "        } finally {\n            hashCode();\n        }",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "dry: nothing is left although an object of schema/ would change",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "current_setting('migace.dry_created')::integer + current_setting('migace.dry_replaced')::integer + current_setting('migace.dry_dropped')::integer > 0",
+            "replacement": "current_setting('migace.dry_created')::integer + current_setting('migace.dry_replaced')::integer + current_setting('migace.dry_dropped')::integer > 1000",
+            "command": "cd migql && npx vitest run test/script/dry-run.test.ts"
+        },
+        {
+            "name": "dry: nothing is left although the database holds another fingerprint",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            when ${ha ? HOLDS_AS_FINISHED : HOLDS} then 'nothing is left to run'",
+            "replacement": "            when true then 'nothing is left to run'",
+            "command": "cd migql && npx vitest run test/script/dry-run.test.ts"
+        },
+        {
+            "name": "dry: the fingerprint is said to be stored where the database holds it",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                    || case when ${ha ? HOLDS_AS_FINISHED : HOLDS} then '' else ', and the fingerprint of this script would be stored' end",
+            "replacement": "                    || ', and the fingerprint of this script would be stored'",
+            "command": "cd migql && npx vitest run test/script/dry-run.test.ts"
+        },
+        {
+            "name": "dry: a database with phases holds a fingerprint as soon as it has a state of its phases",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "m.key = '${PHASE_STATE}' and m.value = 'finished ' || ${FINGERPRINT_OF_RUN})`;",
+            "replacement": "m.key = '${PHASE_STATE}')`;",
+            "command": "cd migql && npx vitest run test/script/dry-run.test.ts"
+        },
+        {
+            "name": "dry: a dropped view does not count",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            perform set_config('migace.dry_created', (current_setting('migace.dry_created')::integer + 1)::text, false);",
+            "replacement": "            null;",
+            "command": "cd migql && npx vitest run test/script/dry-run.test.ts"
+        },
+        {
+            "name": "status: nothing is left although an object would change",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "            } else if (!objects.isEmpty()) {",
+            "replacement": "            } else if (false) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: nothing is left although the database holds another fingerprint",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "            } else if (!holdsTheFingerprint(file, held)) {",
+            "replacement": "            } else if (false) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: a database that is being finished counts as being at the release",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "        return phase == null ? file.fingerprint.equals(held.values[0]) : phase.equals(\"finished \" + file.fingerprint);",
+            "replacement": "        return file.fingerprint.equals(held.values[0]);",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: the objects behind the parts that are left are not named",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "        if (!objects.isEmpty()) {\n            out.println(\"It would also change \"",
+            "replacement": "        if (false) {\n            out.println(\"It would also change \"",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: an object that would be dropped is not read",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "would (be created|be replaced|be dropped)$",
+            "replacement": "would (be created|be replaced)$",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: the object for a program has no objects",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                    result.put(\"objects\", asList(objects));\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        }
+    ]
+}

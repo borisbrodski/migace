@@ -10,7 +10,7 @@
     {
       "name": "broken: a failure at another part is taken for the one that was made",
       "file": "cli/src/release-proof.ts",
-      "text": "if (reached.failure.label !== where || !reached.failure.message.includes(FAILS_HERE)) {",
+      "text": "if (reached.failure.label !== part || !reached.failure.message.includes(FAILS_HERE)) {",
       "replacement": "if (false as boolean) {"
     },
     {
@@ -34,7 +34,7 @@
     {
       "name": "broken: no dump is written",
       "file": "cli/src/release-proof.ts",
-      "text": "        await proof.dump(database, `broken-${where.replace(', part ', '-')}-from-${baseline.name}`);\n",
+      "text": "        await proof.dump(database, `broken-${where.replace(', part ', '-').replace(/, step (\\d+) of \\d+$/, '-step-$1')}-from-${baseline.name}`);\n",
       "replacement": ""
     },
     {

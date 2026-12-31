@@ -1,0 +1,24 @@
+{
+  "description": "Before the statements after \"-- @migace finally\", the runner tells the script what failed: the code of the database and its message, without the label of the statement, and with a single quote doubled. A statement outside a transaction fails where the script can record nothing, and the script records it then.",
+  "script": "-- @migace script format=3\n-- @migace label=\"a, part p\"\ncreate unique index concurrently ix on book (title)\n;\n-- @migace finally\nselect 2\n;\n",
+  "answers": [
+    {
+      "error": {
+        "code": "23505",
+        "message": "could not create unique index \"ix\": the key (title)=('It''s') is duplicated"
+      }
+    }
+  ],
+  "expected": {
+    "outcome": "failure",
+    "sent": [
+      "create unique index concurrently ix on book (title)",
+      "select set_config('migace.error_code', '23505', false), set_config('migace.error_message', 'could not create unique index \"ix\": the key (title)=(''It''''s'') is duplicated', false)",
+      "select 2"
+    ],
+    "error": {
+      "message": "a, part p: could not create unique index \"ix\": the key (title)=('It''s') is duplicated",
+      "code": "23505"
+    }
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "description": "After the first error the runner sends no further statement before the line \"-- @migace finally\", but every statement after it. It then reports the first error.",
+  "description": "After the first error the runner sends no further statement before the line \"-- @migace finally\", but every statement after it. Before them it tells the script the code and the message of the error. It then reports the first error.",
   "script": "-- @migace script format=3\nselect 1 / 0\n;\nselect 2\n;\n-- @migace finally\nselect 3\n;\nselect 4\n;\n",
   "answers": [
     {
@@ -13,6 +13,7 @@
     "outcome": "failure",
     "sent": [
       "select 1 / 0",
+      "select set_config('migace.error_code', '22012', false), set_config('migace.error_message', 'division by zero', false)",
       "select 3",
       "select 4"
     ],

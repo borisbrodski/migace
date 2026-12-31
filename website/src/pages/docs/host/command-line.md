@@ -134,6 +134,15 @@ Each line under a phase is one step of the script. The developers call a step a 
 
 The text in brackets after a release is the fingerprint of its script. Two builds can carry the same version; the fingerprint is what proves which script a database has run.
 
+A run does more than its steps. Behind them it brings the views, functions and triggers of the release up to date, and at its very end it stores the fingerprint of the script in the database. `status` counts both. A run that was stopped behind its last step has left them undone, and then `status` names what is left:
+
+```text
+No part is left to run. A run would still change 1 view, function, procedure or trigger, and store the fingerprint of the script:
+  trigger trg_order_item_total on order_item: would be created
+```
+
+Run the same command again there: it finishes the work. **`Nothing is left to run.` is said only of a database that holds the fingerprint of the script.**
+
 ## A dry run
 
 Every command that changes a database takes `--dry-run`. The script is then sent as it is for the real run, with one order more: change nothing. It goes through all its steps, says of each whether it would run, and the database refuses every write of that session while it does:

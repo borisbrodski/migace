@@ -2,6 +2,7 @@
 
 -- part: make-mandatory
 -- step 1 of 4
+-- undo: alter table "Customer" drop constraint if exists "Customer_Email_not_null"
 alter table "Customer" add constraint "Customer_Email_not_null" check ("Email" is not null) not valid;
 -- step 2 of 4
 alter table "Customer" validate constraint "Customer_Email_not_null";

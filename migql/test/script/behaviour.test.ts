@@ -424,7 +424,8 @@ describe('What a run leaves in its session', () => {
 
         expect(error).toBe('20260302-0900-a, part p: column "no_such_column" does not exist');
         expect(await sessionState()).toEqual(state);
-        expect(await rows('select state from mig_part_run')).toEqual([{ state: 'started' }]);
+        // M7.28-AC-02: the runner told the script what failed, and the try has it.
+        expect(await rows('select state, error_code from mig_part_run')).toEqual([{ state: 'failed', error_code: '42703' }]);
         await reset();
     });
 
@@ -768,6 +769,180 @@ describe('Conditions', () => {
     });
 });
 
+// M7.28-AC-01
+describe('A part of several steps that was repaired after it stopped half-way', () => {
+    const SHELVES = 'create table shelf (id bigint primary key); create table room (id bigint primary key); create table box (id bigint primary key, shelf_id bigint); '
+        + 'insert into shelf values (1); insert into room values (7); insert into box values (1, 1)';
+    /** A foreign key of the boxes, added without a look at the rows and validated in a second step. */
+    const foreignKeyTo = (table: string) => ({ '20260302-0900-a': ['parts:', '  - link:', '      constraint-add-foreign-key:', '        table: box', '        name: box_shelf_fk',
+        '        columns: [shelf_id]', `        references: ${table}`] });
+    const constraints = () => rows("select conname as name, confrelid::regclass::text as to, convalidated as valid from pg_constraint where conrelid = 'box'::regclass and contype = 'f'");
+    const checksumOf = async (script: string) => /migace_begin\('UID1', '20260302-0900-a', 'link', '(v1:[0-9a-f]+)'/.exec(script)![1];
+
+    test('starts again at its first step with the text of the script, over what the text of before left, and says so in one line', async () => {
+        await bookshop(SHELVES);
+        const [wrong, repaired] = [await scriptWith(foreignKeyTo('room')), await scriptWith(foreignKeyTo('shelf'))];
+        await runFailing(wrong);
+        expect(await states()).toEqual(['link 1/2 done', 'link 2/2 failed']);
+        expect(await constraints()).toEqual([{ name: 'box_shelf_fk', to: 'room', valid: false }]);
+
+        const notices = await run(repaired);
+
+        expect(notices).toEqual([
+            `20260302-0900-a, part link: starts again at its first step: it stopped before its end in another version than this script has (ran ${await checksumOf(wrong)}, now ${await checksumOf(repaired)})`,
+            '20260302-0900-a, part link: done', 'Done: 2 steps ran.',
+        ]);
+        expect(await constraints()).toEqual([{ name: 'box_shelf_fk', to: 'shelf', valid: true }]);
+        expect(await states()).toEqual(['link 1/2 done', 'link 2/2 failed', 'link 1/2 done', 'link 2/2 done']);
+        expect(await rows("select event, part, step, message from mig_log where event = 'starts again'")).toEqual([
+            { event: 'starts again', part: 'link', step: 1, message: `ran ${await checksumOf(wrong)}, now ${await checksumOf(repaired)}` },
+        ]);
+    });
+
+    test('a repair that stops too goes on where it stopped at the next run: its own first step is done, and nothing is said about a start', async () => {
+        await bookshop(SHELVES);
+        await exec('insert into box values (2, 5)');
+        await runFailing(await scriptWith(foreignKeyTo('room')));
+        const repaired = await scriptWith(foreignKeyTo('shelf'));
+        await runFailing(repaired);
+        expect(await states()).toEqual(['link 1/2 done', 'link 2/2 failed', 'link 1/2 done', 'link 2/2 failed']);
+        await exec('delete from box where id = 2');
+
+        const notices = await run(repaired);
+
+        expect(notices).toEqual(['20260302-0900-a, part link: done', 'Done: 1 step ran.']);
+        expect(await constraints()).toEqual([{ name: 'box_shelf_fk', to: 'shelf', valid: true }]);
+    });
+
+    test('the text that the part had first, taken up again after another text ran a step, starts again too: the last text that ran is the one that counts', async () => {
+        await bookshop(SHELVES);
+        await exec('insert into box values (2, 5)');
+        const [first, second] = [await scriptWith(foreignKeyTo('room')), await scriptWith(foreignKeyTo('shelf'))];
+        await runFailing(first);
+        await runFailing(second);
+        // The boxes are in rooms now: the first text can be validated.
+        await exec('insert into room values (1), (5)');
+
+        const notices = await run(first);
+
+        expect(notices[0]).toBe(`20260302-0900-a, part link: starts again at its first step: it stopped before its end in another version than this script has (ran ${await checksumOf(second)}, now ${await checksumOf(first)})`);
+        expect(await constraints()).toEqual([{ name: 'box_shelf_fk', to: 'room', valid: true }]);
+    });
+
+    test('an index that the text of before built while the application wrote goes before the text of the script builds its own', async () => {
+        // The name of the unique constraint is taken by another constraint: the index is built, and the constraint that is to take it fails.
+        await bookshop('create table crate (id bigint primary key, code integer, shelf_id bigint, constraint crate_code_key check (code > 0))');
+        const unique = (columns: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - one:', `      do: alter table crate add constraint crate_code_key unique (${columns})`] }, { ha: true });
+        const indexed = () => rows("select pg_get_indexdef(indexrelid) as definition from pg_index where indrelid = 'crate'::regclass and not indisprimary");
+        await runFailing(await unique('code'));
+        expect(await states()).toEqual(['one 1/2 done', 'one 2/2 failed']);
+        expect((await indexed())[0].definition).toMatch(/crate_code_key ON .*crate USING btree \(code\)$/);
+        await exec('alter table crate drop constraint crate_code_key');
+
+        const notices = await run(await unique('code, shelf_id'));
+
+        expect(notices.slice(1)).toEqual(['20260302-0900-a, part one: done', 'Done: 2 steps ran.']);
+        expect((await indexed()).map(each => each.definition)).toEqual([expect.stringMatching(/crate_code_key ON .*crate USING btree \(code, shelf_id\)$/)]);
+    });
+
+    test('a primary key that is built in steps: the check that stood for it on the way goes, and the key is built on the columns of the script', async () => {
+        await bookshop('create table crate (code integer, place bigint not null); insert into crate values (null, 1), (2, 2)');
+        const key = (column: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - key:', `      do: alter table crate add constraint crate_key primary key (${column})`] }, { ha: true });
+        await runFailing(await key('code'));
+        expect(await states()).toEqual(['key 1/5 done', 'key 2/5 failed']);
+
+        const notices = await run(await key('place'));
+
+        expect(notices.slice(1)).toEqual(['20260302-0900-a, part key: done', 'Done: 5 steps ran.']);
+        // A mandatory column has a constraint of its own in the catalog of PostgreSQL 18, which is none of the part.
+        expect(await rows("select conname as name, pg_get_constraintdef(oid) as definition from pg_constraint where conrelid = 'crate'::regclass and contype <> 'n' order by 1"))
+            .toEqual([{ name: 'crate_key', definition: 'PRIMARY KEY (place)' }]);
+    });
+
+    test('a new column with a unique rule that is built in steps: the column of the text of before goes, and the one of the script comes', async () => {
+        await bookshop('create table crate (id bigint primary key); insert into crate values (1), (2)');
+        const tagged = (rest: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - tag:', `      do: alter table crate add column tag integer ${rest}`] }, { ha: true });
+        // Every row gets the default, so the unique index cannot be built.
+        await runFailing(await tagged('default 0 unique'));
+        expect((await states())[0]).toBe('tag 1/3 done');
+
+        const notices = await run(await tagged('unique'));
+
+        expect(notices.at(-1)).toBe('Done: 3 steps ran.');
+        expect(await rows("select column_default from information_schema.columns where table_name = 'crate' and column_name = 'tag' and table_schema = current_schema()")).toEqual([{ column_default: null }]);
+        expect(await rows("select pg_get_constraintdef(oid) as definition from pg_constraint where conrelid = 'crate'::regclass and contype = 'u'")).toEqual([{ definition: 'UNIQUE (tag)' }]);
+    });
+
+    test('what the text of before left under another name stays where it is: a repair that changes the name of a thing takes the old one away itself', async () => {
+        await bookshop(SHELVES);
+        const named = (name: string, table: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - link:', '      constraint-add-foreign-key:', '        table: box', `        name: ${name}`,
+            '        columns: [shelf_id]', `        references: ${table}`] });
+        await runFailing(await named('box_room_fk', 'room'));
+
+        await run(await named('box_shelf_fk', 'shelf'));
+
+        expect(await constraints()).toEqual([{ name: 'box_room_fk', to: 'room', valid: false }, { name: 'box_shelf_fk', to: 'shelf', valid: true }]);
+    });
+
+    test('an undo that the database refuses is a failure of the part, with words that say what was tried, and the next run tries it again', async () => {
+        await bookshop('create table crate (id bigint primary key); insert into crate values (1), (2)');
+        const tagged = (rest: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - tag:', `      do: alter table crate add column tag integer ${rest}`] }, { ha: true });
+        await runFailing(await tagged('default 0 unique'));
+        // Somebody built a view on the column that the text of before left.
+        await exec('create view v_crate as select tag from crate');
+
+        const { error } = await runFailing(await tagged('unique'));
+
+        expect(error).toMatch(/^20260302-0900-a, part tag: what the text of before left cannot be taken away: cannot drop column tag of table crate because other objects depend on it/);
+        expect((await states()).at(-1)).toBe('tag 1/3 failed');
+        expect(await rows("select column_default from information_schema.columns where table_name = 'crate' and column_name = 'tag' and table_schema = current_schema()")).toEqual([{ column_default: '0' }]);
+
+        await exec('drop view v_crate');
+        expect((await run(await tagged('unique'))).at(-1)).toBe('Done: 3 steps ran.');
+    });
+
+    test('only the steps that the text of before had done are undone: what stands under the name of a step that the part never reached is none of its things, and stays', async () => {
+        await bookshop('create table crate (id bigint primary key, code integer, shelf_id bigint, constraint crate_code_key check (code > 0))');
+        const unique = (columns: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - one:', `      do: alter table crate add constraint crate_code_key unique (${columns})`] }, { ha: true });
+        await runFailing(await unique('code'));
+
+        const { error } = await runFailing(await unique('code, shelf_id'));
+
+        // The second step fails as before: the name is taken, by a constraint that the part did not make. PostgreSQL says so in the words of its catalog.
+        expect(error).toMatch(/^20260302-0900-a, part one: .*(already exists|pg_constraint_conrelid_contypid_conname_index)/);
+        expect(await rows("select contype::text as kind from pg_constraint where conrelid = 'crate'::regclass and conname = 'crate_code_key'")).toEqual([{ kind: 'c' }]);
+    });
+
+    test('a part that failed at its first step left nothing: the text of the script runs, and nothing is said about a start', async () => {
+        await bookshop(SHELVES);
+        await runFailing(await scriptWith(foreignKeyTo('no_such_table')));
+        expect(await states()).toEqual(['link 1/2 failed']);
+
+        expect(await run(await scriptWith(foreignKeyTo('shelf')))).toEqual(['20260302-0900-a, part link: done', 'Done: 2 steps ran.']);
+    });
+
+    test('a part that ran to its end in another version stays done: only a part that stopped before its end starts again', async () => {
+        await bookshop(SHELVES);
+        await exec('delete from box');
+        await run(await scriptWith(foreignKeyTo('room')));
+
+        const notices = await run(await scriptWith(foreignKeyTo('shelf')));
+
+        expect(notices[0]).toMatch(/^20260302-0900-a, part link: already done, in another version than this script has/);
+        expect(await constraints()).toEqual([{ name: 'box_shelf_fk', to: 'room', valid: true }]);
+    });
+
+    test('a dry run says of such a part that it would run again, and clears nothing away', async () => {
+        await bookshop(SHELVES);
+        await runFailing(await scriptWith(foreignKeyTo('room')));
+
+        const notices = await run(await scriptWith(foreignKeyTo('shelf')), { schema: schema(), dry_run: 'yes' });
+
+        expect(notices).toContain('20260302-0900-a, part link: would run again: it failed at its last try');
+        expect(await constraints()).toEqual([{ name: 'box_shelf_fk', to: 'room', valid: false }]);
+    });
+});
+
 // M4.1-AC-34, M4.1-AC-35
 describe('Checks and stop', () => {
     test('a false verify-before fails the part before its statement runs', async () => {
@@ -856,18 +1031,93 @@ describe('A statement outside a transaction', () => {
         const { error } = await runFailing(script);
 
         expect(error).toMatch(/^20260302-0900-a, part index: could not create unique index "ux_customer_name"/);
-        expect(await states()).toEqual(['index 1/1 started']);
-        // M7.19-AC-11: the database gave its error to the runner alone, but the session lives and sends the last statements of
-        // the script: the run is recorded as failed at that part, not as one that ended without a word.
+        // M7.28-AC-02: the database gave its error to the runner alone, and the runner told the script: the try has the code
+        // and the message, as the try of a step inside a transaction has them, and the index that is not valid is gone at once.
+        expect(await states()).toEqual(['index 1/1 failed']);
+        expect(await rows('select error_code, error_message from mig_part_run')).toEqual([{ error_code: '23505', error_message: expect.stringMatching(/^could not create unique index "ux_customer_name"/) }]);
+        expect(await rows("select count(*)::integer as indexes from pg_index where indrelid = 'customer'::regclass and not indisvalid")).toEqual([{ indexes: 0 }]);
+        // M7.19-AC-11: the session lives and sends the last statements of the script: the run is recorded as failed at that
+        // part, not as one that ended without a word.
         expect(await rows('select outcome from mig_run order by id')).toEqual([{ outcome: 'failed' }]);
         expect(await rows("select value from mig_meta where key = 'run'")).toEqual([{ value: 'failed: 20260302-0900-a, part index' }]);
-        expect(await rows("select event, message from mig_log where event = 'run ended'")).toEqual([{ event: 'run ended', message: 'failed' }]);
+        expect(await rows("select event, part, message from mig_log where event in ('failed', 'run ended') order by id")).toEqual([
+            { event: 'failed', part: 'index', message: expect.stringMatching(/^could not create unique index/) }, { event: 'run ended', part: null, message: 'failed' },
+        ]);
 
         await exec('delete from customer where id = 3');
+        // Where the index could not go at once, because another session held the table, it is still there: the next try takes it away first.
+        await exec('create index ux_customer_name on customer (id)');
         expect(await run(script)).toEqual(['20260302-0900-a, part index: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.']);
-        expect(await states()).toEqual(['index 1/1 abandoned', 'index 1/1 done', 'after 1/1 done']);
+        expect(await rows("select pg_get_indexdef('ux_customer_name'::regclass) like '%(name)' as of_the_script")).toEqual([{ of_the_script: true }]);
+        expect(await states()).toEqual(['index 1/1 failed', 'index 1/1 done', 'after 1/1 done']);
         expect(await rows("select indisvalid from pg_index where indexrelid = 'ux_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
         expect(await rows("select outcome from mig_run order by id")).toEqual([{ outcome: 'failed' }, { outcome: 'done' }]);
+    });
+});
+
+// M7.28-AC-02
+describe('A statement outside a transaction and the limit of a lock', () => {
+    const INDEX = { '20260302-0900-a': ['parts:', '  - index:', '      do: create index concurrently ix_customer_name on customer (name)', '  - after:', '      do: alter table customer add column a integer'] };
+    /** Sends the statements of a script by hand up to its index build, as a session does whose statement is about to wait. Returns the statements behind the line of finally. */
+    async function upToTheIndex(script: string, parameters: Record<string, string> = {}): Promise<string[]> {
+        const [main, last] = mainAndLast(script);
+        const all = { schema: schema(), ...parameters };
+        await session(`select ${Object.entries(all).map(([name, value]) => `set_config('migace.${name}', '${value}', false)`).join(', ')}, set_config('migace.parameters', '${Object.keys(all).join(',')}', false)`);
+        for (const statement of main.slice(0, main.findIndex(text => text.startsWith('create index concurrently')))) {
+            await session(statement);
+        }
+        return last;
+    }
+    const lockTimeout = async () => (await session('show lock_timeout'))[0].lock_timeout;
+    const finish = async (last: string[]) => {
+        for (const statement of last) {
+            await session(statement);
+        }
+    };
+
+    test('waits for as long as it takes by default: before it the limit of one wait is lifted, and behind it the limit of the run holds again', async () => {
+        await bookshop(CUSTOMERS);
+        const script = await scriptWith(INDEX);
+        const [main] = mainAndLast(script);
+        const last = await upToTheIndex(script);
+
+        expect(await lockTimeout()).toBe('0');
+        const index = main.findIndex(text => text.startsWith('create index concurrently'));
+        await session(main[index]);
+        await session(main[index + 1]);
+        expect(await lockTimeout()).toBe('5s');
+        await finish(last);
+    });
+
+    test('with a limit of tries it waits once, for as long as all the tries and their pauses would take', async () => {
+        await bookshop(CUSTOMERS);
+        const last = await upToTheIndex(await scriptWith(INDEX), { lock_attempts: '3', lock_timeout: '2s', lock_pause: '1s' });
+
+        expect(await lockTimeout()).toBe('8s');
+        await finish(last);
+    });
+
+    test('that ends by that limit gave up at a lock: the run is not failed, what the statement left is gone, and the next run builds the index', async () => {
+        await bookshop(CUSTOMERS);
+        const script = await scriptWith(INDEX);
+        const last = await upToTheIndex(script, { lock_attempts: '1', lock_timeout: '1s' });
+        // The statement ended by the limit and left an index that is not valid. The runner tells the script.
+        await session(`create index ix_customer_name on ${schema()}.customer (name)`);
+        await session(`update pg_index set indisvalid = false where indexrelid = '${schema()}.ix_customer_name'::regclass`);
+        await session("select set_config('migace.error_code', '55P03', false), set_config('migace.error_message', 'canceling statement due to lock timeout', false)");
+
+        await finish(last);
+
+        expect(await states()).toEqual(['index 1/1 failed']);
+        expect(await rows('select error_code, error_message from mig_part_run')).toEqual([{ error_code: '55P03',
+            error_message: 'no lock within 1s. The statement waited for a lock, or for a transaction of this database that began before it. Nothing is wrong with the database: start the same run again.' }]);
+        expect(await rows('select outcome from mig_run')).toEqual([{ outcome: 'gave up at a lock' }]);
+        expect(await rows("select value from mig_meta where key = 'run'")).toEqual([{ value: 'no lock: 20260302-0900-a, part index' }]);
+        expect(await rows("select event from mig_log where event in ('gave up at a lock', 'failed', 'run ended') order by id")).toEqual([{ event: 'gave up at a lock' }, { event: 'run ended' }]);
+        expect(await rows("select to_regclass('ix_customer_name') is null as gone")).toEqual([{ gone: true }]);
+
+        // The next try clears away what a failed try may have left, and here finds nothing.
+        expect(await run(script)).toEqual(['index "ix_customer_name" does not exist, skipping', '20260302-0900-a, part index: done', '20260302-0900-a, part after: done', 'Done: 2 steps ran.']);
     });
 });
 

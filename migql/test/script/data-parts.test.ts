@@ -164,6 +164,40 @@ describe('batch', () => {
         expect(await batches()).toEqual([{ last_key: '25', portions: 3, rows: 25, ended: true }]);
     });
 
+    // M7.28-AC-01
+    test('whose text was changed after it stopped in a portion starts again at the first row, with the text of the script, and says so', async () => {
+        await empty(ORDERS, 'alter table orders add constraint ck_orders_not_13 check (id <> 13 or ship_by is null)');
+        await runFailing(await scriptWith(fill('batch: 5 by id')));
+        expect(await batches()).toEqual([{ last_key: '10', portions: 2, rows: 10, ended: false }]);
+        await exec('alter table orders drop constraint ck_orders_not_13');
+        const repaired = { '20260302-0900-a': ['parts:', '  - fill:', '      do: update orders set ship_by = created + 5, touched = touched + 1', '      batch: 5 by id'] };
+
+        const notices = await run(await scriptWith(repaired));
+
+        expect(notices[0]).toMatch(/^20260302-0900-a, part fill: starts again at its first step: it stopped before its end in another version than this script has \(ran v1:[0-9a-f]+, now v1:[0-9a-f]+\)$/);
+        expect(portions(notices).map(notice => notice.split(': ')[1])).toEqual(['portion 1, 5 rows so far', 'portion 2, 10 rows so far', 'portion 3, 15 rows so far', 'portion 4, 20 rows so far', 'portion 5, 25 rows so far']);
+        // Every row has the date of the text of the script; the rows of the two portions of before were changed a second time.
+        expect(await rows('select ship_by - created as days, count(*)::integer as orders from orders group by 1')).toEqual([{ days: 5, orders: 25 }]);
+        expect(await batches()).toEqual([{ last_key: '25', portions: 5, rows: 25, ended: true }]);
+    });
+
+    // M7.28-AC-01
+    test('whose new text stops in a portion too goes on there at the next run: the portions of the text of the script are its own', async () => {
+        await empty(ORDERS, 'alter table orders add constraint ck_orders_not_13 check (id <> 13 or ship_by is null)');
+        await runFailing(await scriptWith(fill('batch: 5 by id')));
+        const repaired = await scriptWith({ '20260302-0900-a': ['parts:', '  - fill:', '      do: update orders set ship_by = created + 5, touched = touched + 1', '      batch: 5 by id'] });
+        await runFailing(repaired);
+        expect(await batches()).toEqual([{ last_key: '10', portions: 2, rows: 10, ended: false }]);
+        await exec('alter table orders drop constraint ck_orders_not_13');
+
+        const notices = await run(repaired);
+
+        expect(notices.filter(notice => /starts again/.test(notice))).toEqual([]);
+        expect(portions(notices).map(notice => notice.split(': ')[1])).toEqual(['portion 3, 15 rows so far', 'portion 4, 20 rows so far', 'portion 5, 25 rows so far']);
+        // The first ten rows: once by the text of before, twice by the repair that started again; the others once.
+        expect(await rows('select touched, count(*)::integer as orders from orders group by touched order by touched')).toEqual([{ touched: 1, orders: 15 }, { touched: 2, orders: 10 }]);
+    });
+
     // M4.7-AC-13
     test('that fails in a portion keeps the portions before it; the next run continues there and changes no row twice', async () => {
         await empty(ORDERS, 'alter table orders add constraint ck_orders_not_13 check (id <> 13 or ship_by is null)');

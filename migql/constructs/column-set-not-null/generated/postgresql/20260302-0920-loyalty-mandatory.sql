@@ -2,6 +2,7 @@
 
 -- part: make-mandatory
 -- step 1 of 4
+-- undo: alter table customer drop constraint if exists customer_loyalty_level_not_null
 alter table customer add constraint customer_loyalty_level_not_null check (loyalty_level is not null) not valid;
 -- step 2 of 4
 alter table customer validate constraint customer_loyalty_level_not_null;

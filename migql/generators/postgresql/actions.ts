@@ -4,7 +4,7 @@ import { expression, knownTypeOf, typeName, typeText } from './expressions.js';
 import { name, text } from './names.js';
 import { newColumnOf } from './new-column.js';
 import { renameColumnAsDescribed, renameColumnInPhases } from './rename-in-phases.js';
-import { type Context, names, NotGeneratedYet, type Step } from './statements.js';
+import { type Context, dropConstraint, names, NotGeneratedYet, type Step } from './statements.js';
 
 /**
  * The PostgreSQL statements of an action. An action says what the result is; this file chooses
@@ -47,7 +47,7 @@ export function action(entry: ActionEntry, context: Context = {}): Step[] {
  */
 function validatedLater(table: string, constraint: string, rule: string): Step[] {
     return [
-        { sql: `alter table ${name(table)} add constraint ${name(constraint)} ${rule} not valid` },
+        { sql: `alter table ${name(table)} add constraint ${name(constraint)} ${rule} not valid`, undo: dropConstraint(table, name(constraint)) },
         { sql: `alter table ${name(table)} validate constraint ${name(constraint)}` },
     ];
 }
@@ -60,7 +60,7 @@ function setNotNull(table: string, columnName: string): Step[] {
     const alter = `alter table ${name(table)}`;
     const check = name(`${table}_${columnName}_not_null`);
     return [
-        { sql: `${alter} add constraint ${check} check (${name(columnName)} is not null) not valid` },
+        { sql: `${alter} add constraint ${check} check (${name(columnName)} is not null) not valid`, undo: dropConstraint(table, check) },
         { sql: `${alter} validate constraint ${check}` },
         { sql: `${alter} alter column ${name(columnName)} set not null` },
         { sql: `${alter} drop constraint ${check}` },

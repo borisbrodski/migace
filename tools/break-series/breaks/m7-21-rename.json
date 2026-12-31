@@ -364,8 +364,8 @@
     {
       "name": "script: a plain part with a done last step runs its other steps",
       "file": "databases/postgresql/src/script.ts",
-      "text": "and (r.step = p_step or r.step = r.steps) and r.state = 'done' order by r.id desc limit 1;",
-      "replacement": "and (r.step = p_step or (r.step = r.steps and current_setting('migace.phase') <> '')) and r.state = 'done' order by r.id desc limit 1;"
+      "text": "and r.step = r.steps and r.state = 'done' order by r.id desc limit 1;",
+      "replacement": "and r.step = r.steps and (r.step = p_step or current_setting('migace.phase') <> '') and r.state = 'done' order by r.id desc limit 1;"
     },
     {
       "name": "quick fix: every item stands on its line",

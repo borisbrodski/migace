@@ -1,0 +1,201 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts test/script/data-parts.test.ts test/script/rename-in-phases.test.ts test/script/objects.test.ts",
+    "breaks": [
+        {
+            "name": "again: a step that another text of the part did counts as done",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)) then",
+            "replacement": "and r.step = p_step and r.state = 'done') then"
+        },
+        {
+            "name": "again: the tries of the text of the script count as those of another text",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and r.checksum <> p_checksum and r.state in (${TRIES});",
+            "replacement": "and r.state in (${TRIES});"
+        },
+        {
+            "name": "again: an install starts again at the first statement of a file",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    where p_uid <> '${INSTALL}' and r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.checksum <> p_checksum",
+            "replacement": "    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.checksum <> p_checksum"
+        },
+        {
+            "name": "again: the run does not say that the part starts again",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        raise notice '%, part %: starts again at its first step: it stopped before its end in another version than this script has (%)', p_snippet, p_part, v_message;\n",
+            "replacement": ""
+        },
+        {
+            "name": "again: the log has no line of it",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        perform pg_temp.migace_log('starts again', p_snippet, p_part, p_step, v_message);\n",
+            "replacement": ""
+        },
+        {
+            "name": "again: nothing of the other text is undone",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                    execute p_undo[v_index];",
+            "replacement": "                    null;"
+        },
+        {
+            "name": "again: the steps are undone the first one first",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            for v_index in reverse least(coalesce(v_undone, 0), coalesce(cardinality(p_undo), 0)) .. 1 loop",
+            "replacement": "            for v_index in 1 .. least(coalesce(v_undone, 0), coalesce(cardinality(p_undo), 0)) loop"
+        },
+        {
+            "name": "again: a step that the other text never reached is undone too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            for v_index in reverse least(coalesce(v_undone, 0), coalesce(cardinality(p_undo), 0)) .. 1 loop",
+            "replacement": "            for v_index in reverse coalesce(cardinality(p_undo), 0) .. 1 loop"
+        },
+        {
+            "name": "again: the portions of the other text stay",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        delete from ${t('batch')} b where b.snippet_uid = p_uid and b.part = any(array[p_part] || p_former) and b.portions > 0;\n        v_portions := found;",
+            "replacement": "        v_portions := false;"
+        },
+        {
+            "name": "again: the portions of the text of the script go too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if p_step = 1 and v_other is not null and not exists (select 1 from ${t('part_run')} r\n            where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.id > v_other and r.state in (${TRIES})) then",
+            "replacement": "    if p_step = 1 and v_other is not null then"
+        },
+        {
+            "name": "again: an undo that fails says nothing of what was tried",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                'what the text of before left cannot be taken away: ' || v_message, v_detail, v_context);",
+            "replacement": "                v_message, v_detail, v_context);"
+        },
+        {
+            "name": "again: a part in portions that starts again does not say so",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if p_step = 1 and (v_portions or v_undone is not null) then",
+            "replacement": "    if p_step = 1 and v_undone is not null then"
+        },
+        {
+            "name": "again: only the first step of a part knows its undo, and here none does",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        const undone = index === 0 ? undo : '';",
+            "replacement": "        const undone = '';"
+        },
+        {
+            "name": "again: the plan does not carry the undo of a step",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "        ...(step.undo ? { undo: step.undo } : {}),\n",
+            "replacement": ""
+        },
+        {
+            "name": "undo: a constraint that is validated later stays",
+            "file": "migql/generators/postgresql/actions.ts",
+            "text": "not valid`, undo: dropConstraint(table, name(constraint)) },",
+            "replacement": "not valid` },",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: the check that stands for a mandatory rule stays",
+            "file": "migql/generators/postgresql/actions.ts",
+            "text": "check (${name(columnName)} is not null) not valid`, undo: dropConstraint(table, check) },",
+            "replacement": "check (${name(columnName)} is not null) not valid` },",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: an index that was built while the application wrote stays",
+            "file": "migql/generators/postgresql/statements.ts",
+            "text": "        undo: `drop index if exists ${index}`,\n",
+            "replacement": "",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: a unique constraint that took its index stays",
+            "file": "migql/generators/postgresql/statements.ts",
+            "text": "unique using index ${index}`, undo: dropConstraint(table, index) },",
+            "replacement": "unique using index ${index}` },",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: a new column with a unique rule stays",
+            "file": "migql/generators/postgresql/statements.ts",
+            "text": ", undo: `alter table ${name(table)} drop column if exists ${name(definition.name)}` },",
+            "replacement": " },",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: the check that stands for a primary key on the way stays",
+            "file": "migql/generators/postgresql/statements.ts",
+            "text": ".join(' and ')}) not valid`, undo: dropConstraint(table, proof) },",
+            "replacement": ".join(' and ')}) not valid` },",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: a primary key that took its index stays",
+            "file": "migql/generators/postgresql/statements.ts",
+            "text": "primary key using index ${key}`, undo: dropConstraint(table, key) },",
+            "replacement": "primary key using index ${key}` },",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: the new column of a rename in two phases stays",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "        withUndo(`${alter} drop column if exists ${b}`, block([",
+            "replacement": "        withUndo('select 1', block([",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: the function of the trigger of a rename stays",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "            undo: `drop function if exists ${name(sync)}()`,\n",
+            "replacement": "",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: the trigger of a rename stays",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "            undo: `drop trigger if exists ${name(sync)} on ${name(table)}`,\n",
+            "replacement": "",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: a unique constraint of the new column of a rename stays",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "unique using index ${meanwhile(each.name)}`, undo: dropConstraint(table, meanwhile(each.name)) },",
+            "replacement": "unique using index ${meanwhile(each.name)}` },",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: the column of a plain rename keeps its new name",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                `        ${alter} rename column ${name(to)} to ${name(from)};`,",
+            "replacement": "                '        null;',",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "undo: the expected files do not show the undo of a step",
+            "file": "migql/generators/postgresql/index.ts",
+            "text": "        ...(step.undo ? step.undo.split('\\n').map(line => `-- undo: ${line}`) : []),\n",
+            "replacement": "",
+            "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
+        },
+        {
+            "name": "proof: a part of several steps is played broken at its first step only",
+            "file": "cli/src/release-proof.ts",
+            "text": "Array.from({ length: Math.max(1, part.steps.length) }, (_, index) => index + 1);",
+            "replacement": "Array.from({ length: 1 }, (_, index) => index + 1);",
+            "command": "npm run build && cd cli && npx vitest run --config vitest.slow.config.ts test/broken-proof.slow.test.ts"
+        },
+        {
+            "name": "proof: the steps before the one that fails fail too",
+            "file": "cli/src/release-proof.ts",
+            "text": "at.part.steps.map((each, index) => (index === step - 1 ? fails : each)),",
+            "replacement": "at.part.steps.map((each, index) => (index <= step - 1 ? fails : each)),",
+            "command": "npm run build && cd cli && npx vitest run --config vitest.slow.config.ts test/broken-proof.slow.test.ts"
+        },
+        {
+            "name": "proof: the report does not name the step",
+            "file": "cli/src/release-proof.ts",
+            "text": "        const where = at.part.steps.length <= 1 ? part : `${part}, step ${step} of ${at.part.steps.length}`;",
+            "replacement": "        const where = part;",
+            "command": "npm run build && cd cli && npx vitest run --config vitest.slow.config.ts test/broken-proof.slow.test.ts"
+        }
+    ]
+}

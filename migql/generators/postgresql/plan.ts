@@ -526,6 +526,7 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
     return steps.map(step => ({
         sql: step.sql, outsideTransaction: step.outsideTransaction ?? false,
         ...(step.cleanup ? { cleanup: step.cleanup } : {}),
+        ...(step.undo ? { undo: step.undo } : {}),
         // The views that use a column go right before the step that takes it away, which is the last one of an action in two phases.
         ...(columns.length > 0 && (!inPhases || step.phase === 'finish') ? { columns } : {}),
         ...(step.phase ? { phase: step.phase } : {}),

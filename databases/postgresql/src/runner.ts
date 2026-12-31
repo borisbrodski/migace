@@ -202,10 +202,30 @@ export async function runScript(script: string, execute: Execute, options: RunOp
     } catch (error) {
         firstError = error;
     }
+    await tellTheError(firstError, finallyStatements.length > 0, execute, onNotice);
     // The statements after "-- @migace finally" are sent in any case. An error among them never hides the first one.
     await sendItems(finallyStatements, true);
     if (firstError !== undefined) {
         throw firstError;
+    }
+}
+
+/**
+ * Before the statements behind `-- @migace finally`, the script learns what failed: the code of the database and its
+ * message, without the label. A statement outside a transaction fails where the script can record nothing, and its
+ * last statements record it then. An error that the runner made itself has no code and is not told. The statement may
+ * fail too, as on a session that is lost: the statements behind it say what is left to say.
+ */
+async function tellTheError(error: unknown, hasLastStatements: boolean, execute: Execute, onNotice: (message: string) => void): Promise<void> {
+    if (!(error instanceof ScriptFailed) || error.code === undefined || !hasLastStatements) {
+        return;
+    }
+    const message = error.cause instanceof Error ? error.cause.message : error.message;
+    const text = (value: string) => `'${value.replace(/'/g, "''")}'`;
+    try {
+        await execute(`select set_config('migace.error_code', ${text(error.code)}, false), set_config('migace.error_message', ${text(message)}, false)`, onNotice);
+    } catch {
+        // Nothing more can be told.
     }
 }
 

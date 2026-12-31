@@ -83,8 +83,9 @@ describe('An index that a part of the phase start creates, in a project with rol
 
     test('is the index of a unique constraint too: the index is built first, and the constraint takes it', async () => {
         expect(await stepsOf(['do: alter table orders add constraint uq_orders_note unique (note, id)'])).toEqual([
-            { sql: 'create unique index concurrently uq_orders_note on orders (note, id)', outsideTransaction: true, cleanup: 'drop index if exists uq_orders_note' },
-            { sql: 'alter table orders add constraint uq_orders_note unique using index uq_orders_note', outsideTransaction: false },
+            { sql: 'create unique index concurrently uq_orders_note on orders (note, id)', outsideTransaction: true, cleanup: 'drop index if exists uq_orders_note', undo: 'drop index if exists uq_orders_note' },
+            // M7.28-AC-01: each step says what takes it away again, for a part that starts again.
+            { sql: 'alter table orders add constraint uq_orders_note unique using index uq_orders_note', outsideTransaction: false, undo: 'alter table orders drop constraint if exists uq_orders_note' },
         ]);
     });
 
@@ -98,9 +99,9 @@ describe('An index that a part of the phase start creates, in a project with rol
     // M7.21-AC-17
     test('is the index of "unique" in add column too: the column first, then its index while the table is written, then the constraint that takes it', async () => {
         expect(await stepsOf(['do: alter table orders add column code varchar(10) not null default \'\' unique'])).toEqual([
-            { sql: "alter table orders add column code varchar(10) not null default ''", outsideTransaction: false },
-            { sql: 'create unique index concurrently orders_code_key on orders (code)', outsideTransaction: true, cleanup: 'drop index if exists orders_code_key' },
-            { sql: 'alter table orders add constraint orders_code_key unique using index orders_code_key', outsideTransaction: false },
+            { sql: "alter table orders add column code varchar(10) not null default ''", outsideTransaction: false, undo: 'alter table orders drop column if exists code' },
+            { sql: 'create unique index concurrently orders_code_key on orders (code)', outsideTransaction: true, cleanup: 'drop index if exists orders_code_key', undo: 'drop index if exists orders_code_key' },
+            { sql: 'alter table orders add constraint orders_code_key unique using index orders_code_key', outsideTransaction: false, undo: 'alter table orders drop constraint if exists orders_code_key' },
         ]);
     });
 
@@ -119,10 +120,10 @@ describe('An index that a part of the phase start creates, in a project with rol
     // so that the statement which takes the index needs the table for a moment only.
     test('is the index of a primary key that a part adds: a check that no value is missing, validated apart, the index while the table is written, the key that takes it, and the check goes', async () => {
         expect(await stepsOf(['do: alter table orders add constraint pk_orders primary key (note, id)'])).toEqual([
-            { sql: 'alter table orders add constraint mig_pk_orders check (note is not null and id is not null) not valid', outsideTransaction: false },
+            { sql: 'alter table orders add constraint mig_pk_orders check (note is not null and id is not null) not valid', outsideTransaction: false, undo: 'alter table orders drop constraint if exists mig_pk_orders' },
             { sql: 'alter table orders validate constraint mig_pk_orders', outsideTransaction: false },
-            { sql: 'create unique index concurrently pk_orders on orders (note, id)', outsideTransaction: true, cleanup: 'drop index if exists pk_orders' },
-            { sql: 'alter table orders add constraint pk_orders primary key using index pk_orders', outsideTransaction: false },
+            { sql: 'create unique index concurrently pk_orders on orders (note, id)', outsideTransaction: true, cleanup: 'drop index if exists pk_orders', undo: 'drop index if exists pk_orders' },
+            { sql: 'alter table orders add constraint pk_orders primary key using index pk_orders', outsideTransaction: false, undo: 'alter table orders drop constraint if exists pk_orders' },
             { sql: 'alter table orders drop constraint mig_pk_orders', outsideTransaction: false },
         ]);
     });
@@ -215,16 +216,28 @@ describe('column-rename in a project with rolling upgrades', () => {
         // Behind the trigger, the names of the list that the table has already: the phase finish reads them from the comment of the function.
         expect(steps[3].sql).toContain("execute format('comment on function %I() is %L', 'mig_sync_customer_mail',");
         expect(steps[3].sql).toContain("from unnest(array['customer_email_check', 'customer_email_key', 'ix_customer_mail', 'uq_customer_mail_name', 'ck_customer_mail', 'ix_customer_lower']::text[]) as n where (exists");
-        expect(steps.slice(4, 12).map(step => ({ ...step, sql: meanwhile(step.sql), ...(step.cleanup ? { cleanup: meanwhile(step.cleanup) } : {}) }))).toEqual([
+        const built = steps.slice(4, 12).map(step => ({
+            ...step, sql: meanwhile(step.sql), ...(step.cleanup ? { cleanup: meanwhile(step.cleanup) } : {}), ...(step.undo ? { undo: meanwhile(step.undo) } : {}),
+        }));
+        expect(built).toEqual([
             // What the line of the column says: its check, and the word unique.
             { sql: "alter table customer add constraint mig_n_… check (email <> '') not valid", outsideTransaction: false },
-            { sql: 'create unique index concurrently if not exists mig_n_… on customer (email)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
-            { sql: 'alter table customer add constraint mig_n_… unique using index mig_n_…', outsideTransaction: false },
-            { sql: 'create index concurrently if not exists mig_n_… on customer (email, name)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
-            { sql: 'create unique index concurrently if not exists mig_n_… on customer (name, email)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
-            { sql: 'alter table customer add constraint mig_n_… unique using index mig_n_…', outsideTransaction: false },
+            { sql: 'create unique index concurrently if not exists mig_n_… on customer (email)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…', undo: 'drop index if exists mig_n_…' },
+            { sql: 'alter table customer add constraint mig_n_… unique using index mig_n_…', outsideTransaction: false, undo: 'alter table customer drop constraint if exists mig_n_…' },
+            { sql: 'create index concurrently if not exists mig_n_… on customer (email, name)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…', undo: 'drop index if exists mig_n_…' },
+            { sql: 'create unique index concurrently if not exists mig_n_… on customer (name, email)', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…', undo: 'drop index if exists mig_n_…' },
+            { sql: 'alter table customer add constraint mig_n_… unique using index mig_n_…', outsideTransaction: false, undo: 'alter table customer drop constraint if exists mig_n_…' },
             { sql: "alter table customer add constraint mig_n_… check (email like '%@%') not valid", outsideTransaction: false },
-            { sql: 'create unique index concurrently if not exists mig_n_… on customer (lower(email)) where email is not null', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…' },
+            { sql: 'create unique index concurrently if not exists mig_n_… on customer (lower(email)) where email is not null', outsideTransaction: true, cleanup: 'drop index if exists mig_n_…', undo: 'drop index if exists mig_n_…' },
+        ]);
+    });
+
+    // M7.28-AC-01
+    test('a rename in two phases that starts again takes its trigger, its function and its new column away, in that order: what was built on the column goes with it', async () => {
+        const steps = await described({ ha: true });
+
+        expect(steps.slice(0, 3).map(step => step.undo)).toEqual([
+            'alter table customer drop column if exists email', 'drop function if exists mig_sync_customer_mail()', 'drop trigger if exists mig_sync_customer_mail on customer',
         ]);
     });
 
@@ -365,7 +378,10 @@ describe('column-rename in a project with rolling upgrades', () => {
         const steps = await described({});
 
         expect(steps).toHaveLength(2);
-        expect(steps[0]).toEqual({ sql: 'alter table customer rename column mail to email', outsideTransaction: false });
+        expect(steps[0]).toMatchObject({ sql: 'alter table customer rename column mail to email', outsideTransaction: false });
+        // M7.28-AC-01: a rename that starts again gives the column its old name back first, where the rename was made.
+        expect(steps[0].undo).toContain("and not exists (select 1 from pg_attribute a where a.attrelid = 'customer'::regclass and a.attname = 'mail' and a.attnum > 0 and not a.attisdropped) then\n"
+            + '        alter table customer rename column email to mail;');
         expect(steps[1].sql).toContain("and c.conname <> all(array['customer_email_check', 'customer_email_key', 'uq_customer_mail_name', 'ck_customer_mail']::name[])");
         expect(steps[1].sql).toContain("and c.relname <> all(array['ix_customer_mail', 'ix_customer_lower']::name[])");
         expect(steps[1].sql).toContain("    if to_regclass('ix_customer_mail') is null then\n        create index ix_customer_mail on customer (email, name);\n    end if;");

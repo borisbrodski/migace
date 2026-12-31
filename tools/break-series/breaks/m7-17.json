@@ -52,8 +52,8 @@
     {
       "name": "index: a try that did not end is not cleared away",
       "file": "migql/generators/postgresql/statements.ts",
-      "text": "        cleanup: `drop index if exists ${index}`,\n    };\n}",
-      "replacement": "    };\n}"
+      "text": "        cleanup: `drop index if exists ${index}`,\n",
+      "replacement": ""
     },
     {
       "name": "index: a unique one is built plain",
@@ -64,7 +64,7 @@
     {
       "name": "unique: the constraint does not take the index",
       "file": "migql/generators/postgresql/statements.ts",
-      "text": "        { sql: `alter table ${name(table)} add constraint ${index} unique using index ${index}` },\n",
+      "text": "        { sql: `alter table ${name(table)} add constraint ${index} unique using index ${index}`, undo: dropConstraint(table, index) },\n",
       "replacement": ""
     },
     {
@@ -154,8 +154,8 @@
     {
       "name": "script: a part with a done last step runs its other steps",
       "file": "databases/postgresql/src/script.ts",
-      "text": "and (r.step = p_step or r.step = r.steps) and r.state = 'done' order by r.id desc limit 1;",
-      "replacement": "and r.step = p_step and r.state = 'done' order by r.id desc limit 1;"
+      "text": "and r.step = r.steps and r.state = 'done' order by r.id desc limit 1;",
+      "replacement": "and r.step = r.steps and r.step = p_step and r.state = 'done' order by r.id desc limit 1;"
     },
     {
       "name": "instead: a part of the phase finish is told too",

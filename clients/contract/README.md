@@ -26,8 +26,15 @@ All logic of a migration is in the script: what runs, what is skipped, what is w
 4. With the **fingerprint file** of the script, it asks the database first: see [The first check](#the-first-check). Without the file this step is left out.
 5. It acts on the **lines** of the script in order, as `psql` does: it sends a statement, it sends a query and keeps its answer as variables, and it leaves out what stands in an `\if` that does not hold. See [The script](#the-script).
 6. At the **first error** it stops acting on the lines before the line `-- @migace finally`. It reports the error with the message and the code of the database. If the statement has a label, the label and `: ` stand in front of the message. An answer that the lines of `psql` cannot take is such an error, and so is a failed parameter.
-7. It then acts on the lines after the line **`-- @migace finally`**, in order, whether an error came or not. They put the session back as it was before the run. An error among them does not stop them: the runner goes on with the next line. It never hides the first error: the runner reports the first error of the whole run.
-8. It passes the **notices** of the database to its caller, in the order in which they arrive.
+7. Before the lines after `-- @migace finally`, it **tells the script what failed**, when the run stopped at an error of the database and such lines are there:
+
+   ```sql
+   select set_config('migace.error_code', '<code>', false), set_config('migace.error_message', '<message>', false)
+   ```
+
+   The code is that of the database, and the message is the message of the database alone: without the label of the statement and without what a driver puts around it, a single quote doubled. A statement outside a transaction, such as `create index concurrently`, fails where the script can record nothing; with this word the script records the failure in the row of its part, takes away what the statement left, and tells a wait that reached its limit from a failure. An error that the runner made itself, such as a guard without a clear answer, has no code and is not told. If this statement fails too, as on a session that is lost, the runner goes on. `psql` ends at the first error and sends nothing more: there the next run finds the try that did not end.
+8. It then acts on the lines after the line **`-- @migace finally`**, in order, whether an error came or not. They put the session back as it was before the run. An error among them does not stop them: the runner goes on with the next line. It never hides the first error: the runner reports the first error of the whole run.
+9. It passes the **notices** of the database to its caller, in the order in which they arrive.
 
 ## The script
 
@@ -138,13 +145,13 @@ A script knows the parameter `dry_run`. With the value `yes` it walks through al
 - The first notice is `A dry run: it says what a run of this script would do here, and changes nothing.`
 - For every part of the script, in its order, one notice: `<snippet>, part <part>: ` and then `already done`, `retired, never runs: <reason>`, `would run`, `would run again: it failed at its last try`, `would run again: its last try did not end`, `would be tried: …` for a part with a condition behind a part that has not run, or `would be left out as the database is now, because this is not true: <condition>`. In a script with phases the notice ends with ` (phase start)` or ` (phase finish)`, and a part with steps in both phases has one notice for each.
 - For every view, function, procedure and trigger that a run would change: `<kind> <name>: would be created`, `would be replaced` or `would be dropped`.
-- The last notice starts with `Dry run` and ends with `Nothing was changed.`
+- The last notice starts with `Dry run` and ends with `Nothing was changed.` It says `nothing is left to run` only on a database that holds the fingerprint of the script. Where no part would run and a view, a function, a procedure or a trigger would change, it says so, and where only the fingerprint would be stored, it says that: a run that was stopped behind its last part has both left to do.
 - The dry run takes the lock of the run in its shared form and waits for nothing: while a run goes on, it ends with an error that says so.
 - From the moment its functions exist, the script holds its session read-only (`default_transaction_read_only`), so that the database itself refuses a write; its last statements give the session back.
 - Where a run would stop before its first part, the dry run stops with the same error: a phase that is refused, an empty schema without the permission to install, a ledger of a newer version.
 - It needs what every run needs to make its functions: the right for temporary objects in the database, and a server that takes writes. Without one of them it ends with an error that names it.
 
-The command `status` of the Java runner reads these notices and sorts the parts by their phase (`Status` in `clients/java`).
+The command `status` of the Java runner reads these notices and sorts the parts by their phase (`Status` in `clients/java`). It names the objects that would change too, and says that nothing is left only where the database holds the fingerprint of the script: the meta table tells it.
 
 ## A database that has been further
 

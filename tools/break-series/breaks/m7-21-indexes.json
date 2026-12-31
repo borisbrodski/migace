@@ -52,8 +52,8 @@
     {
       "name": "primary key: the check constraint is validated when it is made",
       "file": "migql/generators/postgresql/statements.ts",
-      "text": ".join(' and ')}) not valid` },",
-      "replacement": ".join(' and ')})` },"
+      "text": ".join(' and ')}) not valid`, undo",
+      "replacement": ".join(' and ')})`, undo"
     },
     {
       "name": "primary key: the check constraint is never validated",
@@ -76,8 +76,8 @@
     {
       "name": "primary key: the key is made as written, behind its index",
       "file": "migql/generators/postgresql/statements.ts",
-      "text": "{ sql: `${alter} add constraint ${key} primary key using index ${key}` },",
-      "replacement": "{ sql: `${alter} add constraint ${key} primary key (${names(columns)})` },"
+      "text": "{ sql: `${alter} add constraint ${key} primary key using index ${key}`, undo",
+      "replacement": "{ sql: `${alter} add constraint ${key} primary key (${names(columns)})`, undo"
     },
     {
       "name": "primary key: its name is that of a unique constraint",

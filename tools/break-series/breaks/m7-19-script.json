@@ -46,14 +46,14 @@
     {
       "name": "outside: a statement that failed outside a transaction is not recorded",
       "file": "databases/postgresql/src/script.ts",
-      "text": "outcome = 'failed' where id = v_run and outcome = 'running';\n    if not found then",
-      "replacement": "outcome = 'failed' where false;\n    if not found then"
+      "text": "    if not exists (select 1 from ${t('run')} where id = v_run and outcome = 'running') then\n        return;\n    end if;\n    select p.id, p.snippet_name, p.part, p.step into v_try",
+      "replacement": "    if true then\n        return;\n    end if;\n    select p.id, p.snippet_name, p.part, p.step into v_try"
     },
     {
       "name": "outside: the failure is recorded without its place",
       "file": "databases/postgresql/src/script.ts",
-      "text": "'failed' || coalesce(': ' || v_at, ''))\n    on conflict (key) do update set value = excluded.value;\nend\n$migace$$migace_body$",
-      "replacement": "'failed')\n    on conflict (key) do update set value = excluded.value;\nend\n$migace$$migace_body$"
+      "text": "case when v_gave_up then 'no lock' else 'failed' end || coalesce(': ' || v_at, ''))",
+      "replacement": "case when v_gave_up then 'no lock' else 'failed' end)"
     },
     {
       "name": "outside: the statement that records a failure does not ask whether there is a run",

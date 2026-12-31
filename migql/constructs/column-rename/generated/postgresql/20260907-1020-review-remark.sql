@@ -2,6 +2,14 @@
 
 -- part: rename
 -- step 1 of 2
+-- undo: do $migace$
+-- undo: begin
+-- undo:     if exists (select 1 from pg_attribute a where a.attrelid = 'review'::regclass and a.attname = 'remark' and a.attnum > 0 and not a.attisdropped)
+-- undo:             and not exists (select 1 from pg_attribute a where a.attrelid = 'review'::regclass and a.attname = 'review_text' and a.attnum > 0 and not a.attisdropped) then
+-- undo:         alter table review rename column remark to review_text;
+-- undo:     end if;
+-- undo: end
+-- undo: $migace$
 alter table review rename column review_text to remark;
 -- step 2 of 2
 do $migace$

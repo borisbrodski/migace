@@ -42,6 +42,8 @@ export function generatePart(part: Part): string {
     return [...conditions, ...steps.flatMap((step, index) => [
         ...(steps.length > 1 ? [`-- step ${index + 1} of ${steps.length}`] : []),
         ...(step.outsideTransaction ? ['-- outside transaction'] : []),
+        // What takes the step away again, for a part that was repaired after it stopped half-way and starts again.
+        ...(step.undo ? step.undo.split('\n').map(line => `-- undo: ${line}`) : []),
         `${step.sql};`,
     ])].join('\n');
 }

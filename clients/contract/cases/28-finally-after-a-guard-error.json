@@ -1,5 +1,5 @@
 {
-  "description": "A guard that gives no clear answer is an error like any other: the statements after \"-- @migace finally\" are sent.",
+  "description": "A guard that gives no clear answer is an error like any other: the statements after \"-- @migace finally\" are sent. It is an error that the runner makes itself, without a code of the database, so nothing is told to the script before them.",
   "script": "-- @migace script format=3\nselect wanted() as migace_guard\n\\gset\n\\if :migace_guard\nselect 1\n;\n\\endif\n-- @migace finally\nselect 2\n;\n",
   "answers": [
     {

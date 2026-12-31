@@ -228,6 +228,18 @@ One wait is short on purpose. While a migration waits for a table, every stateme
 
 When all attempts fail, the run stops. The ledger then says which tables were locked and by which sessions: the process number, the user, the name of the application and since when.
 
+### An index that is built while the application writes
+
+In a project with rolling upgrades, and wherever a part says `concurrently`, an index is built in the way that lets the application write. **What holds such a build up is any long transaction in the same database, also one that never touches the table:** at its end PostgreSQL waits for every transaction that began before the build, such as a report that reads another table for twenty seconds.
+
+So this statement waits once, for as long as all the attempts together would take, and without a limit by default. Its lock lets everybody read and write, so the wait holds nobody up, and a new try would build the whole index again. Before it starts, the run says which sessions have a transaction open:
+
+```text
+20260302-0900-a, part index: this statement runs outside a transaction and waits for every transaction of this database that began before it, also for one that never touches the table. Open now: process 4711, user reports, application the report, since 2026-12-31 02:59:27 UTC. It waits without a limit.
+```
+
+With `lock_attempts` the wait has an end. A run that reaches it gave up at a lock: it is not a failed run, the index that was not finished is taken away at once, and the try in the ledger names the sessions that were still open. Start the same run again. A runner records this; `psql` ends at the error, and the next run records it and clears the index away before it builds it again.
+
 For a heavy migration that you run by hand in a quiet hour, set your own limits:
 
 ```text

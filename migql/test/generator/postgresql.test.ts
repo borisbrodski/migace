@@ -229,6 +229,7 @@ describe('PostgreSQL: names in texts and in queries of the catalog', () => {
     test('column-set-not-null names its helper constraint with the exact names', async () => {
         expect(await generated('column-set-not-null: { table: "Orders", column: "Due Date" }')).toBe([
             '-- step 1 of 4',
+            '-- undo: alter table "Orders" drop constraint if exists "Orders_Due Date_not_null"',
             'alter table "Orders" add constraint "Orders_Due Date_not_null" check ("Due Date" is not null) not valid;',
             '-- step 2 of 4',
             'alter table "Orders" validate constraint "Orders_Due Date_not_null";',
@@ -363,6 +364,8 @@ describe('PostgreSQL: actions', () => {
     test('column-set-not-null is four steps', async () => {
         expect(await generated('column-set-not-null: { table: customer, column: loyalty_level }')).toBe([
             '-- step 1 of 4',
+            // M7.28-AC-01: a part that starts again takes away what its first step added.
+            '-- undo: alter table customer drop constraint if exists customer_loyalty_level_not_null',
             'alter table customer add constraint customer_loyalty_level_not_null check (loyalty_level is not null) not valid;',
             '-- step 2 of 4',
             'alter table customer validate constraint customer_loyalty_level_not_null;',
@@ -377,6 +380,8 @@ describe('PostgreSQL: actions', () => {
     test('constraint-add-foreign-key is two steps', async () => {
         expect(await generated('constraint-add-foreign-key: { name: fk_review_book, table: review, columns: book_id, references: book, referenced-columns: id }')).toBe([
             '-- step 1 of 2',
+            // M7.28-AC-01: a constraint that was added and never validated goes before a part that starts again adds its own.
+            '-- undo: alter table review drop constraint if exists fk_review_book',
             'alter table review add constraint fk_review_book foreign key (book_id) references book (id) not valid;',
             '-- step 2 of 2',
             'alter table review validate constraint fk_review_book;',
@@ -386,6 +391,7 @@ describe('PostgreSQL: actions', () => {
     test('constraint-add-foreign-key with several columns and without the columns of the other table', async () => {
         expect(await generated('constraint-add-foreign-key:', '  name: fk', '  table: book_price', '  columns: [book_id, currency]', '  references: book_edition')).toBe([
             '-- step 1 of 2',
+            '-- undo: alter table book_price drop constraint if exists fk',
             'alter table book_price add constraint fk foreign key (book_id, currency) references book_edition not valid;',
             '-- step 2 of 2',
             'alter table book_price validate constraint fk;',
@@ -395,6 +401,7 @@ describe('PostgreSQL: actions', () => {
     test('constraint-add-check is two steps', async () => {
         expect(await generated('constraint-add-check:', '  name: ck_book_price', '  table: book', '  check: price_cents >= 0')).toBe([
             '-- step 1 of 2',
+            '-- undo: alter table book drop constraint if exists ck_book_price',
             'alter table book add constraint ck_book_price check (price_cents >= 0) not valid;',
             '-- step 2 of 2',
             'alter table book validate constraint ck_book_price;',

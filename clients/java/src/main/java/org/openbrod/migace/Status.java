@@ -63,6 +63,21 @@ final class Status {
         return parts;
     }
 
+    /** A line of a dry run about a view, a function, a procedure or a trigger of schema/ that a run would change. */
+    private static final java.util.regex.Pattern OBJECT = java.util.regex.Pattern.compile("^(view|function|procedure|trigger) (.+): would (be created|be replaced|be dropped)$");
+
+    /** The objects of schema/ that a run would change, from the lines of its dry run: the kind, the name, and what would happen. */
+    static List<String[]> objectsOf(List<String> said) {
+        List<String[]> objects = new ArrayList<>();
+        for (String line : said) {
+            java.util.regex.Matcher object = OBJECT.matcher(line);
+            if (object.matches()) {
+                objects.add(new String[] {object.group(1), object.group(2), object.group(3)});
+            }
+        }
+        return objects;
+    }
+
     /**
      * Sends a script as a dry run on a connection and gives what it said. The script changes nothing then, and its
      * session is read-only while it looks.
@@ -94,6 +109,7 @@ final class Status {
             String text = new String(Files.readAllBytes(script), StandardCharsets.UTF_8);
             MigAceCheck.Held held;
             List<Part> parts = null;
+            List<String[]> objects = new ArrayList<>();
             String stops = null;
             boolean further = false;
             try (Connection connection = Main.connect(call, secrets)) {
@@ -112,9 +128,11 @@ final class Status {
                     }
                     try {
                         parts = new ArrayList<>();
-                        for (String[] part : partsOf(dryRun(connection, text, parameters))) {
+                        List<String> said = dryRun(connection, text, parameters);
+                        for (String[] part : partsOf(said)) {
                             parts.add(new Part(part[0], part[1], part[2], part[3]));
                         }
+                        objects = objectsOf(said);
                     } catch (MigrationFailedException e) {
                         // A run would stop there too: a run that goes on, a ledger of a newer version, a part that cannot be placed.
                         parts = null;
@@ -128,13 +146,17 @@ final class Status {
                 if (further) {
                     result.put("further", true);
                 }
+                if (parts != null) {
+                    result.put("objects", asList(objects));
+                    result.put("fingerprint-to-store", !holdsTheFingerprint(file, held));
+                }
                 host.out.println(json(result));
             } else if (further) {
                 // The script says what the database is at and what this script is: nothing else is to say, and no part is listed.
                 host.out.println(theDatabase(call, settings));
                 host.out.println(stops);
             } else {
-                say(call, settings, script, file, held, parts, stops, host.out);
+                say(call, settings, script, file, held, parts, objects, stops, host.out);
             }
             return 0;
         } catch (FingerprintFile.Unreadable e) {
@@ -210,7 +232,35 @@ final class Status {
             + ", the schema " + (schema == null ? "of the session" : schema) + ".";
     }
 
-    private static void say(Main.Call call, Settings settings, Path script, FingerprintFile file, MigAceCheck.Held held, List<Part> parts, String stops, PrintStream out) {
+    /**
+     * Whether the database holds the fingerprint of the script: by its last run without a failure, and in a database with
+     * phases as the release that it is finished at. Only then nothing is left for a run of the script.
+     */
+    private static boolean holdsTheFingerprint(FingerprintFile file, MigAceCheck.Held held) {
+        if (!held.ledger.equals("there")) {
+            return false;
+        }
+        String phase = held.values[2];
+        return phase == null ? file.fingerprint.equals(held.values[0]) : phase.equals("finished " + file.fingerprint);
+    }
+
+    private static String countedObjects(int number) {
+        return number + (number == 1 ? " view, function, procedure or trigger" : " views, functions, procedures or triggers");
+    }
+
+    private static List<Object> asList(List<String[]> objects) {
+        List<Object> list = new ArrayList<>();
+        for (String[] object : objects) {
+            Map<String, Object> each = new LinkedHashMap<>();
+            each.put("kind", object[0]);
+            each.put("name", object[1]);
+            each.put("would", object[2]);
+            list.add(each);
+        }
+        return list;
+    }
+
+    private static void say(Main.Call call, Settings settings, Path script, FingerprintFile file, MigAceCheck.Held held, List<Part> parts, List<String[]> objects, String stops, PrintStream out) {
         out.println(theDatabase(call, settings));
         stateOf(file, held).forEach(out::println);
         out.println("The script " + script.getFileName() + " is " + file.shown(file.fingerprint) + ".");
@@ -230,7 +280,19 @@ final class Status {
             // A phase finish without a part still has to run: it is what marks the database as finished at the release.
             String phase = held.ledger.equals("there") ? held.values[2] : null;
             boolean unfinished = phase != null && !phase.startsWith("finished ") && afterTheWord(phase).equals(file.fingerprint);
-            out.println(unfinished ? "No part is left to run. The phase finish has not run yet: it marks the database as finished at this release." : "Nothing is left to run.");
+            if (unfinished) {
+                out.println("No part is left to run. The phase finish has not run yet: it marks the database as finished at this release.");
+            } else if (!objects.isEmpty()) {
+                // A run that was stopped behind its last part: what of schema/ it had not brought up to date is still to do.
+                out.println("No part is left to run. A run would still change " + countedObjects(objects.size())
+                    + (holdsTheFingerprint(file, held) ? ":" : ", and store the fingerprint of the script:"));
+                sayObjects(objects, out);
+            } else if (!holdsTheFingerprint(file, held)) {
+                out.println("No part is left to run, and no view, function, procedure or trigger would change. A run would still store the fingerprint of the script: "
+                    + "until then the database is not at " + file.shown(file.fingerprint) + ", and an application of that release does not start.");
+            } else {
+                out.println("Nothing is left to run.");
+            }
             return;
         }
         boolean phases = parts.stream().anyMatch(part -> !part.phase.equals("all"));
@@ -250,6 +312,16 @@ final class Status {
             for (Part part : left) {
                 out.println("  " + part.snippet + ", part " + part.part + (part.state.equals("failed") ? " (failed at its last try)" : ""));
             }
+        }
+        if (!objects.isEmpty()) {
+            out.println("It would also change " + countedObjects(objects.size()) + ":");
+            sayObjects(objects, out);
+        }
+    }
+
+    private static void sayObjects(List<String[]> objects, PrintStream out) {
+        for (String[] object : objects) {
+            out.println("  " + object[0] + " " + object[1] + ": would " + object[2]);
         }
     }
 

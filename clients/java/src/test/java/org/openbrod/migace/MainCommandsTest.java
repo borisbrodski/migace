@@ -186,7 +186,7 @@ class MainCommandsTest {
             "select set_config('migace.parameters', 'schema,phase,dry_run', false)", OF_THE_SCRIPT), driver.database.sent);
         assertEquals("The phase start of migration-script-pg.sql would change the database of the connection \"production\": jdbc:scripted:shop, the schema shop, as the user bookshop."
             + NL + "A dry run: it says what a run of this script would do here, and changes nothing." + NL + "a, part p: would run (phase start)" + NL
-            + "view v_book_stock: would be replaced" + NL + "Dry run: nothing is left to run. Nothing was changed." + NL, printed());
+            + "Left alone, not installed by MIG-Ace: view v_of_an_administrator" + NL + "Dry run: nothing is left to run. Nothing was changed." + NL, printed());
     }
 
     // M7.21-AC-29: where the run would stop before its first part, its dry run stops with the same words and the same code.
@@ -656,7 +656,8 @@ class MainCommandsTest {
                 : part[3].equals("tried") ? "would be tried: a part before it has not run, so its condition is asked when it runs" : "would run";
             answer.notices.add(part[1] + ", part " + part[2] + ": " + what + (part[0].equals("all") ? "" : " (phase " + part[0] + ")"));
         }
-        answer.notices.add("view v_book_stock: would be replaced");
+        // Lines that are about no part and no object that would change.
+        answer.notices.add("Left alone, not installed by MIG-Ace: view v_of_an_administrator");
         answer.notices.add("Dry run: nothing is left to run. Nothing was changed.");
         return answer;
     }
@@ -861,6 +862,88 @@ class MainCommandsTest {
         assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
         assertEquals(stops.errorMessage, Json.at(Json.read(printed()), "stops"));
         assertNull(Json.at(Json.read(printed()), "parts"));
+    }
+
+    /** What the script says in a dry run in which no part would run, with lines about the objects of schema/ before its last line. */
+    private static ScriptedDatabase.Answer saidOfObjects(String... objects) {
+        ScriptedDatabase.Answer answer = new ScriptedDatabase.Answer();
+        answer.notices.add("A dry run: it says what a run of this script would do here, and changes nothing.");
+        answer.notices.add("20261201-0900-book-copies, part add-copies: already done");
+        answer.notices.addAll(Arrays.asList(objects));
+        if (objects.length > 0) {
+            answer.notices.add("Views, functions, procedures and triggers: 1 would be created, 0 replaced, 1 dropped, 4 left alone.");
+        }
+        answer.notices.add("Dry run: no part would run. Nothing was changed.");
+        return answer;
+    }
+
+    // M7.28-AC-03: a runner that was killed behind the last part left the triggers of schema/ and the fingerprint undone.
+    @Test
+    void statusOfADatabaseOnWhichOnlyAnObjectIsLeftNamesItAndDoesNotSayThatNothingIsLeft() throws Exception {
+        builtFiles();
+        // The run was at the objects of schema/ when its process was stopped: its mark stands, and nobody holds its lock.
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|running: objects, part trigger trg_order_item_total on order_item"));
+        driver.database.runsGoingOn.add(false);
+        driver.database.answersTo.put(OF_THE_SCRIPT, saidOfObjects("trigger trg_order_item_total on order_item: would be created", "view v_old_stock: would be dropped"));
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("The script migration-script-pg.sql is 1.5.0 (" + NEW + ")." + NL
+            + "No part is left to run. A run would still change 2 views, functions, procedures or triggers, and store the fingerprint of the script:" + NL
+            + "  trigger trg_order_item_total on order_item: would be created" + NL
+            + "  view v_old_stock: would be dropped" + NL), printed());
+
+        out.reset();
+        assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
+        assertEquals("[{\"kind\": \"trigger\", \"name\": \"trg_order_item_total on order_item\", \"would\": \"be created\"}, {\"kind\": \"view\", \"name\": \"v_old_stock\", \"would\": \"be dropped\"}]",
+            Status.json(Json.at(Json.read(printed()), "objects")));
+        assertEquals(Boolean.TRUE, Json.at(Json.read(printed()), "fingerprint-to-store"));
+    }
+
+    // M7.28-AC-03
+    @Test
+    void statusOfADatabaseOnWhichOnlyTheFingerprintIsLeftSaysSoAndNothingIsLeftOnlyWhereTheDatabaseHoldsTheFingerprintOfTheScript() throws Exception {
+        builtFiles();
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done"));
+        driver.database.answersTo.put(OF_THE_SCRIPT, saidOfObjects());
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("The script migration-script-pg.sql is 1.5.0 (" + NEW + ")." + NL
+            + "No part is left to run, and no view, function, procedure or trigger would change. A run would still store the fingerprint of the script: "
+            + "until then the database is not at 1.5.0 (" + NEW + "), and an application of that release does not start." + NL), printed());
+
+        out.reset();
+        driver.database.sent.clear();
+        driver.database.answers.clear();
+        driver.database.answers.add(rows("fingerprint|" + NEW, "run|done"));
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+        assertTrue(printed().endsWith("The script migration-script-pg.sql is 1.5.0 (" + NEW + ")." + NL + "Nothing is left to run." + NL), printed());
+
+        // A database with phases holds the fingerprint of the new release from the mark of its phase finish on: it is at the release only when it is finished there.
+        for (String[] state : new String[][] {{"finishing " + NEW, "true"}, {"finished " + NEW, "false"}}) {
+            out.reset();
+            driver.database.sent.clear();
+            driver.database.answers.clear();
+            driver.database.answers.add(rows("fingerprint|" + NEW, "run|done", "phase|" + state[0], "phase-run|done"));
+            assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
+            assertEquals(Boolean.valueOf(state[1]), Json.at(Json.read(printed()), "fingerprint-to-store"), state[0]);
+        }
+    }
+
+    // M7.28-AC-03
+    @Test
+    void statusNamesTheObjectsThatWouldChangeBehindThePartsThatAreLeft() throws Exception {
+        builtFiles();
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done"));
+        ScriptedDatabase.Answer both = said("all|20261201-0900-book-copies|add-copies|to run");
+        both.notices.add(both.notices.size() - 1, "view v_book_stock: would be replaced");
+        driver.database.answersTo.put(OF_THE_SCRIPT, both);
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("A full run has 1 part to run:" + NL + "  20261201-0900-book-copies, part add-copies" + NL
+            + "It would also change 1 view, function, procedure or trigger:" + NL + "  view v_book_stock: would be replaced" + NL), printed());
     }
 
     // M7.31-AC-02

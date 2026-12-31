@@ -176,6 +176,12 @@ export interface PlanStep {
     outsideTransaction: boolean;
     /** For a statement outside a transaction: what removes the rest of a failed attempt before the step is repeated. */
     cleanup?: string;
+    /**
+     * What takes away what the step has done. A part that stopped before its end and whose text was changed since
+     * starts again at its first step: before that, a run undoes the steps that the other text had done, the last one
+     * first, each with the undo of the step that has its number now.
+     */
+    undo?: string;
     /** The columns, as `table.column`, that the step drops or gives another type. Views that use them are dropped before it. */
     columns?: string[];
     /**
