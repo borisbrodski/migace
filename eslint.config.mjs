@@ -3,7 +3,8 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
     {
-        ignores: ['**/node_modules/**', 'MIG-Ace-vault/journal/attachments/tree-sitter/**', 'editors/vscode/server/**', '**/.vscode-test/**', '.stryker-tmp/**', 'reports/**', '**/out/**', '**/dist/**', '**/generated/**', 'website/**', '**/.astro/**', 'build/**', 'samples/**/build/**', 'samples/**/.gradle/**', 'samples/**/lib/**', 'clients/java/build/**', 'clients/gradle/build/**', 'clients/gradle/.gradle/**', 'clients/java/.gradle/**'],
+        // tests/field/ is the folder of the tester: its scripts are no code of the product, and the coder changes nothing there.
+        ignores: ['**/node_modules/**', 'tests/field/**', 'MIG-Ace-vault/journal/attachments/tree-sitter/**', 'editors/vscode/server/**', '**/.vscode-test/**', '.stryker-tmp/**', 'reports/**', '**/out/**', '**/dist/**', '**/generated/**', 'website/**', '**/.astro/**', 'build/**', 'samples/**/build/**', 'samples/**/.gradle/**', 'samples/**/lib/**', 'clients/java/build/**', 'clients/gradle/build/**', 'clients/gradle/.gradle/**', 'clients/java/.gradle/**'],
     },
     js.configs.recommended,
     ...tseslint.configs.recommended,
