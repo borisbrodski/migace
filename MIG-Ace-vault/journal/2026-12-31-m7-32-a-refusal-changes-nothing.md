@@ -58,6 +58,8 @@ Three more deliberate breaks, for the list, are in the file of AC-01; all notice
 
 These six are what is left of AC-02.
 
+**Later on 31 December, two more:** *a dry run on a ledger of an older format* is played in the file, with the checks of the others, which makes sixteen, in 57 tests; and *a dry run without the right for temporary objects*, which needs a user of its own, is played in `dry-run-on-server.test.ts`, where the test now also holds that nothing is changed and that the dry run goes through once the right is given. **Four wait:** *another session* and *a replica*, which older tests play on a server without the four checks of this file; *an upgrade that failed and was not repaired*; and *a part that cannot be placed*, which is question 178.
+
 ## AC-03 The script of a release is the script of its commit
 
 **Built.** The finding of the review is a test now and was seen: a released snippet is edited with `changed: <reason>`, `mig release` moves the reason into the release file, and `mig compile` a moment later gave a script with another fingerprint, because the snippet no longer has the reason and the script has it in its text.

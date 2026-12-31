@@ -139,6 +139,12 @@ describe('A dry run on a real server', () => {
             + 'and a dry run makes temporary functions for its session, as every run does. '
             + `The owner of the database gives the right with: grant temporary on database ${database} to ${reader}`]);
         expect(script).toContain('grant temporary on database');
+        // M7.32-AC-02: the refusal changed nothing, and the step that its message names goes through.
+        expect({ ...await everything(database), model: undefined }).toEqual({ ...was, model: undefined });
+        await rows(database, `grant temporary on database "${database}" to ${reader}`);
+        const again = psql(database, scriptFile, { ...RUN_PARAMETERS, dry_run: 'yes' }, reader);
+        expect(again.errors).toEqual([]);
+        expect(again.notices).toEqual(WOULD);
     });
 
     // M7.21-AC-29

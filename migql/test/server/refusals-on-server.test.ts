@@ -293,6 +293,25 @@ const OTHER_PLAYS: Partial<Record<keyof typeof REFUSALS, { kinds?: Kind[], play(
             expect(await rows(release.database, "select value from mig_meta where key = 'phase'")).toEqual([{ value: `finished ${release.next.fingerprint}` }]);
         },
     },
+    'a dry run on a ledger of an older format': {
+        async play(kind, way) {
+            const release = await atARelease(kind);
+            const admin = await connect(release.database);
+            const [{ value: format }] = (await admin.query("select value from mig_meta where key = 'format'")).rows as Array<{ value: string }>;
+            // An older version of MIG-Ace wrote the ledger: a run brings it to the format of the script first, and a dry run writes nothing.
+            await admin.query("update mig_meta set value = '4' where key = 'format'");
+            const before = await everything(release.database);
+
+            const ended = await by(way, release.database, release.next, { dry_run: 'yes', ...(kind === 'with phases' ? { phase: 'start' } : {}) });
+
+            expect(ended.said).toContain('Dry run: the ledger of this database has the format 4, and a run of this script brings it to the format');
+            expect(await everything(release.database)).toEqual(before);
+            await admin.query('update mig_meta set value = $1 where key = $2', [format, 'format']);
+            await admin.end();
+            startCheckPasses(release);
+            await theNextStepGoesThrough(release);
+        },
+    },
     'a dry run while a run goes on': {
         async play(kind, way) {
             const release = await atARelease(kind);
@@ -328,8 +347,7 @@ describe('The list of the refusals', () => {
     const ELSEWHERE: Partial<Record<keyof typeof REFUSALS, string>> = {
         'another session': 'needs a pooler between the run and the server: played by the tests of M7.22 in hard-cases.test.ts, not yet with the four checks of this file',
         'a replica': 'played on a replica in check-on-a-replica.test.ts and older-script-on-server.test.ts, not yet with the four checks of this file',
-        'a dry run without the right for temporary objects': 'a dry run: to play with a user without that right',
-        'a dry run on a ledger of an older format': 'a dry run: needs a ledger of an older format on a server',
+        'a dry run without the right for temporary objects': 'needs a user of its own: played in dry-run-on-server.test.ts, where nothing is changed and the dry run goes through once the right is given',
         'an upgrade that failed and was not repaired': 'the run before failed for real, so the start check of the installed version fails before and after: to play with its own checks',
         'a part that cannot be placed': 'still ends as a failed run: to decide with a play, see the journal',
     };
