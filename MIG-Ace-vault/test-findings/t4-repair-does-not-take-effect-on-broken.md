@@ -98,3 +98,7 @@ part drops the rule the failed part left behind and whose second part adds
 the wider one (`do` block plus `constraint-add-check`), so the broken
 installation runs to the end and the constraint ends
 `CHECK ((stock >= '-10'::integer))` (log lines 48, 61, 72).
+
+## Tried again
+
+Tried again on 2026-12-31, commit `073e645`, product as of `b7063b8`, as a project of its own: `tests/field/mistakes/wrong-key.sh`. **Corrected**, on PostgreSQL 18 and 15: the repaired release says "starts again at its first step: it stopped before its end in another version than this script has", ends well, and the key refers to `book`. `mig test` now says "Not proven: the upgrade from the release 1.1.0 failed" for that release, which is right: a database without a review that breaks the wrong key has it for good, and the edited part does not run there again.
