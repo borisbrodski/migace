@@ -6,8 +6,9 @@
 
 ## For the owner
 
-- **220 walks with 2,510 steps found one new way to a defect and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
+- **340 walks with 3,894 steps found one new way to a defect and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
 - **The defect:** the old script without phases says "up to date" also after a `start` that failed. It is part of [this finding](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md). The walks now know it and go around it.
+- **After the first `mig archive` no dry run can be made, and `status` says that the upgrade would stop**: [the finding](2026-12-31-no-dry-run-and-no-status-after-an-archive.md). It came out of the comparison below. The walks had met it and only noted the code; now they ask for it.
 - The search was tried against itself: told to forget that defect, it met it and made the walk smaller, down to two steps.
 - **Next:** a program that is killed and a server that crashes inside a walk. Until now a walk only ends the session of a run; the rest is in the plays of T6.
 
@@ -17,6 +18,8 @@
 | 15 | 11 | 60 | 706 | 0c224df | all hold |
 | 16 | 2116 | 60 | 663 | c0b5d4a | all hold |
 | 16 | 2216 | 60 | 728 | c0b5d4a | all hold |
+| 17 | 2117 | 60 | 718 | c0b5d4a | all hold |
+| 17 | 2217 | 60 | 666 | c0b5d4a | all hold |
 
 Seed 2116 broke at its first try, with 0c224df: that was the new way to the defect above. The numbers are from after the model learned it.
 
@@ -26,15 +29,28 @@ Seed 2116 broke at its first try, with 0c224df: that was the new way to the defe
 |---|---|---|
 | P1, P10 | after the upgrades of the walks and of T7 | hold |
 | P2 | [the repaired parts](rounds/2026-12-31-1.md), after each of 56 | holds there; not asked in T7 |
-| P3 | walks: a dry run and a start check change neither the schema nor the state in the meta table | holds; the rows were not compared, nor whether a dry run names just the parts that then run |
+| P3 | walks: a dry run and a start check change neither the schema nor the state in the meta table; the comparison below: a dry run names just what then runs | holds, but for scripts with archived snippets; the rows were not compared |
 | P5 | walks (a session that ended), T6 (killed runs) | holds in what was played |
 | P6 | T7, check 4 | holds |
 | P7 | T7, small tables | holds there; T3 has the findings on locks and deadlocks |
 | P8 | T7, check 3 | holds |
-| P9 | walks change between runner and `psql`; the two ledgers were not laid side by side; the library was not played | open |
+| P9 | the comparison below | holds for the runner and `psql`; the library was not played |
 | P11 | T7 and walks, since M7.31 | holds, but for the script without phases |
 | P12 | not played as such | open |
 | P13 | T7 for refusals | findings: [a wrong cause](2026-12-31-next-release-before-finish-is-refused-with-a-wrong-cause.md), [what uses a column](2026-12-31-failed-part-does-not-say-what-uses-the-column.md) |
-| P4, P14 | T6 and T7, check 6 | hold in what was played |
+| P4, P14 | T6, T7, check 6, and five at once, below | hold in what was played |
 
-To play it again: `RELEASES=<tree>/releases RUNNER=<the staged runner> node tests/field/tree/walks.mjs --seed 2116 --walks 60 --steps 25 --postgresql 16`.
+## The runner, `psql` and the dry run side by side
+
+`tests/field/search/same-ledger.mjs`: every one of the 55 pairs of releases in which the later one takes the earlier one, in two phases and as one full run, 110 ways, each with the runner and with `psql`, on PostgreSQL 18, product as of c0b5d4a.
+
+- **Every row of the ledger is the same,** but for times, sessions and who ran it, and so are the schema and the rows: 110 of 110.
+- **A dry run names just the parts, views, functions and triggers that then run:** 94 of 94 ways. In the 16 ways to 3.4.0 it cannot be made.
+
+One changed row in the ledger of `psql` was noticed.
+
+## Five at once
+
+`tests/field/search/all-at-once.mjs 40 5`: five programs, runner and `psql` mixed, run the same phase on one database at the same moment. 40 plays with 62 phases, on PostgreSQL 18; 4 times one program was killed with `kill -9`, 2 times the server ended the session that worked. **Every other program ended well, no step of a part was done twice, and the schema and the rows were those of one quiet run: 40 of 40.** Thirteen more interruptions came when the program had ended already. Forty more on PostgreSQL 16, with `40 9` and interruptions that wait until a part runs: 69 phases, 10 programs killed and 9 sessions ended, and the same result, 40 of 40. The bookshop had only the rows of its install here.
+
+To play the walks again: `RELEASES=<tree>/releases RUNNER=<the staged runner> node tests/field/tree/walks.mjs --seed 2116 --walks 60 --steps 25 --postgresql 16`.
