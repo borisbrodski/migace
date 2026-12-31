@@ -4,7 +4,7 @@
     {
       "name": "strings: the session of a run keeps the reading of the database",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        statement(\"select set_config('standard_conforming_strings', 'on', false)\"),",
+      "text": "        statement(`select set_config('standard_conforming_strings', 'on', false) where ${OWN_SESSION}`),",
       "replacement": "        statement('select 1'),"
     },
     {
@@ -46,13 +46,13 @@
     {
       "name": "strings: a run never says that the database reads another way",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    if current_setting('migace.session_strings') <> '${plan.nativeStrings ?? 'on'}' then",
+      "text": "    if ${HERE} and current_setting('migace.session_strings') <> '${plan.nativeStrings ?? 'on'}' then",
       "replacement": "    if false then"
     },
     {
       "name": "strings: a run says it also when both read the same way",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    if current_setting('migace.session_strings') <> '${plan.nativeStrings ?? 'on'}' then",
+      "text": "    if ${HERE} and current_setting('migace.session_strings') <> '${plan.nativeStrings ?? 'on'}' then",
       "replacement": "    if true then"
     },
     {

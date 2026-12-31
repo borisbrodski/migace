@@ -81,6 +81,20 @@ This statement reached another session of the database than the statements befor
 
 Behind a pooler in transaction mode this usually comes with the first statements, before anything was changed.
 
+A run sets a few things for its own session: where it looks for tables, how long it waits for a lock, and for a dry run that the session only reads. It sets them only in the session in which it began, and only once that session holds the lock of the run. Where its last statements reach another session, those settings are still in the first one, which the pooler may hand to your application. The run then says so as its last word, and ends with an error:
+
+<!-- a message of MIG-Ace -->
+```text
+The last statements of this run reached another session of the database than the one in which it began: a pooler stands between this run and the server.
+```
+
+<!-- a message of MIG-Ace -->
+```text
+The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number …, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.
+```
+
+A run cannot notice this every time: a statement sees its own session and nothing of the others. What always holds is that a session with settings of a run holds the lock of a run. So after a command that went through a pooler by mistake, look for yourself: `select pid from pg_locks where locktype = 'advisory' and classid = 1296648001` names such sessions, and while no migration is running, each of them can be ended.
+
 The question is asked before every step of the upgrade, not before every statement. If the session changes between two statements of one step, PostgreSQL itself answers, in its own words. You then see one of these three, the second and the third with the name of another function or setting:
 
 ```text

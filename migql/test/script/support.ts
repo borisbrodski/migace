@@ -176,7 +176,8 @@ export const FINALLY = '-- @migace finally';
 export function mainAndLast(script: string): [string[], string[]] {
     const finallyLine = script.split('\n').indexOf(FINALLY) + 1;
     // Without the statement that ends a run which finds itself in another session: its guard never holds in a session of its own.
-    const statements = statementsOfScript(script).filter(each => !each.sql.includes('This statement reached another session'));
+    // The statement that takes the lock of the run says the same words where it is not in the session of the run, and it stays.
+    const statements = statementsOfScript(script).filter(each => !each.sql.includes('This statement reached another session') || each.sql.includes('pg_try_advisory_lock'));
     return [statements.filter(each => each.line < finallyLine).map(each => each.sql), statements.filter(each => each.line > finallyLine).map(each => each.sql)];
 }
 

@@ -32,8 +32,12 @@ describe('A run whose statements go to another session of the server from one pa
             },
         }).then(() => undefined, (error: Error) => error.message);
 
+        // M7.32-AC-14: the statement says in which session the settings of the run are: the one that holds its lock.
+        const [{ pid }] = (await own.query('select pg_backend_pid() as pid')).rows;
         expect(failure).toBe('20260302-0900-a, part second: This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. '
-            + 'What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.');
+            + 'What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again. '
+            + `The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number ${pid}, which holds the lock of the run. `
+            + 'End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.');
         expect(await columns(database)).toEqual(['seen_once']);
         // The other session got the last statements of the script and has nothing of the run: no setting, no lock.
         expect((await other.query("select count(*)::integer as locks from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()")).rows).toEqual([{ locks: 0 }]);

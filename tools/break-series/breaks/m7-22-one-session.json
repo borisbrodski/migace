@@ -22,8 +22,8 @@
         {
             "name": "shared session: the last statements give back a lock that the run did not take",
             "file": "databases/postgresql/src/script.ts",
-            "text": "    if coalesce(current_setting('migace.lock_taken', true), '') <> 'yes' then\n        return;\n    end if;\n",
-            "replacement": ""
+            "text": "    if coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and current_setting('migace.session_saved', true) = 'yes' and ${HOLDS_A_LOCK} then",
+            "replacement": "    if current_setting('migace.session_saved', true) = 'yes' and ${HOLDS_A_LOCK} then"
         },
         {
             "name": "another session: the run does not note its session",

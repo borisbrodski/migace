@@ -22,20 +22,20 @@
     {
       "name": "dry run: the session is not held read-only",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY}`),",
+      "text": "        statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY} and ${OWN_SESSION}`),",
       "replacement": "        statement('select 1'),"
     },
     {
       "name": "dry run: every run holds its session read-only",
       "file": "databases/postgresql/src/script.ts",
-      "text": "statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY}`),",
-      "replacement": "statement(\"select set_config('default_transaction_read_only', 'on', false)\"),"
+      "text": "statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY} and ${OWN_SESSION}`),",
+      "replacement": "statement(`select set_config('default_transaction_read_only', 'on', false) where ${OWN_SESSION}`),"
     },
     {
       "name": "dry run: the session stays read-only behind the run",
       "file": "databases/postgresql/src/script.ts",
-      "text": ",\n    set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false)\nwhere",
-      "replacement": "\nwhere"
+      "text": ",\n            set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false);",
+      "replacement": ";"
     },
     {
       "name": "dry run: a step starts its try and runs",
@@ -58,8 +58,8 @@
     {
       "name": "dry run: the shared lock is not given back",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        perform pg_advisory_unlock_shared((1296648001::bigint << 32) | v_schema::bigint);",
-      "replacement": "        perform 1;"
+      "text": "                perform pg_advisory_unlock_shared((1296648001::bigint << 32) | v_lock.objid::bigint);",
+      "replacement": "                perform 1;"
     },
     {
       "name": "dry run: the ledger gets a row for the run",

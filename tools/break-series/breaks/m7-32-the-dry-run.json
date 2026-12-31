@@ -4,8 +4,8 @@
         {
             "name": "archive: its function is made when the session of a dry run is read-only",
             "file": "databases/postgresql/src/script.ts",
-            "text": "        ...archivedFunctions(plan),\n        // The functions exist: from here on a dry run can write nothing, whatever a mistake of this script would try.\n        // PostgreSQL refuses every write of a read-only session; reading, settings of the session and the lock stay possible.\n        statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY}`),\n",
-            "replacement": "        // The functions exist: from here on a dry run can write nothing, whatever a mistake of this script would try.\n        // PostgreSQL refuses every write of a read-only session; reading, settings of the session and the lock stay possible.\n        statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY}`),\n        ...archivedFunctions(plan),\n"
+            "text": "        ...archivedFunctions(plan),\n        // The functions exist: from here on a dry run can write nothing, whatever a mistake of this script would try.\n        // PostgreSQL refuses every write of a read-only session; reading, settings of the session and the lock stay possible.\n        statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY} and ${OWN_SESSION}`),\n",
+            "replacement": "        // The functions exist: from here on a dry run can write nothing, whatever a mistake of this script would try.\n        // PostgreSQL refuses every write of a read-only session; reading, settings of the session and the lock stay possible.\n        statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY} and ${OWN_SESSION}`),\n        ...archivedFunctions(plan),\n"
         },
         {
             "name": "dry: the script is sent as a run",

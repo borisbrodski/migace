@@ -452,6 +452,8 @@ describe('The refusals of a script', () => {
             // The end of the script, which gives the runner the message of the refusal or of the failure.
             "raise exception using message = current_setting('migace.failed'), errcode ",
             "raise exception '%', current_setting('migace.failed');",
+            // M7.32-AC-14: the last word of a run whose last statements are in another session than the one with its settings.
+            "raise exception using errcode = 'MA007', message = v_message;",
         ]);
     });
 });

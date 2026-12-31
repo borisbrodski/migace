@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:1a5d253c68514d309389264eadea6358a1daab02f573858488c58e9e1179254b
+-- @migace fingerprint s1:98a901e7f057451f8ff4fb0d0d633d2fed869d37bd0bd3c1b0558590dd3cbbe9
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -29,28 +29,23 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \gset
 \if :migace_guard
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
 \endif
-select set_config('standard_conforming_strings', 'on', false)
-;
 do $migace$
 begin
-    if current_setting('migace.session_strings') <> 'on' then
+    if coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and current_setting('migace.session_strings') <> 'on' then
         raise notice 'This database reads a backslash in an ordinary text another way than the project of this script: standard_conforming_strings is % here, and on for the native SQL of the project. The native SQL of the script is read as the project says, not as this database does, and everything else of the run the standard way. No other session of the database is touched. See https://migace.openbrod.org/docs/host/#a-database-that-reads-a-backslash-the-old-way', current_setting('migace.session_strings');
     end if;
-end
-$migace$
-;
-do $migace$
-begin
-    perform set_config('client_connection_check_interval', '1s', false);
-exception when others then
-    null;
 end
 $migace$
 ;
@@ -115,11 +110,6 @@ $migace$
 ;
 select set_config('migace.run_schema', coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()), false)
 ;
-select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', ' order by position)
-    from unnest(array[current_setting('migace.run_schema')] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
-        with ordinality as schemas (name, position)
-    where trim(name) <> ''), false)
-;
 select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.refused', '', false), set_config('migace.further', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.cleanup', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
     set_config('migace.error_code', '', false), set_config('migace.error_message', '', false),
@@ -128,15 +118,18 @@ select set_config('migace.failed', '', false), set_config('migace.failed_at', ''
     set_config('migace.dry_created', '0', false), set_config('migace.dry_replaced', '0', false), set_config('migace.dry_dropped', '0', false),
     set_config('migace.dry_taken', '0', false), set_config('migace.taken_away', '', false)
 ;
-select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false), set_config('migace.routines', '["function refresh_order_total()","function sum_order_total()","procedure cancel_open_orders(interval)"]', false)
-;
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
 \gset
 \if :migace_guard
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -146,6 +139,17 @@ declare
     v_said timestamptz;
     v_holder text;
 begin
+    -- The lock belongs to the session of the run. In a session of a pool it would stay when the run has gone.
+    if not (coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text) then
+        -- refusal: another session
+        raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active')) is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'))) end;
+    end if;
     -- A dry run changes nothing, so it does not keep a run away: it takes the lock in the shared form, which a run
     -- that goes on refuses, and then it says so and ends.
     if current_setting('migace.dry') = 'yes' then
@@ -187,9 +191,34 @@ begin
 end
 $migace$
 ;
+select set_config('standard_conforming_strings', 'on', false) where coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
+        and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database()))
+;
+select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false), set_config('migace.routines', '["function refresh_order_total()","function sum_order_total()","procedure cancel_open_orders(interval)"]', false)
+;
+do $migace$
+begin
+    if coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
+        and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database())) then
+        perform set_config('client_connection_check_interval', '1s', false);
+    end if;
+exception when others then
+    null;
+end
+$migace$
+;
+select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', ' order by position)
+    from unnest(array[current_setting('migace.run_schema')] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
+        with ordinality as schemas (name, position)
+    where trim(name) <> ''), false)
+where coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
+        and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database()))
+;
 select set_config('lock_timeout', lock_limit, false), set_config('statement_timeout', statement_limit, false)
 from (select coalesce(nullif(current_setting('migace.lock_timeout', true), ''), '5s') as lock_limit,
     coalesce(nullif(current_setting('migace.statement_timeout', true), ''), '0') as statement_limit) as limits
+where coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
+        and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database()))
 ;
 do $migace_in_schema$
 begin
@@ -1831,7 +1860,8 @@ $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.ru
 end
 $migace_in_schema$
 ;
-select set_config('default_transaction_read_only', 'on', false) where current_setting('migace.dry') = 'yes'
+select set_config('default_transaction_read_only', 'on', false) where current_setting('migace.dry') = 'yes' and coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
+        and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database()))
 ;
 -- @migace label="install, schema/101-generated.sql:3"
 select pg_temp.migace_begin('@install', 'install', '101-generated.sql', 'v1:3ec98e8afa076b566f9cf093f5fb4174bb66ee40203ac87b08eb862bf9f7a561', 1, 7,
@@ -2083,9 +2113,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260302-0900-customer-loyalty, part add-column"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2112,9 +2147,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260302-0900-customer-loyalty, part fill-existing"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2141,9 +2181,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2215,9 +2260,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260309-1400-review-table, part create-table"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2260,9 +2310,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260309-1400-review-table, part fk-book"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2289,9 +2344,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260309-1400-review-table, part fk-customer"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2318,9 +2378,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260309-1400-review-table, part index-book"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2353,9 +2418,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260401-0830-orders-customer-index, part index"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2390,9 +2460,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260518-1000-order-status, part create-status-table"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2431,9 +2506,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260518-1000-order-status, part add-statuses"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2469,9 +2549,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260518-1000-order-status, part add-status-id"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2498,9 +2583,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260518-1000-order-status, part link-status"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2528,9 +2618,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260518-1000-order-status, part default-unknown"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2557,9 +2652,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260518-1000-order-status, part status-fk"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2599,9 +2699,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260518-1000-order-status, part status-mandatory"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2673,9 +2778,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260525-1100-orders-ship-by, part add-column"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2702,9 +2812,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260525-1100-orders-ship-by, part fill-ship-by"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2738,9 +2853,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260601-0900-book-price-check, part price-not-negative"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2786,9 +2906,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260608-1500-book-title-search, part title-lower-index"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2820,9 +2945,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260615-0900-order-total-bigint, part widen-total"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2855,9 +2985,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260622-0900-repair-order-status, part relink"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -2890,9 +3025,14 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 -- @migace label="20260907-1000-customer-email, part rename-mail"
 do $migace$
+declare
+    v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
-    raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
+    raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
 end
 $migace$
 ;
@@ -3190,38 +3330,51 @@ $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.ru
 end
 $migace_in_schema$
 ;
-select set_config('search_path', current_setting('migace.session_search_path'), false),
-    set_config('lock_timeout', current_setting('migace.session_lock_timeout'), false),
-    set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false),
-    set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false)
-where current_setting('migace.session_saved', true) = 'yes'
-;
-do $migace$
-begin
-    if current_setting('migace.session_saved', true) = 'yes' then
-        perform set_config('client_connection_check_interval', current_setting('migace.session_client_check'), false);
-    end if;
-exception when others then
-    null;
-end
-$migace$
-;
 do $migace$
 declare
-    v_schema oid := to_regnamespace(quote_ident(nullif(current_setting('migace.run_schema', true), '')));
+    v_left text;
+    v_message text;
+    v_lock record;
 begin
-    -- Only a lock that this run took: one that the session held before belongs to another run.
-    if coalesce(current_setting('migace.lock_taken', true), '') <> 'yes' then
+    -- Only a lock that a run took in this session: one that the session held before belongs to another run.
+    if coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and current_setting('migace.session_saved', true) = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
+        and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database())) then
+        perform set_config('search_path', current_setting('migace.session_search_path'), false),
+            set_config('lock_timeout', current_setting('migace.session_lock_timeout'), false),
+            set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false),
+            set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false);
+        begin
+            perform set_config('client_connection_check_interval', current_setting('migace.session_client_check'), false);
+        exception when others then
+            null;
+        end;
+        -- The lock of the run in its schema, and the lock of a dry run, which is a shared one. A lock of another schema belongs to another run.
+        for v_lock in select l.objid, l.mode from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
+                and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database())
+                and l.objid = to_regnamespace(quote_ident(nullif(current_setting('migace.run_schema', true), ''))) loop
+            if v_lock.mode = 'ExclusiveLock' then
+                perform pg_advisory_unlock((1296648001::bigint << 32) | v_lock.objid::bigint);
+            else
+                perform pg_advisory_unlock_shared((1296648001::bigint << 32) | v_lock.objid::bigint);
+            end if;
+        end loop;
+        perform set_config('migace.lock_taken', '', false);
         return;
     end if;
-    if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid()
-            and l.classid = 1296648001 and l.objid = v_schema and l.objsubid = 1 and l.mode = 'ExclusiveLock') then
-        perform pg_advisory_unlock((1296648001::bigint << 32) | v_schema::bigint);
+    if coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text then
+        perform set_config('migace.session_pid', '', false);
+        return;
     end if;
-    -- The lock of a dry run, which is a shared one.
-    if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid()
-            and l.classid = 1296648001 and l.objid = v_schema and l.objsubid = 1 and l.mode = 'ShareLock') then
-        perform pg_advisory_unlock_shared((1296648001::bigint << 32) | v_schema::bigint);
+    v_left := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
+        where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
+            and l.database = (select oid from pg_database where datname = current_database())
+            and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
+    if v_left is not null then
+        v_message := 'The last statements of this run reached another session of the database than the one in which it began: a pooler stands between this run and the server.'
+            || case when v_left is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', v_left) end;
+        -- Said as a line of its own too: a runner reports the first error of a run, and this one can come behind another.
+        raise notice '%', v_message;
+        raise exception using errcode = 'MA007', message = v_message;
     end if;
 end
 $migace$

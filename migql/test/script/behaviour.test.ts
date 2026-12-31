@@ -1503,25 +1503,35 @@ describe('One session on the primary', () => {
     describe('A run whose statement reaches another session than the statements before it', () => {
         const ANOTHER = 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. '
             + 'What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
-        /** The tests have one session. It is told, before a part, that the run noted another backend at its start: what a statement finds in a session that is not its own. */
+        /**
+         * The tests have one session. It is told, before a part, that the run noted another backend at its start: what a
+         * statement finds in a session that is not its own. The last statements of the script, which have no label, find
+         * the session of the run again, as they do where a pooler gives them that session: there the run gives its
+         * settings back.
+         */
         const swappedBefore = (part: string) => {
-            let swapped = false;
+            let noted: string | undefined;
             return {
                 beforeStatement: async (label: string | undefined) => {
-                    if (!swapped && label === `20260301-0900-r, part ${part}`) {
-                        swapped = true;
+                    if (noted === undefined && label === `20260301-0900-r, part ${part}`) {
+                        noted = String((await session("select current_setting('migace.session_pid') as pid"))[0].pid);
                         await session("select set_config('migace.session_pid', '1', false)");
+                    } else if (noted !== undefined && label === undefined) {
+                        await session(`select set_config('migace.session_pid', '${noted}', false)`);
                     }
                 },
             };
         };
+        /** M7.32-AC-14: the statement says which session holds the lock of the run, and so the settings: here it is the one session of the tests. */
+        const STAYED = / The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number \d+, which holds the lock of the run\. End that session \(select pg_terminate_backend\(<number>\)\), and take the address of the server itself for every command of MIG-Ace but check\.$/;
 
         test('ends before the part with a message in words, and the parts before it stay done', async () => {
             await bookshop(...TABLES);
 
             const { error } = await runFailing(await script(), undefined, swappedBefore('q'));
 
-            expect(error).toBe(`20260301-0900-r, part q: ${ANOTHER}`);
+            expect(error).toContain(`20260301-0900-r, part q: ${ANOTHER}`);
+            expect(error.slice(`20260301-0900-r, part q: ${ANOTHER}`.length)).toMatch(STAYED);
             expect(await columns()).toEqual(['id', 'old_a', 'r']);
             expect(await rows('select part, state from mig_part_run order by id')).toEqual([{ part: 'p', state: 'done' }]);
         });
