@@ -11,14 +11,15 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 
 ## The order for the next session
 
-**The order from the afternoon of 31 December,** after the [third test round](../journal/2026-12-31-the-third-test-round.md) and the [fourth batch](../journal/2026-12-31-the-fourth-batch-and-the-format.md). What loses a value or breaks an upgrade comes before the editors. Three questions wait for the owner (175, 176, 177) and three of the coder (172, 174, 178); each criterion that waits for one says so, and nothing else does. Question 173 is answered: the refusal of a pooler is built.
+**The order from the afternoon of 31 December,** after the [third test round](../journal/2026-12-31-the-third-test-round.md) and the [fourth batch](../journal/2026-12-31-the-fourth-batch-and-the-format.md). What loses a value or breaks an upgrade comes before the editors. Two questions wait for the owner (175, 176) and three of the coder (172, 174, 178); each criterion that waits for one says so, and nothing else does. Question 173 is answered: the refusal of a pooler is built.
 
 1. [M7.32](m7-32-the-third-test-round-what-breaks-and-what-disturbs.md), in its order: a refusal changes nothing, and the same command goes on after a failed run (AC-01, AC-02, AC-24); the script of a release (AC-03 to AC-05); a migration gives way (AC-06 to AC-10); the dry run after an archive (AC-11, AC-12); a setting reaches the session of the run alone, and the refusal of a pooler with [M7.30](m7-30-a-migration-does-not-go-through-a-pooler.md)-AC-03 (AC-13 to AC-16); what hangs on a renamed column (AC-17, AC-18); the proof of a new reference (AC-19 to AC-22); the page (AC-23).
 2. [M7.35](m7-35-two-versions-of-a-hibernate-application.md), parts one and two: the values that the old version writes between the phases, and a condition on a column that is gone.
 3. [M7.34](m7-34-mig-make-and-the-first-baseline.md), AC-01 to AC-03, with M7.35-AC-19: the first baseline of a Hibernate project.
 4. [M7.29](m7-29-the-schema-a-database-should-have.md): the format is accepted, with AC-18 to AC-24; the whole spec is free to build.
 5. M7.35, parts three to six; [M7.33](m7-33-what-a-run-says.md); M7.34, the rest.
-6. The editors, as below: [M8.7](m8-7-branches-and-several-projects.md), which is begun, [M8.3](m8-3-intellij-idea.md), [M8.4](m8-4-eclipse.md), [M8.6](m8-6-neovim.md); then what is open of before.
+6. [M7.36](m7-36-a-rename-that-changes-the-type.md): a rename that changes the type, decided with question 177.
+7. The editors, as below: [M8.7](m8-7-branches-and-several-projects.md), which is begun, [M8.3](m8-3-intellij-idea.md), [M8.4](m8-4-eclipse.md), [M8.6](m8-6-neovim.md); then what is open of before.
 
 **The order of the morning of 31 December, for a long session while the tester works beside you on another computer.** The review is not there in between, so nothing here waits for an answer but the one point that says so.
 
