@@ -620,10 +620,16 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
                 statement(`select pg_temp.migace_outside_end(${identity}, ${position},\n    ${after})`),
             ];
         }
+        // A dry run says what the old column of a rename would take with it. It stands behind the step, which says first whether the part would run.
+        const renamed = step?.renamed === undefined ? [] : [{
+            kind: 'statement' as const, label,
+            sql: `select pg_temp.migace_would_lose(${identity}, ${literal(step.renamed.table)}, ${literal(step.renamed.from)}, ${literal(step.renamed.to)}, ${list(step.renamed.carried)})\nwhere ${DRY}`,
+        }];
         // The start of the try is committed on its own, before the statement runs: a try that never ends still leaves its row.
         return [
             { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former}, ${doc}${undone})` },
             { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list([...(step?.columns ?? []), ...(step?.tables ?? [])])}, ${range}${step?.strings ? `, ${literal(step.strings)}` : ''})` },
+            ...renamed,
         ];
     }
 }
@@ -1252,7 +1258,7 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
     end if;
 end
 $migace$`),
-        ...functions(t, plan.ha, reasonOfChange(plan.snippets)).map(sql => sql.includes(SCHEMA) ? inSchema(sql) : statement(sql)),
+        ...functions(t, plan.ha, reasonOfChange(plan.snippets), plan.ledgerPrefix).map(sql => sql.includes(SCHEMA) ? inSchema(sql) : statement(sql)),
         ...archivedFunctions(plan),
         // The functions exist: from here on a dry run can write nothing, whatever a mistake of this script would try.
         // PostgreSQL refuses every write of a read-only session; reading, settings of the session and the lock stay possible.
@@ -1288,7 +1294,7 @@ function reasonOfChange(snippets: PlanSnippet[]): string {
     return Object.keys(reasons).length === 0 ? '' : `coalesce(', and not run again. Changed: ' || (${literal(JSON.stringify(reasons))}::jsonb ->> p_uid), '')`;
 }
 
-function functions(t: (name: string) => string, ha: PlanHa | undefined, changed: string): string[] {
+function functions(t: (name: string) => string, ha: PlanHa | undefined, changed: string, prefix: string): string[] {
     /** Whether the database holds the fingerprint of the script that runs: by its last run without a failure, and in a script with phases as the release that it is finished at. */
     const HOLDS = `exists (select 1 from ${t('meta')} m where m.key = 'fingerprint' and m.value = ${FINGERPRINT_OF_RUN})`;
     const HOLDS_AS_FINISHED = `exists (select 1 from ${t('meta')} m where m.key = '${PHASE_STATE}' and m.value = 'finished ' || ${FINGERPRINT_OF_RUN})`;
@@ -2162,6 +2168,7 @@ $migace$`,
 declare
     -- A dry run, at a step of a part that would run or would be tried: what stands in the way of the step.
     v_phase text := ${ha ? "current_setting('migace.part_phase')" : "''"};
+    v_each record;
 begin
     if current_setting('migace.dry_said') <> p_uid || '/' || p_part || '/' || v_phase or current_setting('migace.skip') = p_uid || '/' || p_part then
         return;
@@ -2169,6 +2176,61 @@ begin
     perform pg_temp.migace_would_go(p_snippet || ', part ' || p_part,
         array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_class'::regclass),
         array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_proc'::regclass), pg_temp.migace_uses(p_columns, false));
+    -- A policy or a trigger of somebody else that names a column of the step: PostgreSQL refuses the step while it does,
+    -- and a run takes neither away. The trigger with which a rename keeps its two columns the same names no column in
+    -- the sense of the catalog, since it fires on every write, so it is not among them.
+    for v_each in
+        select kind, name, relation, attribute from (
+            select 1 as position, 'policy' as kind, p.polname::text as name, c.relname::text as relation, a.attname::text as attribute
+            from pg_depend d join pg_policy p on p.oid = d.objid join pg_class c on c.oid = d.refobjid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+            where d.classid = 'pg_policy'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0
+                and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname))
+            union
+            select 2, 'trigger', g.tgname::text, c.relname::text, a.attname::text
+            from pg_depend d join pg_trigger g on g.oid = d.objid join pg_class c on c.oid = d.refobjid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+            where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal
+                and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname))
+        ) as found
+        where relation || '.' || attribute = any(p_columns)
+        order by position, name
+    loop
+        raise notice '%, part %: would stop: the % % of the table % names the column %.%, and PostgreSQL does not let a column go or change its type while it does. Take it away for the upgrade and bring it back afterwards, or change it so that it names the column no more.',
+            p_snippet, p_part, v_each.kind, v_each.name, v_each.relation, v_each.relation, v_each.attribute;
+    end loop;
+end
+$migace$`,
+        `create or replace function pg_temp.migace_would_lose(p_uid text, p_snippet text, p_part text, p_checksum text, p_table text, p_from text, p_to text, p_carried text[]) returns void language plpgsql as $migace$
+declare
+    -- A dry run, behind the step that drops the old column of a rename by way of a second column. The description of the
+    -- new column says which indexes and constraints it gets. An index, a check constraint or extended statistics that
+    -- somebody put on the old column and that the description does not name goes with the old column.
+    v_phase text := ${ha ? "current_setting('migace.part_phase')" : "''"};
+    v_table regclass := to_regclass(pg_temp.migace_qualified(p_table));
+    v_old smallint;
+    v_each record;
+begin
+    if current_setting('migace.dry_said') <> p_uid || '/' || p_part || '/' || v_phase or current_setting('migace.skip') = p_uid || '/' || p_part then
+        return;
+    end if;
+    select a.attnum into v_old from pg_attribute a where a.attrelid = v_table and a.attname = p_from and a.attnum > 0 and not a.attisdropped;
+    if v_old is null then
+        return;
+    end if;
+    for v_each in
+        select kind, name from (
+            select 1 as position, 'index' as kind, c.relname::text as name from pg_index i join pg_class c on c.oid = i.indexrelid
+            where i.indrelid = v_table and v_old = any(i.indkey) and not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)
+            union
+            select 2, 'check constraint', k.conname::text from pg_constraint k where k.conrelid = v_table and k.contype = 'c' and v_old = any(k.conkey)
+            union
+            select 3, 'extended statistics', x.stxname::text from pg_statistic_ext x where x.stxrelid = v_table and v_old = any(x.stxkeys)
+        ) as found
+        where name <> all(p_carried) and name not like replace(${literal(prefix)}, '_', '\\_') || '%'
+        order by position, name
+    loop
+        raise notice '%, part %: would lose the % %, which names the column %.%, and the description of the new column does not name it: it would go with the old column in the phase finish, and % would have none. Name it under new-column, or make it again for % afterwards.',
+            p_snippet, p_part, v_each.kind, v_each.name, p_table, p_from, p_to, p_to;
+    end loop;
 end
 $migace$`,
         `create or replace function pg_temp.migace_would_go(p_who text, p_views oid[], p_routines oid[], p_uses text) returns void language plpgsql as $migace$

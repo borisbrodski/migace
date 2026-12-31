@@ -1114,6 +1114,26 @@ class MainCommandsTest {
         assertEquals("[\"" + stop + "\"]", Status.json(Json.at(Json.read(printed()), "would-stop")));
     }
 
+    // M7.32-AC-18
+    @Test
+    void statusSaysWhatARenameWouldNotCarryOverToTheNewColumn() throws Exception {
+        builtFiles();
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done"));
+        String lost = "20261201-0900-book-copies, part add-copies: would lose the index ix_of_a_report, which names the column book.copies, and the description of the new column "
+            + "does not name it: it would go with the old column in the phase finish, and stock would have none. Name it under new-column, or make it again for stock afterwards.";
+        ScriptedDatabase.Answer taken = said("all|20261201-0900-book-copies|add-copies|to run");
+        taken.notices.add(taken.notices.size() - 1, lost);
+        driver.database.answersTo.put(OF_THE_SCRIPT, taken);
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("  20261201-0900-book-copies, part add-copies" + NL + "A run would not carry over: " + lost + NL), printed());
+
+        out.reset();
+        assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
+        assertEquals("[\"" + lost + "\"]", Status.json(Json.at(Json.read(printed()), "would-lose")));
+    }
+
     // M7.28-AC-04
     @Test
     void statusOfADatabaseOnWhichOnlyAViewIsLeftNamesWhatItsReplacementWouldTakeAway() throws Exception {

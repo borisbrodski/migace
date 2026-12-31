@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:98a901e7f057451f8ff4fb0d0d633d2fed869d37bd0bd3c1b0558590dd3cbbe9
+-- @migace fingerprint s1:ee7e4c24fbd6bcbbaf06945fc7af24ec2ebecf5f40f4cfd783688b951f1c19e2
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -1400,6 +1400,7 @@ create or replace function pg_temp.migace_would_take_away(p_uid text, p_snippet 
 declare
     -- A dry run, at a step of a part that would run or would be tried: what stands in the way of the step.
     v_phase text := '';
+    v_each record;
 begin
     if current_setting('migace.dry_said') <> p_uid || '/' || p_part || '/' || v_phase or current_setting('migace.skip') = p_uid || '/' || p_part then
         return;
@@ -1407,6 +1408,62 @@ begin
     perform pg_temp.migace_would_go(p_snippet || ', part ' || p_part,
         array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_class'::regclass),
         array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_proc'::regclass), pg_temp.migace_uses(p_columns, false));
+    -- A policy or a trigger of somebody else that names a column of the step: PostgreSQL refuses the step while it does,
+    -- and a run takes neither away. The trigger with which a rename keeps its two columns the same names no column in
+    -- the sense of the catalog, since it fires on every write, so it is not among them.
+    for v_each in
+        select kind, name, relation, attribute from (
+            select 1 as position, 'policy' as kind, p.polname::text as name, c.relname::text as relation, a.attname::text as attribute
+            from pg_depend d join pg_policy p on p.oid = d.objid join pg_class c on c.oid = d.refobjid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+            where d.classid = 'pg_policy'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0
+                and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname))
+            union
+            select 2, 'trigger', g.tgname::text, c.relname::text, a.attname::text
+            from pg_depend d join pg_trigger g on g.oid = d.objid join pg_class c on c.oid = d.refobjid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+            where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal
+                and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname))
+        ) as found
+        where relation || '.' || attribute = any(p_columns)
+        order by position, name
+    loop
+        raise notice '%, part %: would stop: the % % of the table % names the column %.%, and PostgreSQL does not let a column go or change its type while it does. Take it away for the upgrade and bring it back afterwards, or change it so that it names the column no more.',
+            p_snippet, p_part, v_each.kind, v_each.name, v_each.relation, v_each.relation, v_each.attribute;
+    end loop;
+end
+$migace$
+;
+create or replace function pg_temp.migace_would_lose(p_uid text, p_snippet text, p_part text, p_checksum text, p_table text, p_from text, p_to text, p_carried text[]) returns void language plpgsql as $migace$
+declare
+    -- A dry run, behind the step that drops the old column of a rename by way of a second column. The description of the
+    -- new column says which indexes and constraints it gets. An index, a check constraint or extended statistics that
+    -- somebody put on the old column and that the description does not name goes with the old column.
+    v_phase text := '';
+    v_table regclass := to_regclass(pg_temp.migace_qualified(p_table));
+    v_old smallint;
+    v_each record;
+begin
+    if current_setting('migace.dry_said') <> p_uid || '/' || p_part || '/' || v_phase or current_setting('migace.skip') = p_uid || '/' || p_part then
+        return;
+    end if;
+    select a.attnum into v_old from pg_attribute a where a.attrelid = v_table and a.attname = p_from and a.attnum > 0 and not a.attisdropped;
+    if v_old is null then
+        return;
+    end if;
+    for v_each in
+        select kind, name from (
+            select 1 as position, 'index' as kind, c.relname::text as name from pg_index i join pg_class c on c.oid = i.indexrelid
+            where i.indrelid = v_table and v_old = any(i.indkey) and not exists (select 1 from pg_constraint k where k.conindid = i.indexrelid)
+            union
+            select 2, 'check constraint', k.conname::text from pg_constraint k where k.conrelid = v_table and k.contype = 'c' and v_old = any(k.conkey)
+            union
+            select 3, 'extended statistics', x.stxname::text from pg_statistic_ext x where x.stxrelid = v_table and v_old = any(x.stxkeys)
+        ) as found
+        where name <> all(p_carried) and name not like replace('mig_', '_', '\_') || '%'
+        order by position, name
+    loop
+        raise notice '%, part %: would lose the % %, which names the column %.%, and the description of the new column does not name it: it would go with the old column in the phase finish, and % would have none. Name it under new-column, or make it again for % afterwards.',
+            p_snippet, p_part, v_each.kind, v_each.name, p_table, p_from, p_to, p_to;
+    end loop;
 end
 $migace$
 ;

@@ -24,6 +24,8 @@ export interface Step {
     undo?: string;
     /** Set for a step that belongs in the phase `finish` of a rolling upgrade, in a part whose other steps are of the phase `start`. */
     phase?: 'finish';
+    /** Set for the step that drops the old column of a rename in two phases: see `PlanStep.renamed`. */
+    renamed?: { table: string, from: string, to: string, carried: string[] };
 }
 
 /**

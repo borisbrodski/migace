@@ -533,6 +533,7 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
         // The views that use a column go right before the step that takes it away, which is the last one of an action in two phases.
         ...(columns.length > 0 && (!inPhases || step.phase === 'finish') ? { columns } : {}),
         ...(tables.length > 0 ? { tables } : {}),
+        ...(step.renamed ? { renamed: step.renamed } : {}),
         ...(step.phase ? { phase: step.phase } : {}),
         ...(native && phases.oldStrings ? { strings: 'off' as const } : {}),
     }));

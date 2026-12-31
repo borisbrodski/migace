@@ -187,6 +187,12 @@ export interface PlanStep {
     /** The tables that the step drops. Views that read them are dropped before it, as for a column. */
     tables?: string[];
     /**
+     * Set for the step that drops the old column of a rename by way of a second column: the table, the two names, and
+     * the names of the indexes and constraints that the part builds for the new column. What else names the old column
+     * goes with it, and a dry run says so.
+     */
+    renamed?: { table: string, from: string, to: string, carried: string[] };
+    /**
      * Set for a step of the phase `finish` in a part of the phase `start`: an action that carries both phases, such as
      * the drop or the rename of a column in a project with rolling upgrades. A run of the phase `start` ends the part
      * before this step, and a run of the phase `finish` goes on with it.

@@ -1,0 +1,65 @@
+{
+    "command": "cd migql && npx vitest run test/script/dry-run.test.ts && cd ../clients/java && ./gradlew test --tests org.openbrod.migace.MainCommandsTest -q",
+    "breaks": [
+        {
+            "name": "would lose: an index that the description names is said too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        where name <> all(p_carried) and name not like",
+            "replacement": "        where name not like"
+        },
+        {
+            "name": "would lose: an index of somebody else is not looked at",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            select 1 as position, 'index' as kind, c.relname::text as name from pg_index i join pg_class c on c.oid = i.indexrelid\n            where i.indrelid = v_table and v_old = any(i.indkey)",
+            "replacement": "            select 1 as position, 'index' as kind, c.relname::text as name from pg_index i join pg_class c on c.oid = i.indexrelid\n            where false and i.indrelid = v_table and v_old = any(i.indkey)"
+        },
+        {
+            "name": "would lose: a check constraint is not looked at",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where k.conrelid = v_table and k.contype = 'c' and v_old = any(k.conkey)",
+            "replacement": "where false"
+        },
+        {
+            "name": "would lose: extended statistics are not looked at",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "from pg_statistic_ext x where x.stxrelid = v_table and v_old = any(x.stxkeys)",
+            "replacement": "from pg_statistic_ext x where false"
+        },
+        {
+            "name": "would stop: a policy is not looked at",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            where d.classid = 'pg_policy'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0\n",
+            "replacement": "            where false and d.classid = 'pg_policy'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0\n"
+        },
+        {
+            "name": "would stop: a trigger is not looked at",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal\n",
+            "replacement": "where false and d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal\n"
+        },
+        {
+            "name": "would stop: a policy of a table of the same name in another schema counts",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            where d.classid = 'pg_policy'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0\n                and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname))\n",
+            "replacement": "            where d.classid = 'pg_policy'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0\n"
+        },
+        {
+            "name": "rename: the step that drops the old column does not say what the part builds again",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "            renamed: { table, from, to, carried: objects.map(each => each.name) },",
+            "replacement": "            renamed: { table, from, to, carried: [] },"
+        },
+        {
+            "name": "status: what a rename would not carry over is not shown",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                    host.out.println(\"A run would not carry over: \" + lost);",
+            "replacement": ""
+        },
+        {
+            "name": "status: the lines are not in the result for a program",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                    result.put(\"would-lose\", new ArrayList<Object>(wouldLose));",
+            "replacement": ""
+        }
+    ]
+}

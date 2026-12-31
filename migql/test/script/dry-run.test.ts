@@ -558,3 +558,67 @@ describe('The functions of a script and the read-only session of a dry run', () 
     });
 });
 
+// M7.32-AC-18: what a run cannot carry over, it says before it starts.
+describe('A dry run before a rename, with what an administrator has put on the old column', () => {
+    const RENAME = {
+        ...FIRST,
+        '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: t_a, from: old_a, to: new_a }',
+            '      new-column:', '        - alter table t_a add column new_a integer', '        - create index ix_carried on t_a (new_a)'],
+    };
+    /** A database at the release before, whose table has an index that the description of the new column names. */
+    async function atTheReleaseBefore(...ofAnAdministrator: string[]): Promise<string> {
+        await bookshop(...TABLES);
+        const before = await scriptWith(FIRST, { ha: true });
+        await run(before);
+        for (const statement of ['create index ix_carried on t_a (old_a)', ...ofAnAdministrator]) {
+            await exec(statement);
+        }
+        return scriptWith(RENAME, { ha: true, compatible: [fingerprintOf(before)!] });
+    }
+    const about = (notices: string[], word: string) => notices.filter(notice => notice.includes(word));
+
+    test('an index, a check constraint and extended statistics that the description does not name would go with the old column, and the dry run says so for each; what the description names is not said', async () => {
+        const upgrade = await atTheReleaseBefore('create index ix_of_a_report on t_a (old_a, id)', 'alter table t_a add constraint ck_of_a_report check (old_a <> 7)',
+            'create statistics st_of_a_report on old_a, id from t_a');
+
+        const notices = await dry(upgrade);
+
+        const WHAT = 'names the column t_a.old_a, and the description of the new column does not name it: it would go with the old column in the phase finish, and new_a would have none. '
+            + 'Name it under new-column, or make it again for new_a afterwards.';
+        expect(about(notices, 'would lose')).toEqual([
+            `20260302-0900-a, part rename: would lose the index ix_of_a_report, which ${WHAT}`,
+            `20260302-0900-a, part rename: would lose the check constraint ck_of_a_report, which ${WHAT}`,
+            `20260302-0900-a, part rename: would lose the extended statistics st_of_a_report, which ${WHAT}`,
+        ]);
+    });
+
+    test('a policy and a trigger that name the old column would stop the phase finish, and the dry run says so; the trigger of MIG-Ace between the phases is none of them', async () => {
+        const upgrade = await atTheReleaseBefore('create policy p_of_a_report on t_a using (old_a > 0)',
+            "create function f_of_a_report() returns trigger language plpgsql as 'begin return new; end'",
+            'create trigger tr_of_a_report before update of old_a on t_a for each row execute function f_of_a_report()');
+        const STOPS = 'names the column t_a.old_a, and PostgreSQL does not let a column go or change its type while it does. '
+            + 'Take it away for the upgrade and bring it back afterwards, or change it so that it names the column no more.';
+        const expected = [
+            `20260302-0900-a, part rename: would stop: the policy p_of_a_report of the table t_a ${STOPS}`,
+            `20260302-0900-a, part rename: would stop: the trigger tr_of_a_report of the table t_a ${STOPS}`,
+        ];
+
+        expect(about(await dry(upgrade), 'would stop')).toEqual(expected);
+
+        // Between the phases the table has the trigger of MIG-Ace that keeps both columns the same: it goes with the rename.
+        await run(upgrade, { schema: schema(), phase: 'start' });
+        expect(about(await dry(upgrade), 'would stop')).toEqual(expected);
+    });
+
+    test('a part that drops a column says the same of a policy that names it, in a project without phases too', async () => {
+        await bookshop(...TABLES);
+        await run(await scriptWith(FIRST));
+        // Another schema of this database has a table of the same name with a policy of another name: that one is not meant.
+        await exec('create policy p_of_another_report on t_a using (old_a > 0)');
+        const drop = await scriptWith({ ...FIRST, '20260302-0900-a': ['parts:', '  - drop:', '      do: alter table t_a drop column old_a'] });
+
+        expect(about(await dry(drop), 'would stop')).toEqual([expect.stringMatching(/^20260302-0900-a, part drop: would stop: the policy p_of_another_report of the table t_a names the column t_a\.old_a/)]);
+        expect(about(await dry(drop), 'would lose')).toEqual([]);
+    });
+});
+

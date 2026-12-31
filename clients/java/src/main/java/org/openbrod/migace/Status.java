@@ -84,15 +84,24 @@ final class Status {
         return taken;
     }
 
-    /** The lines of a dry run that say where a run would stop: at a materialized view that stands in the way of a part. */
+    /** The lines of a dry run that say where a run would stop: at a materialized view, a policy or a trigger that stands in the way of a part. */
     static List<String> wouldStopOf(List<String> said) {
-        List<String> stops = new ArrayList<>();
+        return linesWith(said, ": would stop: ");
+    }
+
+    /** The lines of a dry run about what a rename would not carry over to its new column: an index, a check constraint or statistics of somebody else. */
+    static List<String> wouldLoseOf(List<String> said) {
+        return linesWith(said, ": would lose the ");
+    }
+
+    private static List<String> linesWith(List<String> said, String words) {
+        List<String> found = new ArrayList<>();
         for (String line : said) {
-            if (line.contains(": would stop: ")) {
-                stops.add(line);
+            if (line.contains(words)) {
+                found.add(line);
             }
         }
-        return stops;
+        return found;
     }
 
     /** A line of a dry run about a view, a function, a procedure or a trigger of schema/ that a run would change. */
@@ -147,6 +156,7 @@ final class Status {
             List<String[]> objects = new ArrayList<>();
             List<String[]> taken = new ArrayList<>();
             List<String> wouldStop = new ArrayList<>();
+            List<String> wouldLose = new ArrayList<>();
             String stops = null;
             boolean further = false;
             try (Connection connection = Main.connect(call, secrets)) {
@@ -172,6 +182,7 @@ final class Status {
                         objects = objectsOf(said);
                         taken = takenAwayOf(said);
                         wouldStop = wouldStopOf(said);
+                        wouldLose = wouldLoseOf(said);
                     } catch (MigrationFailedException e) {
                         // A run would stop there too: a run that goes on, a ledger of a newer version, a part that cannot be placed.
                         parts = null;
@@ -189,6 +200,7 @@ final class Status {
                     result.put("objects", asList(objects));
                     result.put("taken-away", takenAsList(taken));
                     result.put("would-stop", new ArrayList<Object>(wouldStop));
+                    result.put("would-lose", new ArrayList<Object>(wouldLose));
                     result.put("fingerprint-to-store", !holdsTheFingerprint(file, held));
                 }
                 host.out.println(json(result));
@@ -199,6 +211,9 @@ final class Status {
             } else {
                 say(call, settings, script, file, held, parts, objects, stops, host.out);
                 sayTakenAway(taken, wouldStop, host.out);
+                for (String lost : wouldLose) {
+                    host.out.println("A run would not carry over: " + lost);
+                }
                 sayDecided(parts, host.out);
             }
             return 0;

@@ -277,6 +277,7 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
         ]),
         {
             phase: 'finish',
+            renamed: { table, from, to, carried: objects.map(each => each.name) },
             sql: block([
                 'declare',
                 '    v_each record;',
