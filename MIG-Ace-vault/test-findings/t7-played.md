@@ -1,0 +1,122 @@
+# T7 played — a tree of releases, many installations, all of it under load
+
+# Round of 31 December 2026
+
+**Engine: rootless Podman 4.9.3, not Docker.** PostgreSQL 15 to 18 from the official images, 768 MB each, `fsync=off`. Commit e2daf2d, product as of 0c224df (with M7.31). Every installation was moved by a host with `migace-runner start` and `finish`; **none ran in the cluster yet**.
+
+## For the owner
+
+- **No client ever failed.** 37 installations, 97 moves: 87 upgrades and 10 refusals; 43,433 requests, 0 failed; 53,054 values read by the other release; the longest start 406 ms, the longest finish 399 ms; 1 move with a check that does not hold.
+- An earlier round with the product of c53057b, the 30 installations without a special event, had the same result: 73 upgrades and 9 refusals, 34,506 requests, 0 failed. One more move did not count: my tool ended it.
+- **One check did not hold:** `stays-between`, see [the old script without phases](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md). It misleads; it damages nothing.
+- **M7.31 does what this spec asks.** 1.3.0 to 3.0.0, which lacks the correction: "This database has run the snippet 20260302-0900-discount, which this script does not have", with both releases by name. An older release: "which is older", and no way back. With the product before M7.31, the same moves were refused with a list of fingerprints and no snippet.
+- **What cost work was the tree, not the upgrades.** Twelve times the proof or a `todo` needed a hand; four findings came out of it (below).
+
+What this does not show: the tables are small (60 to 1,500 rows each, plus what the clients write), and the load is 40 to 80 requests a second for each release. A part that takes minutes on a large table is the business of T3.
+
+## The tree
+
+```text
+1.x   1.0.0 ── 1.1.0 ── 1.2.0 ─────────── 1.3.0
+                 │         ╲                 ╲
+2.x              └─ 2.0.0 ── 2.1.0 ─────────── 2.2.0 ── 2.3.0
+                               │                  ╲        ╲
+3.x                            └─ 3.0.0 ─────────── 3.1.0 ── 3.2.0
+```
+
+| Release | What its commits changed |
+|---|---|
+| 1.0.0 | the bookshop; rolling upgrades are switched on after it |
+| 1.1.0 | `customer.notes` with an index; the table `supplier` and `book.supplier_id` that refers to it |
+| 1.2.0 | `review.headline`; a default for `book.stock` |
+| 1.3.0 | the correction: `order_item.discount_cents` with a default and a check; an index on `orders.created_at` |
+| 2.0.0 | `book.author` renamed to `written_by`; `orders.ship_by` dropped; `orders.currency`, mandatory with a default |
+| 2.1.0 | merge of 1.2.0; the view `v_currency_totals` |
+| 2.2.0 | merge of 1.3.0, whose snippets sort before those that 2.1.0 has shipped; a data part in portions; a check on `book.title` |
+| 2.3.0 | a unique constraint on `order_status.label`; the table `reminder`, and a part with a `when` |
+| 3.0.0 | `review.customer_id` renamed to `reviewer_id`, with its foreign key; `customer.email` becomes mandatory after a fill |
+| 3.1.0 | merge of 2.2.0; the table `publisher` and `book.publisher_id`; the HA baseline moves to 2.0.0 |
+| 3.2.0 | merge of 2.3.0; `customer.notes` dropped with its index |
+
+Built by `tests/field/tree/build-tree.mjs` from `story.mjs`, with `mig make`, `mig test` and `mig release` for each. All four merges were clean for MIG-Ace. Not in the tree yet: tables that are dropped, split or joined, a view, a function or a trigger that changes, a rename in which both sides of a merge touch the same table, and `mig archive`.
+
+## The findings of this round
+
+| Finding | Where |
+|---|---|
+| [the old script without phases says "up to date" in the middle of an upgrade](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md) | moving |
+| [the next release before `finish` is refused with a wrong cause](2026-12-31-next-release-before-finish-is-refused-with-a-wrong-cause.md) | moving |
+| [a new reference column has no way through the proof](2026-12-31-new-reference-column-has-no-way-through-the-proof.md) | building; **breaks an upgrade**: 3.1.0 takes no 1.x |
+| [`mig make` does not write `phase: finish`](2026-12-31-make-does-not-write-phase-finish.md) | building |
+| [a longer varchar goes in a circle](2026-12-31-longer-varchar-goes-in-a-circle.md) | building |
+| [the merge of two branches ends at equal slugs](2026-12-31-merge-of-two-branches-ends-at-equal-slugs.md) | building |
+
+## What was checked for every move
+
+The clients of the old release run before `start`, during it, and next to those of the new release; then the old ones stop, and `finish` runs under the load of the new ones. Each client is generated from the schema of its release and knows nothing else (`client.mjs`).
+
+1. and 2. No failed request of either release, and none that waited longer than five seconds.
+3. Between the phases, every value that one release wrote last is read through the columns of the other, renamed ones too.
+4. After `finish` every written value is there, and a checksum of each column of the rows that no client touched is the same.
+5. The catalog is that of a fresh install of the release. So two installations at the same release are the same, whatever way they came.
+6. The ledger has the two runs of the move and no others, and nothing with the prefix of MIG-Ace is left behind.
+7. `migace-runner check` of both releases answers before `start`, between the phases and after `finish` as the manual says. A refusal names its cause, changes nothing, and the old release goes on.
+
+The checks were tried against themselves: values changed between the phases, and a changed row, a dropped rule, an index too many and a false ledger after `finish` (`SPOIL=between`, `SPOIL=after`). Checks 3 to 6 noticed. 1, 2 and 7 were not tried in this way.
+
+## The special ones
+
+| Installation | What happened to it |
+|---|---|
+| rolled-back | between the phases the new release goes away, the old one works alone for a while, then the new one comes back; two moves, both with a renamed column |
+| stays-between | between the phases, `start` of later releases (refused) and of the release before |
+| finish-fails | a book without a title, which the check of 2.2.0 cannot take: `finish` stops, the new release goes on, the old one cannot start any more; the row is repaired, `finish` again |
+| start-fails | a rule of the administrator refuses the filled notes: `start` stops, the old release goes on; the rule is taken away, `start` again |
+| by-hand | indexes and a table of the administrator, two of the indexes on columns that go; and an index of MIG-Ace that somebody dropped |
+| pooled | the applications go through PgBouncer 1.26.2 in transaction mode, the migration to the server itself |
+| pooled-wrong-address | `start` through the pooler first: it stops with a raw error (`unrecognized configuration parameter "migace.run_schema"`; in a try before, `schema "pg_temp" does not exist`) and changes nothing, and [its session keeps the lock](2026-12-31-retry-waits-for-a-lock-left-in-the-pooler.md); after that session was ended by hand, the right address |
+
+"(not 2.1.0)" is a move that had to be refused, and was.
+
+| Installation | PostgreSQL | Seed | Moves | Requests old / new | Failed | Longest wait | Result |
+|---|---|---|---|---|---|---|---|
+| line-1 | 18 | 100 | 1.0.0 → 1.1.0 → 1.2.0 → 1.3.0 | 567 / 566 | 0 | 7 ms | all checks hold |
+| jump-2 | 18 | 104 | 2.0.0 → 2.3.0 | 189 / 191 | 0 | 7 ms | all checks hold |
+| early-2 | 18 | 108 | 1.1.0 → 2.0.0 → 2.1.0 | 382 / 379 | 0 | 7 ms | all checks hold |
+| unmerged-3 | 18 | 116 | 1.3.0 (not 3.0.0) (not 3.1.0) → 2.3.0 → 3.2.0 | 726 / 380 | 0 | 8 ms | all checks hold |
+| first-to-3 | 18 | 112 | 1.0.0 → 3.0.0 → 3.2.0 | 383 / 384 | 0 | 8 ms | all checks hold |
+| back-3 | 18 | 120 | 3.0.0 (not 2.1.0) (not 2.3.0) → 3.1.0 | 534 / 193 | 0 | 7 ms | all checks hold |
+| line-3-more-rows | 18 | 202 | 3.0.0 → 3.1.0 → 3.2.0 | 762 / 772 | 0 | 9 ms | all checks hold |
+| rolled-back | 18 | 301 | 1.1.0 → 2.0.0 → 3.0.0 | 384 / 376 | 0 | 8 ms | all checks hold |
+| stays-between | 18 | 302 | 1.0.0 → 1.1.0 → 2.0.0 | 381 / 440 | 0 | 24 ms | **1.1.0**: 7 start check and refusals |
+| finish-fails | 18 | 303 | 2.1.0 → 2.2.0 → 2.3.0 | 384 / 497 | 0 | 8 ms | all checks hold |
+| start-fails | 18 | 304 | 2.1.0 → 2.2.0 → 2.3.0 | 492 / 381 | 0 | 38 ms | all checks hold |
+| by-hand | 18 | 305 | 1.1.0 → 2.0.0 → 2.2.0 → 2.3.0 | 567 / 568 | 0 | 12 ms | all checks hold |
+| pooled | 18 | 306 | 1.1.0 → 2.1.0 → 3.0.0 | 380 / 379 | 0 | 7 ms | all checks hold |
+| pooled-wrong-address | 18 | 307 | 1.0.0 → 1.3.0 | 206 / 189 | 0 | 7 ms | all checks hold |
+| line-2 | 17 | 101 | 2.0.0 → 2.1.0 → 2.2.0 → 2.3.0 | 570 / 569 | 0 | 6 ms | all checks hold |
+| jump-3 | 17 | 105 | 3.0.0 → 3.2.0 | 192 / 189 | 0 | 6 ms | all checks hold |
+| late-2 | 17 | 109 | 1.2.0 → 2.1.0 → 2.3.0 | 380 / 379 | 0 | 6 ms | all checks hold |
+| unmerged-2.2 | 17 | 117 | 2.2.0 (not 3.0.0) → 3.1.0 | 361 / 188 | 0 | 6 ms | all checks hold |
+| 2-to-3 | 17 | 113 | 2.1.0 → 3.0.0 → 3.2.0 | 382 / 382 | 0 | 6 ms | all checks hold |
+| long-way | 17 | 121 | 1.0.0 → 1.1.0 → 2.0.0 → 2.1.0 → 3.0.0 → 3.1.0 → 3.2.0 | 1143 / 1140 | 0 | 7 ms | all checks hold |
+| change-1-2-more-rows | 17 | 203 | 1.3.0 → 2.2.0 → 2.3.0 | 763 / 758 | 0 | 8 ms | all checks hold |
+| change-1-2 | 16 | 106 | 1.3.0 → 2.2.0 → 2.3.0 | 376 / 382 | 0 | 6 ms | all checks hold |
+| line-3 | 16 | 102 | 3.0.0 → 3.1.0 → 3.2.0 | 383 / 379 | 0 | 6 ms | all checks hold |
+| first-to-2.3 | 16 | 110 | 1.0.0 → 2.3.0 → 3.2.0 | 385 / 384 | 0 | 6 ms | all checks hold |
+| 2.0-to-3.1 | 16 | 114 | 2.0.0 → 3.1.0 → 3.2.0 | 382 / 379 | 0 | 6 ms | all checks hold |
+| back-1 | 16 | 118 | 1.2.0 (not 1.1.0) → 1.3.0 (not 1.0.0) | 530 / 189 | 0 | 6 ms | all checks hold |
+| long-way-2 | 16 | 122 | 1.0.0 → 1.1.0 → 1.2.0 → 1.3.0 → 2.2.0 → 2.3.0 → 3.2.0 | 1139 / 1137 | 0 | 7 ms | all checks hold |
+| line-1-more-rows | 16 | 200 | 1.0.0 → 1.1.0 → 1.2.0 → 1.3.0 | 1135 / 1135 | 0 | 8 ms | all checks hold |
+| long-way-more-rows | 16 | 204 | 1.0.0 → 1.1.0 → 2.0.0 → 2.1.0 → 3.0.0 → 3.1.0 → 3.2.0 | 2276 / 2267 | 0 | 8 ms | all checks hold |
+| jump-1 | 15 | 103 | 1.0.0 → 1.3.0 | 190 / 190 | 0 | 6 ms | all checks hold |
+| change-2-3 | 15 | 107 | 2.3.0 → 3.2.0 | 191 / 187 | 0 | 6 ms | all checks hold |
+| unmerged | 15 | 115 | 1.3.0 (not 2.1.0) → 2.2.0 | 362 / 190 | 0 | 6 ms | all checks hold |
+| 1-to-3 | 15 | 111 | 1.2.0 → 3.0.0 → 3.1.0 → 3.2.0 | 576 / 570 | 0 | 6 ms | all checks hold |
+| back-line | 15 | 119 | 2.1.0 (not 1.3.0) (not 1.2.0) → 2.2.0 | 531 / 190 | 0 | 6 ms | all checks hold |
+| skip | 15 | 123 | 1.1.0 → 1.3.0 → 2.3.0 → 3.2.0 | 570 / 574 | 0 | 7 ms | all checks hold |
+| line-2-more-rows | 15 | 201 | 2.0.0 → 2.1.0 → 2.2.0 → 2.3.0 | 1140 / 1140 | 0 | 8 ms | all checks hold |
+| long-way-2-more-rows | 15 | 205 | 1.0.0 → 1.1.0 → 1.2.0 → 1.3.0 → 2.2.0 → 2.3.0 → 3.2.0 | 2276 / 2270 | 0 | 9 ms | all checks hold |
+
+
+To play it again: `node tests/field/tree/build-tree.mjs <folder>`, then `RELEASES=<folder>/releases RUNNER=<the staged runner> node tests/field/tree/installations.mjs <results.jsonl>`.
