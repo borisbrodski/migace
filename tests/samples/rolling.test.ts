@@ -100,7 +100,8 @@ describe.runIf(process.platform === 'linux')('The rolling upgrade of the Spring 
 
             // Three runners ask for the phase start at the same time, as three pods would. Each part runs once.
             const starts = await Promise.all([1, 2, 3].map(() => runner(newJar, address, '--phase', 'start')));
-            expect(starts.map(each => each.code)).toEqual([0, 0, 0]);
+            // What each runner said goes with a failure: run 53011526614 failed here once, on Linux, and nothing told why.
+            expect(starts.map(each => each.code), starts.map((each, at) => `runner ${at + 1}, code ${each.code}:\n${each.output}`).join('\n')).toEqual([0, 0, 0]);
             expect(starts.filter(each => each.output.includes('part book-add-column-language: done'))).toHaveLength(1);
 
             // The instance of the first release reads and writes on the started schema.

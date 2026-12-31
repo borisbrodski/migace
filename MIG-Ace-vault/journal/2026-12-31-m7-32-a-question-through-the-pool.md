@@ -63,3 +63,11 @@ Six tests pass, in 228 seconds.
 
 **What the test does not play:** the command `status`, which reads the script and its fingerprint file from the folder of a host, and a pod has no such folder. `status` sends its script as a dry run through the same function, and the tests of the runner hold that it is refused (`MainCommandsTest`). And twenty questions through the pool reached one session of the five: PgBouncer gives a client the session that it used last. That the others are clean follows from the count of locks, not from asking each.
 
+## One red job that is not explained
+
+Run 53011526614 of `a2cc55c`, the commit of AC-13 and AC-14, was red in one job of thirteen: the samples on Linux. In `tests/samples/rolling.test.ts` three runners ask for the phase `start` at the same time, as three pods would, and one of the three ended with the code 1. On macOS and Windows the same job passed, and it passed on all three systems in the two runs after it, 53017741678 and 53021868892, which have the same code and more.
+
+**Tried here, and not seen:** three runs at once with the reference runner, fifteen rounds; three Java runners with a script file, twelve rounds; three Java runners with the packed script, as the test calls them, twenty-five rounds.
+
+**Not known:** what the runner said. The test compared the codes alone. It prints the output of each runner with a failure now, so the next time tells. Until then this is one failure in some fifty rounds of three, behind a change of the first and the last statements of every script, and it must be taken as a defect that is not found yet, not as chance.
+
