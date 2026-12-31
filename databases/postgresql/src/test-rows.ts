@@ -1,4 +1,4 @@
-import { type Database, type DatabaseRow, insertOrder, type PlanTestRow, referringTables, ringsOf, ringText } from '@openbrod/migace-core';
+import { type Database, type DatabaseRow, insertOrder, type PlanTestRow, referringTables, ringsOf, ringText, type SchemaModel } from '@openbrod/migace-core';
 import { PostgresqlSchemaReader } from './schema-reader.js';
 
 /**
@@ -32,6 +32,8 @@ export interface RowWriter {
     insert(row: RowRequest): Promise<DatabaseRow>;
     /** Sets the references that wait, after the last row of a group. Until then a transaction may be open. */
     complete(): Promise<void>;
+    /** The columns of a row that this writer inserted whose values no entry gave: MIG-Ace made them, or chose the row that they refer to. */
+    generatedIn(inserted: DatabaseRow): string[];
 }
 
 /** A row with references that wait. */
@@ -91,8 +93,18 @@ const isValue = (given: RowRequest['values'][string] | undefined) => given !== u
 
 const LARGEST: Record<string, bigint> = { int2: 32767n, int4: 2147483647n, int8: 9223372036854775807n };
 
-export function rowWriter(database: Database, schema: string, knows: (table: string, column: string) => boolean = () => true): RowWriter {
+/**
+ * `wanted` is `schema/`, for a row that a walk of the proof writes between the two phases of a rolling upgrade. Such a
+ * row keeps the rules of `schema/`, also those that the database does not have yet: a foreign key that a part of the
+ * phase `finish` adds counts from the start, and a table that a generated value refers to gets a row first where it
+ * has none. Without it a row is one of the author's own snippet, and a table without a row to refer to is refused,
+ * with the way out.
+ */
+export function rowWriter(database: Database, schema: string, knows: (table: string, column: string) => boolean = () => true, wanted?: SchemaModel): RowWriter {
     const named = new Map<string, DatabaseRow>();
+    const made = new WeakMap<DatabaseRow, string[]>();
+    /** The tables for which a row is being made because another row refers to them: a ring of such tables has an end. */
+    const making = new Set<string>();
     const taken = new Map<string, number>();
     const waiting: Waiting[] = [];
     let transaction = false;
@@ -114,10 +126,26 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
                 ...(column.label !== null ? { label: String(column.label) } : {}),
                 ...(column.element_category !== null ? { elementCategory: String(column.element_category) } : {}),
             })),
-            foreignKeys: constraints.filter(each => each.kind === 'f')
+            foreignKeys: withThoseOfSchema(table, constraints.filter(each => each.kind === 'f')
                 .map(each => ({ name: String(each.name), columns: each.columns as string[], target: String(each.target), targetColumns: each.target_columns as string[] })),
+            await tablesNow()),
             keys: constraints.filter(each => each.kind === 'p' || each.kind === 'u').map(each => each.columns as string[]),
         };
+    };
+
+    const tablesNow = async (): Promise<Set<string>> => new Set(wanted === undefined ? []
+        : (await database.query('select c.relname as name from pg_class c where c.relnamespace = to_regnamespace(quote_ident($1)) and c.relkind in (\'r\', \'p\')', [schema])).map(row => String(row.name)));
+
+    /**
+     * The foreign keys of a table as the database has them, and those that only `schema/` has yet, where the database has
+     * the table that they refer to. A key whose column the table lacks is never asked for: a row has the columns of its table.
+     */
+    const withThoseOfSchema = (table: string, has: ForeignKeyFacts[], tables: Set<string>): ForeignKeyFacts[] => {
+        const same = (a: ForeignKeyFacts, b: ForeignKeyFacts) => a.target === b.target && a.columns.join('\n') === b.columns.join('\n');
+        const more = (wanted?.tables.find(each => each.name === table)?.foreignKeys ?? [])
+            .map((key): ForeignKeyFacts => ({ name: key.name, columns: key.columns, target: key.target, targetColumns: key.targetColumns }))
+            .filter(key => !has.some(each => same(each, key)) && tables.has(key.target));
+        return [...has, ...more];
     };
 
     /**
@@ -127,7 +155,18 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
     const referenced = async (table: string, key: ForeignKeyFacts, column: string, nth = 0, except?: Condition): Promise<Record<string, unknown>> => {
         const columns = key.targetColumns.map(quoted).join(', ');
         const last = except ? `(${except.sql}), ` : '';
-        const rows = await database.query(`select ${columns} from ${quoted(schema)}.${quoted(key.target)} order by ${last}${columns}`, except?.parameters);
+        const read = () => database.query(`select ${columns} from ${quoted(schema)}.${quoted(key.target)} order by ${last}${columns}`, except?.parameters);
+        let rows = await read();
+        if (rows.length === 0 && wanted !== undefined && key.target !== table && !making.has(key.target)) {
+            // A row of a walk refers to a table without a row: the smallest row that the table takes is made first.
+            making.add(key.target);
+            try {
+                await insert({ table: key.target, fill: 'required', values: {} });
+            } finally {
+                making.delete(key.target);
+            }
+            rows = await read();
+        }
         const first = rows[nth % Math.max(rows.length, 1)];
         if (!first) {
             throw new RowRefused(`The table ${key.target} has no row for the column ${column} of ${table}. Add a row for it first.`);
@@ -209,7 +248,10 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
         }
     };
 
+    const insert = async (row: RowRequest): Promise<DatabaseRow> => inserted(row);
+
     return {
+        generatedIn: row => made.get(row) ?? [],
         async complete() {
             const all = waiting.splice(0);
             let current = all[0];
@@ -231,7 +273,11 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
                 transaction = false;
             }
         },
-        async insert(row: RowRequest): Promise<DatabaseRow> {
+        insert,
+    };
+
+    async function inserted(row: RowRequest): Promise<DatabaseRow> {
+        {
             const moment = row.moment === 'before' ? 'before the snippet runs' : 'after the snippet ran';
             const table = await facts(row.table, moment);
             const number = ++rows;
@@ -243,6 +289,8 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
             const parameters: unknown[] = [];
             const values = new Map<string, string>();
             const generated = new Set<string>();
+            /** The columns of a foreign key for which MIG-Ace chose the row to refer to. */
+            const chosen = new Set<string>();
             const parameter = (value: unknown) => `$${parameters.push(value)}`;
             const plainOf = async (column: ColumnFacts) => {
                 const plain = (count: number) => plainValue(column, row.table, row.fill, number, count);
@@ -276,6 +324,7 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
                 } else if (row.fill === 'required' && !column.mandatory) {
                     values.set(column.name, 'null');
                 } else if (key) {
+                    chosen.add(column.name);
                     values.set(column.name, await reference(key, column));
                 } else {
                     generated.add(column.name);
@@ -293,6 +342,7 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
             }
             try {
                 const [inserted] = await tried(sql, parameters);
+                made.set(inserted, table.columns.map(column => column.name).filter(name => generated.has(name) || chosen.has(name)));
                 if (row.name) {
                     named.set(row.name, inserted);
                 }
@@ -305,8 +355,8 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
             } catch (error) {
                 throw new RowRefused((error as Error).message, sql, await checkHint(database, schema, row.table, error, generated));
             }
-        },
-    };
+        }
+    }
 }
 
 /** The value of a column that the entry leaves to MIG-Ace. `count` is the place among the values of a key, or -1. */

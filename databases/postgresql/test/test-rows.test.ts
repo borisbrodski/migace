@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import type { Database, PlanTestRow } from '@openbrod/migace-core';
 import { PGLITE } from '../src/pglite-database.js';
 import { computedColumns, RowRefused, rowWriter } from '../src/test-rows.js';
+import { PostgresqlSchemaReader } from '../src/schema-reader.js';
 
 const opened: Database[] = [];
 
@@ -446,3 +447,51 @@ describe('A ring in which no foreign key can wait', () => {
         await expect(writer.insert(row('a', 'all'))).rejects.toThrow(/^No row of a can be inserted: the tables a, b refer to each other with the foreign keys fk_a_b, fk_b_a, which can neither/);
     });
 });
+
+// M7.32-AC-20: a row that a walk of the proof writes between the phases keeps the rules of schema/.
+describe('A row of a walk, written with what schema/ wants', () => {
+    const BOOK = 'create table book (id bigint primary key, title varchar(20) not null, publisher_id bigint)';
+    const PUBLISHER = 'create table publisher (id bigint primary key, name varchar(20) not null)';
+    /** schema/ as the reader gives it: here read from a second database that has the foreign key. */
+    const wanted = async () => {
+        const full = await database(PUBLISHER, BOOK, 'alter table book add constraint fk_book_publisher foreign key (publisher_id) references publisher (id)');
+        return new PostgresqlSchemaReader((sql, parameters) => full.query(sql, parameters), { schema: 'shop' }).read();
+    };
+
+    test('a foreign key that the database has and whose table has no row: the row of that table is made first, and the row refers to it', async () => {
+        const target = await database(PUBLISHER, BOOK, 'alter table book add constraint fk_book_publisher foreign key (publisher_id) references publisher (id)');
+
+        const inserted = await rowWriter(target, 'shop', () => true, await wanted()).insert(row('book', 'all'));
+
+        const publishers = await target.query('select id from shop.publisher');
+        expect(publishers).toHaveLength(1);
+        expect(inserted.publisher_id).toBe(publishers[0].id);
+    });
+
+    test('a foreign key that only schema/ has yet, because a part of the phase finish adds it: the value is a row of the referenced table, not a number that the key would refuse later', async () => {
+        const target = await database(PUBLISHER, BOOK);
+
+        const inserted = await rowWriter(target, 'shop', () => true, await wanted()).insert(row('book', 'all'));
+
+        expect(await target.query('select id from shop.publisher')).toEqual([{ id: inserted.publisher_id }]);
+        // The key that the phase finish adds finds every row in order.
+        await target.send('alter table shop.book add constraint fk_book_publisher foreign key (publisher_id) references shop.publisher (id)');
+    });
+
+    test('without schema/ a row is written as before: a table without a row to refer to is refused, with the way out for the author', async () => {
+        const target = await database(PUBLISHER, BOOK, 'alter table book add constraint fk_book_publisher foreign key (publisher_id) references publisher (id)');
+
+        await expect(rowWriter(target, 'shop').insert(row('book', 'all'))).rejects.toThrow('The table publisher has no row for the column publisher_id of book. Add a row for it first.');
+    });
+
+    test('a key of schema/ whose column or table the database does not have yet is left alone', async () => {
+        const target = await database('create table book (id bigint primary key, title varchar(20) not null)');
+
+        expect(await rowWriter(target, 'shop', () => true, await wanted()).insert(row('book', 'all'))).toMatchObject({ title: 'titletitletitletitle' });
+
+        // The column is there and the table that it will refer to is not: the value is a number, as for a column without a key.
+        const withColumn = await database(BOOK);
+        expect(typeof (await rowWriter(withColumn, 'shop', () => true, await wanted()).insert(row('book', 'all'))).publisher_id).toBe('number');
+    });
+});
+

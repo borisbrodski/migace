@@ -54,6 +54,19 @@ describe('The rows of a new snippet', () => {
         ]);
         expect(result.tables).toEqual(['orders']);
     });
+
+    // M7.32-AC-20: what a walk of the proof needs to know later, when it writes the rows of a snippet on a database that has more.
+    test('the result names the columns that each new snippet had when its rows were written', async () => {
+        const database = await baseline();
+        const first = snippet('20260302-0900-note', [part('note', 'alter table orders add column note text')], [], { tables: [], all: false });
+        const second = snippet('20260303-0900-gift', [part('gift', 'alter table orders add column gift text')], [], { tables: [], all: false });
+        const plan = planOf(first, second);
+
+        const result = await runWithTestData(database, writeScript(plan), plan, 'public', 'mig_');
+
+        expect([...result.columns.get(first.uid)!].sort()).toEqual(['orders.id', 'orders.note', 'orders.status']);
+        expect([...result.columns.get(second.uid)!].sort()).toEqual(['orders.gift', 'orders.id', 'orders.note', 'orders.status']);
+    });
 });
 
 // M5.3-AC-06, M5.3-AC-08, M5.3-AC-28
@@ -182,7 +195,7 @@ describe('The test rows of snippets, inserted without a run', () => {
             later('20260310-0900-c'),
         ], everything);
 
-        expect(result).toEqual({ tables: ['orders', 'review'] });
+        expect(result).toMatchObject({ tables: ['orders', 'review'] });
         expect((await statuses(database)).map(row => row.status)).toEqual(['PAID', 'after a']);
         expect(await database.query('select stars from review')).toEqual([{ stars: 5 }]);
     });
@@ -201,6 +214,38 @@ describe('The test rows of snippets, inserted without a run', () => {
         ]);
     });
 
+    // M7.32-AC-21: the proof knows which rows it wrote and which of their values it made itself.
+    test('the result names every row that was written, with the entry it comes from and the columns whose values MIG-Ace generated', async () => {
+        const database = await baseline('create table shelf (id bigint primary key, floor integer)', 'alter table orders add column shelf_id bigint references shelf (id)',
+            'insert into shelf values (7, 1)');
+        const rows = later('20260302-0900-a', rowOf('after', 'orders', 'all', { status: { sql: "'given'" } }), rowOf('after', 'orders', 'required', { status: { sql: "'small'" } }));
+
+        const { written } = await insertTestRows(database, 'public', [rows], everything);
+
+        expect(written).toEqual([
+            { snippet: '20260302-0900-a', file: 'migrations/x.migql.yaml', line: 9, table: 'orders', generated: ['id', 'shelf_id'] },
+            { snippet: '20260302-0900-a', file: 'migrations/x.migql.yaml', line: 9, table: 'orders', generated: ['id'] },
+        ]);
+    });
+
+    // M7.32-AC-20: `fill: all` means the columns of the snippet of the row. A column that a later snippet adds is asked with the snippet.
+    test('ask for each column with the snippet of the row, so that a caller can leave a column to the database that the snippet does not have', async () => {
+        const database = await baseline('alter table orders add column note text', 'alter table orders add column gift text');
+        const first = snippet('20260302-0900-first', [], [rowOf('after', 'orders', 'all', { status: { sql: "'a'" } })]);
+        const second = snippet('20260303-0900-second', [], [rowOf('after', 'orders', 'all', { status: { sql: "'b'" } })]);
+        const asked: string[] = [];
+
+        await insertTestRows(database, 'public', [first, second], (table, column, of) => {
+            asked.push(`${of.name}: ${table}.${column}`);
+            // The first snippet did not have the column gift.
+            return !(of === first && column === 'gift');
+        });
+
+        expect(asked).toContain('20260302-0900-first: orders.gift');
+        expect(asked).toContain('20260303-0900-second: orders.gift');
+        expect(await database.query("select status, gift is null as empty from orders where status in ('a', 'b') order by status")).toEqual([{ status: 'a', empty: true }, { status: 'b', empty: false }]);
+    });
+
     test('stop at the first row that the database refuses: the snippet, the place of the entry, the table, the statement and the message', async () => {
         const database = await baseline('alter table orders add column total integer', 'update orders set total = 1', 'alter table orders alter column total set not null');
         // The application does not know the mandatory column: its insert leaves it out.
@@ -212,7 +257,7 @@ describe('The test rows of snippets, inserted without a run', () => {
             later('20260310-0900-c', rowOf('after', 'orders', 'all', { status: { sql: "'third'" }, total: { sql: '5' } })),
         ], knows);
 
-        expect(result).toEqual({
+        expect(result).toMatchObject({
             tables: ['orders'],
             refused: {
                 snippet: '20260309-0900-b', table: 'orders',

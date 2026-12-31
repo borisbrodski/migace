@@ -9,4 +9,4 @@ export { doneParts, openForNames, runParts, statesOfParts, type DatabaseInAThrea
 export { applied, buildSchema, checksThatHoldWhenEmpty, copyLine, dryRunBefore, hasLedger, loadStatements, psqlCommand, readModel, readNotCompared, runOn, runPhase, secondRun, StatementFailed, takenAway, withoutRestrict, type DryRunBefore, type RunResult, type SecondRun, type SqlStatement, type TakenAway } from './proof.js';
 export { startTemporaryServer, type Connection, type Replica, type TemporaryServer, type TemporaryServerOptions } from './temporary-server.js';
 export { computedColumns, RowRefused, rowWriter, type RowRequest, type RowWriter } from './test-rows.js';
-export { insertTestRows, type RefusedRow, runWithTestData, type TestDataResult } from './test-data-run.js';
+export { insertTestRows, type RefusedRow, runWithTestData, type TestDataResult, type WrittenRow } from './test-data-run.js';

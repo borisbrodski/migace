@@ -2,8 +2,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type Database, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@openbrod/migace-core';
 import { statementsOf } from '@openbrod/migace-migql';
-import { applied, copyLine, dryRunBefore, type DryRunBefore, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@openbrod/migace-postgresql';
+import { applied, copyLine, dryRunBefore, type DryRunBefore, type WrittenRow, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
+import { testRowsBehind } from './test-rows-behind.js';
 import { REVISION } from './script-about.js';
 import { count, expectedSchema, failureText, notComparedLines, OUTPUT, planOf, slashes, writeFile, writeScriptFiles } from './compile-command.js';
 import { UsageError } from './errors.js';
@@ -219,6 +220,8 @@ export class Proof {
     private failedWalks = 0;
     /** The objects of every schema that was read, of a kind that the comparison does not see. */
     private notCompared: NotCompared[] = [];
+    /** The columns that each snippet had when an upgrade of this proof wrote its test rows, by the `uid` of the snippet. A walk reads them. */
+    readonly columnsOfSnippets = new Map<string, Set<string>>();
     private readonly schema: string;
     private readonly prefix: string;
 
@@ -429,7 +432,9 @@ export class Proof {
         const prefix = project.settings.get<string>('ledger.prefix');
         // An upgrade is what a host sees a dry run of first. An install on an empty database has none: its dry run is refused.
         const dry = await hasLedger(database, schema, prefix) ? await this.plays.dryRunBefore(database, script, schema, prefix) : undefined;
-        const run = plan ? await runWithTestData(database, script, plan, schema, prefix) : { ...await runOn(database, script, schema, prefix), tables: [], notes: [], coverage: [] };
+        const run = plan ? await runWithTestData(database, script, plan, schema, prefix) : { ...await runOn(database, script, schema, prefix), tables: [], notes: [], coverage: [], columns: new Map<string, Set<string>>(), written: [] };
+        // The first upgrade that wrote the rows of a snippet says which columns the snippet had.
+        run.columns.forEach((columns, uid) => this.columnsOfSnippets.has(uid) || this.columnsOfSnippets.set(uid, columns));
         const notes = run.notices.filter(notice => /^Left alone, not installed by MIG-Ace|It is not in schema\/ and does not come back/.test(notice)).map(notice => `  note: ${notice}`);
         if (run.failure) {
             return this.stopped(label, texts.verb, run.failure, label, texts.where) || undefined;
@@ -498,13 +503,15 @@ export class Proof {
     }
 
     /** The report of a part that failed: the part, its statement, and the error of PostgreSQL. */
-    stopped(label: string, verb: string, failure: RunFailure, baseline = label, place?: string): false {
+    stopped(label: string, verb: string, failure: RunFailure, baseline = label, place?: string, written: WrittenRow[] = []): false {
         const where = place ?? (label === 'install' ? 'on an empty database' : `on baseline ${baseline}`);
         return this.line(label, `${verb}: stopped`, false, [
             `${failure.label} failed ${where}`,
             ...(failure.statement ?? '').split('\n').filter(line => line.length > 0).map(line => `  ${line}`),
             `  ERROR: ${failure.message}`,
             ...('hint' in failure && failure.hint ? [`  ${failure.hint}`] : []),
+            // A walk writes test rows before its phases: a statement that fails at one of them says nothing of that by itself.
+            ...testRowsBehind(failure, written).map(line => `  ${line}`),
         ]) as false;
     }
 

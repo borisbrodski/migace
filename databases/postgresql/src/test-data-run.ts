@@ -17,6 +17,23 @@ export interface TestDataResult extends RunResult {
     notes: string[];
     /** One text per table that misses a row of the coverage rule. */
     coverage: string[];
+    /** Every test row that was written, in its order. */
+    written: WrittenRow[];
+    /**
+     * The columns that each new snippet had when its rows were written, as `table.column`, by the `uid` of the snippet.
+     * A walk of the proof writes the rows of a snippet later, on a database that has more columns, and `fill: all` means
+     * the columns of the snippet.
+     */
+    columns: Map<string, Set<string>>;
+}
+
+/** A test row that the proof wrote: the entry of the snippet that it comes from, its table, and the columns whose values MIG-Ace generated. */
+export interface WrittenRow {
+    snippet: string;
+    file: string;
+    line: number;
+    table: string;
+    generated: string[];
 }
 
 class RowFailed extends Error {
@@ -29,13 +46,14 @@ class RowFailed extends Error {
  * Inserts the rows that a snippet has for one moment. The names of their tables are added to `tables`. A row that
  * the database refuses ends in a `RowFailed`, with no transaction left open.
  */
-async function insertRows(writer: RowWriter, snippet: PlanSnippet, moment: 'before' | 'after', tables: Set<string>): Promise<void> {
+async function insertRows(writer: RowWriter, snippet: PlanSnippet, moment: 'before' | 'after', tables: Set<string>, written: WrittenRow[] = []): Promise<void> {
     const all = (snippet.testData ?? []).filter(each => each.moment === moment);
     let current: PlanTestRow | undefined;
     try {
         for (const row of all) {
             current = row;
-            await writer.insert(row);
+            const inserted = await writer.insert(row);
+            written.push({ snippet: snippet.name, file: row.file, line: row.line, table: row.table, generated: writer.generatedIn(inserted) });
             tables.add(row.table);
         }
         current = undefined;
@@ -66,21 +84,25 @@ export type RefusedRow = NonNullable<TestDataResult['failure']> & { snippet: str
  * before its snippet, which a database between the phases is not at. The first row that the database refuses ends
  * it and is returned.
  */
-export async function insertTestRows(database: Database, schema: string, snippets: PlanSnippet[], knows: (table: string, column: string) => boolean):
-    Promise<{ tables: string[], refused?: RefusedRow }> {
-    const writer = rowWriter(database, schema, knows);
+export async function insertTestRows(database: Database, schema: string, snippets: PlanSnippet[],
+    knows: (table: string, column: string, of: PlanSnippet) => boolean, wanted?: SchemaModel): Promise<{ tables: string[], written: WrittenRow[], refused?: RefusedRow }> {
+    let current = snippets[0];
+    // With `wanted`, which is schema/, a generated value keeps the rules that the new version writes by, also a foreign key that the database gets in the phase finish.
+    const writer = rowWriter(database, schema, (table, column) => knows(table, column, current), wanted);
     const tables = new Set<string>();
+    const written: WrittenRow[] = [];
     for (const snippet of snippets) {
+        current = snippet;
         try {
-            await insertRows(writer, snippet, 'after', tables);
+            await insertRows(writer, snippet, 'after', tables, written);
         } catch (error) {
             if (!(error instanceof RowFailed)) {
                 throw error;
             }
-            return { tables: [...tables].sort(), refused: { ...error.failure, snippet: snippet.name, table: error.table } };
+            return { tables: [...tables].sort(), written, refused: { ...error.failure, snippet: snippet.name, table: error.table } };
         }
     }
-    return { tables: [...tables].sort() };
+    return { tables: [...tables].sort(), written };
 }
 
 const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
@@ -94,17 +116,21 @@ export async function runWithTestData(database: Database, script: string, plan: 
     const writer = rowWriter(database, schema);
     const tables = new Set<string>();
     const coverage: string[] = [];
+    const columns = new Map<string, Set<string>>();
+    const written: WrittenRow[] = [];
     const notices: string[] = [];
     let current: { snippet: PlanSnippet, before: SchemaModel } | undefined;
     let stopped = false;
 
-    const insert = (snippet: PlanSnippet, moment: 'before' | 'after') => insertRows(writer, snippet, moment, tables);
+    const insert = (snippet: PlanSnippet, moment: 'before' | 'after') => insertRows(writer, snippet, moment, tables, written);
     const leave = async () => {
         if (current) {
             const { snippet, before } = current;
             current = undefined;
             await insert(snippet, 'after');
-            coverage.push(...await uncovered(database, schema, snippet, before, await readModel(database, schema, prefix)));
+            const after = await readModel(database, schema, prefix);
+            columns.set(snippet.uid, new Set(after.tables.flatMap(table => table.columns.map(column => `${table.name}.${column.name}`))));
+            coverage.push(...await uncovered(database, schema, snippet, before, after));
         }
     };
     const enter = async (snippet: PlanSnippet) => {
@@ -144,14 +170,14 @@ export async function runWithTestData(database: Database, script: string, plan: 
         });
     } catch (error) {
         if (error instanceof RowFailed) {
-            return { notices, failure: error.failure, tables: [...tables].sort(), notes, coverage };
+            return { notices, failure: error.failure, tables: [...tables].sort(), notes, coverage, columns, written };
         }
         if (!(error instanceof ScriptFailed)) {
             throw error;
         }
-        return { notices, failure: await failureOf(database, schema, prefix, error), tables: [...tables].sort(), notes, coverage };
+        return { notices, failure: await failureOf(database, schema, prefix, error), tables: [...tables].sort(), notes, coverage, columns, written };
     }
-    return { notices, tables: [...tables].sort(), notes, coverage };
+    return { notices, tables: [...tables].sort(), notes, coverage, columns, written };
 }
 
 /** The parts that are done, by the uid of their snippet, as the ledger has them before the run. A baseline always has its ledger. */

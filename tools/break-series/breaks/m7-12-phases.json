@@ -130,14 +130,14 @@
     {
       "name": "rows: the rows of testdata-before in place of those of testdata",
       "file": "databases/postgresql/src/test-data-run.ts",
-      "text": "            await insertRows(writer, snippet, 'after', tables);",
-      "replacement": "            await insertRows(writer, snippet, 'before', tables);",
+      "text": "            await insertRows(writer, snippet, 'after', tables, written);",
+      "replacement": "            await insertRows(writer, snippet, 'before', tables, written);",
       "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
     },
     {
       "name": "rows: a refused row does not end it",
       "file": "databases/postgresql/src/test-data-run.ts",
-      "text": "            return { tables: [...tables].sort(), refused: { ...error.failure, snippet: snippet.name, table: error.table } };",
+      "text": "            return { tables: [...tables].sort(), written, refused: { ...error.failure, snippet: snippet.name, table: error.table } };",
       "replacement": "            continue;",
       "command": "cd databases/postgresql && npx vitest run test/test-data-run.test.ts test/reader.test.ts test/test-rows.test.ts"
     },
@@ -473,15 +473,15 @@
     {
       "name": "walk: the new version is not looked at",
       "file": "cli/src/ha-proof.ts",
-      "text": "    if (!await newVersionWorks(input, database, input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label)) {\n        return false;\n    }\n",
+      "text": "    if (!await newVersionWorks(input, database, input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label, written)) {\n        return false;\n    }\n",
       "replacement": "",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: the rows of every snippet are those of the new version",
       "file": "cli/src/ha-proof.ts",
-      "text": "input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label)",
-      "replacement": "input.plan.snippets, name, label)",
+      "text": "input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label, written)",
+      "replacement": "input.plan.snippets, name, label, written)",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
@@ -508,15 +508,15 @@
     {
       "name": "walk: the new version writes every column of the database",
       "file": "cli/src/ha-proof.ts",
-      "text": "(table, column) => columns.get(table)?.has(column) ?? true);",
-      "replacement": "() => true);",
+      "text": "    const rows = await insertTestRows(database, schema, later, writtenByTheNewVersion(expected, proof.columnsOfSnippets), expected);",
+      "replacement": "    const rows = await insertTestRows(database, schema, later, () => true, expected);",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {
       "name": "walk: the new version writes no column of a table that schema/ lacks",
       "file": "cli/src/ha-proof.ts",
-      "text": "(table, column) => columns.get(table)?.has(column) ?? true);",
-      "replacement": "(table, column) => columns.get(table)?.has(column) ?? false);",
+      "text": "        if (columns === undefined) {\n            return true;\n        }",
+      "replacement": "        if (columns === undefined) {\n            return false;\n        }",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ha-proof.slow.test.ts test/ha.test.ts test/archive-command.slow.test.ts"
     },
     {

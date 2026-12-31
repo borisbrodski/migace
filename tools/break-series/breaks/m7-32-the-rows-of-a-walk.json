@@ -1,0 +1,107 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/test-rows.test.ts test/test-data-run.test.ts && cd ../../cli && npx vitest run test/ha-rows.test.ts test/test-rows-behind.test.ts && npx vitest run --config vitest.slow.config.ts test/new-reference.slow.test.ts",
+    "breaks": [
+        {
+            "name": "walk rows: a table without a row to refer to is refused in a walk too",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "        if (rows.length === 0 && wanted !== undefined && key.target !== table && !making.has(key.target)) {",
+            "replacement": "        if (false) {"
+        },
+        {
+            "name": "walk rows: a row is made for a table also without schema/",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "        if (rows.length === 0 && wanted !== undefined && key.target !== table && !making.has(key.target)) {",
+            "replacement": "        if (rows.length === 0 && key.target !== table && !making.has(key.target)) {"
+        },
+        {
+            "name": "walk rows: a foreign key that only schema/ has does not count",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "        return [...has, ...more];",
+            "replacement": "        return has;"
+        },
+        {
+            "name": "written rows: a reference that MIG-Ace chose is not among the generated values",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "                    chosen.add(column.name);\n",
+            "replacement": ""
+        },
+        {
+            "name": "written rows: no value counts as generated",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "made.set(inserted, table.columns.map(column => column.name).filter(name => generated.has(name) || chosen.has(name)));",
+            "replacement": "made.set(inserted, []);"
+        },
+        {
+            "name": "written rows: the rows of a walk are not kept",
+            "file": "databases/postgresql/src/test-data-run.ts",
+            "text": "            await insertRows(writer, snippet, 'after', tables, written);",
+            "replacement": "            await insertRows(writer, snippet, 'after', tables);"
+        },
+        {
+            "name": "columns: every row is asked with the first snippet",
+            "file": "databases/postgresql/src/test-data-run.ts",
+            "text": "        current = snippet;\n        try {",
+            "replacement": "        try {"
+        },
+        {
+            "name": "columns: the result has no columns of a snippet",
+            "file": "databases/postgresql/src/test-data-run.ts",
+            "text": "            columns.set(snippet.uid, new Set(after.tables.flatMap(table => table.columns.map(column => `${table.name}.${column.name}`))));\n",
+            "replacement": ""
+        },
+        {
+            "name": "walk: a column of a later snippet is written in every row",
+            "file": "cli/src/ha-proof.ts",
+            "text": "        return own === undefined || own.has(`${table}.${column}`) || !wanted.nullable;",
+            "replacement": "        return true;"
+        },
+        {
+            "name": "walk: a mandatory column of a later snippet is left out",
+            "file": "cli/src/ha-proof.ts",
+            "text": "        return own === undefined || own.has(`${table}.${column}`) || !wanted.nullable;",
+            "replacement": "        return own === undefined || own.has(`${table}.${column}`);"
+        },
+        {
+            "name": "walk: a column that only the older version has is written",
+            "file": "cli/src/ha-proof.ts",
+            "text": "        if (wanted === undefined) {\n            return false;\n        }",
+            "replacement": "        if (wanted === undefined) {\n            return true;\n        }"
+        },
+        {
+            "name": "walk: the rows are written without schema/",
+            "file": "cli/src/ha-proof.ts",
+            "text": "writtenByTheNewVersion(expected, proof.columnsOfSnippets), expected);",
+            "replacement": "writtenByTheNewVersion(expected, proof.columnsOfSnippets));"
+        },
+        {
+            "name": "words: every table of the proof counts",
+            "file": "cli/src/test-rows-behind.ts",
+            "text": "    const rows = written.filter(row => named(row.table));",
+            "replacement": "    const rows = written;"
+        },
+        {
+            "name": "words: a table is found inside a longer name",
+            "file": "cli/src/test-rows-behind.ts",
+            "text": "(?<![\\\\w$])${table.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(?![\\\\w$])",
+            "replacement": "${table.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}"
+        },
+        {
+            "name": "words: every row is named, however many",
+            "file": "cli/src/test-rows-behind.ts",
+            "text": "        ...rows.slice(0, NAMED).map(",
+            "replacement": "        ...rows.map("
+        },
+        {
+            "name": "words: a row without a generated value says nothing of it",
+            "file": "cli/src/test-rows-behind.ts",
+            "text": "(row.generated.length > 0 ? `generated by MIG-Ace: ${row.generated.join(', ')}` : 'every value is given by the entry')",
+            "replacement": "`generated by MIG-Ace: ${row.generated.join(', ')}`"
+        },
+        {
+            "name": "walk rows: a key of schema/ counts also where the database lacks the table it refers to",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": ".filter(key => !has.some(each => same(each, key)) && tables.has(key.target));",
+            "replacement": ".filter(key => !has.some(each => same(each, key)));"
+        }
+    ]
+}

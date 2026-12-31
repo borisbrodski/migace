@@ -1,7 +1,7 @@
 import { descriptionFor, type MissingDescription } from './rename-description.js';
-import { checksToAsk, compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type PlanPart, type SchemaModel, stillWorks } from '@openbrod/migace-core';
+import { checksToAsk, compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type PlanPart, type PlanSnippet, type SchemaModel, stillWorks } from '@openbrod/migace-core';
 import { definitionsOf, type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
-import { applied, checksThatHoldWhenEmpty, insertTestRows, readModel, runPhase, runWithTestData, takenAway, writeScript } from '@openbrod/migace-postgresql';
+import { applied, checksThatHoldWhenEmpty, insertTestRows, readModel, runPhase, runWithTestData, takenAway, type WrittenRow, writeScript } from '@openbrod/migace-postgresql';
 import { count } from './compile-command.js';
 import type { Ha } from './ha.js';
 import type { Project } from './project.js';
@@ -168,7 +168,7 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
         }
     });
     if (start.failure) {
-        return proof.stopped(label, 'start', start.failure, baseline.name, where);
+        return proof.stopped(label, 'start', start.failure, baseline.name, where, reached.written);
     }
     if (!await proof.agrees(label, dryStart, false)) {
         return false;
@@ -193,7 +193,9 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     }
     const first = await applied(database, schema, prefix);
     proof.step(label, `start: ${count(first.snippets, 'snippet')}, ${count(first.parts, 'part')}; ${name} still works`, true);
-    if (!await newVersionWorks(input, database, input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label)) {
+    // The rows that this walk wrote: those of the way to the release, and those of the new version between the phases.
+    const written = [...reached.written];
+    if (!await newVersionWorks(input, database, input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label, written)) {
         return false;
     }
     if (!objectsKept(input, release, label)) {
@@ -203,7 +205,7 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     const dryFinish = await proof.dryRun(database, script, 'finish', input.project);
     const finish = await runPhase(database, script, schema, prefix, 'finish');
     if (finish.failure) {
-        return proof.stopped(label, 'finish', finish.failure, baseline.name, where);
+        return proof.stopped(label, 'finish', finish.failure, baseline.name, where, written);
     }
     if (!await proof.agrees(label, dryFinish, false)) {
         return false;
@@ -245,14 +247,37 @@ async function nothingTakenAway(input: RollingUpgrades, database: Database, phas
  * version. And the test rows of the snippets that came after the release must be accepted, written as the new
  * version writes them: with the columns that `schema/` has, and without the ones that only the older version knows.
  */
-async function newVersionWorks(input: RollingUpgrades, database: Database, later: Plan['snippets'], release: string, label: string): Promise<boolean> {
+/**
+ * Which columns a test row gets a value for when a walk writes it between the phases, as the new version writes it.
+ * The columns of `schema/`, and not the ones that only the older version knows. And `fill: all` means the columns of
+ * the snippet of the row: a column that a later snippet added is left empty where it may be empty, as a row was that
+ * the application wrote before that snippet. `had` is what each snippet had when its rows were written in an upgrade;
+ * of a snippet that is not in it, every column of `schema/` is written.
+ * A table that schema/ does not have is written by no row of the new version; if an entry names one, the database answers.
+ */
+export function writtenByTheNewVersion(expected: SchemaModel, had: ReadonlyMap<string, ReadonlySet<string>>): (table: string, column: string, of: PlanSnippet) => boolean {
+    const tables = new Map(expected.tables.map(table => [table.name, new Map(table.columns.map(column => [column.name, column]))]));
+    return (table, column, of) => {
+        const columns = tables.get(table);
+        if (columns === undefined) {
+            return true;
+        }
+        const wanted = columns.get(column);
+        if (wanted === undefined) {
+            return false;
+        }
+        const own = had.get(of.uid);
+        return own === undefined || own.has(`${table}.${column}`) || !wanted.nullable;
+    };
+}
+
+async function newVersionWorks(input: RollingUpgrades, database: Database, later: Plan['snippets'], release: string, label: string, written: WrittenRow[]): Promise<boolean> {
     const { proof, project, expected } = input;
     const schema = project.settings.get<string>('postgresql.schema');
     const prefix = project.settings.get<string>('ledger.prefix');
     const misfits = stillWorks(expected, await readModel(database, schema, prefix), 'newer');
-    const columns = new Map(expected.tables.map(table => [table.name, new Set(table.columns.map(column => column.name))]));
-    // A table that schema/ does not have is written by no row of the new version; if an entry names one, the database answers.
-    const rows = await insertTestRows(database, schema, later, (table, column) => columns.get(table)?.has(column) ?? true);
+    const rows = await insertTestRows(database, schema, later, writtenByTheNewVersion(expected, proof.columnsOfSnippets), expected);
+    written.push(...rows.written);
     if (misfits.length === 0 && !rows.refused) {
         return proof.step(label, `start: the new version works; test data: ${rows.tables.length > 0 ? rows.tables.join(', ') : 'no rows'}`, true);
     }
