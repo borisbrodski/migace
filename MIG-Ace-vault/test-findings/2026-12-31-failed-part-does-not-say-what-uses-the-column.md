@@ -55,3 +55,7 @@ Containers ran under Podman.
 ## The scenario as data
 
 `tests/field/t2/hung-on-a-renamed-column.mjs`, the cases "a policy for rows", "a trigger on the column" and "a generated column". For the drop: 1.1.0 installed, `create policy own_policy on orders for select to reporting using (ship_by is null)`, then `start` and `finish` of 2.0.0.
+
+## Tried again
+
+Tried again on 2026-12-31, commit `2c6ae52`, product as of `e4461cf`, with part two of M7.28 and with M7.30, on PostgreSQL 18: it still holds.

@@ -51,3 +51,7 @@ In `databases/postgresql/src/script.ts` the script makes its functions, and then
 ## The scenario as data
 
 Any project after `mig archive`, `mig compile`; then `migace-runner status` with the script. It was found by `tests/field/search/same-ledger.mjs`, which plays every upgrade of a tree with a dry run before each run.
+
+## Tried again
+
+Tried again on 2026-12-31, commit `2c6ae52`, product as of `e4461cf`, with part two of M7.28 and with M7.30, on PostgreSQL 18: it still holds.

@@ -48,3 +48,7 @@ Every time I looked: once for each of the two statements, and the sentence also 
 ## The scenario as data
 
 `tests/field/t3/row-held-during-the-copy.mjs` shows the sentence at a row that is held. For the unrelated transaction: 1.1.0 installed, `create table other (id int)`, in one session `begin isolation level repeatable read; insert into other values (1);`, in another `migace-runner start` with 2.0.0.
+
+## Tried again
+
+Tried again on 2026-12-31, commit `2c6ae52`, product as of `e4461cf`, with part two of M7.28 and with M7.30, on PostgreSQL 18: it still holds.
