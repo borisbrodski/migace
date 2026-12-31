@@ -104,7 +104,7 @@ The ways of a cluster are on [Rolling upgrades in Kubernetes](/docs/host/kuberne
 
 ## There is no way back after finish
 
-Before `finish`, going back is a matter of the application alone: start the old version again, and it works. The changes of `start` stay in the database and do no harm.
+Before `finish`, going back is a matter of the application alone: start the old version again, and it works. The changes of `start` stay in the database and do no harm. Do not run the script of the old version yourself: it has nothing to do there, and it says so and changes nothing. An application that migrates at its start knows this and starts.
 
 After `finish`, the old version cannot use the database. Going back then means your backup. So keep the two steps apart for as long as you want to be able to go back by a redeploy.
 

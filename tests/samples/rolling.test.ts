@@ -115,6 +115,18 @@ describe.runIf(process.platform === 'linux')('The rolling upgrade of the Spring 
                 const third = await post(fresh.address, { ...BOOK, title: 'Amerika', language: 'de' });
                 expect(await read(restarted.address, third.id)).toEqual({ id: third.id, ...BOOK, title: 'Amerika' });
 
+                // M7.31-AC-03, M7.31-AC-04: an instance of the first release that migrates at its start comes up once more. Its script
+                // finds a database that has been further and changes nothing, and the instance starts: it is meant to run here.
+                // The phase finish below runs only on a database that is still started at the second release.
+                const migrating = await startApplication(oldJar, address);
+                try {
+                    expect(migrating.log()).toContain('The migration script of this build did not run, and the schema suits this build as it is.');
+                    expect(migrating.log()).toContain(`An upgrade to a later release has started on it: ${newFingerprint}.`);
+                    expect(await read(migrating.address, third.id)).toEqual({ id: third.id, ...BOOK, title: 'Amerika' });
+                } finally {
+                    await migrating.stop();
+                }
+
                 // The phase finish, outside a cluster: nobody is asked, and the run says so.
                 const finish = await runner(newJar, address, '--phase', 'finish');
                 expect(finish.code).toBe(0);
@@ -134,6 +146,15 @@ describe.runIf(process.platform === 'linux')('The rolling upgrade of the Spring 
         // M7.24-AC-12: the database knows the first release as an older one, so the message says which of the two is behind.
         expect(refused.log).toMatch(new RegExp(`This database is at a build after release ${RELEASED} \\(${newFingerprint}\\), migrated on \\d{4}-\\d\\d-\\d\\d\\. `
             + `This build is release ${RELEASED} \\(${oldFingerprint}\\), which is older\\. Start the build that this database was migrated with or a later one\\.`));
+        // M7.31-AC-03: the same for an instance of the first release that migrates at its start, which is a rollback of the
+        // application. Its script changes nothing, and the application does not start.
+        const back = await runApplication(oldJar, address);
+        expect(back.code).not.toBe(0);
+        expect(back.log).toMatch(new RegExp(`This database is at a build after release ${RELEASED} \\(${newFingerprint}\\), migrated on \\d{4}-\\d\\d-\\d\\d\\. `
+            + `This script is release ${RELEASED} \\(${oldFingerprint}\\), which is older\\. Start the version of the application that this database is at, or a later one: `
+            + 'MIG-Ace has no way back to an older release\\. This run changed nothing\\.'));
+        expect(back.log).not.toContain('Started BookshopApplication');
+        // The database is still the one of the second release, with everything that only that release has.
         const after = await startApplication(newJar, address, CHECK);
         await after.stop();
     });

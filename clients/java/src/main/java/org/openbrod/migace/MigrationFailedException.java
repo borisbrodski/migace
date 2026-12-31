@@ -24,6 +24,18 @@ public class MigrationFailedException extends RuntimeException {
         return sqlState;
     }
 
+    /**
+     * True if the script ended at once because the database has been further than it: a later release was installed
+     * there, or a script of another line ran. The script changed nothing and stored nothing. The database does not go
+     * back, so the application of this script starts only where the later release is still compatible with it.
+     */
+    public boolean databaseHasBeenFurther() {
+        return FURTHER.equals(sqlState);
+    }
+
+    /** The code of the error with which a script ends on a database that has been further than it. */
+    static final String FURTHER = "MA005";
+
     /** True if the text was no script that this library can read. Nothing was sent to the database then. */
     public boolean isRefused() {
         return refused;

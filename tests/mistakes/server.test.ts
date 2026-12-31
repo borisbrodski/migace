@@ -268,6 +268,16 @@ describe.skipIf(!hasJdk).each(all.map(scenario => [scenario.name, scenario] as c
         // A second run finds nothing to do.
         const again = await runner(transcript, database, project.F);
         expect(again.code, again.said).toBe(0);
+
+        // M7.31-AC-05: a rollback of the application. The release before the mistake comes up once more and migrates at its
+        // start: its script changes nothing here, and the database is still the one of the repair.
+        const back = await runner(transcript, database, project.P);
+        expect(back.code, `the script of ${project.P.release} on a database at the repair:\n${back.said}`).toBe(1);
+        expect(back.said).toContain(`This script is release ${project.P.release} (${project.P.fingerprint}), which is older.`);
+        expect(back.said).toContain('MIG-Ace has no way back to an older release. This run changed nothing.');
+        expect(differencesText(compare(await model(installed), await model(database)))).toBe('');
+        const stillThere = await runner(transcript, database, project.F, '--check');
+        expect(stillThere.code, `the start check of the repair after the rollback:\n${stillThere.said}`).toBe(0);
     });
 
     // M7.18-AC-11: the commands and the messages of the pages of the guide are those of a played installation.

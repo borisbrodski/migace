@@ -54,8 +54,11 @@ describe('Two runs at the same time', () => {
             await runScript(emptyLedgerScript(), executeOn(admin), { parameters: { schema, install: 'yes' } });
             await admin.query(`create table ${schema}.customer (id bigint primary key)`);
         }
-        const slow = await scriptWith({ '20260302-0900-a': ['parts:', '  - slow:', '      native:', '        postgresql: select pg_sleep(2)'] });
-        const quick = await scriptWith({ '20260302-0900-b': ['uid: QUICK', 'parts:', '  - quick:', '      do: alter table customer add column a integer'] });
+        // The part is slow in the first schema only. The second script has it too: a script that does not know a snippet
+        // which the schema has run is refused there, and no run would wait for another.
+        const sleeping = { '20260302-0900-a': ['uid: SLOW', 'parts:', '  - slow:', '      native:', `        postgresql: select pg_sleep(case when current_schema() = '${first}' then 2 else 0 end)`] };
+        const slow = await scriptWith(sleeping);
+        const quick = await scriptWith({ ...sleeping, '20260302-0900-b': ['uid: QUICK', 'parts:', '  - quick:', '      do: alter table customer add column a integer'] });
         const timed = async (running: Promise<unknown>) => {
             await running;
             return performance.now();

@@ -6,8 +6,13 @@ import { describe, expect, test } from 'vitest';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const HOST_PAGES = path.join(ROOT, 'website/src/pages/docs/host');
 
-/** The sources that say the messages of the check, of the runner and of the script. */
-const SOURCES = ['clients/java/src/startCheck/java/org/openbrod/migace', 'clients/java/src/main/java/org/openbrod/migace', 'databases/postgresql/src/script.ts'];
+/**
+ * The sources that say the messages of the check, of the runner and of the script. The script of the bookshop, as the
+ * build writes it, is one of them: a message that the writer of the script puts together from its own pieces stands
+ * there as the one text that a run says.
+ */
+const SOURCES = ['clients/java/src/startCheck/java/org/openbrod/migace', 'clients/java/src/main/java/org/openbrod/migace', 'databases/postgresql/src/script.ts',
+    'migql/test/script/bookshop-script.sql'];
 
 function filesOf(place: string): string[] {
     const full = path.join(ROOT, place);

@@ -310,6 +310,47 @@ class StartMigrationTest {
         assertEquals("select 'cleaned up'", database.sent.get(database.sent.size() - 1));
     }
 
+    private static final String FURTHER = "This database is at release 1.5.0 (" + MigAceCheckTest.OTHER + "), migrated on 2026-12-30. This script is release 1.4.0 (" + BUILT
+        + "), which is older. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.";
+
+    /** A script that ends at once on a database that has been further than it, with the code of that refusal. */
+    private static ScriptedDatabase.Answer further() {
+        ScriptedDatabase.Answer refusing = new ScriptedDatabase.Answer();
+        refusing.errorCode = "MA005";
+        refusing.errorMessage = FURTHER;
+        return refusing;
+    }
+
+    // M7.31-AC-03
+    @Test
+    void anOlderBuildOnADatabaseThatHasBeenFurtherThrowsWithTheMessageOfItsScriptAndTheApplicationDoesNotStart() {
+        ScriptedDatabase database = answering(ANY, ANY, row(MigAceCheckTest.OTHER), further(), ANY, rows("fingerprint", MigAceCheckTest.OTHER, "run", "done"));
+
+        MigrationFailedException failure = assertThrows(MigrationFailedException.class, () -> MigAce.forSchema(database.connection(), "shop").migrateIfRequired());
+
+        assertEquals(FURTHER, failure.getMessage());
+        assertTrue(failure.databaseHasBeenFurther());
+        assertEquals(Arrays.asList("select 1", "select 'cleaned up'", SELECT), database.sent.subList(3, database.sent.size()));
+    }
+
+    // M7.31-AC-03, M7.31-AC-04: a rolling upgrade before finish, in which the older version is meant to run
+    @Test
+    void whereTheDatabaseHasBeenFurtherAndThisBuildStillWorksOnItTheStartChecksAndDoesNotMigrateAndSaysSo() {
+        ScriptedDatabase database = answering(ANY, ANY, row(MigAceCheckTest.OTHER), further(), ANY, rows("fingerprint", BUILT, "phase", "started " + MigAceCheckTest.OTHER));
+        List<String> said = new ArrayList<>();
+
+        MigAce.forSchema(database.connection(), "shop").onNotice(said::add).migrateIfRequired();
+
+        assertEquals(Arrays.asList("The migration script of this build did not run, and the schema suits this build as it is. " + FURTHER), said);
+        assertEquals(SELECT, database.sent.get(database.sent.size() - 1));
+    }
+
+    @Test
+    void aFailureOfAnotherKindIsNoDatabaseThatHasBeenFurther() {
+        assertFalse(new MigrationFailedException("a part failed", "MA001", false, null).databaseHasBeenFurther());
+        assertFalse(new MigrationFailedException("no script", null, true, null).databaseHasBeenFurther());
+    }
+
     // M9.2-AC-07
     @Test
     void aSchemaThatIsNotAtTheStateOfTheBuildAfterTheScriptIsOutOfDate() {

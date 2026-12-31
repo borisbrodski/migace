@@ -1,0 +1,219 @@
+{
+    "command": "cd migql && npx vitest run test/script/archive.test.ts",
+    "breaks": [
+        {
+            "name": "further: the run goes on",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        perform set_config('migace.failed', v_message, false), set_config('migace.further', 'yes', false);",
+            "replacement": "        perform set_config('migace.further', 'yes', false);"
+        },
+        {
+            "name": "further: the refusal has the code of every refusal",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        raise exception using message = current_setting('migace.failed'), errcode = '${FURTHER_CODE}';",
+            "replacement": "        raise exception '%', current_setting('migace.failed');"
+        },
+        {
+            "name": "further: the script whose fingerprint the database holds is refused",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    elsif v_at is distinct from v_script and v_known is not null",
+            "replacement": "    elsif v_known is not null"
+        },
+        {
+            "name": "further: a script that names the release of the database as older is refused",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            and not exists (select 1 from unnest(string_to_array(${aboutOfRun('releases')}, ', ')) as each where ${fingerprintOfEntry} = v_at) then",
+            "replacement": "            then"
+        },
+        {
+            "name": "further: a release that the database names with another fingerprint runs",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    where ${fingerprintOfEntry} = v_script or ${releaseOfEntry} = v_release limit 1;",
+            "replacement": "    where ${fingerprintOfEntry} = v_script limit 1;"
+        },
+        {
+            "name": "further: a script without a release line is not found by its fingerprint",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    where ${fingerprintOfEntry} = v_script or ${releaseOfEntry} = v_release limit 1;",
+            "replacement": "    where ${releaseOfEntry} = v_release limit 1;"
+        },
+        {
+            "name": "further: the archived snippets are not among those of the script",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    const uids = [...plan.snippets, ...(plan.archived ?? [])].map(snippet => snippet.uid);",
+            "replacement": "    const uids = plan.snippets.map(snippet => snippet.uid);"
+        },
+        {
+            "name": "further: a part that was tried and never done counts",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "r.state = 'done' and r.snippet_uid not in ('${INSTALL}', '${OBJECTS}')",
+            "replacement": "r.snippet_uid not in ('${INSTALL}', '${OBJECTS}')"
+        },
+        {
+            "name": "further: a snippet that came with an install does not count",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            (select s.name from ${t('snippet')} s where s.state = 'included' and s.uid <> all (v_uids) order by s.name limit 1)) into v_snippet;",
+            "replacement": "            null::text) into v_snippet;"
+        },
+        {
+            "name": "further: what an install and the objects record counts as a snippet",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "r.state = 'done' and r.snippet_uid not in ('${INSTALL}', '${OBJECTS}') and r.snippet_uid <> all (v_uids)",
+            "replacement": "r.state = 'done' and r.snippet_uid <> all (v_uids)"
+        },
+        {
+            "name": "further: an upgrade that a later release has started is not seen",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_at = v_script and v_phase like 'started %' then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "further: an upgrade that a later release is finishing is not seen",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    elsif v_at = v_script and v_phase like 'finishing %' then",
+            "replacement": "    elsif false then"
+        },
+        {
+            "name": "further: while a phase finish is on its way, the release before is not the one that the database is at",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    v_at := case when v_phase like 'finishing %' then v_meta ->> 'fingerprint-before' else v_meta ->> 'fingerprint' end;",
+            "replacement": "    v_at := v_meta ->> 'fingerprint';"
+        },
+        {
+            "name": "further: a ledger of a newer format is asked for its snippets",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if (v_meta ->> 'format')::integer > ${LEDGER_FORMAT} then\n        return;\n    end if;\n    v_phase",
+            "replacement": "    v_phase"
+        },
+        {
+            "name": "further: the day of the migration is not said",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "coalesce('), migrated on ' || left(v_meta ->> 'migrated-at', 10), ')')",
+            "replacement": "')'"
+        },
+        {
+            "name": "further: a build after a release is called a release",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "when (${release}) like 'after %' then 'a build after release ' || substring((${release}) from 7) else",
+            "replacement": "else"
+        },
+        {
+            "name": "further: the script is named by its own release only",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    v_this := '. This script is ' || ${kindOfBuild('coalesce(v_release, v_known)')} || ' (' || v_script;",
+            "replacement": "    v_this := '. This script is ' || ${kindOfBuild('v_release')} || ' (' || v_script;"
+        },
+        {
+            "name": "library: a failure of another kind is followed by the check",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "                if (!refusal.databaseHasBeenFurther()) {\n                    throw refusal;\n                }\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "library: the refusal is thrown also where the check passes",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "        try {\n            check.verifyQuietly();\n        } catch (SchemaCheckException notForThisBuild) {\n            refusal.addSuppressed(notForThisBuild);\n            throw refusal;\n        }\n",
+            "replacement": "        if (true) {\n            throw refusal;\n        }\n",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "library: the failure of the check is thrown in place of the refusal",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "            refusal.addSuppressed(notForThisBuild);\n            throw refusal;",
+            "replacement": "            throw notForThisBuild;",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "library: the start that checked in place of migrating says nothing",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "        say(\"The migration script of this build did not run, and the schema suits this build as it is. \" + refusal.getMessage());\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "exception: every failure is a database that has been further",
+            "file": "clients/java/src/main/java/org/openbrod/migace/MigrationFailedException.java",
+            "text": "        return FURTHER.equals(sqlState);",
+            "replacement": "        return true;",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "runner: the refusal keeps what the driver puts around it",
+            "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+            "text": "            if (MigrationFailedException.FURTHER.equals(e.getSQLState())) {",
+            "replacement": "            if (false) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "runner: every failure is said in the words of the server alone",
+            "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+            "text": "            if (MigrationFailedException.FURTHER.equals(e.getSQLState())) {",
+            "replacement": "            if (true) {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: the refusal is a stop like every other",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                        further = e.databaseHasBeenFurther();",
+            "replacement": "                        further = false;",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "status: the object for a program does not say it",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                if (further) {\n                    result.put(\"further\", true);\n                }\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "check: a replica is not named",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        if (!held.replica) {\n            return found;\n        }\n",
+            "replacement": "        if (true) {\n            return found;\n        }\n",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "check: every server is called a replica",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "        if (!held.replica) {\n            return found;\n        }\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "check: the catalog is not asked whether the server only reads",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "                replica = answer.getBoolean(2);",
+            "replacement": "                replica = false;",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "check: on a replica the lock of a run is asked for",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "                answer.runGoingOn = replica || runGoingOn(statement);",
+            "replacement": "                answer.runGoingOn = runGoingOn(statement);",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "check: a replica without a ledger is not named",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "                    nothing.replica = replica;\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "check: a replica with a ledger is not named",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "            answer.replica = replica;\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        },
+        {
+            "name": "check: the question to the catalog has one column",
+            "file": "clients/java/src/startCheck/java/org/openbrod/migace/MigAceCheck.java",
+            "text": "            return \"select case \" + ofTheTable + \"end, pg_is_in_recovery() from (select to_regclass(\"",
+            "replacement": "            return \"select case \" + ofTheTable + \"end from (select to_regclass(\"",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.StartMigrationTest\" --tests \"org.openbrod.migace.MigAceCheckTest\" --tests \"org.openbrod.migace.MigAceTest\" --tests \"org.openbrod.migace.MainCommandsTest\""
+        }
+    ]
+}

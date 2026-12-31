@@ -1,12 +1,12 @@
 export { mergeNotCompared, PostgresqlSchemaReader, type NotCompared, type Query, type ReadOptions } from './schema-reader.js';
 export { psqlBoolean, runScript, ScriptFailed, ScriptRefused, statementsOfScript, type Execute, type RunOptions } from './runner.js';
-export { LEDGER_FORMAT, LIMITS, PARAMETERS, QUESTION_FUNCTIONS, RUN_SETTINGS, SCRIPT_FORMAT, ScriptError, describeScript, fingerprintOf, holderOfTheLock, writeScript, type ScriptAbout } from './script.js';
+export { FURTHER_CODE, LEDGER_FORMAT, LIMITS, PARAMETERS, QUESTION_FUNCTIONS, RUN_SETTINGS, SCRIPT_FORMAT, ScriptError, describeScript, fingerprintOf, holderOfTheLock, writeScript, type ScriptAbout } from './script.js';
 export { BINARIES_VARIABLE, findPostgresql, type Installation } from './installation.js';
 export { LOCKS_OF_A_TRANSACTION, PGLITE } from './pglite-database.js';
 export { workerDatabases, type WorkerDatabases } from './worker-databases.js';
 export { readNames, readObjects } from './names.js';
 export { doneParts, openForNames, runParts, statesOfParts, type DatabaseInAThread, type Failure, type MissingName, type PartsRun, type PartToRun, type StatesOfParts, type StepToRun } from './part-states.js';
 export { applied, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, readNotCompared, runOn, runPhase, secondRun, StatementFailed, takenAway, withoutRestrict, type RunResult, type SecondRun, type SqlStatement, type TakenAway } from './proof.js';
-export { startTemporaryServer, type Connection, type TemporaryServer, type TemporaryServerOptions } from './temporary-server.js';
+export { startTemporaryServer, type Connection, type Replica, type TemporaryServer, type TemporaryServerOptions } from './temporary-server.js';
 export { computedColumns, RowRefused, rowWriter, type RowRequest, type RowWriter } from './test-rows.js';
 export { insertTestRows, type RefusedRow, runWithTestData, type TestDataResult } from './test-data-run.js';

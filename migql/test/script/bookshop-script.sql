@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:9470bc7a74c74b6e919dd37445cd87ee9b43a793eac8fc540c68dca18389dbf4
+-- @migace fingerprint s1:f1aba65047bd1aeb54e075fdacdc98f370efefb476df5122c2627ce84c14d5d4
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -106,7 +106,7 @@ select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', 
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)
 ;
-select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
+select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.further', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
     set_config('migace.dry_stop', '', false), set_config('migace.dry_changed', '', false), set_config('migace.dry_said', '', false),
     set_config('migace.dry_start', '0', false), set_config('migace.dry_finish', '0', false),
@@ -171,6 +171,74 @@ $migace$
 select set_config('lock_timeout', lock_limit, false), set_config('statement_timeout', statement_limit, false)
 from (select coalesce(nullif(current_setting('migace.lock_timeout', true), ''), '5s') as lock_limit,
     coalesce(nullif(current_setting('migace.statement_timeout', true), ''), '0') as statement_limit) as limits
+;
+do $migace_in_schema$
+begin
+    execute replace($migace_body$do $migace$
+declare
+    v_script text := substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)');
+    v_release text := nullif(substring(current_setting('migace.fingerprint') from '-- @migace release ([^\n]*)'), '');
+    -- Every snippet that this script ever had, the archived ones too.
+    v_uids text[] := array['01JF2A6QW3ZK8M4T7R9B5X0C1D', '01JF4C9S2M7H5K3P8V6N1Y0E4R', '01JFM8W1Y3A5C7E9G1J3L5N7Q9', '01JG1D5R8Y3B6F9J2L4N7Q0T3W', '01JG2K8T5W1Z4C7F0H3M6P9S2V', '01JG3A1D4G7K0N3R6U9X2B5E8H', '01JG3N7V4C8Q1S6W9Y2A5E0H3K', '01JG5R2T8V3X6Z9B1D4F7H0K2M', '01JG8T3B6X9D2F5H7K1M4Q0W8Z', '01JH5P2R4T6V8X0Z2B4D6F8H0K']::text[];
+    v_meta jsonb;
+    v_phase text;
+    v_at text;
+    v_database text;
+    v_this text;
+    v_known text;
+    v_snippet text;
+    v_message text;
+begin
+    if current_setting('migace.failed') <> '' or to_regclass(quote_ident(current_setting('migace.run_schema')) || '.mig_meta') is null then
+        return;
+    end if;
+    select coalesce(jsonb_object_agg(key, value), '{}') into v_meta from @migace_schema@.mig_meta
+    where key in ('format', 'fingerprint', 'fingerprint-before', 'phase', 'release', 'releases', 'migrated-at');
+    -- The ledger of a newer format is refused by the statement behind this one, with words of its own.
+    if (v_meta ->> 'format')::integer > 5 then
+        return;
+    end if;
+    v_phase := v_meta ->> 'phase';
+    -- The release that the database is finished at: while a phase finish is on its way, the fingerprint is that of the new release already.
+    v_at := case when v_phase like 'finishing %' then v_meta ->> 'fingerprint-before' else v_meta ->> 'fingerprint' end;
+    select substring(each from '^(.*) \S+$') into v_known from unnest(string_to_array(v_meta ->> 'releases', ', ')) as each
+    where substring(each from ' (\S+)$') = v_script or substring(each from '^(.*) \S+$') = v_release limit 1;
+    -- A release is named with its fingerprint, never alone.
+    v_database := coalesce('This database is at ' || case when (v_meta ->> 'release') is null then 'a build without a release' when (v_meta ->> 'release') like 'after %' then 'a build after release ' || substring((v_meta ->> 'release') from 7) else 'release ' || (v_meta ->> 'release') end || ' (' || v_at || coalesce('), migrated on ' || left(v_meta ->> 'migrated-at', 10), ')'),
+        'This database holds no fingerprint');
+    v_this := '. This script is ' || case when (coalesce(v_release, v_known)) is null then 'a build without a release' when (coalesce(v_release, v_known)) like 'after %' then 'a build after release ' || substring((coalesce(v_release, v_known)) from 7) else 'release ' || (coalesce(v_release, v_known)) end || ' (' || v_script;
+    if v_at = v_script and v_phase like 'started %' then
+        -- A rolling upgrade from the release of this script to another one has started. Its phase start leaves what the
+        -- database says about its release as it was, so that the instances of this release go on: they check, and do not migrate.
+        v_message := v_database || '. An upgrade to a later release has started on it: ' || split_part(v_phase, ' ', 2) || v_this
+            || '), the one that the upgrade started from, which is older. This run changed nothing: MIG-Ace has no way back to an older release. '
+            || 'Until the phase finish of that upgrade has run, the version of the application that this script belongs to still works on this database: it checks the database and does not migrate it.';
+    elsif v_at = v_script and v_phase like 'finishing %' then
+        v_message := 'The upgrade of this database to a later release is being finished: ' || split_part(v_phase, ' ', 2) || v_this
+            || '), the one that the upgrade started from, which is older. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.';
+    elsif v_at is distinct from v_script and v_known is not null
+            and not exists (select 1 from unnest(string_to_array(nullif(substring(current_setting('migace.fingerprint') from '-- @migace releases ([^\n]*)'), ''), ', ')) as each where substring(each from ' (\S+)$') = v_at) then
+        -- The database names the releases that its script knew as older, each with its fingerprint: this script is one of
+        -- them, by its fingerprint or by its release. A script that names the fingerprint of the database among the releases
+        -- before its own is the newer of the two all the same: a release that took a change of a view back has the script
+        -- that an older release had.
+        v_message := v_database || v_this || '), which is older. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.';
+    else
+        -- The ledger has a part done, or a snippet that came with an install, which this script never had: a script
+        -- of another line ran here, or a later build of this one.
+        select coalesce(
+            (select r.snippet_name from @migace_schema@.mig_part_run r where r.state = 'done' and r.snippet_uid not in ('@install', '@objects') and r.snippet_uid <> all (v_uids) order by r.id limit 1),
+            (select s.name from @migace_schema@.mig_snippet s where s.state = 'included' and s.uid <> all (v_uids) order by s.name limit 1)) into v_snippet;
+        v_message := v_database || v_this || '). This database has run the snippet ' || v_snippet
+            || ', which this script does not have. That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.';
+    end if;
+    if v_message is not null then
+        perform set_config('migace.failed', v_message, false), set_config('migace.further', 'yes', false);
+    end if;
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
 ;
 do $migace_in_schema$
 begin
@@ -2722,6 +2790,8 @@ do $migace$
 begin
     if current_setting('migace.failed') <> '' and current_setting('migace.dry_stop') = 'yes' then
         raise notice '%', current_setting('migace.failed');
+    elsif current_setting('migace.further') = 'yes' then
+        raise exception using message = current_setting('migace.failed'), errcode = 'MA005';
     elsif current_setting('migace.failed') <> '' then
         raise exception '%', current_setting('migace.failed');
     end if;
@@ -2810,5 +2880,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'failed', 'failed_at', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

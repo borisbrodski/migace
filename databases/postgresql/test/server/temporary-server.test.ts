@@ -63,6 +63,37 @@ describe('The temporary server', () => {
         expect(await query('second_copy', 'select title from book')).toEqual([{ title: 'The Trial' }]);
     });
 
+    // M7.31-AC-06: a test needs a server that only reads and can be behind
+    test('a replica of it follows it, only reads, and can be held back while the server goes on', async () => {
+        await server.createDatabase('followed');
+        await query('followed', 'create table book (id bigint primary key)');
+        const replica = await server.replica();
+        try {
+            const onReplica = async (sql: string) => {
+                const client = new pg.Client(replica.connection('followed'));
+                await client.connect();
+                try {
+                    return (await client.query(sql)).rows;
+                } finally {
+                    await client.end();
+                }
+            };
+            expect(await onReplica('select pg_is_in_recovery() as reads_only')).toEqual([{ reads_only: true }]);
+            await expect(onReplica('insert into book values (1)')).rejects.toThrow('read-only');
+
+            await replica.holdBack();
+            await query('followed', 'insert into book values (1)');
+            await new Promise(resolve => setTimeout(resolve, 500));
+            expect(await onReplica('select count(*)::integer as books from book')).toEqual([{ books: 0 }]);
+
+            await replica.catchUp();
+            expect(await onReplica('select count(*)::integer as books from book')).toEqual([{ books: 1 }]);
+        } finally {
+            await replica.stop();
+        }
+        expect(fs.existsSync(replica.dataFolder)).toBe(false);
+    }, 180_000);
+
     test('stopping it ends the process and removes the folder', async () => {
         const other = await startTemporaryServer();
         expect(isRunning(other.pid)).toBe(true);

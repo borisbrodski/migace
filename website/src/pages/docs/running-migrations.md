@@ -110,6 +110,24 @@ In a project that upgrades while older instances keep running, the call at the s
 
 The connection goes back to your pool as it came: with its own search path and settings, and without a lock. This holds after a failed run too.
 
+### A rollback of the application
+
+The database does not go back. MIG-Ace has no way from a release to an older one, and a script never undoes what a later script did. So when you roll your application back to an older version, the question is only whether that version still works on the database as it is.
+
+An older version that comes up once more and calls `migrateIfRequired()` sends its script, and the script ends at once: it finds a database that has been further, changes nothing and stores nothing.
+
+- **After a full upgrade,** and after the phase `finish` of a rolling upgrade, the call throws a `MigrationFailedException` with the message of the script, and `databaseHasBeenFurther()` of the exception is true. The application does not start, as it does not start when `MigAceCheck` fails. The message names both releases with their fingerprints and says which is older:
+
+  ```text
+  This database is at release 1.5.0 (s1:c9bd60a4…), migrated on 2026-12-30. This script is release 1.4.0 (s1:02c74ee7…), which is older. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.
+  ```
+
+- **In a rolling upgrade before `finish`,** the older version is meant to run: the newer release has run its phase `start`, which leaves the database usable for the release before. There the call checks in place of migrating, writes one line that says so, and returns. Your application starts. This is the only way back that MIG-Ace has: redeploy the older version before `finish`. See [There is no way back after finish](/docs/host/upgrade-without-downtime/#there-is-no-way-back-after-finish).
+
+A script knows that a database has been further in three ways. The database names the releases that its own script knew as older, and this script is one of them. Or the ledger has run a snippet that this script never had: a later build migrated the database, or a release of another branch that was not merged into this one. Or a later release has started a rolling upgrade from the release of this script.
+
+Two builds that no release has, and that differ only in a view or a function of `schema/`, say nothing about which of them is older. There the script runs as it always did and brings the views to its own state. What you deploy should be a release: a release names every release before it.
+
 ## Run it from the command line
 
 Some teams prefer to migrate as a separate step, for example in a deployment pipeline or by a database administrator. The same library works as a program:

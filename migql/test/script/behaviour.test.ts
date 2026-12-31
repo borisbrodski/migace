@@ -364,6 +364,7 @@ describe('What a run leaves in its session', () => {
     test('a run says once, before its first part, when the database reads a backslash another way than the project, and what that means', async () => {
         await bookshop(CUSTOMERS);
         const part = ['parts:', '  - p:', '      do: alter table customer add column a integer', '  - q:', '      do: alter table customer add column b integer'];
+        const more = { '20260303-0900-b': ['parts:', '  - r:', '      do: alter table customer add column c integer'] };
         const said = (database: string, project: string) => `This database reads a backslash in an ordinary text another way than the project of this script: standard_conforming_strings is ${database} here, `
             + `and ${project} for the native SQL of the project. The native SQL of the script is read as the project says, not as this database does, and everything else of the run the standard way. `
             + 'No other session of the database is touched. See https://migace.openbrod.org/docs/host/#a-database-that-reads-a-backslash-the-old-way';
@@ -372,12 +373,12 @@ describe('What a run leaves in its session', () => {
         try {
             expect(await run(await scriptWith({ '20260302-0900-a': part }))).toEqual([said('off', 'on'), '20260302-0900-a, part p: done', '20260302-0900-a, part q: done', 'Done: 2 steps ran.']);
             // The same way on both sides: nothing to say.
-            expect(await run(await scriptWith({ '20260302-0900-a': part, '20260303-0900-b': ['parts:', '  - r:', '      do: alter table customer add column c integer'] }, { nativeStrings: 'off' })))
+            expect(await run(await scriptWith({ '20260302-0900-a': part, ...more }, { nativeStrings: 'off' })))
                 .toEqual(['20260302-0900-a, part p: already done', '20260302-0900-a, part q: already done', '20260303-0900-b, part r: done', 'Done: 1 step ran.']);
         } finally {
             await session('set standard_conforming_strings = on');
         }
-        expect((await run(await scriptWith({ '20260302-0900-a': part }, { nativeStrings: 'off' })))[0]).toBe(said('on', 'off'));
+        expect((await run(await scriptWith({ '20260302-0900-a': part, ...more }, { nativeStrings: 'off' })))[0]).toBe(said('on', 'off'));
     });
 
     // M7.21-AC-22

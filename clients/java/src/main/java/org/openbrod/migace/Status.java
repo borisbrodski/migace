@@ -95,6 +95,7 @@ final class Status {
             MigAceCheck.Held held;
             List<Part> parts = null;
             String stops = null;
+            boolean further = false;
             try (Connection connection = Main.connect(call, secrets)) {
                 held = MigAceCheck.forSchema(connection, schema).look(table);
                 if (held.ledger.startsWith("no usage") || held.ledger.startsWith("no select")) {
@@ -118,11 +119,20 @@ final class Status {
                         // A run would stop there too: a run that goes on, a ledger of a newer version, a part that cannot be placed.
                         parts = null;
                         stops = e.getMessage();
+                        further = e.databaseHasBeenFurther();
                     }
                 }
             }
             if (json) {
-                host.out.println(json(asObject(call, settings, script, file, held, parts, stops)));
+                Map<String, Object> result = asObject(call, settings, script, file, held, parts, stops);
+                if (further) {
+                    result.put("further", true);
+                }
+                host.out.println(json(result));
+            } else if (further) {
+                // The script says what the database is at and what this script is: nothing else is to say, and no part is listed.
+                host.out.println(theDatabase(call, settings));
+                host.out.println(stops);
             } else {
                 say(call, settings, script, file, held, parts, stops, host.out);
             }
@@ -193,10 +203,15 @@ final class Status {
         return lines;
     }
 
-    private static void say(Main.Call call, Settings settings, Path script, FingerprintFile file, MigAceCheck.Held held, List<Part> parts, String stops, PrintStream out) {
+    /** The first line: which database of which connection. No password is in it. */
+    private static String theDatabase(Main.Call call, Settings settings) {
         String schema = call.parameters.get("schema");
-        out.println("The database " + (settings.connection == null ? "" : "of the connection \"" + settings.connection.value + "\": ") + Main.Secrets.hideIn(call.url)
-            + ", the schema " + (schema == null ? "of the session" : schema) + ".");
+        return "The database " + (settings.connection == null ? "" : "of the connection \"" + settings.connection.value + "\": ") + Main.Secrets.hideIn(call.url)
+            + ", the schema " + (schema == null ? "of the session" : schema) + ".";
+    }
+
+    private static void say(Main.Call call, Settings settings, Path script, FingerprintFile file, MigAceCheck.Held held, List<Part> parts, String stops, PrintStream out) {
+        out.println(theDatabase(call, settings));
         stateOf(file, held).forEach(out::println);
         out.println("The script " + script.getFileName() + " is " + file.shown(file.fingerprint) + ".");
         if (held.ledger.equals("empty")) {

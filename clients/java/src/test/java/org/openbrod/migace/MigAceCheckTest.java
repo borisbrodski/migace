@@ -58,7 +58,7 @@ class MigAceCheckTest {
 
         assertEquals(Arrays.asList("select case when s.oid is null then 'no ledger' when not has_schema_privilege(s.oid, 'usage') then 'no usage' "
             + "when c.oid is null then case when exists (select 1 from pg_catalog.pg_class k where k.relnamespace = s.oid and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'empty' end "
-            + "when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
+            + "when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end, pg_is_in_recovery() "
             + "from (select 1) one left join pg_catalog.pg_namespace s on s.nspname = 'public' "
             + "left join pg_catalog.pg_class c on c.relnamespace = s.oid and c.relname = 'mig_meta'"), database.asked);
         assertEquals(Arrays.asList("select key, value from \"public\".\"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), database.sent);
@@ -75,7 +75,7 @@ class MigAceCheckTest {
         // Without a schema the catalog is asked as the connection finds a table: along its search path.
         assertEquals(Arrays.asList("select case when c.oid is null then case when exists (select 1 from pg_catalog.pg_class k where k.relnamespace = "
             + "(select n.oid from pg_catalog.pg_namespace n where n.nspname = current_schema()) and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'empty' end "
-            + "when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end "
+            + "when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end, pg_is_in_recovery() "
             + "from (select to_regclass('\"mig_meta\"') as oid) c"), database.asked);
         assertEquals(Arrays.asList("select key, value from \"mig_meta\" where key in ('fingerprint', 'run', 'phase', 'phase-run', 'release', 'migrated-at', 'releases')"), database.sent);
     }
@@ -120,6 +120,52 @@ class MigAceCheckTest {
 
     private static String failureOf(ScriptedDatabase database, String file) {
         return assertThrows(SchemaOutOfDateException.class, () -> MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(file).verify()).getMessage();
+    }
+
+    private static final String REPLICA = "This server is a replica: it only reads, and it may be behind its primary. The migration script cannot run here. "
+        + "Wait until the replica has caught up, or look at the primary. What the replica holds now: ";
+
+    // M7.31-AC-06
+    @Test
+    void onAReplicaWhoseDatabaseIsNotAtTheStateOfTheBuildTheMessageSaysBeforeAnythingElseThatTheServerIsAReplicaAndMayBeBehind() {
+        ScriptedDatabase database = atRelease(OTHER, "1.4.0", "1.3.0 s1:" + "c".repeat(64));
+        database.replica = true;
+
+        String message = failureOf(database, FILE.replace("\"script\"", "\"release\": \"1.5.0\",\n  \"script\""));
+
+        assertEquals(REPLICA + "This database is at release 1.4.0 (" + OTHER + "), migrated on 2026-12-29. This build is release 1.5.0 (" + BUILT + "), which is newer. "
+            + "Run the migration script of this build first.", message);
+    }
+
+    // M7.31-AC-06
+    @Test
+    void onAReplicaThatHoldsTheFingerprintOfTheBuildNothingChanges() {
+        ScriptedDatabase database = holding(BUILT, "done");
+        database.replica = true;
+
+        MigAceCheck.forSchema(database.connection(), "shop").fingerprintFile(FILE).verify();
+    }
+
+    // M7.31-AC-06
+    @Test
+    void aReplicaWithoutALedgerMayBeBehindTooAndIsNamedAsOne() {
+        ScriptedDatabase database = new ScriptedDatabase();
+        database.replica = true;
+        database.ledger = "no ledger";
+
+        assertEquals(REPLICA + "The schema \"shop\" has no ledger of MIG-Ace: its table mig_meta is not there. Run the migration script of this build first.", failureOf(database, FILE));
+    }
+
+    // M7.31-AC-06: the lock of a run lives on the primary, and a replica cannot be asked for it
+    @Test
+    void onAReplicaAMarkOfARunCountsAsARunThatIsGoingOnAndTheLockIsNotAskedFor() {
+        ScriptedDatabase database = holding(BUILT, "running: 20260302-0900-a, part p");
+        database.replica = true;
+
+        String message = failureOf(database, FILE);
+
+        assertEquals(REPLICA + "A run of the migration script on the schema \"shop\" has not ended: 20260302-0900-a, part p. Wait for its end. If it was interrupted, run the migration script of this build again.", message);
+        assertTrue(database.lockAsked.isEmpty());
     }
 
     // M7.24-AC-12

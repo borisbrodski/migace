@@ -161,7 +161,9 @@ Every Job needs a name of its own: `bookshop-finish-2` for the next try. The Job
 
 `helm upgrade` without `--wait` returns when the objects are changed, before a pod has migrated. Watch the rollout with `kubectl rollout status deployment/bookshop`, and read the run in the log of the init container: `kubectl logs <pod> -c migace-start`. With `manual`, do not give `--wait` to Helm: it would wait for the pods, which wait for you.
 
-Until you run `finish`, you can go back: `helm rollback` brings the old pods back, and the schema still works for them.
+Until you run `finish`, you can go back: `helm rollback` brings the old pods back, and the schema still works for them. The database itself does not go back: what `start` added stays. So the run of the older release finds a database that has been further, changes nothing, says so in one line, and ends well, and the old pods start. The same holds for an old pod that restarts while the new release rolls out. With `job`, the Job of `start` of the older release ends well the same way; with `manual`, there is nothing to run.
+
+After `finish`, that run is a refusal: the older release does not start any more.
 
 ### A pod that is taken away
 

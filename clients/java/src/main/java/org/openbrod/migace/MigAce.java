@@ -405,7 +405,27 @@ public final class MigAce {
                 notices.end();
             }
         } catch (SQLException e) {
+            // The refusal of a database that has been further is the message of a run, and it is said in the words of the script alone.
+            if (MigrationFailedException.FURTHER.equals(e.getSQLState())) {
+                throw new MigrationFailedException(messageOfTheServer(e), e.getSQLState(), false, e);
+            }
             throw new MigrationFailedException(label == null ? e.getMessage() : label + ": " + e.getMessage(), e.getSQLState(), false, e);
+        }
+    }
+
+    /**
+     * What the server said, without what a driver puts around it. The driver of PostgreSQL writes the severity before
+     * the message, in the language of the server, and the place in the script behind it, and gives the message of the
+     * server apart. This library has no dependency on a driver, so it asks for that by name; a driver that has no
+     * such thing gives its own text.
+     */
+    private static String messageOfTheServer(SQLException e) {
+        try {
+            Object server = e.getClass().getMethod("getServerErrorMessage").invoke(e);
+            Object message = server == null ? null : server.getClass().getMethod("getMessage").invoke(server);
+            return message == null ? e.getMessage() : message.toString();
+        } catch (ReflectiveOperationException | RuntimeException noSuchThing) {
+            return e.getMessage();
         }
     }
 

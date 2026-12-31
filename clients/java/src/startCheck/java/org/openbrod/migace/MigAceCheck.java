@@ -197,7 +197,7 @@ public final class MigAceCheck {
                 break;
             } catch (SchemaOutOfDateException e) {
                 if (!e.runHasNotEnded() || !waits) {
-                    throw e;
+                    throw onAReplica(held, e);
                 }
                 String where = where(held.running());
                 if (held.inATransaction) {
@@ -408,6 +408,8 @@ public final class MigAceCheck {
         boolean runGoingOn;
         /** Whether the connection of the question is inside a transaction of the caller. */
         boolean inATransaction;
+        /** Whether the server only reads: a replica, which may be behind its primary, and on which no migration runs. */
+        boolean replica;
 
         Held(String ledger, String[] values) {
             this.ledger = ledger;
@@ -432,8 +434,24 @@ public final class MigAceCheck {
 
     private Held read(Connection on, String table) throws SQLException {
         Held held = ask(on, table);
-        judgeTheLedger(held.ledger, table);
+        try {
+            judgeTheLedger(held.ledger, table);
+        } catch (SchemaOutOfDateException e) {
+            throw onAReplica(held, e);
+        }
         return held;
+    }
+
+    /**
+     * What a replica holds may be the state of a moment ago, and nothing that a message says to run can run there.
+     * So the message of a schema that is out of date says first that the server is a replica.
+     */
+    private static SchemaOutOfDateException onAReplica(Held held, SchemaOutOfDateException found) {
+        if (!held.replica) {
+            return found;
+        }
+        return new SchemaOutOfDateException("This server is a replica: it only reads, and it may be behind its primary. The migration script cannot run here. "
+            + "Wait until the replica has caught up, or look at the primary. What the replica holds now: " + found.getMessage(), found.runHasNotEnded());
     }
 
     private Held ask(Connection on, String table) throws SQLException {
@@ -442,11 +460,15 @@ public final class MigAceCheck {
             // A statement that fails inside a transaction ends the transaction of the caller, and the check sets no
             // savepoint to go back to. So it asks first, and reads the table only when it is there and may be read.
             statement.execute(question(table));
+            boolean replica;
             try (ResultSet answer = statement.getResultSet()) {
                 answer.next();
                 String ledger = answer.getString(1);
+                replica = answer.getBoolean(2);
                 if (!"there".equals(ledger)) {
-                    return new Held(ledger, held);
+                    Held nothing = new Held(ledger, held);
+                    nothing.replica = replica;
+                    return nothing;
                 }
             }
             statement.execute("select key, value from " + (schema == null ? "" : quoted(schema) + ".") + quoted(table) + " where key in ('" + String.join("', '", KEYS) + "')");
@@ -460,16 +482,18 @@ public final class MigAceCheck {
             }
             Held answer = new Held("there", held);
             answer.inATransaction = !on.getAutoCommit();
+            answer.replica = replica;
             if (answer.running() != null) {
-                answer.runGoingOn = runGoingOn(statement);
+                // The lock of a run lives on the primary. A replica cannot be asked for it, so there the mark counts.
+                answer.runGoingOn = replica || runGoingOn(statement);
             }
             return answer;
         }
     }
 
     /**
-     * The question to the catalog: whether the meta table is there, and whether the user of the connection may read
-     * it. It names the schema and the table as texts and reads tables of the catalog only, so it fails for neither a
+     * The question to the catalog: whether the meta table is there, whether the user of the connection may read
+     * it, and whether the server only reads. It names the schema and the table as texts and reads tables of the catalog only, so it fails for neither a
      * schema nor a table that is not there. Without a schema the table is looked up as the connection finds a table,
      * along its search path; {@code to_regclass} gives nothing for a name that is not found.
      */
@@ -478,12 +502,12 @@ public final class MigAceCheck {
         String namespace = schema == null ? "(select n.oid from pg_catalog.pg_namespace n where n.nspname = current_schema())" : "s.oid";
         String ofTheTable = "when c.oid is null then case when exists (select 1 from pg_catalog.pg_class k where k.relnamespace = " + namespace
             + " and k.relkind in ('r', 'p', 'v', 'm', 'S', 'f')) then 'no ledger' else 'empty' end"
-            + " when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' end ";
+            + " when not has_table_privilege(c.oid, 'select') then 'no select' else 'there' ";
         if (schema == null) {
-            return "select case " + ofTheTable + "from (select to_regclass(" + text(quoted(table)) + ") as oid) c";
+            return "select case " + ofTheTable + "end, pg_is_in_recovery() from (select to_regclass(" + text(quoted(table)) + ") as oid) c";
         }
         return "select case when s.oid is null then 'no ledger' when not has_schema_privilege(s.oid, 'usage') then 'no usage' " + ofTheTable
-            + "from (select 1) one left join pg_catalog.pg_namespace s on s.nspname = " + text(schema)
+            + "end, pg_is_in_recovery() from (select 1) one left join pg_catalog.pg_namespace s on s.nspname = " + text(schema)
             + " left join pg_catalog.pg_class c on c.relnamespace = s.oid and c.relname = " + text(table);
     }
 

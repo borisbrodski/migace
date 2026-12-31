@@ -24,6 +24,36 @@ final class ScriptedDatabase {
         Runnable during;
         String errorCode;
         String errorMessage;
+        /** The message of the server alone, which the driver of PostgreSQL gives beside its own text; a driver without one has none. */
+        String serverMessage;
+    }
+
+    /** What the server said, as the driver of PostgreSQL hands it over. */
+    public static final class ServerMessage {
+        private final String message;
+
+        ServerMessage(String message) {
+            this.message = message;
+        }
+
+        public String getMessage() {
+            return message;
+        }
+    }
+
+    /** An error as the driver of PostgreSQL throws it: its text has more than the message of the server, which it gives apart. */
+    public static final class ErrorOfTheDriver extends SQLException {
+        private static final long serialVersionUID = 1L;
+        private final transient ServerMessage server;
+
+        ErrorOfTheDriver(String text, String code, String serverMessage) {
+            super(text, code);
+            this.server = new ServerMessage(serverMessage);
+        }
+
+        public ServerMessage getServerErrorMessage() {
+            return server;
+        }
     }
 
     final List<String> sent = new ArrayList<>();
@@ -40,6 +70,8 @@ final class ScriptedDatabase {
     final List<String> asked = new ArrayList<>();
     /** What the catalog says about the meta table of the ledger. */
     String ledger = "there";
+    /** Whether the server only reads: a replica, which may be behind its primary. */
+    boolean replica;
     /**
      * The questions for the lock of a run that were sent, each also in the log. They take none of the answers: each is
      * answered from {@link #runsGoingOn}, one after the other, and the last answer stays. Without one, a run holds the lock
@@ -109,7 +141,7 @@ final class ScriptedDatabase {
                             throw new SQLException(catalogError, "08006");
                         }
                         current[0] = new Answer();
-                        current[0].rows.add(java.util.Arrays.<Object>asList(ledger));
+                        current[0].rows.add(java.util.Arrays.<Object>asList(ledger, replica));
                         return true;
                     }
                     if (sql.contains("pg_stat_activity")) {
@@ -148,7 +180,8 @@ final class ScriptedDatabase {
                         current[0].during.run();
                     }
                     if (current[0].errorMessage != null) {
-                        throw new SQLException(current[0].errorMessage, current[0].errorCode);
+                        throw current[0].serverMessage == null ? new SQLException(current[0].errorMessage, current[0].errorCode)
+                            : new ErrorOfTheDriver(current[0].errorMessage, current[0].errorCode, current[0].serverMessage);
                     }
                     return !current[0].rows.isEmpty();
                 }

@@ -63,7 +63,7 @@ export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only',
     'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped',
-    'failed', 'failed_at', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
+    'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
 /** The snippet under which the statements of an install are recorded in the ledger. */
@@ -698,6 +698,91 @@ function phaseSections(): Section[] {
     ];
 }
 
+/** The code of the error with which a run ends on a database that has been further than its script: a runner knows the refusal by it. */
+export const FURTHER_CODE = 'MA005';
+
+/**
+ * Before a run changes or stores anything: has this database been further than this script? MIG-Ace has no way back,
+ * and an older script that ran here would replace the views of the newer release by its own, drop those that only
+ * the newer release has, and store its own fingerprint. So the run ends here, for every phase and for a dry run.
+ */
+function furtherSection(plan: Plan, t: (name: string) => string, ledger: string): Section {
+    const uids = [...plan.snippets, ...(plan.archived ?? [])].map(snippet => snippet.uid);
+    const fingerprintOfEntry = "substring(each from ' (\\S+)$')";
+    const releaseOfEntry = "substring(each from '^(.*) \\S+$')";
+    return inSchema(`do $migace$
+declare
+    v_script text := ${FINGERPRINT_OF_RUN};
+    v_release text := ${aboutOfRun('release')};
+    -- Every snippet that this script ever had, the archived ones too.
+    v_uids text[] := ${uids.length === 0 ? 'array[]::text[]' : list(uids)};
+    v_meta jsonb;
+    v_phase text;
+    v_at text;
+    v_database text;
+    v_this text;
+    v_known text;
+    v_snippet text;
+    v_message text;
+begin
+    if current_setting('migace.failed') <> '' or ${ledger} is null then
+        return;
+    end if;
+    select coalesce(jsonb_object_agg(key, value), '{}') into v_meta from ${t('meta')}
+    where key in ('format', 'fingerprint', 'fingerprint-before', '${PHASE_STATE}', 'release', 'releases', 'migrated-at');
+    -- The ledger of a newer format is refused by the statement behind this one, with words of its own.
+    if (v_meta ->> 'format')::integer > ${LEDGER_FORMAT} then
+        return;
+    end if;
+    v_phase := v_meta ->> '${PHASE_STATE}';
+    -- The release that the database is finished at: while a phase finish is on its way, the fingerprint is that of the new release already.
+    v_at := case when v_phase like 'finishing %' then v_meta ->> 'fingerprint-before' else v_meta ->> 'fingerprint' end;
+    select ${releaseOfEntry} into v_known from unnest(string_to_array(v_meta ->> 'releases', ', ')) as each
+    where ${fingerprintOfEntry} = v_script or ${releaseOfEntry} = v_release limit 1;
+    -- A release is named with its fingerprint, never alone.
+    v_database := coalesce('This database is at ' || ${kindOfBuild("v_meta ->> 'release'")} || ' (' || v_at || coalesce('), migrated on ' || left(v_meta ->> 'migrated-at', 10), ')'),
+        'This database holds no fingerprint');
+    v_this := '. This script is ' || ${kindOfBuild('coalesce(v_release, v_known)')} || ' (' || v_script;
+    if v_at = v_script and v_phase like 'started %' then
+        -- A rolling upgrade from the release of this script to another one has started. Its phase start leaves what the
+        -- database says about its release as it was, so that the instances of this release go on: they check, and do not migrate.
+        v_message := v_database || '. An upgrade to a later release has started on it: ' || split_part(v_phase, ' ', 2) || v_this
+            || '), the one that the upgrade started from, which is older. This run changed nothing: MIG-Ace has no way back to an older release. '
+            || 'Until the phase finish of that upgrade has run, the version of the application that this script belongs to still works on this database: it checks the database and does not migrate it.';
+    elsif v_at = v_script and v_phase like 'finishing %' then
+        v_message := 'The upgrade of this database to a later release is being finished: ' || split_part(v_phase, ' ', 2) || v_this
+            || '), the one that the upgrade started from, which is older. ${NO_WAY_BACK}';
+    elsif v_at is distinct from v_script and v_known is not null
+            and not exists (select 1 from unnest(string_to_array(${aboutOfRun('releases')}, ', ')) as each where ${fingerprintOfEntry} = v_at) then
+        -- The database names the releases that its script knew as older, each with its fingerprint: this script is one of
+        -- them, by its fingerprint or by its release. A script that names the fingerprint of the database among the releases
+        -- before its own is the newer of the two all the same: a release that took a change of a view back has the script
+        -- that an older release had.
+        v_message := v_database || v_this || '), which is older. ${NO_WAY_BACK}';
+    else
+        -- The ledger has a part done, or a snippet that came with an install, which this script never had: a script
+        -- of another line ran here, or a later build of this one.
+        select coalesce(
+            (select r.snippet_name from ${t('part_run')} r where r.state = 'done' and r.snippet_uid not in ('${INSTALL}', '${OBJECTS}') and r.snippet_uid <> all (v_uids) order by r.id limit 1),
+            (select s.name from ${t('snippet')} s where s.state = 'included' and s.uid <> all (v_uids) order by s.name limit 1)) into v_snippet;
+        v_message := v_database || v_this || '). This database has run the snippet ' || v_snippet
+            || ', which this script does not have. That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. ${NO_WAY_BACK}';
+    end if;
+    if v_message is not null then
+        perform set_config('migace.failed', v_message, false), set_config('migace.further', 'yes', false);
+    end if;
+end
+$migace$`);
+}
+
+/** What a refused run says to do on a database that has been further than its script. */
+const NO_WAY_BACK = 'Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.';
+
+/** What a message calls the build behind a release line, as an expression of SQL over that line: a release, a build after one, or a build that says nothing of the kind. */
+function kindOfBuild(release: string): string {
+    return `case when (${release}) is null then 'a build without a release' when (${release}) like 'after %' then 'a build after release ' || substring((${release}) from 7) else 'release ' || (${release}) end`;
+}
+
 /** What every run does first: the schema, the lock, the ledger, the functions of this session and the row of the run. */
 function start(plan: Plan): Section[] {
     const prefix = plan.ledgerPrefix;
@@ -817,7 +902,7 @@ $migace$`)] : []),
     from unnest(array[${RUN_SCHEMA}] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)`),
-        statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
+        statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.further', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
     set_config('migace.dry_stop', '', false), set_config('migace.dry_changed', '', false), set_config('migace.dry_said', '', false),
     set_config('migace.dry_start', '0', false), set_config('migace.dry_finish', '0', false),
@@ -874,6 +959,7 @@ $migace$`),
         statement(`select set_config('lock_timeout', lock_limit, false), set_config('statement_timeout', statement_limit, false)
 from (select coalesce(nullif(current_setting('migace.lock_timeout', true), ''), '${LIMITS.lock_timeout}') as lock_limit,
     coalesce(nullif(current_setting('migace.statement_timeout', true), ''), '${LIMITS.statement_timeout}') as statement_limit) as limits`),
+        furtherSection(plan, t, ledger),
         inSchema(`do $migace$
 declare
     v_format integer;
@@ -2310,6 +2396,8 @@ function finish(): Section[] {
 begin
     if current_setting('migace.failed') <> '' and current_setting('migace.dry_stop') = 'yes' then
         raise notice '%', current_setting('migace.failed');
+    elsif current_setting('migace.further') = 'yes' then
+        raise exception using message = current_setting('migace.failed'), errcode = '${FURTHER_CODE}';
     elsif current_setting('migace.failed') <> '' then
         raise exception '%', current_setting('migace.failed');
     end if;

@@ -37,6 +37,40 @@ class MigAceTest {
         };
     }
 
+    // M7.31-AC-01: the driver of PostgreSQL puts the severity before the message of the server and the place in the script behind it.
+    @Test
+    void theRefusalOfADatabaseThatHasBeenFurtherIsThrownInTheWordsOfTheScriptAlone() {
+        ScriptedDatabase database = new ScriptedDatabase();
+        ScriptedDatabase.Answer refusing = new ScriptedDatabase.Answer();
+        refusing.errorCode = "MA005";
+        refusing.errorMessage = "ERROR: This script is release 1.4.0, which is older.\n  Where: PL/pgSQL function inline_code_block line 6 at RAISE";
+        refusing.serverMessage = "This script is release 1.4.0, which is older.";
+        database.answers.add(refusing);
+
+        MigrationFailedException failure = assertThrows(MigrationFailedException.class, () -> MigAce.script(SCRIPT).exec(database.connection()));
+
+        assertEquals("This script is release 1.4.0, which is older.", failure.getMessage());
+        assertTrue(failure.databaseHasBeenFurther());
+    }
+
+    @Test
+    void anotherFailureOfAStatementKeepsTheMessageOfTheDriverAndADriverThatHasNoMessageOfTheServerGivesItsOwn() {
+        ScriptedDatabase database = new ScriptedDatabase();
+        ScriptedDatabase.Answer failing = new ScriptedDatabase.Answer();
+        failing.errorCode = "MA001";
+        failing.errorMessage = "ERROR: a part failed\n  Where: somewhere";
+        failing.serverMessage = "a part failed";
+        database.answers.add(failing);
+        ScriptedDatabase other = new ScriptedDatabase();
+        ScriptedDatabase.Answer refusing = new ScriptedDatabase.Answer();
+        refusing.errorCode = "MA005";
+        refusing.errorMessage = "the words of another driver";
+        other.answers.add(refusing);
+
+        assertEquals("ERROR: a part failed\n  Where: somewhere", assertThrows(MigrationFailedException.class, () -> MigAce.script(SCRIPT).exec(database.connection())).getMessage());
+        assertEquals("the words of another driver", assertThrows(MigrationFailedException.class, () -> MigAce.script(SCRIPT).exec(other.connection())).getMessage());
+    }
+
     // M4.3-AC-08
     @Test
     void oneCallReadsTheScriptFromAResourceOfTheJarAndRunsItOnADataSource() {

@@ -286,6 +286,55 @@ describe.each(WAYS)('The phase start run by: $way', ({ way, set }) => {
         transcript.note(`From the creation of a pod of the new release, by the clock of the cluster:\n# ${waits(releases.second)}`);
     });
 
+    // M7.31-AC-04: the release before is meant to run on a database that the new release has started
+    test('a rollback before finish: the pods of the release before come back and serve, and the run of their script finds a database that has been further, changes nothing and ends well', async () => {
+        transcript.scenario('A rollback before finish');
+        const state = "select string_agg(key || '=' || value, ', ' order by key) from mig_meta where key in ('fingerprint', 'phase', 'release')";
+        const before = sql(state);
+        const runs = sql('select count(*) from mig_run');
+        expect(before).toContain(`phase=started ${releases.second.fingerprint}`);
+
+        const client = await withClient(async () => {
+            const back = deploy(releases.first, ...(manual ? [] : ['--wait', '--timeout', '15m']));
+            expect(back.code, `${back.err}\n${seen()}`).toBe(0);
+            expect(rolledOut().code, seen()).toBe(0);
+        });
+
+        expect(client.errors, client.complaints.join('\n')).toBe(0);
+        expect(ready(releases.first)).toBe(3);
+        const didNotRun = 'The migration script of this build did not run, and the schema suits this build as it is.';
+        const started = `An upgrade to a later release has started on it: ${releases.second.fingerprint}.`;
+        if (way === 'init-container') {
+            // Every pod of the release before runs the phase start of its own script in its init container.
+            const pods = podsOf(releases.first).map(pod => pod.name);
+            const said = migrationLogs().split('\n').filter(line => pods.some(pod => line.includes(pod))).join('\n');
+            transcript.typed('kubectl logs <a pod of the release before> -c migace-start', namespace.tried('logs', pods[0], '-c', 'migace-start', '--tail=-1').out);
+            expect(said).toContain(didNotRun);
+            expect(said).toContain(started);
+        } else if (way === 'job') {
+            // Helm ran the Job of the release before, and it ended well: otherwise the upgrade to that release had stopped.
+            const said = namespace.logs(`job-name=${RELEASE}-migace-start`);
+            transcript.typed(`kubectl logs job/${RELEASE}-migace-start`, said);
+            expect(said).toContain(didNotRun);
+            expect(said).toContain(started);
+        } else {
+            // Nobody runs anything: the pods wait for a database that suits them, and it does.
+            transcript.typed('kubectl logs <a pod of the release before> -c migace-wait', waitingLog(releases.first));
+            expect(waitingLog(releases.first)).toContain(`is up to date: ${releases.first.fingerprint}.`);
+        }
+        // The database is where it was: started at the new release, with no run more.
+        expect(sql(state)).toBe(before);
+        expect(sql('select count(*) from mig_run')).toBe(runs);
+        transcript.typed('kubectl get pods', namespace.tried('get', 'pods', '-l', APPLICATION).out);
+
+        // Forward again: the phase start of the new release has run already.
+        const forward = deploy(releases.second, ...(manual ? [] : ['--wait', '--timeout', '15m']));
+        expect(forward.code, `${forward.err}\n${seen()}`).toBe(0);
+        expect(rolledOut().code, seen()).toBe(0);
+        expect(ready(releases.second)).toBe(3);
+        expect(sql(state)).toBe(before);
+    });
+
     // The scenario "finish is called too early and is refused"
     test('finish is refused while a pod of the release before is left, and runs when it is gone', async () => {
         transcript.scenario('Finish is called too early and is refused');

@@ -863,6 +863,28 @@ class MainCommandsTest {
         assertNull(Json.at(Json.read(printed()), "parts"));
     }
 
+    // M7.31-AC-02
+    @Test
+    void statusOfADatabaseThatHasBeenFurtherThanTheScriptSaysSoInItsFirstLinesAndEndsWithoutTheParts() throws Exception {
+        builtFiles();
+        driver.database.answers.add(rows("fingerprint|" + OLD, "run|done"));
+        ScriptedDatabase.Answer further = new ScriptedDatabase.Answer();
+        further.errorCode = "MA005";
+        further.errorMessage = "This database is at release 1.6.0 (" + OLD + "), migrated on 2026-12-30. This script is release 1.5.0 (" + NEW + "), which is older. "
+            + "Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.";
+        driver.database.answersTo.put(OF_THE_SCRIPT, further);
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertEquals("The database of the connection \"staging\": jdbc:scripted:staging, the schema of the session." + NL + further.errorMessage + NL, printed());
+
+        out.reset();
+        assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
+        assertEquals(further.errorMessage, Json.at(Json.read(printed()), "stops"));
+        assertEquals(Boolean.TRUE, Json.at(Json.read(printed()), "further"));
+        assertNull(Json.at(Json.read(printed()), "parts"));
+    }
+
     // M7.21-AC-29
     @Test
     void theLinesOfADryRunAreReadAsThePartsOfTheScriptWithTheirPhaseAndWhatWouldHappenToEach() {

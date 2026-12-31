@@ -146,6 +146,20 @@ A script knows the parameter `dry_run`. With the value `yes` it walks through al
 
 The command `status` of the Java runner reads these notices and sorts the parts by their phase (`Status` in `clients/java`).
 
+## A database that has been further
+
+A script ends at once, before it changes or stores anything, on a database that has been further than it: MIG-Ace has no way back to an older release, and an older script that ran there would replace the views of the newer release by its own and drop those that only the newer release has. The run fails at its last statement, as every refusal does, with the code `MA005`. A runner knows the refusal by that code and needs to know nothing else. The same holds for a run of one phase and for a dry run.
+
+A database has been further when one of these holds:
+
+- The meta table names the release or the fingerprint of the script under `releases`, the releases that the script of the database knew as older than itself. Not so when the database holds the fingerprint of the script, and not when the script names the fingerprint of the database among the releases before its own.
+- The ledger has a part done, or a snippet that came with an install, whose `uid` is not among the snippets that the script ever had, the archived ones included.
+- The meta table says under `phase` that another script has started or is finishing a rolling upgrade, and the release that the upgrade began from is the one of this script.
+
+The message says what the database is at, what the script is, which of the two is older where that is known, and what to do. A runner reports it in the words of the script alone, without what a driver puts around the message of the server.
+
+A runner that migrates at the start of an application and then checks the schema makes the check also after this refusal, and ends well when it passes: in a rolling upgrade before its phase `finish`, an instance of the release before is meant to run on a database that the newer release has started. It checks and does not migrate. Where the check does not pass, the refusal is the failure.
+
 ## The check at the start of an application
 
 An application that does not run the script can still learn whether its schema is at the state of its build. It needs `usage` on the schema and `select` on the meta table, and nothing else. It reads four rows of the meta table, with a statement that it builds from the schema and the `ledger-prefix` of the fingerprint file:
@@ -161,6 +175,8 @@ select key, value from "<schema>"."<ledger-prefix>meta" where key in ('fingerpri
 
 | `phase` | Only in a database of a script with phases: how far an upgrade is. `started <fingerprint>`, `finishing <fingerprint>` or `finished <fingerprint>`. While an upgrade is started, `fingerprint` is still that of the release before; with the mark `finishing` it becomes that of the new release. |
 | `phase-run` | The state of the last run of one phase, in the forms of `run`. A run of one phase leaves `run` as it is, so that the instances of the release before pass their check while `start` runs and after a part of it failed. |
+
+The check asks the catalog first whether the meta table is there and may be read, and with the same statement whether the server only reads (`pg_is_in_recovery()`). On a replica the message of a schema that is not at the state of the build says first that the server is a replica and may be behind its primary: nothing that the message says to run can run there. A replica that holds the fingerprint of the build passes like every other server. The lock of a run lives on the primary, so on a replica a row that says `running` counts as a run that is going on.
 
 The schema is at the state of the build when `run` is `done` or missing, and `fingerprint` is the fingerprint of the file or `phase` is `started` with it. When neither holds and `phase-run` is `running` or `failed`, the phase `start` of the next release has not ended: the message says that, with the snippet and the part. The Java library does this in `MigAceCheck`; see `clients/java/README.md`.
 

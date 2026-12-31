@@ -68,7 +68,16 @@ The schema … is not at the state of this application: the database holds the f
 The database and the application are of two builds, and neither says which is the older one: the database was last migrated by a version of MIG-Ace that did not record its release, or one of the two is a build between two releases.
 
 - **The application is newer.** The upgrade of the database has not run. Run it: [with the application stopped](/docs/host/upgrade-stopped/) or [without downtime](/docs/host/upgrade-without-downtime/).
-- **The application is older.** Somebody started a version from before the last upgrade. Its script changes nothing on a newer database, so do not run it: start the version that the database is at. `status` of the runner says which release that is.
+- **The application is older.** Somebody started a version from before the last upgrade. Its script changes nothing on a newer database, where it can tell: see [A database that has been further](#a-database-that-has-been-further). Start the version that the database is at. `status` of the runner says which release that is.
+
+### On a replica
+
+<!-- a message of MIG-Ace -->
+```text
+This server is a replica: it only reads, and it may be behind its primary. The migration script cannot run here. Wait until the replica has caught up, or look at the primary. What the replica holds now: …
+```
+
+The application, or the check of the runner, looked at a server that only reads, and what it found there does not fit. Behind the colon stands one of the messages above, as the replica holds it now. A replica applies what its primary did a moment later, so right after an upgrade it can still show the release before. Nothing that the message says to run can run on a replica. Wait, and start the application again; if the message stays, look at the primary with `status` of the runner. A replica that fits the application says nothing of this.
 
 ### A run is going on, or stopped in the middle
 
@@ -158,6 +167,38 @@ This database is in the middle of a rolling upgrade: it is started at …, and t
 ```
 
 An upgrade without downtime was started on this database and never finished, and the release that you run now does not upgrade in two steps any more. Finish the earlier upgrade with the script of its own release, then run this one.
+
+### A database that has been further
+
+A database does not go back to an older release. A script that finds a database which has been further than itself ends at once and changes nothing: it replaces no view and stores nothing. This happens when an older version of the application comes up once more, after a rollback or from an image that was not updated, and when somebody runs the wrong file.
+
+<!-- a message of MIG-Ace -->
+```text
+This database is at … (…), migrated on …. This script is … (…), which is older. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.
+```
+
+The database was upgraded to a later release, and its own script knows the release of this script as an older one. The message names both, such as `release 1.5.0 (s1:c9bd…)` and `release 1.4.0 (s1:02c7…)`. Start the version that the database is at.
+
+<!-- a message of MIG-Ace -->
+```text
+This database is at … (…), migrated on …. This script is … (…). This database has run the snippet …, which this script does not have. That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.
+```
+
+The database holds a change that this release has never had. Either a later build ran here, or a release of another line of development: a hotfix of an older line that the newer line did not take. Ask the developers which release holds the change that the message names. The database stays at what it is.
+
+<!-- a message of MIG-Ace -->
+```text
+This database is at … (…), migrated on …. An upgrade to a later release has started on it: …. This script is … (…), the one that the upgrade started from, which is older. This run changed nothing: MIG-Ace has no way back to an older release. Until the phase finish of that upgrade has run, the version of the application that this script belongs to still works on this database: it checks the database and does not migrate it.
+```
+
+An upgrade without downtime is on its way, and this is the script of the release before it. That release still serves: its application starts and works, and its script has nothing to do. An application that migrates at its start says this in one line and goes on. Only when you run the script yourself is it a refusal.
+
+<!-- a message of MIG-Ace -->
+```text
+The upgrade of this database to a later release is being finished: …. This script is … (…), the one that the upgrade started from, which is older. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.
+```
+
+The second step of an upgrade without downtime has begun. From that moment the release before no longer starts: see [There is no way back after finish](/docs/host/upgrade-without-downtime/#there-is-no-way-back-after-finish).
 
 Two more stops have pages of their own: [A database that is too old for a release](/docs/host/database-too-old/), and the refusal of an upgrade without downtime after an upgrade that failed, on [An upgrade failed](/docs/host/upgrade-failed/).
 

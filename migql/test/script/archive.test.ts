@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { writeScript } from '@openbrod/migace-postgresql';
-import { projectWith } from '../plan/project-folder.js';
-import { createScriptDatabase, planOf } from './support.js';
+import { describeScript, fingerprintOf, FURTHER_CODE, type ScriptFailed, writeScript } from '@openbrod/migace-postgresql';
+import { folderWith, projectWith } from '../plan/project-folder.js';
+import { createScriptDatabase, planOf, scriptWith } from './support.js';
+import type { CompileOptions } from '../../generators/postgresql/plan.js';
 
-const { bare, bookshop, run, runFailing, rows, model } = createScriptDatabase();
+const { bare, bookshop, exec, run, runFailing, rows, model, schema } = createScriptDatabase();
 
 const OLD = { '20250301-0900-old': ['parts:', '  - a:', '      do: alter table customer add column a integer'] };
 const NEW = { '20260302-0900-new': ['uid: UID9', 'parts:', '  - b:', '      do: alter table customer add column b integer'] };
@@ -17,11 +18,11 @@ async function archivedScript(): Promise<string> {
 
 describe('A script of a project with archived snippets', () => {
     // M7.3-AC-05
-    test('has no statement of an archived snippet, and names every one of them once', async () => {
+    test('has no statement of an archived snippet, and names every one of them twice: where it asks the ledger for them, and among the snippets it ever had', async () => {
         const script = await archivedScript();
 
         expect(script).not.toContain('add column a');
-        expect(script.match(/UID1/g)).toHaveLength(1);
+        expect(script.match(/UID1/g)).toHaveLength(2);
         expect(script).toContain("select pg_temp.migace_archived(array['UID1', 'UID0']::text[], array['20250301-0900-old', '20240101-0900-older']::text[], 'one that still has this snippet')");
     });
 
@@ -115,5 +116,266 @@ describe('A script of a project with archived snippets', () => {
         await run(await archivedScript());
 
         expect((await run(await archivedScript())).at(-1)).toBe('Nothing to do.');
+    });
+});
+
+const TABLES = 'create table customer (id bigint primary key, name varchar(100));\n';
+const VIEWS_BEFORE = 'create view v_top_customers as select id from customer;\n';
+const VIEWS_AFTER = 'create view v_top_customers as select id, name from customer;\ncreate view v_new_in_this_release as select name from customer;\n';
+const FIRST = { '20260301-0900-first': ['uid: UIDA', 'parts:', '  - p:', '      do: alter table customer add column seen integer'] };
+const SECOND = { '20260302-0900-second': ['uid: UIDB', 'parts:', '  - q:', '      do: alter table customer add column seen_again integer'] };
+const withSeen = TABLES.replace('name varchar(100)', 'name varchar(100), seen integer');
+const LEDGER = ['mig_meta', 'mig_run', 'mig_snippet', 'mig_part_run', 'mig_log', 'mig_object', 'mig_batch'];
+/** Everything that a run could change: the tables of the ledger row by row, and the views of the schema with their definitions. */
+const everything = async () => ({
+    ledger: Object.fromEntries(await Promise.all(LEDGER.map(async table => [table, await rows(`select * from ${table} order by 1, 2`)]))),
+    views: await rows("select c.relname as view, pg_get_viewdef(c.oid) as definition from pg_class c where c.relnamespace = current_schema()::regnamespace and c.relkind = 'v' order by 1"),
+});
+
+/** Release 1.4.0 and release 1.5.0 of one project, which differ in the views of schema/ and in nothing else. */
+async function twoReleases(options: CompileOptions = {}): Promise<{ older: string, newer: string }> {
+    const plain = await scriptWith(FIRST, { ...options, schemaFolder: folderWith({ '10-tables.sql': withSeen, '20-views.sql': VIEWS_BEFORE }) });
+    const older = describeScript(plain, { release: '1.4.0' });
+    const newer = describeScript(await scriptWith(FIRST, { ...options, compatible: [fingerprintOf(plain)!], schemaFolder: folderWith({ '10-tables.sql': withSeen, '20-views.sql': VIEWS_AFTER }) }),
+        { release: '1.5.0', releases: [{ release: '1.4.0', fingerprint: fingerprintOf(plain)! }] });
+    return { older, newer };
+}
+
+/** The failure of a run in the schema of the test, with the code that the database gave it. */
+async function failureOf(script: string, parameters: Record<string, string> = {}): Promise<ScriptFailed> {
+    try {
+        await run(script, { schema: schema(), ...parameters });
+    } catch (error) {
+        return error as ScriptFailed;
+    }
+    throw new Error('The script did not fail.');
+}
+
+describe('A script on a database that has been further than it', () => {
+    // M7.31-AC-01, M7.31-AC-02
+    test('changes nothing and stores nothing where the database names the fingerprint of the script among the releases before its own: no view is replaced or dropped', async () => {
+        const { older, newer } = await twoReleases();
+        await bare();
+        await run(newer);
+        const before = await everything();
+
+        const { error, notices } = await runFailing(older, { schema: schema() });
+
+        expect(await everything()).toEqual(before);
+        expect(notices).toEqual([]);
+        expect(error).toContain('which is older');
+    });
+
+    // M7.31-AC-01
+    test('names both releases with their fingerprints, says which is older and what to do, and ends with an error code of its own', async () => {
+        const { older, newer } = await twoReleases();
+        await bare();
+        await run(newer);
+        const [{ today }] = await rows("select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD') as today");
+
+        const failure = await failureOf(older);
+
+        expect(failure.message).toBe(`This database is at release 1.5.0 (${fingerprintOf(newer)}), migrated on ${today}. This script is release 1.4.0 (${fingerprintOf(older)}), which is older. `
+            + 'Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.');
+        expect(failure.code).toBe(FURTHER_CODE);
+    });
+
+    // M7.31-AC-01: "names the release or the fingerprint of this script"
+    test('is refused too where the database names its release with another fingerprint: another build of the same version', async () => {
+        const { older, newer } = await twoReleases();
+        await bare();
+        await run(describeScript(newer, { release: '1.5.0', releases: [{ release: '1.4.0', fingerprint: `s1:${'b'.repeat(64)}` }] }));
+
+        const failure = await failureOf(older);
+
+        expect(failure.code).toBe(FURTHER_CODE);
+        expect(failure.message).toContain(`This script is release 1.4.0 (${fingerprintOf(older)}), which is older.`);
+    });
+
+    test('a script that no release has, and a database that a build between two releases left, are called a build after a release', async () => {
+        const { older, newer } = await twoReleases();
+        await bare();
+        await run(describeScript(newer, { release: 'after 1.4.0', releases: [{ release: '1.4.0', fingerprint: fingerprintOf(older)! }] }));
+
+        const failure = await failureOf(describeScript(older, {}));
+
+        expect(failure.message).toContain(`This database is at a build after release 1.4.0 (${fingerprintOf(newer)}), migrated on `);
+        expect(failure.message).toContain(`This script is release 1.4.0 (${fingerprintOf(older)}), which is older.`);
+    });
+
+    test('the script whose fingerprint the database holds runs, also where the database names that fingerprint among the releases before: a release without a change of the schema', async () => {
+        const { older } = await twoReleases();
+        await bare();
+        await run(describeScript(older, { release: '1.4.1', releases: [{ release: '1.4.0', fingerprint: fingerprintOf(older)! }] }));
+
+        expect(await run(older, { schema: schema() })).toContain('Nothing to do.');
+    });
+
+    test('a script that names the fingerprint of the database among the releases before its own is the newer one and runs: a release that took a change of a view back has the script of the release before the change', async () => {
+        const { older, newer } = await twoReleases();
+        await bare();
+        await run(older);
+        await run(newer, { schema: schema() });
+        const again = describeScript(older, { release: '1.6.0', releases: [{ release: '1.4.0', fingerprint: fingerprintOf(older)! }, { release: '1.5.0', fingerprint: fingerprintOf(newer)! }] });
+
+        expect(await run(again, { schema: schema() })).toContain('view v_new_in_this_release: dropped');
+        expect(await rows("select value from mig_meta where key = 'release'")).toEqual([{ value: '1.6.0' }]);
+    });
+
+    // M7.31-AC-01
+    test('carries the uid of every snippet it ever had, the archived ones too', async () => {
+        const plan = await planOf(projectWith({ ...FIRST, ...SECOND }));
+
+        expect(writeScript({ ...plan, archived: [{ uid: 'UID0', name: '20240101-0900-older' }] })).toContain("v_uids text[] := array['UIDA', 'UIDB', 'UID0']::text[];");
+        expect(writeScript({ ...plan, snippets: [] })).toContain('v_uids text[] := array[]::text[];');
+    });
+
+    // M7.31-AC-01
+    test('changes nothing where the ledger has a part done whose snippet the script does not know, names the snippet, and says how that happens', async () => {
+        await bookshop();
+        const newer = await scriptWith({ ...FIRST, ...SECOND });
+        await run(newer);
+        const before = await everything();
+        const [{ today }] = await rows("select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD') as today");
+        const older = await scriptWith(FIRST);
+
+        const failure = await failureOf(older);
+
+        expect(failure.message).toBe(`This database is at a build without a release (${fingerprintOf(newer)}), migrated on ${today}. This script is a build without a release (${fingerprintOf(older)}). `
+            + 'This database has run the snippet 20260302-0900-second, which this script does not have. '
+            + 'That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. '
+            + 'Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.');
+        expect(failure.code).toBe(FURTHER_CODE);
+        expect(await everything()).toEqual(before);
+    });
+
+    test('is refused on a database that was installed with a snippet that it does not know', async () => {
+        await bare();
+        await run(await scriptWith({ ...FIRST, ...SECOND }));
+
+        const failure = await failureOf(await scriptWith(FIRST));
+
+        expect(failure.code).toBe(FURTHER_CODE);
+        expect(failure.message).toContain('This database has run the snippet 20260302-0900-second, which this script does not have.');
+    });
+
+    test('knows its archived snippets: a database that has run them is no further', async () => {
+        await bookshop();
+        await run(await scriptWith({ ...FIRST, ...SECOND }));
+        const plan = await planOf(projectWith(SECOND));
+
+        expect(await run(writeScript({ ...plan, archived: [{ uid: 'UIDA', name: '20260301-0900-first' }] }), { schema: schema() })).toEqual(['20260302-0900-second, part q: already done', 'Nothing to do.']);
+    });
+
+    // M7.31-AC-02
+    test.each(['start', 'finish'])('the phase %s of a script with phases is refused the same way, before the rules of the phases are asked', async phase => {
+        const { older, newer } = await twoReleases({ ha: true });
+        await bare();
+        await run(newer);
+        const before = await everything();
+
+        const failure = await failureOf(older, { phase });
+
+        expect(failure.code).toBe(FURTHER_CODE);
+        expect(failure.message).toContain(`This script is release 1.4.0 (${fingerprintOf(older)}), which is older.`);
+        expect(await everything()).toEqual(before);
+    });
+
+    // M7.31-AC-02, M7.31-AC-04
+    test.each(['all', 'start', 'finish'])('a run with the phase %s is refused on a database on which a later release has started an upgrade from the release of the script, and it says that its application still works there', async phase => {
+        const { older, newer } = await twoReleases({ ha: true });
+        await bare();
+        await run(older);
+        await run(newer, { schema: schema(), phase: 'start' });
+        const before = await everything();
+        expect(before.views.map(each => each.view)).toEqual(['v_new_in_this_release', 'v_top_customers']);
+        const [{ today }] = await rows("select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD') as today");
+
+        const failure = await failureOf(older, { phase });
+
+        expect(failure.code).toBe(FURTHER_CODE);
+        expect(failure.message).toBe(`This database is at release 1.4.0 (${fingerprintOf(older)}), migrated on ${today}. An upgrade to a later release has started on it: ${fingerprintOf(newer)}. `
+            + `This script is release 1.4.0 (${fingerprintOf(older)}), the one that the upgrade started from, which is older. This run changed nothing: MIG-Ace has no way back to an older release. `
+            + 'Until the phase finish of that upgrade has run, the version of the application that this script belongs to still works on this database: it checks the database and does not migrate it.');
+        expect(await everything()).toEqual(before);
+    });
+
+    test('is refused on a database that a later release is finishing: from the mark of the phase finish on, the release before is the older one for good', async () => {
+        const { older } = await twoReleases({ ha: true });
+        const failing = { ...FIRST, '20260302-0900-second': ['uid: UIDB', 'parts:', '  - q:', '      phase: finish', '      do: delete from no_such_table'] };
+        const newer = await scriptWith(failing, { ha: true, compatible: [fingerprintOf(older)!], schemaFolder: folderWith({ '10-tables.sql': withSeen, '20-views.sql': VIEWS_BEFORE }) });
+        await bare();
+        await run(older);
+        await run(newer, { schema: schema(), phase: 'start' });
+        await runFailing(newer, { schema: schema(), phase: 'finish' });
+        expect(await rows("select value from mig_meta where key = 'phase'")).toEqual([{ value: `finishing ${fingerprintOf(newer)}` }]);
+
+        const failure = await failureOf(older);
+
+        expect(failure.code).toBe(FURTHER_CODE);
+        expect(failure.message).toBe(`The upgrade of this database to a later release is being finished: ${fingerprintOf(newer)}. `
+            + `This script is release 1.4.0 (${fingerprintOf(older)}), the one that the upgrade started from, which is older. `
+            + 'Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.');
+    });
+
+    test('the script that has started an upgrade itself goes on with it', async () => {
+        const { older, newer } = await twoReleases({ ha: true });
+        await bare();
+        await run(older);
+        await run(newer, { schema: schema(), phase: 'start' });
+
+        expect(await run(newer, { schema: schema(), phase: 'finish' })).toContain('view v_top_customers: replaced');
+    });
+
+    // M7.31-AC-02
+    test('a dry run says so first, ends with the same words and the same code, and has no line about a part or an object', async () => {
+        const { older, newer } = await twoReleases();
+        await bare();
+        await run(newer);
+        const refusal = await failureOf(older);
+
+        const { error, notices } = await runFailing(older, { schema: schema(), dry_run: 'yes' });
+
+        expect(notices).toEqual(['A dry run: it says what a run of this script would do here, and changes nothing.']);
+        expect(error).toBe(refusal.message);
+        expect((await failureOf(older, { dry_run: 'yes' })).code).toBe(FURTHER_CODE);
+    });
+
+    test('a ledger of the format before, which names no release, is asked for its snippets all the same, and is not brought to the new format', async () => {
+        await bookshop();
+        await run(await scriptWith({ ...FIRST, ...SECOND }));
+        await exec("alter table mig_run drop column release, drop column revision, drop column built, drop column migace, drop column db_user; update mig_meta set value = '4' where key = 'format'");
+
+        const failure = await failureOf(await scriptWith(FIRST));
+
+        expect(failure.code).toBe(FURTHER_CODE);
+        expect(await rows("select value from mig_meta where key = 'format'")).toEqual([{ value: '4' }]);
+    });
+
+    // What M7.31 does not reach: see question 172.
+    test('two builds that no release has, and that differ in a view alone, say nothing about which is older: the script runs as it always did', async () => {
+        const { older, newer } = await twoReleases();
+        await bare();
+        await run(describeScript(newer, {}));
+
+        expect(await run(describeScript(older, {}), { schema: schema() })).toContain('view v_new_in_this_release: dropped');
+    });
+
+    test('a ledger of a newer format is not asked for what it has run: the run says that it does not know the format', async () => {
+        await bookshop();
+        await run(await scriptWith({ ...FIRST, ...SECOND }));
+        await exec("update mig_meta set value = '99' where key = 'format'");
+
+        const failure = await failureOf(await scriptWith(FIRST));
+
+        expect(failure.message).toContain('The ledger of this database has the format 99.');
+        expect(failure.code).not.toBe(FURTHER_CODE);
+    });
+
+    test('runs where a part of a snippet that it does not know was tried and never done: nothing of that snippet is in the database', async () => {
+        await bookshop();
+        await runFailing(await scriptWith({ ...FIRST, '20260302-0900-second': ['uid: UIDB', 'parts:', '  - q:', '      do: delete from no_such_table'] }));
+
+        expect(await run(await scriptWith(FIRST), { schema: schema() })).toEqual(['20260301-0900-first, part p: already done', 'Nothing to do.']);
     });
 });

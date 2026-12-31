@@ -231,13 +231,36 @@ public final class StartMigration {
         (patience == null ? check.waitForRunWithoutALimit() : check.waitForRun(patience)).waiting(clock, pause, this::say);
         try {
             check.waitForARunToEnd(through);
-            migration.exec(through);
+            try {
+                migration.exec(through);
+            } catch (MigrationFailedException refusal) {
+                if (!refusal.databaseHasBeenFurther()) {
+                    throw refusal;
+                }
+                checkInPlaceOfMigrating(check, refusal);
+                return;
+            }
             check.verifyQuietly();
         } catch (SchemaCheckException e) {
             throw MigAceCheck.reported(e);
         } catch (SQLException e) {
             throw new MigrationFailedException(e.getMessage(), e.getSQLState(), false, e);
         }
+    }
+
+    /**
+     * The database has been further than the script of this build, and the script changed nothing. The database does
+     * not go back, so this build starts only where the later release is still compatible with it: in a rolling
+     * upgrade before its phase finish, where the older version is meant to run. Whether that is so, the check says.
+     */
+    private void checkInPlaceOfMigrating(MigAceCheck check, MigrationFailedException refusal) {
+        try {
+            check.verifyQuietly();
+        } catch (SchemaCheckException notForThisBuild) {
+            refusal.addSuppressed(notForThisBuild);
+            throw refusal;
+        }
+        say("The migration script of this build did not run, and the schema suits this build as it is. " + refusal.getMessage());
     }
 
     private void say(String line) {

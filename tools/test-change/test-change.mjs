@@ -63,6 +63,7 @@ export const TABLE = [
     { name: 'the schema of a snippet', changed: /^migql\/schema\//, picks: [{ tests: 'migql/test/schema/' }, { tests: 'cli/test/schemas-files.test.ts' }] },
     { name: 'the expected effects of a construct', changed: /^migql\/test\/generator\/effects\//, picks: [{ tests: 'migql/test/generator/' }] },
     { name: 'the exports of the database', changed: /^databases\/postgresql\/src\/index\.ts$/, picks: [{ left: 'the exports of the database, which every package that uses them sees' }] },
+    { name: 'the temporary server of the tests', changed: /^databases\/postgresql\/(src\/temporary-server\.ts|watchdog\/)/, picks: [{ left: 'the temporary server, which only the tests on a real server start (npm run test:server)' }] },
     { name: 'the exports of MigQL', changed: /^migql\/src\/api\.ts$/, picks: [{ tests: 'migql/test/schema/api-schemas.test.ts' }] },
     { name: 'the grammar', changed: /^migql\/grammar\//, picks: [{ tests: 'migql/test/parser/' }, { tests: 'migql/test/lexer/' }, { tests: 'migql/test/linking/' }] },
     {
