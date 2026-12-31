@@ -52,6 +52,19 @@ The same script and load, the images built anew, windows of 12 s before and afte
 
 The 99th hundredth of the first two is [the known finding](2026-12-31-start-behind-a-report-stops-the-application.md): the application stands still while `start` waits behind a report.
 
+### The network and the node, product as of e4461cf
+
+The images built anew. A report holds the table `book` for 20 s, so that `start` waits in the middle of its part when it happens. One play each.
+
+| Play | Requests | failed | What `start` did | Result |
+|---|---|---|---|---|
+| The database is cut off for 30 s: every packet to it is lost, nothing is closed; `init-container` | 7,749 | 39, all during the cut | It kept its session, did its part after the cut and ended | **Passed.** The first write went through less than a second after the cut. |
+| The same with `job` | 7,625 | 85, all during the cut | The same | **Passed** |
+| The only node is restarted, and with it everything, also the database; `init-container` | 8,670 | 2,593, while there was no node and no database, for about 65 s | The pod came back by itself and said "The run before this one ended without a word […] This run goes on where it stopped" | **Passed.** The rollout went on without a hand. |
+| The same with `job` | 8,540 | 2,522, for about 63 s | The Job failed with the node | **Passed.** `helm upgrade` went through at the fourth try, when the database was there again. |
+
+In all four `finish` went through, the schema was that of a fresh install except for the order of columns, and a further run found nothing to do. After the restart with `init-container`, Helm itself refused every further `helm upgrade` with "another operation (install/upgrade/rollback) is in progress". That is the state of Helm and not of MIG-Ace; the pages do not mention it.
+
 ## The heavy changes on tables of a million rows
 
 `tests/field/t3/heavy.mjs`, no cluster: rootless Podman, the server writing to the disk as in production, product as of e4461cf. Every table of the tree of T7 with a million rows (577 MB), and the mock application of the old and of the new release, each with its rate. For each upgrade 10 s of the old one, `start`, 8 s of both, `finish`, 10 s of the new one. **141,688 requests, 0 failed, and no stretch without a write above 0.8 s.** After each of the 16 upgrades the untouched rows, every written value and the schema were right, and nothing was left behind.
@@ -78,7 +91,7 @@ The 99th hundredth of the first two is [the known finding](2026-12-31-start-behi
 ## What was left out, and why
 
 - **Ten minutes of load after `finish`:** these windows are shorter than a minute.
-- **In the cluster: the grown variant, other rates, the other things that die (the node, the network), tight rules, the long load:** next.
+- **In the cluster: the grown variant, other rates, tight rules, a node that dies while others go on (this cluster has one):** next.
 
 # Rows in portions and transactions with several rows, 31 December 2026
 
