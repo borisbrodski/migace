@@ -7,6 +7,8 @@
 #   scaled.sh password                      the password of the user bookshop; made for this setup, in no file
 #   scaled.sh psql <primary|replica1|replica2> [args]
 #   scaled.sh pools                         what PgBouncer says of its pools
+#   scaled.sh spread <session|statement>    adds Pgpool-II in front of all servers, which sends reading statements to the
+#                                           replicas, chosen for each session or each statement; the entry is "spread"
 #   scaled.sh down
 #
 # NAME (default scaled) allows several setups beside each other; REPLICAS=0 leaves the replicas out.
@@ -32,7 +34,7 @@ up)
     podman exec "$N-primary" psql -qU "$U" -d "$DB" -c 'select pg_reload_conf()' >/dev/null
     for r in $replicas; do
         box "$r" 384m --shm-size 128m --user postgres -e PGPASSWORD -p 127.0.0.1::5432 "$PG" bash -c \
-            "d=/tmp/data; for i in \$(seq 1 60); do getent hosts $N-primary >/dev/null && break; sleep 0.5; done; pg_basebackup -h $N-primary -U $U -D \$d -R -X stream && chmod 700 \$d && exec postgres -D \$d -c hot_standby=on -c max_connections=200"
+            "d=/tmp/data; for i in \$(seq 1 40); do rm -rf \$d; pg_basebackup -h $N-primary -U $U -D \$d -R -X stream && break; sleep 1; done; chmod 700 \$d && exec postgres -D \$d -c hot_standby=on -c max_connections=200"
     done
     for r in $replicas; do answers "$r"; done
     # The settings go in by the environment: the file is made inside the container and nowhere else.
@@ -61,9 +63,43 @@ url)
     case "$2" in
         primary|replica1|replica2) echo "jdbc:postgresql://$(port "$2" 5432)/$DB${3:+?$3}" ;;
         session|transaction|statement|reader) echo "jdbc:postgresql://$(port pgbouncer 6432)/$2${3:+?$3}" ;;
+        spread) echo "jdbc:postgresql://$(port pgpool 9999)/$DB${3:+?$3}" ;;
         *) echo "no entry $2" >&2; exit 2 ;;
     esac ;;
 password) password ;;
+spread)
+    podman rm -f -v "$N-pgpool" >/dev/null 2>&1 || true
+    export PGPASSWORD; PGPASSWORD="$(password)"
+    [ "${2:-statement}" = statement ] && each=on || each=off
+    backends=""; i=0
+    for b in primary replica1 replica2; do
+        backends+="backend_hostname$i = '$N-$b'"$'\n'"backend_port$i = 5432"$'\n'"backend_weight$i = $([ $b = primary ] && echo 0 || echo 1)"$'\n'"backend_flag$i = 'DISALLOW_TO_FAILOVER'"$'\n'; i=$((i + 1))
+    done
+    export CONF="$backends
+listen_addresses = '*'
+port = 9999
+unix_socket_directories = '/tmp'
+pcp_socket_dir = '/tmp'
+pid_file_name = '/tmp/pgpool.pid'
+logdir = '/tmp'
+work_dir = '/tmp'
+backend_clustering_mode = 'streaming_replication'
+load_balance_mode = on
+statement_level_load_balance = $each
+log_per_node_statement = on
+num_init_children = 20
+max_pool = 1
+enable_pool_hba = on
+pool_passwd = '/tmp/pool_passwd'
+sr_check_period = 5
+sr_check_user = '$U'
+sr_check_password = '$PGPASSWORD'
+sr_check_database = '$DB'
+health_check_period = 0"
+    box pgpool 256m -e PGPASSWORD -e CONF -p 127.0.0.1::9999 --entrypoint bash "${PGPOOL_IMAGE:-docker.io/bitnamilegacy/pgpool:latest}" -c \
+        "umask 077; echo \"\$CONF\" > /tmp/pgpool.conf; echo 'host all all all scram-sha-256' > /tmp/pool_hba.conf; echo \"$U:TEXT\$PGPASSWORD\" > /tmp/pool_passwd; touch /tmp/pcp.conf; exec pgpool -n -f /tmp/pgpool.conf -a /tmp/pool_hba.conf -F /tmp/pcp.conf"
+    for _ in $(seq 1 40); do podman exec -e PGPASSWORD "$N-primary" psql -h "$N-pgpool" -p 9999 -U "$U" -d "$DB" -Atc 'select 1' >/dev/null 2>&1 && break; sleep 0.5; done
+    podman exec -e PGPASSWORD "$N-primary" psql -h "$N-pgpool" -p 9999 -U "$U" -d "$DB" -Atc 'show pool_nodes' ;;
 psql) box="$2"; shift 2; podman exec -i "$N-$box" psql -U "$U" -d "$DB" "$@" ;;
 pools) podman exec -e "PGPASSWORD=$(password)" "$N-primary" psql -h "$N-pgbouncer" -p 6432 -U "$U" -d pgbouncer -c 'show pools' ;;
 down) podman rm -f -v $(podman ps -aq --filter "name=^$N-") >/dev/null 2>&1 || true; podman network rm "$N" >/dev/null 2>&1 || true ;;

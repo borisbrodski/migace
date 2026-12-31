@@ -23,11 +23,7 @@ run() { "$RUNNER" migrate --yes --url "$("$S" url "$1" "ApplicationName=$2")" --
 # The start of every try: 1.4.0 with rows, once made and kept as a dump.
 p -c 'drop schema public cascade; create schema public' 2>/dev/null
 "$RUNNER" migrate --install --yes --url "$("$S" url primary)" --user bookshop "$RELEASES/1.4.0/migace/migration-script-pg.sql" > "$W/install.log" 2>&1 || { cat "$W/install.log" >&2; exit 1; }
-p -v ON_ERROR_STOP=1 -c "insert into customer (id, name, created_at, loyalty_level) values (1000, 'c', now(), 0)" \
-  -c "insert into book (id, title, author, price_cents, stock) values (1000, 'b', 'a', 100, 1)" \
-  -c "insert into orders (id, customer_id, status, status_id, total_cents, created_at) select 1000, 1000, code, id, 0, now() from order_status order by id limit 1" \
-  -c "alter table order_item disable trigger user; insert into order_item (id, order_id, book_id, quantity, price_cents) select g, 1000, 1000, 1, 1 from generate_series(1000, 13000) g" \
-  -c 'drop trigger trg_order_item_total on order_item; create function slow() returns trigger language plpgsql as $$ begin perform pg_sleep(0.0002); return new; end $$; create trigger slow before update on order_item for each row execute function slow()' || exit 1
+"$S" psql primary -Xq -v ON_ERROR_STOP=1 < "$HERE/slow-part.sql" || exit 1
 podman exec "migace-${NAME:-scaled}-primary" pg_dump -U bookshop -d bookshop -n public > "$W/start.sql" || exit 1
 
 for try in $(seq 1 "$TRIES"); do

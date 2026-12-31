@@ -94,7 +94,7 @@ export function scenario(point) {
 const map = fs.existsSync(path.join(OUT, 'map.json')) ? JSON.parse(fs.readFileSync(path.join(OUT, 'map.json'), 'utf8')) : { messages: {}, outcomes: {}, parts: {}, met: {}, pairs: {} };
 const count = (kind, name) => { const is = map[kind][name] ?? 0; map[kind][name] = is + 1; return is === 0; };
 /** A message without its names and numbers, so that the same one is counted once. */
-const shape = text => text.replace(/^.*?(NOTICE|ERROR|WARNING):\s+/, '$1: ').replace(/s1:[0-9a-f…]+/g, '<fingerprint>').replace(/\S+, part [^:]+/g, '<part>').replace(/\d[\d.,:]*( (ms|seconds?|minutes?))?/g, '<n>').replace(/s_[0-9a-f]{16}/g, '<database>').slice(0, 160);
+const shape = text => text.replace(/^.*?(NOTICE|ERROR|WARNING):\s+/, '$1: ').replace(/s_[0-9a-f]{16}/g, "<database>").replace(/s1:[0-9a-f…]+/g, "<fingerprint>").replace(/\S+, part [^:]+/g, '<part>').replace(/\d[\d.,:]*( (ms|seconds?|minutes?))?/g, '<n>').replace(/s_[0-9a-f]{16}/g, '<database>').slice(0, 160);
 function reached(record) {
     const fresh = [];
     for (const entry of record.steps) {
