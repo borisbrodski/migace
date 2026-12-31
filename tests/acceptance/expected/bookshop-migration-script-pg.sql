@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:33b0553f17a747a37b128186ca280b805a11a3622491be66a7599b9ef0a5509d
+-- @migace fingerprint s1:81d2078bd0d2e804dda3da5050b377e73deaaef2657147a59d80f2e9b11f2666
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -61,11 +61,11 @@ declare
 begin
     select coalesce(array_agg(trim(name)), '{}') into v_named
     from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) <> '';
-    select string_agg(format('"%s"', name), ', ') into v_unknown from unnest(v_named) as name where name <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install', 'dry_run']::text[]);
+    select string_agg(format('"%s"', name), ', ') into v_unknown from unnest(v_named) as name where name <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install', 'dry_run', 'decide_again']::text[]);
     if v_unknown is not null then
-        raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install, dry_run.', v_unknown;
+        raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install, dry_run, decide_again.', v_unknown;
     end if;
-    select array_agg(name order by position) into v_unnamed from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install', 'dry_run']::text[]) with ordinality as known (name, position)
+    select array_agg(name order by position) into v_unnamed from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install', 'dry_run', 'decide_again']::text[]) with ordinality as known (name, position)
     where coalesce(current_setting('migace.' || name, true), '') <> '' and name <> all (v_named);
     if cardinality(v_unnamed) = 1 then
         raise exception 'The setting migace.% has a value, and migace.parameters does not name it. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the value away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".', v_unnamed[1], v_unnamed[1];
@@ -84,10 +84,15 @@ $migace$
 do $migace$
 declare
     v_given text := coalesce(current_setting('migace.dry_run', true), '');
+    v_again text := coalesce(current_setting('migace.decide_again', true), '');
 begin
     if v_given not in ('', 'yes', 'no') then
         raise exception 'The parameter dry_run is "%". It takes yes or no.', v_given;
     end if;
+    if v_again not in ('', 'yes', 'no') then
+        raise exception 'The parameter decide_again is "%". It takes yes or no.', v_again;
+    end if;
+    perform set_config('migace.again', case when v_again = 'yes' then 'yes' else '' end, false);
     perform set_config('migace.dry', case when v_given = 'yes' then 'yes' else '' end, false);
     if v_given <> 'yes' then
         return;
@@ -586,6 +591,9 @@ begin
 declare
     v_done text;
     v_other bigint;
+    v_last text;
+    v_decided timestamptz;
+    v_by text;
     v_portions boolean := false;
     v_undone integer;
     v_untrue integer;
@@ -642,6 +650,20 @@ begin
     end if;
     if current_setting('migace.skip') = p_uid || '/' || p_part then
         return false;
+    end if;
+    -- A script decides a condition once for a database. A part that a run of a script with this fingerprint left out
+    -- stays left out, whatever the condition says today: a runner sends nothing to a database that holds the fingerprint
+    -- of its script, and psql and the library must not come to another result than the runner. A script with another
+    -- fingerprint decides again, and so does a run with the parameter decide_again, the word of a person.
+    if p_step = 1 and cardinality(p_when) > 0 and current_setting('migace.again') <> 'yes' then
+        select r.state, coalesce(r.ended_at, r.started_at), u.fingerprint into v_last, v_decided, v_by from @migace_schema@.mig_part_run r
+        left join @migace_schema@.mig_run u on u.id = r.run_id
+        where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) order by r.id desc limit 1;
+        if v_last = 'skipped' and v_by = substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)') then
+            perform set_config('migace.skip', p_uid || '/' || p_part, false);
+            raise notice '%, part %: left out by its condition, decided on %', p_snippet, p_part, to_char(v_decided, 'YYYY-MM-DD') || '';
+            return false;
+        end if;
     end if;
     -- A dry run says what this step would do, and starts no try: the statement behind it finds none and does nothing.
     if current_setting('migace.dry') = 'yes' then
@@ -3094,5 +3116,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

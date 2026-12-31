@@ -103,7 +103,7 @@ Everything in this spec runs on PGlite. Real PostgreSQL servers come in [M4.2](m
 
 ### Conditions and checks
 
-- **M4.1-AC-30** A part whose `when` is false is recorded as skipped. It is decided again on the next run and runs then if the condition has become true.
+- **M4.1-AC-30** A part whose `when` is false is recorded as skipped. A script decides a condition once for a database: a later run of a script with the same fingerprint leaves the part out without asking, and a script with another fingerprint asks again and runs the part if the condition has become true. Changed on 30 December 2026 by the answer to question 170; see [M7.28](m7-28-the-second-test-round.md)-AC-08. Before, every run asked again.
 - **M4.1-AC-31** `when` on a snippet works in the same way for all its parts. Names defined under `let` can be used in every condition of the snippet.
 - **M4.1-AC-32** Conditions on the state of the database work: `column orders.legacy_due exists` and `exists (select …)`.
 - **M4.1-AC-33** A condition on the history works against the ledger: `ran <slug>.<part>` is true when the part ran with success on this database, in whatever version.

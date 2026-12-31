@@ -30,12 +30,15 @@ final class Status {
         final String snippet;
         final String part;
         final String state;
+        /** For a part that a run of this script left out by its condition: the day of that decision. The script does not ask again. */
+        final String decided;
 
-        Part(String phase, String snippet, String part, String state) {
+        Part(String phase, String snippet, String part, String state, String decided) {
             this.phase = phase;
             this.snippet = snippet;
             this.part = part;
             this.state = state;
+            this.decided = decided;
         }
 
         boolean isLeft() {
@@ -45,7 +48,7 @@ final class Status {
 
     /** A line of a dry run about a part: the snippet, the part, what the script says of it, and behind it the phase, in a script with phases. */
     private static final java.util.regex.Pattern LINE = java.util.regex.Pattern.compile(
-        "^([^,]+), part ([^:]+): (already done|retired, never runs|would run again|would run|would be tried|would be left out)(.*?)(?: \\(phase (start|finish)\\))?$");
+        "^([^,]+), part ([^:]+): (already done|retired, never runs|would run again|would run|would be tried|would be left out|left out by its condition, decided on (\\S+))(.*?)(?: \\(phase (start|finish)\\))?$");
 
     /** The parts of a script, from the lines of its dry run, in the order of the script. A line about something else is none. */
     static List<String[]> partsOf(List<String> said) {
@@ -56,9 +59,11 @@ final class Status {
                 continue;
             }
             String what = part.group(3);
+            String decided = part.group(4);
             String state = what.equals("already done") ? "done" : what.equals("retired, never runs") ? "retired"
-                : what.equals("would run again") ? "failed" : what.equals("would be left out") ? "left out" : "to run";
-            parts.add(new String[] {part.group(5) == null ? "all" : part.group(5), part.group(1), part.group(2), state});
+                : what.equals("would run again") ? "failed" : what.equals("would be left out") || decided != null ? "left out" : "to run";
+            String phase = part.group(6) == null ? "all" : part.group(6);
+            parts.add(decided == null ? new String[] {phase, part.group(1), part.group(2), state} : new String[] {phase, part.group(1), part.group(2), state, decided});
         }
         return parts;
     }
@@ -159,7 +164,7 @@ final class Status {
                         parts = new ArrayList<>();
                         List<String> said = dryRun(connection, text, parameters);
                         for (String[] part : partsOf(said)) {
-                            parts.add(new Part(part[0], part[1], part[2], part[3]));
+                            parts.add(new Part(part[0], part[1], part[2], part[3], part.length > 4 ? part[4] : null));
                         }
                         objects = objectsOf(said);
                         taken = takenAwayOf(said);
@@ -191,6 +196,7 @@ final class Status {
             } else {
                 say(call, settings, script, file, held, parts, objects, stops, host.out);
                 sayTakenAway(taken, wouldStop, host.out);
+                sayDecided(parts, host.out);
             }
             return 0;
         } catch (FingerprintFile.Unreadable e) {
@@ -366,6 +372,24 @@ final class Status {
         return list;
     }
 
+    /** The parts that a run of this script left out by their condition. The script does not ask again by itself: a person does, with an option. */
+    private static void sayDecided(List<Part> parts, PrintStream out) {
+        List<Part> decided = new ArrayList<>();
+        for (Part part : parts == null ? new ArrayList<Part>() : parts) {
+            if (part.decided != null) {
+                decided.add(part);
+            }
+        }
+        if (decided.isEmpty()) {
+            return;
+        }
+        out.println("Left out by its condition, and not asked again by this script:");
+        for (Part part : decided) {
+            out.println("  " + part.snippet + ", part " + part.part + ", decided on " + part.decided);
+        }
+        out.println("To ask again: " + Commands.PROGRAM + " migrate --decide-again.");
+    }
+
     /** What a host has to know before the run: where it would stop, and what of their own it would take away for good. */
     private static void sayTakenAway(List<String[]> taken, List<String> wouldStop, PrintStream out) {
         for (String stop : wouldStop) {
@@ -416,6 +440,9 @@ final class Status {
                 each.put("snippet", part.snippet);
                 each.put("part", part.part);
                 each.put("state", part.state);
+                if (part.decided != null) {
+                    each.put("decided", part.decided);
+                }
                 list.add(each);
             }
             result.put("parts", list);

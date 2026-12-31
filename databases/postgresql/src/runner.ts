@@ -189,7 +189,9 @@ export async function runScript(script: string, execute: Execute, options: RunOp
             await send(`select set_config('migace.parameters', '${parameters.map(([name]) => name).join(',')}', false)`);
         }
         // The first check: a database that holds the fingerprint of this script has run it, and gets no statement of it.
-        const asks = expected !== undefined && storedFingerprint !== undefined && options.always !== true && options.parameters?.replace_objects !== 'all';
+        // With decide_again a person wants the conditions of the parts that were left out asked once more: that is work for a script that has run.
+        const asks = expected !== undefined && storedFingerprint !== undefined && options.always !== true && options.parameters?.replace_objects !== 'all'
+            && options.parameters?.decide_again !== 'yes';
         if (asks && await stored(storedFingerprint, execute, onNotice) === expected) {
             // A database that is started at the script answers like one that is finished at it; only the second is up to date.
             onNotice(options.parameters?.phase === 'start'

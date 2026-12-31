@@ -58,20 +58,20 @@
     {
       "name": "runner: never asks",
       "file": "databases/postgresql/src/runner.ts",
-      "text": "const asks = expected !== undefined && storedFingerprint !== undefined && options.always !== true && options.parameters?.replace_objects !== 'all';",
+      "text": "const asks = expected !== undefined && storedFingerprint !== undefined && options.always !== true && options.parameters?.replace_objects !== 'all'\n            && options.parameters?.decide_again !== 'yes';",
       "replacement": "const asks = false;"
     },
     {
       "name": "runner: asks also with always",
       "file": "databases/postgresql/src/runner.ts",
-      "text": " && options.always !== true && options.parameters?.replace_objects !== 'all';",
-      "replacement": " && options.parameters?.replace_objects !== 'all';"
+      "text": " && options.always !== true && options.parameters?.replace_objects !== 'all'\n",
+      "replacement": " && options.parameters?.replace_objects !== 'all'\n"
     },
     {
       "name": "runner: asks also with replace_objects=all",
       "file": "databases/postgresql/src/runner.ts",
-      "text": " && options.always !== true && options.parameters?.replace_objects !== 'all';",
-      "replacement": " && options.always !== true;"
+      "text": " && options.always !== true && options.parameters?.replace_objects !== 'all'\n",
+      "replacement": " && options.always !== true\n"
     },
     {
       "name": "runner: up to date whatever the answer",

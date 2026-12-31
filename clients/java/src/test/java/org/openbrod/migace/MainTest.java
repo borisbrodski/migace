@@ -425,6 +425,17 @@ class MainTest {
         assertTrue(output().contains("  --install               allows the run to install the schema into an empty database; without it a run on an empty database stops"), output());
     }
 
+    // M7.28-AC-09
+    @Test
+    void theOptionDecideAgainIsTheParameterThatAsksTheConditionsOfThePartsThatWereLeftOutOnceMore() {
+        int code = run(Collections.emptyMap(), "--url", "jdbc:scripted:shop", "--user", "owner", "--decide-again", script.toString());
+
+        assertEquals(0, code, output());
+        assertEquals(Arrays.asList("select set_config('migace.decide_again', 'yes', false)", "select set_config('migace.parameters', 'decide_again', false)", "select 1"), driver.database.sent);
+        run(Collections.emptyMap());
+        assertTrue(output().contains("  --decide-again          asks the conditions of the parts that a run of this script left out once more, and runs those that have become true;"), output());
+    }
+
     // M7.8-AC-03
     @Test
     void theOptionPhaseIsTheParameterPhaseOfTheRun() {

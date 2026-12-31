@@ -22,8 +22,8 @@
     {
       "name": "install: the script does not know the parameter",
       "file": "databases/postgresql/src/script.ts",
-      "text": "...Object.keys(LIMITS), 'replace_objects', 'install', DRY_RUN_PARAMETER];",
-      "replacement": "...Object.keys(LIMITS), 'replace_objects', DRY_RUN_PARAMETER];"
+      "text": "...Object.keys(LIMITS), 'replace_objects', 'install', DRY_RUN_PARAMETER, DECIDE_AGAIN_PARAMETER];",
+      "replacement": "...Object.keys(LIMITS), 'replace_objects', DRY_RUN_PARAMETER, DECIDE_AGAIN_PARAMETER];"
     },
     {
       "name": "install: the setting stays in the session",

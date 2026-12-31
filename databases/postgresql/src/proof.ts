@@ -1,5 +1,6 @@
 import type { Database, SchemaModel } from '@openbrod/migace-core';
 import { runScript, ScriptFailed } from './runner.js';
+import { DECIDE_AGAIN_PARAMETER } from './script.js';
 import { PostgresqlSchemaReader, type NotCompared } from './schema-reader.js';
 
 /**
@@ -93,11 +94,11 @@ export function readNotCompared(database: Database, schema: string, prefix: stri
     return new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).notCompared();
 }
 
-/** Runs the script through the reference runner with the schema of the run. */
-export async function runOn(database: Database, script: string, schema: string, prefix = 'mig_'): Promise<RunResult> {
+/** Runs the script through the reference runner with the schema of the run, and with `more` parameters of the run. */
+export async function runOn(database: Database, script: string, schema: string, prefix = 'mig_', more: Record<string, string> = {}): Promise<RunResult> {
     const notices: string[] = [];
     try {
-        await runScript(script, (sql, onNotice) => database.send(sql, onNotice), { parameters: { schema, ...INSTALLS }, onNotice: notice => notices.push(notice) });
+        await runScript(script, (sql, onNotice) => database.send(sql, onNotice), { parameters: { schema, ...INSTALLS, ...more }, onNotice: notice => notices.push(notice) });
         return { notices };
     } catch (error) {
         if (!(error instanceof ScriptFailed)) {
@@ -171,8 +172,11 @@ export interface SecondRun {
 export async function secondRun(database: Database, script: string, schema: string, prefix: string): Promise<SecondRun> {
     const table = `${quoted(schema)}.${quoted(`${prefix}part_run`)}`;
     const [{ last }] = await database.query(`select coalesce(max(id), 0) as last from ${table}`);
-    const { notices, failure } = await runOn(database, script, schema, prefix);
-    // A part whose condition is false is recorded as skipped on every run; it ran no statement. Objects are in the notices.
+    // A script decides a condition once for a database, so a plain second run would leave out what the first one left
+    // out. The proof asks every condition again: a part whose condition has become true by a later part of the same
+    // script would run with the next release, or by the word of a person, and a script must be repeatable there too.
+    const { notices, failure } = await runOn(database, script, schema, prefix, { [DECIDE_AGAIN_PARAMETER]: 'yes' });
+    // A part whose condition is still false is recorded as skipped again; it ran no statement. Objects are in the notices.
     const steps = await database.query(`select snippet_name, part, state from ${table} where id > $1 and state <> 'skipped' and snippet_uid not like '@%' order by id`, [last]);
     return {
         steps: steps.map(step => `${String(step.snippet_name)}, part ${String(step.part)}: ${String(step.state)}`),

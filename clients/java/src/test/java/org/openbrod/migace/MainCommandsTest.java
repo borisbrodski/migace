@@ -475,6 +475,63 @@ class MainCommandsTest {
         assertEquals("No database is named. Give --connection <name>, --url <jdbc url>, or the environment variable MIGACE_URL." + NL, errors());
     }
 
+    // M7.28-AC-09
+    @Test
+    void decideAgainIsAnOptionOfTheCommandsThatRunTheScriptAndOfNoOther() {
+        assertEquals(0, run("migrate", "--connection", "staging", "--yes", "--decide-again"), errors());
+
+        assertEquals(Arrays.asList("select set_config('migace.decide_again', 'yes', false)", "select set_config('migace.parameters', 'decide_again', false)", "select 1"), driver.database.sent);
+        for (String command : new String[] {"migrate", "start", "finish"}) {
+            out.reset();
+            assertEquals(0, run(command, "--help"), errors());
+            assertTrue(printed().contains("--decide-again"), command + ": " + printed());
+            assertTrue(printed().contains("asks the conditions of the parts that a run of this script left out once more"), command + ": " + printed());
+        }
+        for (String command : new String[] {"status", "check", "config"}) {
+            out.reset();
+            assertEquals(0, run(command, "--help"), errors());
+            assertFalse(printed().contains("--decide-again"), command);
+        }
+    }
+
+    // M7.28-AC-08
+    @Test
+    void statusNamesAPartThatARunOfThisScriptLeftOutWithTheDayOfTheDecisionAndCountsItAsDone() throws Exception {
+        builtFiles();
+        driver.database.answers.add(rows("fingerprint|" + NEW, "run|done"));
+        ScriptedDatabase.Answer decided = new ScriptedDatabase.Answer();
+        decided.notices.addAll(Arrays.asList("A dry run: it says what a run of this script would do here, and changes nothing.",
+            "20261201-0900-book-copies, part add-copies: already done",
+            "20261201-0900-book-copies, part copy-old: left out by its condition, decided on 2026-12-30",
+            "Dry run: nothing is left to run. Nothing was changed."));
+        driver.database.answersTo.put(OF_THE_SCRIPT, decided);
+
+        assertEquals(0, run("status", "--connection", "staging"), errors());
+
+        assertTrue(printed().endsWith("The script migration-script-pg.sql is 1.5.0 (" + NEW + ")." + NL
+            + "Nothing is left to run." + NL
+            + "Left out by its condition, and not asked again by this script:" + NL
+            + "  20261201-0900-book-copies, part copy-old, decided on 2026-12-30" + NL
+            + "To ask again: migace-runner migrate --decide-again." + NL), printed());
+
+        out.reset();
+        assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
+        assertEquals("[{\"phase\": \"all\", \"snippet\": \"20261201-0900-book-copies\", \"part\": \"add-copies\", \"state\": \"done\"}, "
+            + "{\"phase\": \"all\", \"snippet\": \"20261201-0900-book-copies\", \"part\": \"copy-old\", \"state\": \"left out\", \"decided\": \"2026-12-30\"}]",
+            Status.json(Json.at(Json.read(printed()), "parts")));
+    }
+
+    // M7.28-AC-08
+    @Test
+    void aPartThatWasLeftOutByADecisionIsReadFromTheDryRunWithItsPhaseAndItsDay() {
+        List<String[]> parts = Status.partsOf(Arrays.asList(
+            "20261201-0900-book-copies, part copy-old: left out by its condition, decided on 2026-12-30 (phase finish)",
+            "20261201-0900-book-copies, part other: left out by its condition, decided on 2026-12-31"));
+
+        assertEquals("finish|20261201-0900-book-copies|copy-old|left out|2026-12-30", String.join("|", parts.get(0)));
+        assertEquals("all|20261201-0900-book-copies|other|left out|2026-12-31", String.join("|", parts.get(1)));
+    }
+
     @Test
     void theParametersAndTheSwitchesOfARunArePassedOn() {
         assertEquals(0, run("migrate", "--connection", "staging", "--yes", "--install", "--param", "replace_objects=all", "--param", "note=a=b"), errors());

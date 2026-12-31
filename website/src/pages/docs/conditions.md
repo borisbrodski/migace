@@ -142,13 +142,21 @@ The condition of a part is decided before the part starts, and not again.
 
 This matters for an [action](/docs/actions/) that runs several statements. If `column-set-not-null` stops at its second statement, the next run continues there. It does not ask the condition again, because a part that has started must be finished.
 
-## Skipped is checked again
+## A condition is decided once
 
-A part that ran is done for good. A part that was skipped is different: MIG-Ace evaluates its condition again on the next run.
+A part that ran is done for good. A part that its condition left out is decided too: **a script decides a condition once for a database.** A later run of the same script does not ask again, and says so:
 
-So a repair that was not needed yesterday still runs tomorrow if the database then needs it.
+```text
+20260622-0900-repair-order-status, part relink: left out by its condition, decided on 2026-06-25
+```
 
-A skipped part is not unfinished work. It is a part that had nothing to do on this database, and the run counts as complete.
+The reason is that every way to run a script must come to the same result. An application that starts sends nothing to a database that holds the fingerprint of its script. If `psql`, or a second run by hand, asked the condition again and found it true by now, the same release would have run a part on one database and not on another, depending on who started what, and when.
+
+A skipped part is not unfinished work. It is a part that had nothing to do on this database, and the run counts as complete. `status` and a dry run count it among what is done.
+
+**The next release decides again.** Its script has another fingerprint, and it asks every condition of a part that has not run. So a repair that was not needed for this release still runs with the next one if the database then needs it.
+
+**A person can ask again,** for the same script: `migace-runner migrate --decide-again`, the parameter `decide_again=yes` with `psql`, and `migrateDecidingAgain()` in Java. The run asks the conditions of the parts that were left out once more and runs those that have become true. It is a word at a command line, for the day on which you repaired the data by hand and want the part after all. No application does it at its start, and the Helm chart has no value for it.
 
 ## Do not repeat the statement
 

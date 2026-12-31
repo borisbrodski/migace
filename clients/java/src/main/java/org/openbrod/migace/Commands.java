@@ -42,6 +42,7 @@ final class Commands {
         {"--dry-run", "says which database would change and what the run would do there, and changes nothing"},
         {"--param <name>=<value>", "another parameter of the run; may be given several times"},
         {"--always", "sends the script also when the database holds its fingerprint already"},
+        {"--decide-again", "asks the conditions of the parts that a run of this script left out once more, and runs those that have become true"},
     };
 
     private Commands() {
@@ -336,6 +337,9 @@ final class Commands {
         }
         if (given.options.containsKey("install")) {
             call.parameters.put("install", "yes");
+        }
+        if (given.options.containsKey("decide-again")) {
+            call.parameters.put("decide_again", "yes");
         }
         boolean json = given.options.containsKey("output");
         if (json && !given.options.get("output").equals("json")) {

@@ -16,14 +16,14 @@
     {
       "name": "status: a part that would be left out is one to run",
       "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
-      "text": "what.equals(\"would be left out\") ? \"left out\"",
-      "replacement": "what.equals(\"never\") ? \"left out\""
+      "text": "what.equals(\"would be left out\") || decided != null ? \"left out\"",
+      "replacement": "what.equals(\"never\") || decided != null ? \"left out\""
     },
     {
       "name": "status: the phase of a part is not read",
       "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
-      "text": "part.group(5) == null ? \"all\" : part.group(5)",
-      "replacement": "\"all\""
+      "text": "String phase = part.group(6) == null ? \"all\" : part.group(6);",
+      "replacement": "String phase = \"all\";"
     },
     {
       "name": "status: a retired part is done",

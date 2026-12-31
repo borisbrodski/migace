@@ -446,3 +446,70 @@ describe('A database that reads a backslash in a text the old way', () => {
         expect(await rows(database, 'select name from customer where id = 1')).toEqual([{ name: 'a\\\\b' }]);
     });
 });
+
+// M7.28-AC-10: the three ways to ask agree. A script decides a condition once for a database (question 170).
+describe('A part that a run left out, and whose condition has become true since', () => {
+    const PARTS = { '20261201-0900-nickname': ['parts:',
+        '  - copy-nickname:', '      when: column customer.nickname exists', '      do: update customer set name = nickname',
+        '  - mark:', '      do: alter table customer add column marked integer'] };
+    const DECIDED = /^20261201-0900-nickname, part copy-nickname: left out by its condition, decided on \d{4}-\d\d-\d\d$/;
+    const names = (database: string) => rows(database, "select count(*)::integer as renamed from customer where name = 'by its nickname'");
+    /** A database on which the script left the part out, and on which its condition has become true. */
+    const leftOutAndNowTrue = async (script: string) => {
+        const database = await bookshop();
+        expect((await run(database, script))[0]).toBe('20261201-0900-nickname, part copy-nickname: skipped, because this is not true: column customer.nickname exists');
+        const admin = await connect(database);
+        await admin.query("alter table customer add column nickname varchar(100) default 'by its nickname'");
+        await admin.end();
+        return database;
+    };
+
+    test('without the option a dry run, the runner and psql say that the part stays left out, with the day of the decision, and none of them runs it', async () => {
+        const script = await scriptWith(PARTS);
+        const scriptFile = scriptFileOf(script);
+        const database = await leftOutAndNowTrue(script);
+
+        const dry = await run(database, script, { dry_run: 'yes' });
+        const withPsql = psql(database, scriptFile);
+        const withRunner = await run(database, script);
+
+        expect(dry[1]).toMatch(DECIDED);
+        expect(dry.at(-1)).toBe('Dry run: nothing is left to run. Nothing was changed.');
+        expect(withPsql.errors).toEqual([]);
+        expect(withPsql.notices).toEqual([dry[1], '20261201-0900-nickname, part mark: already done', 'Nothing to do.']);
+        expect(withRunner).toEqual(withPsql.notices);
+        expect(psql(database, scriptFile, { ...RUN_PARAMETERS, dry_run: 'yes' }).notices).toEqual(dry);
+        if (hasJdk) {
+            expect(java(database, [scriptFile]).lines).toEqual(expect.arrayContaining(withPsql.notices));
+        }
+        expect(await names(database)).toEqual([{ renamed: 0 }]);
+        expect((await rows(database, RUNS)).map(row => row.outcome).slice(1)).toEqual(expect.arrayContaining(['nothing to do']));
+        expect(await rows(database, "select count(*)::integer as tries from mig_part_run where part = 'copy-nickname'")).toEqual([{ tries: 1 }]);
+    });
+
+    test.each(['the runner', 'psql', ...(hasJdk ? ['the Java runner'] : [])])('with the option, a dry run says that the part would run, and %s runs it', async way => {
+        const script = await scriptWith(PARTS);
+        const scriptFile = scriptFileOf(script);
+        const database = await leftOutAndNowTrue(script);
+        const again = { ...RUN_PARAMETERS, decide_again: 'yes' };
+        const ran = ['20261201-0900-nickname, part copy-nickname: done', '20261201-0900-nickname, part mark: already done', 'Done: 1 step ran.'];
+
+        expect((await run(database, script, { decide_again: 'yes', dry_run: 'yes' }))[1]).toBe('20261201-0900-nickname, part copy-nickname: would run');
+        expect(psql(database, scriptFile, { ...again, dry_run: 'yes' }).notices[1]).toBe('20261201-0900-nickname, part copy-nickname: would run');
+        expect(await names(database)).toEqual([{ renamed: 0 }]);
+
+        if (way === 'the runner') {
+            expect(await run(database, script, { decide_again: 'yes' })).toEqual(ran);
+        } else if (way === 'psql') {
+            expect(psql(database, scriptFile, again).notices).toEqual(ran);
+        } else {
+            expect(java(database, ['--decide-again', scriptFile]).lines).toEqual(expect.arrayContaining(ran));
+        }
+
+        expect((await names(database))[0].renamed).toBeGreaterThan(0);
+        // What is done stays done for every way, with and without the option.
+        expect(psql(database, scriptFile).notices[0]).toBe('20261201-0900-nickname, part copy-nickname: already done');
+        expect((await run(database, script, { decide_again: 'yes' }))[0]).toBe('20261201-0900-nickname, part copy-nickname: already done');
+    });
+});
+

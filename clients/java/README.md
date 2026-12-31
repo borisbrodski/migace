@@ -79,6 +79,7 @@ On Windows the separator of the class path is `;`. The JDBC driver is not part o
 | `--schema <schema>` | The schema of the migration. Default: the schema of the session. |
 | `--param <name>=<value>` | Another parameter of the run, for example `lock_timeout=10s`. May be given several times. A name that the script does not know stops the run before it changes anything. |
 | `--always` | Sends the script also to a database that holds its fingerprint. |
+| `--decide-again` | The run parameter `decide_again=yes`: the script asks the conditions of the parts that a run of this script left out once more, and runs those that have become true. The script is sent also to a database that holds its fingerprint. In the API: `MigAce.forSchema(…).migrateDecidingAgain()`; `migrateIfRequired()` never does it. |
 | `--install` | Allows the run to install the schema into an empty database: no ledger and no table. Without it a run on an empty database changes nothing and stops. In the API: `MigAce.forSchema(…).installIfEmpty()`. |
 | `--wait` | Sends nothing: runs the check of `--check` again and again, every two seconds, until the database suits the script, and ends then. One line when it starts to wait, and one for every change of what it sees. An init container of a pod whose database a host migrates runs this. |
 | `--wait-timeout <seconds>` | With `--wait`: gives up after this many seconds, with the exit code 1. Without it the wait has no limit. |

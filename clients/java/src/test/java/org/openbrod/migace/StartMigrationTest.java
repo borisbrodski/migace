@@ -426,6 +426,33 @@ class StartMigrationTest {
             "select set_config('migace.parameters', 'schema,phase', false)"), plain.sent.subList(0, 3));
     }
 
+    // M7.28-AC-09: the word of a person. An application at its start never asks a condition again.
+    @Test
+    void migrateDecidingAgainSendsTheScriptWithTheParameterAlsoToADatabaseThatHoldsItsFingerprintAndMigrateIfRequiredNeverDoes() {
+        ScriptedDatabase again = new ScriptedDatabase();
+        again.answersTo.put(SELECT, rows("fingerprint", BUILT, "run", "done"));
+        MigAce.forSchema(again.connection(), "shop").migrateDecidingAgain();
+        assertEquals(Arrays.asList(
+            "select set_config('migace.schema', 'shop', false)",
+            "select set_config('migace.decide_again', 'yes', false)",
+            "select set_config('migace.parameters', 'schema,decide_again', false)"), again.sent.subList(0, 3));
+        // Nothing was asked first: the next statement is the script.
+        assertFalse(again.sent.get(3).contains("fingerprint"), again.sent.toString());
+
+        ScriptedDatabase plain = answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done"));
+        MigAce.forSchema(plain.connection(), "shop").migrateIfRequired();
+        assertFalse(plain.sent.toString().contains("decide_again"), plain.sent.toString());
+
+        // The word holds for one call: the same object migrates plainly afterwards.
+        ScriptedDatabase both = new ScriptedDatabase();
+        both.answersTo.put(SELECT, rows("fingerprint", BUILT, "run", "done"));
+        StartMigration migration = MigAce.forSchema(both.connection(), "shop");
+        migration.migrateDecidingAgain();
+        int sentByTheFirst = both.sent.size();
+        migration.migrateIfRequired();
+        assertFalse(both.sent.subList(sentByTheFirst, both.sent.size()).toString().contains("decide_again"), both.sent.toString());
+    }
+
     // M7.8-AC-03
     @Test
     void migrateStartAndMigrateFinishSendTheScriptWithItsPhase() {

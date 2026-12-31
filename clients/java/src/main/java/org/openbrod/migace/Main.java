@@ -38,6 +38,8 @@ public final class Main {
         "  --param <name>=<value>  another parameter of the run; may be given several times",
         "  --always                sends the script also when the database holds its fingerprint already",
         "  --install               allows the run to install the schema into an empty database; without it a run on an empty database stops",
+        "  --decide-again          asks the conditions of the parts that a run of this script left out once more, and runs those that have become true;",
+        "                          sends the script also when the database holds its fingerprint already",
         "  --phase <phase>         start or finish, for an upgrade while older instances of the application run; without it the run does everything",
         "  --check                 sends nothing: compares the fingerprint file of the script with the fingerprint that the database holds",
         "  --wait                  sends nothing: runs the check of --check again and again until the database suits the script, and ends then",
@@ -214,6 +216,8 @@ public final class Main {
                 always = true;
             } else if (argument.equals("--install")) {
                 parameters.put("install", "yes");
+            } else if (argument.equals("--decide-again")) {
+                parameters.put("decide_again", "yes");
             } else if (argument.equals("--check")) {
                 check = true;
             } else if (argument.equals("--wait")) {

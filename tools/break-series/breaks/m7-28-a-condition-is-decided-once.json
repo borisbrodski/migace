@@ -1,0 +1,128 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts test/script/dry-run.test.ts",
+    "breaks": [
+        {
+            "name": "decided: every run asks the condition again",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then\n            perform set_config('migace.skip'",
+            "replacement": "        if false then\n            perform set_config('migace.skip'"
+        },
+        {
+            "name": "decided: the decision of another script counts too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then",
+            "replacement": "        if v_last = 'skipped' then"
+        },
+        {
+            "name": "decided: a part that failed behind a decision is left out",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "order by r.id desc limit 1;\n        if v_last = 'skipped' and v_by",
+            "replacement": "and r.state = 'skipped' order by r.id desc limit 1;\n        if v_last = 'skipped' and v_by"
+        },
+        {
+            "name": "decided: the steps behind the first one are not left out",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then\n            perform set_config('migace.skip', p_uid || '/' || p_part, false);\n",
+            "replacement": "        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then\n"
+        },
+        {
+            "name": "decided: the day of the decision is the day of the run that asks",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "to_char(v_decided, 'YYYY-MM-DD') || ${inPhaseOfADryRun(ha !== undefined)};",
+            "replacement": "to_char(clock_timestamp() + interval '1 day', 'YYYY-MM-DD') || ${inPhaseOfADryRun(ha !== undefined)};"
+        },
+        {
+            "name": "decided: a dry run does not name the phase",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "to_char(v_decided, 'YYYY-MM-DD') || ${inPhaseOfADryRun(ha !== undefined)};",
+            "replacement": "to_char(v_decided, 'YYYY-MM-DD');"
+        },
+        {
+            "name": "again: the parameter is not heard",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if p_step = 1 and cardinality(p_when) > 0 and current_setting('migace.again') <> 'yes' then",
+            "replacement": "    if p_step = 1 and cardinality(p_when) > 0 then"
+        },
+        {
+            "name": "again: every run decides again",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    perform set_config('migace.again', case when v_again = 'yes' then 'yes' else '' end, false);",
+            "replacement": "    perform set_config('migace.again', 'yes', false);"
+        },
+        {
+            "name": "again: any value is taken",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_again not in ('', 'yes', 'no') then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "again: the script does not know the parameter",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "'install', DRY_RUN_PARAMETER, DECIDE_AGAIN_PARAMETER];",
+            "replacement": "'install', DRY_RUN_PARAMETER];"
+        },
+        {
+            "name": "contract: the runner asks first also with decide_again",
+            "file": "databases/postgresql/src/runner.ts",
+            "text": "\n            && options.parameters?.decide_again !== 'yes';",
+            "replacement": ";",
+            "command": "cd databases/postgresql && npx vitest run test/contract"
+        },
+        {
+            "name": "contract: the Java runner asks first also with decide_again",
+            "file": "clients/java/src/main/java/org/openbrod/migace/MigAce.java",
+            "text": "\n                        && !\"yes\".equals(parameters.get(\"decide_again\"));",
+            "replacement": ";",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MainTest\" --tests \"org.openbrod.migace.MainCommandsTest\" --tests \"org.openbrod.migace.StartMigrationTest\""
+        },
+        {
+            "name": "java: the option of the program is not the parameter",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Main.java",
+            "text": "                parameters.put(\"decide_again\", \"yes\");",
+            "replacement": "                parameters.put(\"decide\", \"yes\");",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MainTest\" --tests \"org.openbrod.migace.MainCommandsTest\" --tests \"org.openbrod.migace.StartMigrationTest\""
+        },
+        {
+            "name": "java: the option of a command is not passed on",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Commands.java",
+            "text": "            call.parameters.put(\"decide_again\", \"yes\");\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MainTest\" --tests \"org.openbrod.migace.MainCommandsTest\" --tests \"org.openbrod.migace.StartMigrationTest\""
+        },
+        {
+            "name": "java: the library method runs a plain migration",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "        parameters.put(\"decide_again\", \"yes\");\n        try {",
+            "replacement": "        try {",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MainTest\" --tests \"org.openbrod.migace.MainCommandsTest\" --tests \"org.openbrod.migace.StartMigrationTest\""
+        },
+        {
+            "name": "java: the parameter stays for the next call of the library",
+            "file": "clients/java/src/main/java/org/openbrod/migace/StartMigration.java",
+            "text": "        } finally {\n            parameters.remove(\"decide_again\");\n        }",
+            "replacement": "        } finally {\n        }",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MainTest\" --tests \"org.openbrod.migace.MainCommandsTest\" --tests \"org.openbrod.migace.StartMigrationTest\""
+        },
+        {
+            "name": "status: a part that is left out by a decision is one to run",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "what.equals(\"would be left out\") || decided != null ? \"left out\"",
+            "replacement": "what.equals(\"would be left out\") ? \"left out\"",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MainTest\" --tests \"org.openbrod.migace.MainCommandsTest\" --tests \"org.openbrod.migace.StartMigrationTest\""
+        },
+        {
+            "name": "status: the parts that were left out are not listed",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                sayDecided(parts, host.out);\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MainTest\" --tests \"org.openbrod.migace.MainCommandsTest\" --tests \"org.openbrod.migace.StartMigrationTest\""
+        },
+        {
+            "name": "status: the JSON has no day of the decision",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "                if (part.decided != null) {\n                    each.put(\"decided\", part.decided);\n                }\n",
+            "replacement": "",
+            "command": "cd clients/java && ./gradlew --console=plain -q --offline test --tests \"org.openbrod.migace.ContractTest\" --tests \"org.openbrod.migace.MainTest\" --tests \"org.openbrod.migace.MainCommandsTest\" --tests \"org.openbrod.migace.StartMigrationTest\""
+        }
+    ]
+}

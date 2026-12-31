@@ -86,6 +86,7 @@ The names you can give:
 | Name | Value | Meaning |
 |---|---|---|
 | `install` | `yes` | The run may install into an empty schema. |
+| `decide_again` | `yes` | The run asks again whether the steps that a run of this same script left out are needed now, and runs those that are. Without it a script decides that once for a database. |
 | `phase` | `start`, `finish` or `all` | Which of the two runs of an upgrade without downtime this is. Without it the run is `all`, for an application that is stopped. Only the script of an application that is built for such upgrades knows this name. |
 | `schema` | a name | The schema to work in. Without it: the first schema of the search path of your user. |
 | `extra_schemas` | names, separated by commas | Schemas that the statements of the run may see beside their own. |

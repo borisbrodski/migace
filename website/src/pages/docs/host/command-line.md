@@ -160,6 +160,18 @@ Dry run of the phase start: 1 part would run. Nothing was changed.
 
 A dry run needs what a run needs to prepare: the right for temporary objects in the database, and a server that takes writes. On a replica that only reads it says so and ends.
 
+## A step that was not needed
+
+A release can carry a step that runs only where it is needed: its developers gave it a condition. A run that finds the condition false leaves the step out. That is decided for this script and this database: a later run of the same script does not ask again, whoever starts it and with which tool. `status` names such a step:
+
+```text
+Left out by its condition, and not asked again by this script:
+  20261222-1051-book-language, part fill-language, decided on 2026-12-30
+To ask again: migace-runner migrate --decide-again.
+```
+
+Nothing is to do about it. Ask again only when you changed the data by hand and the developers tell you that the step is wanted now: `--decide-again` on `migrate`, `start` or `finish` asks every such condition once more and runs the steps that have become due. The next release asks by itself.
+
 ## A view of your own that a run takes away
 
 A release owns the views, functions and triggers that it brings. A view that you made yourself in the schema of the application, for a report for example, is yours: no upgrade carries it along. Most upgrades leave it alone. But PostgreSQL does not let a column change its type or go, and does not let a table go, while a view reads it. A step that does one of these takes such a view away first, and **it does not come back**. The same holds for a function or a procedure of yours whose body PostgreSQL knows, and for a view of yours that is built on a view of the release which changes.

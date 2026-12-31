@@ -106,7 +106,7 @@ describe('The two stages of the tests', () => {
         const wrong = scenarios.filter(file => runs(acceptanceFast, file) !== (stageOf(file) === 'fast') || runs(acceptanceSlow, file) !== (stageOf(file) === 'slow'));
 
         expect(wrong).toEqual([]);
-        expect(scenarios.filter(file => stageOf(file) === 'slow')).toEqual(['switching.slow.test.ts']);
+        expect(scenarios.filter(file => stageOf(file) === 'slow')).toEqual(['moving-columns.slow.test.ts', 'switching.slow.test.ts']);
         const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
         expect(scripts['test:acceptance:slow']).toBe('vitest run --config tests/acceptance/vitest.slow.config.ts');
         expect(scripts['test:mistakes:slow']).toBe('vitest run --config tests/mistakes/vitest.slow.config.ts');

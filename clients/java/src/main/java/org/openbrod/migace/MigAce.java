@@ -182,7 +182,9 @@ public final class MigAce {
                         send(connection, "select set_config('migace.parameters', '" + String.join(",", parameters.keySet()) + "', false)", null);
                     }
                     // The first check: a database that holds the fingerprint of this script has run it, and gets no statement of it.
-                    boolean asks = expected != null && parts.storedFingerprint != null && !always && !"all".equals(parameters.get("replace_objects"));
+                    // With decide_again a person wants the conditions of the parts that were left out asked once more: that is work for a script that has run.
+                    boolean asks = expected != null && parts.storedFingerprint != null && !always && !"all".equals(parameters.get("replace_objects"))
+                        && !"yes".equals(parameters.get("decide_again"));
                     if (asks && expected.equals(stored(connection, parts.storedFingerprint))) {
                         // A database that is started at the script answers like one that is finished at it; only the second is up to date.
                         listener.notice("start".equals(parameters.get("phase"))

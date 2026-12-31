@@ -137,6 +137,21 @@ public final class StartMigration {
     }
 
     /**
+     * The word of a person, not of an application at its start: sends the script also to a database that holds its
+     * fingerprint, and lets it ask once more the conditions of the parts that a run of this script left out. A part
+     * whose condition has become true runs. {@link #migrateIfRequired()} never does this: a script decides a condition
+     * once for a database, so that every instance of an application finds the same.
+     */
+    public void migrateDecidingAgain() {
+        parameters.put("decide_again", "yes");
+        try {
+            migrateIfRequired();
+        } finally {
+            parameters.remove("decide_again");
+        }
+    }
+
+    /**
      * The phase start of an upgrade while older instances of the application still run: the parts of the script that
      * are safe for them. An application that migrates at its own start during a rolling upgrade calls this. Then it
      * verifies: the application of this build may work on a database that is started at its fingerprint.

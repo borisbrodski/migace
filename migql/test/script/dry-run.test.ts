@@ -239,6 +239,53 @@ describe('A dry run of a script', () => {
     });
 });
 
+// M7.28-AC-08, M7.28-AC-09, M7.28-AC-10
+describe('A dry run on a database where a run of the same script left a part out', () => {
+    const PARTS = { ...FIRST, '20260302-0900-a': ['parts:', '  - copy:', '      when: column t_a.legacy exists', '      do: update t_a set old_a = legacy', '  - other:', '      do: alter table t_a add column a integer'] };
+    const leftOutAndNowTrue = async () => {
+        await bookshop(...TABLES);
+        const script = await scriptWith(PARTS);
+        await run(script);
+        await exec('alter table t_a add column legacy integer default 7');
+        return script;
+    };
+    const today = async () => (await rows("select to_char(current_date, 'YYYY-MM-DD') as day"))[0].day as string;
+
+    test('says that the part is left out by its condition, with the day of the decision, counts it among what is done, and agrees with the run', async () => {
+        const script = await leftOutAndNowTrue();
+        const decided = `20260302-0900-a, part copy: left out by its condition, decided on ${await today()}`;
+
+        expect(await dry(script)).toEqual([FIRST_LINE, '20260301-0900-r, part p: already done', decided, '20260302-0900-a, part other: already done', NOTHING_LEFT]);
+        expect(await run(script)).toEqual(['20260301-0900-r, part p: already done', decided, '20260302-0900-a, part other: already done', 'Nothing to do.']);
+    });
+
+    test('with decide_again says what a run with decide_again would do, and that run does it', async () => {
+        const script = await leftOutAndNowTrue();
+        const again = { schema: schema(), decide_again: 'yes' };
+
+        expect(await run(script, { ...again, dry_run: 'yes' })).toEqual([FIRST_LINE, '20260301-0900-r, part p: already done', '20260302-0900-a, part copy: would run',
+            '20260302-0900-a, part other: already done', 'Dry run: 1 part would run. Nothing was changed.']);
+        expect(await run(script, again)).toEqual(['20260301-0900-r, part p: already done', '20260302-0900-a, part copy: done', '20260302-0900-a, part other: already done', 'Done: 1 step ran.']);
+        expect(await dry(script)).toEqual([FIRST_LINE, '20260301-0900-r, part p: already done', '20260302-0900-a, part copy: already done', '20260302-0900-a, part other: already done', NOTHING_LEFT]);
+    });
+
+    test('with decide_again and a condition that is still false says that the part would be left out as the database is now', async () => {
+        await bookshop(...TABLES);
+        const script = await scriptWith(PARTS);
+        await run(script);
+
+        expect((await run(script, { schema: schema(), decide_again: 'yes', dry_run: 'yes' }))[2]).toBe('20260302-0900-a, part copy: would be left out as the database is now, because this is not true: column t_a.legacy exists');
+    });
+
+    test('in a script with phases names the phase behind the decision', async () => {
+        await bookshop(...TABLES);
+        const script = await scriptWith(PARTS, { ha: true });
+        await run(script);
+
+        expect((await dry(script))[2]).toBe(`20260302-0900-a, part copy: left out by its condition, decided on ${await today()} (phase start)`);
+    });
+});
+
 // M7.28-AC-04
 describe('A dry run before a part that takes away what is not of schema/', () => {
     const TABLES = 'create table orders (id bigint primary key, total integer);\ncreate table order_item (id bigint primary key, price integer);\n';

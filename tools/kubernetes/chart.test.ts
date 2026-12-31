@@ -182,6 +182,14 @@ describe.skipIf(!hasHelm)('The chart of MIG-Ace, with the phase start as a Job',
         }
     });
 
+    // M7.28-AC-09: to ask a condition again is the word of a person at a command, never of a cluster.
+    test('has no value that lets a run ask the conditions of its parts again', () => {
+        const templates = fs.readdirSync(path.join(CHART, 'templates')).map(name => fs.readFileSync(path.join(CHART, 'templates', name), 'utf8')).join('\n');
+
+        expect(templates).not.toMatch(/decide[-_]again/i);
+        expect(fs.readFileSync(path.join(EXAMPLE, 'values.yaml'), 'utf8')).not.toMatch(/decide/i);
+    });
+
     test('says which value is missing', () => {
         expect(() => render({ 'migace.setup': null })).toThrow('migace.setup is the name of the setup: the "name" of migace.yaml');
         expect(() => render({ 'migace.fingerprint': null })).toThrow('migace.fingerprint is the fingerprint of the migration script of the image');

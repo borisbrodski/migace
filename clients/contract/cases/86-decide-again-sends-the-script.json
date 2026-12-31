@@ -1,0 +1,18 @@
+{
+  "description": "With the parameter decide_again=yes a person wants the conditions of the parts that were left out asked once more: nothing is asked first, and the script is sent, also to a database that holds its fingerprint.",
+  "script": "-- @migace script format=3\n-- @migace stored-fingerprint select value from mig_meta where key = 'fingerprint'\nselect 1\n;\nselect 2\n;\n-- @migace finally\nselect 'cleaned up'\n;\n",
+  "fingerprintFile": "{\n  \"fingerprint\": \"s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\n  \"script\": \"migration-script-pg.sql\",\n  \"ledger-prefix\": \"mig_\",\n  \"format\": 3\n}\n",
+  "parameters": {
+    "decide_again": "yes"
+  },
+  "expected": {
+    "outcome": "success",
+    "sent": [
+      "select set_config('migace.decide_again', 'yes', false)",
+      "select set_config('migace.parameters', 'decide_again', false)",
+      "select 1",
+      "select 2",
+      "select 'cleaned up'"
+    ]
+  }
+}

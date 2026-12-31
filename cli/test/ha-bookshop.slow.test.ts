@@ -7,6 +7,10 @@ const RELEASES = ['1.1.0', '1.1.1', '1.2.0', '1.2.1'];
 const TABLES = 'schema/101-generated.sql';
 const INDEXES = 'schema/102-indexes.sql';
 const EMAIL = 'migrations/20260907-1000-customer-email.migql.yaml';
+const FUNCTIONS = 'schema/120-functions.sql';
+/** The sum of the trigger function of the bookshop, which overflows, and the sum that does not (M7.28-AC-07). */
+const AS_INTEGERS = 'sum(i.quantity * i.price_cents)';
+const AS_BIGINT = 'sum(cast(i.quantity as bigint) * i.price_cents)';
 const CASE = '20261001-0900-rolling-case';
 
 const edit = (folder: string, file: string, change: (text: string) => string) =>
@@ -75,6 +79,36 @@ const PASSED = [
 const BROKEN = [...AT, 'ha 1.2.1   start: 1.2.1 no longer works: FAILED'];
 /** The rename of the bookshop as one statement of PostgreSQL, which no phase splits: a part that breaks the release before. */
 const plainRename = (folder: string) => edit(folder, EMAIL, text => replaced(text, / {6}column-rename: .*\n {6}new-column:\n {8}- .*\n/, '      native:\n        postgresql: alter table customer rename column mail to email\n'));
+
+// M7.28-AC-07: why the trigger function of the bookshop is not corrected in place. The bookshop is the project of the
+// manual that switches rolling upgrades on, and there a function that a running release has cannot change.
+describe('A correction of the trigger function of the bookshop in a project with rolling upgrades', () => {
+    test('made in place it fails the proof: a release that runs has the function, and the message asks for a new name', async () => {
+        const folder = rollingBookshop();
+        edit(folder, FUNCTIONS, text => replaced(text, AS_INTEGERS, AS_BIGINT));
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(code).toBe(1);
+        expect(walk(stdout)).toContain('ha 1.2.1   views and functions of 1.2.1: 1 changed: FAILED');
+        expect(stdout).toContain('function refresh_order_total() has another definition than in the release 1.2.1');
+        expect(stdout).toContain('The change needs a new name: a new view or function next to the old one, which goes when no release uses it any more.');
+    }, 300_000);
+
+    test('under a new name, with the trigger on the new function and the old one still there, the proof passes', async () => {
+        const folder = rollingBookshop();
+        edit(folder, FUNCTIONS, text => {
+            const old = text.slice(0, text.indexOf('create trigger'));
+            const corrected = replaced(replaced(old, 'create function refresh_order_total()', 'create function refresh_order_total_as_bigint()'), AS_INTEGERS, AS_BIGINT);
+            return old + corrected + replaced(text.slice(text.indexOf('create trigger')), 'execute function refresh_order_total()', 'execute function refresh_order_total_as_bigint()');
+        });
+
+        const { code, stdout } = await mig(['test'], { cwd: folder });
+
+        expect(walk(stdout)).toEqual(PASSED);
+        expect(code).toBe(0);
+    }, 300_000);
+});
 
 const DROP_REVIEW: Case = {
     parts: ['drop table review'],

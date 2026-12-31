@@ -53,7 +53,9 @@ const DRY = "current_setting('migace.dry') = 'yes'";
 const DRY_FIRST_LINE = 'A dry run: it says what a run of this script would do here, and changes nothing.';
 
 /** The parameters that a run accepts. A name that is not here stops the run. */
-export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'replace_objects', 'install', DRY_RUN_PARAMETER];
+/** The run parameter with which a person lets a run ask once more the conditions of the parts that a run of this script left out. */
+export const DECIDE_AGAIN_PARAMETER = 'decide_again';
+export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'replace_objects', 'install', DRY_RUN_PARAMETER, DECIDE_AGAIN_PARAMETER];
 
 /**
  * Every session setting that a run sets: the parameters, and what the script keeps for itself.
@@ -62,7 +64,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only',
-    'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away',
+    'again', DECIDE_AGAIN_PARAMETER, 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away',
     'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
@@ -874,10 +876,15 @@ $migace$`),
         statement(`do $migace$
 declare
     v_given text := coalesce(current_setting('migace.${DRY_RUN_PARAMETER}', true), '');
+    v_again text := coalesce(current_setting('migace.${DECIDE_AGAIN_PARAMETER}', true), '');
 begin
     if v_given not in ('', 'yes', 'no') then
         raise exception 'The parameter ${DRY_RUN_PARAMETER} is "%". It takes yes or no.', v_given;
     end if;
+    if v_again not in ('', 'yes', 'no') then
+        raise exception 'The parameter ${DECIDE_AGAIN_PARAMETER} is "%". It takes yes or no.', v_again;
+    end if;
+    perform set_config('migace.again', case when v_again = 'yes' then 'yes' else '' end, false);
     perform set_config('migace.dry', case when v_given = 'yes' then 'yes' else '' end, false);
     if v_given <> 'yes' then
         return;
@@ -1308,6 +1315,9 @@ $migace$`,
 declare
     v_done text;
     v_other bigint;
+    v_last text;
+    v_decided timestamptz;
+    v_by text;
     v_portions boolean := false;
     v_undone integer;
     v_untrue integer;
@@ -1368,6 +1378,20 @@ ${ha ? `    -- A run of one phase leaves the parts of the other out.
     end if;
     if current_setting('migace.skip') = p_uid || '/' || p_part then
         return false;
+    end if;
+    -- A script decides a condition once for a database. A part that a run of a script with this fingerprint left out
+    -- stays left out, whatever the condition says today: a runner sends nothing to a database that holds the fingerprint
+    -- of its script, and psql and the library must not come to another result than the runner. A script with another
+    -- fingerprint decides again, and so does a run with the parameter ${DECIDE_AGAIN_PARAMETER}, the word of a person.
+    if p_step = 1 and cardinality(p_when) > 0 and current_setting('migace.again') <> 'yes' then
+        select r.state, coalesce(r.ended_at, r.started_at), u.fingerprint into v_last, v_decided, v_by from ${t('part_run')} r
+        left join ${t('run')} u on u.id = r.run_id
+        where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) order by r.id desc limit 1;
+        if v_last = 'skipped' and v_by = ${FINGERPRINT_OF_RUN} then
+            perform set_config('migace.skip', p_uid || '/' || p_part, false);
+            raise notice '%, part %: left out by its condition, decided on %', p_snippet, p_part, to_char(v_decided, 'YYYY-MM-DD') || ${inPhaseOfADryRun(ha !== undefined)};
+            return false;
+        end if;
     end if;
     -- A dry run says what this step would do, and starts no try: the statement behind it finds none and does nothing.
     if ${DRY} then

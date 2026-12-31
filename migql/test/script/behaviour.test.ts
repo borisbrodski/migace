@@ -241,7 +241,7 @@ describe('Limits', () => {
 
         const { error } = await runFailing(await scriptWith(DELETE), { schema: schema(), lock_timout: '1s' });
 
-        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install, dry_run.');
+        expect(error).toBe('The parameter "lock_timout" is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install, dry_run, decide_again.');
         expect(await rows('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 0 }]);
         // The end of the script takes away what the list named, also a name that the script does not know: the next run in this session does not meet it.
         expect(await session("select current_setting('migace.lock_timout', true) as left_behind")).toEqual([{ left_behind: '' }]);
@@ -688,22 +688,104 @@ describe('Conditions on parts', () => {
 });
 
 describe('Conditions', () => {
-    test('a part whose when is false is skipped, decided again on the next run, and runs when the condition has become true', async () => {
+    const COPY = ['parts:', '  - copy:', '      when: column customer.legacy_mail exists', '      do: update customer set mail = legacy_mail', '  - other:', '      do: alter table customer add column a integer'];
+    const today = async () => (await rows("select to_char(current_date, 'YYYY-MM-DD') as day"))[0].day as string;
+    /** A database on which a run of the script left the part copy out, and whose condition has become true since. */
+    const leftOutAndNowTrue = async (script: string) => {
         await bookshop(CUSTOMERS);
-        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - copy:', '      when: column customer.legacy_mail exists', '      do: update customer set mail = legacy_mail',
-            '  - other:', '      do: alter table customer add column a integer'] });
-
         expect(await run(script)).toEqual([
             '20260302-0900-a, part copy: skipped, because this is not true: column customer.legacy_mail exists',
             '20260302-0900-a, part other: done',
             'Done: 1 step ran.',
         ]);
         expect(await rows('select state from mig_snippet')).toEqual([{ state: 'skipped' }]);
-
         await exec("alter table customer add column legacy_mail varchar(255) default 'old@example.org'");
-        expect(await run(script)).toEqual(['20260302-0900-a, part copy: done', '20260302-0900-a, part other: already done', 'Done: 1 step ran.']);
+    };
+
+    // M7.28-AC-08: a script decides a condition once for a database (question 170).
+    test('a part whose when is false is skipped, and stays left out for every later run of the same script, also when the condition has become true', async () => {
+        const script = await scriptWith({ '20260302-0900-a': COPY });
+        await leftOutAndNowTrue(script);
+
+        expect(await run(script)).toEqual([`20260302-0900-a, part copy: left out by its condition, decided on ${await today()}`, '20260302-0900-a, part other: already done', 'Nothing to do.']);
+
+        expect(await rows('select distinct mail from customer')).not.toEqual([{ mail: 'old@example.org' }]);
+        expect(await states()).toEqual(['copy 1/1 skipped', 'other 1/1 done']);
+        expect(await rows("select outcome from mig_run order by id desc limit 1")).toEqual([{ outcome: 'nothing to do' }]);
+    });
+
+    // M7.28-AC-08
+    test('a script with another fingerprint decides the condition again, and runs the part when the condition has become true', async () => {
+        await leftOutAndNowTrue(await scriptWith({ '20260302-0900-a': COPY }));
+        const later = await scriptWith({ '20260302-0900-a': COPY, '20260309-0900-b': ['parts:', '  - more:', '      do: alter table customer add column b integer'] });
+
+        expect(await run(later)).toEqual(['20260302-0900-a, part copy: done', '20260302-0900-a, part other: already done', '20260309-0900-b, part more: done', 'Done: 2 steps ran.']);
+        expect(await rows('select distinct mail from customer')).toEqual([{ mail: 'old@example.org' }]);
+        expect(await states()).toEqual(['copy 1/1 skipped', 'other 1/1 done', 'copy 1/1 done', 'more 1/1 done']);
+    });
+
+    // M7.28-AC-08
+    test('a script with another fingerprint whose condition is still false leaves the part out again, and that decision holds for its own later runs', async () => {
+        await bookshop(CUSTOMERS);
+        await run(await scriptWith({ '20260302-0900-a': COPY }));
+        const later = await scriptWith({ '20260302-0900-a': COPY, '20260309-0900-b': ['parts:', '  - more:', '      do: alter table customer add column b integer'] });
+
+        expect((await run(later))[0]).toBe('20260302-0900-a, part copy: skipped, because this is not true: column customer.legacy_mail exists');
+        await exec("alter table customer add column legacy_mail varchar(255) default 'old@example.org'");
+        expect((await run(later))[0]).toBe(`20260302-0900-a, part copy: left out by its condition, decided on ${await today()}`);
+        expect(await states()).toEqual(['copy 1/1 skipped', 'other 1/1 done', 'copy 1/1 skipped', 'more 1/1 done']);
+    });
+
+    // M7.28-AC-08
+    test('a part of several steps that was left out stays left out with all its steps', async () => {
+        await bookshop(CUSTOMERS);
+        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - mandatory:', '      when: column customer.legacy_mail exists', '      column-set-not-null: { table: customer, column: legacy_mail }'] });
+        await run(script);
+        await exec("alter table customer add column legacy_mail varchar(255) default 'old@example.org'");
+
+        expect(await run(script)).toEqual([`20260302-0900-a, part mandatory: left out by its condition, decided on ${await today()}`, 'Nothing to do.']);
+
+        expect(await states()).toEqual(['mandatory 1/4 skipped']);
+        expect(await rows("select is_nullable from information_schema.columns where table_schema = current_schema() and table_name = 'customer' and column_name = 'legacy_mail'")).toEqual([{ is_nullable: 'YES' }]);
+    });
+
+    // M7.28-AC-09
+    test('with the parameter decide_again a run of the same script asks the condition once more, and runs the part when it has become true', async () => {
+        const script = await scriptWith({ '20260302-0900-a': COPY });
+        await leftOutAndNowTrue(script);
+
+        expect(await run(script, { schema: schema(), decide_again: 'yes' })).toEqual(['20260302-0900-a, part copy: done', '20260302-0900-a, part other: already done', 'Done: 1 step ran.']);
         expect(await rows('select distinct mail from customer')).toEqual([{ mail: 'old@example.org' }]);
         expect(await states()).toEqual(['copy 1/1 skipped', 'other 1/1 done', 'copy 1/1 done']);
+        // What is done is done: the parameter asks nothing again that ran.
+        expect(await run(script, { schema: schema(), decide_again: 'yes' })).toEqual(['20260302-0900-a, part copy: already done', '20260302-0900-a, part other: already done', 'Nothing to do.']);
+    });
+
+    // M7.28-AC-09
+    test('with decide_again a condition that is still false leaves the part out again, with a new row; the value no is a plain run, and another value stops the run', async () => {
+        const script = await scriptWith({ '20260302-0900-a': COPY });
+        await bookshop(CUSTOMERS);
+        await run(script);
+
+        expect((await run(script, { schema: schema(), decide_again: 'yes' }))[0]).toBe('20260302-0900-a, part copy: skipped, because this is not true: column customer.legacy_mail exists');
+        expect(await states()).toEqual(['copy 1/1 skipped', 'other 1/1 done', 'copy 1/1 skipped']);
+        expect((await run(script, { schema: schema(), decide_again: 'no' }))[0]).toBe(`20260302-0900-a, part copy: left out by its condition, decided on ${await today()}`);
+        const { error } = await runFailing(script, { schema: schema(), decide_again: 'perhaps' });
+        expect(error).toBe('The parameter decide_again is "perhaps". It takes yes or no.');
+    });
+
+    // M7.28-AC-08
+    test('a part that failed, or whose try did not end, behind the decision is not left out by it: its last try counts', async () => {
+        await bookshop(CUSTOMERS);
+        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - copy:', '      when: column customer.legacy_mail exists', '      do: update customer set id = null'] });
+        await run(script);
+        await exec("alter table customer add column legacy_mail varchar(255) default 'old@example.org'");
+        await runFailing(script, { schema: schema(), decide_again: 'yes' });
+        expect(await states()).toEqual(['copy 1/1 skipped', 'copy 1/1 failed']);
+
+        const { error } = await runFailing(script);
+
+        expect(error).toContain('20260302-0900-a, part copy: null value in column "id"');
     });
 
     test('names of let work in the condition of every part', async () => {
@@ -738,8 +820,9 @@ describe('Conditions', () => {
             'Nothing to do.',
         ]);
 
+        // M7.28-AC-08: the same script has decided. Its conditions are asked again by the word of a person.
         await exec('alter table customer rename column email to mail');
-        expect(await run(await scriptWith({ ...first, ...repair }))).toEqual([
+        expect(await run(await scriptWith({ ...first, ...repair }), { schema: schema(), decide_again: 'yes' })).toEqual([
             '20260302-0900-first, part link: done', '20260303-0900-repair, part fix: done', 'Done: 2 steps ran.',
         ]);
     });
