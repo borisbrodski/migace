@@ -197,24 +197,144 @@ describe.each(KINDS)('A refusal of a script on a database at a release, in a pro
         });
 });
 
+/** A new database without anything of MIG-Ace. */
+async function emptyDatabase(): Promise<string> {
+    const database = `refusal_${++databases}`;
+    await server().createDatabase(database);
+    return database;
+}
+
+const tablesOf = (database: string) => rows(database, "select table_name from information_schema.tables where table_schema = 'public' order by 1");
+const NEXT_KEY = "(1296648001::bigint << 32) | 'public'::regnamespace::oid::bigint";
+
+/** The refusals on a database that is not at a release, or that end a dry run: each with the checks that fit it. Named as the list names them. */
+const OTHER_PLAYS: Partial<Record<keyof typeof REFUSALS, { kinds?: Kind[], play(kind: Kind, way: Way): Promise<void> }>> = {
+    'an empty schema without install': {
+        async play(kind, way) {
+            const script = await packed(FIRST, TABLES, { release: '1.4.0' }, kind === 'with phases' ? { ha: true } : {});
+            const database = await emptyDatabase();
+
+            const ended = await by(way, database, script, {});
+
+            expect(ended.said).toContain('is empty: it has no ledger of MIG-Ace and no table. This run does not install a new schema there, and changes nothing.');
+            expect(ended.failed).toBe(true);
+            // Nothing at all: not a table of the ledger either.
+            expect(await tablesOf(database)).toEqual([]);
+            // The next allowed step is the install, with the word of the caller.
+            expect(await by(way, database, script, { install: 'yes' })).toMatchObject({ failed: false });
+            expect((await tablesOf(database)).map(row => row.table_name)).toContain('customer');
+        },
+    },
+    'a dry run of an install': {
+        async play(kind, way) {
+            const script = await packed(FIRST, TABLES, { release: '1.4.0' }, kind === 'with phases' ? { ha: true } : {});
+            const database = await emptyDatabase();
+
+            const ended = await by(way, database, script, { install: 'yes', dry_run: 'yes' });
+
+            expect(ended.said).toMatch(/Dry run: the schema public is empty, and this run may install\./);
+            expect(await tablesOf(database)).toEqual([]);
+            expect(await by(way, database, script, { install: 'yes' })).toMatchObject({ failed: false });
+        },
+    },
+    'a schema with objects and no ledger': {
+        async play(kind, way) {
+            const script = await packed(FIRST, TABLES, { release: '1.4.0' }, kind === 'with phases' ? { ha: true } : {});
+            const database = await emptyDatabase();
+            const admin = await connect(database);
+            await admin.query('create table of_somebody_else (id integer)');
+            await admin.end();
+
+            const ended = await by(way, database, script, { install: 'yes' });
+
+            expect(ended.said).toContain('This schema has objects and no ledger of MIG-Ace: table of_somebody_else.');
+            expect(ended.failed).toBe(true);
+            expect(await tablesOf(database)).toEqual([{ table_name: 'of_somebody_else' }]);
+        },
+    },
+    'a ledger of a newer format': {
+        async play(kind, way) {
+            const release = await atARelease(kind);
+            const admin = await connect(release.database);
+            const [{ value: format }] = (await admin.query("select value from mig_meta where key = 'format'")).rows as Array<{ value: string }>;
+            // A newer version of MIG-Ace has written the ledger.
+            await admin.query("update mig_meta set value = '99' where key = 'format'");
+            const before = await everything(release.database);
+
+            const ended = await by(way, release.database, release.next, kind === 'with phases' ? { phase: 'start' } : {});
+
+            expect(ended.said).toContain('The ledger of this database has the format 99.');
+            expect(ended.failed).toBe(true);
+            expect(await everything(release.database)).toEqual(before);
+            // With the ledger as it was, the installed version starts and the next step goes through.
+            await admin.query('update mig_meta set value = $1 where key = $2', [format, 'format']);
+            await admin.end();
+            startCheckPasses(release);
+            await theNextStepGoesThrough(release);
+        },
+    },
+    'a script without phases in the middle of a rolling upgrade': {
+        kinds: ['with phases'],
+        async play(kind, way) {
+            const release = await atARelease(kind);
+            await theNextStepGoesThrough(release);
+            // The same release as a script without phases, as a project builds it that has switched rolling upgrades off.
+            const plain = await packed({ ...FIRST, ...SECOND }, TABLES_OF_THE_NEXT, { release: '1.5.0' });
+            const before = await everything(release.database);
+
+            const ended = await by(way, release.database, plain, {});
+
+            expect(ended.said).toContain('This database is in the middle of a rolling upgrade');
+            expect(ended.failed).toBe(true);
+            expect(await everything(release.database)).toEqual(before);
+            expect(await rows(release.database, "select count(*)::integer as failed from mig_run where outcome = 'failed'")).toEqual([{ failed: 0 }]);
+            // The next allowed step is the phase finish of the release that is started.
+            expect(await runner(release.database, release.next.script, { schema: 'public', phase: 'finish' })).toMatchObject({ failed: false });
+            expect(await rows(release.database, "select value from mig_meta where key = 'phase'")).toEqual([{ value: `finished ${release.next.fingerprint}` }]);
+        },
+    },
+    'a dry run while a run goes on': {
+        async play(kind, way) {
+            const release = await atARelease(kind);
+            const running = await connect(release.database);
+            // Another session holds the lock of a run, as a run does from its start to its end.
+            await running.query(`select pg_advisory_lock(${NEXT_KEY})`);
+            const before = await everything(release.database);
+            try {
+                const ended = await by(way, release.database, release.next, { dry_run: 'yes', ...(kind === 'with phases' ? { phase: 'start' } : {}) });
+
+                expect(ended.said).toContain('A run of the migration script is going on in the schema public. A dry run waits for nothing');
+                expect(ended.failed).toBe(true);
+                expect(await everything(release.database)).toEqual(before);
+            } finally {
+                await running.end();
+            }
+            startCheckPasses(release);
+            await theNextStepGoesThrough(release);
+        },
+    },
+};
+
+describe.each(KINDS)('A refusal on a database that is not at a release, or of a dry run, in a project %s', kind => {
+    const plays = Object.entries(OTHER_PLAYS).filter(([, play]) => (play.kinds ?? KINDS).includes(kind));
+
+    test.each(plays.flatMap(([name, play]) => WAYS.map(way => [name, way, play] as const)))('%s, by %s: nothing is changed, and the next allowed step goes through', async (_, way, play) => {
+        await play.play(kind, way);
+    });
+});
+
 describe('The list of the refusals', () => {
     /** The refusals that are not played above, each with where it is played or why it waits. */
     const ELSEWHERE: Partial<Record<keyof typeof REFUSALS, string>> = {
         'another session': 'needs a pooler between the run and the server: played by the tests of M7.22 in hard-cases.test.ts, not yet with the four checks of this file',
         'a replica': 'played on a replica in check-on-a-replica.test.ts and older-script-on-server.test.ts, not yet with the four checks of this file',
         'a dry run without the right for temporary objects': 'a dry run: to play with a user without that right',
-        'a dry run while a run goes on': 'a dry run: to play with a second session that holds the lock of a run',
         'a dry run on a ledger of an older format': 'a dry run: needs a ledger of an older format on a server',
-        'a dry run of an install': 'a dry run on an empty schema, which is no database at a release',
-        'a ledger of a newer format': 'needs a ledger that a newer version wrote',
-        'a script without phases in the middle of a rolling upgrade': 'the database is between two phases, which is no database at a release: to play with its own next step, the phase finish',
-        'a schema with objects and no ledger': 'no database at a release: to play with its own checks',
-        'an empty schema without install': 'no database at a release: to play with its own checks',
         'an upgrade that failed and was not repaired': 'the run before failed for real, so the start check of the installed version fails before and after: to play with its own checks',
         'a part that cannot be placed': 'still ends as a failed run: to decide with a play, see the journal',
     };
 
     test('has every refusal either played in this file or named with the reason why it waits', () => {
-        expect([...Object.keys(PLAYS), ...Object.keys(ELSEWHERE)].sort()).toEqual(Object.keys(REFUSALS).sort());
+        expect([...Object.keys(PLAYS), ...Object.keys(OTHER_PLAYS), ...Object.keys(ELSEWHERE)].sort()).toEqual(Object.keys(REFUSALS).sort());
     });
 });

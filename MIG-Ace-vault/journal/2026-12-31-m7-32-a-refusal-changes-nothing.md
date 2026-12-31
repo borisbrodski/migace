@@ -5,7 +5,7 @@ date: 2026-12-31
 
 # M7.32 A refusal changes nothing
 
-By the coder. Spec: [M7.32](../specs/m7-32-the-third-test-round-what-breaks-and-what-disturbs.md). **AC-01 is built, and of AC-02 the list and the plays of nine refusals on a server.** Twelve refusals still wait for their play. This note grows with the spec.
+By the coder. Spec: [M7.32](../specs/m7-32-the-third-test-round-what-breaks-and-what-disturbs.md). **AC-01 is built, and of AC-02 the list and the plays of fifteen refusals on a server.** Six refusals still wait for their play. This note grows with the spec.
 
 ## AC-01 A run that is refused because the database is too old
 
@@ -47,14 +47,13 @@ Three more deliberate breaks, for the list, are in the file of AC-01; all notice
 
 **The test found a second change that a refusal made.** A run that was refused behind its start still recorded the snippets of its script in the ledger: the new snippet as `pending`, and a new time at every snippet that was there. The rows of a script that was refused have no business in the ledger of a database. A refused run records no snippet now (`migace_snippet`); a test of the script holds it, and one more deliberate break.
 
-**Twelve wait,** and the last test of the file names each with its reason, so that none is forgotten: the list of the script and the two lists of the file must together be the same.
+**Six more are played with checks of their own,** because their database is not at a release or because they end a dry run: an empty schema without `install` and a dry run of an install (no table at all afterwards, not one of the ledger, and the install goes through); a schema with objects and no ledger; a ledger of a newer format; a script without phases in the middle of a rolling upgrade (the next step is the phase `finish`); a dry run while a run goes on. None of them changed anything. That makes **fifteen of twenty-one, in 53 tests.**
 
-- *Another session* and *a replica* are played by older tests on a server, not with the four checks of this file.
-- *The four ends of a dry run.*
-- *A ledger of a newer format* and *a script without phases in the middle of a rolling upgrade* need a state that is no database at a release.
-- *A schema with objects and no ledger* and *an empty schema without install* are no database at a release either: they need checks of their own.
+**Six wait,** and the last test of the file names each with its reason, so that none is forgotten: the list of the script and the three lists of the file must together be the same.
+
+- *Another session* and *a replica* are played by older tests on a server, not with the checks of this file.
+- *A dry run without the right for temporary objects* and *a dry run on a ledger of an older format.*
 - *An upgrade that failed and was not repaired:* the run before failed for real, so the start check fails before and after.
 - *A part that cannot be placed* still ends as a failed run; to decide.
 
-These twelve are what is left of AC-02.
-
+These six are what is left of AC-02.
