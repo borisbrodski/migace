@@ -42,9 +42,9 @@ Seed 2116 broke at its first try, with 0c224df: that was the new way to the defe
 | P6 | T7, check 4 | holds |
 | P7 | T7, small tables | holds there; T3 has the findings on locks and deadlocks |
 | P8 | T7, check 3 | holds |
-| P9 | the comparison below | holds for the runner and `psql`; the library was not played |
+| P9 | the comparison below | holds for the runner, `psql` and the library |
 | P11 | T7 and walks, since M7.31 | holds, but for the script without phases |
-| P12 | not played as such | open |
+| P12 | rows that break a part, below | the part is named every time; [the row is not, though PostgreSQL names it](2026-12-31-failed-part-hides-the-row-that-postgresql-names.md) |
 | P13 | T7 for refusals | findings: [a wrong cause](2026-12-31-next-release-before-finish-is-refused-with-a-wrong-cause.md), [what uses a column](2026-12-31-failed-part-does-not-say-what-uses-the-column.md) |
 | P4, P14 | T6, T7, check 6, and five at once, below | hold in what was played |
 
@@ -59,9 +59,19 @@ One changed row in the ledger of `psql` was noticed.
 
 Again on PostgreSQL 17 with the product as of e4461cf: the same 110 of 110, and the same 16 ways to 3.4.0 without a dry run.
 
+**With the library as the third program** (`Library.java` calls `MigAce.forSchema(…)` as an application does), PostgreSQL 16, product as of e4461cf: runner, `psql` and library leave the same ledger, the same schema and the same rows, 110 of 110. So P9 holds.
+
 ## Five at once
 
 `tests/field/search/all-at-once.mjs 40 5`: five programs, runner and `psql` mixed, run the same phase on one database at the same moment. 40 plays with 62 phases, on PostgreSQL 18; 4 times one program was killed with `kill -9`, 2 times the server ended the session that worked. **Every other program ended well, no step of a part was done twice, and the schema and the rows were those of one quiet run: 40 of 40.** Thirteen more interruptions came when the program had ended already. Forty more on PostgreSQL 16, with `40 9` and interruptions that wait until a part runs: 69 phases, 10 programs killed and 9 sessions ended, and the same result, 40 of 40. Forty more on PostgreSQL 17 with the product as of e4461cf, `40 77`: 25 phases with an interruption, 40 of 40. The bookshop had only the rows of its install here.
+
+## Rows that break a part
+
+`tests/field/search/bad-rows.mjs`: 21 kinds of parts that an old row can break (constraints by statement and by action, a shorter type, data parts, `batch`, the checks, native SQL), each in the bookshop without rolling upgrades and in the project of the tree with them. PostgreSQL 18, product as of e4461cf, 42 plays.
+
+- **The run failed at the part and named it:** 42 of 42.
+- **After the row was repaired by hand, the same script came to its end:** 42 of 42.
+- **The message names the row:** 4 of 42. PostgreSQL named it in 18. See [the finding](2026-12-31-failed-part-hides-the-row-that-postgresql-names.md).
 
 ## The connection comes back as it was
 
