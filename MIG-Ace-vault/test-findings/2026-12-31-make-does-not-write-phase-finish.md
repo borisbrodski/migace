@@ -33,6 +33,14 @@ A copy of the bookshop with a baseline and the release 1.0.0, rolling upgrades s
 
 The proof catches every one, and its message says what to do: `add "phase: finish" to it`. So nothing wrong can be shipped this way. What costs time is the promise: one looks for one's own mistake first.
 
+**Doing what the message says can lead to a second error.** A new column with a check and an index: `mig make` writes the parts in the order column, check, index. The proof asks for `phase: finish` at the check. With it, `mig test` ends before it proves anything:
+
+```text
+migrations/20260610-0900-discount-code.migql.yaml:17:5: error: The part "orders-add-ix-orders-discount-code" is in the phase start and stands after the part "orders-add-ck-orders-discount-code" of the phase finish. Inside a snippet the start parts come first: …
+```
+
+So the author also moves parts around in a file that `mig make` wrote a minute ago. It happened twice in the tree of T7: here, and where `customer.email` became mandatory with a default (rule, then default). If `mig make` wrote the phase, it could write the order too.
+
 ## How often
 
 6 of 6 kinds. The first tester met it too, and left a note in `tests/field/ground/releases2.sh`.
